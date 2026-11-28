@@ -42,6 +42,24 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 	sorted := append([]string(nil), ids...)
 	sort.Strings(sorted)
 	raw, _ := json.Marshal(sorted)
+	// The archive is metered storage: check the quota for the rows it copies.
+	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
+		s.quotaMu.Lock()
+		defer s.quotaMu.Unlock()
+		if s.quota.MaxBlobBytes > 0 {
+			if err := s.ensureBlobUsageLedgerInitialized(ctx); err != nil {
+				return nil, err
+			}
+		}
+	}
+	var archiveBytes int64
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(length(ruling_title)+length(body)+length(source_quote)+length(source)+length(aliases_json)+length(relations_json)+1024),0)
+	 FROM standing_rulings WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)).Scan(&archiveBytes); err != nil {
+		return nil, err
+	}
+	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: archiveBytes}, blobLedgerWritePlan{}); err != nil {
+		return nil, err
+	}
 	var out []OperatingRuling
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {

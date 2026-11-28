@@ -170,7 +170,8 @@ applying the proposal.
 An agent may also confirm by citing an answered ask with `decision_ref`. It
 must be a plain ask the caller can read, with the ruling ID in the title or
 details the human saw. A human principal must have answered it with a reply
-beginning "Confirm"; review asks such as access requests never count. Core
+that begins "Confirm" and either names the ruling ID or begins "Confirm all";
+review asks such as access requests never count. Core
 verifies both the answer and who gave it, so one ask can confirm several
 merged rulings in one human tap. The ruling keeps `decided_for` and
 `decision_recorded`, and the ask reference stays in storage. An agent may

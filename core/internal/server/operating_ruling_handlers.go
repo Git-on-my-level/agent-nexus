@@ -146,7 +146,8 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 
 // answeredRulingDecision verifies the human decision an agent cites: a plain
 // ask the caller can read whose visible title or details name the ruling ID,
-// answered by a human principal with a reply that begins with "Confirm".
+// answered by a human principal with a reply that begins with "Confirm" and
+// either names that ID or confirms all ("Confirm all ...").
 // Review asks (access requests, approvals) never confirm a ruling.
 func answeredRulingDecision(ctx context.Context, opts handlerOptions, store operatingRulingStore, id, ref string) (primitives.OperatingRulingDecision, string) {
 	ref = strings.TrimSpace(ref)
@@ -187,7 +188,10 @@ func answeredRulingDecision(ctx context.Context, opts handlerOptions, store oper
 	}
 	payload, _ := response["payload"].(map[string]any)
 	outcome, reply := anyString(payload["outcome"]), strings.TrimSpace(anyString(payload["response_text"]))
-	confirmed := outcome == "answered" && strings.HasPrefix(strings.ToLower(reply), "confirm")
+	// The answer must select this ruling: it names the ID, or it confirms
+	// all of the rulings the ask names ("Confirm all ...").
+	lower := strings.ToLower(reply)
+	confirmed := outcome == "answered" && strings.HasPrefix(lower, "confirm") && (strings.Contains(reply, id) || strings.HasPrefix(lower, "confirm all"))
 	if !confirmed {
 		return primitives.OperatingRulingDecision{}, "the human's answer does not confirm the ruling"
 	}
