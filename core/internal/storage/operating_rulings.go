@@ -13,6 +13,10 @@ func installOperatingRulingUsageTracking(ctx context.Context, tx *sql.Tx) error 
 }
 
 func installOperatingRulingDecisionRefs(ctx context.Context, tx *sql.Tx) error {
+	// Archived withdrawals count toward workspace storage like the rows they keep.
+	if err := contentusage.InstallTable(ctx, tx, "standing_ruling_withdrawals"); err != nil {
+		return err
+	}
 	for _, name := range []string{"decision_ref", "decided_for"} {
 		exists, err := sqliteTableHasColumn(ctx, tx, "standing_rulings", name)
 		if err != nil {

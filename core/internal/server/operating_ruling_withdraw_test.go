@@ -119,6 +119,22 @@ func TestOperatingRulingWithdrawMergeAndAnsweredConfirm(t *testing.T) {
 	answer(unrelated, human.ActorID, "answered", "Confirm all")
 	status, payload = confirm(author.AccessToken, merged, "unrelated", "event:"+unrelated)
 	hostStatus(t, status, 400, payload)
+	review, err := store.AppendEvent(ctx, author.ActorID, map[string]any{"type": "human_attention_requested", "thread_id": "rulings", "refs": []string{"thread:rulings"},
+		"payload": map[string]any{"kind": "review", "title": "Grant access for " + merged, "requester_actor_id": author.ActorID, "subject_ref": "thread:rulings"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer(fmt.Sprint(review["id"]), human.ActorID, "approved", "Approve")
+	status, payload = confirm(author.AccessToken, merged, "review", "event:"+fmt.Sprint(review["id"]))
+	hostStatus(t, status, 400, payload)
+	hidden, err := store.AppendEvent(ctx, author.ActorID, map[string]any{"type": "human_attention_requested", "thread_id": "rulings", "refs": []string{"thread:rulings"},
+		"payload": map[string]any{"kind": "ask", "title": "Proceed?", "requester_actor_id": author.ActorID, "subject_ref": "thread:rulings", "note": merged}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer(fmt.Sprint(hidden["id"]), human.ActorID, "answered", "Confirm")
+	status, payload = confirm(author.AccessToken, merged, "hidden", "event:"+fmt.Sprint(hidden["id"]))
+	hostStatus(t, status, 400, payload)
 	status, payload = confirm(author.AccessToken, merged, "missing", "event:missing")
 	hostStatus(t, status, 400, payload)
 	decided := ask("Confirm " + merged + " as the deploy ruling?")

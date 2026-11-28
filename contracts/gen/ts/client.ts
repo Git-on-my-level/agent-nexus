@@ -12497,7 +12497,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/rulings/{ruling_id}/confirm",
     "operation_id": "confirmOperatingRuling",
     "summary": "Confirm a standing operating ruling",
-    "description": "A human confirms in Decide. Any member may instead confirm with decision_ref, an ask the caller can read whose text names this ruling ID and that a human answered with a reply beginning \"Confirm\" (or approved). Core verifies the answer and the answerer. The ruling keeps decided_for and decision_recorded; the ask reference is not served. The proposal and the rulings it supersedes change status atomically. The same request key replays its original receipt.",
+    "description": "A human confirms in Decide. Any member may instead confirm with decision_ref, a plain ask the caller can read whose title or details name this ruling ID and that a human answered with a reply beginning \"Confirm\". Core verifies the answer and the answerer. The ruling keeps decided_for and decision_recorded; the ask reference is not served. The proposal and the rulings it supersedes change status atomically. The same request key replays its original receipt.",
     "why": "Make the proposed rule authoritative.",
     "input_mode": "json-body",
     "streaming": {

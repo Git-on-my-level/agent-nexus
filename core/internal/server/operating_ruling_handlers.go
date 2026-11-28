@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -90,8 +89,9 @@ func handleProposeOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 
 // handleConfirmOperatingRuling makes a proposal authoritative. A human
 // confirms in Decide. Any member may instead confirm on a human's answered
-// ask: decision_ref names an ask whose text names this ruling ID, a human
-// answered it, and the answer begins with "Confirm" or approves it. Core
+// ask: decision_ref names a plain ask whose title or details, as the human
+// saw them, name this ruling ID, and a human answered it with a reply that
+// begins with "Confirm". Core
 // verifies the answer, so the decision is the human's own. The ruling keeps
 // the ask reference and who answered.
 func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts handlerOptions, id string) {
@@ -139,9 +139,10 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 	writeOperatingRulingResult(w, r, status, payload, err)
 }
 
-// answeredRulingDecision verifies the human decision an agent cites: an ask
-// the caller can read whose text names the ruling ID, answered by a human
-// principal with a reply that begins with "Confirm" (or an Approve action).
+// answeredRulingDecision verifies the human decision an agent cites: a plain
+// ask the caller can read whose visible title or details name the ruling ID,
+// answered by a human principal with a reply that begins with "Confirm".
+// Review asks (access requests, approvals) never confirm a ruling.
 func answeredRulingDecision(ctx context.Context, opts handlerOptions, store operatingRulingStore, id, ref string) (primitives.OperatingRulingDecision, string) {
 	ref = strings.TrimSpace(ref)
 	askID, found := strings.CutPrefix(ref, "event:")
@@ -152,9 +153,17 @@ func answeredRulingDecision(ctx context.Context, opts handlerOptions, store oper
 	if err != nil || ask == nil || anyString(ask["type"]) != humanAttentionRequestedEventType || anyString(ask["trashed_at"]) != "" {
 		return primitives.OperatingRulingDecision{}, "decision_ref does not name an ask you can read"
 	}
-	text, _ := json.Marshal(ask["payload"])
-	if !strings.Contains(string(text), id) {
-		return primitives.OperatingRulingDecision{}, "the ask does not name " + id
+	askPayload, _ := ask["payload"].(map[string]any)
+	if kind := anyString(askPayload["kind"]); kind != "ask" {
+		return primitives.OperatingRulingDecision{}, "decision_ref must be a plain ask, not a " + kind
+	}
+	// Use the presentation the human saw: a revised ask shows its revision.
+	shown := askPayload
+	if revised, ok := askPayload["presentation"].(map[string]any); ok && (anyString(revised["title"]) != "" || anyString(revised["details"]) != "") {
+		shown = revised
+	}
+	if !strings.Contains(anyString(shown["title"])+"\n"+anyString(shown["details"]), id) {
+		return primitives.OperatingRulingDecision{}, "the ask's title or details do not name " + id
 	}
 	responseID, responder, err := store.HumanAttentionAnswer(ctx, askID)
 	if err != nil || responseID == "" {
@@ -173,7 +182,7 @@ func answeredRulingDecision(ctx context.Context, opts handlerOptions, store oper
 	}
 	payload, _ := response["payload"].(map[string]any)
 	outcome, reply := anyString(payload["outcome"]), strings.TrimSpace(anyString(payload["response_text"]))
-	confirmed := outcome == "approved" || (outcome == "answered" && strings.HasPrefix(strings.ToLower(reply), "confirm"))
+	confirmed := outcome == "answered" && strings.HasPrefix(strings.ToLower(reply), "confirm")
 	if !confirmed {
 		return primitives.OperatingRulingDecision{}, "the human's answer does not confirm the ruling"
 	}
