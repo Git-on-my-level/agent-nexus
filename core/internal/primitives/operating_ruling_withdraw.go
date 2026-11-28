@@ -98,3 +98,14 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 	}
 	return out, nil
 }
+
+// HumanAttentionAnswer returns the answer event and the answering actor for an
+// ask, or empty strings when it has no answer. Callers verify the actor.
+func (s *Store) HumanAttentionAnswer(ctx context.Context, askID string) (string, string, error) {
+	var responseID, actor string
+	err := s.db.QueryRowContext(ctx, `SELECT resolution_event_id, actor_id FROM human_attention_request_resolutions WHERE request_event_id=? AND resolution_type='answered'`, askID).Scan(&responseID, &actor)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	return responseID, actor, err
+}

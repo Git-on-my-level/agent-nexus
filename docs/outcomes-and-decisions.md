@@ -167,12 +167,12 @@ a replay receipt. An agent who receives `needs_relation` can add the missing
 declarations and resubmit. Confirmation checks for new active peers before
 applying the proposal.
 
-An agent may also confirm, but only if a human has made it an auth admin. It
-must cite with `decision_ref` a note it wrote itself with
-`anx note --decided-by`, and that note's text must name the ruling ID. Core
-cannot prove the human said it; the auth-admin grant is the human's choice to
-trust that agent's record. The ruling keeps `decided_for` and
-`decision_recorded`, and the event reference stays in storage. An agent may
+An agent may also confirm by citing an answered ask with `decision_ref`. The ask
+must name the ruling ID and be readable by the caller. A human principal must
+have answered it, with a reply beginning "Confirm" or an Approve action. Core
+verifies both the answer and who gave it, so one ask can confirm several
+merged rulings in one human tap. The ruling keeps `decided_for` and
+`decision_recorded`, and the ask reference stays in storage. An agent may
 withdraw its own unconfirmed proposals (`POST /rulings/withdraw`) as one atomic
 set:
 

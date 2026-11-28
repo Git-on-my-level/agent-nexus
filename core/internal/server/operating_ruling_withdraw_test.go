@@ -11,9 +11,9 @@ import (
 )
 
 // Withdrawing proposals releases their names so a merged ruling can carry
-// them, and an agent confirms the merged ruling only on a recorded human
-// decision that names it.
-func TestOperatingRulingWithdrawMergeAndRecordedConfirm(t *testing.T) {
+// them, and an agent confirms the merged ruling only on an ask that names it
+// and that a human answered with Confirm.
+func TestOperatingRulingWithdrawMergeAndAnsweredConfirm(t *testing.T) {
 	requireIntegrationTest(t)
 	env := newAuthIntegrationEnv(t, authIntegrationOptions{bootstrapToken: testBootstrapToken})
 	ctx := context.Background()
@@ -83,55 +83,54 @@ func TestOperatingRulingWithdrawMergeAndRecordedConfirm(t *testing.T) {
 	status, payload = propose(author.AccessToken, a, "again", nil)
 	hostStatus(t, status, 409, payload)
 
-	note := func(text, decidedBy string) string {
+	ask := func(title string) string {
 		t.Helper()
-		p := map[string]any{"kind": "card_message", "text": text}
-		if decidedBy != "" {
-			p["decided_by"] = decidedBy
-		}
-		event, err := store.AppendEvent(ctx, author.ActorID, map[string]any{"type": "message_posted", "thread_id": "rulings", "refs": []string{"thread:rulings"}, "payload": p})
+		event, err := store.AppendEvent(ctx, author.ActorID, map[string]any{"type": "human_attention_requested", "thread_id": "rulings", "refs": []string{"thread:rulings"},
+			"payload": map[string]any{"kind": "ask", "title": title, "requester_actor_id": author.ActorID, "subject_ref": "thread:rulings", "response_proposals": []string{"Confirm all", "Hold"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return "event:" + fmt.Sprint(event["id"])
+		return fmt.Sprint(event["id"])
 	}
-	// Without a human's auth-admin grant an agent cannot confirm at all.
-	status, payload = confirm(author.AccessToken, merged, "not-admin", note("Decided: confirm "+merged, "David"))
-	hostStatus(t, status, 403, payload)
-	hp, err := env.authStore.AuthenticateAccessToken(ctx, human.AccessToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ap, err := env.authStore.AuthenticateAccessToken(ctx, author.AccessToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = env.authStore.SetAuthAdmin(ctx, ap.AgentID, true, hp); err != nil {
-		t.Fatal(err)
+	answer := func(askID, responder, outcome, text string) {
+		t.Helper()
+		_, _, err := store.AppendHumanAttentionResponse(ctx, responder, askID, "inbox:"+askID, "", "", map[string]any{
+			"type": "human_attention_responded", "thread_id": "rulings", "refs": []string{"event:" + askID, "thread:rulings"},
+			"payload": map[string]any{"request_event_ref": "event:" + askID, "requester_actor_id": author.ActorID, "responding_actor_id": responder, "outcome": outcome, "response_text": text, "subject_ref": "thread:rulings"},
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	status, payload = confirm(author.AccessToken, merged, "no-ref", "")
 	hostStatus(t, status, 403, payload)
-	foreign, err := store.AppendEvent(ctx, other.ActorID, map[string]any{"type": "message_posted", "thread_id": "rulings", "refs": []string{"thread:rulings"}, "payload": map[string]any{"text": "Confirm " + merged, "decided_by": "David"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	status, payload = confirm(author.AccessToken, merged, "foreign", "event:"+fmt.Sprint(foreign["id"]))
+	unanswered := ask("Confirm " + merged + "?")
+	status, payload = confirm(author.AccessToken, merged, "unanswered", "event:"+unanswered)
 	hostStatus(t, status, 400, payload)
-	status, payload = confirm(author.AccessToken, merged, "undecided", note("Confirm "+merged, ""))
+	held := ask("Confirm " + merged + "?")
+	answer(held, human.ActorID, "answered", "Hold")
+	status, payload = confirm(author.AccessToken, merged, "held", "event:"+held)
 	hostStatus(t, status, 400, payload)
-	status, payload = confirm(author.AccessToken, merged, "unrelated", note("Confirm R-20261128-09", "David"))
+	byAgent := ask("Confirm " + merged + "?")
+	answer(byAgent, other.ActorID, "answered", "Confirm all")
+	status, payload = confirm(author.AccessToken, merged, "by-agent", "event:"+byAgent)
+	hostStatus(t, status, 400, payload)
+	unrelated := ask("Confirm R-20261128-09?")
+	answer(unrelated, human.ActorID, "answered", "Confirm all")
+	status, payload = confirm(author.AccessToken, merged, "unrelated", "event:"+unrelated)
 	hostStatus(t, status, 400, payload)
 	status, payload = confirm(author.AccessToken, merged, "missing", "event:missing")
 	hostStatus(t, status, 400, payload)
-	decision := note("Decided: confirm "+merged+" as the deploy ruling.", "David")
-	status, payload = confirm(author.AccessToken, merged, "decided", decision)
+	decided := ask("Confirm " + merged + " as the deploy ruling?")
+	answer(decided, human.ActorID, "answered", "Confirm all")
+	status, payload = confirm(author.AccessToken, merged, "decided", "event:"+decided)
 	hostStatus(t, status, 200, payload)
 	ruling := payload["ruling"].(map[string]any)
-	if ruling["status"] != "active" || ruling["decision_recorded"] != true || ruling["decision_ref"] != nil || ruling["decided_for"] != "David" || fmt.Sprint(ruling["decided_by"]) == "" {
-		t.Fatalf("recorded confirmation lost its provenance or exposed the event: %v", ruling)
+	if ruling["status"] != "active" || ruling["decision_recorded"] != true || ruling["decision_ref"] != nil || ruling["decided_for"] != "merge-human" || fmt.Sprint(ruling["decided_by"]) == "" {
+		t.Fatalf("answered confirmation lost its provenance or exposed the ask: %v", ruling)
 	}
 	page, _, _, err := store.OperatingRulingPage(ctx, "")
-	if err != nil || len(page) != 1 || page[0].RulingID != merged || len(page[0].Aliases) != 6 || page[0].DecisionRef != decision {
+	if err != nil || len(page) != 1 || page[0].RulingID != merged || len(page[0].Aliases) != 6 || page[0].DecisionRef != "event:"+decided {
 		t.Fatalf("projection after merge: %+v %v", page, err)
 	}
 	// Active rulings are not withdrawable.

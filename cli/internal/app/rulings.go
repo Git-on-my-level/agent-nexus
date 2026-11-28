@@ -62,7 +62,7 @@ func parseRulingsArgs(args []string) (rulingsArgs, error) {
 	case "propose":
 		parsed.proposal.bind(fs)
 	case "withdraw", "confirm":
-		fs.StringVar(&parsed.decision, "decision", "", "event:<id> of the human decision recorded with anx note --decided-by")
+		fs.StringVar(&parsed.decision, "decision", "", "event:<ask-id> of an ask the human answered with Confirm")
 		// Accept --decision before or after the ruling IDs.
 		var options []string
 		for i := 0; i < len(input); i++ {
@@ -107,7 +107,7 @@ func parseRulingsArgs(args []string) (rulingsArgs, error) {
 			seen[id] = true
 		}
 		if parsed.verb == "confirm" && !strings.HasPrefix(parsed.decision, "event:") {
-			return parsed, errnorm.Usage("invalid_flags", "--decision event:<id> is required: record the human's decision with anx note <card> \"<decision naming the ruling IDs>\" --decided-by <who>")
+			return parsed, errnorm.Usage("invalid_flags", "--decision event:<ask-id> is required: file one anx ask naming the ruling IDs with a Confirm proposal and pass it once the human answers")
 		}
 		return parsed, nil
 	}

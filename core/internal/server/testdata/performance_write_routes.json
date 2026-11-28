@@ -715,7 +715,7 @@
   {
     "method": "POST",
     "path": "/rulings/{ruling_id}/confirm",
-    "reason": "Confirmation of a visible proposal and its visible targets by a human, or by an auth-admin agent citing its own recorded decision that names the ruling."
+    "reason": "Confirmation of a visible proposal and its visible targets by a human, or by a member citing a readable ask naming the ruling that a human answered with Confirm."
   },
   {
     "method": "POST",

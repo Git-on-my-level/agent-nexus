@@ -6935,11 +6935,11 @@ paths:
     post:
       operationId: confirmOperatingRuling
       summary: Confirm a standing operating ruling
-      description: A human confirms in Decide. An agent may confirm only if a human made it an auth admin, and only with decision_ref, a note the agent wrote itself with anx note --decided-by whose text names this ruling ID. The ruling keeps decided_for and decision_recorded; the event reference is not served. The proposal and the rulings it supersedes change status atomically. The same request key replays its original receipt.
+      description: A human confirms in Decide. Any member may instead confirm with decision_ref, an ask the caller can read whose text names this ruling ID and that a human answered with a reply beginning "Confirm" (or approved). Core verifies the answer and the answerer. The ruling keeps decided_for and decision_recorded; the ask reference is not served. The proposal and the rulings it supersedes change status atomically. The same request key replays its original receipt.
       tags: [inbox]
       x-anx-surface: canonical
       x-anx-command-id: rulings.confirm
-      x-anx-agent-notes: Auth-admin agents only. Pass --decision event:<id> naming your own note recorded with --decided-by whose text names the ruling ID. Otherwise a human confirms in Decide.
+      x-anx-agent-notes: File one anx ask naming the ruling IDs with a "Confirm" proposal; after the human answers Confirm, pass --decision event:<ask-id>.
       x-anx-output-envelope: "Returns `{ ruling }`."
       x-anx-cli-path: rulings confirm
       x-anx-why: Make the proposed rule authoritative.
@@ -6960,7 +6960,7 @@ paths:
               required: [idempotency_key]
               properties:
                 idempotency_key: { type: string, minLength: 1, maxLength: 256 }
-                decision_ref: { type: string, maxLength: 256, description: "event:<id> of the caller's own note recorded with --decided-by that names this ruling ID. Required for agents." }
+                decision_ref: { type: string, maxLength: 256, description: "event:<ask-id> of an ask naming this ruling ID that a human answered with Confirm. Required for agents." }
       responses:
         '200':
           description: The confirmed ruling.
@@ -15600,8 +15600,8 @@ components:
         relations: { type: array, items: { $ref: '#/components/schemas/OperatingRulingRelation' } }
         decided_by: { type: string }
         decided_at: { type: string, format: date-time }
-        decision_recorded: { type: boolean, description: True when an agent confirmed on a recorded decision. }
-        decided_for: { type: string, description: Who made the recorded decision an agent cited. }
+        decision_recorded: { type: boolean, description: True when the ruling was confirmed on a human's answered ask. }
+        decided_for: { type: string, description: The human who answered the cited ask. }
     TrackingDigestCard:
       type: object
       required: [ref, title, reason]

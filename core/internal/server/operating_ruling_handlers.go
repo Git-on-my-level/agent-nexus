@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
 
+	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/primitives"
 )
 
@@ -18,6 +20,7 @@ type operatingRulingStore interface {
 	RevokeOperatingRuling(context.Context, string, string, time.Time) (primitives.OperatingRuling, error)
 	WithdrawOperatingRulings(context.Context, string, bool, []string, time.Time) ([]primitives.OperatingRuling, error)
 	GetEvent(context.Context, string) (map[string]any, error)
+	HumanAttentionAnswer(context.Context, string) (string, string, error)
 }
 
 func operatingRulingStoreFrom(w http.ResponseWriter, opts handlerOptions) (operatingRulingStore, bool) {
@@ -86,12 +89,11 @@ func handleProposeOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 }
 
 // handleConfirmOperatingRuling makes a proposal authoritative. A human
-// confirms in Decide. An agent confirms only when a human made it an auth
-// admin, the same delegated trust that lets it issue tokens, and only by
-// citing a decision note it recorded itself (anx note --decided-by) whose text
-// names this ruling ID. Core cannot verify that the human said it; the grant
-// is the human's choice to trust that agent's record. The ruling keeps the
-// reference and who it was decided for.
+// confirms in Decide. Any member may instead confirm on a human's answered
+// ask: decision_ref names an ask whose text names this ruling ID, a human
+// answered it, and the answer begins with "Confirm" or approves it. Core
+// verifies the answer, so the decision is the human's own. The ruling keeps
+// the ask reference and who answered.
 func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts handlerOptions, id string) {
 	principal, ok := requireAuthenticatedPrincipal(w, r, opts)
 	if !ok {
@@ -113,18 +115,14 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 		return
 	}
 	human := isHumanPrincipal(principal)
-	if !human && (!principal.AuthAdmin || strings.TrimSpace(body.DecisionRef) == "") {
-		writeError(w, http.StatusForbidden, "human_required", "a human confirms in Decide; an agent a human made auth admin may confirm by citing its recorded decision with decision_ref")
+	if !human && strings.TrimSpace(body.DecisionRef) == "" {
+		writeError(w, http.StatusForbidden, "human_required", "a human confirms in Decide; an agent cites with decision_ref an ask a human answered with Confirm")
 		return
 	}
 	var decision primitives.OperatingRulingDecision
 	if strings.TrimSpace(body.DecisionRef) != "" {
-		author := ""
-		if !human {
-			author = principal.ActorID
-		}
 		var problem string
-		decision, problem = recordedRulingDecision(r.Context(), store, id, body.DecisionRef, author)
+		decision, problem = answeredRulingDecision(r.Context(), opts, store, id, body.DecisionRef)
 		if problem != "" {
 			writeError(w, http.StatusBadRequest, "invalid_request", problem)
 			return
@@ -141,35 +139,45 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 	writeOperatingRulingResult(w, r, status, payload, err)
 }
 
-// recordedRulingDecision checks the decision an agent cites. It must be a live
-// event the caller can read, written by author when one is given, record who
-// decided (decided_by), and name the ruling ID in its text, so one decision
-// cannot confirm unrelated rulings.
-func recordedRulingDecision(ctx context.Context, store operatingRulingStore, id, ref, author string) (primitives.OperatingRulingDecision, string) {
+// answeredRulingDecision verifies the human decision an agent cites: an ask
+// the caller can read whose text names the ruling ID, answered by a human
+// principal with a reply that begins with "Confirm" (or an Approve action).
+func answeredRulingDecision(ctx context.Context, opts handlerOptions, store operatingRulingStore, id, ref string) (primitives.OperatingRulingDecision, string) {
 	ref = strings.TrimSpace(ref)
-	eventID, found := strings.CutPrefix(ref, "event:")
-	if !found || strings.TrimSpace(eventID) == "" || len(ref) > 256 {
-		return primitives.OperatingRulingDecision{}, "decision_ref must be event:<id> of a recorded decision note"
+	askID, found := strings.CutPrefix(ref, "event:")
+	if !found || strings.TrimSpace(askID) == "" || len(ref) > 256 {
+		return primitives.OperatingRulingDecision{}, "decision_ref must be event:<ask-id> of an ask a human answered"
 	}
-	event, err := store.GetEvent(ctx, eventID)
-	if err != nil || event == nil {
-		return primitives.OperatingRulingDecision{}, "decision_ref does not name a decision you can read"
+	ask, err := store.GetEvent(ctx, askID)
+	if err != nil || ask == nil || anyString(ask["type"]) != humanAttentionRequestedEventType || anyString(ask["trashed_at"]) != "" {
+		return primitives.OperatingRulingDecision{}, "decision_ref does not name an ask you can read"
 	}
-	if anyString(event["trashed_at"]) != "" || anyString(event["archived_at"]) != "" {
-		return primitives.OperatingRulingDecision{}, "decision_ref names a retired event"
+	text, _ := json.Marshal(ask["payload"])
+	if !strings.Contains(string(text), id) {
+		return primitives.OperatingRulingDecision{}, "the ask does not name " + id
 	}
-	if author != "" && anyString(event["actor_id"]) != author {
-		return primitives.OperatingRulingDecision{}, "cite a decision you recorded yourself"
+	responseID, responder, err := store.HumanAttentionAnswer(ctx, askID)
+	if err != nil || responseID == "" {
+		return primitives.OperatingRulingDecision{}, "the ask has no answer yet"
 	}
-	payload, _ := event["payload"].(map[string]any)
-	decidedFor := strings.TrimSpace(anyString(payload["decided_by"]))
-	if decidedFor == "" {
-		return primitives.OperatingRulingDecision{}, "decision_ref must be a note recorded with --decided-by"
+	if opts.authStore == nil {
+		return primitives.OperatingRulingDecision{}, "cannot verify who answered the ask"
 	}
-	if !strings.Contains(anyString(payload["text"]), id) {
-		return primitives.OperatingRulingDecision{}, "the recorded decision does not name " + id
+	answerer, err := opts.authStore.PrincipalForActor(ctx, responder)
+	if err != nil || answerer.PrincipalKind != string(auth.PrincipalKindHuman) {
+		return primitives.OperatingRulingDecision{}, "a human must answer the ask"
 	}
-	return primitives.OperatingRulingDecision{Ref: "event:" + eventID, DecidedFor: decidedFor}, ""
+	response, err := store.GetEvent(ctx, responseID)
+	if err != nil || response == nil {
+		return primitives.OperatingRulingDecision{}, "cannot read the answer to the ask"
+	}
+	payload, _ := response["payload"].(map[string]any)
+	outcome, reply := anyString(payload["outcome"]), strings.TrimSpace(anyString(payload["response_text"]))
+	confirmed := outcome == "approved" || (outcome == "answered" && strings.HasPrefix(strings.ToLower(reply), "confirm"))
+	if !confirmed {
+		return primitives.OperatingRulingDecision{}, "the human's answer does not confirm the ruling"
+	}
+	return primitives.OperatingRulingDecision{Ref: "event:" + askID, DecidedFor: firstNonEmptyBriefString(answerer.Username, responder)}, ""
 }
 
 // handleWithdrawOperatingRulings removes unconfirmed proposals and releases
