@@ -113,7 +113,7 @@ func TestRulingsCheckJSONFindingStatus(t *testing.T) {
 }
 
 // Agents confirm only through the hand-written command, which requires a
-// recorded decision; the server enforces the same rule for raw HTTP.
+// human-answered ask; the server enforces the same rule for raw HTTP.
 func TestRulingsConfirmationRequiresRecordedDecision(t *testing.T) {
 	found := false
 	for _, spec := range registry.CommandSpecs() {

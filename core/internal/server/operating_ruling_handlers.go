@@ -128,7 +128,12 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 			return
 		}
 	}
-	request := map[string]string{"ruling_id": id, "decision_ref": decision.Ref}
+	// Keep the pre-decision request shape for human confirmations so their
+	// earlier receipts still replay.
+	request := map[string]string{"ruling_id": id}
+	if decision.Ref != "" {
+		request["decision_ref"] = decision.Ref
+	}
 	status, payload, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.confirm", principal.ActorID, body.RequestKey, request, http.StatusOK, func(ctx context.Context) (map[string]any, error) {
 		ruling, err := store.ConfirmOperatingRuling(ctx, principal.ActorID, id, decision, time.Now())
 		if err != nil {
@@ -150,7 +155,7 @@ func answeredRulingDecision(ctx context.Context, opts handlerOptions, store oper
 		return primitives.OperatingRulingDecision{}, "decision_ref must be event:<ask-id> of an ask a human answered"
 	}
 	ask, err := store.GetEvent(ctx, askID)
-	if err != nil || ask == nil || anyString(ask["type"]) != humanAttentionRequestedEventType || anyString(ask["trashed_at"]) != "" {
+	if err != nil || ask == nil || anyString(ask["type"]) != humanAttentionRequestedEventType || anyString(ask["trashed_at"]) != "" || anyString(ask["archived_at"]) != "" {
 		return primitives.OperatingRulingDecision{}, "decision_ref does not name an ask you can read"
 	}
 	askPayload, _ := ask["payload"].(map[string]any)

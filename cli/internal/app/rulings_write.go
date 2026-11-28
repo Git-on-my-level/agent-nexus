@@ -17,6 +17,7 @@ import (
 
 	"agent-nexus-cli/internal/config"
 	"agent-nexus-cli/internal/errnorm"
+	"agent-nexus-cli/internal/output"
 )
 
 var (
@@ -309,6 +310,18 @@ func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []st
 	// Scope the key to the projection revision, so withdrawing a re-proposed
 	// ID never replays the earlier withdrawal's receipt.
 	revision := anyString(before.projections[0]["source_revision"])
+	selected := anyString(before.projections[0]["workspace_url"])
+	missing := 0
+	for _, id := range sorted {
+		if before.namespaces[id] != selected || anyString(before.names[id]["ruling_id"]) != id {
+			missing++
+		}
+	}
+	if missing == len(sorted) {
+		// A retry after a committed withdrawal: nothing is left to remove.
+		lines := []string{"already withdrawn: " + strings.Join(sorted, ", ")}
+		return a.rulingsOutput(cfg, map[string]any{"withdrawn": sorted, "already_withdrawn": true}, lines, before), nil
+	}
 	key := fmt.Sprintf("withdraw:%x", sha256.Sum256([]byte(strings.Join(sorted, ",")+"\x00"+revision)))
 	result, err := a.invokeRawJSON(ctx, cfg, "rulings withdraw", http.MethodPost, "/rulings/withdraw", map[string]any{"ruling_ids": sorted, "idempotency_key": key})
 	if err != nil {
@@ -318,18 +331,15 @@ func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []st
 	for _, raw := range asSlice(commandResultBody(result)["withdrawn"]) {
 		withdrawn = append(withdrawn, anyString(raw))
 	}
-	// The write has landed; an unreachable secondary workspace only warns.
-	snapshot, err := a.collectRulings(ctx, cfg, true, true)
-	if err != nil {
-		return nil, err
-	}
+	// The write has landed; a failed refresh only warns.
+	snapshot := a.refreshAfterRulingWrite(ctx, cfg, before)
 	lines := []string{fmt.Sprintf("withdrew %d proposal(s): %s", len(withdrawn), strings.Join(withdrawn, ", "))}
 	return a.rulingsOutput(cfg, map[string]any{"withdrawn": withdrawn}, lines, snapshot), nil
 }
 
-// confirmRulings confirms proposals on a human decision the agent recorded
-// with anx note --decided-by. The server checks that the decision names each
-// ruling ID. A human confirms in Decide instead.
+// confirmRulings confirms proposals on a human's answered ask. The server
+// checks that the ask names each ruling ID and that a human answered Confirm.
+// A human confirms in Decide instead.
 func (a *App) confirmRulings(ctx context.Context, cfg config.Resolved, ids []string, decision string) (*commandResult, error) {
 	rulings := []map[string]any{}
 	lines := []string{}
@@ -347,10 +357,18 @@ func (a *App) confirmRulings(ctx context.Context, cfg config.Resolved, ids []str
 		rulings = append(rulings, ruling)
 		lines = append(lines, formatRuling(ruling, false))
 	}
-	// The writes have landed; an unreachable secondary workspace only warns.
+	// The writes have landed; a failed refresh only warns.
+	snapshot := a.refreshAfterRulingWrite(ctx, cfg, rulingCollection{})
+	return a.rulingsOutput(cfg, map[string]any{"rulings": rulings}, lines, snapshot), nil
+}
+
+// refreshAfterRulingWrite re-reads the projection after a committed write.
+// A failure is a warning, never a failed command, so a retry is not needed.
+func (a *App) refreshAfterRulingWrite(ctx context.Context, cfg config.Resolved, fallback rulingCollection) rulingCollection {
 	snapshot, err := a.collectRulings(ctx, cfg, true, true)
 	if err != nil {
-		return nil, err
+		fallback.warnings = append(append([]output.Warning(nil), fallback.warnings...), output.Warning{Code: "rulings_projection_unavailable", Message: "the write succeeded; refreshing the ruling projection failed: " + err.Error()})
+		return fallback
 	}
-	return a.rulingsOutput(cfg, map[string]any{"rulings": rulings}, lines, snapshot), nil
+	return snapshot
 }
