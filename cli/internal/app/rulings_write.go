@@ -159,6 +159,12 @@ func (a *App) proposeRuling(ctx context.Context, cfg config.Resolved, args rulin
 		return nil, err
 	}
 	selected := anyString(snapshot.projections[0]["workspace_url"])
+	revision := anyString(snapshot.projections[0]["source_revision"])
+	if validRulingDateID(req.ID) && snapshot.namespaces[req.ID] == selected && sameRulingProposal(snapshot.names[req.ID], req) {
+		// Already proposed with this content: report it instead of resending.
+		row := snapshot.names[req.ID]
+		return a.rulingsOutput(cfg, map[string]any{"ruling": row}, []string{formatRuling(row, false)}, snapshot), nil
+	}
 	if !validRulingDateID(req.ID) {
 		prefix := "R-" + strings.ReplaceAll(req.ID, "-", "") + "-"
 		targets := make(map[string]bool, len(req.Relations))
@@ -176,8 +182,8 @@ func (a *App) proposeRuling(ctx context.Context, cfg config.Resolved, args rulin
 					req.ID = id
 				}
 			} else if home == selected && sameRulingProposal(snapshot.names[id], req) {
-				req.ID = id
-				break
+				row := snapshot.names[id]
+				return a.rulingsOutput(cfg, map[string]any{"ruling": row}, []string{formatRuling(row, false)}, snapshot), nil
 			}
 		}
 		if req.ID == "" {
@@ -187,7 +193,10 @@ func (a *App) proposeRuling(ctx context.Context, cfg config.Resolved, args rulin
 	if err := checkRulingWriteNames(snapshot, req, selected); err != nil {
 		return nil, err
 	}
-	ruling, err := a.sendRulingProposal(ctx, cfg, "rulings propose", req)
+	// The projection revision scopes the request key: a retry before the
+	// write lands reuses it, while proposing again after a withdrawal does not
+	// replay the earlier receipt.
+	ruling, err := a.sendRulingProposal(ctx, cfg, "rulings propose", req, revision)
 	if err != nil {
 		return nil, err
 	}
@@ -235,11 +244,14 @@ func checkRulingWriteNames(snapshot rulingCollection, req rulingProposal, select
 	return nil
 }
 
-func (a *App) sendRulingProposal(ctx context.Context, cfg config.Resolved, command string, req rulingProposal) (map[string]any, error) {
+func (a *App) sendRulingProposal(ctx context.Context, cfg config.Resolved, command string, req rulingProposal, keyScope string) (map[string]any, error) {
 	write := rulingWrite{rulingProposal: req}
 	canonical, err := json.Marshal(write)
 	if err != nil {
 		return nil, err
+	}
+	if keyScope != "" {
+		canonical = append(canonical, []byte("\x00"+keyScope)...)
 	}
 	write.RequestKey = fmt.Sprintf("ruling:%x", sha256.Sum256(canonical))
 	result, err := a.invokeRawJSON(ctx, cfg, command, http.MethodPost, "/rulings/propose", write)
@@ -290,7 +302,14 @@ func (a *App) readRulingInput(path string, max int64) ([]byte, error) {
 func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []string) (*commandResult, error) {
 	sorted := append([]string(nil), ids...)
 	sort.Strings(sorted)
-	key := fmt.Sprintf("withdraw:%x", sha256.Sum256([]byte(strings.Join(sorted, ","))))
+	before, err := a.collectRulings(ctx, cfg, true, true)
+	if err != nil {
+		return nil, err
+	}
+	// Scope the key to the projection revision, so withdrawing a re-proposed
+	// ID never replays the earlier withdrawal's receipt.
+	revision := anyString(before.projections[0]["source_revision"])
+	key := fmt.Sprintf("withdraw:%x", sha256.Sum256([]byte(strings.Join(sorted, ",")+"\x00"+revision)))
 	result, err := a.invokeRawJSON(ctx, cfg, "rulings withdraw", http.MethodPost, "/rulings/withdraw", map[string]any{"ruling_ids": sorted, "idempotency_key": key})
 	if err != nil {
 		return nil, err
@@ -299,7 +318,8 @@ func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []st
 	for _, raw := range asSlice(commandResultBody(result)["withdrawn"]) {
 		withdrawn = append(withdrawn, anyString(raw))
 	}
-	snapshot, err := a.collectRulings(ctx, cfg, true, false)
+	// The write has landed; an unreachable secondary workspace only warns.
+	snapshot, err := a.collectRulings(ctx, cfg, true, true)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +347,8 @@ func (a *App) confirmRulings(ctx context.Context, cfg config.Resolved, ids []str
 		rulings = append(rulings, ruling)
 		lines = append(lines, formatRuling(ruling, false))
 	}
-	snapshot, err := a.collectRulings(ctx, cfg, true, false)
+	// The writes have landed; an unreachable secondary workspace only warns.
+	snapshot, err := a.collectRulings(ctx, cfg, true, true)
 	if err != nil {
 		return nil, err
 	}

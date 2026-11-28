@@ -95,8 +95,28 @@ func TestOperatingRulingWithdrawMergeAndRecordedConfirm(t *testing.T) {
 		}
 		return "event:" + fmt.Sprint(event["id"])
 	}
+	// Without a human's auth-admin grant an agent cannot confirm at all.
+	status, payload = confirm(author.AccessToken, merged, "not-admin", note("Decided: confirm "+merged, "David"))
+	hostStatus(t, status, 403, payload)
+	hp, err := env.authStore.AuthenticateAccessToken(ctx, human.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ap, err := env.authStore.AuthenticateAccessToken(ctx, author.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = env.authStore.SetAuthAdmin(ctx, ap.AgentID, true, hp); err != nil {
+		t.Fatal(err)
+	}
 	status, payload = confirm(author.AccessToken, merged, "no-ref", "")
 	hostStatus(t, status, 403, payload)
+	foreign, err := store.AppendEvent(ctx, other.ActorID, map[string]any{"type": "message_posted", "thread_id": "rulings", "refs": []string{"thread:rulings"}, "payload": map[string]any{"text": "Confirm " + merged, "decided_by": "David"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, payload = confirm(author.AccessToken, merged, "foreign", "event:"+fmt.Sprint(foreign["id"]))
+	hostStatus(t, status, 400, payload)
 	status, payload = confirm(author.AccessToken, merged, "undecided", note("Confirm "+merged, ""))
 	hostStatus(t, status, 400, payload)
 	status, payload = confirm(author.AccessToken, merged, "unrelated", note("Confirm R-20261128-09", "David"))
@@ -107,14 +127,38 @@ func TestOperatingRulingWithdrawMergeAndRecordedConfirm(t *testing.T) {
 	status, payload = confirm(author.AccessToken, merged, "decided", decision)
 	hostStatus(t, status, 200, payload)
 	ruling := payload["ruling"].(map[string]any)
-	if ruling["status"] != "active" || ruling["decision_ref"] != decision || ruling["decided_for"] != "David" || fmt.Sprint(ruling["decided_by"]) == "" {
-		t.Fatalf("recorded confirmation lost its provenance: %v", ruling)
+	if ruling["status"] != "active" || ruling["decision_recorded"] != true || ruling["decision_ref"] != nil || ruling["decided_for"] != "David" || fmt.Sprint(ruling["decided_by"]) == "" {
+		t.Fatalf("recorded confirmation lost its provenance or exposed the event: %v", ruling)
 	}
 	page, _, _, err := store.OperatingRulingPage(ctx, "")
-	if err != nil || len(page) != 1 || page[0].RulingID != merged || len(page[0].Aliases) != 6 {
+	if err != nil || len(page) != 1 || page[0].RulingID != merged || len(page[0].Aliases) != 6 || page[0].DecisionRef != decision {
 		t.Fatalf("projection after merge: %+v %v", page, err)
 	}
 	// Active rulings are not withdrawable.
 	status, payload = withdraw(human.AccessToken, "w-active", merged)
 	hostStatus(t, status, 409, payload)
+	// Every withdrawn proposal is archived whole.
+	var archived int
+	if err := env.workspace.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM standing_ruling_withdrawals WHERE ruling_id IN (?,?,?) AND json_extract(record_json,'$.body') LIKE 'Body %'`, a, b, c).Scan(&archived); err != nil || archived != 3 {
+		t.Fatalf("withdrawn proposals were not archived: %d %v", archived, err)
+	}
+	// The storage guard sees referrers the caller's scope may hide, and
+	// deletes only rows marked for withdrawal.
+	for _, id := range []string{"R-20261128-04", "R-20261128-05"} {
+		status, payload = propose(author.AccessToken, id, "guard-"+id, nil, map[string]string{"kind": "independent", "ruling_id": merged})
+		hostStatus(t, status, 201, payload)
+	}
+	db := env.workspace.DB()
+	if _, err := db.ExecContext(ctx, `DELETE FROM standing_rulings WHERE ruling_id='R-20261128-04'`); err == nil || !strings.Contains(err.Error(), "still referenced") {
+		t.Fatalf("an unmarked proposal was deleted: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE standing_rulings SET relations_json='[{"kind":"independent","ruling_id":"R-20261128-02"},{"kind":"amends","ruling_id":"R-20261128-04"}]' WHERE ruling_id='R-20261128-05'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE standing_rulings SET status='withdrawing' WHERE ruling_id='R-20261128-04'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM standing_rulings WHERE ruling_id='R-20261128-04'`); err == nil || !strings.Contains(err.Error(), "still referenced") {
+		t.Fatalf("a referenced proposal was deleted: %v", err)
+	}
 }

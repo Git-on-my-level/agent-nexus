@@ -167,6 +167,22 @@ a replay receipt. An agent who receives `needs_relation` can add the missing
 declarations and resubmit. Confirmation checks for new active peers before
 applying the proposal.
 
+An agent may also confirm, but only if a human has made it an auth admin. It
+must cite with `decision_ref` a note it wrote itself with
+`anx note --decided-by`, and that note's text must name the ruling ID. Core
+cannot prove the human said it; the auth-admin grant is the human's choice to
+trust that agent's record. The ruling keeps `decided_for` and
+`decision_recorded`, and the event reference stays in storage. An agent may
+withdraw its own unconfirmed proposals (`POST /rulings/withdraw`) as one atomic
+set:
+
+- Withdrawing frees their IDs and legacy names, so a merged ruling can carry
+  them as aliases.
+- Each withdrawn row is archived whole.
+- A storage trigger refuses the delete while any other row, hidden or not,
+  still refers to one in the set.
+- Active and retired rulings change only through revoke or supersession.
+
 Core owns workspace state and enforces uniqueness in that workspace. The CLI
 reads authorized workspaces from its local enrollment catalog and combines
 their account-scope rulings with the selected workspace's rulings. It warns

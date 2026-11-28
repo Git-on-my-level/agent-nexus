@@ -837,7 +837,7 @@ commands:
     reason: "Use the CLI proposal command for date-ID selection, file input and workspace collision checks."
   "rulings.confirm":
     classification: unsupported_other
-    reason: "Humans confirm in Decide; an agent uses the CLI confirm command, which requires a recorded human decision that names each ruling."
+    reason: "Humans confirm in Decide; an auth-admin agent uses the CLI confirm command, which requires its own recorded decision that names each ruling."
   "rulings.withdraw":
     classification: unsupported_other
     reason: "Use the CLI withdraw command, which withdraws related proposals together and refreshes the cached projection."

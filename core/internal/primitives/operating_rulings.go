@@ -74,10 +74,15 @@ func (r OperatingRuling) JSON() map[string]any {
 	out["ruling_id"], out["scope"], out["topic"], out["body"] = r.RulingID, r.Scope, r.Topic, r.Body
 	out["source_quote"], out["aliases"], out["relations"] = r.SourceQuote, r.Aliases, r.Relations
 	out["status"], out["active"] = r.Status, r.Status == "active"
+	// The cited event may be private to readers of this ruling, so only the
+	// fact of a recorded decision is public; the reference stays in storage.
+	if r.DecisionRef != "" {
+		out["decision_recorded"] = true
+	}
 	for k, v := range map[string]string{
 		"source": r.Source, "status_hint": r.StatusHint, "superseded_by_hint": r.SupersededByHint,
 		"superseded_by": r.SupersededBy, "decided_by": stripActor(r.DecidedBy), "decided_at": r.DecidedAt,
-		"decision_ref": r.DecisionRef, "decided_for": r.DecidedFor,
+		"decided_for": r.DecidedFor,
 	} {
 		if v != "" {
 			out[k] = v
@@ -191,6 +196,9 @@ func operatingRulingError(err error) error {
 		case sqlite3.SQLITE_CONSTRAINT_TRIGGER:
 			if strings.Contains(err.Error(), "standing ruling relation required") {
 				return ErrRulingPeerNotVisible
+			}
+			if strings.Contains(err.Error(), "standing ruling still referenced") {
+				return ErrRulingStillReferenced
 			}
 		}
 	}

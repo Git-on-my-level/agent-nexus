@@ -320,7 +320,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `rulings check` (local-helper): Check local citations. Exit 0 for clean, 1 for findings, and 2 for usage or index errors.
 - `rulings propose` (local-helper): Send an operating ruling for human confirmation in Decide.
 - `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
-- `rulings confirm` (local-helper): Confirm proposals on a human decision you recorded. The decision note must carry --decided-by and name every ruling ID it confirms. Without a recorded decision, a human confirms in Decide.
+- `rulings confirm` (local-helper): Confirm proposals on a human decision you recorded. Only agents a human made auth admin may. The decision note must be your own, carry --decided-by and name every ruling ID it confirms. Otherwise a human confirms in Decide.
 - `rulings import` (local-helper): Import a rulings index as proposals for human review in Decide.
 - `host discover` (local-helper): Inspect optional local runtime identity and installed harness evidence without registration or network requests.
 - `mv` (local-helper): Move a card in the stored work tree.
@@ -10915,11 +10915,11 @@ To merge proposals, withdraw them, then propose the merged ruling with --alias f
 
 ## `rulings confirm`
 
-Confirm proposals on a human decision you recorded. The decision note must carry --decided-by and name every ruling ID it confirms. Without a recorded decision, a human confirms in Decide.
+Confirm proposals on a human decision you recorded. Only agents a human made auth admin may. The decision note must be your own, carry --decided-by and name every ruling ID it confirms. Otherwise a human confirms in Decide.
 
 ```text
 anx rulings confirm R-YYYYMMDD-NN... --decision event:<id>
-Confirm proposals on a human decision you recorded. The decision note must carry --decided-by and name every ruling ID it confirms. Without a recorded decision, a human confirms in Decide.
+Confirm proposals on a human decision you recorded. Only agents a human made auth admin may. The decision note must be your own, carry --decided-by and name every ruling ID it confirms. Otherwise a human confirms in Decide.
 Record the decision first: anx note <card> "<decision naming the ruling IDs>" --decided-by <who>. Pass its note_ref as --decision.
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.

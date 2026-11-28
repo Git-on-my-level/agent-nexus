@@ -1396,7 +1396,7 @@
     "method": "POST",
     "path": "/rulings/{ruling_id}/confirm",
     "policy": "reference-write",
-    "reason": "Human-only confirmation of a visible proposal and its visible targets."
+    "reason": "Confirmation of a visible proposal and its visible targets by a human, or by an auth-admin agent citing its own recorded decision that names the ruling."
   },
   {
     "method": "POST",

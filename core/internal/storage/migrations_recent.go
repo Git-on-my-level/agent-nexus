@@ -111,11 +111,20 @@ var recentMigrations = []migration{
 		`CREATE TRIGGER IF NOT EXISTS standing_ruling_reserve_legacy_name AFTER INSERT ON standing_rulings WHEN NEW.ruling_id IS NULL
 		 BEGIN INSERT INTO standing_ruling_names(name,ruling_id) VALUES(NEW.id,NEW.id); END`,
 	}},
-	// Agent-recorded confirmations and proposal withdrawal: the human decision
-	// an agent cites, and a projection revision bump when a proposal is removed.
+	// Agent-recorded confirmations and proposal withdrawal: the decision an
+	// agent cites, an archive of every withdrawn proposal, a guard that sees
+	// rows hidden from the caller, and a projection revision bump on delete.
 	{Version: 154, AfterApply: installOperatingRulingDecisionRefs, Statements: []string{
+		`CREATE TABLE IF NOT EXISTS standing_ruling_withdrawals(ruling_id TEXT NOT NULL, withdrawn_by TEXT NOT NULL, withdrawn_at TEXT NOT NULL, record_json TEXT NOT NULL, PRIMARY KEY(ruling_id, withdrawn_at))`,
 		`CREATE TRIGGER IF NOT EXISTS standing_ruling_delete_revision AFTER DELETE ON standing_rulings WHEN OLD.ruling_id IS NOT NULL
 		 BEGIN UPDATE standing_ruling_revision SET version=version+1 WHERE singleton=1; END`,
+		// Only a proposal marked for withdrawal is deleted, and only when no
+		// other row, visible to the caller or not, still refers to it.
+		`CREATE TRIGGER IF NOT EXISTS standing_ruling_delete_guard BEFORE DELETE ON standing_rulings WHEN OLD.ruling_id IS NOT NULL AND (OLD.status<>'withdrawing' OR EXISTS (
+		  SELECT 1 FROM standing_rulings s WHERE s.ruling_id IS NOT NULL AND s.status<>'withdrawing'
+		  AND (s.superseded_by=OLD.ruling_id OR s.superseded_by_hint=OLD.ruling_id
+		   OR EXISTS (SELECT 1 FROM json_each(s.relations_json) rel WHERE json_extract(rel.value,'$.ruling_id')=OLD.ruling_id))))
+		 BEGIN SELECT RAISE(ABORT, 'standing ruling still referenced'); END`,
 	}},
 }
 

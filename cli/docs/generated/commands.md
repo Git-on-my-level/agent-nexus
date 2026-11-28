@@ -2882,7 +2882,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `inbox`, `write`
 - Error codes: `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `needs_relation`
 - Output: Returns `{ ruling }`.
-- Agent notes: Agents pass --decision event:<id> naming a note recorded with --decided-by whose text names the ruling ID. Without it only a human may confirm.
+- Agent notes: Auth-admin agents only. Pass --decision event:<id> naming your own note recorded with --decided-by whose text names the ruling ID. Otherwise a human confirms in Decide.
 
 ## `rulings.create`
 

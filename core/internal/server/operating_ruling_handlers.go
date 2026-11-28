@@ -16,7 +16,7 @@ type operatingRulingStore interface {
 	ProposeOperatingRuling(context.Context, string, primitives.OperatingRulingProposal, time.Time) (primitives.OperatingRuling, error)
 	ConfirmOperatingRuling(context.Context, string, string, primitives.OperatingRulingDecision, time.Time) (primitives.OperatingRuling, error)
 	RevokeOperatingRuling(context.Context, string, string, time.Time) (primitives.OperatingRuling, error)
-	WithdrawOperatingRulings(context.Context, string, bool, []string) ([]primitives.OperatingRuling, error)
+	WithdrawOperatingRulings(context.Context, string, bool, []string, time.Time) ([]primitives.OperatingRuling, error)
 	GetEvent(context.Context, string) (map[string]any, error)
 }
 
@@ -86,9 +86,12 @@ func handleProposeOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 }
 
 // handleConfirmOperatingRuling makes a proposal authoritative. A human
-// confirms in Decide. An agent confirms only by citing a human decision it
-// recorded elsewhere (anx note --decided-by) whose text names this ruling ID;
-// the ruling keeps that reference and who it was decided for.
+// confirms in Decide. An agent confirms only when a human made it an auth
+// admin, the same delegated trust that lets it issue tokens, and only by
+// citing a decision note it recorded itself (anx note --decided-by) whose text
+// names this ruling ID. Core cannot verify that the human said it; the grant
+// is the human's choice to trust that agent's record. The ruling keeps the
+// reference and who it was decided for.
 func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts handlerOptions, id string) {
 	principal, ok := requireAuthenticatedPrincipal(w, r, opts)
 	if !ok {
@@ -110,14 +113,18 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 		return
 	}
 	human := isHumanPrincipal(principal)
-	if !human && strings.TrimSpace(body.DecisionRef) == "" {
-		writeError(w, http.StatusForbidden, "human_required", "a human confirms in Decide; an agent must cite the human's recorded decision with decision_ref")
+	if !human && (!principal.AuthAdmin || strings.TrimSpace(body.DecisionRef) == "") {
+		writeError(w, http.StatusForbidden, "human_required", "a human confirms in Decide; an agent a human made auth admin may confirm by citing its recorded decision with decision_ref")
 		return
 	}
 	var decision primitives.OperatingRulingDecision
 	if strings.TrimSpace(body.DecisionRef) != "" {
+		author := ""
+		if !human {
+			author = principal.ActorID
+		}
 		var problem string
-		decision, problem = recordedRulingDecision(r.Context(), store, id, body.DecisionRef)
+		decision, problem = recordedRulingDecision(r.Context(), store, id, body.DecisionRef, author)
 		if problem != "" {
 			writeError(w, http.StatusBadRequest, "invalid_request", problem)
 			return
@@ -134,10 +141,11 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 	writeOperatingRulingResult(w, r, status, payload, err)
 }
 
-// recordedRulingDecision checks the human decision an agent cites. It must be
-// a live event the caller can read, record who decided (decided_by), and name
-// the ruling ID in its text, so one decision cannot confirm unrelated rulings.
-func recordedRulingDecision(ctx context.Context, store operatingRulingStore, id, ref string) (primitives.OperatingRulingDecision, string) {
+// recordedRulingDecision checks the decision an agent cites. It must be a live
+// event the caller can read, written by author when one is given, record who
+// decided (decided_by), and name the ruling ID in its text, so one decision
+// cannot confirm unrelated rulings.
+func recordedRulingDecision(ctx context.Context, store operatingRulingStore, id, ref, author string) (primitives.OperatingRulingDecision, string) {
 	ref = strings.TrimSpace(ref)
 	eventID, found := strings.CutPrefix(ref, "event:")
 	if !found || strings.TrimSpace(eventID) == "" || len(ref) > 256 {
@@ -149,6 +157,9 @@ func recordedRulingDecision(ctx context.Context, store operatingRulingStore, id,
 	}
 	if anyString(event["trashed_at"]) != "" || anyString(event["archived_at"]) != "" {
 		return primitives.OperatingRulingDecision{}, "decision_ref names a retired event"
+	}
+	if author != "" && anyString(event["actor_id"]) != author {
+		return primitives.OperatingRulingDecision{}, "cite a decision you recorded yourself"
 	}
 	payload, _ := event["payload"].(map[string]any)
 	decidedFor := strings.TrimSpace(anyString(payload["decided_by"]))
@@ -181,7 +192,7 @@ func handleWithdrawOperatingRulings(w http.ResponseWriter, r *http.Request, opts
 	}
 	human := isHumanPrincipal(principal)
 	status, payload, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.withdraw", principal.ActorID, body.RequestKey, body.RulingIDs, http.StatusOK, func(ctx context.Context) (map[string]any, error) {
-		rulings, err := store.WithdrawOperatingRulings(ctx, principal.ActorID, human, body.RulingIDs)
+		rulings, err := store.WithdrawOperatingRulings(ctx, principal.ActorID, human, body.RulingIDs, time.Now())
 		if err != nil {
 			return nil, err
 		}
@@ -194,6 +205,8 @@ func handleWithdrawOperatingRulings(w http.ResponseWriter, r *http.Request, opts
 	switch {
 	case errors.Is(err, primitives.ErrRulingNotYours):
 		writeError(w, http.StatusForbidden, "forbidden", err.Error())
+	case errors.Is(err, primitives.ErrRulingStillReferenced):
+		writeError(w, http.StatusConflict, "conflict", err.Error())
 	case errors.Is(err, primitives.ErrConflict) && !errors.Is(err, primitives.ErrMutationReplayConflict):
 		// The store names only rows visible through the caller's scope.
 		writeError(w, http.StatusConflict, "conflict", err.Error())

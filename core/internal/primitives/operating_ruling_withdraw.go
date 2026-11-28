@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"time"
 )
 
 // MaxOperatingRulingWithdrawals bounds one withdrawal request.
@@ -15,16 +16,19 @@ const MaxOperatingRulingWithdrawals = 200
 // ErrRulingNotYours rejects an agent withdrawing a proposal it did not make.
 var ErrRulingNotYours = errors.New("only the proposer or a human may withdraw this proposal")
 
+// ErrRulingStillReferenced reports a referrer the caller may not see.
+var ErrRulingStillReferenced = errors.New("conflict: a ruling you cannot see still refers to one of these proposals")
+
 // WithdrawOperatingRulings removes unconfirmed proposals together with their
-// names, so a merged ruling can carry those names. Nothing was ever decided on
-// a proposal, so no history is lost. Only proposals can be withdrawn: an
+// names, so a merged ruling can carry those names. Each withdrawn row is kept
+// whole in standing_ruling_withdrawals, so its text is never lost. Only proposals can be withdrawn: an
 // active or retired ruling changes through a human revoke or a superseding
 // ruling. An agent withdraws only its own proposals; a human may withdraw any.
 //
 // The set is withdrawn atomically. A proposal outside the set that still
 // relates to one inside it fails the request, so no remaining row points at a
 // missing ruling.
-func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, human bool, ids []string) ([]OperatingRuling, error) {
+func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, human bool, ids []string, now time.Time) ([]OperatingRuling, error) {
 	if len(ids) == 0 || len(ids) > MaxOperatingRulingWithdrawals {
 		return nil, workInvalid(fmt.Sprintf("withdraw 1 to %d proposals at a time", MaxOperatingRulingWithdrawals))
 	}
@@ -57,30 +61,40 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 			}
 			out = append(out, r)
 		}
-		var referrer, target string
-		err := tx.QueryRowContext(ctx, `SELECT s.ruling_id, w.value FROM standing_rulings s, json_each(?) w
+		var referrer, target, referrerStatus string
+		err := tx.QueryRowContext(ctx, `SELECT s.ruling_id, w.value, s.status FROM standing_rulings s, json_each(?) w
 		 WHERE s.ruling_id IS NOT NULL AND s.ruling_id NOT IN (SELECT value FROM json_each(?))
 		 AND (s.superseded_by=w.value OR s.superseded_by_hint=w.value
 		  OR EXISTS (SELECT 1 FROM json_each(s.relations_json) rel WHERE json_extract(rel.value,'$.ruling_id')=w.value))
-		 ORDER BY s.ruling_id LIMIT 1`, string(raw), string(raw)).Scan(&referrer, &target)
-		if err == nil {
+		 ORDER BY s.ruling_id LIMIT 1`, string(raw), string(raw)).Scan(&referrer, &target, &referrerStatus)
+		if err == nil && referrerStatus == "proposed" {
 			return fmt.Errorf("%w: %s still refers to %s; withdraw both together", ErrConflict, referrer, target)
+		}
+		if err == nil {
+			return fmt.Errorf("%w: %s is %s and still refers to %s, so %s cannot be withdrawn", ErrConflict, referrer, referrerStatus, target, target)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `UPDATE standing_rulings SET status='withdrawing' WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)); err != nil {
+			return err
+		}
+		withdrawnAt := now.UTC().Format(time.RFC3339Nano)
+		for _, r := range out {
+			record, _ := json.Marshal(r.JSON())
+			if _, err := tx.ExecContext(ctx, `INSERT INTO standing_ruling_withdrawals(ruling_id,withdrawn_by,withdrawn_at,record_json) VALUES (?,?,?,?)`, r.RulingID, actor, withdrawnAt, string(record)); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM standing_ruling_names WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)); err != nil {
 			return err
 		}
-		// The delete trigger bumps the projection revision.
+		// The delete triggers guard hidden referrers and bump the revision.
 		_, err = tx.ExecContext(ctx, `DELETE FROM standing_rulings WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw))
-		return err
+		return operatingRulingError(err)
 	})
 	if err != nil {
 		return nil, err
-	}
-	for i := range out {
-		out[i].Status = "withdrawn"
 	}
 	return out, nil
 }

@@ -335,7 +335,7 @@ func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path strin
 	}
 	result := []any{}
 	for _, row := range rows {
-		sent, err := a.sendRulingProposal(ctx, workspaces.configs[row.workspace], "rulings import", row.proposal)
+		sent, err := a.sendRulingProposal(ctx, workspaces.configs[row.workspace], "rulings import", row.proposal, "")
 		if err != nil {
 			return nil, fmt.Errorf("import %s after %d successful submissions (safe to retry the same index with the same workspace selection): %w", row.proposal.ID, len(result), err)
 		}

@@ -171,14 +171,18 @@ func TestRulingsReproposeAfterTerminalStatus(t *testing.T) {
 			defer srv.Close()
 			home, root := t.TempDir(), t.TempDir()
 			file := writeRulingReviewFile(t, root, "body.md", "Routing")
-			code, _, stderr := runRulingCLI(t, home, root, srv.URL, nil, "rulings", "propose", "--id-date", "2026-11-27", "--scope", "workspace", "--topic", "test", "--body-file", file, "--quote", "Quote")
+			code, stdout, stderr := runRulingCLI(t, home, root, srv.URL, nil, "rulings", "propose", "--id-date", "2026-11-27", "--scope", "workspace", "--topic", "test", "--body-file", file, "--quote", "Quote")
+			if status == "proposed" {
+				// An identical pending proposal is reported, not resent.
+				if code != 0 || len(reqs) != 0 || !strings.Contains(stdout, "R-20261127-01") {
+					t.Fatalf("identical proposal was resent or not reported: %d %q %q", code, stdout, stderr)
+				}
+				return
+			}
 			if code != 0 || len(reqs) != 1 {
 				t.Fatalf("expected proposal: %d %q", code, stderr)
 			}
 			want := "R-20261127-02"
-			if status == "proposed" {
-				want = "R-20261127-01"
-			}
 			if got := (<-reqs).ID; got != want {
 				t.Fatalf("selected ID %s, want %s", got, want)
 			}
