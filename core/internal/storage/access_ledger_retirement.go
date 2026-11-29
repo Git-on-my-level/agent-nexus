@@ -591,7 +591,7 @@ func reinstallRetiredAccessWriters(ctx context.Context, tx *sql.Tx) error {
 
 // reinstallMentionEdgeWriters makes the compact ledger the only edge digest
 // written by canonical edge changes. The mention buckets and resolved prose
-// ledger are unchanged. Once migration 155 adds ref_external, digests and
+// ledger are unchanged. Once migration 156 adds ref_external, digests and
 // prose scans use the original atom bytes rather than an external sentinel.
 func reinstallMentionEdgeWriters(ctx context.Context, tx *sql.Tx) error {
 	external, err := sqliteTableHasColumn(ctx, tx, "resource_access_edges", "ref_external")
@@ -651,6 +651,12 @@ func reinstallMentionEdgeWriters(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("reinstall mention edge writers: %w", err)
 		}
+	}
+	// The plain update trigger now has a WHEN, so migration 117's program
+	// narrowing must add UPDATE OF. Leaving it as AFTER UPDATE ON fails the
+	// recorded postcondition on the next open.
+	if err := restrictAdmissionUpdatePrograms(ctx, tx); err != nil {
+		return err
 	}
 	return nil
 }

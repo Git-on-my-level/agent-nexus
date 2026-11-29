@@ -90,7 +90,7 @@ changed it or when its content cannot be loaded or verified. A revision that
 cannot be loaded is skipped and logged, and the cursor still advances past it,
 so one bad row cannot wedge the job. No decision and no revision content byte
 changes.
-Migration 155 bounds prose amplification in the edge ledger. Atoms longer than
+Migration 156 bounds prose amplification in the edge ledger. Atoms longer than
 256 bytes are stored once in `resource_access_atom_bodies` and the edge row
 keeps a fixed-size `$anx-ref-body$` sentinel plus `ref_external`. The compact
 digest remains the digest of the original atom, so exact legacy-ID matches,

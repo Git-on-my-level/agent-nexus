@@ -10,7 +10,7 @@ import (
 	"agent-nexus-core/internal/resourceaccess"
 )
 
-// Migration 155 stores each distinct long authorization atom once. The edge
+// Migration 156 stores each distinct long authorization atom once. The edge
 // row and its unique index keep a fixed-size sentinel, so a message repeated
 // across hundreds of events no longer copies its prose into every b-tree.
 // Exact-key lookups use the digest embedded in the sentinel, which is the
