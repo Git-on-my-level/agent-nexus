@@ -29,7 +29,6 @@ func externalizeLongAccessAtomsChunk(ctx context.Context, tx *sql.Tx) (bool, err
 		if err := installLongAtomStorage(ctx, tx); err != nil {
 			return false, err
 		}
-		return false, nil
 	}
 	n, err := externalizeLongAtomBatch(ctx, tx, longAtomBatch)
 	if err != nil {
@@ -81,9 +80,6 @@ func installLongAtomStorage(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	if err := reinstallPMAtomTriggers(ctx, tx); err != nil {
-		return err
-	}
-	if err := installDocumentAccessHistory(ctx, tx); err != nil {
 		return err
 	}
 	for _, q := range externalAtomTriggerStatements() {
@@ -233,13 +229,17 @@ func verifyExternalizedAccessAtoms(ctx context.Context, tx *sql.Tx) error {
 	if !ready {
 		return errors.New("access atom externalize trigger missing")
 	}
+	// External rows are the only ones this migration rewrites. The partial index
+	// makes the check independent of how many short edges the workspace has.
+	start := strconv.Itoa(len(resourceaccess.AtomBodyPrefix) + 1)
 	checks := []struct{ name, query string }{
 		{"long inline atom", `SELECT EXISTS(SELECT 1 FROM resource_access_edges WHERE ` + resourceaccess.LongInlineAtomSQL("target_ref", "ref_external") + `)`},
-		{"external body", `SELECT EXISTS(SELECT 1 FROM resource_access_edges e WHERE e.ref_external=1 AND NOT EXISTS(
-			SELECT 1 FROM resource_access_atom_bodies b WHERE b.atom_key=unhex(substr(e.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `))
-			AND anx_resource_atom_key(b.body)=lower(substr(e.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `))))`},
-		{"compact key", `SELECT EXISTS(SELECT 1 FROM resource_access_edges e JOIN resource_access_compact_edges c ON c.edge_id=e.rowid
-			WHERE c.target_key!=unhex(` + resourceaccess.StoredAtomKeySQL("e.target_ref", "e.ref_external") + `))`},
+		{"external body", `SELECT EXISTS(SELECT 1 FROM resource_access_edges e INDEXED BY idx_access_edges_external_ref WHERE e.ref_external=1 AND NOT EXISTS(
+			SELECT 1 FROM resource_access_atom_bodies b WHERE b.atom_key=unhex(substr(e.target_ref,` + start + `))
+			AND anx_resource_atom_key(b.body)=lower(substr(e.target_ref,` + start + `))))`},
+		{"compact key", `SELECT EXISTS(SELECT 1 FROM resource_access_edges e INDEXED BY idx_access_edges_external_ref
+			JOIN resource_access_compact_edges c ON c.edge_id=e.rowid
+			WHERE e.ref_external=1 AND c.target_key!=unhex(substr(e.target_ref,` + start + `)))`},
 	}
 	for _, check := range checks {
 		var failed bool
