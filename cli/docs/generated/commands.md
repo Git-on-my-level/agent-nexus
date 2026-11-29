@@ -2960,7 +2960,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `inbox`, `write`
 - Error codes: `invalid_request`, `forbidden`, `not_found`, `conflict`, `idempotency_conflict`
 - Output: Returns `{ withdrawn }`.
-- Agent notes: Withdraw a ruling and every proposal relating to it in one request. Keep the same idempotency key when retrying.
+- Agent notes: List every proposal to withdraw; a remaining proposal that relates to one in the set fails the request, so include related proposals together.
 
 ## `runs.get`
 

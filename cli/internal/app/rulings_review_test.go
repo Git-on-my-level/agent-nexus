@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -305,4 +306,52 @@ func writeRulingReviewFile(t *testing.T, dir, name, contents string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// The withdraw and confirm commands send the documented bodies: withdraw
+// scopes its key to the projection revision; confirm sends decision_ref per ID.
+func TestRulingsWithdrawAndConfirmRequests(t *testing.T) {
+	type sent struct {
+		path string
+		body map[string]any
+	}
+	var mu sync.Mutex
+	var writes []sent
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/rulings/projection":
+			_, _ = fmt.Fprint(w, `{"source_revision":"rev-7","rulings":[{"ruling_id":"R-20261128-02","kind":"operating","scope":"workspace","status":"proposed","question":"Merged"}]}`)
+		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/rulings/"):
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			writes = append(writes, sent{r.URL.Path, body})
+			mu.Unlock()
+			if r.URL.Path == "/rulings/withdraw" {
+				_, _ = fmt.Fprint(w, `{"withdrawn":["R-20261128-02"]}`)
+				return
+			}
+			_, _ = fmt.Fprint(w, `{"ruling":{"ruling_id":"R-20261128-02","kind":"operating","status":"active","question":"Merged"}}`)
+		default:
+			_, _ = fmt.Fprint(w, `{"rulings":[]}`)
+		}
+	}))
+	defer srv.Close()
+	home, root := t.TempDir(), t.TempDir()
+	if code, _, stderr := runRulingCLI(t, home, root, srv.URL, nil, "rulings", "withdraw", "R-20261128-02"); code != 0 {
+		t.Fatalf("withdraw failed: %d %q", code, stderr)
+	}
+	if code, _, stderr := runRulingCLI(t, home, root, srv.URL, nil, "rulings", "confirm", "--decision", "event:ask-1", "R-20261128-02"); code != 0 {
+		t.Fatalf("confirm failed: %d %q", code, stderr)
+	}
+	if len(writes) != 2 || writes[0].path != "/rulings/withdraw" || writes[1].path != "/rulings/R-20261128-02/confirm" {
+		t.Fatalf("unexpected writes: %+v", writes)
+	}
+	ids, _ := writes[0].body["ruling_ids"].([]any)
+	if len(ids) != 1 || ids[0] != "R-20261128-02" || !strings.HasPrefix(fmt.Sprint(writes[0].body["idempotency_key"]), "withdraw:") {
+		t.Fatalf("withdraw body: %v", writes[0].body)
+	}
+	if writes[1].body["decision_ref"] != "event:ask-1" || !strings.HasPrefix(fmt.Sprint(writes[1].body["idempotency_key"]), "confirm:") {
+		t.Fatalf("confirm body: %v", writes[1].body)
+	}
 }

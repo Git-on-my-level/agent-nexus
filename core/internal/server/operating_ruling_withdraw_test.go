@@ -71,6 +71,9 @@ func TestOperatingRulingWithdrawMergeAndAnsweredConfirm(t *testing.T) {
 	hostStatus(t, status, 200, payload)
 	status, payload = withdraw(author.AccessToken, "w-typo", "R-20261112-09")
 	hostStatus(t, status, 404, payload)
+	// The archive proves only the caller's own withdrawals.
+	status, payload = withdraw(other.AccessToken, "w-probe", a)
+	hostStatus(t, status, 404, payload)
 	// A human may withdraw any proposal.
 	status, payload = withdraw(human.AccessToken, "w-human", c)
 	hostStatus(t, status, 200, payload)
@@ -224,5 +227,14 @@ func TestOperatingRulingWithdrawMergeAndAnsweredConfirm(t *testing.T) {
 	})
 	hostStatus(t, status, 201, payload)
 	status, payload = confirm(author.AccessToken, stale, "stale", "event:"+fmt.Sprint(staleAsk["id"]))
+	hostStatus(t, status, 400, payload)
+	// An ask that does not list an active ruling's digest never reports a
+	// confirmation of it.
+	other1 := ask("Confirm something else?")
+	if _, err := env.workspace.DB().ExecContext(ctx, `UPDATE events SET payload_json=json_set(payload_json,'$.payload.details','- R-20261128-09@0000000000000000') WHERE id=?`, other1); err != nil {
+		t.Fatal(err)
+	}
+	answer(other1, human.ActorID, "answered", "Confirm all")
+	status, payload = confirm(author.AccessToken, merged, "active-unlisted", "event:"+other1)
 	hostStatus(t, status, 400, payload)
 }

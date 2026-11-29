@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -89,9 +90,7 @@ func handleProposeOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 
 // handleConfirmOperatingRuling makes a proposal authoritative. A human
 // confirms in Decide. Any member may instead confirm on a human's answered
-// ask: decision_ref names a plain ask whose title or details, as the human
-// saw them, name this ruling ID, and a human answered it with a reply that
-// begins with "Confirm". Core
+// ask: see answeredRulingDecision for the exact rules. Core
 // verifies the answer, so the decision is the human's own. The ruling keeps
 // the ask reference and who answered.
 func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts handlerOptions, id string) {
@@ -119,22 +118,23 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 		writeError(w, http.StatusForbidden, "human_required", "a human confirms in Decide; an agent cites with decision_ref an ask a human answered with Confirm")
 		return
 	}
-	var decision primitives.OperatingRulingDecision
-	if strings.TrimSpace(body.DecisionRef) != "" {
-		var problem string
-		decision, problem = answeredRulingDecision(r.Context(), opts, store, id, body.DecisionRef)
-		if problem != "" {
-			writeError(w, http.StatusBadRequest, "invalid_request", problem)
-			return
-		}
-	}
 	// Keep the pre-decision request shape for human confirmations so their
-	// earlier receipts still replay.
+	// earlier receipts still replay. The ask is checked inside the mutation,
+	// after a replay would have returned the saved receipt.
+	ref := strings.TrimSpace(body.DecisionRef)
 	request := map[string]string{"ruling_id": id}
-	if decision.Ref != "" {
-		request["decision_ref"] = decision.Ref
+	if ref != "" {
+		request["decision_ref"] = ref
 	}
 	status, payload, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.confirm", principal.ActorID, body.RequestKey, request, http.StatusOK, func(ctx context.Context) (map[string]any, error) {
+		var decision primitives.OperatingRulingDecision
+		if ref != "" {
+			var problem string
+			decision, problem = answeredRulingDecision(ctx, opts, store, id, ref)
+			if problem != "" {
+				return nil, fmt.Errorf("%w: %s", primitives.ErrInvalidWorkRequest, problem)
+			}
+		}
 		ruling, err := store.ConfirmOperatingRuling(ctx, principal.ActorID, id, decision, time.Now())
 		if err != nil {
 			return nil, err

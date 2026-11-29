@@ -9,6 +9,11 @@ import (
 // Keep human requirements visible even for commands with custom help. This is
 // presentation only; core always decides whether a principal may act.
 func commandRequiresHuman(cmd registry.Command) bool {
+	// An agent confirms rulings on a human's answered ask; the human acts in
+	// that ask, not in this command.
+	if cmd.CommandID == "rulings.confirm" {
+		return false
+	}
 	for _, code := range cmd.ErrorCodes {
 		if code == "human_required" {
 			return true

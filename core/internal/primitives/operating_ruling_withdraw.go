@@ -42,7 +42,8 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 	sorted := append([]string(nil), ids...)
 	sort.Strings(sorted)
 	raw, _ := json.Marshal(sorted)
-	// The archive is metered storage: check the quota for the rows it copies.
+	// The archive is metered storage. It replaces rows already counted, so
+	// charge only its per-row overhead.
 	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
 		s.quotaMu.Lock()
 		defer s.quotaMu.Unlock()
@@ -53,8 +54,7 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 		}
 	}
 	var archiveBytes int64
-	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(length(ruling_title)+length(body)+length(source_quote)+length(source)+length(aliases_json)+length(relations_json)+1024),0)
-	 FROM standing_rulings WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)).Scan(&archiveBytes); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*)*1024 FROM standing_rulings WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)).Scan(&archiveBytes); err != nil {
 		return nil, err
 	}
 	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: archiveBytes}, blobLedgerWritePlan{}); err != nil {
@@ -72,7 +72,9 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 			if errors.Is(err, ErrNotFound) {
 				// A retry after a committed withdrawal: the archive proves it.
 				var archived int
-				if qerr := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM standing_ruling_withdrawals WHERE ruling_id=?`, id).Scan(&archived); qerr != nil {
+				// Only the caller's own withdrawals count, so the archive is
+				// not an oracle over rulings the caller cannot see.
+				if qerr := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM standing_ruling_withdrawals WHERE ruling_id=? AND withdrawn_by=?`, id, actor).Scan(&archived); qerr != nil {
 					return qerr
 				}
 				if archived > 0 {

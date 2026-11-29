@@ -72,7 +72,7 @@ type OperatingRulingDecision struct {
 // ContentDigest names a ruling's exact content as "<id>@<16 hex>". A
 // confirmation ask lists it, so a reproposed ID with other text needs a new ask.
 func (r OperatingRuling) ContentDigest() string {
-	raw, _ := json.Marshal([]any{r.Scope, r.Topic, r.Title, r.Body, r.SourceQuote, r.Source, r.Aliases, r.Relations})
+	raw, _ := json.Marshal([]any{r.Scope, r.Topic, r.Title, r.Body, r.SourceQuote, r.Source, r.Aliases, r.Relations, r.StatusHint, r.SupersededByHint})
 	sum := sha256.Sum256(raw)
 	return r.RulingID + "@" + hex.EncodeToString(sum[:8])
 }
@@ -310,6 +310,10 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 	if err != nil {
 		return r, err
 	}
+	// The cited ask must cover this exact content, whatever the current state.
+	if decision.Ref != "" && !strings.Contains(decision.Shown, r.ContentDigest()) {
+		return r, workInvalid("the answered ask does not list " + r.ContentDigest() + "; ask again for this content")
+	}
 	confirmedImport := r.DecidedAt != "" && ((r.Status == "superseded" && r.StatusHint == "superseded") ||
 		(r.Status == "revoked" && (r.StatusHint == "revoked" || r.StatusHint == "spent")))
 	if r.Status == "active" || confirmedImport {
@@ -317,9 +321,6 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 	}
 	if r.Status != "proposed" {
 		return r, ErrConflict
-	}
-	if decision.Ref != "" && !strings.Contains(decision.Shown, r.ContentDigest()) {
-		return r, workInvalid("the answered ask does not list " + r.ContentDigest() + "; ask again for this content")
 	}
 	if err := checkOperatingRulingCoverage(ctx, tx, r.OperatingRulingProposal); err != nil {
 		return r, err

@@ -6986,7 +6986,7 @@ paths:
       x-anx-surface: canonical
       x-anx-command-id: rulings.withdraw
       x-anx-cli-path: rulings withdraw
-      x-anx-agent-notes: Withdraw a ruling and every proposal relating to it in one request. Keep the same idempotency key when retrying.
+      x-anx-agent-notes: List every proposal to withdraw; a remaining proposal that relates to one in the set fails the request, so include related proposals together.
       x-anx-output-envelope: "Returns `{ withdrawn }`."
       x-anx-why: Clear proposals that a merged ruling replaces.
       x-anx-input-mode: json-body

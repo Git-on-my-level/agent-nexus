@@ -21043,7 +21043,7 @@
           ],
           "stability": "beta",
           "surface": "canonical",
-          "agent_notes": "Withdraw a ruling and every proposal relating to it in one request. Keep the same idempotency key when retrying.",
+          "agent_notes": "List every proposal to withdraw; a remaining proposal that relates to one in the set fails the request, so include related proposals together.",
           "body_schema": {
             "required": [
               {
@@ -30888,7 +30888,7 @@
           ],
           "stability": "beta",
           "surface": "canonical",
-          "agent_notes": "Withdraw a ruling and every proposal relating to it in one request. Keep the same idempotency key when retrying.",
+          "agent_notes": "List every proposal to withdraw; a remaining proposal that relates to one in the set fails the request, so include related proposals together.",
           "body_schema": {
             "required": [
               {

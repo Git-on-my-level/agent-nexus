@@ -10921,8 +10921,6 @@ Confirm proposals on a human's answered ask. The ask must list each ruling's con
 anx rulings confirm R-YYYYMMDD-NN... --decision event:<id>
 Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. Otherwise a human confirms in Decide.
 Ask first: anx ask listing each content_digest with proposals Confirm all and Hold, then anx await <ask-id>. Pass the ask's event ref as --decision.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
 
 ## `rulings import`
