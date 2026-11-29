@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"agent-nexus-cli/internal/config"
 	"agent-nexus-cli/internal/errnorm"
+	"agent-nexus-cli/internal/output"
 )
 
 var (
@@ -23,6 +25,10 @@ var (
 	rulingAliasPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 _.-]{0,95}$`)
 	rulingTopicPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 )
+
+// maxRulingAliases matches the server: a merged ruling keeps the names of
+// the proposals it replaces.
+const maxRulingAliases = 64
 
 func validRulingDateID(id string) bool {
 	if !rulingDateID.MatchString(id) || id[11:] == "00" {
@@ -83,8 +89,9 @@ func validateRulingRelations(id string, relations []rulingRelation) error {
 func validateRulingAliases(aliases []string) error {
 	seen := map[string]bool{}
 	for _, alias := range aliases {
-		if !rulingAliasPattern.MatchString(alias) || strings.TrimSpace(alias) != alias || rulingDateID.MatchString(alias) || seen[alias] {
-			return errnorm.Usage("invalid_ruling_alias", "aliases must be distinct legacy names")
+		dateAlias := rulingDateID.MatchString(alias)
+		if seen[alias] || (dateAlias && !validRulingDateID(alias)) || (!dateAlias && (!rulingAliasPattern.MatchString(alias) || strings.TrimSpace(alias) != alias)) {
+			return errnorm.Usage("invalid_ruling_alias", "aliases must be distinct legacy names or the date IDs of withdrawn proposals")
 		}
 		seen[alias] = true
 	}
@@ -128,8 +135,8 @@ func (r rulingProposal) validateContent() error {
 			return errnorm.Usage("invalid_ruling_proposal", fmt.Sprintf("%s must contain text and be at most %d characters", field.name, field.max))
 		}
 	}
-	if len(r.Aliases) > 32 || len(r.Relations) > 200 {
-		return errnorm.Usage("invalid_ruling_proposal", "at most 32 aliases and 200 relations are allowed")
+	if len(r.Aliases) > maxRulingAliases || len(r.Relations) > 200 {
+		return errnorm.Usage("invalid_ruling_proposal", fmt.Sprintf("at most %d aliases and 200 relations are allowed", maxRulingAliases))
 	}
 	return nil
 }
@@ -153,6 +160,12 @@ func (a *App) proposeRuling(ctx context.Context, cfg config.Resolved, args rulin
 		return nil, err
 	}
 	selected := anyString(snapshot.projections[0]["workspace_url"])
+	revision := anyString(snapshot.projections[0]["source_revision"])
+	if validRulingDateID(req.ID) && snapshot.namespaces[req.ID] == selected && sameRulingProposal(snapshot.names[req.ID], req) {
+		// Already proposed with this content: report it instead of resending.
+		row := snapshot.names[req.ID]
+		return a.rulingsOutput(cfg, map[string]any{"ruling": row}, []string{formatRuling(row, false)}, snapshot), nil
+	}
 	if !validRulingDateID(req.ID) {
 		prefix := "R-" + strings.ReplaceAll(req.ID, "-", "") + "-"
 		targets := make(map[string]bool, len(req.Relations))
@@ -170,8 +183,8 @@ func (a *App) proposeRuling(ctx context.Context, cfg config.Resolved, args rulin
 					req.ID = id
 				}
 			} else if home == selected && sameRulingProposal(snapshot.names[id], req) {
-				req.ID = id
-				break
+				row := snapshot.names[id]
+				return a.rulingsOutput(cfg, map[string]any{"ruling": row}, []string{formatRuling(row, false)}, snapshot), nil
 			}
 		}
 		if req.ID == "" {
@@ -181,7 +194,10 @@ func (a *App) proposeRuling(ctx context.Context, cfg config.Resolved, args rulin
 	if err := checkRulingWriteNames(snapshot, req, selected); err != nil {
 		return nil, err
 	}
-	ruling, err := a.sendRulingProposal(ctx, cfg, "rulings propose", req)
+	// The projection revision scopes the request key: a retry before the
+	// write lands reuses it, while proposing again after a withdrawal does not
+	// replay the earlier receipt.
+	ruling, err := a.sendRulingProposal(ctx, cfg, "rulings propose", req, revision)
 	if err != nil {
 		return nil, err
 	}
@@ -229,11 +245,14 @@ func checkRulingWriteNames(snapshot rulingCollection, req rulingProposal, select
 	return nil
 }
 
-func (a *App) sendRulingProposal(ctx context.Context, cfg config.Resolved, command string, req rulingProposal) (map[string]any, error) {
+func (a *App) sendRulingProposal(ctx context.Context, cfg config.Resolved, command string, req rulingProposal, keyScope string) (map[string]any, error) {
 	write := rulingWrite{rulingProposal: req}
 	canonical, err := json.Marshal(write)
 	if err != nil {
 		return nil, err
+	}
+	if keyScope != "" {
+		canonical = append(canonical, []byte("\x00"+keyScope)...)
 	}
 	write.RequestKey = fmt.Sprintf("ruling:%x", sha256.Sum256(canonical))
 	result, err := a.invokeRawJSON(ctx, cfg, command, http.MethodPost, "/rulings/propose", write)
@@ -277,4 +296,67 @@ func (a *App) readRulingInput(path string, max int64) ([]byte, error) {
 		return nil, errnorm.Usage("rulings_input_too_large", "ruling input exceeds size limit")
 	}
 	return raw, nil
+}
+
+// withdrawRulings removes unconfirmed proposals in one atomic request and
+// refreshes the cached projection so their names are free at once.
+func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []string) (*commandResult, error) {
+	sorted := append([]string(nil), ids...)
+	sort.Strings(sorted)
+	before, err := a.collectRulings(ctx, cfg, true, true)
+	if err != nil {
+		return nil, err
+	}
+	// Scope the key to the projection revision, so withdrawing a re-proposed
+	// ID never replays the earlier withdrawal's receipt.
+	revision := anyString(before.projections[0]["source_revision"])
+	key := fmt.Sprintf("withdraw:%x", sha256.Sum256([]byte(strings.Join(sorted, ",")+"\x00"+revision)))
+	result, err := a.invokeRawJSON(ctx, cfg, "rulings withdraw", http.MethodPost, "/rulings/withdraw", map[string]any{"ruling_ids": sorted, "idempotency_key": key})
+	if err != nil {
+		return nil, err
+	}
+	withdrawn := []string{}
+	for _, raw := range asSlice(commandResultBody(result)["withdrawn"]) {
+		withdrawn = append(withdrawn, anyString(raw))
+	}
+	// The write has landed; a failed refresh only warns.
+	snapshot := a.refreshAfterRulingWrite(ctx, cfg, before)
+	lines := []string{fmt.Sprintf("withdrew %d proposal(s): %s", len(withdrawn), strings.Join(withdrawn, ", "))}
+	return a.rulingsOutput(cfg, map[string]any{"withdrawn": withdrawn}, lines, snapshot), nil
+}
+
+// confirmRulings confirms proposals on a human's answered ask. The server
+// checks that the ask names each ruling ID and that a human answered Confirm.
+// A human confirms in Decide instead.
+func (a *App) confirmRulings(ctx context.Context, cfg config.Resolved, ids []string, decision string) (*commandResult, error) {
+	rulings := []map[string]any{}
+	lines := []string{}
+	for _, id := range ids {
+		key := fmt.Sprintf("confirm:%x", sha256.Sum256([]byte(id+"\x00"+decision)))
+		result, err := a.invokeRawJSON(ctx, cfg, "rulings confirm", http.MethodPost, "/rulings/"+id+"/confirm", map[string]any{"idempotency_key": key, "decision_ref": decision})
+		if err != nil {
+			// Confirmations replay by request key, so rerunning is safe.
+			return nil, err
+		}
+		ruling := asMap(commandResultBody(result)["ruling"])
+		if ruling == nil {
+			return nil, errnorm.Local("rulings_confirm_invalid", "confirmation response is missing the ruling")
+		}
+		rulings = append(rulings, ruling)
+		lines = append(lines, formatRuling(ruling, false))
+	}
+	// The writes have landed; a failed refresh only warns.
+	snapshot := a.refreshAfterRulingWrite(ctx, cfg, rulingCollection{})
+	return a.rulingsOutput(cfg, map[string]any{"rulings": rulings}, lines, snapshot), nil
+}
+
+// refreshAfterRulingWrite re-reads the projection after a committed write.
+// A failure is a warning, never a failed command, so a retry is not needed.
+func (a *App) refreshAfterRulingWrite(ctx context.Context, cfg config.Resolved, fallback rulingCollection) rulingCollection {
+	snapshot, err := a.collectRulings(ctx, cfg, true, true)
+	if err != nil {
+		fallback.warnings = append(append([]output.Warning(nil), fallback.warnings...), output.Warning{Code: "rulings_projection_unavailable", Message: "the write succeeded; refreshing the ruling projection failed: " + err.Error()})
+		return fallback
+	}
+	return snapshot
 }

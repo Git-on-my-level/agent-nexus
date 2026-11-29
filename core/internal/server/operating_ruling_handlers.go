@@ -3,10 +3,12 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/primitives"
 )
 
@@ -14,8 +16,11 @@ type operatingRulingStore interface {
 	OperatingRulingPage(context.Context, string) ([]primitives.OperatingRuling, string, string, error)
 	OperatingRulingDecisions(context.Context, time.Time) ([]map[string]any, bool, error)
 	ProposeOperatingRuling(context.Context, string, primitives.OperatingRulingProposal, time.Time) (primitives.OperatingRuling, error)
-	ConfirmOperatingRuling(context.Context, string, string, time.Time) (primitives.OperatingRuling, error)
+	ConfirmOperatingRuling(context.Context, string, string, primitives.OperatingRulingDecision, time.Time) (primitives.OperatingRuling, error)
 	RevokeOperatingRuling(context.Context, string, string, time.Time) (primitives.OperatingRuling, error)
+	WithdrawOperatingRulings(context.Context, string, bool, []string, time.Time) ([]primitives.OperatingRuling, error)
+	GetEvent(context.Context, string) (map[string]any, error)
+	HumanAttentionAnswer(context.Context, string) (string, string, bool, error)
 }
 
 func operatingRulingStoreFrom(w http.ResponseWriter, opts handlerOptions) (operatingRulingStore, bool) {
@@ -83,8 +88,13 @@ func handleProposeOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 	writeOperatingRulingResult(w, r, status, payload, err)
 }
 
+// handleConfirmOperatingRuling makes a proposal authoritative. A human
+// confirms in Decide. Any member may instead confirm on a human's answered
+// ask: see answeredRulingDecision for the exact rules. Core
+// verifies the answer, so the decision is the human's own. The ruling keeps
+// the ask reference and who answered.
 func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts handlerOptions, id string) {
-	principal, ok := requireHumanPrincipal(w, r, opts)
+	principal, ok := requireAuthenticatedPrincipal(w, r, opts)
 	if !ok {
 		return
 	}
@@ -93,7 +103,8 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 		return
 	}
 	var body struct {
-		RequestKey string `json:"idempotency_key"`
+		RequestKey  string `json:"idempotency_key"`
+		DecisionRef string `json:"decision_ref"`
 	}
 	if !decodeJSONBody(w, r, &body) || !requireRulingRequestKey(w, body.RequestKey) {
 		return
@@ -102,14 +113,124 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 		writeError(w, http.StatusBadRequest, "invalid_request", "confirmation requires a ruling date ID")
 		return
 	}
-	status, payload, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.confirm", principal.ActorID, body.RequestKey, map[string]string{"ruling_id": id}, http.StatusOK, func(ctx context.Context) (map[string]any, error) {
-		ruling, err := store.ConfirmOperatingRuling(ctx, principal.ActorID, id, time.Now())
+	human := isHumanPrincipal(principal)
+	if !human && strings.TrimSpace(body.DecisionRef) == "" {
+		writeError(w, http.StatusForbidden, "human_required", "a human confirms in Decide; an agent cites with decision_ref an ask a human answered with Confirm")
+		return
+	}
+	// Keep the pre-decision request shape for human confirmations so their
+	// earlier receipts still replay. The ask is checked inside the mutation,
+	// after a replay would have returned the saved receipt.
+	ref := strings.TrimSpace(body.DecisionRef)
+	request := map[string]string{"ruling_id": id}
+	if ref != "" {
+		request["decision_ref"] = ref
+	}
+	status, payload, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.confirm", principal.ActorID, body.RequestKey, request, http.StatusOK, func(ctx context.Context) (map[string]any, error) {
+		var decision primitives.OperatingRulingDecision
+		if ref != "" {
+			var problem string
+			decision, problem = answeredRulingDecision(ctx, opts, store, id, ref)
+			if problem != "" {
+				return nil, fmt.Errorf("%w: %s", primitives.ErrInvalidWorkRequest, problem)
+			}
+		}
+		ruling, err := store.ConfirmOperatingRuling(ctx, principal.ActorID, id, decision, time.Now())
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"ruling": ruling.JSON()}, nil
 	})
 	writeOperatingRulingResult(w, r, status, payload, err)
+}
+
+// answeredRulingDecision verifies the human decision an agent cites: a plain,
+// never-revised ask the caller can read whose title or details list this
+// ruling's content digest, answered by a human principal with exactly
+// "Confirm all" or "Confirm <id>". Review asks never confirm a ruling. The
+// store checks the digest against the ruling's current content.
+func answeredRulingDecision(ctx context.Context, opts handlerOptions, store operatingRulingStore, id, ref string) (primitives.OperatingRulingDecision, string) {
+	ref = strings.TrimSpace(ref)
+	askID, found := strings.CutPrefix(ref, "event:")
+	if !found || strings.TrimSpace(askID) == "" || len(ref) > 256 {
+		return primitives.OperatingRulingDecision{}, "decision_ref must be event:<ask-id> of an ask a human answered"
+	}
+	ask, err := store.GetEvent(ctx, askID)
+	if err != nil || ask == nil || anyString(ask["type"]) != humanAttentionRequestedEventType || anyString(ask["trashed_at"]) != "" || anyString(ask["archived_at"]) != "" {
+		return primitives.OperatingRulingDecision{}, "decision_ref does not name an ask you can read"
+	}
+	askPayload, _ := ask["payload"].(map[string]any)
+	if kind := anyString(askPayload["kind"]); kind != "ask" {
+		return primitives.OperatingRulingDecision{}, "decision_ref must be a plain ask, not a " + kind
+	}
+	responseID, responder, revised, err := store.HumanAttentionAnswer(ctx, askID)
+	if err != nil || responseID == "" {
+		return primitives.OperatingRulingDecision{}, "the ask has no answer yet"
+	}
+	if revised {
+		return primitives.OperatingRulingDecision{}, "a revised ask cannot confirm a ruling; ask again"
+	}
+	if opts.authStore == nil {
+		return primitives.OperatingRulingDecision{}, "cannot verify who answered the ask"
+	}
+	answerer, err := opts.authStore.PrincipalForActor(ctx, responder)
+	if err != nil || answerer.PrincipalKind != string(auth.PrincipalKindHuman) {
+		return primitives.OperatingRulingDecision{}, "a human must answer the ask"
+	}
+	response, err := store.GetEvent(ctx, responseID)
+	if err != nil || response == nil {
+		return primitives.OperatingRulingDecision{}, "cannot read the answer to the ask"
+	}
+	payload, _ := response["payload"].(map[string]any)
+	outcome, reply := anyString(payload["outcome"]), strings.TrimSpace(anyString(payload["response_text"]))
+	if outcome != "answered" || (!strings.EqualFold(reply, "Confirm all") && !strings.EqualFold(reply, "Confirm "+id)) {
+		return primitives.OperatingRulingDecision{}, `the human's answer must be exactly "Confirm all" or "Confirm ` + id + `"`
+	}
+	shown := anyString(askPayload["title"]) + "\n" + anyString(askPayload["details"])
+	return primitives.OperatingRulingDecision{Ref: "event:" + askID, DecidedFor: firstNonEmptyBriefString(answerer.Username, responder), Shown: shown}, ""
+}
+
+// handleWithdrawOperatingRulings removes unconfirmed proposals and releases
+// their names. An agent withdraws its own; a human may withdraw any.
+func handleWithdrawOperatingRulings(w http.ResponseWriter, r *http.Request, opts handlerOptions) {
+	principal, ok := requireAuthenticatedPrincipal(w, r, opts)
+	if !ok {
+		return
+	}
+	store, ok := operatingRulingStoreFrom(w, opts)
+	if !ok {
+		return
+	}
+	var body struct {
+		RulingIDs  []string `json:"ruling_ids"`
+		RequestKey string   `json:"idempotency_key"`
+	}
+	if !decodeJSONBody(w, r, &body) || !requireRulingRequestKey(w, body.RequestKey) {
+		return
+	}
+	human := isHumanPrincipal(principal)
+	status, payload, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.withdraw", principal.ActorID, body.RequestKey, body.RulingIDs, http.StatusOK, func(ctx context.Context) (map[string]any, error) {
+		rulings, err := store.WithdrawOperatingRulings(ctx, principal.ActorID, human, body.RulingIDs, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, 0, len(rulings))
+		for _, ruling := range rulings {
+			ids = append(ids, ruling.RulingID)
+		}
+		return map[string]any{"withdrawn": ids}, nil
+	})
+	switch {
+	case errors.Is(err, primitives.ErrRulingNotYours):
+		writeError(w, http.StatusForbidden, "forbidden", err.Error())
+	case errors.Is(err, primitives.ErrRulingStillReferenced):
+		writeError(w, http.StatusConflict, "conflict", err.Error())
+	case errors.Is(err, primitives.ErrConflict) && !errors.Is(err, primitives.ErrMutationReplayConflict):
+		// The store names only rows visible through the caller's scope.
+		writeError(w, http.StatusConflict, "conflict", err.Error())
+	default:
+		writeOperatingRulingResult(w, r, status, payload, err)
+	}
 }
 
 func requireRulingRequestKey(w http.ResponseWriter, key string) bool {

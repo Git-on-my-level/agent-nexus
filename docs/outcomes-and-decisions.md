@@ -167,6 +167,25 @@ a replay receipt. An agent who receives `needs_relation` can add the missing
 declarations and resubmit. Confirmation checks for new active peers before
 applying the proposal.
 
+An agent may also confirm by citing an answered ask with `decision_ref`. It
+must be a plain ask that was never revised and that the caller can read. Its
+title or details must list the ruling's `content_digest`
+(`<id>@<16 hex>` over its scope, topic, title, body, quote, source, aliases
+and relations). A human principal must have answered exactly "Confirm all" or
+"Confirm <id>". Core verifies the answerer and that the digest still matches,
+so a reproposed ID with different text needs a new ask, and one ask can confirm several
+merged rulings in one human tap. The ruling keeps `decided_for` and
+`decision_recorded`, and the ask reference stays in storage. An agent may
+withdraw its own unconfirmed proposals (`POST /rulings/withdraw`) as one atomic
+set:
+
+- Withdrawing frees their IDs and legacy names, so a merged ruling can carry
+  them as aliases.
+- Each withdrawn row is archived whole.
+- A storage trigger refuses the delete while any other row, hidden or not,
+  still refers to one in the set.
+- Active and retired rulings change only through revoke or supersession.
+
 Core owns workspace state and enforces uniqueness in that workspace. The CLI
 reads authorized workspaces from its local enrollment catalog and combines
 their account-scope rulings with the selected workspace's rulings. It warns

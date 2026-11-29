@@ -1396,6 +1396,12 @@
     "method": "POST",
     "path": "/rulings/{ruling_id}/confirm",
     "policy": "reference-write",
-    "reason": "Human-only confirmation of a visible proposal and its visible targets."
+    "reason": "Confirmation of a visible proposal and its visible targets by a human, or by a member citing a readable ask naming the ruling that a human answered with Confirm."
+  },
+  {
+    "method": "POST",
+    "path": "/rulings/withdraw",
+    "policy": "reference-write",
+    "reason": "Proposer or human withdrawal of visible unconfirmed proposals with a durable request key."
   }
 ]

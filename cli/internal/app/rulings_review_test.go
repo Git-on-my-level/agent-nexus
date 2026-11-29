@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -112,16 +113,42 @@ func TestRulingsCheckJSONFindingStatus(t *testing.T) {
 	}
 }
 
-func TestRulingsConfirmationHasNoCLIPath(t *testing.T) {
+// Agents confirm only through the hand-written command, which requires a
+// human-answered ask; the server enforces the same rule for raw HTTP.
+func TestRulingsConfirmationRequiresRecordedDecision(t *testing.T) {
+	found := false
 	for _, spec := range registry.CommandSpecs() {
 		if spec.CommandID == "rulings.confirm" {
-			if spec.CLIPath != "" || spec.Method != "POST" || spec.Path != "/rulings/{ruling_id}/confirm" {
-				t.Fatalf("confirmation should be an HTTP-only operation: %+v", spec)
+			found = true
+			if spec.CLIPath != "rulings confirm" || spec.Method != "POST" || spec.Path != "/rulings/{ruling_id}/confirm" {
+				t.Fatalf("unexpected confirmation contract: %+v", spec)
 			}
-			return
 		}
 	}
-	t.Fatal("confirmation HTTP contract is missing")
+	if !found {
+		t.Fatal("confirmation HTTP contract is missing")
+	}
+	for _, args := range [][]string{
+		{"confirm", "R-20261128-02"},
+		{"confirm", "R-20261128-02", "--decision", "note-1"},
+		{"confirm", "--decision", "event:1"},
+		{"withdraw"},
+		{"withdraw", "R-20261128-02", "R-20261128-02"},
+		{"withdraw", "R1"},
+	} {
+		if _, err := parseRulingsArgs(args); err == nil {
+			t.Fatalf("parseRulingsArgs(%q) accepted invalid input", args)
+		}
+	}
+	if p, err := parseRulingsArgs([]string{"confirm", "R-20261128-02", "R-20261128-03", "--decision", "event:ev-1"}); err != nil || len(p.ids) != 2 || p.decision != "event:ev-1" {
+		t.Fatalf("confirm parse: %+v %v", p, err)
+	}
+	if err := validateRulingAliases([]string{"R17", "R-20261114-01"}); err != nil {
+		t.Fatalf("a withdrawn date ID should be a valid alias: %v", err)
+	}
+	if err := validateRulingAliases([]string{"R-20261114-00"}); err == nil {
+		t.Fatal("an invalid date ID alias was accepted")
+	}
 }
 
 func TestRulingsProjectionRetriesLegacy404(t *testing.T) {
@@ -279,4 +306,52 @@ func writeRulingReviewFile(t *testing.T, dir, name, contents string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// The withdraw and confirm commands send the documented bodies: withdraw
+// scopes its key to the projection revision; confirm sends decision_ref per ID.
+func TestRulingsWithdrawAndConfirmRequests(t *testing.T) {
+	type sent struct {
+		path string
+		body map[string]any
+	}
+	var mu sync.Mutex
+	var writes []sent
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/rulings/projection":
+			_, _ = fmt.Fprint(w, `{"source_revision":"rev-7","rulings":[{"ruling_id":"R-20261128-02","kind":"operating","scope":"workspace","status":"proposed","question":"Merged"}]}`)
+		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/rulings/"):
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			writes = append(writes, sent{r.URL.Path, body})
+			mu.Unlock()
+			if r.URL.Path == "/rulings/withdraw" {
+				_, _ = fmt.Fprint(w, `{"withdrawn":["R-20261128-02"]}`)
+				return
+			}
+			_, _ = fmt.Fprint(w, `{"ruling":{"ruling_id":"R-20261128-02","kind":"operating","status":"active","question":"Merged"}}`)
+		default:
+			_, _ = fmt.Fprint(w, `{"rulings":[]}`)
+		}
+	}))
+	defer srv.Close()
+	home, root := t.TempDir(), t.TempDir()
+	if code, _, stderr := runRulingCLI(t, home, root, srv.URL, nil, "rulings", "withdraw", "R-20261128-02"); code != 0 {
+		t.Fatalf("withdraw failed: %d %q", code, stderr)
+	}
+	if code, _, stderr := runRulingCLI(t, home, root, srv.URL, nil, "rulings", "confirm", "--decision", "event:ask-1", "R-20261128-02"); code != 0 {
+		t.Fatalf("confirm failed: %d %q", code, stderr)
+	}
+	if len(writes) != 2 || writes[0].path != "/rulings/withdraw" || writes[1].path != "/rulings/R-20261128-02/confirm" {
+		t.Fatalf("unexpected writes: %+v", writes)
+	}
+	ids, _ := writes[0].body["ruling_ids"].([]any)
+	if len(ids) != 1 || ids[0] != "R-20261128-02" || !strings.HasPrefix(fmt.Sprint(writes[0].body["idempotency_key"]), "withdraw:") {
+		t.Fatalf("withdraw body: %v", writes[0].body)
+	}
+	if writes[1].body["decision_ref"] != "event:ask-1" || !strings.HasPrefix(fmt.Sprint(writes[1].body["idempotency_key"]), "confirm:") {
+		t.Fatalf("confirm body: %v", writes[1].body)
+	}
 }
