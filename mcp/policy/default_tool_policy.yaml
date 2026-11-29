@@ -808,6 +808,12 @@ commands:
   "overview.changes":
     classification: exposed_read
     reason: "Principal-scoped bounded visit digest; reads without advancing the baseline."
+  "brief.decisions.get":
+    classification: unsupported_other
+    reason: "Decide reads one open ask the brief cap left out. Agents keep using brief.get."
+  "brief.decisions.list":
+    classification: unsupported_other
+    reason: "Decide pages open asks past the brief cap. Agents keep using brief.get."
   "brief.get":
     classification: exposed_read
     reason: "brief.v1: the caller's decisions, initiatives against promises, own asks and answers."

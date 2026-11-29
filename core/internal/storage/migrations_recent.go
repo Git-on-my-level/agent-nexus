@@ -126,6 +126,23 @@ var recentMigrations = []migration{
 		   OR EXISTS (SELECT 1 FROM json_each(s.relations_json) rel WHERE json_extract(rel.value,'$.ruling_id')=OLD.ruling_id))))
 		 BEGIN SELECT RAISE(ABORT, 'standing ruling still referenced'); END`,
 	}},
+	// Decide permalinks and the past-cap page. Inbox ids are not a primary key,
+	// and open asks have no recipient-leading index, so a point read or a page
+	// would scan every open ask in the workspace. Both indexes are expressions
+	// the decision page query repeats; scoped reads strip INDEXED BY idx_brief_*
+	// and the predicates still have to seek these indexes.
+	{Version: 155, Statements: []string{
+		`CREATE INDEX IF NOT EXISTS idx_brief_asks_inbox_item ON brief_asks(inbox_item_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_brief_asks_open_recipient ON brief_asks(
+		  recipient,
+		  CASE WHEN decide_by IS NULL OR decide_by='' THEN 1 ELSE 0 END,
+		  decide_by,
+		  blocks_count DESC,
+		  CASE lower(trim(priority)) WHEN 'critical' THEN 0 WHEN 'p0' THEN 0 WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'p1' THEN 1 WHEN 'medium' THEN 2 WHEN 'p2' THEN 2 WHEN 'normal' THEN 2 WHEN 'low' THEN 3 WHEN 'p3' THEN 3 ELSE 4 END,
+		  created_at,
+		  ask_id
+		) WHERE state='open'`,
+	}},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

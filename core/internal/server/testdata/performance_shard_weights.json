@@ -112,6 +112,14 @@
     "milliseconds": 20000
   },
   {
+    "key": "GET /brief/decisions",
+    "milliseconds": 4500
+  },
+  {
+    "key": "GET /brief/decisions/{ask_id}",
+    "milliseconds": 2500
+  },
+  {
     "key": "GET /cards",
     "milliseconds": 26163
   },

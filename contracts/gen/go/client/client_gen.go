@@ -1135,6 +1135,25 @@ var CommandRegistry = []CommandSpec{
 		},
 	},
 	{
+		CommandID:  "brief.decisions.get",
+		CLIPath:    "",
+		Method:     "GET",
+		Path:       "/brief/decisions/{ask_id}",
+		PathParams: []string{"ask_id"},
+		InputMode:  "none",
+		Stability:  "beta",
+		Concepts:   []string{"home", "inbox"},
+	},
+	{
+		CommandID: "brief.decisions.list",
+		CLIPath:   "",
+		Method:    "GET",
+		Path:      "/brief/decisions",
+		InputMode: "none",
+		Stability: "beta",
+		Concepts:  []string{"home", "inbox"},
+	},
+	{
 		CommandID: "brief.get",
 		CLIPath:   "orient",
 		Group:     "orient",
@@ -4092,6 +4111,14 @@ func (c *Client) BoardsUnarchive(ctx context.Context, pathParams map[string]stri
 
 func (c *Client) BoardsWorkspace(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "boards.workspace", pathParams, opts)
+}
+
+func (c *Client) BriefDecisionsGet(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "brief.decisions.get", pathParams, opts)
+}
+
+func (c *Client) BriefDecisionsList(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "brief.decisions.list", nil, opts)
 }
 
 func (c *Client) BriefGet(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {

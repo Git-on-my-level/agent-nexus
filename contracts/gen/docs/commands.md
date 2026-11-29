@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `287`
+- Commands: `289`
 
 ## `actors.create`
 
@@ -1174,6 +1174,30 @@ Generated from `contracts/anx-openapi.yaml`.
 - Agent notes: Stops only the canonical host service; interrupted callback outcomes require reconciliation.
 - Examples:
   - Operate the opt-in host bridge.: `anx bridge stop`
+
+## `brief.decisions.get`
+
+- HTTP: `GET /brief/decisions/{ask_id}`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `none`
+- Why: A permalink must open an ask the brief cap left out, and must not call a still-open ask closed.
+- Concepts: `home`, `inbox`
+- Error codes: `auth_required`, `invalid_token`, `not_found`, `not_open`, `brief_unavailable`
+- Output: Returns `{ decision }` using the brief.v1 decision shape. 409 not_open and 404 not_found have no decision.
+- Agent notes: Point read. ask_id seeks brief_asks by primary key; an inbox item id seeks idx_brief_asks_inbox_item. The event and thread join by primary key. A batch loads at most 10 open siblings through idx_brief_asks_batch. No workspace scan.
+
+## `brief.decisions.list`
+
+- HTTP: `GET /brief/decisions`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `none`
+- Why: An open ask past the 50-item brief cap must stay reachable from Decide.
+- Concepts: `home`, `inbox`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `brief_unavailable`
+- Output: Returns `{ decisions, total, next_cursor? }`. next_cursor is omitted on the last page.
+- Agent notes: One equality seek per reader identity on idx_brief_asks_open_recipient (partial, state=open), limit at most 50. COUNT seeks the existing idx_attention_asks_recipient (recipient, state) for those same identities. Events and threads join by primary key. The count is the reader's open asks, not the workspace. GET /brief is unchanged.
 
 ## `brief.get`
 

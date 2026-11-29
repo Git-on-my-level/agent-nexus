@@ -3,7 +3,7 @@
   "contract_version": "0.6.0",
   "generated_by": "core/cmd/contract-gen",
   "extension_prefix": "x-anx-",
-  "command_count": 287,
+  "command_count": 289,
   "commands": [
     {
       "command_id": "actors.create",
@@ -4843,6 +4843,70 @@
       ],
       "go_method": "",
       "ts_method": ""
+    },
+    {
+      "command_id": "brief.decisions.get",
+      "cli_path": "",
+      "method": "GET",
+      "path": "/brief/decisions/{ask_id}",
+      "operation_id": "getBriefDecision",
+      "summary": "Read one ask as a Decide decision",
+      "description": "The decision card for one ask, whether or not it is inside the 50-item brief. `ask_id` is an event id, `event:\u003cid\u003e`, or the ask's inbox item id. A visible ask that is no longer open returns 409 not_open and no card. An unknown ask, or one that is not a decision for this caller, returns 404. An open batch member returns the group, so answering the permalink answers every open member.",
+      "why": "A permalink must open an ask the brief cap left out, and must not call a still-open ask closed.",
+      "input_mode": "none",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `{ decision }` using the brief.v1 decision shape. 409 not_open and 404 not_found have no decision.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "not_found",
+        "not_open",
+        "brief_unavailable"
+      ],
+      "concepts": [
+        "home",
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Point read. ask_id seeks brief_asks by primary key; an inbox item id seeks idx_brief_asks_inbox_item. The event and thread join by primary key. A batch loads at most 10 open siblings through idx_brief_asks_batch. No workspace scan.",
+      "path_params": [
+        "ask_id"
+      ],
+      "go_method": "BriefDecisionsGet",
+      "ts_method": "briefDecisionsGet"
+    },
+    {
+      "command_id": "brief.decisions.list",
+      "cli_path": "",
+      "method": "GET",
+      "path": "/brief/decisions",
+      "operation_id": "listBriefDecisions",
+      "summary": "Page the caller's open asks past the brief cap",
+      "description": "Open asks addressed to the caller, in the same order as brief.v1 decisions (deadline, then blocks, priority, age, id). The brief itself stops at 50. This page continues from an opaque cursor. `limit=0` returns the total and no rows, for the \"showing 50 of N\" label. A batch still counts each open member.",
+      "why": "An open ask past the 50-item brief cap must stay reachable from Decide.",
+      "input_mode": "none",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `{ decisions, total, next_cursor? }`. next_cursor is omitted on the last page.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request",
+        "brief_unavailable"
+      ],
+      "concepts": [
+        "home",
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "One equality seek per reader identity on idx_brief_asks_open_recipient (partial, state=open), limit at most 50. COUNT seeks the existing idx_attention_asks_recipient (recipient, state) for those same identities. Events and threads join by primary key. The count is the reader's open asks, not the workspace. GET /brief is unchanged.",
+      "go_method": "BriefDecisionsList",
+      "ts_method": "briefDecisionsList"
     },
     {
       "command_id": "brief.get",
