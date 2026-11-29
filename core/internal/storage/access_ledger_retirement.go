@@ -591,14 +591,28 @@ func reinstallRetiredAccessWriters(ctx context.Context, tx *sql.Tx) error {
 
 // reinstallMentionEdgeWriters makes the compact ledger the only edge digest
 // written by canonical edge changes. The mention buckets and resolved prose
-// ledger are unchanged.
+// ledger are unchanged. Once migration 156 adds ref_external, digests and
+// prose scans use the original atom bytes rather than an external sentinel.
 func reinstallMentionEdgeWriters(ctx context.Context, tx *sql.Tx) error {
-	buckets := func(row, from string) string {
-		return `INSERT INTO resource_access_mention_buckets SELECT ` + row + `rowid,j.value FROM ` + from + `json_each(anx_resource_mention_buckets(CAST(` + row + `target_ref AS BLOB))) j WHERE true ON CONFLICT DO NOTHING;`
+	external, err := sqliteTableHasColumn(ctx, tx, "resource_access_edges", "ref_external")
+	if err != nil {
+		return err
 	}
-	resolve := `INSERT INTO resource_access_mentions SELECT NEW.rowid,i.identity_id,NEW.source_kind,NEW.source_id FROM resource_access_mention_buckets b JOIN resource_access_identities i ON i.bucket=b.bucket WHERE b.edge_id=NEW.rowid AND ` + resourceaccess.TextReferenceMatchSQL("NEW.target_ref", "(i.kind||':'||i.ref)") + ` ON CONFLICT DO NOTHING;`
+	// Short atoms keep the original trigger body. A CASE around every insert
+	// made the storage suite miss its time budget; external rows are rare and
+	// get their own WHEN.
+	plain := mentionEdgeProgramFor("CAST(NEW.target_ref AS BLOB)", "anx_resource_atom_key(CAST(NEW.target_ref AS BLOB))", resourceaccess.TextReferenceMatchSQL("NEW.target_ref", "(i.kind||':'||i.ref)"))
+	ext := plain
+	plainWhen := ""
+	if external {
+		plainWhen = " WHEN NEW.ref_external=0"
+		ext = mentionEdgeProgramFor(
+			resourceaccess.StoredAtomBodySQL("NEW.target_ref", "NEW.ref_external"),
+			resourceaccess.StoredAtomKeySQL("NEW.target_ref", "NEW.ref_external"),
+			resourceaccess.StoredTextReferenceMatchSQL("NEW.target_ref", "NEW.ref_external", "(i.kind||':'||i.ref)"),
+		)
+	}
 	clear := `DELETE FROM resource_access_compact_edges WHERE edge_id=OLD.rowid; DELETE FROM resource_access_mentions WHERE edge_id=OLD.rowid; DELETE FROM resource_access_mention_buckets WHERE edge_id=OLD.rowid;`
-	insert := `INSERT INTO resource_access_compact_edges VALUES(NEW.rowid,unhex(anx_resource_atom_key(CAST(NEW.target_ref AS BLOB)))) ON CONFLICT DO NOTHING;`
 	// SQLite REPLACE may delete a colliding raw row without firing its DELETE
 	// trigger. A BEFORE trigger records the exact rowid that the unique or
 	// primary-key conflict will remove, so the AFTER trigger repairs only that
@@ -613,17 +627,36 @@ func reinstallMentionEdgeWriters(ctx context.Context, tx *sql.Tx) error {
 		`DROP TRIGGER IF EXISTS access_mention_edge_conflict_insert`,
 		`DROP TRIGGER IF EXISTS access_mention_edge_conflict_update`,
 		`DROP TRIGGER IF EXISTS access_mention_edge_insert`,
+		`DROP TRIGGER IF EXISTS access_mention_edge_insert_external`,
 		`DROP TRIGGER IF EXISTS access_mention_edge_update`,
+		`DROP TRIGGER IF EXISTS access_mention_edge_update_external`,
 		`DROP TRIGGER IF EXISTS access_mention_edge_delete`,
 		`CREATE TRIGGER access_mention_edge_conflict_insert BEFORE INSERT ON resource_access_edges BEGIN ` + recordInsert + ` END`,
 		`CREATE TRIGGER access_mention_edge_conflict_update BEFORE UPDATE ON resource_access_edges BEGIN ` + recordUpdate + ` END`,
-		`CREATE TRIGGER access_mention_edge_insert AFTER INSERT ON resource_access_edges BEGIN ` + repair + buckets("NEW.", "") + insert + resolve + ` END`,
-		`CREATE TRIGGER access_mention_edge_update AFTER UPDATE ON resource_access_edges BEGIN ` + clear + repair + buckets("NEW.", "") + insert + resolve + ` END`,
+		mentionEdgeTrigger("access_mention_edge_insert", "INSERT", plainWhen, repair+plain.body()),
+		mentionEdgeTrigger("access_mention_edge_update", "UPDATE", plainWhen, clear+repair+plain.body()),
 		`CREATE TRIGGER access_mention_edge_delete AFTER DELETE ON resource_access_edges BEGIN ` + clear + ` END`,
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("reinstall mention edge writers: %w", err)
 		}
+	}
+	if !external {
+		return nil
+	}
+	for _, q := range []string{
+		mentionEdgeTrigger("access_mention_edge_insert_external", "INSERT", " WHEN NEW.ref_external=1", repair+ext.body()),
+		mentionEdgeTrigger("access_mention_edge_update_external", "UPDATE", " WHEN NEW.ref_external=1", clear+repair+ext.body()),
+	} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return fmt.Errorf("reinstall mention edge writers: %w", err)
+		}
+	}
+	// The plain update trigger now has a WHEN, so migration 117's program
+	// narrowing must add UPDATE OF. Leaving it as AFTER UPDATE ON fails the
+	// recorded postcondition on the next open.
+	if err := restrictAdmissionUpdatePrograms(ctx, tx); err != nil {
+		return err
 	}
 	return nil
 }
