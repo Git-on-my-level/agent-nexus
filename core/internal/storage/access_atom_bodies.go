@@ -43,6 +43,22 @@ func externalizeLongAccessAtomsChunk(ctx context.Context, tx *sql.Tx) (bool, err
 	return true, nil
 }
 
+type mentionEdgeProgram struct{ buckets, resolve, compact string }
+
+func mentionEdgeProgramFor(atom, key, match string) mentionEdgeProgram {
+	return mentionEdgeProgram{
+		buckets: `INSERT INTO resource_access_mention_buckets SELECT NEW.rowid,j.value FROM json_each(anx_resource_mention_buckets(CAST(` + atom + ` AS BLOB))) j WHERE true ON CONFLICT DO NOTHING;`,
+		resolve: `INSERT INTO resource_access_mentions SELECT NEW.rowid,i.identity_id,NEW.source_kind,NEW.source_id FROM resource_access_mention_buckets b JOIN resource_access_identities i ON i.bucket=b.bucket WHERE b.edge_id=NEW.rowid AND ` + match + ` ON CONFLICT DO NOTHING;`,
+		compact: `INSERT INTO resource_access_compact_edges VALUES(NEW.rowid,unhex(` + key + `)) ON CONFLICT DO NOTHING;`,
+	}
+}
+
+func (p mentionEdgeProgram) body() string { return p.buckets + p.compact + p.resolve }
+
+func mentionEdgeTrigger(name, op, when, body string) string {
+	return `CREATE TRIGGER ` + name + ` AFTER ` + op + ` ON resource_access_edges` + when + ` BEGIN ` + body + ` END`
+}
+
 func atomExternalizeReady(ctx context.Context, tx *sql.Tx) (bool, error) {
 	var ready bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='access_atom_externalize_insert')`).Scan(&ready)
@@ -169,18 +185,17 @@ func externalAtomTriggerStatements() []string {
 	limit := strconv.Itoa(resourceaccess.LongAtomBytes)
 	shape := "length(OLD.target_ref)=" + strconv.Itoa(resourceaccess.AtomBodyRefLen()) + " AND substr(OLD.target_ref,1," + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)) + ")='" + resourceaccess.AtomBodyPrefix + "'"
 	gc := `DELETE FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(OLD.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `)) AND NOT EXISTS(SELECT 1 FROM resource_access_edges WHERE ref_external=1 AND target_ref=OLD.target_ref);`
-	// Copies of a sentinel (document history, for example) omit ref_external.
-	// Promote them when the body proves the sentinel is ours. A legacy ID that
-	// only looks like a sentinel has no body and stays inline.
-	promoteWhen := `NEW.ref_external=0 AND length(NEW.target_ref)=` + strconv.Itoa(resourceaccess.AtomBodyRefLen()) + ` AND substr(NEW.target_ref,1,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)) + `)='` + resourceaccess.AtomBodyPrefix + `' AND EXISTS(SELECT 1 FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `)) AND anx_resource_atom_key(body)=lower(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `)))`
-	promote := `INSERT INTO resource_access_edges(source_kind, source_id, target_ref, ref_external) VALUES(NEW.source_kind, NEW.source_id, NEW.target_ref, 1) ON CONFLICT(source_kind, source_id, target_ref) DO NOTHING;`
+	// Fire only for sentinel-shaped text. The body proof stays in the body so
+	// ordinary edge inserts do not query resource_access_atom_bodies.
+	promoteWhen := `length(NEW.target_ref)=` + strconv.Itoa(resourceaccess.AtomBodyRefLen()) + ` AND substr(NEW.target_ref,1,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)) + `)='` + resourceaccess.AtomBodyPrefix + `' AND NEW.ref_external=0`
+	promote := `INSERT INTO resource_access_edges(source_kind, source_id, target_ref, ref_external) SELECT NEW.source_kind, NEW.source_id, NEW.target_ref, 1 WHERE EXISTS(SELECT 1 FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `)) AND anx_resource_atom_key(body)=lower(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `))) ON CONFLICT(source_kind, source_id, target_ref) DO NOTHING;`
 	return []string{
 		`DROP TRIGGER IF EXISTS access_atom_externalize_insert`,
 		`DROP TRIGGER IF EXISTS access_atom_promote_sentinel`,
 		`DROP TRIGGER IF EXISTS access_atom_externalize_update`,
 		`DROP TRIGGER IF EXISTS access_atom_body_gc_delete`,
 		`DROP TRIGGER IF EXISTS access_atom_body_gc_update`,
-		`CREATE TRIGGER access_atom_promote_sentinel BEFORE INSERT ON resource_access_edges WHEN ` + promoteWhen + ` BEGIN ` + promote + ` SELECT RAISE(IGNORE); END`,
+		`CREATE TRIGGER access_atom_promote_sentinel BEFORE INSERT ON resource_access_edges WHEN ` + promoteWhen + ` BEGIN ` + promote + ` SELECT CASE WHEN changes()>0 THEN RAISE(IGNORE) END; END`,
 		`CREATE TRIGGER access_atom_externalize_insert BEFORE INSERT ON resource_access_edges WHEN ` + long + ` BEGIN ` + body + insert + collide + ` SELECT RAISE(IGNORE); END`,
 		`CREATE TRIGGER access_atom_externalize_update AFTER UPDATE OF target_ref ON resource_access_edges WHEN ` + long + ` BEGIN ` + body +
 			`UPDATE resource_access_edges SET target_ref=` + sentinel + `, ref_external=1 WHERE rowid=NEW.rowid AND NOT EXISTS(SELECT 1 FROM resource_access_edges e WHERE e.rowid<>NEW.rowid AND e.source_kind=NEW.source_kind AND e.source_id=NEW.source_id AND e.target_ref=` + sentinel + `);` +
