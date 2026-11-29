@@ -294,7 +294,7 @@ func moveDocumentAccessEdges(ctx context.Context, tx *sql.Tx, kind, id, document
 		return 0, err
 	}
 	// Insert before delete in one transaction: no committed state lacks a target.
-	if _, err = tx.ExecContext(ctx, `INSERT INTO resource_access_edges(source_kind,source_id,target_ref) SELECT ?,?,target_ref FROM resource_access_edges WHERE rowid IN (SELECT value FROM json_each(?)) ON CONFLICT(source_kind,source_id,target_ref) DO NOTHING`, resourceaccess.DocumentHistoryKind, document, string(encoded)); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO resource_access_edges(source_kind,source_id,target_ref,ref_external) SELECT ?,?,target_ref,ref_external FROM resource_access_edges WHERE rowid IN (SELECT value FROM json_each(?)) ON CONFLICT(source_kind,source_id,target_ref) DO NOTHING`, resourceaccess.DocumentHistoryKind, document, string(encoded)); err != nil {
 		return 0, err
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM resource_access_edges WHERE rowid IN (SELECT value FROM json_each(?))`, string(encoded)); err != nil {

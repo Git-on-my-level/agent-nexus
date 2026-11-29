@@ -591,14 +591,27 @@ func reinstallRetiredAccessWriters(ctx context.Context, tx *sql.Tx) error {
 
 // reinstallMentionEdgeWriters makes the compact ledger the only edge digest
 // written by canonical edge changes. The mention buckets and resolved prose
-// ledger are unchanged.
+// ledger are unchanged. Once migration 155 adds ref_external, digests and
+// prose scans use the original atom bytes rather than an external sentinel.
 func reinstallMentionEdgeWriters(ctx context.Context, tx *sql.Tx) error {
-	buckets := func(row, from string) string {
-		return `INSERT INTO resource_access_mention_buckets SELECT ` + row + `rowid,j.value FROM ` + from + `json_each(anx_resource_mention_buckets(CAST(` + row + `target_ref AS BLOB))) j WHERE true ON CONFLICT DO NOTHING;`
+	external, err := sqliteTableHasColumn(ctx, tx, "resource_access_edges", "ref_external")
+	if err != nil {
+		return err
 	}
-	resolve := `INSERT INTO resource_access_mentions SELECT NEW.rowid,i.identity_id,NEW.source_kind,NEW.source_id FROM resource_access_mention_buckets b JOIN resource_access_identities i ON i.bucket=b.bucket WHERE b.edge_id=NEW.rowid AND ` + resourceaccess.TextReferenceMatchSQL("NEW.target_ref", "(i.kind||':'||i.ref)") + ` ON CONFLICT DO NOTHING;`
+	atom := "CAST(NEW.target_ref AS BLOB)"
+	key := "anx_resource_atom_key(CAST(NEW.target_ref AS BLOB))"
+	match := resourceaccess.TextReferenceMatchSQL("NEW.target_ref", "(i.kind||':'||i.ref)")
+	if external {
+		atom = resourceaccess.StoredAtomBodySQL("NEW.target_ref", "NEW.ref_external")
+		key = resourceaccess.StoredAtomKeySQL("NEW.target_ref", "NEW.ref_external")
+		match = resourceaccess.StoredTextReferenceMatchSQL("NEW.target_ref", "NEW.ref_external", "(i.kind||':'||i.ref)")
+	}
+	buckets := func(row, from string) string {
+		return `INSERT INTO resource_access_mention_buckets SELECT ` + row + `rowid,j.value FROM ` + from + `json_each(anx_resource_mention_buckets(CAST(` + atom + ` AS BLOB))) j WHERE true ON CONFLICT DO NOTHING;`
+	}
+	resolve := `INSERT INTO resource_access_mentions SELECT NEW.rowid,i.identity_id,NEW.source_kind,NEW.source_id FROM resource_access_mention_buckets b JOIN resource_access_identities i ON i.bucket=b.bucket WHERE b.edge_id=NEW.rowid AND ` + match + ` ON CONFLICT DO NOTHING;`
 	clear := `DELETE FROM resource_access_compact_edges WHERE edge_id=OLD.rowid; DELETE FROM resource_access_mentions WHERE edge_id=OLD.rowid; DELETE FROM resource_access_mention_buckets WHERE edge_id=OLD.rowid;`
-	insert := `INSERT INTO resource_access_compact_edges VALUES(NEW.rowid,unhex(anx_resource_atom_key(CAST(NEW.target_ref AS BLOB)))) ON CONFLICT DO NOTHING;`
+	insert := `INSERT INTO resource_access_compact_edges VALUES(NEW.rowid,unhex(` + key + `)) ON CONFLICT DO NOTHING;`
 	// SQLite REPLACE may delete a colliding raw row without firing its DELETE
 	// trigger. A BEFORE trigger records the exact rowid that the unique or
 	// primary-key conflict will remove, so the AFTER trigger repairs only that

@@ -53,15 +53,11 @@ func installResourceAccessMentions(ctx context.Context, tx *sql.Tx) error {
 	if exists, err := sqliteTableExists(ctx, tx, "resource_access_series_refs"); err != nil {
 		return err
 	} else if exists {
-		insert := func(prefix, from string) string {
-			return `INSERT INTO resource_access_edges(source_kind,source_id,target_ref) SELECT 'series',json_array(` + prefix + `series,` + prefix + `labels),` + prefix + `target_ref FROM ` + from + `(SELECT 1) WHERE true ON CONFLICT DO NOTHING;`
+		externalEdges, err := sqliteTableHasColumn(ctx, tx, "resource_access_edges", "ref_external")
+		if err != nil {
+			return err
 		}
-		for _, q := range []string{
-			insert("r.", "resource_access_series_refs r, "),
-			`CREATE TRIGGER IF NOT EXISTS mention_series_refs_insert AFTER INSERT ON resource_access_series_refs BEGIN ` + insert("NEW.", "") + ` END`,
-			`CREATE TRIGGER IF NOT EXISTS mention_series_refs_delete AFTER DELETE ON resource_access_series_refs BEGIN DELETE FROM resource_access_edges WHERE source_kind='series' AND source_id=json_array(OLD.series,OLD.labels) AND target_ref=OLD.target_ref; END`,
-			`CREATE TRIGGER IF NOT EXISTS mention_series_refs_update AFTER UPDATE ON resource_access_series_refs BEGIN DELETE FROM resource_access_edges WHERE source_kind='series' AND source_id=json_array(OLD.series,OLD.labels) AND target_ref=OLD.target_ref; ` + insert("NEW.", "") + ` END`,
-		} {
+		for _, q := range seriesRefEdgeStatements(externalEdges, true) {
 			if _, err := tx.ExecContext(ctx, q); err != nil {
 				return err
 			}

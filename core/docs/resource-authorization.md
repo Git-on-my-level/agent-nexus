@@ -90,6 +90,15 @@ changed it or when its content cannot be loaded or verified. A revision that
 cannot be loaded is skipped and logged, and the cursor still advances past it,
 so one bad row cannot wedge the job. No decision and no revision content byte
 changes.
+Migration 155 bounds prose amplification in the edge ledger. Atoms longer than
+256 bytes are stored once in `resource_access_atom_bodies` and the edge row
+keeps a fixed-size `$anx-ref-body$` sentinel plus `ref_external`. The compact
+digest remains the digest of the original atom, so exact legacy-ID matches,
+including IDs created later, still hit `idx_access_compact_target`. Prose
+resolution reads that one shared body; a missing body fails closed. Short
+atoms, and any legacy ID that only looks like a sentinel, stay inline. The
+rewrite is a bounded cursor: each batch commits on its own, and a mismatch
+between a sentinel, its body and its compact digest aborts the upgrade.
 Event content and navigational `ref_edges` also commit in a single transaction.
 Filtering a linked plan suppresses its stored refs and titles, not merely live
 reference previews. Never serialize a shared maintenance error to a reader.

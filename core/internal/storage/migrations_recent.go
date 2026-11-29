@@ -132,6 +132,9 @@ var recentMigrations = []migration{
 	{Version: 155, Statements: []string{
 		`CREATE INDEX IF NOT EXISTS idx_brief_asks_inbox_item ON brief_asks(inbox_item_id)`,
 	}},
+	// Long authorization atoms are stored once and referenced by a fixed-size
+	// sentinel. Existing long edges are rewritten in bounded batches.
+	{Version: 156, ApplyChunk: externalizeLongAccessAtomsChunk, Verify: verifyExternalizedAccessAtoms},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {
