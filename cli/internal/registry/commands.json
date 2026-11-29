@@ -12452,7 +12452,7 @@
       "path": "/rulings/{ruling_id}/confirm",
       "operation_id": "confirmOperatingRuling",
       "summary": "Confirm a standing operating ruling",
-      "description": "A human confirms in Decide. Any member may instead confirm with decision_ref, a plain ask the caller can read whose title or details name this ruling ID and that a human answered with a reply that begins \"Confirm\" and names this ID or begins \"Confirm all\". Core verifies the answer and the answerer. The ruling keeps decided_for and decision_recorded; the ask reference is not served. The proposal and the rulings it supersedes change status atomically. The same request key replays its original receipt.",
+      "description": "A human confirms in Decide. Any member may instead confirm with decision_ref, a plain, never-revised ask the caller can read whose title or details list this ruling's content_digest, answered by a human with exactly \"Confirm all\" or \"Confirm \u003cruling_id\u003e\". Core verifies the answer and the answerer. The ruling keeps decided_for and decision_recorded; the ask reference is not served. The proposal and the rulings it supersedes change status atomically. The same request key replays its original receipt.",
       "why": "Make the proposed rule authoritative.",
       "input_mode": "json-body",
       "streaming": {
@@ -12473,7 +12473,7 @@
       ],
       "stability": "beta",
       "surface": "canonical",
-      "agent_notes": "File one anx ask naming the ruling IDs with a \"Confirm\" proposal; after the human answers Confirm, pass --decision event:\u003cask-id\u003e.",
+      "agent_notes": "File one anx ask listing each ruling's content_digest with proposals \"Confirm all\" and \"Hold\"; after the human answers Confirm all, pass --decision event:\u003cask-id\u003e.",
       "body_schema": {
         "required": [
           {

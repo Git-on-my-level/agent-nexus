@@ -310,18 +310,6 @@ func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []st
 	// Scope the key to the projection revision, so withdrawing a re-proposed
 	// ID never replays the earlier withdrawal's receipt.
 	revision := anyString(before.projections[0]["source_revision"])
-	selected := anyString(before.projections[0]["workspace_url"])
-	missing := 0
-	for _, id := range sorted {
-		if before.namespaces[id] != selected || anyString(before.names[id]["ruling_id"]) != id {
-			missing++
-		}
-	}
-	if missing == len(sorted) {
-		// A retry after a committed withdrawal: nothing is left to remove.
-		lines := []string{"already withdrawn: " + strings.Join(sorted, ", ")}
-		return a.rulingsOutput(cfg, map[string]any{"withdrawn": sorted, "already_withdrawn": true}, lines, before), nil
-	}
 	key := fmt.Sprintf("withdraw:%x", sha256.Sum256([]byte(strings.Join(sorted, ",")+"\x00"+revision)))
 	result, err := a.invokeRawJSON(ctx, cfg, "rulings withdraw", http.MethodPost, "/rulings/withdraw", map[string]any{"ruling_ids": sorted, "idempotency_key": key})
 	if err != nil {

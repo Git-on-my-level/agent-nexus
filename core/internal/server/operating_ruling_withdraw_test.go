@@ -65,6 +65,12 @@ func TestOperatingRulingWithdrawMergeAndAnsweredConfirm(t *testing.T) {
 	hostStatus(t, status, 200, payload)
 	status, replay := withdraw(author.AccessToken, "w-own", a, b)
 	hostStatus(t, status, 200, replay)
+	// A retry with a new key after the withdrawal committed still succeeds,
+	// proven by the archive; an ID that never existed is not found.
+	status, payload = withdraw(author.AccessToken, "w-own-retry", a, b)
+	hostStatus(t, status, 200, payload)
+	status, payload = withdraw(author.AccessToken, "w-typo", "R-20261112-09")
+	hostStatus(t, status, 404, payload)
 	// A human may withdraw any proposal.
 	status, payload = withdraw(human.AccessToken, "w-human", c)
 	hostStatus(t, status, 200, payload)
@@ -76,6 +82,10 @@ func TestOperatingRulingWithdrawMergeAndAnsweredConfirm(t *testing.T) {
 	merged := "R-20261128-02"
 	status, payload = propose(author.AccessToken, merged, "merged", []string{a, b, c, "R1", "R17", "R28"})
 	hostStatus(t, status, 201, payload)
+	digest := fmt.Sprint(payload["ruling"].(map[string]any)["content_digest"])
+	if !strings.HasPrefix(digest, merged+"@") {
+		t.Fatalf("missing content digest: %v", payload)
+	}
 	// A live ruling's ID cannot become another ruling's alias.
 	status, payload = propose(author.AccessToken, "R-20261128-03", "steal", []string{merged})
 	hostStatus(t, status, 409, payload)
@@ -86,7 +96,7 @@ func TestOperatingRulingWithdrawMergeAndAnsweredConfirm(t *testing.T) {
 	ask := func(title string) string {
 		t.Helper()
 		event, err := store.AppendEvent(ctx, author.ActorID, map[string]any{"type": "human_attention_requested", "thread_id": "rulings", "refs": []string{"thread:rulings"},
-			"payload": map[string]any{"kind": "ask", "title": title, "requester_actor_id": author.ActorID, "subject_ref": "thread:rulings", "response_proposals": []string{"Confirm all", "Hold"}}})
+			"payload": map[string]any{"kind": "ask", "title": title, "details": "Rulings:\n- " + digest, "requester_actor_id": author.ActorID, "subject_ref": "thread:rulings", "response_proposals": []string{"Confirm all", "Hold"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,9 +125,13 @@ func TestOperatingRulingWithdrawMergeAndAnsweredConfirm(t *testing.T) {
 	answer(byAgent, other.ActorID, "answered", "Confirm all")
 	status, payload = confirm(author.AccessToken, merged, "by-agent", "event:"+byAgent)
 	hostStatus(t, status, 400, payload)
-	unrelated := ask("Confirm R-20261128-09?")
-	answer(unrelated, human.ActorID, "answered", "Confirm all")
-	status, payload = confirm(author.AccessToken, merged, "unrelated", "event:"+unrelated)
+	unrelated, err := store.AppendEvent(ctx, author.ActorID, map[string]any{"type": "human_attention_requested", "thread_id": "rulings", "refs": []string{"thread:rulings"},
+		"payload": map[string]any{"kind": "ask", "title": "Confirm R-20261128-09?", "details": "- R-20261128-09@0000000000000000", "requester_actor_id": author.ActorID, "subject_ref": "thread:rulings"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer(fmt.Sprint(unrelated["id"]), human.ActorID, "answered", "Confirm all")
+	status, payload = confirm(author.AccessToken, merged, "unrelated", "event:"+fmt.Sprint(unrelated["id"]))
 	hostStatus(t, status, 400, payload)
 	review, err := store.AppendEvent(ctx, author.ActorID, map[string]any{"type": "human_attention_requested", "thread_id": "rulings", "refs": []string{"thread:rulings"},
 		"payload": map[string]any{"kind": "review", "title": "Grant access for " + merged, "requester_actor_id": author.ActorID, "subject_ref": "thread:rulings"}})
@@ -128,18 +142,28 @@ func TestOperatingRulingWithdrawMergeAndAnsweredConfirm(t *testing.T) {
 	status, payload = confirm(author.AccessToken, merged, "review", "event:"+fmt.Sprint(review["id"]))
 	hostStatus(t, status, 400, payload)
 	hidden, err := store.AppendEvent(ctx, author.ActorID, map[string]any{"type": "human_attention_requested", "thread_id": "rulings", "refs": []string{"thread:rulings"},
-		"payload": map[string]any{"kind": "ask", "title": "Proceed?", "requester_actor_id": author.ActorID, "subject_ref": "thread:rulings", "note": merged}})
+		"payload": map[string]any{"kind": "ask", "title": "Proceed?", "requester_actor_id": author.ActorID, "subject_ref": "thread:rulings", "note": digest}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer(fmt.Sprint(hidden["id"]), human.ActorID, "answered", "Confirm")
+	answer(fmt.Sprint(hidden["id"]), human.ActorID, "answered", "Confirm all")
 	status, payload = confirm(author.AccessToken, merged, "hidden", "event:"+fmt.Sprint(hidden["id"]))
 	hostStatus(t, status, 400, payload)
 	status, payload = confirm(author.AccessToken, merged, "missing", "event:missing")
 	hostStatus(t, status, 400, payload)
-	unselected := ask("Confirm " + merged + " and R-20261128-09?")
-	answer(unselected, human.ActorID, "answered", "Confirm R-20261128-09 only")
-	status, payload = confirm(author.AccessToken, merged, "unselected", "event:"+unselected)
+	for n, reply := range []string{"Confirm R-20261128-09", "Confirm all except " + merged} {
+		unselected := ask("Confirm " + merged + " and R-20261128-09?")
+		answer(unselected, human.ActorID, "answered", reply)
+		status, payload = confirm(author.AccessToken, merged, fmt.Sprintf("unselected-%d", n), "event:"+unselected)
+		hostStatus(t, status, 400, payload)
+	}
+	// A revised ask no longer counts, whatever the human then answered.
+	revised := ask("Confirm " + merged + "?")
+	if _, err := env.workspace.DB().ExecContext(ctx, `INSERT INTO ask_presentation_heads(ask_id,revision,event_id) VALUES(?,1,?)`, revised, revised); err != nil {
+		t.Fatal(err)
+	}
+	answer(revised, human.ActorID, "answered", "Confirm all")
+	status, payload = confirm(author.AccessToken, merged, "revised", "event:"+revised)
 	hostStatus(t, status, 400, payload)
 	decided := ask("Confirm " + merged + " as the deploy ruling?")
 	answer(decided, human.ActorID, "answered", "Confirm all")
@@ -180,4 +204,25 @@ func TestOperatingRulingWithdrawMergeAndAnsweredConfirm(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `DELETE FROM standing_rulings WHERE ruling_id='R-20261128-04'`); err == nil || !strings.Contains(err.Error(), "still referenced") {
 		t.Fatalf("a referenced proposal was deleted: %v", err)
 	}
+	// An answered ask covers only the content it listed: a withdrawn and
+	// reproposed ID with other text needs a new ask.
+	stale := "R-20261128-06"
+	status, payload = propose(author.AccessToken, stale, "stale-a", nil, map[string]string{"kind": "independent", "ruling_id": merged}, map[string]string{"kind": "independent", "ruling_id": "R-20261128-05"})
+	hostStatus(t, status, 201, payload)
+	staleDigest := fmt.Sprint(payload["ruling"].(map[string]any)["content_digest"])
+	staleAsk, err := store.AppendEvent(ctx, author.ActorID, map[string]any{"type": "human_attention_requested", "thread_id": "rulings", "refs": []string{"thread:rulings"},
+		"payload": map[string]any{"kind": "ask", "title": "Confirm " + stale + "?", "details": "- " + staleDigest, "requester_actor_id": author.ActorID, "subject_ref": "thread:rulings"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer(fmt.Sprint(staleAsk["id"]), human.ActorID, "answered", "Confirm all")
+	status, payload = withdraw(author.AccessToken, "w-stale", stale)
+	hostStatus(t, status, 200, payload)
+	status, payload = post("/rulings/propose", author.AccessToken, map[string]any{
+		"ruling_id": stale, "title": "Rule " + stale, "topic": "deploy", "scope": "workspace", "body": "Different body", "source_quote": "Quote", "idempotency_key": "stale-b",
+		"relations": []map[string]string{{"kind": "independent", "ruling_id": merged}, {"kind": "independent", "ruling_id": "R-20261128-05"}},
+	})
+	hostStatus(t, status, 201, payload)
+	status, payload = confirm(author.AccessToken, stale, "stale", "event:"+fmt.Sprint(staleAsk["id"]))
+	hostStatus(t, status, 400, payload)
 }

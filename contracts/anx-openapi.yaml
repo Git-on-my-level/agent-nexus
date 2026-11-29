@@ -6935,11 +6935,11 @@ paths:
     post:
       operationId: confirmOperatingRuling
       summary: Confirm a standing operating ruling
-      description: A human confirms in Decide. Any member may instead confirm with decision_ref, a plain ask the caller can read whose title or details name this ruling ID and that a human answered with a reply that begins "Confirm" and names this ID or begins "Confirm all". Core verifies the answer and the answerer. The ruling keeps decided_for and decision_recorded; the ask reference is not served. The proposal and the rulings it supersedes change status atomically. The same request key replays its original receipt.
+      description: A human confirms in Decide. Any member may instead confirm with decision_ref, a plain, never-revised ask the caller can read whose title or details list this ruling's content_digest, answered by a human with exactly "Confirm all" or "Confirm <ruling_id>". Core verifies the answer and the answerer. The ruling keeps decided_for and decision_recorded; the ask reference is not served. The proposal and the rulings it supersedes change status atomically. The same request key replays its original receipt.
       tags: [inbox]
       x-anx-surface: canonical
       x-anx-command-id: rulings.confirm
-      x-anx-agent-notes: File one anx ask naming the ruling IDs with a "Confirm" proposal; after the human answers Confirm, pass --decision event:<ask-id>.
+      x-anx-agent-notes: File one anx ask listing each ruling's content_digest with proposals "Confirm all" and "Hold"; after the human answers Confirm all, pass --decision event:<ask-id>.
       x-anx-output-envelope: "Returns `{ ruling }`."
       x-anx-cli-path: rulings confirm
       x-anx-why: Make the proposed rule authoritative.
@@ -6960,7 +6960,7 @@ paths:
               required: [idempotency_key]
               properties:
                 idempotency_key: { type: string, minLength: 1, maxLength: 256 }
-                decision_ref: { type: string, maxLength: 256, description: "event:<ask-id> of an ask naming this ruling ID that a human answered with Confirm. Required for agents." }
+                decision_ref: { type: string, maxLength: 256, description: "event:<ask-id> of an ask listing this ruling's content_digest that a human answered Confirm all or Confirm <ruling_id>. Required for agents." }
       responses:
         '200':
           description: The confirmed ruling.
@@ -15601,6 +15601,7 @@ components:
         decided_by: { type: string }
         decided_at: { type: string, format: date-time }
         decision_recorded: { type: boolean, description: True when the ruling was confirmed on a human's answered ask. }
+        content_digest: { type: string, description: "<ruling_id>@<16 hex> naming the exact content; a confirmation ask lists it." }
         decided_for: { type: string, description: The human who answered the cited ask. }
     TrackingDigestCard:
       type: object

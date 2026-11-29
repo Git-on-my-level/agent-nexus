@@ -66,8 +66,20 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 			return err
 		}
 		out = out[:0]
+		pending := make([]string, 0, len(sorted))
 		for _, id := range sorted {
 			r, err := scanOperatingRuling(tx.QueryRowContext(ctx, "SELECT "+operatingRulingColumns+" FROM standing_rulings WHERE ruling_id=?", id))
+			if errors.Is(err, ErrNotFound) {
+				// A retry after a committed withdrawal: the archive proves it.
+				var archived int
+				if qerr := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM standing_ruling_withdrawals WHERE ruling_id=?`, id).Scan(&archived); qerr != nil {
+					return qerr
+				}
+				if archived > 0 {
+					out = append(out, OperatingRuling{OperatingRulingProposal: OperatingRulingProposal{RulingID: id}, Status: "withdrawn"})
+					continue
+				}
+			}
 			if err != nil {
 				return fmt.Errorf("%w: %s", err, id)
 			}
@@ -78,7 +90,12 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 				return fmt.Errorf("%w: %s", ErrRulingNotYours, id)
 			}
 			out = append(out, r)
+			pending = append(pending, id)
 		}
+		if len(pending) == 0 {
+			return nil
+		}
+		raw, _ := json.Marshal(pending)
 		var referrer, target, referrerStatus string
 		err := tx.QueryRowContext(ctx, `SELECT s.ruling_id, w.value, s.status FROM standing_rulings s, json_each(?) w
 		 WHERE s.ruling_id IS NOT NULL AND s.ruling_id NOT IN (SELECT value FROM json_each(?))
@@ -99,6 +116,9 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 		}
 		withdrawnAt := now.UTC().Format(time.RFC3339Nano)
 		for _, r := range out {
+			if r.Status == "withdrawn" {
+				continue
+			}
 			record, _ := json.Marshal(r.JSON())
 			if _, err := tx.ExecContext(ctx, `INSERT INTO standing_ruling_withdrawals(ruling_id,withdrawn_by,withdrawn_at,record_json) VALUES (?,?,?,?)`, r.RulingID, actor, withdrawnAt, string(record)); err != nil {
 				return err
@@ -118,12 +138,15 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 }
 
 // HumanAttentionAnswer returns the answer event and the answering actor for an
-// ask, or empty strings when it has no answer. Callers verify the actor.
-func (s *Store) HumanAttentionAnswer(ctx context.Context, askID string) (string, string, error) {
+// ask, or empty strings when it has no answer, and whether the ask was ever
+// revised. Callers verify the actor.
+func (s *Store) HumanAttentionAnswer(ctx context.Context, askID string) (string, string, bool, error) {
 	var responseID, actor string
-	err := s.db.QueryRowContext(ctx, `SELECT resolution_event_id, actor_id FROM human_attention_request_resolutions WHERE request_event_id=? AND resolution_type='answered'`, askID).Scan(&responseID, &actor)
+	var revised bool
+	err := s.db.QueryRowContext(ctx, `SELECT r.resolution_event_id, r.actor_id, EXISTS(SELECT 1 FROM ask_presentation_heads h WHERE h.ask_id=r.request_event_id)
+	 FROM human_attention_request_resolutions r WHERE r.request_event_id=? AND r.resolution_type='answered'`, askID).Scan(&responseID, &actor, &revised)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", nil
+		return "", "", false, nil
 	}
-	return responseID, actor, err
+	return responseID, actor, revised, err
 }

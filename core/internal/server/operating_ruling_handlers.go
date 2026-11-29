@@ -19,7 +19,7 @@ type operatingRulingStore interface {
 	RevokeOperatingRuling(context.Context, string, string, time.Time) (primitives.OperatingRuling, error)
 	WithdrawOperatingRulings(context.Context, string, bool, []string, time.Time) ([]primitives.OperatingRuling, error)
 	GetEvent(context.Context, string) (map[string]any, error)
-	HumanAttentionAnswer(context.Context, string) (string, string, error)
+	HumanAttentionAnswer(context.Context, string) (string, string, bool, error)
 }
 
 func operatingRulingStoreFrom(w http.ResponseWriter, opts handlerOptions) (operatingRulingStore, bool) {
@@ -144,11 +144,11 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 	writeOperatingRulingResult(w, r, status, payload, err)
 }
 
-// answeredRulingDecision verifies the human decision an agent cites: a plain
-// ask the caller can read whose visible title or details name the ruling ID,
-// answered by a human principal with a reply that begins with "Confirm" and
-// either names that ID or confirms all ("Confirm all ...").
-// Review asks (access requests, approvals) never confirm a ruling.
+// answeredRulingDecision verifies the human decision an agent cites: a plain,
+// never-revised ask the caller can read whose title or details list this
+// ruling's content digest, answered by a human principal with exactly
+// "Confirm all" or "Confirm <id>". Review asks never confirm a ruling. The
+// store checks the digest against the ruling's current content.
 func answeredRulingDecision(ctx context.Context, opts handlerOptions, store operatingRulingStore, id, ref string) (primitives.OperatingRulingDecision, string) {
 	ref = strings.TrimSpace(ref)
 	askID, found := strings.CutPrefix(ref, "event:")
@@ -163,17 +163,12 @@ func answeredRulingDecision(ctx context.Context, opts handlerOptions, store oper
 	if kind := anyString(askPayload["kind"]); kind != "ask" {
 		return primitives.OperatingRulingDecision{}, "decision_ref must be a plain ask, not a " + kind
 	}
-	// Use the presentation the human saw: a revised ask shows its revision.
-	shown := askPayload
-	if revised, ok := askPayload["presentation"].(map[string]any); ok && (anyString(revised["title"]) != "" || anyString(revised["details"]) != "") {
-		shown = revised
-	}
-	if !strings.Contains(anyString(shown["title"])+"\n"+anyString(shown["details"]), id) {
-		return primitives.OperatingRulingDecision{}, "the ask's title or details do not name " + id
-	}
-	responseID, responder, err := store.HumanAttentionAnswer(ctx, askID)
+	responseID, responder, revised, err := store.HumanAttentionAnswer(ctx, askID)
 	if err != nil || responseID == "" {
 		return primitives.OperatingRulingDecision{}, "the ask has no answer yet"
+	}
+	if revised {
+		return primitives.OperatingRulingDecision{}, "a revised ask cannot confirm a ruling; ask again"
 	}
 	if opts.authStore == nil {
 		return primitives.OperatingRulingDecision{}, "cannot verify who answered the ask"
@@ -188,14 +183,11 @@ func answeredRulingDecision(ctx context.Context, opts handlerOptions, store oper
 	}
 	payload, _ := response["payload"].(map[string]any)
 	outcome, reply := anyString(payload["outcome"]), strings.TrimSpace(anyString(payload["response_text"]))
-	// The answer must select this ruling: it names the ID, or it confirms
-	// all of the rulings the ask names ("Confirm all ...").
-	lower := strings.ToLower(reply)
-	confirmed := outcome == "answered" && strings.HasPrefix(lower, "confirm") && (strings.Contains(reply, id) || strings.HasPrefix(lower, "confirm all"))
-	if !confirmed {
-		return primitives.OperatingRulingDecision{}, "the human's answer does not confirm the ruling"
+	if outcome != "answered" || (!strings.EqualFold(reply, "Confirm all") && !strings.EqualFold(reply, "Confirm "+id)) {
+		return primitives.OperatingRulingDecision{}, `the human's answer must be exactly "Confirm all" or "Confirm ` + id + `"`
 	}
-	return primitives.OperatingRulingDecision{Ref: "event:" + askID, DecidedFor: firstNonEmptyBriefString(answerer.Username, responder)}, ""
+	shown := anyString(askPayload["title"]) + "\n" + anyString(askPayload["details"])
+	return primitives.OperatingRulingDecision{Ref: "event:" + askID, DecidedFor: firstNonEmptyBriefString(answerer.Username, responder), Shown: shown}, ""
 }
 
 // handleWithdrawOperatingRulings removes unconfirmed proposals and releases

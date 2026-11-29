@@ -2882,7 +2882,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `inbox`, `write`
 - Error codes: `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `needs_relation`
 - Output: Returns `{ ruling }`.
-- Agent notes: File one anx ask naming the ruling IDs with a "Confirm" proposal; after the human answers Confirm, pass --decision event:<ask-id>.
+- Agent notes: File one anx ask listing each ruling's content_digest with proposals "Confirm all" and "Hold"; after the human answers Confirm all, pass --decision event:<ask-id>.
 
 ## `rulings.create`
 

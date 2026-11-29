@@ -2,7 +2,9 @@ package primitives
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,15 +56,25 @@ type OperatingRulingProposal struct {
 type OperatingRuling struct {
 	OperatingRulingProposal
 	CreatedBy, CreatedAt, DecidedBy, DecidedAt, Status, SupersededBy, RevokedBy, RevokedAt string
-	// An agent confirms only on a human decision recorded elsewhere: a note
-	// with decided_by that names this ruling. DecidedBy stays the agent.
+	// An agent confirms only on an ask a human answered; DecisionRef names
+	// it and DecidedFor the human. DecidedBy stays the confirming agent.
 	DecisionRef, DecidedFor string
 }
 
-// OperatingRulingDecision is the recorded human decision an agent cites to
-// confirm. It is empty when a human confirms in Decide.
+// OperatingRulingDecision is the answered ask an agent cites to confirm. It
+// is empty when a human confirms in Decide. Shown is the text the human saw;
+// it must carry this ruling's ContentDigest, so the answer covers exactly the
+// content being confirmed.
 type OperatingRulingDecision struct {
-	Ref, DecidedFor string
+	Ref, DecidedFor, Shown string
+}
+
+// ContentDigest names a ruling's exact content as "<id>@<16 hex>". A
+// confirmation ask lists it, so a reproposed ID with other text needs a new ask.
+func (r OperatingRuling) ContentDigest() string {
+	raw, _ := json.Marshal([]any{r.Scope, r.Topic, r.Title, r.Body, r.SourceQuote, r.Source, r.Aliases, r.Relations})
+	sum := sha256.Sum256(raw)
+	return r.RulingID + "@" + hex.EncodeToString(sum[:8])
 }
 
 // MaxOperatingRulingAliases bounds the names one ruling carries. A merged
@@ -74,6 +86,7 @@ func (r OperatingRuling) JSON() map[string]any {
 	out["ruling_id"], out["scope"], out["topic"], out["body"] = r.RulingID, r.Scope, r.Topic, r.Body
 	out["source_quote"], out["aliases"], out["relations"] = r.SourceQuote, r.Aliases, r.Relations
 	out["status"], out["active"] = r.Status, r.Status == "active"
+	out["content_digest"] = r.ContentDigest()
 	// The cited event may be private to readers of this ruling, so only the
 	// fact of a recorded decision is public; the reference stays in storage.
 	if r.DecisionRef != "" {
@@ -304,6 +317,9 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 	}
 	if r.Status != "proposed" {
 		return r, ErrConflict
+	}
+	if decision.Ref != "" && !strings.Contains(decision.Shown, r.ContentDigest()) {
+		return r, workInvalid("the answered ask does not list " + r.ContentDigest() + "; ask again for this content")
 	}
 	if err := checkOperatingRulingCoverage(ctx, tx, r.OperatingRulingProposal); err != nil {
 		return r, err
