@@ -687,6 +687,28 @@
   },
   {
     "method": "GET",
+    "path": "/brief/decisions",
+    "max_queries": 100,
+    "max_rows": 1024,
+    "authorized_status": 200,
+    "unauthorized_status": 200,
+    "reason": "Pages open asks for the reader. Each of at most three recipient identities seeks idx_attention_asks_recipient (recipient, state), sorts that reader's open asks, and keeps 50. COUNT uses the same index. Events and threads join by primary key. This is the reader's open asks, not a workspace scan. GET /brief is unchanged.",
+    "latency_ms": 500,
+    "max_vm_steps": 50000
+  },
+  {
+    "method": "GET",
+    "path": "/brief/decisions/{ask_id}",
+    "max_queries": 100,
+    "max_rows": 1024,
+    "authorized_status": 200,
+    "unauthorized_status": 404,
+    "reason": "One ask by primary key or idx_brief_asks_inbox_item, joined to its event and thread by primary key. A batch reads at most 10 siblings through idx_brief_asks_batch. No workspace scan.",
+    "latency_ms": 500,
+    "max_vm_steps": 50000
+  },
+  {
+    "method": "GET",
     "path": "/overview",
     "max_queries": 100,
     "max_rows": 1024,

@@ -349,8 +349,10 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `home`
 
-- Commands: `8`
+- Commands: `10`
 - Command IDs:
+  - `brief.decisions.get`
+  - `brief.decisions.list`
   - `brief.get`
   - `home.read`
   - `home.unread`
@@ -393,7 +395,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `39`
+- Commands: `41`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.asks.list`
@@ -409,6 +411,8 @@ Generated from `contracts/anx-openapi.yaml`.
   - `asks.revise`
   - `asks.stream`
   - `asks.subscribe`
+  - `brief.decisions.get`
+  - `brief.decisions.list`
   - `brief.get`
   - `curation.candidates`
   - `curation.metrics`

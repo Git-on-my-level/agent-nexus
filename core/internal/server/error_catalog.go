@@ -36,6 +36,7 @@ var defaultErrorMetadata = map[string]errorMetadata{
 	"meta_unavailable":           {Recoverable: false, Hint: "Generated command metadata is unavailable; retry later or escalate."},
 	"method_not_allowed":         {Recoverable: true, Hint: "Use the HTTP method documented for this endpoint."},
 	"not_found":                  {Recoverable: true, Hint: "Verify the target resource exists and retry."},
+	"not_open":                   {Recoverable: false, Hint: "This ask is no longer open. Refresh Decide."},
 	"primitives_unavailable":     {Recoverable: false, Hint: "Primitive store is unavailable; retry later or escalate."},
 	"rate_limited":               {Recoverable: true, Hint: "Retry after the advertised backoff or reduce request rate."},
 	"schema_unavailable":         {Recoverable: false, Hint: "Schema subsystem is unavailable; retry later or escalate."},

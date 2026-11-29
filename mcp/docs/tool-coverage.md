@@ -2,7 +2,7 @@
 
 Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_policy.yaml`.
 
-- Command count: 287
+- Command count: 289
 - Contract version: 0.6.0
 - OpenAPI version: 3.1.0
 
@@ -21,6 +21,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | auth | 22 |
 | boards | 13 |
 | bridge | 8 |
+| brief | 2 |
 | cards | 14 |
 | curation | 5 |
 | deliveries | 3 |
@@ -68,7 +69,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | gated_sensitive | 13 |
 | unsupported_bootstrap_auth | 9 |
 | unsupported_interactive | 14 |
-| unsupported_other | 24 |
+| unsupported_other | 26 |
 | unsupported_shell_shaped | 26 |
 | unsupported_streaming | 6 |
 
@@ -80,7 +81,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | hosted default | 64 | explicit read-only private-app allowlist |
 | gated | 43 | requires explicit admin/sensitive policy scope |
 | adapted | 0 | provider compatibility adapters |
-| unsupported | 79 | not represented as direct MCP tools in v1 |
+| unsupported | 81 | not represented as direct MCP tools in v1 |
 
 ## Command Inventory
 
@@ -178,6 +179,8 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | bridge.start | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
 | bridge.status | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
 | bridge.stop | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
+| brief.decisions.get | brief | GET | /brief/decisions/{ask_id} | unsupported_other | Decide reads one open ask the brief cap left out. Agents keep using brief.get. |
+| brief.decisions.list | brief | GET | /brief/decisions | unsupported_other | Decide pages open asks past the brief cap. Agents keep using brief.get. |
 | brief.get | orient | GET | /brief | exposed_read | brief.v1: the caller's decisions, initiatives against promises, own asks and answers. |
 | cards.archive | cards | POST | /cards/{card_id}/archive | exposed_write | ordinary reversible card lifecycle write |
 | cards.create | cards | POST | /cards | exposed_write | ordinary card creation |

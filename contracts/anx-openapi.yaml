@@ -5420,6 +5420,106 @@ paths:
         '401':
           $ref: '#/components/responses/ErrorResponse'
 
+  /brief/decisions:
+    get:
+      operationId: listBriefDecisions
+      summary: Page the caller's open asks past the brief cap
+      description: >
+        Open asks addressed to the caller, in the same order as brief.v1 decisions
+        (deadline, then blocks, priority, age, id). The brief itself stops at 50.
+        This page continues from an opaque cursor. `limit=0` returns the total and
+        no rows, for the "showing 50 of N" label. A batch still counts each open member.
+      tags: [home]
+      x-anx-surface: projection
+      x-anx-command-id: brief.decisions.list
+      x-anx-cli-hidden: true
+      x-anx-why: An open ask past the 50-item brief cap must stay reachable from Decide.
+      x-anx-input-mode: none
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `{ decisions, total, next_cursor? }`. next_cursor is omitted on the last page."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request, brief_unavailable]
+      x-anx-concepts: [home, inbox]
+      x-anx-stability: beta
+      x-anx-agent-notes: >
+        One equality seek per reader identity on idx_attention_asks_recipient
+        (recipient, state), then a sort of that reader's open asks and LIMIT 50.
+        COUNT uses the same index. Events and threads join by primary key.
+        The page and the count are the reader's open asks, not the workspace.
+        GET /brief is unchanged.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 50, default: 50 }
+          description: Page size. 0 returns total and an empty decisions array.
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string }
+          description: Opaque keyset from next_cursor. Invalid cursors are rejected.
+      responses:
+        '200':
+          description: One page of open asks addressed to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefDecisionPage'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /brief/decisions/{ask_id}:
+    get:
+      operationId: getBriefDecision
+      summary: Read one ask as a Decide decision
+      description: >
+        The decision card for one ask, whether or not it is inside the 50-item
+        brief. `ask_id` is an event id, `event:<id>`, or the ask's inbox item id.
+        A visible ask that is no longer open returns 409 not_open and no card.
+        An unknown ask, or one that is not a decision for this caller, returns 404.
+        An open batch member returns the group, so answering the permalink answers
+        every open member.
+      tags: [home]
+      x-anx-surface: projection
+      x-anx-command-id: brief.decisions.get
+      x-anx-cli-hidden: true
+      x-anx-why: A permalink must open an ask the brief cap left out, and must not call a still-open ask closed.
+      x-anx-input-mode: none
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `{ decision }` using the brief.v1 decision shape. 409 not_open and 404 not_found have no decision."
+      x-anx-error-codes: [auth_required, invalid_token, not_found, not_open, brief_unavailable]
+      x-anx-concepts: [home, inbox]
+      x-anx-stability: beta
+      x-anx-agent-notes: >
+        Point read. ask_id seeks brief_asks by primary key; an inbox item id seeks
+        idx_brief_asks_inbox_item. The event and thread join by primary key.
+        A batch loads at most 10 open siblings through idx_brief_asks_batch.
+        No workspace scan.
+      parameters:
+        - name: ask_id
+          in: path
+          required: true
+          schema: { type: string }
+          description: Event id, event:<id>, or the ask's inbox item id.
+      responses:
+        '200':
+          description: The ask rendered as a decision for this caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefDecisionRead'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+
   /watch/trends:
     get:
       operationId: getWatchTrends
@@ -15482,6 +15582,28 @@ components:
             initiatives: { type: boolean }
             your_asks: { type: boolean }
             answered_for_you: { type: boolean }
+    BriefDecisionPage:
+      type: object
+      required: [decisions, total]
+      description: One page of open asks addressed to the caller, past the brief's 50-item cap.
+      properties:
+        decisions:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/BriefDecision' }
+        next_cursor:
+          type: string
+          description: Opaque keyset for the following page. Absent on the last page.
+        total:
+          type: integer
+          minimum: 0
+          description: Open asks addressed to the caller. Each open batch member counts.
+    BriefDecisionRead:
+      type: object
+      required: [decision]
+      description: One ask rendered with the brief.v1 decision shape.
+      properties:
+        decision: { $ref: '#/components/schemas/BriefDecision' }
     BriefFYI:
       type: object
       required: [ref, title, text, author, at, subject, repeats]

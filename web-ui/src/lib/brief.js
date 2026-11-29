@@ -92,7 +92,7 @@ function refTitle(value) {
   return ref ? { ref, title: text(value.title) } : null;
 }
 
-function normalizeDecision(raw) {
+export function normalizeDecision(raw) {
   const ref = text(raw?.ref);
   if (!ref) return null;
   const kind = text(raw.kind) || "ask";

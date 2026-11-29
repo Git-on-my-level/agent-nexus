@@ -126,6 +126,12 @@ var recentMigrations = []migration{
 		   OR EXISTS (SELECT 1 FROM json_each(s.relations_json) rel WHERE json_extract(rel.value,'$.ruling_id')=OLD.ruling_id))))
 		 BEGIN SELECT RAISE(ABORT, 'standing ruling still referenced'); END`,
 	}},
+	// Decide permalinks look an ask up by its inbox id. That column is not the
+	// primary key, so the lookup needs its own index. Open-ask pages seek the
+	// existing recipient+state index and sort that reader's rows.
+	{Version: 155, Statements: []string{
+		`CREATE INDEX IF NOT EXISTS idx_brief_asks_inbox_item ON brief_asks(inbox_item_id)`,
+	}},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

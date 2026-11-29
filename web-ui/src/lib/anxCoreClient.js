@@ -265,8 +265,7 @@ function buildRawRequestError(
   );
   requestError.status = status;
   requestError.details = details;
-  // The parsed error body keeps structured details (for example the id of
-  // an existing decision on a 409) that the message text flattens.
+  // Parsed error body keeps details the message text flattens.
   requestError.body = body;
   return requestError;
 }
@@ -367,12 +366,8 @@ const adapterCommandTable = [
     (payload) => ({ options: b(payload) }),
   ],
   ["listWork", "work.list", (filters) => ({ options: q(filters) })],
-  // One request per page for every ref a page is about to chip, which is what
-  // keeps a table of chips off an N+1. The contract caps a batch at 200.
   ["resolveRefs", "refs.resolve", (refs) => ({ options: b({ refs }) })],
   ["getCardPlan", "plan.show", (cardId) => p(pathParams({ card_id: cardId }))],
-  // Only the grouping outbox writes a plan: it removes the one step a group
-  // added. Svelte surfaces must not send plans directly.
   [
     "setCardPlan",
     "plan.set",
@@ -910,12 +905,17 @@ const adapterCommandTable = [
     true,
   ],
   ["listInboxItems", "inbox.list", (filters) => ({ options: q(filters) })],
-  /*
-   * One ask's durable outcome: status, staleness, the task decision the answer
-   * recorded and its delivery rows. Indexed point lookups in core, bounded to
-   * 32 deliveries; the Inbox reads it for the selected item only.
-   */
   ["getAsk", "asks.get", (askRef) => p(pathParams({ ask_id: askRef }))],
+  [
+    "getBriefDecision",
+    "brief.decisions.get",
+    (id) => p(pathParams({ ask_id: id })),
+  ],
+  [
+    "listBriefDecisions",
+    "brief.decisions.list",
+    (filters = {}) => ({ options: q(filters) }),
+  ],
   [
     "createBoard",
     "boards.create",

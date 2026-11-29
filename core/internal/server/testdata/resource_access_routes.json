@@ -508,6 +508,17 @@
   },
   {
     "method": "GET",
+    "path": "/brief/decisions",
+    "policy": "collection",
+    "reason": "Pages open asks addressed to the reader with the same thread visibility as brief decisions. The recipient index seeks before the limit, so the count cannot include another owner's asks."
+  },
+  {
+    "method": "GET",
+    "path": "/brief/decisions/{ask_id}",
+    "policy": "record"
+  },
+  {
+    "method": "GET",
     "path": "/cards",
     "policy": "collection"
   },

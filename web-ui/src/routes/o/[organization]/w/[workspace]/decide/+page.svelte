@@ -14,6 +14,7 @@
     sortDecisions,
     findBriefRow,
   } from "$lib/brief.js";
+  import { askCount, mergeDecisions } from "$lib/decideDirect.js";
   import {
     inboxResponseOverlay,
     inboxResponseToast,
@@ -36,6 +37,8 @@
   import { sentBackItemIds } from "$lib/standingRulings.js";
   import DecideBulkBar from "$lib/components/decide/DecideBulkBar.svelte";
   import DecidePick from "$lib/components/decide/DecidePick.svelte";
+  import DecideMore from "$lib/components/decide/DecideMore.svelte";
+  import { DecidePages } from "$lib/decidePages.svelte.js";
   import {
     canSkip,
     pendingSkip,
@@ -51,22 +54,11 @@
   import KeyboardShortcutsDialog from "$lib/components/KeyboardShortcutsDialog.svelte";
 
   /**
-   * Decide: every decision waiting on the reader, from `brief.v1`, laid out
-   * as the old Inbox triage — a list on the left, the selected decision on the
-   * right, and keys for everything (J/K, 1–5, R, O, ⌘Z, ?).
-   *
-   * Answering clears the row at once and moves to the next one; the answer
-   * waits behind the undo toast (`inboxResponseQueue.js`), and Undo puts the
-   * row back. Order is core's: decide_by, blocked count, priority, then age.
-   * `?initiative=<ref>` narrows to one initiative (Watch's badges link here).
-   * `?item=<inbox id>` is the selection, so a reload keeps the place.
-   *
-   * Below `lg` there is no list and no pane: every decision is a full card in
-   * one scrollable stack, answered with one tap. An answered card folds to a
-   * one-line "Answered · Undo" while its answer waits, then leaves. Keys that
-   * act on "the selected decision" do nothing there — a phone with a keyboard
-   * must not answer a card the reader cannot see — and `?item=` scrolls to
-   * and highlights its card instead.
+   * Decide: decisions waiting on the reader, from `brief.v1`. List and
+   * selection on a wide screen, a stack of cards below `lg`. Keys: J/K,
+   * 1–5, R, O, ⌘Z, ?. Answering clears the row; Undo puts it back.
+   * `?initiative=` narrows. `?item=` keeps the selection. Open asks past
+   * the 50-item cap stay on this list through DecideMore.
    */
   usePageTitle(() => "Decide");
 
@@ -85,11 +77,26 @@
       $page.url.searchParams.get("ref") ||
       "",
   );
+  const pages = new DecidePages();
+  $effect(() => {
+    if (!initiative && $brief.data) void pages.sync($brief.data);
+  });
   let all = $derived(
-    initiative
-      ? decisionsForInitiative($brief.data, initiative)
-      : sortDecisions($brief.data?.decisions ?? []),
+    mergeDecisions(
+      initiative
+        ? decisionsForInitiative($brief.data, initiative)
+        : sortDecisions($brief.data?.decisions ?? []),
+      initiative ? [] : pages.decisions,
+    ),
   );
+  let moreView = $derived({
+    shown: askCount(all),
+    total: pages.total,
+    truncated: !initiative && Boolean($brief.data?.truncated?.decisions),
+    loading: pages.loading,
+    done: pages.done,
+    error: pages.error,
+  });
   let selectedParam = $derived(
     requestedParam
       ? (findDecision({ decisions: all }, requestedParam)?.inboxItemId ??
@@ -587,11 +594,7 @@
         </li>
       {/each}
     </ul>
-    {#if $brief.data.truncated?.decisions}
-      <p class="text-micro text-fg-muted">
-        Showing the first {decisions.length}. Answer some to see the rest.
-      </p>
-    {/if}
+    <DecideMore {...moreView} onmore={() => pages.more(all)} />
   {:else}
     <div
       class="grid overflow-hidden rounded-md border border-line-subtle bg-panel lg:min-h-[30rem] lg:grid-cols-[minmax(16rem,0.85fr)_minmax(0,1.5fr)]"
@@ -680,13 +683,7 @@
             </li>
           {/each}
         </ul>
-        {#if $brief.data.truncated?.decisions}
-          <p
-            class="border-t border-line-subtle px-4 py-3 text-micro text-fg-muted"
-          >
-            More are waiting. Answer these to load the rest.
-          </p>
-        {/if}
+        <DecideMore {...moreView} onmore={() => pages.more(all)} />
       </section>
 
       <section
