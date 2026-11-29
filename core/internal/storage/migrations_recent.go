@@ -135,6 +135,53 @@ var recentMigrations = []migration{
 	// Long authorization atoms are stored once and referenced by a fixed-size
 	// sentinel. Existing long edges are rewritten in bounded batches.
 	{Version: 156, ApplyChunk: externalizeLongAccessAtomsChunk, Verify: verifyExternalizedAccessAtoms},
+	// Board list column counts are maintained on card writes. Due dates, done
+	// resolutions, and parent threads are read only from the rows that have them.
+	{Version: 157, Statements: []string{
+		`CREATE INDEX IF NOT EXISTS idx_cards_board_done ON cards(board_id, resolution) WHERE archived_at IS NULL AND trashed_at IS NULL AND column_key = 'done'`,
+		`CREATE INDEX IF NOT EXISTS idx_cards_board_due ON cards(board_id, column_key, due_at, resolution) WHERE archived_at IS NULL AND trashed_at IS NULL AND due_at IS NOT NULL AND due_at <> ''`,
+		`CREATE INDEX IF NOT EXISTS idx_cards_board_parent ON cards(board_id, parent_thread_id) WHERE archived_at IS NULL AND trashed_at IS NULL AND parent_thread_id IS NOT NULL AND parent_thread_id <> ''`,
+		// Views keep the read SQL off the cards identifier so a list does not
+		// materialize the cards shadow. Replay drops them so a definition change
+		// replaces the previous view instead of keeping CREATE IF NOT EXISTS.
+		`DROP VIEW IF EXISTS board_rollup_done`,
+		`DROP VIEW IF EXISTS board_rollup_dues`,
+		`DROP VIEW IF EXISTS board_rollup_parents`,
+		`DROP VIEW IF EXISTS board_rollup_placed`,
+		`CREATE VIEW board_rollup_done AS SELECT id, board_id, resolution FROM cards WHERE archived_at IS NULL AND trashed_at IS NULL AND column_key = 'done'`,
+		`CREATE VIEW board_rollup_dues AS SELECT id, board_id, column_key, due_at, resolution FROM cards WHERE archived_at IS NULL AND trashed_at IS NULL AND due_at IS NOT NULL AND due_at <> ''`,
+		`CREATE VIEW board_rollup_parents AS SELECT id, board_id, parent_thread_id FROM cards WHERE archived_at IS NULL AND trashed_at IS NULL AND parent_thread_id IS NOT NULL AND parent_thread_id <> ''`,
+		`CREATE VIEW board_rollup_placed AS SELECT id, board_id, COALESCE(NULLIF(TRIM(column_key), ''), 'backlog') AS column_key FROM cards WHERE board_id IS NOT NULL AND board_id <> '' AND archived_at IS NULL AND trashed_at IS NULL`,
+		`CREATE TABLE IF NOT EXISTS board_column_counts(board_id TEXT NOT NULL, column_key TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(board_id, column_key))`,
+		`INSERT OR IGNORE INTO board_column_counts(board_id, column_key, n)
+		 SELECT board_id, COALESCE(NULLIF(TRIM(column_key), ''), 'backlog'), COUNT(*)
+		 FROM cards WHERE board_id IS NOT NULL AND board_id <> '' AND archived_at IS NULL AND trashed_at IS NULL GROUP BY 1, 2`,
+		`CREATE TRIGGER IF NOT EXISTS board_column_counts_insert AFTER INSERT ON cards
+		 WHEN NEW.board_id IS NOT NULL AND NEW.board_id <> '' AND NEW.archived_at IS NULL AND NEW.trashed_at IS NULL
+		 BEGIN
+		   INSERT INTO board_column_counts(board_id, column_key, n)
+		   VALUES(NEW.board_id, COALESCE(NULLIF(TRIM(NEW.column_key), ''), 'backlog'), 1)
+		   ON CONFLICT(board_id, column_key) DO UPDATE SET n = n + 1;
+		 END`,
+		`CREATE TRIGGER IF NOT EXISTS board_column_counts_delete AFTER DELETE ON cards
+		 WHEN OLD.board_id IS NOT NULL AND OLD.board_id <> '' AND OLD.archived_at IS NULL AND OLD.trashed_at IS NULL
+		 BEGIN
+		   UPDATE board_column_counts SET n = n - 1
+		    WHERE board_id = OLD.board_id AND column_key = COALESCE(NULLIF(TRIM(OLD.column_key), ''), 'backlog');
+		   DELETE FROM board_column_counts WHERE n <= 0;
+		 END`,
+		`CREATE TRIGGER IF NOT EXISTS board_column_counts_update AFTER UPDATE OF board_id, column_key, archived_at, trashed_at ON cards
+		 BEGIN
+		   UPDATE board_column_counts SET n = n - 1
+		    WHERE OLD.board_id IS NOT NULL AND OLD.board_id <> '' AND OLD.archived_at IS NULL AND OLD.trashed_at IS NULL
+		      AND board_id = OLD.board_id AND column_key = COALESCE(NULLIF(TRIM(OLD.column_key), ''), 'backlog');
+		   DELETE FROM board_column_counts WHERE n <= 0;
+		   INSERT INTO board_column_counts(board_id, column_key, n)
+		   SELECT NEW.board_id, COALESCE(NULLIF(TRIM(NEW.column_key), ''), 'backlog'), 1
+		    WHERE NEW.board_id IS NOT NULL AND NEW.board_id <> '' AND NEW.archived_at IS NULL AND NEW.trashed_at IS NULL
+		   ON CONFLICT(board_id, column_key) DO UPDATE SET n = n + 1;
+		 END`,
+	}},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

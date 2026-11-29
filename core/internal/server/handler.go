@@ -133,10 +133,10 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 				defer release()
 			}
 
-			// These routes are finite read-only projections. Admit their complete
-			// reads to one immutable, authorized SQLite snapshot. Mutations and
-			// stream lifetimes must never borrow it.
-			if r.Method == http.MethodGet && (path == "/boards" || r.URL.Query().Get("summary") != "1" && (path == "/cards" || strings.HasPrefix(path, "/boards/") && strings.HasSuffix(path, "/cards"))) {
+			// Unpaged card lists still take one bulk denial batch. Limited card
+			// pages and board lists use the ordinary bounded snapshot.
+			unpagedCards := r.URL.Query().Get("summary") != "1" && r.URL.Query().Get("limit") == "" && (path == "/cards" || strings.HasPrefix(path, "/boards/") && strings.HasSuffix(path, "/cards"))
+			if r.Method == http.MethodGet && unpagedCards {
 				r = r.WithContext(primitives.WithInventoryAdmission(r.Context()))
 			}
 			readProjection := r.Method == http.MethodGet && (path == "/events" || path == "/home/unread" || strings.HasPrefix(path, "/topics/") && strings.HasSuffix(path, "/workspace"))

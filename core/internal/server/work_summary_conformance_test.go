@@ -173,5 +173,17 @@ func TestCardSummaryPageLimitsAndCursors(t *testing.T) {
 			}
 		}
 		workGetJSON(t, h.baseURL+base+"?summary=1&limit=51", 400)
+		limited := workGetJSON(t, h.baseURL+base+"?limit=2", 200)
+		page := limited["cards"].([]any)
+		if len(page) != 2 || anyString(limited["next_cursor"]) == "" {
+			t.Fatal("limit did not page the legacy inventory", limited)
+		}
+		if _, ok := page[0].(map[string]any)["work_summary"]; ok {
+			t.Fatal("limited legacy page computed a summary")
+		}
+		tail := workGetJSON(t, h.baseURL+base+"?limit=2&cursor="+anyString(limited["next_cursor"]), 200)
+		if len(tail["cards"].([]any)) != 1 || anyString(tail["next_cursor"]) != "" {
+			t.Fatal("legacy cursor did not finish", tail)
+		}
 	}
 }

@@ -56,8 +56,8 @@ func TestBoardInventoryAlwaysUsesOneAdmissionBatch(t *testing.T) {
 					batches++
 				}
 			}
-			if batches != 1 {
-				t.Fatalf("indexed inventory batches=%d want=1; summary is not a board collection paging option", batches)
+			if batches != 0 {
+				t.Fatalf("board list took %d full-inventory denial batches; counts must use the bounded snapshot", batches)
 			}
 		})
 	}

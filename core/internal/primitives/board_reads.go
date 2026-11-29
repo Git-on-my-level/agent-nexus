@@ -16,6 +16,9 @@ type BoardListFilter struct {
 	Query  string
 	Limit  *int
 	Cursor string
+	// SkipSummaries leaves Summary empty. HTTP fills it once from the visible
+	// aggregate so a list does not scan membership twice.
+	SkipSummaries bool
 }
 
 type BoardListItem struct {
@@ -99,14 +102,17 @@ func (s *Store) ListBoards(ctx context.Context, filter BoardListFilter) ([]Board
 	if err != nil {
 		return nil, "", err
 	}
-	cardByBoard, err := loadBoardCardRefStringsByBoardIDs(ctx, s.db, boardIDs)
+	cardByBoard, cardRefsTruncated, err := loadBoardCardRefPreview(ctx, s.db, boardIDs, boardListCardRefCap)
 	if err != nil {
 		return nil, "", err
 	}
 
-	summaries, err := s.computeBoardSummaries(ctx, boardRows, typedByBoard)
-	if err != nil {
-		return nil, "", err
+	var summaries map[string]map[string]any
+	if !filter.SkipSummaries {
+		summaries, err = s.computeBoardSummaries(ctx, boardRows, typedByBoard)
+		if err != nil {
+			return nil, "", err
+		}
 	}
 
 	out := make([]BoardListItem, 0, len(boardRows))
@@ -125,6 +131,9 @@ func (s *Store) ListBoards(ctx context.Context, filter BoardListFilter) ([]Board
 		board, err := row.boardToMapWithRefData(typedRefs, cardRefs)
 		if err != nil {
 			return nil, "", err
+		}
+		if cardRefsTruncated[row.ID] {
+			board["card_refs_truncated"] = true
 		}
 		out = append(out, BoardListItem{
 			Board:   board,

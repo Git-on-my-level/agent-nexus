@@ -165,13 +165,12 @@ func (a *App) runBoardCardsCommand(ctx context.Context, args []string, cfg confi
 		if err != nil {
 			return nil, "boards cards list", err
 		}
-		result, callErr := a.invokeTypedJSON(
+		result, callErr := a.collectPagedCards(
 			ctx,
 			cfg,
 			"boards cards list",
 			"boards.cards.list",
 			map[string]string{"board_id": boardID},
-			nil,
 			nil,
 		)
 		if callErr == nil && fullID {

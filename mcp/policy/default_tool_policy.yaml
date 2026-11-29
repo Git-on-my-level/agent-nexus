@@ -338,7 +338,7 @@ commands:
     reason: "board-scoped card read"
   "boards.cards.list":
     classification: exposed_read
-    reason: "board card inventory read"
+    reason: "paged board card inventory; follow next_cursor"
   "boards.create":
     classification: exposed_write
     reason: "ordinary board creation"
@@ -347,7 +347,7 @@ commands:
     reason: "board read"
   "boards.list":
     classification: exposed_read
-    reason: "board inventory read"
+    reason: "paged board inventory; summaries do not hydrate every card"
   "boards.patch":
     classification: exposed_write
     reason: "ordinary board update with concurrency controls"
@@ -377,7 +377,7 @@ commands:
     reason: "card read"
   "cards.list":
     classification: exposed_read
-    reason: "card inventory read"
+    reason: "paged card inventory; follow next_cursor when limit is set"
   "cards.move":
     classification: exposed_write
     reason: "ordinary card board-position write"
