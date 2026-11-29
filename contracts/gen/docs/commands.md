@@ -1197,7 +1197,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `home`, `inbox`
 - Error codes: `auth_required`, `invalid_token`, `invalid_request`, `brief_unavailable`
 - Output: Returns `{ decisions, total, next_cursor? }`. next_cursor is omitted on the last page.
-- Agent notes: One equality seek per reader identity on idx_brief_asks_open_recipient (partial, state=open), limit at most 50. COUNT seeks the existing idx_attention_asks_recipient (recipient, state) for those same identities. Events and threads join by primary key. The count is the reader's open asks, not the workspace. GET /brief is unchanged.
+- Agent notes: One equality seek per reader identity on idx_attention_asks_recipient (recipient, state), then a sort of that reader's open asks and LIMIT 50. COUNT uses the same index. Events and threads join by primary key. The page and the count are the reader's open asks, not the workspace. GET /brief is unchanged.
 
 ## `brief.get`
 

@@ -692,7 +692,7 @@
     "max_rows": 1024,
     "authorized_status": 200,
     "unauthorized_status": 200,
-    "reason": "Pages open asks for the reader. Each of at most three recipient identities is an equality seek on idx_brief_asks_open_recipient before LIMIT 50, plus one COUNT seek per identity. Events and threads join by primary key. The count is the reader's open asks, not a workspace scan. GET /brief is unchanged.",
+    "reason": "Pages open asks for the reader. Each of at most three recipient identities seeks idx_attention_asks_recipient (recipient, state), sorts that reader's open asks, and keeps 50. COUNT uses the same index. Events and threads join by primary key. This is the reader's open asks, not a workspace scan. GET /brief is unchanged.",
     "latency_ms": 500,
     "max_vm_steps": 50000
   },

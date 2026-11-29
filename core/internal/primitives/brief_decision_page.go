@@ -14,9 +14,8 @@ import (
 // Indexes for a decision that the 50-item brief did not include. Scoped reads
 // strip INDEXED BY idx_brief_*, so the predicates themselves have to seek.
 const (
-	idxBriefAsksOpenRecipient = "idx_brief_asks_open_recipient"
-	idxBriefAsksInboxItem     = "idx_brief_asks_inbox_item"
-	idxBriefAsksBatch         = "idx_brief_asks_batch"
+	idxBriefAsksInboxItem = "idx_brief_asks_inbox_item"
+	idxBriefAsksBatch     = "idx_brief_asks_batch"
 )
 
 var (
@@ -99,7 +98,10 @@ func (s *Store) BriefDecisionPage(ctx context.Context, reader BriefReader, now t
 			args = append(args, cursorID)
 		}
 		args = append(args, limit+1)
-		rows, err := b.queryIndexedAsks(idxBriefAsksOpenRecipient, where, args...)
+		// No INDEXED BY. Scope strips idx_brief_* hints, and the existing
+		// recipient+state index already seeks this reader's open asks. The
+		// sort is that set, then LIMIT, same bound as the count.
+		rows, err := b.queryIndexedAsks("", where, args...)
 		if err != nil {
 			return nil, "", 0, err
 		}
@@ -271,7 +273,7 @@ func (b *briefBuild) renderDecisionItems(rows []briefAskRow) ([]map[string]any, 
 
 func (b *briefBuild) queryIndexedAsks(index, where string, args ...any) ([]briefAskRow, error) {
 	switch index {
-	case "", idxBriefAsksOpenRecipient, idxBriefAsksInboxItem, idxBriefAsksBatch:
+	case "", idxBriefAsksInboxItem, idxBriefAsksBatch:
 	default:
 		return nil, fmt.Errorf("unknown ask index %q", index)
 	}
@@ -348,8 +350,6 @@ func decisionPageWhere(cursor bool) string {
 }
 
 func decisionOrder(alias string) string {
-	// Column order matches idx_brief_asks_open_recipient so a page can walk
-	// that index. blocks DESC is the same order as the index.
 	return decisionNullFlag(alias) + `,` + alias + `.decide_by,` + alias + `.blocks_count DESC,` + decisionRank(alias) + `,` + alias + `.created_at,` + alias + `.ask_id`
 }
 

@@ -108,11 +108,6 @@ const ALLOWED = [
     reason: "frozen migration DDL; must equal briefPrioritySQL",
   },
   {
-    file: "core/internal/storage/migrations_recent.go",
-    contains: "WHEN 'p3' THEN 3 ELSE 4 END",
-    reason: "frozen migration DDL; must equal briefPrioritySQL",
-  },
-  {
     file: "core/internal/storage/pm_workspace_context.go",
     contains: "CASE column_key WHEN 'blocked' THEN 0",
     reason: "attention order over open columns in frozen migration DDL",

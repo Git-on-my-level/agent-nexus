@@ -5,8 +5,9 @@ import (
 	"testing"
 )
 
-// Permalink and page reads must seek the new indexes and the threads primary
-// key, including after the access scope strips INDEXED BY idx_brief_*.
+// Permalink and page reads must seek an ask index and the threads primary
+// key. Pages use the existing recipient+state index. A sort of that reader's
+// open asks is the same bound as the count, not a workspace scan.
 func TestBriefDecisionReadsSeekRecipientAndInboxIndexes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -25,8 +26,8 @@ func TestBriefDecisionReadsSeekRecipientAndInboxIndexes(t *testing.T) {
 		index       string
 		multi       bool
 	}{
-		{"page", briefIndexedAskSQL(idxBriefAsksOpenRecipient, pred, decisionPageWhere(false)), []any{"reader", "reader", "reader", "actor:reader", 51}, idxBriefAsksOpenRecipient, true},
-		{"page-cursor", briefIndexedAskSQL(idxBriefAsksOpenRecipient, pred, decisionPageWhere(true)), []any{"reader", "reader", "reader", "actor:reader", "ask-1", 51}, idxBriefAsksOpenRecipient, true},
+		{"page", briefIndexedAskSQL("", pred, decisionPageWhere(false)), []any{"reader", "reader", "reader", "actor:reader", 51}, "idx_attention_asks_recipient", true},
+		{"page-cursor", briefIndexedAskSQL("", pred, decisionPageWhere(true)), []any{"reader", "reader", "reader", "actor:reader", "ask-1", 51}, "idx_attention_asks_recipient", true},
 		{"count", briefDecisionCountSQL(pred), []any{"", "reader", "actor:reader", "reader"}, "idx_attention_asks_recipient", false},
 		{"inbox", briefIndexedAskSQL(idxBriefAsksInboxItem, pred, `a.inbox_item_id=? LIMIT 2`), []any{"reader", "inbox:ask:1"}, idxBriefAsksInboxItem, true},
 		{"ask", briefIndexedAskSQL("", pred, `a.ask_id=? LIMIT 2`), []any{"reader", "ask-1"}, "sqlite_autoindex_brief_asks_1", true},
