@@ -892,34 +892,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /auth/principals (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture cb5fecdf72ba430fb4b53f8238a225800aae864f10a1416abee1de68f5d07b34/c3714091a9bc469091bff445c12bf68d6f474c8723d8063f3eda0633211da56b. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
   },
   {
-    "sql_sha256": "17c06e45293c32663a2aeffe73bb2d319840a2677e6db45b2225b027a73e399c",
-    "plan_sha256": "7c5eff20661971879f53f97e6d4c22efa854e0468ebb09946db3a798d58b045b",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/decisions (unauthorized). Source: core/internal/pm/pagination.go:66. Indexed pm_records_page kind/workspace/creation/rowid page with actor filter for conversations and LIMIT. Visibility/callback rejection may repeat subsequent bounded batches; complete request can grow beyond page. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "181332f71bff1e55c61d0705c44559a54504f2bdd6c8d2900b6e40be6562d9b1",
-    "plan_sha256": "15318c73d38fd08640b40e94909b4678c070c64c4c807888177833f7bc7c3826",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "custom SQL function in WHERE over a large relation"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/actions (unauthorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match reviewed current-main pair 25d33b93b9b00a07aab55b10315af8872fe6b8f9cace648a1dd4bad9799536c9/e4a925e35345ebaa2269a7480bdf9c15558f5bd8393587554ff70c2958922e66. They also match old CI pair 3fd30aa12a768b45485796b2273b7a20d0517305bffc017172f6abcf95914221/20b52ec97734cada6721d964e616046e4163c665b42424d2f02ea1565f3f5e54. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 45225629f2ce0846ee4048640fe898a20afdb3376c29aef1b4c813b838234d63/e78e91aae2d3818c8604d1d19b19ff4cd9c66fa34ac1d020d67025a17396f5c9. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "1820e09c54be09711a18429a25b92b4436b0fb6e159737b5dc78cc83560be6ab",
     "plan_sha256": "8706b23e4aef6175234f9b8ea7197092b57d78966c6fb4bf7cb1a2d299165259",
     "findings": [
@@ -1020,7 +992,9 @@
   {
     "sql_sha256": "18def2054975d14caf4144bcf46d71b167445b13889302e5a5d7c05b8f11b2ae",
     "plan_sha256": "e652d28ea310923cde5f87a8f19a009dd9a8a46dfcc55bcdc0696c6b5340513a",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "SCA-692 exact bounded-plan review: canonical plan/metadata inputs use at most 50 selected card primary keys, or linked document facts use at most 200 requested ID/handle index keys. The custom predicate performs O(1) exact membership in the canonical denial map admitted to this same immutable SQLite transaction; it parses no stored text/JSON and cannot fetch history. Missing/expired proof denies and scope/DB rebinding retains canonical fallback. Both-principal 4096-card fixture passes standard SQL/row/VM ceilings without rebuilding a denial relation per statement. Only this exact SQL/full ordered plan and function finding is allowed; arbitrary text/ref projections retain their existing policy. Identity arguments use BLOB so the SQLite callback preserves NUL/legacy bytes; invalid UTF-8 denial evidence keeps canonical SQL fallback.",
     "issue": "SCA-692",
     "issue_url": "mention://issue/01a11a2c-6b75-72e6-89da-65bb19ec9e6e"
@@ -1113,19 +1087,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /artifacts/{artifact_id} (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture ea7c23767dbdce2e53ca65a37a5538b2f08bdfaba77aa0bef27fe8d0a934e6d3/aad6eba0a2041c226ece16e0a0c277610d021288a3ae23208d18357e32e30e0a. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "1b591c90449ad4993d5823a39e91598b58f2caffef61cbe2a14b66ec4671e0e9",
-    "plan_sha256": "19b239144570ea5a9734aca3a6d10f35fe9345fe6e9472d3ca83073e9cf60bab",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/actions (unauthorized). Source: core/internal/primitives/handles.go:224. Unique nonempty handle-index lookup on named canonical table, exact handle predicate; candidate business selector indexed. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "1b9609bf395cd2c9e6b785ad516036d70c4b9f6b0078d1e827fbaf11e0f38b34",
@@ -1353,19 +1314,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /artifacts/{artifact_id} (authorized). Source: core/internal/primitives/access_scope.go:244. The preflight denied-root existence query and findings match old CI pair 22f77693bc79a83b15775062ffa933ce29cc0e717152263fbf022be1e8a8f6ac/80d7332032ac0b2c37ec0245bbc2ecd87298e98d8906ed10bc93b57c50dc40c2. It retains the existing private-thread/unknown-artifact root scans before selector authorization; selected-PM scope omits private-thread roots. Exact root-query/full-plan exception remains linked to SCA-663. Counts, expected status, privacy and full ordered-plan review remain mandatory; this covers only the recorded exact pair. The unchanged exact root-probe SQL/full-plan pair is retained from the previously reviewed baseline. This is an ungated nonrecursive root-existence probe: it scans the private-thread, tombstone or unknown-artifact subset as applicable; it does not contain recursive closure, reference membership or automatic indexes. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "23e73d07e67652824a4b00eaaf59105de1d2a7858ba7e8c2e184948c62e1c4c6",
-    "plan_sha256": "8076025b09f1c33ab23eb6cbd03ead15831b9948934c908df90fe68e1485e032",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured existing main ac77fae8 (schema66), Linux CI run37555029376, captured by GET /pm/actions (authorized). Source: core/internal/auth/principal_identity.go:20; core/internal/server/pm_principals.go:64; core/internal/primitives/access_scope.go:136. Existing main PrincipalForActor re-routes an expired PM identity-cache entry by actor_id, requires an unrevoked identity, and returns one after created_at/id ordering. The business SELECT uses sqlite_autoindex_agents_3(actor_id) and has no business-table SCAN or temporary sort in this full ordered plan. Routing is followed by GetPrincipalSummary and selected-host enrichment; authority is freshly read rather than supplied by the identity cache. The 30-second identity-cache expiry permits this selector to recur during a long full-route run. The measured authorized PM-actions sample adds two SQL executions and one row (161 SQL/160 rows versus159/159) on expiry; those finite route counters remain independently enforced. This owner-actor-scoped GET has paired numeric epoch-mismatch canonical roots and equal-epoch cached-denial json_each branches. The canonical private-thread/tombstone/unknown-artifact roots and recursive graph SCAN r nodes are skipped only while the consuming epoch equals the captured epoch; an ownership write activates fallback. The 282-node normalized closure is identical to the previously reviewed owner-actor guarded canonical closure. The candidate agents filter still scans materialized _anx_denied for membership; it is active even on the cached path. Only this exact principal-specific SQL/full ordered294-node plan and four observed findings are reviewed as existing main PM identity routing under SCA-663. PM identity-cache expiration triggers this indexed lookup; observed refresh adds two SQL executions and one row, with fresh authority preserved. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; counts, statuses, privacy, positive controls and applicable two ticks remain mandatory."
-  },
-  {
     "sql_sha256": "2474afeba596b63282bab4b3c18a2ce99cfe393b5769fe6ec16d6e1741761362",
     "plan_sha256": "dae18f0e486be5e2cec20732d7355acbf2e87e22a25361802074631397416f1f",
     "findings": [
@@ -1417,19 +1365,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /topics/{topic_id} (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture c19a5427cbd02d586c420acb60d6237bd1a511a823a12742e7f9fd7a6a0dcf1f/1cb811e73a8b6b9fcae4884b07d3dbc3720d7e26912cd6a0369b7b2a504e1ecf. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "25d33b93b9b00a07aab55b10315af8872fe6b8f9cace648a1dd4bad9799536c9",
-    "plan_sha256": "4970e6fb423842da088d5dcf48d76faed25ca413eb12836b284bfa2ebb28c025",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "custom SQL function in WHERE over a large relation"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 45225629f2ce0846ee4048640fe898a20afdb3376c29aef1b4c813b838234d63/e78e91aae2d3818c8604d1d19b19ff4cd9c66fa34ac1d020d67025a17396f5c9. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. This statement has no snapshot-consumer epoch gate; canonical denial roots and recursion execute when consumed, including fresh transaction/SSE authority. Denied/ref membership and automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "264f27ca0eb947c9f0686a4f85e4cd6beb0c92e095780e6ccade3cc4811ff6ba",
@@ -1615,75 +1550,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /ops/usage-summary (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 6e5e5c4a02ab8f6746bf5869c3c54aa9abc29389786bdd00caa6b6c3b53b1755/2d116e19f1bd1288bef186c7d450f88eff9ccc1cbe568f4c984fb211ce9b8d4d. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
-  },
-  {
-    "sql_sha256": "2d947d460671770a601db657a7b445e737ded3286451368e59c2d3d320452889",
-    "plan_sha256": "1ed1e67b92909146ff3db69f43192ead23d97be8a883723f9c6907f5b9d2ca5b",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (authorized). Source: core/internal/auth/principal_identity.go:20. Indexed agents(actor_id) identity resolution via sqlite_autoindex_agents_3, unrevoked predicate/order and top-one output. Remaining large scans are canonical policy. No _anx_fresh_denied consumer gate. Canonical roots/recursion execute directly when policy consumed, including SSE/transaction paths; these are not inactive epoch fallback. Candidate UDF/membership/automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "2fa1ae0aee23b0ccc3d3e94172968d86e66276dabd48746108afe652045f6f7c",
-    "plan_sha256": "6c5fd4d059f37b40d365ee91d8d91ac4a01983060585f1aaf9e1349c95bac2af",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _row USING INDEX sqlite_autoindex_agents_1 (id=?)",
-      "SEARCH e USING COVERING INDEX idx_access_exact_edges_target (target_key=?)",
-      "SEARCH e USING COVERING INDEX idx_ref_edges_access_cover (target_type=? AND target_id=? AND edge_type=?)",
-      "SEARCH e USING COVERING INDEX idx_resource_access_external_target (target_key=?)",
-      "SEARCH e USING INDEX sqlite_autoindex_events_1 (id=?)",
-      "SEARCH i USING COVERING INDEX idx_access_identities_resource (kind=? AND resource_id=?)",
-      "SEARCH p USING INDEX sqlite_autoindex_cards_1 (id=?)",
-      "SEARCH p USING INDEX sqlite_autoindex_documents_1 (id=?)",
-      "SEARCH r USING COVERING INDEX idx_artifacts_thread_kind_trashed_created_at (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_card_revisions_card_id_revision_id (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_cards_access_board (board_id=?)",
-      "SEARCH r USING COVERING INDEX idx_derived_inbox_items_thread_trigger (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_document_revisions_document_id_revision_id (document_id=?)",
-      "SEARCH r USING COVERING INDEX idx_documents_thread_trashed_updated_at (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_events_thread_ts_id (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_evidence_card (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_observations_card_received (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_participants_card_id (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_card_plans_1 (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_resource_access_tombstones_1 (kind=? AND id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_evidence_index_1 (evidence_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_evidence_records_1 (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_metadata_1 (card_id=?)",
-      "SEARCH r USING INDEX idx_boards_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX idx_card_revisions_access_artifact (artifact_id=?)",
-      "SEARCH r USING INDEX idx_card_revisions_card_id_revision_number (card_id=?)",
-      "SEARCH r USING INDEX idx_cards_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX idx_document_revisions_access_artifact (artifact_id=?)",
-      "SEARCH r USING INDEX idx_document_revisions_document_id_revision_number (document_id=?)",
-      "SEARCH r USING INDEX idx_inbox_access_card (source_card_id=?)",
-      "SEARCH r USING INDEX idx_inbox_access_event (source_event_id=?)",
-      "SEARCH r USING INDEX idx_resource_handle_aliases_resource (resource_type=? AND resource_id=?)",
-      "SEARCH r USING INDEX idx_topics_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_artifacts_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_boards_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_card_revisions_1 (revision_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_cards_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_document_revisions_1 (revision_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_documents_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_events_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_runs_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_threads_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_topics_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_work_observations_1 (id=?)",
-      "SEARCH r USING INTEGER PRIMARY KEY (rowid=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture faedd9fe937309478b9505df51c8b00878262c5e0a14c895e538bccaf7d3c098/99fe202615bd7cdcda44e39b849c2d8ff191b437b03be81cd2db8d1d11376377. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. This statement has no snapshot-consumer epoch gate; canonical denial roots and recursion execute when consumed, including fresh transaction/SSE authority. Denied/ref membership and automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
   },
   {
     "sql_sha256": "2fd6e979344e235f0828cdc3d5d465b9439c9898722f5f0d3c29ec3447b0676c",
@@ -1914,16 +1780,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /artifacts/{artifact_id} (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 8cc016406978f220be6bad9cc6fbb2ab708d7f50d1722866d298d58b6e12d6e2/e27c8a7a7b4e15aa2bc5cad5f992fe032160a72f7954af1964df71c28deed652. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "377bbce5f3f9580df6e9998e019861e9da7879dc558eb70be43ace3ac33ee279",
-    "plan_sha256": "b788a23bddbd3ab6b43b9fd0d081f533107184ea6f50e325438e480d16cf21c4",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (authorized). Source: core/internal/primitives/access_scope.go:244. The preflight denied-root existence query and findings match old CI pair 377bbce5f3f9580df6e9998e019861e9da7879dc558eb70be43ace3ac33ee279/b788a23bddbd3ab6b43b9fd0d081f533107184ea6f50e325438e480d16cf21c4. It retains the existing private-thread/unknown-artifact root scans before selector authorization; selected-PM scope omits private-thread roots. Exact root-query/full-plan exception remains linked to SCA-663. Counts, expected status, privacy and full ordered-plan review remain mandatory; this covers only the recorded exact pair. The unchanged exact root-probe SQL/full-plan pair is retained from the previously reviewed baseline. This is an ungated nonrecursive root-existence probe: it scans the private-thread, tombstone or unknown-artifact subset as applicable; it does not contain recursive closure, reference membership or automatic indexes. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "37d7bd05d8b91bae04ab7eed72a9ab1b4563e9168a6e98ea24a39f84562515d6",
     "plan_sha256": "ae6290995dae69c72798661f9713462b2c2b0b3c38227f5161dd97dd612e9d03",
     "findings": [
@@ -2014,33 +1870,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /overview (unauthorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match reviewed current-main pair f27d4f75c7c8fefa0323611a73d7cf3fc692266dcde6fed300059cf39fb4b767/72c7c123325dc0c96a40b585522c13683637bb5942ed88be4e5de3001fa5b0e0. They also match old CI pair 243f95356e59be39e099eda687bb44e5136e70c293e0b56a5cd298b4399a38d9/17c94222cf216d062bbd78f15a20685e2d0bb1707514404eed56c423b427c8b0. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 243f95356e59be39e099eda687bb44e5136e70c293e0b56a5cd298b4399a38d9/17c94222cf216d062bbd78f15a20685e2d0bb1707514404eed56c423b427c8b0. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "399bd0697c302b35772203fc6bde80b2bd8ada2c45ee4d5018bf6a3f1036ffe1",
-    "plan_sha256": "6d41cc3eb56d157cc932c380febc71a36bcb2ba516080343a7223a36e8c43ce3",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/bindings (authorized). Source: core/internal/pm/pagination.go:66. Indexed pm_records_page kind/workspace/creation/rowid page with actor filter for conversations and LIMIT. Visibility/callback rejection may repeat subsequent bounded batches; complete request can grow beyond page. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "399bd0697c302b35772203fc6bde80b2bd8ada2c45ee4d5018bf6a3f1036ffe1",
-    "plan_sha256": "7c5eff20661971879f53f97e6d4c22efa854e0468ebb09946db3a798d58b045b",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /docs/{document_id}/report (authorized). Source: core/internal/pm/pagination.go:66. Indexed pm_records_page kind/workspace/creation/rowid page with actor filter for conversations and LIMIT. Visibility/callback rejection may repeat subsequent bounded batches; complete request can grow beyond page. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "3aa53076a23f5b00e655f5429ddde3070a24e916811b44aef91092e467bf7a21",
     "plan_sha256": "d5b9af7de5bca5dd8e9da2fc1ff0aec0134cfdf41aa138ffe6604ff89f099982",
     "findings": [
@@ -2053,64 +1882,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /topics (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 9be5724ce237ca20bb36fbb0ac78c37e087f6a1728bfd108d08883998ad5d34c/749f18bebf088aade0538793cf14322d28825523dbbea789bd6e40c7f6debc0c. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "3b3426e25591892def664211b2e80e76ac7557294884d75c57834dcf300e61e3",
-    "plan_sha256": "e1cedebb426c9fc4bf94a881ac3f6e6b70aa60da28aa21200bc41414431a3d86",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)",
-      "SEARCH e USING COVERING INDEX idx_access_exact_edges_target (target_key=?)",
-      "SEARCH e USING COVERING INDEX idx_ref_edges_access_cover (target_type=? AND target_id=? AND edge_type=?)",
-      "SEARCH e USING COVERING INDEX idx_resource_access_external_target (target_key=?)",
-      "SEARCH e USING INDEX sqlite_autoindex_events_1 (id=?)",
-      "SEARCH ha USING INDEX sqlite_autoindex_host_agents_1 (agent_id=?)",
-      "SEARCH i USING COVERING INDEX idx_access_identities_resource (kind=? AND resource_id=?)",
-      "SEARCH p USING INDEX sqlite_autoindex_cards_1 (id=?)",
-      "SEARCH p USING INDEX sqlite_autoindex_documents_1 (id=?)",
-      "SEARCH r USING COVERING INDEX idx_artifacts_thread_kind_trashed_created_at (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_card_revisions_card_id_revision_id (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_cards_access_board (board_id=?)",
-      "SEARCH r USING COVERING INDEX idx_derived_inbox_items_thread_trigger (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_document_revisions_document_id_revision_id (document_id=?)",
-      "SEARCH r USING COVERING INDEX idx_documents_thread_trashed_updated_at (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_events_thread_ts_id (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_evidence_card (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_observations_card_received (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_participants_card_id (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_card_plans_1 (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_resource_access_tombstones_1 (kind=? AND id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_evidence_index_1 (evidence_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_evidence_records_1 (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_metadata_1 (card_id=?)",
-      "SEARCH r USING INDEX idx_boards_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX idx_card_revisions_access_artifact (artifact_id=?)",
-      "SEARCH r USING INDEX idx_card_revisions_card_id_revision_number (card_id=?)",
-      "SEARCH r USING INDEX idx_cards_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX idx_document_revisions_access_artifact (artifact_id=?)",
-      "SEARCH r USING INDEX idx_document_revisions_document_id_revision_number (document_id=?)",
-      "SEARCH r USING INDEX idx_inbox_access_card (source_card_id=?)",
-      "SEARCH r USING INDEX idx_inbox_access_event (source_event_id=?)",
-      "SEARCH r USING INDEX idx_resource_handle_aliases_resource (resource_type=? AND resource_id=?)",
-      "SEARCH r USING INDEX idx_topics_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_artifacts_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_boards_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_card_revisions_1 (revision_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_cards_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_document_revisions_1 (revision_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_documents_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_events_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_runs_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_threads_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_topics_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_work_observations_1 (id=?)",
-      "SEARCH r USING INTEGER PRIMARY KEY (rowid=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (authorized). Source: core/internal/auth/principal_hosts.go:26. Bound selected principal IDs, indexed host_agents(agent_id)/host_exclusions(host_id); scoped hosts LEFT JOIN actively SCANs. Hosts below1024 finding threshold but work executes. No _anx_fresh_denied consumer gate. Canonical roots/recursion execute directly when policy consumed, including SSE/transaction paths; these are not inactive epoch fallback. Candidate UDF/membership/automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
   },
   {
     "sql_sha256": "3c49f61235a546a03629993ce2f9477ddd4139dcc1ec2ca846ddf18b95363dd6",
@@ -2344,65 +2115,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /series/{name} (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 9d06018ab1a5703d726220f863318ef84e4c4fbec0736f19f0285b137bd92aa5/415e16de011327c8fb489a702592db1e9f28922cf9067a64bf0d595383b6b51a. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. This statement has no snapshot-consumer epoch gate; canonical denial roots and recursion execute when consumed, including fresh transaction/SSE authority. Denied/ref membership and automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "4378e3d5ffb04e9a01d01f050d5d061ebcee9762bdb711376e78f43bbf76f962",
-    "plan_sha256": "f3dd5be6bac4f1e2842d1db9304f6b3a3793ed3df7744222690695958d0b96dc",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)",
-      "SEARCH e USING COVERING INDEX idx_access_exact_edges_target (target_key=?)",
-      "SEARCH e USING COVERING INDEX idx_ref_edges_access_cover (target_type=? AND target_id=? AND edge_type=?)",
-      "SEARCH e USING COVERING INDEX idx_resource_access_external_target (target_key=?)",
-      "SEARCH e USING INDEX sqlite_autoindex_events_1 (id=?)",
-      "SEARCH ha USING INDEX sqlite_autoindex_host_agents_1 (agent_id=?)",
-      "SEARCH i USING COVERING INDEX idx_access_identities_resource (kind=? AND resource_id=?)",
-      "SEARCH p USING INDEX sqlite_autoindex_cards_1 (id=?)",
-      "SEARCH p USING INDEX sqlite_autoindex_documents_1 (id=?)",
-      "SEARCH r USING COVERING INDEX idx_artifacts_thread_kind_trashed_created_at (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_card_revisions_card_id_revision_id (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_cards_access_board (board_id=?)",
-      "SEARCH r USING COVERING INDEX idx_derived_inbox_items_thread_trigger (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_document_revisions_document_id_revision_id (document_id=?)",
-      "SEARCH r USING COVERING INDEX idx_documents_thread_trashed_updated_at (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_events_thread_ts_id (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_evidence_card (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_observations_card_received (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_participants_card_id (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_card_plans_1 (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_resource_access_tombstones_1 (kind=? AND id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_evidence_index_1 (evidence_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_evidence_records_1 (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_metadata_1 (card_id=?)",
-      "SEARCH r USING INDEX idx_boards_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX idx_card_revisions_access_artifact (artifact_id=?)",
-      "SEARCH r USING INDEX idx_card_revisions_card_id_revision_number (card_id=?)",
-      "SEARCH r USING INDEX idx_cards_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX idx_document_revisions_access_artifact (artifact_id=?)",
-      "SEARCH r USING INDEX idx_document_revisions_document_id_revision_number (document_id=?)",
-      "SEARCH r USING INDEX idx_inbox_access_card (source_card_id=?)",
-      "SEARCH r USING INDEX idx_inbox_access_event (source_event_id=?)",
-      "SEARCH r USING INDEX idx_resource_handle_aliases_resource (resource_type=? AND resource_id=?)",
-      "SEARCH r USING INDEX idx_topics_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_artifacts_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_boards_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_card_revisions_1 (revision_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_cards_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_document_revisions_1 (revision_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_documents_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_events_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_runs_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_threads_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_topics_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_work_observations_1 (id=?)",
-      "SEARCH r USING INTEGER PRIMARY KEY (rowid=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (unauthorized). Source: core/internal/auth/principal_hosts.go:26. Principal host enrichment binds selected principal IDs through json_each, probes host_agents using sqlite_autoindex_host_agents_1(agent_id), and probes host_exclusions(host_id). This unauthorized POST PM-context plan actively SCANs the scoped hosts LEFT JOIN before its candidate visibility check. Hosts is below1024 corpus finding threshold; the scan still executes and is not an indexed host-ID lookup. The automatic partial covering index on materialized _anx_denied performs active host-membership authorization. There is no unbounded principal-directory materialization in this business selector. This unauthorized POST context SQL has no snapshot-consumer epoch gate. Canonical private-thread/tombstone/unknown-artifact roots and recursive ownership execute when host policy is consumed; SCAN r nodes retain the existing cards/wakeup graph probes. They are not inactive fallback. The automatic denied-set membership index is active, and only this exact principal-specific SQL/full ordered-plan pair is reviewed as existing main PM authority work under SCA-663. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and applicable two SSE ticks remain mandatory. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
   },
   {
     "sql_sha256": "4422c011c5d9a9d5c156e2ae718d36cd01aa278bcef984ee8d4e7fbff03fa5fa",
@@ -2758,22 +2470,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /hosts (unauthorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. Business SELECT and all non-policy business CTEs match previously reviewed old CI pair b54b28b760589c6042bc49252c950f0fc492a5831561ac7ae71b8181a7d683b3/48acdc327be5ec8a567952b318f265e14244b5ad0805aedd10215e51392942a3. The current ordered plan has no finding beyond the reviewed equivalent current-main pair 10c7af2a302c3ef588b1cff9b1b9969dc17c9df1e0961fa11f09b4c4c671aef1/07c345f888fdeb92662e713c1cfe95ace825823b5034f881728299ed94f881ec. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 8d0a025cabc904a9bf10d7e2ec02129a1ffda8b9a4d34d18e96bf0d467e88cf5/a660fd072046e065b11346940752a3dc256e224f0abb617e080b6e7f45bb0c55. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "50afb9776a3895e83217f93081bd2f32a3b3ded81fa05e6138040dac8404526e",
-    "plan_sha256": "e1937d5d9a0ef2abf9a6a69d180d17c28f55629f1ae1aba5f27dd4add2ae1191",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC COVERING INDEX (kind=? AND id=?)",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)",
-      "custom SQL function in WHERE over a large relation"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/decisions (unauthorized). Source: core/internal/primitives/decision_work_snapshots.go:37. Supplied work refs preserve handle/alias/raw-ID precedence using card unique and alias type/handle indexes. Candidate alias-reason UDF/membership/automatic denied indexes active. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "5181c7130ba855fafe91813b20cadfe3cd1e5ebb48c4525b99cbd6f46568d2f1",
     "plan_sha256": "84b847e962a7144c6cfe5e4abb03d613c4f928c7905c8da9279ea2e61b9a0841",
     "findings": [
@@ -2860,20 +2556,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /cards/{card_id} (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 5db2cb59306e54df0e668bc8ea42074ce9e9a7a16773133fdf3215a8e3b8cb8e/20b52ec97734cada6721d964e616046e4163c665b42424d2f02ea1565f3f5e54. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "542edf1a31d3c889c53bc2122466ba2d1f8be69257a7af536518b907eeeaf213",
-    "plan_sha256": "15318c73d38fd08640b40e94909b4678c070c64c4c807888177833f7bc7c3826",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "custom SQL function in WHERE over a large relation"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/actions (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 5db2cb59306e54df0e668bc8ea42074ce9e9a7a16773133fdf3215a8e3b8cb8e/20b52ec97734cada6721d964e616046e4163c665b42424d2f02ea1565f3f5e54. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "54371fed5e77fa469b28abf6ce64a905248fb352779ecd6aac9516e257e51e86",
     "plan_sha256": "d53cd260977d669c7208b174f19953e7033ebb25daad891264105ff0dcd9ff44",
     "findings": [
@@ -2945,21 +2627,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /actors (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 185138d69b3b2f1e6ce81e0cd9cd6e9d1ac1fa4e878aed3d6b48ae2a8e68af65/af3e171085239bc93e198a93a59abf31b2183760e25e4252b869f467ae7f27ff. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. This statement has no snapshot-consumer epoch gate; canonical denial roots and recursion execute when consumed, including fresh transaction/SSE authority. Denied/ref membership and automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
-  },
-  {
-    "sql_sha256": "559dab9a45f895124605d53f9224da32df773bedb04ce312d4f60f6b58de5f15",
-    "plan_sha256": "5a0b40c76c0f5c039e97f8d311fc11b12e5fc71584ae24348c64a3753037ceb3",
-    "findings": [
-      "SCAN d",
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/actions (unauthorized). Source: core/internal/pm/pagination.go:86. Modern pm_records_page and sparse pm_records_legacy_actions selectors; legacy parent timestamp uses(kind,id). Per-arm/combined LIMIT, active ordering/policy. SCAN d belongs to denied recursion rather than decisions business scan. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "59b010e5051e718986fbff189744d3abcd8bc545cec4f850f0276fa1c5503a73",
@@ -3133,18 +2800,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /events (authorized). Source: core/internal/primitives/event_page_refs.go:79. Supplied json_each ID list probes named canonical primary keys. Bounded candidates depend on callers retaining page-bounded IDs. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "5cbd24907032e8ec1a84a6059cdd5f61caadee5628faf351534f4b8b462e11ce",
-    "plan_sha256": "8e8bd7c05c35865903b2f90a5b608878c1952d49ac24d98c7570f2d7c59951bc",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 47141be7b013a165cba9992f30ec95174a170226461b7f0608cd63af588b7e8c/34bc8cfe743ef385a2b19b384c2e1bc0dca790a0d9bea3a1617e26cbc6479307. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. This statement has no snapshot-consumer epoch gate; canonical denial roots and recursion execute when consumed, including fresh transaction/SSE authority. Denied/ref membership and automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "5daac3bbd895505bc6793b5d09508fc20e6422792dc4e00f4cd6a2ea5bd67772",
     "plan_sha256": "b9b3d78232b25791eacab29e5b31bed16b1414437bc3cdd58c5d2a823282e3dd",
     "findings": [
@@ -3203,7 +2858,9 @@
   {
     "sql_sha256": "5fe05dfc30017acaf71b272b379e71e76a8704a71e46132e3f691dc3db47dcd7",
     "plan_sha256": "ce39163e393c4e3c2cf000bada4abd6db4f543135b756e600d554a11ad1d8f29",
-    "findings": ["SCAN events USING INDEX idx_events_stream_order"],
+    "findings": [
+      "SCAN events USING INDEX idx_events_stream_order"
+    ],
     "reason": "Explicit merged-main #311 review: HEAD seed reads only ts/id through event_stream_positions, whose referenced view definition is fingerprinted. Ordered idx_events_stream_order is traversed in reverse and LIMIT1 stops after one index entry; EQP labels this bounded traversal SCAN. This exact SQL and full plan are allowed; the independent per-request VM limit detects any additional history work.",
     "issue": "SCA-673",
     "issue_url": "mention://issue/01a11419-0f75-7774-a24a-702bc2a2607c"
@@ -3266,19 +2923,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /ops/usage-summary (unauthorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. Business SELECT and all non-policy business CTEs match previously reviewed old CI pair 794d0355d0ff0d553b27df9577cb7bee42da7ca738ad9a4cc0b6a186577fd328/617107b01d161859c6cdfead7a115522f237d19874457bc7ab692b9ed6dfb2f2. The current ordered plan has no finding beyond the reviewed equivalent current-main pair 017fc26133a9bffa36669ab851e5218dd6835a55b57884863f969aacaef22e32/b95c955f9a2c0caf83bfe4f072ebaf3ea2e1d82e537e1700e7cd9f8c41b60ded. The final business SELECT and every non-policy business CTE match previously reviewed CI capture a52765b8dbb1c33a7c04531416ea7d88a8647a3bf62724c7e7a51dcd28f63a2a/617107b01d161859c6cdfead7a115522f237d19874457bc7ab692b9ed6dfb2f2. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
-  },
-  {
-    "sql_sha256": "621f217abafe06125a2bf1960111a02e99f6bf1bd6b24d1537ffea1bd8149473",
-    "plan_sha256": "9f25eae84aec8b24d37722f19be1ab99256e789c3a71002668acde802446b243",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (unauthorized). Source: core/internal/auth/principal_identity.go:20. Indexed agents(actor_id) identity resolution via sqlite_autoindex_agents_3, unrevoked predicate/order and top-one output. Remaining large scans are canonical policy. No _anx_fresh_denied consumer gate. Canonical roots/recursion execute directly when policy consumed, including SSE/transaction paths; these are not inactive epoch fallback. Candidate UDF/membership/automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "62eb21535dd75c1aad16758df844aee8701c45ad4f9e03d0db7ed24c75526132",
@@ -3876,7 +3520,9 @@
   {
     "sql_sha256": "7559289f6dc38092bc35fd2f2336b6fa3c7c5fc1b6956624c16827c7cccb79c4",
     "plan_sha256": "2a155410dd15998f51996d44d707dba65292a9b4415a5e36af62bd9deb0e61b8",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "SCA-692 exact bounded timeline selector review: at most 50 request refs resolve via current-handle partial index and card primary keys, then at most 50 canonical IDs hydrate by card primary key with indexed board joins. The full ordered plans contain only indexed business lookups; the scalar membership function checks canonical denial evidence admitted in one immutable SQLite read transaction. No historical alias reason, navigation-edge metadata, history or denial-list scan is read. The generic custom-function finding is therefore confined to explicit bounded keys. Only this exact SQL/full ordered-plan pair is allowed; unchanged SQL/row/VM budgets and both-principal 1/50-card checks remain mandatory.",
     "issue": "SCA-692",
     "issue_url": "mention://issue/01a11a2c-6b75-72e6-89da-65bb19ec9e6e"
@@ -4362,35 +4008,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /artifacts (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 87e61964bb2bf9bb152bfd92d937d88b7230d744b8055eda96eabcbfd3cc2836/5ddfd993b3bdc8bd2e1c22fb70278ffd737675e85fcc8395db1eb8b93eaa3339. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "80c2cc19ecc35fec5600221896659d38e681de86835a77083629850db9d13e06",
-    "plan_sha256": "60ebc5115c1b16a785109b0038367b82f88fff1476034f200edf4fdb8117a156",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/conversations/{conversation_id} (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 626e599dcc3253dea04bb3495fd322d6f56b226609e072cca44a1f1fc2c9d761/7aadc911f5418b626c46e136dc4993ea401f137bf5cc0e6f9196adbcd4491f3b. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "81068963856d219ab9caf709611a89d6692f9ed6ead63aa5b637f871ed6100cb",
-    "plan_sha256": "5a0b40c76c0f5c039e97f8d311fc11b12e5fc71584ae24348c64a3753037ceb3",
-    "findings": [
-      "SCAN d",
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/actions (authorized). Source: core/internal/pm/pagination.go:86. Modern pm_records_page and sparse pm_records_legacy_actions selectors; legacy parent timestamp uses(kind,id). Per-arm/combined LIMIT, active ordering/policy. SCAN d belongs to denied recursion rather than decisions business scan. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "83e03eb2e7134659662794e38c6f23a84ba88a89dac0b3d859dabfbcff7be52a",
     "plan_sha256": "84b847e962a7144c6cfe5e4abb03d613c4f928c7905c8da9279ea2e61b9a0841",
     "findings": [
@@ -4486,20 +4103,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /agents/{agent_id} (authorized). Source: core/internal/primitives/boards_store.go:1440. ListCards actively SCANs idx_cards_access_board then board/work-metadata probes and topic lifecycle checks, ordered board/column/rank/id without LIMIT. Unbounded active card business work remains outside epoch guard. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "86457a53bc143b1c8ba96045874a20166527fcdf50c78167027d4af1e40b8fbd",
-    "plan_sha256": "57d3810ada5ed2ba12fa21d7a288602fe9f029bff7be09cbbe8e34087b087859",
-    "findings": [
-      "SCAN d",
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /overview (authorized). Source: core/internal/pm/overview.go:14. Indexed pending/answered-with-action EXISTS decision arms LIMIT101 each/combined101, JSON filtering active. SCAN d denied recursion, not canonical decisions scan. Rejected history/permission callbacks can exceed output. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "869a7b6aa1ec2e8ba8a265b7cebf87f4fdd13b8f95b085d5f1cdef4215bdb6aa",
@@ -4707,19 +4310,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by POST /reports/preview (authorized). Source: core/internal/auth/hosts.go:903. Selected hosts probe host_agents(host_id) then agents(id), row_number scans matching host agents before per-host cutoff. Output position bound does not bound window input; temporary ordering executes. No _anx_fresh_denied consumer gate. Canonical roots/recursion execute directly when policy consumed, including SSE/transaction paths; these are not inactive epoch fallback. Candidate UDF/membership/automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
   },
   {
-    "sql_sha256": "8c3835a7ea6220eb03bb92735a8cc1a56e792104053b98a02274118b3f317115",
-    "plan_sha256": "ab1c9a1caddbd3b603d1d4b739423907de07b9710cdfabe63947d2e831c8d7d5",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/conversations (unauthorized). Source: core/internal/pm/pagination.go:66. Indexed pm_records_page kind/workspace/creation/rowid page with actor filter for conversations and LIMIT. Visibility/callback rejection may repeat subsequent bounded batches; complete request can grow beyond page. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "8cb7461fbae0f9ab8a502ed79a9082547ae6c0ec09d690ba4d2aa78fe9236e01",
     "plan_sha256": "15318c73d38fd08640b40e94909b4678c070c64c4c807888177833f7bc7c3826",
     "findings": [
@@ -4773,19 +4363,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /events/{event_id} (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture d441f2257648ee04aa8c7976791accc002971f2b8bfd216182130d80016e21fc/f7eb0fbc8c2864bb1cade35efeb60c6e109e710ac2535b84088c7569a19e5fcf. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "8fce1038bc807ba7c555b0eb41ea8001a0729f6ec165caddbabe80522b1e7947",
-    "plan_sha256": "1dc5ca03c04240b503278f63dbe7dcac2b79a199048e60143612cae0328916a7",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/actions (unauthorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match reviewed current-main pair 5cbd24907032e8ec1a84a6059cdd5f61caadee5628faf351534f4b8b462e11ce/21f6dec915ade56c913a02ad45669f946416d260c661f540a7a9402aeb50d2f8. They also match old CI pair 43577e62da99db708c3f2767ef5eeeaa23ecfa82782895eb6914ac9640c2fc34/93dea1421f1f18a5d4c767608c7bc8462ffcae3d55e797a02cad07876d46e7b4. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 47141be7b013a165cba9992f30ec95174a170226461b7f0608cd63af588b7e8c/34bc8cfe743ef385a2b19b384c2e1bc0dca790a0d9bea3a1617e26cbc6479307. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "9058fb746d1e1d6ca0787bd907f251779c05085fc4b76584544681fa10eabe00",
@@ -5284,7 +4861,9 @@
   {
     "sql_sha256": "ef758b5e553fb860b62f547ef7686094eeab7ed1cfda8d2a541f18cf738dccfe",
     "plan_sha256": "d7b078e2afc5463f2addf5bc36d6a78fae5ee6cda12591371669694ec08d1a90",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Remeasured PR #455 after rebase on 82b06eff, schema114, for both GET /overview readers and the first/returning /overview/changes cases. Source: core/internal/primitives/overview_changes.go OverviewChanges. The baseline SELECT fixes principal_id and scope_ref='builtin:overview'; its nine-node ordered plan seeks the composite overview_visits primary key, then idx_events_request_ref(type=?) for the existing correlated EXISTS/LIMIT 1 answer check. The admitted point snapshot replaces the old recursive/cached-denial SQL: the single compiler epoch is normalized with the existing PointPlanSQLHash helper only for this baseline SELECT. Both readers now share the same exact SQL/plan pair, replacing two obsolete actor-specific pins. Only the conservative custom-WHERE finding for the scoped event membership function is permitted; no large-table scan or automatic-index finding is retained. The existing answer-history range/julianday work remains SCA-663. The changed visit INSERT conflict target has no plan finding and receives no exemption. No route latency, SQL, row or VM limit is increased; status, positive controls, privacy and invalidation checks remain mandatory."
@@ -5450,20 +5029,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /stream/agent-notification-receipts (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture f53b32c6767df8c2cf297fce62d4e3dd5e40bbc4f0a692793679c6d1985dd091/6fcbdf2e72fc12a70a8ca8d9df6e99671658ee392ca3c9f9acc20bedf4dcfd6b. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. This statement has no snapshot-consumer epoch gate; canonical denial roots and recursion execute when consumed, including fresh transaction/SSE authority. Denied/ref membership and automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-665; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "a36004d8bb237ab6f3f83dfcf96c7f0b58992fa007a0fdd340b30c07e68d9d01",
-    "plan_sha256": "18b9b4aa642531506835a3f7155c0700fe75e9ed7973483fd927f7597b1500c5",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /overview (authorized). Source: core/internal/pm/overview.go:62. PM kind/workspace/parent indexes for supplied decision IDs, JSON status before LIMIT201; rejected candidates/callbacks may exceed output bound. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "a38546f453a4ca109f8c36f86f418412d5d9bd4a0d1d8e9c62e2cda853bbe3ee",
     "plan_sha256": "29d1a07d2dc9e503b9efe99820250afc39c798125e3a526bdbbd9e9dedaf6576",
     "findings": [
@@ -5539,7 +5104,9 @@
   {
     "sql_sha256": "a4844243d2d7d58ecc5ca8ab714d78416efc098e48b577eefdb0cfa9474f529f",
     "plan_sha256": "697c0138467a02bab6d46d27357e6b5c8a5af5a63553ba5271ffffe45dfe1afb",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "SCA-692 exact bounded timeline selector review: at most 50 request refs resolve via current-handle partial index and card primary keys, then at most 50 canonical IDs hydrate by card primary key with indexed board joins. The full ordered plans contain only indexed business lookups; the scalar membership function checks canonical denial evidence admitted in one immutable SQLite read transaction. No historical alias reason, navigation-edge metadata, history or denial-list scan is read. The generic custom-function finding is therefore confined to explicit bounded keys. Only this exact SQL/full ordered-plan pair is allowed; unchanged SQL/row/VM budgets and both-principal 1/50-card checks remain mandatory.",
     "issue": "SCA-692",
     "issue_url": "mention://issue/01a11a2c-6b75-72e6-89da-65bb19ec9e6e"
@@ -5645,7 +5212,9 @@
   {
     "sql_sha256": "a79e0c426e493865c71b283b294998657200ca0a6dc88361518ba22e062f6cfd",
     "plan_sha256": "c04ce0729cd2fac10aebf703b406207d91518b5b554e1cefb04b8b4f45189901",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "SCA-692 exact bounded-plan review: canonical plan/metadata inputs use at most 50 selected card primary keys, or linked document facts use at most 200 requested ID/handle index keys. The custom predicate performs O(1) exact membership in the canonical denial map admitted to this same immutable SQLite transaction; it parses no stored text/JSON and cannot fetch history. Missing/expired proof denies and scope/DB rebinding retains canonical fallback. Both-principal 4096-card fixture passes standard SQL/row/VM ceilings without rebuilding a denial relation per statement. Only this exact SQL/full ordered plan and function finding is allowed; arbitrary text/ref projections retain their existing policy. Identity arguments use BLOB so the SQLite callback preserves NUL/legacy bytes; invalid UTF-8 denial evidence keeps canonical SQL fallback.",
     "issue": "SCA-692",
     "issue_url": "mention://issue/01a11a2c-6b75-72e6-89da-65bb19ec9e6e"
@@ -5894,18 +5463,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /threads (unauthorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match reviewed current-main pair 325f3e8b296f8a5b0d907d051d9385b8207a24f9faff358826a7d34d4a11487a/e9a9d4d25c7cb61322c2d2a0da9272606d90519e2f8c35fd4fd0cb24f804864f. They also match old CI pair 51e75e7fb4728f5640a59823fa5af7bb0f528c427dad275d8eadaa4351083d27/29c079c7a5e40378b013554eb9f3ee5e64ebec46902b27968dcb9b303243ea2c. The final business SELECT and every non-policy business CTE match previously reviewed CI capture ebc305813237f08e36e12e50ccedbf5116b637dc52123f1c03edcfae4b8e20c5/29c079c7a5e40378b013554eb9f3ee5e64ebec46902b27968dcb9b303243ea2c. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "add9576ec7e35193db48667092a82bb1ff4ce70e3b704be81c993c37525d1907",
-    "plan_sha256": "7c7625db5a0febb5398da914b9f30dce3362790be054b72eab4fa9e157acfd54",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture ae0671db54763b7294bc9eceb32ecb054b098e11f314c5d48925e943b0f8f835/4eea73c3b8660f1a4781428f1774e892e6a35dcb9d99df66f8b3f6874a3e2b4c. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. This statement has no snapshot-consumer epoch gate; canonical denial roots and recursion execute when consumed, including fresh transaction/SSE authority. Denied/ref membership and automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "adff2ecae0f7d060819224a02a5c60519605d2b287d8ab7ac64637911ea01fe5",
     "plan_sha256": "6d6d0e943b9235de5aa6ef54f3c7d5e39d48989d32e04a93af3f096c2a222e5a",
     "findings": [
@@ -6152,21 +5709,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /inbox (authorized). Source: core/internal/primitives/derived_store.go:167. Global/paged inbox actively SCANs expression idx_inbox_category_page applying recipient/current-report/privacy before LIMIT. Thread-specific shape uses thread_id index but no global LIMIT. Stream existing100 cap/truncation stays SCA-665; output does not bound rejects. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "b3601ebb2d1b0a09aa45bbe42298dc65f687840417e138bdcc5e26e6c39e4751",
-    "plan_sha256": "5486e008adf0129c4a9c0103b5b3ec8aa4b0ac6e78cb723d38f2f7e2e85a1bf2",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)",
-      "custom SQL function in WHERE over a large relation"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/decisions (unauthorized). Source: core/internal/primitives/decision_work_snapshots.go:66. Materialized _decision_placements selects one indexed board_card per supplied work ref then card/metadata/latest observation IDs. Placement metadata reference UDF and denied membership remain active. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "b4417fe0a73e4dd651c5b2e6f3debd2f302fcccb68b9d2ea644761d88603cf26",
@@ -6439,19 +5981,6 @@
     "issue": "SCA-673",
     "issue_url": "mention://issue/01a11419-0f75-7774-a24a-702bc2a2607c",
     "reason": "Measured current main 17655435 with the expanded scale fixture, captured by GET /stream/events [events-default] (unauthorized). Source: internal/primitives/store.go:2494,2515; internal/server/stream_handlers.go:505. Subsequent unfiltered event pages use descending timestamp/ID keysets and LIMIT, but ListEvents exhausts them all before SSE cursor filtering. Existing COALESCE lifecycle/scoped event selection still scans the corpus. This exact per-page plan does not establish a per-tick history bound. Only this complete SQL fingerprint, full ordered plan and listed findings are reviewed. Source-pinned case/principal counts and VM steps, status, positive controls, privacy and two actual stream polls remain mandatory; no wildcard is introduced. This captured unauthorized policy shape preserves canonical private inheritance; it is separate from the owner SQL shape and grants no output bypass."
-  },
-  {
-    "sql_sha256": "bdc411764fca7fb16d0a34a08a54da12fa8a6039402c877adcfffff47e78ff59",
-    "plan_sha256": "2a02e5fbf7d3bfa6a2dc3d910af2cef9d29b0d8e233fcb27b810a663a877c05a",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/actions/{action_id} (unauthorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match reviewed current-main pair add9576ec7e35193db48667092a82bb1ff4ce70e3b704be81c993c37525d1907/198f574b3eee44551993acbd9687d9682f4d20244cccf98d1c2df56a642f2c5c. They also match old CI pair 25d223f13cc724e8309239ce92fb7d257be4eb0887564ddd5f03168785fad6d7/14049cf79aab854e1db66b277af0ecf785870ead5c3c94c4f00221c5783d421d. The final business SELECT and every non-policy business CTE match previously reviewed CI capture ae0671db54763b7294bc9eceb32ecb054b098e11f314c5d48925e943b0f8f835/4eea73c3b8660f1a4781428f1774e892e6a35dcb9d99df66f8b3f6874a3e2b4c. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "bde9a76304003f7bd53d43029d49cf2abd824b8e321289d7415fe4c692a7d6d2",
@@ -6819,23 +6348,12 @@
   {
     "sql_sha256": "c89b5355ca061b4d253c3f69ceca3dff7a6864dc13149301a39e71b1ecb3aed3",
     "plan_sha256": "06cdb6df4da7d5c8478654b86c295d7628dc4a528df673d7f36ab8946b758455",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Explicit merged-main #311 review: Position pager uses idx_events_stream_order expression-index equality/id-range and later-timestamp range. Each branch is LIMIT201 and the materialized merge is LIMIT201 before payload or authorization; candidate chunks cap at2000. anx_timestamp_key in WHERE is indexed, not a function evaluated over an unrestricted table. This exact full plan permits only those bounded branches; VM limits independently cap all execution work.",
     "issue": "SCA-673",
     "issue_url": "mention://issue/01a11419-0f75-7774-a24a-702bc2a2607c"
-  },
-  {
-    "sql_sha256": "c8deb1e6a9ddd1cde3d97af1bf7c1c81b23c3c0374dac6074bdd836a22e94425",
-    "plan_sha256": "19b239144570ea5a9734aca3a6d10f35fe9345fe6e9472d3ca83073e9cf60bab",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/actions (authorized). Source: core/internal/primitives/handles.go:224. Unique nonempty handle-index lookup on named canonical table, exact handle predicate; candidate business selector indexed. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "c8e9cacea65c9d3e5847483e9195aa14f9e81c1081b7c06f48ffc74c9f09899b",
@@ -6900,7 +6418,9 @@
   {
     "sql_sha256": "cdf17b0d661f682facfaf11768c75874bf9fc58e054f2755f6aecd3987d203e7",
     "plan_sha256": "4d6545111ef7efe83b765238add75fe87f2ecb9fe9f4599025d2e0d014fccf1f",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "SCA-692 exact bounded-plan review: FilterCardAccess selects at most the requested page IDs/handles via card PK and partial handle indexes before hydrating card, board and thread PK joins. Summary pages contain at most 50 cards; its legacy internal selector has a finite 400-ID cap. The custom predicate is constant-time membership in a canonical denial map admitted to this same immutable transaction, not a text/history scan; expired or missing proof denies. Both-principal 4096-card fixture, pages 1/50 including this filter: at most four SQL, 200 rows and 24140 VM steps. Standard ceilings stay unchanged. Only this exact full SQL/ordered-plan pair is allowed. Identity arguments use BLOB so the SQLite callback preserves NUL/legacy bytes; invalid UTF-8 denial evidence keeps canonical SQL fallback.",
     "issue": "SCA-692",
     "issue_url": "mention://issue/01a11a2c-6b75-72e6-89da-65bb19ec9e6e"
@@ -7096,20 +6616,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /series/{name} (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 3a30adcc215e2953d77d34352db2c43895680cb503bb3e63a640e7a819a57f57/3cc606667f1ff1f64d6fd7391720878d162fd8438c5848ba09453f598d590807. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. This statement has no snapshot-consumer epoch gate; canonical denial roots and recursion execute when consumed, including fresh transaction/SSE authority. Denied/ref membership and automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
-  },
-  {
-    "sql_sha256": "cf6433d2bd3422c8e84b50ae1a139426e6f16726708c2d986a12aba3294da806",
-    "plan_sha256": "f9d202db114062e53ac0ce92ed03fef5b650959c631e727906a92505dce9459a",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _anx_denied USING AUTOMATIC PARTIAL COVERING INDEX (kind=? AND id=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/conversations (authorized). Source: core/internal/pm/pagination.go:66. Indexed pm_records_page kind/workspace/creation/rowid page with actor filter for conversations and LIMIT. Visibility/callback rejection may repeat subsequent bounded batches; complete request can grow beyond page. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "cf7d77a12484258f762aaba65486950c2b62e255ca54a0c8585750c9228a3ac6",
@@ -7388,18 +6894,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /agents (authorized). Source: core/internal/commandcenter/roster.go:400. Indexed request-event/response-ref selectors and source-event inbox probes. ranked.total shape ranks historical candidates for selected requesters to return one-per-agent plus count; nonranked shape has no LIMIT/selected-agent bound. Anti-response/ranking work history-sensitive. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "d97aa118d1dd3906f9aa73af02fecff7248eedd272fbdbdeb5ccee05be001d1f",
-    "plan_sha256": "6dfa3279fcab93fee1d2c446e15722b9a47dbac8cd5b203043ee5f47085df3e8",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 96657b37a6dd9f43bb86a606a78805b1a98f5a8b34d0ed77ce87540d874d49b4/e4254663db095df3dc2e3354572786e6b527e17941fde3e89bde6100b3c8d78b. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. This statement has no snapshot-consumer epoch gate; canonical denial roots and recursion execute when consumed, including fresh transaction/SSE authority. Denied/ref membership and automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "d9e9414abad66a7fad88f07c2484fffdb3f065250cf61c2b568b47bd95a4c2f9",
     "plan_sha256": "ca5b8ee52787ac39fd7e06c8c80c538679958c0e3ca989215a41ebd75464ac4d",
     "findings": [
@@ -7611,19 +7105,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /docs (unauthorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. Business SELECT and all non-policy business CTEs match previously reviewed old CI pair 9a77b8c0bd5c8eb19a314af821dea41f8c89a15628dc8c3c4fd3484dd0fc2f5e/98a31dad52172099e35e999a20935397e331de02ccfe9a51de1c310a985d7208. The current ordered plan has no finding beyond the reviewed equivalent current-main pair f3a1d0090ed5149310ccc1e1e86f5d1eee98723e982de6a4a9c5d7b9bd6bf772/528766b5164f058fe10d9fece135cb7fe3751c37430baf879fbfb752f53f87e0. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 6d95c28f32e68dd97c2d118f5c8f7053b06bb42dbc187e196b313f1eb1058415/98a31dad52172099e35e999a20935397e331de02ccfe9a51de1c310a985d7208. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
   },
   {
-    "sql_sha256": "e6da162efc90d8131113d8b8f75b8fd02a31872464ed25e56949c1c252b5c9ba",
-    "plan_sha256": "1dc5ca03c04240b503278f63dbe7dcac2b79a199048e60143612cae0328916a7",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/actions (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 43577e62da99db708c3f2767ef5eeeaa23ecfa82782895eb6914ac9640c2fc34/93dea1421f1f18a5d4c767608c7bc8462ffcae3d55e797a02cad07876d46e7b4. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "e6fa8620bce2c9678050849b7efd6661f5a13a5640584adae7645d8096a87a6e",
     "plan_sha256": "a25d65874ee87fb2e374d4ab2eeca32c08fc49c2d178c92a2b1c72cbd710bdbc",
     "findings": [
@@ -7695,33 +7176,6 @@
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /hosts (unauthorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. Business SELECT and all non-policy business CTEs match previously reviewed old CI pair 3ad9d8b9490cd2c3de9157175b05313f9dcb6196fbcab9cf4ba8b5019c4b2003/34b3dcb306d55c88fd014ec04210f0a6b6dd90cc9fbb30daa186aab273460415. The current ordered plan has no finding beyond the reviewed equivalent current-main pair bbe8345f326d57f5473f9e153895e81cb4e720521accb7f3e1c4a18c82d55801/572d0e46c94dbc76262767e7b2b864cebf119b5c7aa1e5c95ab05e1b51e87dc8. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 09178d2564e1fcd9fb3fb116da9099eb85432581ad839aac1e52a21842d1f216/34b3dcb306d55c88fd014ec04210f0a6b6dd90cc9fbb30daa186aab273460415. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "e96399897791d11e0759e1fd5eff9c5ed4641f8fc1dce1ada03b0b0fa3612f2a",
-    "plan_sha256": "57d3810ada5ed2ba12fa21d7a288602fe9f029bff7be09cbbe8e34087b087859",
-    "findings": [
-      "SCAN d",
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /overview (unauthorized). Source: core/internal/pm/overview.go:14. Indexed pending/answered-with-action EXISTS decision arms LIMIT101 each/combined101, JSON filtering active. SCAN d denied recursion, not canonical decisions scan. Rejected history/permission callbacks can exceed output. Paired epoch mismatch canonical-root gate/equal-epoch json_each cached-denial branch. Canonical roots/recursive probes inactive only when consuming epoch matches; ownership writes activate fallback. Denied membership/refs/automatic indexes active on cached bound rows. SCAN r can also name denied-reference materialization outside cold branch. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
-    "sql_sha256": "ec55f8b3f5d4b7b02a95c86de718d6e81ec9e57c428381a51097c81c88ba8d37",
-    "plan_sha256": "2a02e5fbf7d3bfa6a2dc3d910af2cef9d29b0d8e233fcb27b810a663a877c05a",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/actions/{action_id} (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture a50f48f5227ae9213784feeb3ff7c613f2526b70114141f3c2471f1b3591d667/14049cf79aab854e1db66b277af0ecf785870ead5c3c94c4f00221c5783d421d. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
     "sql_sha256": "ede1e1446d68fa4d6119d83ac5da32d163223531b200c47fb3737945450fa746",
@@ -8168,64 +7622,6 @@
     "reason": "Measured merged main ac77fae8 (schema66), captured by GET /home/unread (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture 4974566a782c5ea510d493cb51bfd315890b36460cebd89043590f36082f4402/5ddfd993b3bdc8bd2e1c22fb70278ffd737675e85fcc8395db1eb8b93eaa3339. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed. Existing business scan/automatic-index/custom-WHERE findings remain explicitly included; their main/query projection repair is still required.   The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
   },
   {
-    "sql_sha256": "faacbd67cba24c60e4065832b2ec90ab275aa31ddb904bb13be2fee9a915cc7f",
-    "plan_sha256": "ff0df98462637182ae95f1a4680b71b01886049c069756adf5ff4684e94151dd",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created",
-      "SEARCH _row USING INDEX sqlite_autoindex_agents_1 (id=?)",
-      "SEARCH e USING COVERING INDEX idx_access_exact_edges_target (target_key=?)",
-      "SEARCH e USING COVERING INDEX idx_ref_edges_access_cover (target_type=? AND target_id=? AND edge_type=?)",
-      "SEARCH e USING COVERING INDEX idx_resource_access_external_target (target_key=?)",
-      "SEARCH e USING INDEX sqlite_autoindex_events_1 (id=?)",
-      "SEARCH i USING COVERING INDEX idx_access_identities_resource (kind=? AND resource_id=?)",
-      "SEARCH p USING INDEX sqlite_autoindex_cards_1 (id=?)",
-      "SEARCH p USING INDEX sqlite_autoindex_documents_1 (id=?)",
-      "SEARCH r USING COVERING INDEX idx_artifacts_thread_kind_trashed_created_at (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_card_revisions_card_id_revision_id (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_cards_access_board (board_id=?)",
-      "SEARCH r USING COVERING INDEX idx_derived_inbox_items_thread_trigger (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_document_revisions_document_id_revision_id (document_id=?)",
-      "SEARCH r USING COVERING INDEX idx_documents_thread_trashed_updated_at (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_events_thread_ts_id (thread_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_evidence_card (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_observations_card_received (card_id=?)",
-      "SEARCH r USING COVERING INDEX idx_work_participants_card_id (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_card_plans_1 (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_resource_access_tombstones_1 (kind=? AND id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_evidence_index_1 (evidence_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_evidence_records_1 (card_id=?)",
-      "SEARCH r USING COVERING INDEX sqlite_autoindex_work_metadata_1 (card_id=?)",
-      "SEARCH r USING INDEX idx_boards_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX idx_card_revisions_access_artifact (artifact_id=?)",
-      "SEARCH r USING INDEX idx_card_revisions_card_id_revision_number (card_id=?)",
-      "SEARCH r USING INDEX idx_cards_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX idx_document_revisions_access_artifact (artifact_id=?)",
-      "SEARCH r USING INDEX idx_document_revisions_document_id_revision_number (document_id=?)",
-      "SEARCH r USING INDEX idx_inbox_access_card (source_card_id=?)",
-      "SEARCH r USING INDEX idx_inbox_access_event (source_event_id=?)",
-      "SEARCH r USING INDEX idx_resource_handle_aliases_resource (resource_type=? AND resource_id=?)",
-      "SEARCH r USING INDEX idx_topics_thread_id (thread_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_artifacts_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_boards_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_card_revisions_1 (revision_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_cards_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_document_revisions_1 (revision_id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_documents_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_events_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_runs_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_threads_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_topics_1 (id=?)",
-      "SEARCH r USING INDEX sqlite_autoindex_work_observations_1 (id=?)",
-      "SEARCH r USING INTEGER PRIMARY KEY (rowid=?)"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by POST /pm/turns/{turn_id}/context (unauthorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match reviewed current-main pair 2fa1ae0aee23b0ccc3d3e94172968d86e66276dabd48746108afe652045f6f7c/fd6f5ef522d85540a3320d6764f5420cb706ddfbd7f48ef1b75d6089c1e68eaf. They also match old CI pair 6be6d03711a8ad0aa4b884574c24db2ed95f9f3ef756ccb92f416777bac09545/9265d08aedec92311f7a56e7380d0e061245da85b1b4c1ae0b093815362adc93. The final business SELECT and every non-policy business CTE match previously reviewed CI capture faedd9fe937309478b9505df51c8b00878262c5e0a14c895e538bccaf7d3c098/99fe202615bd7cdcda44e39b849c2d8ff191b437b03be81cd2db8d1d11376377. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. This statement has no snapshot-consumer epoch gate; canonical denial roots and recursion execute when consumed, including fresh transaction/SSE authority. Denied/ref membership and automatic indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout. Completed instrumentation review on main 17655435: the identical SQL and full ordered plan now also flag indexed SEARCH inputs because SQLite reports an aggregate/window function in the submitted query. The conservative nested-query classifier includes canonical denial-closure searches and bounded equality joins; this exact pair only is reviewed. SQLite VM work is now independently capped per route/case/principal, so the plan exception cannot exempt extra execution work."
-  },
-  {
     "sql_sha256": "fb3c6e04d50dfbf8028da9b4b2eb637c17125d9625a3fbbde540e1a46924e2b2",
     "plan_sha256": "760e9abe8a88b0071edf7b5a8f2ca60ec894ee708ad2232fd3aaff89e24c4017",
     "findings": [
@@ -8556,19 +7952,6 @@
     "issue_url": "mention://issue/01a11100-d0de-7e3e-9e54-b0eceddb59a0"
   },
   {
-    "sql_sha256": "fecac52e1c5029a1da8203808f6449eb945af216d46cf2590bc87acbf596d174",
-    "plan_sha256": "765c0525c080d02af563a42d2f19da4d0b1cd95324b717940e1c01f7eaeed40d",
-    "findings": [
-      "SCAN main.artifacts USING INDEX idx_access_unknown_artifacts",
-      "SCAN main.threads USING COVERING INDEX idx_access_private_threads",
-      "SCAN r",
-      "SCAN r USING COVERING INDEX idx_agent_wakeups_thread_trigger_created"
-    ],
-    "issue": "SCA-663",
-    "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2",
-    "reason": "Measured merged main ac77fae8 (schema66), captured by GET /pm/conversations/{conversation_id} (authorized). Source: core/internal/primitives/access_graph.go:12; core/internal/primitives/access_scope.go:56. The final business SELECT and every non-policy business CTE match previously reviewed CI capture e5615f7171d439339795bed586bce2f45c6dbcd01dbc5e7b7d41dcbe1c533333/dbd39e0bba3df0d82668cdebcab2a8c856ed82a8e3006963cdc3b38c3197faeb. Main275 adds evidence/external-key inheritance, changes denied refs/atoms and prunes unused reference CTEs; the exact compiler and ordered plan fingerprint therefore changed.    The SQL shape is unchanged from the previously reviewed main baseline; schema66 indexes change the full ordered plan with no added finding strings for this SQL. The snapshot epoch guard avoids the canonical denial closure only while the consuming epoch matches; an epoch mismatch activates the canonical fallback; an initial cache miss also computes closure during snapshot acquisition. Cached denied/ref membership and automatic lookup indexes remain active. Only this exact SQL/full ordered-plan pair and findings are permitted under SCA-663; route counts, successful/denied status, positive controls, privacy and two SSE ticks remain mandatory. Sparse external-evidence aliases and shallow histories do not certify dense fanout."
-  },
-  {
     "sql_sha256": "ff6a66397e5f9970b2bf5630fd257ba2ff5ed43d753d451f6f74a7a40a9cc4b5",
     "plan_sha256": "d6da517105c0e4f48d21d8bf602b6fe1c5422b7ab2a0bd9ee35120470f879deb",
     "findings": [
@@ -8599,7 +7982,9 @@
   {
     "sql_sha256": "90f67d56316ea989eb28adc060c51bf9131efb90832533173b62dc2876ff4491",
     "plan_sha256": "5e6da723cc002186c453d1dd96ccf32f511a1b03174b4e377486719edb801dab",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "issue": "SCA-719",
     "issue_url": "mention://issue/01a121ba-d47f-7300-b245-6236a45afec5",
     "reason": "Page-bounded inbox ask staleness projection: json_each admits at most 200 response-page subject refs. The full plan searches cards by primary key and the partial unique handle index, plus alias routing by the unique resource_access_identities origin/origin_id/kind prefix. No canonical relation scan, history/text load or denied-set rebuild occurs. The conservative custom-function heuristic flags normalization of the admitted page value and anx_point_snapshot_denied; the latter is O(1) membership in an epoch-validated immutable snapshot and executes only on indexed candidate cards. Scoped owner/stranger measurements at 1/100/200 subjects use one SQL execution, at most 200 returned rows and 8,685 VM instructions; ordinary 50,000 VM/500 ms/100 SQL/1,024 row ceilings remain unchanged. Only this exact SQL/ordered plan pair is allowed."
@@ -8607,7 +7992,9 @@
   {
     "sql_sha256": "c02a6f54b1934a9dba4b757e4f8344e4dd5d377b0327f0e846597c4661bf26f0",
     "plan_sha256": "6a639066f190785a7fb0090f87707f6a9e0a3bf8bfb2cef631a98ab9b6afe225",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -8615,7 +8002,9 @@
   {
     "sql_sha256": "21c014faf638aff936e5b1b7c7f4ab587bf96a66f0b287784efcdc4edc47b1a2",
     "plan_sha256": "2a155410dd15998f51996d44d707dba65292a9b4415a5e36af62bd9deb0e61b8",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -8623,7 +8012,9 @@
   {
     "sql_sha256": "9ffd06c8e69ed099ca54c3ee24d91448749a3a040e081f978639efbcc825fb4c",
     "plan_sha256": "697c0138467a02bab6d46d27357e6b5c8a5af5a63553ba5271ffffe45dfe1afb",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -8631,7 +8022,9 @@
   {
     "sql_sha256": "5452ee4c2debef16eb9f40db0edb6cbb0b2d0015b56cb521d50455bab2e1a333",
     "plan_sha256": "485b5582458ffdb7632b25bf65c2623217284ac7014254b2f1fd4ee29967c5bc",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -8639,7 +8032,9 @@
   {
     "sql_sha256": "c6f34f270ddbac9acf433ceacd861fc6662086414810135f8213d7da32a010cb",
     "plan_sha256": "05ff366c2c533d7c36d0dd2fcb8a7ba35d19541bfe4b6295b5c92594e634333e",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -8647,7 +8042,9 @@
   {
     "sql_sha256": "53c4653da06a20535ce4fa2d47dfc3a107b37bc1e177628d5f493e9663add427",
     "plan_sha256": "08d3e7aa7fe2cfa48896348083e692339fac2c58ca1c264380a27de7db0e5db0",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -8655,7 +8052,9 @@
   {
     "sql_sha256": "594678dd2f4d6585f756316d690861040267f89a081de3e73d8263bac272b5eb",
     "plan_sha256": "a266b4ef6a21ab6e16d079181e883fa6743563532c576a9ad7779613f1766c09",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -8663,7 +8062,9 @@
   {
     "sql_sha256": "d89bc235e9b5f9835eb5fac6129e64a21a66ccdf4ce582d22f1bda91f0a0c1d7",
     "plan_sha256": "7196f440a22ec4b4afe7589ea4071f19319cd9dc7e0b30d0ebb879fd15dcc995",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -9056,7 +8457,9 @@
   {
     "sql_sha256": "2d401506dde63d03555768e38d1be71715bb89153099031b4035ffd37d8c3f05",
     "plan_sha256": "04a212bf0f4bf1e88813d782ed18b8499d146593c74af8512f120888a0ad82b3",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -9086,7 +8489,9 @@
   {
     "sql_sha256": "cbb1a72595208d9c05039a2565efbdc47c09e63b83e912eff9d7cbe5554e4074",
     "plan_sha256": "21c83db344dad703444619cd6e924bc2ecf1246455c7e40f4f3ce3c6ca7d0fc6",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -9158,7 +8563,9 @@
   {
     "sql_sha256": "7c68a2b5b25bd93bdf699a4c9fa7dd9c76ef30c1a806442b638fecd325d73726",
     "plan_sha256": "485447ef6bff28e497c350460960488124f28280e32f04ec214c999c9f8da6f6",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Bounded PM card view in one requester-scoped immutable read snapshot. At most eight typed selectors use unique card handle/canonical ID and unique resource_type/alias_handle routing probes; canonical card/metadata/observation hydration uses admitted primary keys. Activity and asks use six candidates per pinned card through thread/time and card/open indexes, then primary-key event hydration; pending decisions use six per exact pinned ref through pm_records_card_awaiting, then kind/id primary keys. Principal enrichment uses the existing indexed actor/agent/host point readers. anx_point_snapshot_denied is O(1) membership in the admitted epoch snapshot, not a graph rebuild or text scan; the conservative custom-function/aggregate heuristic flags these indexed probes. Full warm HTTP bounds are 20,000 VM/30 SQL/256 rows, with dense private prefixes and exact complete-plan verification. Only this exact SQL/ordered-plan pair and enumerated findings are allowed.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -9408,7 +8815,9 @@
   {
     "sql_sha256": "5c8c673110aeedbba9fc8c4ccbe8d7f654331ac91ffd5c871a21e41031955da2",
     "plan_sha256": "57d443c6efde31e574ada2aa6f0b95875ce1c2517da4bf1d5bd7dc6225590a75",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Requester-scoped no-pin PM overview, measured on the 4096-card corpus with all 15 initiative slots occupied. Routing-only indexes admit at most 64 attention-ordered card IDs, two 16-ID recipient ask windows, 32 recent event IDs, or 16 awaiting reader decision IDs before canonical scoped primary-key hydration. Any SCAN on idx_cards_pm_attention or idx_events_pm_recent ends at the constant routing LIMIT, never a refill through denied records. Other flagged predicates operate only on the bounded hydrated IDs or the inherited epoch-validated denial snapshot. The complete HTTP gate retains fixed SQL/row/VM budgets, positive controls and private-content checks; only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -9416,7 +8825,9 @@
   {
     "sql_sha256": "851eef40fa58858dd9a2488a08f6ad37e69b869b4b62c81ec4749592f2cf05ab",
     "plan_sha256": "c61ba10f7f8bbe8cc1c23f559e2dec209cb259955b98830373d5825ac902c017",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Requester-scoped no-pin PM overview, measured on the 4096-card corpus with all 15 initiative slots occupied. Routing-only indexes admit at most 64 attention-ordered card IDs, two 16-ID recipient ask windows, 32 recent event IDs, or 16 awaiting reader decision IDs before canonical scoped primary-key hydration. Any SCAN on idx_cards_pm_attention or idx_events_pm_recent ends at the constant routing LIMIT, never a refill through denied records. Other flagged predicates operate only on the bounded hydrated IDs or the inherited epoch-validated denial snapshot. The complete HTTP gate retains fixed SQL/row/VM budgets, positive controls and private-content checks; only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -9424,7 +8835,9 @@
   {
     "sql_sha256": "970ba47565e337c8fe941ff2713ef510dae422e122bbc9e3e7bdf20dac99458b",
     "plan_sha256": "0e988f0c508a85748302c0f21b2e357d1f5cdf654377acc722683558d1799e4d",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Requester-scoped no-pin PM overview, measured on the 4096-card corpus with all 15 initiative slots occupied. Routing-only indexes admit at most 64 attention-ordered card IDs, two 16-ID recipient ask windows, 32 recent event IDs, or 16 awaiting reader decision IDs before canonical scoped primary-key hydration. Any SCAN on idx_cards_pm_attention or idx_events_pm_recent ends at the constant routing LIMIT, never a refill through denied records. Other flagged predicates operate only on the bounded hydrated IDs or the inherited epoch-validated denial snapshot. The complete HTTP gate retains fixed SQL/row/VM budgets, positive controls and private-content checks; only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -9432,7 +8845,9 @@
   {
     "sql_sha256": "a8027cecc06893078552d2bf826fa6784c97378b9522e7e39e6821f0346c8841",
     "plan_sha256": "780c92e901f3c58e46cb7a2d6a3dd09d73c5578841175cc9f4cccccaff9afe0b",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "Requester-scoped no-pin PM overview, measured on the 4096-card corpus with all 15 initiative slots occupied. Routing-only indexes admit at most 64 attention-ordered card IDs, two 16-ID recipient ask windows, 32 recent event IDs, or 16 awaiting reader decision IDs before canonical scoped primary-key hydration. Any SCAN on idx_cards_pm_attention or idx_events_pm_recent ends at the constant routing LIMIT, never a refill through denied records. Other flagged predicates operate only on the bounded hydrated IDs or the inherited epoch-validated denial snapshot. The complete HTTP gate retains fixed SQL/row/VM budgets, positive controls and private-content checks; only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-733",
     "issue_url": "mention://issue/01a1252c-c823-720a-a219-3db1f1429122"
@@ -9451,7 +8866,9 @@
   {
     "sql_sha256": "15f45361675bcff918d98afcc0e6b99fb26c6876cecab32f4354498c2f4f98a6",
     "plan_sha256": "461982637bdfc1cc68a6d4cfba3e5234f5a034331bd7572679023a16dd743726",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique), and the only finding is the access layer's own scoped-relation wrapper: anx_point_snapshot_denied over the cards/threads/events relations, evaluated per joined row against the request's epoch-validated denial snapshot. Measured: all authorized phases inside the standard 100-statement/50000-VM-step budget with no baseline; unauthorized warm likewise. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9459,7 +8876,9 @@
   {
     "sql_sha256": "806c71121a4e2b96f9999256f1d2001231a1391cef9b6e0363fcee78a3cdbf31",
     "plan_sha256": "10d73d510872a3ad64f76d5549e806fd8da3f360ee4858427381ef0013abab97",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique), and the only finding is the access layer's own scoped-relation wrapper: anx_point_snapshot_denied over the cards/threads/events relations, evaluated per joined row against the request's epoch-validated denial snapshot. Measured: all authorized phases inside the standard 100-statement/50000-VM-step budget with no baseline; unauthorized warm likewise. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9467,7 +8886,9 @@
   {
     "sql_sha256": "c59edd0d9078dee5202b75cef0120cca7efdfc654501deecac7bb41eb72564b7",
     "plan_sha256": "461982637bdfc1cc68a6d4cfba3e5234f5a034331bd7572679023a16dd743726",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique), and the only finding is the access layer's own scoped-relation wrapper: anx_point_snapshot_denied over the cards/threads/events relations, evaluated per joined row against the request's epoch-validated denial snapshot. Measured: all authorized phases inside the standard 100-statement/50000-VM-step budget with no baseline; unauthorized warm likewise. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9475,7 +8896,9 @@
   {
     "sql_sha256": "cbd978e369659da08ce90613cc98875889b23cf8e70dec024cad120bf11c36a2",
     "plan_sha256": "10d73d510872a3ad64f76d5549e806fd8da3f360ee4858427381ef0013abab97",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique), and the only finding is the access layer's own scoped-relation wrapper: anx_point_snapshot_denied over the cards/threads/events relations, evaluated per joined row against the request's epoch-validated denial snapshot. Measured: all authorized phases inside the standard 100-statement/50000-VM-step budget with no baseline; unauthorized warm likewise. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9483,7 +8906,9 @@
   {
     "sql_sha256": "1005658ef553197679a18fe7f42c5f89102c1daf97e3b9f27e372035f0902c27",
     "plan_sha256": "40bbde563d4b83149a6a67d5875a8bf93678c4c542a94ea8e8b0ad33c90b9896",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9491,7 +8916,9 @@
   {
     "sql_sha256": "1ef3066644263e5ed97f054f82424750328a3992efeb026ffa4a42492a35b6f2",
     "plan_sha256": "6cba9b3b1061a6c0f95b84d7c7b3c3e4d7c83e1b2b284b2a491bf74189e1f1f8",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9499,7 +8926,9 @@
   {
     "sql_sha256": "27afcfe11fd0351e989e580765d7664bb4a751102a91c2b3812af03657684ec4",
     "plan_sha256": "c279cfaa3105159a11a0857f05bf7c074412cd2d1da9b340fd6707bf50f878cc",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9507,7 +8936,9 @@
   {
     "sql_sha256": "33d05a0471eb2d8b7055196b04d9ca97894cabc60f7edc72606da512b08feb7a",
     "plan_sha256": "1e2b8283df86dda29f576d09e00aafe1a29a2097d54550e42aa6b58b8e121584",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9515,7 +8946,9 @@
   {
     "sql_sha256": "42631449a305130eb4e92cc59236cf4b11b3afeeebe0acb3bb2f67b64d5844cd",
     "plan_sha256": "6cba9b3b1061a6c0f95b84d7c7b3c3e4d7c83e1b2b284b2a491bf74189e1f1f8",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9523,7 +8956,9 @@
   {
     "sql_sha256": "47ff59fc45b3b26aba8cb9a2c975ea242c5e1d94d51ec56a46764cfc1f5202d3",
     "plan_sha256": "52be77ad65d92414e354a2786ca5c1712a414bcab4d12a894f74179f81b1dfba",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9531,7 +8966,9 @@
   {
     "sql_sha256": "4c271102c211a66383f498d663666dac64bfa0fcfe44237c4ecf7b375ff1430b",
     "plan_sha256": "2f0369964228b5756794c14aca16b42d3d29187b8c5a1beaf9c1a3b7613dae19",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9539,7 +8976,9 @@
   {
     "sql_sha256": "4f7aa2de4f2e2550f8a6c342698f106b8be141eaee863b782f7c23879a637dd7",
     "plan_sha256": "40bbde563d4b83149a6a67d5875a8bf93678c4c542a94ea8e8b0ad33c90b9896",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9547,7 +8986,9 @@
   {
     "sql_sha256": "502dae5bef2e993b927076e1e06d9a4edc09537b666fb2cba5b6b0a88b032aa1",
     "plan_sha256": "2f0369964228b5756794c14aca16b42d3d29187b8c5a1beaf9c1a3b7613dae19",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9555,7 +8996,9 @@
   {
     "sql_sha256": "5143a6dcf073ab9d46a79cb59db04e6a57a23be3d718f7055a14f33a8804f7dc",
     "plan_sha256": "6cba9b3b1061a6c0f95b84d7c7b3c3e4d7c83e1b2b284b2a491bf74189e1f1f8",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9563,7 +9006,9 @@
   {
     "sql_sha256": "520e8ffb762ece657de6ad5efdd6f37d38c3986fc938348141aa58fbea7a08cb",
     "plan_sha256": "511f858358f1048bfedd942f040fcb78128e183eb2b2e516e15fcb507b428be3",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9571,7 +9016,9 @@
   {
     "sql_sha256": "5578c2aff15b6667dd7292b2f614d1567d664d85c43392ff5924435cebf20ff9",
     "plan_sha256": "c279cfaa3105159a11a0857f05bf7c074412cd2d1da9b340fd6707bf50f878cc",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9579,7 +9026,9 @@
   {
     "sql_sha256": "593137ca33b2ea53ec7dc47cfb5ef8dad9a9391bb79124ea18b02ef865cfc829",
     "plan_sha256": "511f858358f1048bfedd942f040fcb78128e183eb2b2e516e15fcb507b428be3",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9587,7 +9036,9 @@
   {
     "sql_sha256": "5f30d78aba3270537d9f5aba3746a437e6826b688a3872ad7226748446a63d4c",
     "plan_sha256": "40bbde563d4b83149a6a67d5875a8bf93678c4c542a94ea8e8b0ad33c90b9896",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9595,7 +9046,9 @@
   {
     "sql_sha256": "69f44a020bc0d858493b032468bb65b717c46c2e24eeda13a9275f9b089c8f0f",
     "plan_sha256": "1e2b8283df86dda29f576d09e00aafe1a29a2097d54550e42aa6b58b8e121584",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9603,7 +9056,9 @@
   {
     "sql_sha256": "7392e917e8f0550bfcf2d1d989260e8cd5a147376a36743e36f966e86a2f5a93",
     "plan_sha256": "c279cfaa3105159a11a0857f05bf7c074412cd2d1da9b340fd6707bf50f878cc",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9611,7 +9066,9 @@
   {
     "sql_sha256": "7d1080f1d840bd89ddd447c295db5edf009fee3a9b6a378bdd03c4199d90bf8b",
     "plan_sha256": "52be77ad65d92414e354a2786ca5c1712a414bcab4d12a894f74179f81b1dfba",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9619,7 +9076,9 @@
   {
     "sql_sha256": "83131079b81f1b8c111584c783edc54050405dd22d509b3146323d70b1f0afa3",
     "plan_sha256": "2f0369964228b5756794c14aca16b42d3d29187b8c5a1beaf9c1a3b7613dae19",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9627,7 +9086,9 @@
   {
     "sql_sha256": "96bef120dee2f21d23e1c9bf31fff7dd14c5df3498be2392b62498c33b1f7ffe",
     "plan_sha256": "40bbde563d4b83149a6a67d5875a8bf93678c4c542a94ea8e8b0ad33c90b9896",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9635,7 +9096,9 @@
   {
     "sql_sha256": "ab1550559d7632ec90c08b517b95d4a6cd9058dea064abb75304ba5c8a586653",
     "plan_sha256": "6cba9b3b1061a6c0f95b84d7c7b3c3e4d7c83e1b2b284b2a491bf74189e1f1f8",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9643,7 +9106,9 @@
   {
     "sql_sha256": "b5cde82f322601e27bf72c7205fcaddb5bee7f099b46d770dbd5735d2f9dbfe1",
     "plan_sha256": "511f858358f1048bfedd942f040fcb78128e183eb2b2e516e15fcb507b428be3",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9651,7 +9116,9 @@
   {
     "sql_sha256": "cedf363c388ebeeab69891265d03e7fc241753ce159fd1d48c51b37b49f0124c",
     "plan_sha256": "1e2b8283df86dda29f576d09e00aafe1a29a2097d54550e42aa6b58b8e121584",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"
@@ -9659,7 +9126,9 @@
   {
     "sql_sha256": "ed9005739747e56a11f461b978475827e8a91c0933e5d41a47dba197772d05e6",
     "plan_sha256": "52be77ad65d92414e354a2786ca5c1712a414bcab4d12a894f74179f81b1dfba",
-    "findings": ["custom SQL function in WHERE over a large relation"],
+    "findings": [
+      "custom SQL function in WHERE over a large relation"
+    ],
     "reason": "brief.v1 (GET /brief) materialized-fact read: every brief_* table access is an indexed seek with a LIMIT (or a json_each-bounded primary-key/handle lookup of at most 1000 ids through idx_cards_handle_unique). A PM-private thread is excluded before that LIMIT, and from both initiative ask counts, by a threads primary-key lookup (sqlite_autoindex_threads_1) of pm_actor_id empty or equal to the reader, so another owner's rows cannot fill the window or a count. The only finding is the access layer's scoped-relation wrapper, anx_point_snapshot_denied, evaluated per joined row against the epoch-validated denial snapshot. Measured: authorized phases and unauthorized warm stay inside the standard 100-statement/50000-VM-step budget. Only this exact SQL/full ordered-plan pair is permitted.",
     "issue": "SCA-663",
     "issue_url": "mention://issue/01a110fa-d613-7266-8b29-df68f0bb26d2"

@@ -50,7 +50,6 @@ export const DECISION_KIND_LABELS = {
   review: "Review",
   access: "Access",
   host: "Host",
-  pm_proposal: "PM proposal",
   ruling_proposal: "Ruling proposal",
 };
 
@@ -124,13 +123,6 @@ export function normalizeDecision(raw) {
     priority: text(raw.priority).toLowerCase(),
     stakes: normalizeStakes(raw.stakes),
     subject: refTitle(raw.subject),
-    // A decision proposal answers through /pm/decisions, which needs its revision.
-    pmDecision: raw.pm_decision?.id
-      ? {
-          id: text(raw.pm_decision.id),
-          revision: Number(raw.pm_decision.revision) || 0,
-        }
-      : null,
     ...(raw.ruling_proposal?.ruling_id
       ? { rulingProposal: raw.ruling_proposal }
       : {}),

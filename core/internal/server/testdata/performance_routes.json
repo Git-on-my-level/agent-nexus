@@ -744,62 +744,6 @@
   },
   {
     "method": "GET",
-    "path": "/pm/actions",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/actions/{action_id}",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 404,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/context",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 403,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "query": "work_ref={card_ref}&limit=1",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions/{decision_id}",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 404,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
     "path": "/readyz",
     "max_queries": 100,
     "max_rows": 1024,
@@ -1348,7 +1292,9 @@
     "method": "POST",
     "path": "/refs/resolve",
     "body": {
-      "refs": ["{card_ref}"]
+      "refs": [
+        "{card_ref}"
+      ]
     },
     "max_queries": 100,
     "max_rows": 1024,
@@ -1421,7 +1367,9 @@
     "must_contain": "SyntheticScaleSecret",
     "reason": "Credential read with an audit write; both authenticated principals may reveal under the existing independent policy. Actual encrypted fixture exercises decryption and audit SQL.",
     "body": {
-      "names": ["scale-secret"]
+      "names": [
+        "scale-secret"
+      ]
     },
     "latency_ms": 500,
     "max_vm_steps": 50000
@@ -1498,7 +1446,9 @@
     "method": "POST",
     "path": "/hosts/bridge-status",
     "body": {
-      "host_ids": ["{host_id}"]
+      "host_ids": [
+        "{host_id}"
+      ]
     },
     "latency_ms": 500,
     "max_queries": 100,

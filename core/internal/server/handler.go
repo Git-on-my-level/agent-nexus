@@ -194,14 +194,6 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		writeError(w, http.StatusNotFound, "stream_not_found", "stream endpoint not found")
 	})
 
-	registerRoute("/pm/", pmRouteAccess, func(w http.ResponseWriter, r *http.Request) {
-		if opts.decideRuntime == nil {
-			writeError(w, http.StatusServiceUnavailable, "unavailable", "Decision service is not configured")
-			return
-		}
-		opts.decideRuntime.ServeHTTP(w, r)
-	})
-
 	registerRoute("/sessions", sessionsRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleSessions(w, r, opts) })
 	registerRoute("/sessions/", sessionsRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleSessions(w, r, opts) })
 

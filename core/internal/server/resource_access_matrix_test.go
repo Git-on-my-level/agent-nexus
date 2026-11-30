@@ -2,7 +2,6 @@ package server
 
 import (
 	"agent-nexus-core/internal/commandcenter"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/schema"
 	"bytes"
 	"context"
@@ -172,27 +171,12 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedStreamPrivacyInbox(t, store, publicThread, streamPrivacyInboxItem(publicThread, "public-control-ask", "Visible inbox control"))
-	runtime, err := newOnboardedDecideRuntime(t, db, store, env.authStore, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	rosterAgent := seedNotificationTestAgent(t, env, "roster.matrixhost")
 	// Persona archive/restore rows use a throwaway persona on its own host, so
 	// they never depend on row order (DELETE /hosts revokes the shared host).
 	throwaway := seedNotificationTestAgent(t, env, "throwaway.matrixarchive")
 	personaPaths := strings.NewReplacer("{host_id}", throwaway.Host.ID, "{agent_name}", "throwaway")
 	now := time.Now().UTC()
-	for kind, value := range map[string]any{
-		"decision": decide.Decision{ID: "matrix-private-decision", WorkspaceID: "ws_main", ActorID: owner.ActorID, WorkRef: anyString(card.Card["ref"]), Instruction: "Confidential decision sentinel", Status: decide.AwaitingAnswer, Revision: 1, CreatedAt: now},
-		"action":   decide.Action{ID: "matrix-private-action", DecisionID: "matrix-private-decision", WorkspaceID: "ws_main", ActorID: owner.ActorID, WorkRef: anyString(card.Card["ref"]), Status: decide.Pending},
-	} {
-		raw, _ := json.Marshal(value)
-		var item map[string]any
-		_ = json.Unmarshal(raw, &item)
-		if _, err = db.ExecContext(ctx, `INSERT INTO pm_records(kind,id,workspace_id,actor_id,parent_id,revision,body) VALUES(?,?,?,?,?,1,?)`, kind, item["id"], "ws_main", owner.ActorID, "", raw); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if _, err = db.ExecContext(ctx, `INSERT INTO runs(id,handle,launcher,external_id,host_id,agent_id,adapter,state,liveness,result_collected,labels_json,card_ref,last_observed_at) VALUES('matrix-private-run','matrix-private-run','test','private','matrix-host',?,'test','running','alive',0,'[]',?,?)`, hostAgentID(t, env, rosterAgent.ActorID), card.Card["ref"], now.Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +187,7 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env.server.Config.Handler = NewHandler("0.2.2", WithAuthStore(env.authStore), WithActorRegistry(env.registry), WithPrimitiveStore(store), WithSchemaContract(contract), WithRunStore(commandcenter.NewStore(db, commandcenter.SQLIdentities{DB: db})), WithDecideRuntime(runtime))
+	env.server.Config.Handler = NewHandler("0.2.2", WithAuthStore(env.authStore), WithActorRegistry(env.registry), WithPrimitiveStore(store), WithSchemaContract(contract), WithRunStore(commandcenter.NewStore(db, commandcenter.SQLIdentities{DB: db})))
 	if _, err = db.ExecContext(ctx, `INSERT INTO access_requests(id,principal_id,actor_id,username,grant_name,reason,created_at,request_event_id,inbox_item_id) VALUES('matrix-private-access',?,?,?,'auth-admin','Confidential access reason','now',?,'matrix-access-inbox')`, agent.AgentID, agent.ActorID, "matrix.agent", event["id"]); err != nil {
 		t.Fatal(err)
 	}

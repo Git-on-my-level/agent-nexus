@@ -66,11 +66,6 @@ hosted_default_commands:
   - "topics.list"
   - "topics.timeline"
   - "topics.workspace"
-  - "pm.actions.get"
-  - "pm.actions.list"
-  - "pm.context"
-  - "pm.decisions.get"
-  - "pm.decisions.list"
   - "work.capabilities"
   - "work.get"
   - "work.list"
@@ -708,36 +703,6 @@ commands:
   "refs.resolve":
     classification: exposed_read
     reason: "Read-only batch ref previews; core preserves unknown refs and enforces per-resource visibility."
-  "pm.actions.acknowledge":
-    classification: exposed_write
-    reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
-  "pm.actions.get":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.actions.list":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.actions.reconcile":
-    classification: exposed_write
-    reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
-  "pm.context":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.decisions.answer":
-    classification: gated_sensitive
-    reason: "Human approval or consequential source handoff; explicit exposure never bypasses core authorization."
-  "pm.decisions.create":
-    classification: exposed_write
-    reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
-  "pm.decisions.dispatch":
-    classification: gated_sensitive
-    reason: "Human approval or consequential source handoff; explicit exposure never bypasses core authorization."
-  "pm.decisions.get":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.decisions.list":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
   "work.briefing":
     classification: exposed_read
     reason: "Read bounded authorized context, with source freshness, attributed checkpoint and explicit coverage."

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"agent-nexus-core/internal/auth"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/plans"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/testsql"
@@ -137,104 +136,6 @@ func TestOverviewPlanBatchPrivacyAndWireFixture(t *testing.T) {
 	// notification lifecycle queries run when all work is unreadable.
 	if counter.Count() != 7 {
 		t.Fatalf("private query count %d", counter.Count())
-	}
-}
-
-func TestOverviewDigestDecisionsRespectCurrentWorkVisibility(t *testing.T) {
-	t.Parallel()
-	env := newAuthIntegrationEnv(t, authIntegrationOptions{})
-	ctx := context.Background()
-	owner := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "digest-human", "digest-human-actor", "digest-human", "digest-token")
-	store := env.primitiveStore.(*primitives.Store)
-	w, err := store.CreateWork(ctx, owner.ActorID, "", map[string]any{"title": "Launch readiness"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtime, err := newOnboardedDecideRuntime(t, env.workspace.DB(), store, env.authStore, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)
-	_, err = runtime.Service.ProposeDecision(ctx, decide.Principal{WorkspaceID: "ws_main", ActorID: owner.ActorID, Human: true}, decide.DecisionInput{RequestKey: "digest", WorkRef: anyString(w["ref"]), Instruction: `{"next_action":"private instruction"}`, Scope: "work.annotate", TargetRevision: "1.1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := httptest.NewRequest("GET", "/overview/changes", nil)
-	cacheAuthenticatedPrincipal(req, &auth.Principal{ActorID: owner.ActorID, AgentID: owner.AgentID, PrincipalKind: "human"})
-	opts := handlerOptions{primitiveStore: store, decideRuntime: runtime}
-	attachResourceAccessScope(req, opts)
-	d := primitives.OverviewChanges{Since: &since, Items: []primitives.OverviewChange{}}
-	if err = appendOverviewDecisions(req, opts, &d, time.Now().UTC()); err != nil || len(d.Items) != 1 {
-		t.Fatalf("%+v %v", d, err)
-	}
-	raw, _ := json.Marshal(d)
-	if strings.Contains(string(raw), "private instruction") || !strings.Contains(string(raw), "Launch readiness") {
-		t.Fatal(string(raw))
-	}
-	if _, err = store.PatchThread(ctx, owner.ActorID, anyString(w["thread_id"]), map[string]any{"pm_actor_id": "different-owner"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	d.Items = []primitives.OverviewChange{}
-	if err = appendOverviewDecisions(req, opts, &d, time.Now().UTC()); err != nil || len(d.Items) != 0 {
-		t.Fatalf("private work decision leaked: %+v %v", d, err)
-	}
-}
-
-func TestOverviewDigestDistinctDecisionRefsQueryBudget(t *testing.T) {
-	t.Parallel()
-	env := newAuthIntegrationEnv(t, authIntegrationOptions{})
-	ctx := context.Background()
-	owner := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "digest-human", "digest-human-actor", "digest-human", "digest-token")
-	db, counter := testsql.Open("file:" + env.workspace.Layout().DatabasePath)
-	t.Cleanup(func() { db.Close() })
-	store := primitives.NewTestStore(db, env.workspace.Layout().ArtifactContentDir)
-	runtime, err := newOnboardedDecideRuntime(t, db, store, auth.NewStore(db), DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)
-	req := httptest.NewRequest("GET", "/overview/changes", nil)
-	cacheAuthenticatedPrincipal(req, &auth.Principal{ActorID: owner.ActorID, AgentID: owner.AgentID, PrincipalKind: "human"})
-	opts := handlerOptions{primitiveStore: store, decideRuntime: runtime}
-	attachResourceAccessScope(req, opts)
-	for i := 1; i <= 200; i++ {
-		w, err := store.CreateWork(ctx, owner.ActorID, "", map[string]any{"title": fmt.Sprintf("Initiative %d", i)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		p := plans.Plan{Steps: []plans.Step{{ID: "build", Title: "Build", Ref: anyString(w["ref"]), After: []string{}}}}
-		if err = store.SetCardPlan(ctx, owner.ActorID, anyString(w["id"]), anyString(w["updated_at"]), p); err != nil {
-			t.Fatal(err)
-		}
-		_, err = runtime.Service.ProposeDecision(ctx, decide.Principal{WorkspaceID: "ws_main", ActorID: owner.ActorID, Human: true}, decide.DecisionInput{RequestKey: fmt.Sprint(i), WorkRef: anyString(w["ref"]), Instruction: `{"next_action":"private instruction"}`, Scope: "work.annotate", TargetRevision: "1.1"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if i != 1 && i != 20 && i != 200 {
-			continue
-		}
-		t.Run(fmt.Sprint(i), func(t *testing.T) {
-			counter.Reset()
-			d := primitives.OverviewChanges{Since: &since, Items: []primitives.OverviewChange{}}
-			if err := appendOverviewDecisions(req, opts, &d, time.Now().UTC()); err != nil {
-				t.Fatal(err)
-			}
-			if len(d.Items) != min(i, 100) || d.Truncated != (i > 100) {
-				t.Fatalf("items=%d truncated=%v", len(d.Items), d.Truncated)
-			}
-			// Each full 200-row page needs an empty-page check for previews and plan facts;
-			// each 200-card plan batch reads plan rows and promise notes in one statement
-			// each, and cadence loop states are read in 50-card chunks.
-			wantQueries := int64(7 + 2*(i/200) + ((i+199)/200 - 1) + ((i+49)/50 - 1) + (i+199)/200)
-			// Main captures the immutable denial snapshot on the first read only;
-			// later writes use its statement-level epoch fallback without recapture.
-			if i == 1 {
-				wantQueries++
-			}
-			if got := counter.Count(); got != wantQueries {
-				t.Fatalf("%d distinct decision refs used %d queries; want %d", i, got, wantQueries)
-			}
-		})
 	}
 }
 

@@ -71,9 +71,7 @@ type Escalator struct {
 	// CanRead reports whether principalID may read the ask event. Content for
 	// a principal is withheld unless it returns true.
 	CanRead func(ctx context.Context, principalID, askEventID string) bool
-	// AskPM asks the workspace PM to answer, withdraw or re-ask. Optional.
-	AskPM func(ctx context.Context, askEventID string, decideBy time.Time) error
-	Logf  func(format string, args ...any)
+	Logf    func(format string, args ...any)
 }
 
 func (e *Escalator) Run(ctx context.Context) {
@@ -275,11 +273,6 @@ func (e *Escalator) escalate(ctx context.Context, now time.Time) error {
 				}); err != nil {
 					return err
 				}
-			}
-		}
-		if e.AskPM != nil {
-			if err := e.AskPM(ctx, a.id, a.decideBy); err != nil {
-				e.logf("delivery escalation: ask PM for %s: %v", a.id, err)
 			}
 		}
 		if _, err := e.Store.DB.ExecContext(ctx, `UPDATE ask_deadlines SET escalated_at=?, escalation=? WHERE request_event_id=?`, stamp(now), mode, a.id); err != nil {

@@ -58,7 +58,6 @@ describe("which decisions can be ruled on", () => {
       { ...ask, kind: "pm_proposal" },
       { ...ask, batch: { count: 2 } },
       { ...ask, curation: { action: "merge" } },
-      { ...ask, pmDecision: { id: "d1" } },
       { ...ask, accessRequestId: "a1" },
     ])
       expect(canRuleOn(other)).toBe(false);

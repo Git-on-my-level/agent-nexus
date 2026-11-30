@@ -363,7 +363,7 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 		_ = json.Unmarshal([]byte(r.payload), &event)
 		payload, _ := event["payload"].(map[string]any)
 		_, isAccess := accessRequests["event:"+a.AskID]
-		kind := briefDecisionKind(a.Kind, payload, isAccess)
+		kind := briefDecisionKind(a.Kind, isAccess)
 		item := map[string]any{
 			"ref": a.InboxItemID, "inbox_item_id": a.InboxItemID, "kind": kind, "title": a.Title,
 			"requested_by": stripActor(a.Requester), "created_at": a.CreatedAt.UTC().Format(time.RFC3339),
@@ -643,10 +643,7 @@ func collectSubjects(asks []BriefAsk) []string {
 	return refs
 }
 
-func briefDecisionKind(kind string, payload map[string]any, isAccessRequest bool) string {
-	if _, ok := payload["curation"].(map[string]any); ok {
-		return "pm_proposal"
-	}
+func briefDecisionKind(kind string, isAccessRequest bool) string {
 	if isAccessRequest {
 		return "access"
 	}

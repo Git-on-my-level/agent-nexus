@@ -9,9 +9,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"agent-nexus-core/internal/decide"
-	"agent-nexus-core/internal/resourceaccess"
 )
 
 type overviewStore interface {
@@ -138,9 +135,6 @@ func handleGetOverview(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	if scoped {
 		stage = time.Now()
 		digest, e := visitStore.OverviewChanges(r.Context(), overviewPrincipal(r), visitWork, payload["work"].(map[string]any)["truncated"] == true, planVisibility(r, opts), now)
-		if e == nil {
-			e = appendOverviewDecisions(r, opts, &digest, now)
-		}
 		if e != nil {
 			writeError(w, 500, "internal_error", "overview changes could not be loaded")
 			return
@@ -190,78 +184,6 @@ func handleGetOverview(w http.ResponseWriter, r *http.Request, opts handlerOptio
 			rows = append([]map[string]any{{"id": id, "title": firstNonEmptyString(anyString(item["title"]), "Request"), "source": anyString(item["requester_label"]), "waiting_since": firstNonEmptyString(item["trigger_at"], item["created_at"]), "href": "/inbox?mailbox=needs-you&item=" + url.QueryEscape(id)}}, rows...)
 		}
 	}
-	stage = time.Now()
-	if opts.decideRuntime != nil && opts.decideRuntime.Service != nil {
-		if principal, ok := cachedAuthenticatedPrincipal(r); ok {
-			p := decide.Principal{WorkspaceID: opts.decideRuntime.cfg.Decide.WorkspaceID, ActorID: principal.ActorID, Human: principal.PrincipalKind == "human"}
-			decisions, actions, partial, e := opts.decideRuntime.Service.OverviewDecisions(r.Context(), p)
-			needs["truncated"] = needs["truncated"] == true || partial
-			hidden := map[string]bool{}
-			if resolver, ok := opts.primitiveStore.(planStore); ok && e == nil {
-				refs := []string{}
-				_, canonical := opts.primitiveStore.(*primitives.Store)
-				for _, d := range decisions {
-					// Awaiting decisions already carry the scoped live snapshot
-					// used by PM presentation. Only historical action context
-					// needs the broader archived-but-readable ref projection.
-					if !canonical || d.Status != decide.AwaitingAnswer {
-						refs = append(refs, d.WorkRef)
-					}
-				}
-				visible := planVisibility(r, opts)
-				if _, canonical := opts.primitiveStore.(*primitives.Store); canonical {
-					if _, scoped := resourceaccess.PolicyFrom(r.Context()); scoped {
-						visible = nil
-					}
-				}
-				previews, err := resolver.ResolveRefs(r.Context(), refs, visible, now)
-				if err != nil {
-					e = err
-				} else {
-					for i, preview := range previews {
-						if !preview.Resolvable {
-							hidden[refs[i]] = true
-						}
-					}
-				}
-			}
-			if e != nil {
-				needs["status"] = "unavailable"
-				needs["message"] = "Decisions could not be loaded."
-			} else {
-				for _, d := range decisions {
-					if hidden[d.WorkRef] || (d.Status == decide.AwaitingAnswer && (d.WorkMissing || (d.AlreadyAtTarget != nil && *d.AlreadyAtTarget) || (d.TargetCurrent != nil && !*d.TargetCurrent))) {
-						continue
-					}
-					actionable := d.Status == decide.AwaitingAnswer && d.CanAnswer
-					for _, a := range actions[d.ID] {
-						if a.DecisionID != d.ID || d.Status != decide.Answered {
-							continue
-						}
-						if a.Status == decide.Failed {
-							actionable = true
-						}
-						if (a.Status == decide.Pending || a.Status == "pending") && a.Deliverable && d.ActorID == p.ActorID {
-							sent := false
-							for _, attempt := range a.Attempts {
-								if attempt.SentAt != nil {
-									sent = true
-								}
-							}
-							if !sent {
-								actionable = true
-							}
-						}
-					}
-					if actionable {
-						id := "decision:" + d.ID
-						rows = append(rows, map[string]any{"id": id, "title": firstNonEmptyString(d.Instruction, "Decision"), "source": "Decision", "waiting_since": d.CreatedAt.UTC().Format(time.RFC3339Nano), "href": "/inbox?mailbox=needs-you&item=" + url.QueryEscape(id)})
-					}
-				}
-			}
-		}
-	}
-	addServerTiming(w, "decisions", stage)
 	sortNeedsByWaiting(rows)
 	needs["rows"] = rows
 	needs["count"] = len(rows)

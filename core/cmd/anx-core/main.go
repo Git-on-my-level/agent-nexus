@@ -1,7 +1,7 @@
 // anx-core binary entrypoint: flag and environment wiring, server assembly,
 // startup, and shutdown. Deployment defaults live in env_config.go.
 // Support pieces live in scheduler.go,
-// healthcheck_cli.go, env_config.go, dev_auth_bypass.go, and pm_config.go.
+// healthcheck_cli.go, env_config.go, dev_auth_bypass.go,.
 
 package main
 
@@ -28,7 +28,6 @@ import (
 	"agent-nexus-core/internal/blob"
 	"agent-nexus-core/internal/buildinfo"
 	"agent-nexus-core/internal/commandcenter"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/delivery"
 	"agent-nexus-core/internal/heartbeat"
 	"agent-nexus-core/internal/loopstats"
@@ -528,14 +527,6 @@ func main() {
 		}
 		observationRuntime.BindInvestigations(invRuntime)
 	}
-	decideRuntime, err := server.NewDecideRuntime(workspace.DB(), primitiveStore, authStore, server.DecideRuntimeConfig{
-		Decide:      decide.Config{WorkspaceID: workspaceID},
-		Observation: observationRuntime,
-	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize decision runtime: %v\n", err)
-		os.Exit(1)
-	}
 	handler := server.NewHandler(
 		contract.Version,
 		server.WithHealthCheck(workspace.Ping),
@@ -550,7 +541,6 @@ func main() {
 		server.WithPasskeySessionStore(passkeySessionStore),
 		server.WithAllowPasskeyDevBypass(passkeyDevBypassEffective),
 		server.WithPrimitiveStore(primitiveStore),
-		server.WithDecideRuntime(decideRuntime),
 		server.WithObservationRuntime(observationRuntime),
 		server.WithSchemaContract(contract),
 		server.WithWebAuthnConfig(server.WebAuthnConfig{
@@ -609,7 +599,7 @@ func main() {
 		p, err := authStore.PrincipalForActor(ctx, actor)
 		return err == nil && !p.Revoked && p.PrincipalKind == string(auth.PrincipalKindAgent)
 	})
-	loopstats.Register("ask_webhooks", "ask_lifecycle", "brief", "ask_subjects", "inbox_lifecycle", "document_history", "auth_audit_access", "card_manifest", "curation", "replay_gc", "document_search", "comment_search", "scope_inbox", "projection", "answer_wake", "escalation", "card_lease", "observation", "pm", "heartbeat", "compact_migration", "compact_retired", "router", "watcher_health")
+	loopstats.Register("ask_webhooks", "ask_lifecycle", "brief", "ask_subjects", "inbox_lifecycle", "document_history", "auth_audit_access", "card_manifest", "curation", "replay_gc", "document_search", "comment_search", "scope_inbox", "projection", "answer_wake", "escalation", "card_lease", "observation", "heartbeat", "compact_migration", "compact_retired", "router", "watcher_health")
 	go loopstats.Run(maintenanceCtx, os.Stderr)
 	go primitiveStore.RunAskLifecycle(maintenanceCtx, func(err error) { fmt.Fprintln(os.Stderr, "ask lifecycle maintenance: retrying bounded batch") })
 	go primitiveStore.RunBriefMaintenance(maintenanceCtx, func(err error) { fmt.Fprintf(os.Stderr, "brief maintenance: %v\n", err) })

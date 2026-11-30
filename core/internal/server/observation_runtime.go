@@ -405,3 +405,8 @@ func (rt *ObservationRuntime) refresh(ctx context.Context, b ObservationBinding)
 	_, finishErr := rt.store.FinishWorkRefresh(finishCtx, b.WorkRef, token, finished)
 	return errors.Join(readErr, finishErr)
 }
+
+func workSourceMap(w map[string]any) map[string]any {
+	source, _ := w["source"].(map[string]any)
+	return source
+}

@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"time"
 	"unicode"
 
 	"agent-nexus-cli/internal/config"
@@ -33,8 +32,6 @@ var workCommands = map[string]workCommandSpec{
 	"work measure":               {method: "PATCH", summary: "Set the number an initiative is judged by: <card> --label text --direction up|down --target n [--series series:ref] [--unit unit] [--baseline n], or --clear. Watch shows the latest reading of the series against the target. Use this for a goal's outcome; work goal is for recurring work scored by run receipts."},
 	"work goal":                  {method: "PATCH", summary: "Set goal: <card> --metric score --direction up [--target n] [--baseline n] [--label text] [--unit unit] [--series series:ref], or --clear."},
 	"work receipt":               {method: "POST", summary: "Record a run: <card> --run-id id --outcome acted|measured|no_op|infra_error --summary text [--metric k=v] [--candidate X --decision kept|reverted|rejected --score-before n --score-after n] [--ref ref] [--started-at RFC3339]. Prints original event id on replay."},
-	"pm card":                    {method: "POST", summary: "Read any visible card in full under the requesting reader."},
-	"pm propose":                 {method: "POST", summary: "Propose a card status or note for human approval in Inbox."},
 	"report render":              {path: "/docs/{id}/report", method: "GET", idFlag: "document-id", summary: "Materialize authorized report panels; --panels id,id selects individual panels.", filters: []string{"panels"}},
 	"sessions register":          {path: "/sessions", method: "POST", body: true, summary: "Register or refresh a private provider session with a monotonic sequence; never creates an agent credential or assigns work."},
 	"sessions get":               {path: "/sessions/{id}", method: "GET", idFlag: "session-id", summary: "Read your own registered provider session and bounded activity; does not expose conversation history."},
@@ -58,16 +55,6 @@ var workCommands = map[string]workCommandSpec{
 	"work capabilities":          {path: "/work/capabilities", method: "GET", summary: "Read capabilities actually advertised by the authenticated central API."},
 	"work observations list":     {path: "/work/{id}/observations", method: "GET", idFlag: "work-id", summary: "Read append-only evidence for a work card, preserving pagination and uncertainty.", filters: []string{"limit", "cursor"}},
 	"work observations submit":   {path: "/work/{id}/observations", method: "POST", idFlag: "work-id", body: true, summary: "Submit an authenticated remote observation; preserve its idempotency key on retry."},
-	"pm context":                 {path: "/pm/context", method: "GET", summary: "Read Decide context: visible cards, open decisions and recent activity.", filters: []string{"work-ref", "query", "limit", "cursor"}},
-	"pm decisions list":          {path: "/pm/decisions", method: "GET", summary: "List durable decisions with principal-bound pagination.", filters: []string{"limit", "cursor"}},
-	"pm decisions get":           {path: "/pm/decisions/{id}", method: "GET", idFlag: "decision-id", summary: "Read an instruction, authorization scope, revision and answer status."},
-	"pm decisions create":        {path: "/pm/decisions", method: "POST", body: true, summary: "Propose an instruction bound to work, scope and target_revision; never approves it."},
-	"pm decisions answer":        {path: "/pm/decisions/{id}/answer", method: "POST", idFlag: "decision-id", body: true, summary: "Answer with revision, approve and text; the server requires an authorized human principal."},
-	"pm decisions dispatch":      {path: "/pm/decisions/{id}/dispatch", method: "POST", idFlag: "decision-id", summary: "Explicitly dispatch authorized intent; inspect action receipt for actual outcome."},
-	"pm actions list":            {path: "/pm/actions", method: "GET", summary: "Report durable action and receipt statuses with principal-bound pagination.", filters: []string{"limit", "cursor"}},
-	"pm actions get":             {path: "/pm/actions/{id}", method: "GET", idFlag: "action-id", summary: "Read authorization, attempts and receipt; source_reported is not verified."},
-	"pm actions reconcile":       {path: "/pm/actions/{id}/reconcile", method: "POST", idFlag: "action-id", summary: "Request authoritative read-back of an action receipt; does not resend the action."},
-	"pm actions acknowledge":     {path: "/pm/actions/{id}/acknowledge", method: "POST", idFlag: "action-id", summary: "Acknowledge a failed or unresolvable action."},
 }
 
 type parsedWorkCommand struct {
@@ -202,9 +189,6 @@ func parseWorkCommand(args []string) (parsedWorkCommand, error) {
 		if out.name == "work ungrouped" {
 			maxLimit = 50
 		}
-		if out.name == "pm context" {
-			maxLimit = 50
-		}
 		if limit.value < 1 || limit.value > maxLimit {
 			return out, errnorm.Usage("invalid_request", fmt.Sprintf("--limit must be between 1 and %d", maxLimit))
 		}
@@ -256,22 +240,6 @@ func (a *App) runWorkCommand(ctx context.Context, args []string, cfg config.Reso
 		name := strings.Join(args[:2], " ")
 		result, err := a.runLoopWork(ctx, name, args[2:], cfg)
 		return result, name, err
-	}
-	if len(args) >= 2 && args[0] == "pm" {
-		switch args[1] {
-		case "propose":
-			r, err := a.runPMPropose(ctx, args[2:], cfg)
-			return r, "pm propose", err
-		case "card":
-			if err := validatePMCardArgs(args[2:]); err != nil {
-				return nil, "pm card", err
-			}
-			r, err := a.runPMCardRead(ctx, args[2:], cfg)
-			if err == nil {
-				finishPMCardRead(r)
-			}
-			return r, "pm card", err
-		}
 	}
 	if topic := strings.Join(args, " "); isWorkCommandGroup(topic) {
 		text, _ := workHelpText(topic)
@@ -370,10 +338,6 @@ func (a *App) runWorkCommand(ctx context.Context, args []string, cfg config.Reso
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
-	var started time.Time
-	if parsed.name == "pm decisions dispatch" {
-		started = time.Now().UTC()
-	}
 	// A work create without an explicit home always enters Unsorted.
 	ctx = runcontext.WithTopLevel(ctx, parsed.topLevel || parsed.name == "work create")
 	if object, ok := body.(map[string]any); ok && (parsed.name == "work create" || parsed.name == "work fold" || parsed.name == "work unfold") {
@@ -383,9 +347,6 @@ func (a *App) runWorkCommand(ctx context.Context, args []string, cfg config.Reso
 	}
 	result, err := a.invokeRawJSON(ctx, cfg, requestName, method, path, body)
 	if err != nil {
-		if parsed.id != "" && (parsed.name == "pm actions reconcile" || parsed.name == "pm actions acknowledge") {
-			errnorm.AnnotateDetail(err, "action_id", parsed.id)
-		}
 		return result, parsed.name, err
 	}
 	if parsed.name == "work create" {
@@ -413,11 +374,6 @@ func (a *App) runWorkCommand(ctx context.Context, args []string, cfg config.Reso
 	if parsed.name == "work freshness" {
 		work := asMap(asMap(commandResultBody(result))["work"])
 		asMap(result.Data)["body"] = map[string]any{"ref": work["ref"], "freshness": work["freshness"], "latest_observation": work["latest_observation"], "refresh": work["refresh"]}
-	}
-	if parsed.name == "pm decisions dispatch" {
-		result.Text = formatPMDispatchText(commandResultBody(result), started, "")
-	} else {
-		result.Text = formatWorkCommandText(requestName, commandResultBody(result))
 	}
 	if cfg.Verbose {
 		result.Text = formatPrettyBody(commandResultBody(result))

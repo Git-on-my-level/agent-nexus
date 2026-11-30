@@ -232,15 +232,6 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		_, _, err := parseRefResolve(args)
 		return "refs resolve", err
 	}
-	if len(args) >= 2 && args[0] == "pm" {
-		if args[1] == "propose" {
-			_, err := parsePMProposal(args[2:])
-			return "pm propose", err
-		}
-		if args[1] == "card" {
-			return "pm card", validatePMCardArgs(args[2:])
-		}
-	}
 	if isWorkCommandRoot(args[0]) && !isReportLocalCommand(args) {
 		if topic := strings.Join(args, " "); isWorkCommandGroup(topic) {
 			return topic, nil

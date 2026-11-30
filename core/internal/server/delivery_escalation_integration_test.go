@@ -9,7 +9,7 @@ import (
 	"agent-nexus-core/internal/primitives"
 )
 
-func TestEscalationPushesOverdueAskAndWakesPM(t *testing.T) {
+func TestEscalationPushesOverdueVisibleAsk(t *testing.T) {
 	t.Parallel()
 	requireIntegrationTest(t)
 	env := newAuthIntegrationEnv(t, authIntegrationOptions{})
@@ -68,11 +68,7 @@ func TestEscalationPushesOverdueAskAndWakesPM(t *testing.T) {
 	if readCheck(ctx, "series-human", "missing-event") || readCheck(ctx, "", askID) {
 		t.Fatal("read check must fail closed")
 	}
-	pmWaker := NewEscalationPMWaker(db, store, env.authStore, func() string { return "series-owner-actor" }, readCheck, "ws_test", "test")
-	if pmWaker == nil {
-		t.Fatal("PM waker not constructed")
-	}
-	escalator := &delivery.Escalator{Store: delivery.Store{DB: db, AccessContext: DeliveryAccessContext, CanRead: readCheck}, WorkspaceName: "test", CanRead: readCheck, AskPM: pmWaker, DigestHourUTC: 23}
+	escalator := &delivery.Escalator{Store: delivery.Store{DB: db, AccessContext: DeliveryAccessContext, CanRead: readCheck}, WorkspaceName: "test", CanRead: readCheck, DigestHourUTC: 23}
 	now := time.Now().UTC().Add(2 * time.Hour)
 	if now.Hour() >= 23 {
 		escalator.DigestHourUTC = 0
@@ -105,16 +101,12 @@ func TestEscalationPushesOverdueAskAndWakesPM(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM deliveries WHERE kind IN ('push','digest') AND (source_ref=? OR payload_json LIKE '%Confidential%')`, "event:"+privateAskID).Scan(&leaked); err != nil || leaked != 0 {
 		t.Fatalf("private ask leaked into a delivery: %d %v", leaked, err)
 	}
-	var wakes int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM deliveries WHERE kind='wake' AND channel='bridge' AND principal_id='series-owner-actor' AND source_ref=?`, "event:"+askID).Scan(&wakes); err != nil || wakes != 1 {
-		t.Fatalf("PM wake not queued through the delivery queue: %d %v", wakes, err)
-	}
 	// A second pass is idempotent.
 	if err := escalator.Step(ctx, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	var total int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM deliveries WHERE source_ref=?`, "event:"+askID).Scan(&total); err != nil || total != 2 {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM deliveries WHERE source_ref=?`, "event:"+askID).Scan(&total); err != nil || total != 1 {
 		t.Fatalf("escalation repeated: %d %v", total, err)
 	}
 

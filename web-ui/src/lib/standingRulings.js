@@ -46,7 +46,6 @@ export function canRuleOn(decision) {
     Boolean(decision.eventRef) &&
     !decision.batch &&
     !decision.curation &&
-    !decision.pmDecision &&
     !decision.accessRequestId
   );
 }

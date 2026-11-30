@@ -295,7 +295,7 @@
    * stays (showing its send status) until core confirms it.
    */
   function onAnswered(decision) {
-    if (!decision || decision.pmDecision) return;
+    if (!decision) return;
     if (!wide) folded = new Set([...folded, decision.inboxItemId]);
     selectedId = nextAfter(decision.inboxItemId)?.inboxItemId ?? "";
     const next = selectedId;

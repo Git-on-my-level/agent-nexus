@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"agent-nexus-core/internal/auth"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/primitives"
 	reports "agent-nexus-visualreport"
 )
@@ -229,52 +227,5 @@ func TestReportActivityCollapsesBoardEditBursts(t *testing.T) {
 	items := data["items"].([]map[string]any)
 	if len(items) != 1 || items[0]["count"] != 5 {
 		t.Fatalf("%#v", items)
-	}
-}
-
-func TestReportActivityIncludesAuthorizedDecisions(t *testing.T) {
-	t.Parallel()
-	requireIntegrationTest(t)
-	env := newAuthIntegrationEnv(t, authIntegrationOptions{})
-	ctx := context.Background()
-	owner := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "report-human", "report-human-actor", "report-human", "report-token")
-	store := env.primitiveStore.(*primitives.Store)
-	board, err := store.CreateBoard(ctx, owner.ActorID, map[string]any{"title": "Launch"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	work, err := store.CreateWork(ctx, owner.ActorID, anyString(board["id"]), map[string]any{"title": "Launch readiness"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtime, err := newOnboardedDecideRuntime(t, env.workspace.DB(), store, env.authStore, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = runtime.Service.ProposeDecision(ctx, decide.Principal{WorkspaceID: "ws_main", ActorID: owner.ActorID, Human: true}, decide.DecisionInput{RequestKey: "dashboard", WorkRef: anyString(work["ref"]), Instruction: `{"next_action":"private instruction"}`, Scope: "work.annotate", TargetRevision: "1.1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := httptest.NewRequest("GET", "/", nil)
-	cacheAuthenticatedPrincipal(req, &auth.Principal{ActorID: owner.ActorID, AgentID: owner.AgentID, PrincipalKind: string(auth.PrincipalKindHuman)})
-	reader := reportReader{r: req, opts: handlerOptions{primitiveStore: store, decideRuntime: runtime}, now: time.Now(), visibility: map[string]bool{}}
-	data, _, err := reader.activity(reports.Query{Limit: 10})
-	if err != nil {
-		t.Fatal(err)
-	}
-	items := data["items"].([]map[string]any)
-	if len(items) < 1 || items[0]["type"] != "decision_proposed" || !strings.Contains(anyString(items[0]["summary"]), "Launch readiness") {
-		t.Fatalf("%#v", items)
-	}
-	raw, _ := json.Marshal(data)
-	if strings.Contains(string(raw), "private instruction") {
-		t.Fatal("decision activity copied an instruction")
-	}
-	if _, err := env.workspace.DB().ExecContext(ctx, `UPDATE agents SET revoked_at=? WHERE id=?`, time.Now().UTC().Format(time.RFC3339Nano), owner.AgentID); err != nil {
-		t.Fatal(err)
-	}
-	reader = reportReader{r: req, opts: reader.opts, now: time.Now(), visibility: map[string]bool{}}
-	if _, _, err := reader.activity(reports.Query{Limit: 10}); err == nil {
-		t.Fatal("revoked reader retained decision access")
 	}
 }

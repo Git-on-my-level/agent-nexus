@@ -242,16 +242,6 @@ export declare class AnxClient {
     overviewGet(options?: RequestOptions): Promise<InvokeResult>;
     planSet(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     planShow(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
-    pmActionsAcknowledge(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
-    pmActionsGet(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
-    pmActionsList(options?: RequestOptions): Promise<InvokeResult>;
-    pmActionsReconcile(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
-    pmContext(options?: RequestOptions): Promise<InvokeResult>;
-    pmDecisionsAnswer(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
-    pmDecisionsCreate(options?: RequestOptions): Promise<InvokeResult>;
-    pmDecisionsDispatch(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
-    pmDecisionsGet(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
-    pmDecisionsList(options?: RequestOptions): Promise<InvokeResult>;
     refEdgesList(options?: RequestOptions): Promise<InvokeResult>;
     refsResolve(options?: RequestOptions): Promise<InvokeResult>;
     reportPreview(options?: RequestOptions): Promise<InvokeResult>;

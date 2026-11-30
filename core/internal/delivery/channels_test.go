@@ -58,7 +58,7 @@ func principalChannelEnv(t *testing.T) *env {
 func TestPrincipalChannelDefaultOnAndRecipient(t *testing.T) {
 	e := principalChannelEnv(t)
 	ctx := context.Background()
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.addAsk(t, "ask-1", baseNow.Add(-2*time.Hour), "1h", 0, "Merge?")
 	if err := esc.Step(ctx, baseNow); err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestPrincipalChannelDefaultOnAndRecipient(t *testing.T) {
 func TestPrincipalChannelExplicitOff(t *testing.T) {
 	e := principalChannelEnv(t)
 	ctx := context.Background()
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.setChannel(t, "actor_ext", "hosted", "", false, false)
 	e.addAsk(t, "ask-1", baseNow.Add(-2*time.Hour), "1h", 0, "Merge?")
 	if err := esc.Step(ctx, baseNow); err != nil {
@@ -133,7 +133,7 @@ func TestPrincipalChannelExplicitOff(t *testing.T) {
 func TestPrincipalChannelPrivacy(t *testing.T) {
 	e := principalChannelEnv(t)
 	ctx := context.Background()
-	esc, _ := newEscalator(e, func(p, _ string) bool { return p == "actor_pk" })
+	esc := newEscalator(e, func(p, _ string) bool { return p == "actor_pk" })
 	e.addAsk(t, "ask-1", baseNow.Add(-2*time.Hour), "1h", 0, "Secret plan")
 	if err := esc.Step(ctx, baseNow); err != nil {
 		t.Fatal(err)
@@ -149,7 +149,7 @@ func TestPrincipalChannelPrivacy(t *testing.T) {
 func TestPrincipalChannelRecipientRevoked(t *testing.T) {
 	e := principalChannelEnv(t)
 	ctx := context.Background()
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.addAsk(t, "ask-1", baseNow.Add(-2*time.Hour), "1h", 0, "Merge?")
 	if err := esc.Step(ctx, baseNow); err != nil {
 		t.Fatal(err)
@@ -209,7 +209,7 @@ func TestGrantDeclarationLifecycle(t *testing.T) {
 func TestReceiptSkipped(t *testing.T) {
 	e := principalChannelEnv(t)
 	ctx := context.Background()
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.addAsk(t, "ask-1", baseNow.Add(-2*time.Hour), "1h", 0, "Merge?")
 	if err := esc.Step(ctx, baseNow); err != nil {
 		t.Fatal(err)
@@ -244,7 +244,7 @@ func TestReceiptSkipped(t *testing.T) {
 func TestAttentionSummaryIdentityAndPending(t *testing.T) {
 	e := principalChannelEnv(t)
 	ctx := context.Background()
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.store.CanRead = func(context.Context, string, string) bool { return true }
 	e.addAsk(t, "ask-1", baseNow.Add(-2*time.Hour), "1h", 0, "Merge?")
 	if err := esc.Step(ctx, baseNow); err != nil {
@@ -297,7 +297,7 @@ func TestAttentionSummaryIdentityAndPending(t *testing.T) {
 func TestSettingsChannelUnaffectedByPrincipalChannel(t *testing.T) {
 	e := principalChannelEnv(t)
 	ctx := context.Background()
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	// A settings-addressed row on the principal channel is ignored; a row on
 	// an undeclared settings channel keeps today's behavior.
 	e.setChannel(t, "actor_bot", "hosted", "x", true, true)
@@ -342,7 +342,7 @@ func TestPrincipalRecipientsQueryPlan(t *testing.T) {
 func TestClaimRechecksReadAccess(t *testing.T) {
 	e := principalChannelEnv(t)
 	ctx := context.Background()
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.addAsk(t, "ask-1", baseNow.Add(-2*time.Hour), "1h", 0, "Secret plan")
 	if err := esc.Step(ctx, baseNow); err != nil {
 		t.Fatal(err)

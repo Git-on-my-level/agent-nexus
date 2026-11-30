@@ -139,17 +139,17 @@ func TestFollowStreamsRenewExpiredDerivedTokenAndResume(t *testing.T) {
 	}
 }
 
-func TestLongRunningPMRequestRenewsExpiredDerivedToken(t *testing.T) {
+func TestLongRunningRequestRenewsExpiredDerivedToken(t *testing.T) {
 	var grants, claims atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/auth/token":
 			grants.Add(1)
 			refreshGrant(w)
-		case "/pm/decisions":
+		case "/work":
 			claims.Add(1)
 			if got := r.Header.Get("Authorization"); got != "Bearer new-token" {
-				t.Errorf("PM decision token = %q", got)
+				t.Errorf("Work request token = %q", got)
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
@@ -179,7 +179,7 @@ func TestLongRunningPMRequestRenewsExpiredDerivedToken(t *testing.T) {
 		AccessTokenExpiresAt: time.Now().Add(-time.Minute).Format(time.RFC3339Nano),
 		Sources:              map[string]string{"base_url": "env:ANX_BASE_URL"},
 	}
-	if _, err := a.invokeRawJSON(context.Background(), cfg, "pm decisions list", "GET", "/pm/decisions", nil); err != nil {
+	if _, err := a.invokeRawJSON(context.Background(), cfg, "work list", "GET", "/work", nil); err != nil {
 		t.Fatal(err)
 	}
 	if grants.Load() != 1 || claims.Load() != 1 {

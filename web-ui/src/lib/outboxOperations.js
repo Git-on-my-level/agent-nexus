@@ -38,8 +38,6 @@ export const KNOWN_OPERATIONS = Object.freeze(
     SKIP,
     SKIP_MANY,
     "curation.ungroup",
-    "pm.decisions.create",
-    "pm.decision.answer",
     "work.move",
     "work.group",
     "work.fold",

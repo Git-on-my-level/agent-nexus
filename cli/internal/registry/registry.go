@@ -285,7 +285,7 @@ func sideEffectClass(cmd Command) string {
 	if cmd.CLIPath == "work cadence" || cmd.CLIPath == "work goal" || cmd.CLIPath == "work receipt" {
 		return "remote_coordination_write"
 	}
-	if cmd.CLIPath == "pm card" || cmd.CLIPath == "pm context" || cmd.CommandID == "refs.resolve" || cmd.CommandID == "series.query" || cmd.CommandID == "series.show" || cmd.CommandID == "series.list" || cmd.CommandID == "adapters.list" {
+	if cmd.CommandID == "refs.resolve" || cmd.CommandID == "series.query" || cmd.CommandID == "series.show" || cmd.CommandID == "series.list" || cmd.CommandID == "adapters.list" {
 		return "read_only"
 	}
 	if strings.HasPrefix(cmd.CLIPath, "config ") {

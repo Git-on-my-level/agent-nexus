@@ -20,7 +20,6 @@ import (
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/blob"
 	"agent-nexus-core/internal/commandcenter"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/delivery"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/schema"
@@ -266,10 +265,6 @@ func newPerformanceEnv(t *testing.T) performanceEnv {
 	t.Cleanup(func() { observed.Close() })
 	ps := primitives.NewStore(observed, blob.NewFilesystemBackend(env.workspace.Layout().ArtifactContentDir), env.workspace.Layout().ArtifactContentDir)
 	as := auth.NewStore(observed)
-	runtime, err := newOnboardedDecideRuntime(t, observed, ps, as, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	encryptor, err := secrets.NewEncryptor(strings.Repeat("11", 32), "synthetic")
 	if err != nil {
 		t.Fatal(err)
@@ -279,18 +274,6 @@ func newPerformanceEnv(t *testing.T) performanceEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now().UTC()
-	for kind, value := range map[string]any{
-		"decision": decide.Decision{ID: "scale-target-decision", WorkspaceID: "ws_main", ActorID: owner.ActorID, WorkRef: "card:" + cardID, Status: decide.AwaitingAnswer, Revision: 1, CreatedAt: now},
-		"action":   decide.Action{ID: "scale-target-action", WorkspaceID: "ws_main", ActorID: owner.ActorID, WorkRef: "card:" + cardID, DecisionID: "scale-target-decision", Status: decide.Pending},
-	} {
-		raw, _ := json.Marshal(value)
-		var v map[string]any
-		_ = json.Unmarshal(raw, &v)
-		if _, err := db.ExecContext(ctx, `INSERT INTO pm_records(kind,id,workspace_id,actor_id,parent_id,revision,body) VALUES(?,?,?,?,?,1,?)`, kind, v["id"], "ws_main", owner.ActorID, "", raw); err != nil {
-			t.Fatal(err)
-		}
-	}
 	contract, err := schema.Load("../../../contracts/anx-schema.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -299,7 +282,7 @@ func newPerformanceEnv(t *testing.T) performanceEnv {
 		t.Fatal(err)
 	}
 	var configured *handlerOptions
-	handler := NewHandler("scale-test", WithPrimitiveStore(ps), WithAuthStore(as), WithSecretsStore(secretStore), WithActorRegistry(actors.NewStore(observed)), WithSchemaContract(contract), WithHealthCheck(env.workspace.Ping), WithDecideRuntime(runtime), WithSeriesStore(&series.Store{DB: observed, Auth: as}), WithRunStore(commandcenter.NewStore(observed, commandcenter.SQLIdentities{DB: observed})), WithStreamPollInterval(5*time.Millisecond), func(o *handlerOptions) { configured = o })
+	handler := NewHandler("scale-test", WithPrimitiveStore(ps), WithAuthStore(as), WithSecretsStore(secretStore), WithActorRegistry(actors.NewStore(observed)), WithSchemaContract(contract), WithHealthCheck(env.workspace.Ping), WithSeriesStore(&series.Store{DB: observed, Auth: as}), WithRunStore(commandcenter.NewStore(observed, commandcenter.SQLIdentities{DB: observed})), WithStreamPollInterval(5*time.Millisecond), func(o *handlerOptions) { configured = o })
 	result := performanceEnv{store: store, workspace: env.workspace, agent: agent, handler: handler, db: db, capture: capture, principals: []lockoutPrincipalSeed{owner, stranger}, hub: configured.agentChanges, documentRevision: anyString(doc["head_revision_id"]), replace: strings.NewReplacer(
 		"{handoff_id}", handoffID, "{ask_id}", "scale-task-ask", "{secret_id}", secret.ID, "{board_id}", boardID, "{card_id}", cardID, "{card_ref}", "card:"+cardID, "{thread_id}", threadID, "{document_id}", anyString(doc["id"]), "{revision_id}", strings.TrimPrefix(anyString(card.Card["head_revision_ref"]), "card_revision:"), "{event_id}", anyString(event["id"]), "{artifact_id}", anyString(artifact["id"]), "{topic_id}", anyString(topic.Topic["id"]), "{inbox_id}", "scale-target-inbox", "{host_id}", "scale-host", "{agent_id}", "scale-owner", "{decision_id}", "scale-target-decision", "{action_id}", "scale-target-action", "{name}", "scale.series", "{command_id}", "work.list", "{concept_name}", "cards", "{session_id}", session.SessionID, "{enrollment_id}", "scale-target-enrollment", "{run_id}", "scale-target-run")}
 	result.fresh = func(t *testing.T) (http.Handler, *perfguard.Capture, *agentChangeHub, func()) {
@@ -310,15 +293,10 @@ func newPerformanceEnv(t *testing.T) performanceEnv {
 		}
 		ps := primitives.NewStore(pool, blob.NewFilesystemBackend(env.workspace.Layout().ArtifactContentDir), env.workspace.Layout().ArtifactContentDir)
 		as := auth.NewStore(pool)
-		runtime, err := newOnboardedDecideRuntime(t, pool, ps, as, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-		if err != nil {
-			pool.Close()
-			t.Fatal(err)
-		}
 		// The delivery routes need their store; without it they answer 503 before
 		// any work, so the measured request would not be the route under test.
 		var configured *handlerOptions
-		h := NewHandler("scale-test", WithPrimitiveStore(ps), WithAuthStore(as), WithSecretsStore(secrets.NewStore(pool, encryptor)), WithActorRegistry(actors.NewStore(pool)), WithSchemaContract(contract), WithHealthCheck(env.workspace.Ping), WithDecideRuntime(runtime), WithSeriesStore(&series.Store{DB: pool, Auth: as}), WithRunStore(commandcenter.NewStore(pool, commandcenter.SQLIdentities{DB: pool})), WithDeliveryStore(&delivery.Store{DB: pool, AccessContext: DeliveryAccessContext}), WithStreamPollInterval(5*time.Millisecond), func(o *handlerOptions) { configured = o })
+		h := NewHandler("scale-test", WithPrimitiveStore(ps), WithAuthStore(as), WithSecretsStore(secrets.NewStore(pool, encryptor)), WithActorRegistry(actors.NewStore(pool)), WithSchemaContract(contract), WithHealthCheck(env.workspace.Ping), WithSeriesStore(&series.Store{DB: pool, Auth: as}), WithRunStore(commandcenter.NewStore(pool, commandcenter.SQLIdentities{DB: pool})), WithDeliveryStore(&delivery.Store{DB: pool, AccessContext: DeliveryAccessContext}), WithStreamPollInterval(5*time.Millisecond), func(o *handlerOptions) { configured = o })
 		return h, capture, configured.agentChanges, func() { pool.Close() }
 	}
 	return result

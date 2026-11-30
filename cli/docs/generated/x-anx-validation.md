@@ -4,9 +4,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `289`
+- Command operations: `279`
 - Baseline-allowed required-field gaps: `120`
-- Missing recommended examples: `238`
+- Missing recommended examples: `228`
 
 ## Baseline gap counts
 
@@ -302,16 +302,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - `overview.get` `GET /overview`
 - `plan.set` `PUT /cards/{card_id}/plan`
 - `plan.show` `GET /cards/{card_id}/plan`
-- `pm.actions.acknowledge` `POST /pm/actions/{action_id}/acknowledge`
-- `pm.actions.get` `GET /pm/actions/{action_id}`
-- `pm.actions.list` `GET /pm/actions`
-- `pm.actions.reconcile` `POST /pm/actions/{action_id}/reconcile`
-- `pm.context` `GET /pm/context`
-- `pm.decisions.answer` `POST /pm/decisions/{decision_id}/answer`
-- `pm.decisions.create` `POST /pm/decisions`
-- `pm.decisions.dispatch` `POST /pm/decisions/{decision_id}/dispatch`
-- `pm.decisions.get` `GET /pm/decisions/{decision_id}`
-- `pm.decisions.list` `GET /pm/decisions`
 - `ref_edges.list` `GET /ref-edges`
 - `refs.resolve` `POST /refs/resolve`
 - `report.preview` `POST /reports/preview`

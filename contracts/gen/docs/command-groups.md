@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Groups: `46`
+- Groups: `45`
 
 ## `topics`
 
@@ -377,21 +377,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - Command IDs:
   - `plan.set` (`plan set`)
   - `plan.show` (`plan show`)
-
-## `pm`
-
-- Commands: `10`
-- Command IDs:
-  - `pm.actions.acknowledge` (`pm actions acknowledge`)
-  - `pm.actions.get` (`pm actions get`)
-  - `pm.actions.list` (`pm actions list`)
-  - `pm.actions.reconcile` (`pm actions reconcile`)
-  - `pm.context` (`pm context`)
-  - `pm.decisions.answer` (`pm decisions answer`)
-  - `pm.decisions.create` (`pm decisions create`)
-  - `pm.decisions.dispatch` (`pm decisions dispatch`)
-  - `pm.decisions.get` (`pm decisions get`)
-  - `pm.decisions.list` (`pm decisions list`)
 
 ## `ref-edges`
 

@@ -4,11 +4,11 @@ import (
 	"agent-nexus-core/internal/actors"
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/commandcenter"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/schema"
 	"agent-nexus-core/internal/testsql"
+	"agent-nexus-core/internal/testutil/perfguard"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -43,11 +43,7 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 	}
 	ctx := context.Background()
 	s := env.primitiveStore.(*primitives.Store)
-	if _, err := decide.NewStore(env.workspace.DB()); err != nil {
-		t.Fatal(err)
-	}
 	stranger := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "perf-reader", "perf-reader-actor", "perf-reader", "perf-reader-token")
-	privateRefs := []string{}
 	for i := 0; i < 10; i++ {
 		board, err := s.CreateBoard(ctx, "private-owner", map[string]any{"title": fmt.Sprintf("private-%d", i)})
 		if err != nil {
@@ -56,11 +52,10 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 		if _, err = s.PatchThread(ctx, "private-owner", anyString(board["thread_id"]), map[string]any{"pm_actor_id": "private-owner"}, nil); err != nil {
 			t.Fatal(err)
 		}
-		private, err := s.CreateBoardCard(ctx, "private-owner", anyString(board["id"]), primitives.AddBoardCardInput{Title: "PrivatePerformanceSecret", Body: "secret", ColumnKey: "ready"})
+		_, err = s.CreateBoardCard(ctx, "private-owner", anyString(board["id"]), primitives.AddBoardCardInput{Title: "PrivatePerformanceSecret", Body: "secret", ColumnKey: "ready"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		privateRefs = append(privateRefs, anyString(private.Card["ref"]))
 	}
 	publicBoard, err := s.CreateBoard(ctx, "public-writer", map[string]any{"title": "public fixture"})
 	if err != nil {
@@ -123,6 +118,9 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 	if _, err := env.workspace.DB().ExecContext(ctx, `INSERT INTO ref_edges(id,source_type,source_id,target_type,target_id,edge_type,created_at,metadata_json) SELECT 'placement-'||id,'board',board_id,'card',id,'board_card','2026-01-01T00:00:00Z','{}' FROM cards WHERE id LIKE '%-row-4'`); err != nil {
 		t.Fatal(err)
 	}
+	if err := perfguard.InstallLegacyPM(ctx, env.workspace.DB()); err != nil {
+		t.Fatal(err)
+	}
 	// Real PM record kinds reference public boards, cards and their plans. Both
 	// PM bodies and inbox bodies used to take separate read-time scan paths.
 	for _, kind := range []string{"conversation", "decision", "action", "turn"} {
@@ -170,22 +168,6 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 	if err = bulk.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	// Populated actionable PM window: 101 distinct public subjects plus decisions
-	// owned by the reader that inherit ten unrelated private roots.
-	for i := 0; i < 101+len(privateRefs); i++ {
-		ref, instruction, revision := fmt.Sprintf("card:%08x-row-4", i), "Review public work", "0.1"
-		if i >= 101 {
-			ref, instruction, revision = privateRefs[i-101], "PrivatePerformanceSecret", "1.1"
-		}
-		d := decide.Decision{ID: fmt.Sprintf("perf-awaiting-%d", i), WorkspaceID: "ws_main", ActorID: stranger.ActorID, WorkRef: ref, Status: decide.AwaitingAnswer, TargetRevision: revision, Scope: "work.annotate", Instruction: instruction, CreatedAt: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)}
-		body, err := json.Marshal(d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = env.workspace.DB().Exec(`INSERT INTO pm_records VALUES('decision',?,'ws_main',?,'',1,?)`, d.ID, stranger.ActorID, body); err != nil {
-			t.Fatal(err)
-		}
-	}
 	// Real directories and administrator host/key fanout. No hosted content.
 	for _, q := range []string{
 		`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<4095) INSERT INTO actors(id,display_name,tags_json,created_at,metadata_json) SELECT 'scale-actor-'||i,'Scale actor '||i,'[]','2026-01-01T00:00:00Z','{}' FROM n`,
@@ -225,15 +207,11 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 	t.Cleanup(func() { counted.Close() })
 	measuredStore := primitives.NewTestStore(counted, env.workspace.Layout().ArtifactContentDir)
 	measuredAuth := auth.NewStore(counted)
-	runtime, err := newOnboardedDecideRuntime(t, counted, measuredStore, measuredAuth, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	contract, err := schema.Load(filepath.Join("..", "..", "..", "contracts", "anx-schema.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	measuredServer := httptest.NewServer(NewHandler("test", WithPrimitiveStore(measuredStore), WithAuthStore(measuredAuth), WithActorRegistry(actors.NewStore(counted)), WithRunStore(commandcenter.NewStore(counted, commandcenter.SQLIdentities{DB: counted})), WithDecideRuntime(runtime), WithSchemaContract(contract)))
+	measuredServer := httptest.NewServer(NewHandler("test", WithPrimitiveStore(measuredStore), WithAuthStore(measuredAuth), WithActorRegistry(actors.NewStore(counted)), WithRunStore(commandcenter.NewStore(counted, commandcenter.SQLIdentities{DB: counted})), WithSchemaContract(contract)))
 	t.Cleanup(measuredServer.Close)
 	env.server = measuredServer
 	t.Run("event-stream-10k", func(t *testing.T) {
@@ -374,11 +352,7 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 			defer counted.Close()
 			measuredStore = primitives.NewTestStore(counted, env.workspace.Layout().ArtifactContentDir)
 			measuredAuth = auth.NewStore(counted)
-			runtime, err = newOnboardedDecideRuntime(t, counted, measuredStore, measuredAuth, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			measuredServer = httptest.NewServer(NewHandler("test", WithPrimitiveStore(measuredStore), WithAuthStore(measuredAuth), WithActorRegistry(actors.NewStore(counted)), WithRunStore(commandcenter.NewStore(counted, commandcenter.SQLIdentities{DB: counted})), WithDecideRuntime(runtime), WithSchemaContract(contract)))
+			measuredServer = httptest.NewServer(NewHandler("test", WithPrimitiveStore(measuredStore), WithAuthStore(measuredAuth), WithActorRegistry(actors.NewStore(counted)), WithRunStore(commandcenter.NewStore(counted, commandcenter.SQLIdentities{DB: counted})), WithSchemaContract(contract)))
 			defer measuredServer.Close()
 			env.server = measuredServer
 
@@ -446,16 +420,6 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 					var overview map[string]any
 					if err := json.Unmarshal(body, &overview); err != nil {
 						t.Fatal(err)
-					}
-					needs := overview["needs_you"].(map[string]any)
-					decisions := 0
-					for _, raw := range needs["rows"].([]any) {
-						if strings.HasPrefix(raw.(map[string]any)["id"].(string), "decision:perf-awaiting-") {
-							decisions++
-						}
-					}
-					if decisions != 100 || needs["truncated"] != true {
-						t.Fatalf("populated PM window missing: decisions=%d needs=%v", decisions, needs)
 					}
 					for _, section := range []string{"work", "needs_you", "agents"} {
 						if overview[section].(map[string]any)["status"] != "ok" {

@@ -41,8 +41,6 @@
     view = "table",
     workspaceHref,
     now = Date.now(),
-    requested = {},
-    requestedDecisions = {},
     boardTitles = {},
     // The records are one page of the list; a column count is then a lower
     // bound, and says so the way the table header does.
@@ -543,7 +541,6 @@
             {#each slots as slot (slot.key)}
               {@const work = slot.work}
               {@const key = slot.key}
-              {@const decisionId = work ? requestedDecisions[key] : ""}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
               <div
                 class="work-card-slot outline-none {focusedKey === key
@@ -589,12 +586,6 @@
                     onprefetch={prefetch}
                     ownerCell={ownerCellFor(work.owner)}
                     boardTitle={multipleBoards ? boardLabel(work) : ""}
-                    requested={Boolean(requested[key] || decisionId)}
-                    requestedHref={decisionId
-                      ? workspaceHref(
-                          `/decide?item=decision:${encodeURIComponent(decisionId)}`,
-                        )
-                      : ""}
                   />
                 {/if}
               </div>
@@ -623,7 +614,6 @@
         {now}
         ownerCell={ownerCellFor(drag.work.owner)}
         boardTitle={multipleBoards ? boardLabel(drag.work) : ""}
-        requested={Boolean(requested[drag.key] || requestedDecisions[drag.key])}
       />
     </div>
   {/if}

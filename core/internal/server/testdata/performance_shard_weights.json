@@ -280,26 +280,6 @@
     "milliseconds": 53496
   },
   {
-    "key": "GET /pm/actions",
-    "milliseconds": 87875
-  },
-  {
-    "key": "GET /pm/actions/{action_id}",
-    "milliseconds": 4280
-  },
-  {
-    "key": "GET /pm/context",
-    "milliseconds": 4667
-  },
-  {
-    "key": "GET /pm/decisions",
-    "milliseconds": 119111
-  },
-  {
-    "key": "GET /pm/decisions/{decision_id}",
-    "milliseconds": 4305
-  },
-  {
     "key": "GET /readyz",
     "milliseconds": 4
   },

@@ -371,10 +371,6 @@ func handleWork(w http.ResponseWriter, r *http.Request, opts handlerOptions) {
 	}
 }
 
-func pmRouteAccess(r *http.Request) routeAccessRequirement {
-	return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, supported: r.Method == http.MethodGet || r.Method == http.MethodPost}
-}
-
 func publicWorkRefresh(refresh map[string]any) map[string]any {
 	out := copyStringAnyMap(refresh)
 	delete(out, "lease_token")

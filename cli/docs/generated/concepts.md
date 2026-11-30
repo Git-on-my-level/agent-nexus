@@ -141,7 +141,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `cards`
 
-- Commands: `74`
+- Commands: `64`
 - Command IDs:
   - `agents.get`
   - `agents.me.presence`
@@ -179,16 +179,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `overview.get`
   - `plan.set`
   - `plan.show`
-  - `pm.actions.acknowledge`
-  - `pm.actions.get`
-  - `pm.actions.list`
-  - `pm.actions.reconcile`
-  - `pm.context`
-  - `pm.decisions.answer`
-  - `pm.decisions.create`
-  - `pm.decisions.dispatch`
-  - `pm.decisions.get`
-  - `pm.decisions.list`
   - `report.preview`
   - `report.render`
   - `runs.list`
@@ -306,18 +296,8 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `evidence`
 
-- Commands: `29`
+- Commands: `19`
 - Command IDs:
-  - `pm.actions.acknowledge`
-  - `pm.actions.get`
-  - `pm.actions.list`
-  - `pm.actions.reconcile`
-  - `pm.context`
-  - `pm.decisions.answer`
-  - `pm.decisions.create`
-  - `pm.decisions.dispatch`
-  - `pm.decisions.get`
-  - `pm.decisions.list`
   - `report.preview`
   - `report.render`
   - `sessions.get`

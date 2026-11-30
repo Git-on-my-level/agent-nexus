@@ -116,7 +116,6 @@ export function createWorkspaceReadClient(signal) {
 }
 
 /** Bind all Inbox pages to one scope and abort outstanding reads at its deadline. */
-export const createInboxSourceClient = createWorkspaceReadClient;
 
 function resolveBrowserClient() {
   if (!browser) {

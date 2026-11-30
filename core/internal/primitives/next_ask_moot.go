@@ -148,7 +148,7 @@ func (s *Store) visibleCitedAsksBatch(ctx context.Context, tokens []string, visi
 		var wrapper map[string]any
 		_ = json.Unmarshal([]byte(r.payload), &wrapper)
 		_, isAccess := accessRequests["event:"+r.id]
-		decisionKind := briefDecisionKind(r.kind, asMapValue(wrapper["payload"]), isAccess)
+		decisionKind := briefDecisionKind(r.kind, isAccess)
 		if decisionKind != "ask" && decisionKind != "review" {
 			continue
 		}

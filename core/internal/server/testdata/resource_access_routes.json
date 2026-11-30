@@ -967,56 +967,6 @@
   },
   {
     "method": "GET",
-    "path": "/pm/actions",
-    "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/actions/{action_id}",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/acknowledge",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/reconcile",
-    "policy": "record"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/context",
-    "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions",
-    "policy": "collection"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions",
-    "policy": "reference-write"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions/{decision_id}",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/answer",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/dispatch",
-    "policy": "record"
-  },
-  {
-    "method": "GET",
     "path": "/readyz",
     "policy": "independent",
     "reason": "Deployment, identity, credentials or telemetry service; no canonical board/card record ownership."
