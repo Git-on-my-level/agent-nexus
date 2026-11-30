@@ -14,11 +14,9 @@ import (
 const BriefSectionLimit = 50
 
 const (
-	briefAskCandidates = 60
-	// Overfetch a fixed window before ranking effective (reader-visible) blockers.
-	briefUndatedAskCandidates = 4 * briefAskCandidates
-	briefDoneLimit            = 10
-	briefAnsweredWindow       = 7 * 24 * time.Hour
+	briefAskCandidates  = 60
+	briefDoneLimit      = 10
+	briefAnsweredWindow = 7 * 24 * time.Hour
 )
 
 // BriefReader is the principal a brief is computed for.
@@ -238,33 +236,6 @@ func (b *briefBuild) queryAsks(where string, args ...any) ([]briefAskRow, error)
 func (b *briefBuild) readerIDs() (string, string) {
 	id := stripActor(b.reader.ActorID)
 	return id, "actor:" + id
-}
-
-// decisions are open asks addressed to the reader: recipient is the reader,
-// or unaddressed asks when the reader is a human. The reader's own asks are
-// your_asks, never decisions. An ask whose thread row is missing is omitted:
-// the inbox projection never writes it, so respond would 404.
-func (b *briefBuild) decisions() ([]map[string]any, bool, error) {
-	id, prefixed := b.readerIDs()
-	addressed := `(a.recipient IN (?,?)`
-	if b.reader.human() {
-		addressed += ` OR a.recipient=''`
-	}
-	addressed += `) AND a.requester NOT IN (?,?)`
-	dated, err := b.queryAsks(`a.state='open' AND a.decide_by IS NOT NULL AND `+addressed+` ORDER BY a.decide_by LIMIT ?`, id, prefixed, id, prefixed, briefAskCandidates)
-	if err != nil {
-		return nil, false, err
-	}
-	undated, err := b.queryAsks(`a.state='open' AND a.decide_by IS NULL AND `+addressed+` ORDER BY a.blocks_count DESC,`+briefPrioritySQL+`,a.created_at,a.ask_id LIMIT ?`, id, prefixed, id, prefixed, briefUndatedAskCandidates)
-	if err != nil {
-		return nil, false, err
-	}
-	items, metas, truncated, err := b.renderAsks(append(dated, undated...), len(dated) == briefAskCandidates || len(undated) == briefUndatedAskCandidates)
-	if err != nil {
-		return nil, false, err
-	}
-	items, err = b.collapseBatches(items, metas)
-	return items, truncated, err
 }
 
 func (b *briefBuild) yourAsks() ([]map[string]any, bool, error) {

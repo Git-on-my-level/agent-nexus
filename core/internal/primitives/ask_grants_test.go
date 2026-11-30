@@ -38,6 +38,11 @@ func TestResolveAskChecksGrantChoiceRulingAndStakes(t *testing.T) {
 	}
 	ref := file("Deploy now?", false)
 	under := "ruling:" + rulingID
+	human := auth.Principal{ActorID: "human", AgentID: "human-id", PrincipalKind: string(auth.PrincipalKindHuman)}
+	humanScope := WithRequestAccessScope(ctx, AccessScope{ActorID: human.ActorID})
+	if _, err = store.ResolveAskUnderRuling(humanScope, human, ref, under, "Deploy"); !errors.Is(err, auth.ErrAuthAdminRequired) {
+		t.Fatalf("human using delegated resolve: %v", err)
+	}
 	if _, err = store.ResolveAskUnderRuling(scoped, delegate, ref, under, "Deploy"); !errors.Is(err, auth.ErrAuthAdminRequired) {
 		t.Fatalf("without grant: %v", err)
 	}

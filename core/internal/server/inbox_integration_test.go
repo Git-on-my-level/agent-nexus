@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -414,64 +415,56 @@ func TestHumanAttentionRequestedRejectsInvalidResponseProposals(t *testing.T) {
 		"requester_actor_id": "actor-1",
 	}
 
-	postBad := func(payload map[string]any) {
-		t.Helper()
-		refs := []any{"thread:" + threadID, "thread:" + threadID}
-		body := map[string]any{
-			"actor_id": "actor-1",
-			"event": map[string]any{
-				"type":       "human_attention_requested",
-				"thread_id":  threadID,
-				"refs":       refs,
-				"summary":    "Question",
-				"payload":    payload,
-				"provenance": map[string]any{"sources": []any{"inferred"}},
-			},
-		}
-		raw, err := json.Marshal(body)
-		if err != nil {
-			t.Fatalf("marshal: %v", err)
-		}
-		resp := postJSONExpectStatus(t, h.baseURL+"/events", string(raw), http.StatusBadRequest)
-		defer resp.Body.Close()
-		assertErrorCode(t, resp, "invalid_request")
+	// The filing gate redirects asks with fewer than two distinct choices.
+	// Malformed proposals still fail validation before reaching that gate.
+	for _, tc := range []struct {
+		name      string
+		proposals []any
+		status    int
+	}{
+		{"missing", nil, http.StatusCreated},
+		{"empty_after_trim", []any{"", "  "}, http.StatusCreated},
+		{"duplicate_after_trim", []any{"Proceed", " Proceed "}, http.StatusCreated},
+		{"too_many", []any{"a", "b", "c", "d", "e", "f", "g"}, http.StatusBadRequest},
+		{"too_long", []any{strings.Repeat("x", 241)}, http.StatusBadRequest},
+		{"non_string", []any{"ok", 99}, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := make(map[string]any, len(basePayload)+1)
+			for k, v := range basePayload {
+				payload[k] = v
+			}
+			if tc.proposals != nil {
+				payload["response_proposals"] = tc.proposals
+			}
+			body := map[string]any{
+				"actor_id": "actor-1",
+				"event": map[string]any{
+					"type":       "human_attention_requested",
+					"thread_id":  threadID,
+					"refs":       []string{"thread:" + threadID},
+					"summary":    "Question",
+					"payload":    payload,
+					"provenance": eventProvenance(),
+				},
+			}
+			resp := postJSONExpectStatus(t, h.baseURL+"/events", string(mustJSON(t, body)), tc.status)
+			defer resp.Body.Close()
+			if tc.status == http.StatusBadRequest {
+				assertErrorCode(t, resp, "invalid_request")
+				return
+			}
+			var result map[string]any
+			if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+				t.Fatal(err)
+			}
+			event, _ := result["event"].(map[string]any)
+			tell, _ := event["payload"].(map[string]any)
+			if result["redirected"] != "tell" || event["type"] != "message_posted" || tell["kind"] != "fyi" || tell["title"] != "Question" {
+				t.Fatalf("expected an FYI redirect: %v", result)
+			}
+		})
 	}
-
-	t.Run("missing", func(t *testing.T) {
-		postBad(basePayload)
-	})
-	t.Run("empty_after_trim", func(t *testing.T) {
-		p := map[string]any{}
-		for k, v := range basePayload {
-			p[k] = v
-		}
-		p["response_proposals"] = []any{"", "  "}
-		postBad(p)
-	})
-	t.Run("too_many", func(t *testing.T) {
-		p := map[string]any{}
-		for k, v := range basePayload {
-			p[k] = v
-		}
-		p["response_proposals"] = []any{"a", "b", "c", "d", "e", "f", "g"}
-		postBad(p)
-	})
-	t.Run("too_long", func(t *testing.T) {
-		p := map[string]any{}
-		for k, v := range basePayload {
-			p[k] = v
-		}
-		p["response_proposals"] = []any{strings.Repeat("x", 241)}
-		postBad(p)
-	})
-	t.Run("non_string", func(t *testing.T) {
-		p := map[string]any{}
-		for k, v := range basePayload {
-			p[k] = v
-		}
-		p["response_proposals"] = []any{"ok", 99}
-		postBad(p)
-	})
 }
 
 func asString(value any) string {
@@ -556,11 +549,28 @@ func TestAskLegacyClientSubjectsBecomeTasks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	before := countTableRows(t, h.workspace.DB(), "cards")
+	var standingCard string
+	options := []string{"Proceed", "Wait"}
 	for _, subject := range []string{"thread:" + thread, asString(topic.Topic["ref"]), asString(doc["ref"])} {
 		t.Run(subject, func(t *testing.T) {
-			request := map[string]any{"actor_id": "actor-1", "request_key": "legacy-" + subject, "event": map[string]any{"type": "human_attention_requested", "thread_id": thread, "refs": []string{"thread:" + thread}, "summary": "Legacy decision", "payload": map[string]any{"kind": "ask", "title": "Legacy decision", "subject_ref": subject, "requester_actor_id": "actor-1", "response_proposals": []string{"Proceed"}}, "provenance": eventProvenance()}}
-			var firstID, firstCard string
-			before := countTableRows(t, h.workspace.DB(), "cards")
+			title := "Legacy decision about " + subject
+			request := map[string]any{
+				"actor_id":    "actor-1",
+				"request_key": "legacy-" + subject,
+				"event": map[string]any{
+					"type":       "human_attention_requested",
+					"thread_id":  thread,
+					"refs":       []string{"thread:" + thread},
+					"summary":    title,
+					"provenance": eventProvenance(),
+					"payload": map[string]any{
+						"kind": "ask", "title": title, "subject_ref": subject,
+						"requester_actor_id": "actor-1", "response_proposals": options,
+					},
+				},
+			}
+			var firstID string
 			for i := 0; i < 2; i++ {
 				response := postJSONExpectStatus(t, h.baseURL+"/events", string(mustJSON(t, request)), http.StatusCreated)
 				var body map[string]any
@@ -571,23 +581,30 @@ func TestAskLegacyClientSubjectsBecomeTasks(t *testing.T) {
 				event := body["event"].(map[string]any)
 				payload := event["payload"].(map[string]any)
 				ref := asString(payload["subject_ref"])
-				if !strings.HasPrefix(ref, "card:") || !strings.Contains(fmt.Sprint(payload["related_refs"]), subject) {
-					t.Fatalf("lost subject: %#v", event)
+				if event["type"] != "human_attention_requested" || payload["kind"] != "ask" || body["redirected"] != nil || !slices.Equal(stringSliceAny(payload["response_proposals"]), options) {
+					t.Fatalf("legacy client did not file its ask: %#v", body)
 				}
-				work, err := store.GetWork(context.Background(), ref)
-				if err != nil || work["phase"] != "ready" {
-					t.Fatalf("invalid subject: %#v %v", work, err)
+				// All non-card subjects go to one standing card. The supplied
+				// subject remains available as related context.
+				if standingCard == "" {
+					standingCard = ref
+				}
+				if !strings.HasPrefix(ref, "card:") || ref != standingCard || !slices.Contains(stringSliceAny(payload["related_refs"]), subject) {
+					t.Fatalf("expected standing card %q and related subject %q: %#v", standingCard, subject, event)
 				}
 				if i == 0 {
 					firstID = asString(event["id"])
-					firstCard = ref
-				} else if firstID != asString(event["id"]) || firstCard != ref {
+				} else if firstID != asString(event["id"]) {
 					t.Fatalf("replay created another ask: %#v", event)
 				}
 			}
-			if got := countTableRows(t, h.workspace.DB(), "cards"); got != before+1 {
-				t.Fatalf("cards %d want %d", got, before+1)
-			}
 		})
+	}
+	work, err := store.WorkWhere(context.Background(), standingCard, "")
+	if err != nil || work["state"] != "ready" || work["needs_home"] != true {
+		t.Fatalf("expected a ready standing card in Unsorted: %#v %v", work, err)
+	}
+	if got := countTableRows(t, h.workspace.DB(), "cards"); got != before+1 {
+		t.Fatalf("cards %d want %d", got, before+1)
 	}
 }

@@ -138,7 +138,7 @@ func TestBriefAskReadsSeekThreadByPrimaryKey(t *testing.T) {
 	}
 	defer workspace.Close()
 
-	decision := briefAskSelect + ` WHERE COALESCE(e.trashed_at,'')='' AND COALESCE(json_extract(brief_ask_thread.body_json,'$.pm_actor_id'),'') IN ('', ?) AND a.state='open' AND a.decide_by IS NOT NULL AND (a.recipient IN (?,?) OR a.recipient='') AND a.requester NOT IN (?,?) ORDER BY a.decide_by LIMIT ?`
+	decision := briefAskSelect + ` WHERE COALESCE(e.trashed_at,'')='' AND COALESCE(json_extract(brief_ask_thread.body_json,'$.pm_actor_id'),'') IN ('', ?) AND a.state='open' AND a.decide_by IS NOT NULL AND (a.recipient IN (?,?) OR a.recipient='') AND a.requester NOT IN (?,?) ORDER BY a.decide_by,` + briefDecisionTieOrder + ` LIMIT ?`
 	subject := `SELECT a.subject_ref,a.recipient,a.requester FROM brief_asks a INDEXED BY idx_brief_asks_subject JOIN events e ON e.id=a.ask_id ` + briefAnswerableAskJoin + `
 		WHERE a.subject_ref IN (SELECT value FROM json_each(?)) AND a.state='open' AND COALESCE(e.trashed_at,'')='' AND COALESCE(json_extract(brief_ask_thread.body_json,'$.pm_actor_id'),'') IN ('', ?) LIMIT 1000`
 	blocks := briefAskBlockCountsSelect + `COALESCE(json_extract(brief_ask_thread.body_json,'$.pm_actor_id'),'') IN ('', ?) GROUP BY k.ref`
@@ -159,7 +159,7 @@ func TestBriefAskReadsSeekThreadByPrimaryKey(t *testing.T) {
 		index       string
 		multi       bool
 	}{
-		{"decisions", decision, []any{"reader", "reader", "actor:reader", "reader", "actor:reader", briefAskCandidates}, "idx_brief_asks_open_", true},
+		{"decisions", decision, []any{"reader", "reader", "actor:reader", "reader", "actor:reader", briefDecisionCandidates}, "idx_brief_asks_open_page", true},
 		{"waiting", subject, []any{`["card:battery"]`, "reader"}, "idx_brief_asks_subject", false},
 		{"blocks", blocks, []any{`["card:report"]`, "reader"}, "idx_brief_ask_blocks_ref", false},
 		{"cited", citedAskSelect, []any{`["event-1"]`, `["event-1"]`}, "sqlite_autoindex_brief_asks_1", true},
@@ -170,6 +170,13 @@ func TestBriefAskReadsSeekThreadByPrimaryKey(t *testing.T) {
 		assertAskPlan(t, tc.name+" raw", raw, tc.index, tc.multi)
 		scoped := explainQueryPlan(t, workspace.DB(), scopeRead(scope, tc.query), tc.args...)
 		assertAskPlan(t, tc.name+" scoped", scoped, tc.index, tc.multi)
+		if tc.name == "decisions" {
+			for _, plan := range []string{raw, scoped} {
+				if strings.Contains(plan, "TEMP B-TREE FOR ORDER BY") || strings.Contains(plan, "TEMP B-TREE FOR RIGHT PART OF ORDER BY") {
+					t.Fatalf("dated decision order must use the index before limiting:\n%s", plan)
+				}
+			}
+		}
 	}
 }
 

@@ -106,6 +106,9 @@ func (s *Store) ResolveAskUnderRuling(ctx context.Context, actor auth.Principal,
 	var out map[string]any
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		if err := auth.RequireAgentTx(ctx, tx, actor); err != nil {
+			if errors.Is(err, auth.ErrInvalidRequest) {
+				return auth.ErrAuthAdminRequired
+			}
 			return err
 		}
 		if err := auth.RequireGrantTx(ctx, tx, actor, auth.GrantAskAnswerUnderRuling); err != nil {

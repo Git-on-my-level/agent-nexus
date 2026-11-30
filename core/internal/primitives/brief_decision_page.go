@@ -18,6 +18,13 @@ const (
 	idxBriefAsksBatch     = "idx_brief_asks_batch"
 )
 
+const (
+	// Overfetch a fixed window before ranking reader-visible open blockers.
+	briefDecisionCandidates = 4 * briefAskCandidates
+	briefDecisionBudget     = briefDecisionCandidates + briefAskCandidates
+	briefDecisionTieOrder   = `a.blocks_count DESC,` + briefPrioritySQL + `,a.created_at,a.ask_id`
+)
+
 var (
 	// ErrBriefDecisionNotFound is an unknown ask, or one that is not a
 	// decision for this reader.
@@ -27,6 +34,35 @@ var (
 	// ErrBriefDecisionCursor is a page token that does not name a visible ask.
 	ErrBriefDecisionCursor = errors.New("brief decision cursor")
 )
+
+// decisions lists open asks addressed to the reader and includes unaddressed
+// asks for human readers. An ask must have a backing thread so it can be answered.
+func (b *briefBuild) decisions() ([]map[string]any, bool, error) {
+	id, prefixed := b.readerIDs()
+	addressed := `(a.recipient IN (?,?)`
+	if b.reader.human() {
+		addressed += ` OR a.recipient=''`
+	}
+	addressed += `) AND a.requester NOT IN (?,?)`
+	// Default clocks move former undated asks into the dated cohort, where
+	// backfilled deadlines can tie. Apply the indexed tiebreakers before
+	// limiting candidates, then rank by visible open blockers during render.
+	dated, err := b.queryAsks(`a.state='open' AND a.decide_by IS NOT NULL AND `+addressed+` ORDER BY a.decide_by,`+briefDecisionTieOrder+` LIMIT ?`, id, prefixed, id, prefixed, briefDecisionCandidates)
+	if err != nil {
+		return nil, false, err
+	}
+	undatedLimit := min(briefDecisionCandidates, briefDecisionBudget-len(dated))
+	undated, err := b.queryAsks(`a.state='open' AND a.decide_by IS NULL AND `+addressed+` ORDER BY `+briefDecisionTieOrder+` LIMIT ?`, id, prefixed, id, prefixed, undatedLimit)
+	if err != nil {
+		return nil, false, err
+	}
+	items, metas, truncated, err := b.renderAsks(append(dated, undated...), len(dated) == briefDecisionCandidates || len(undated) == undatedLimit)
+	if err != nil {
+		return nil, false, err
+	}
+	items, err = b.collapseBatches(items, metas)
+	return items, truncated, err
+}
 
 // BriefDecision is one ask rendered with the brief.v1 decision shape, including
 // an open ask the brief cap left out. A batch member returns the group.

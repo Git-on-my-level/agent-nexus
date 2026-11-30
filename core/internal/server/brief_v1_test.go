@@ -288,8 +288,9 @@ func TestBriefV1UndatedAskCandidatePriorityAndAgentSummaryRecency(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	// 1. Seed 65 older low-priority undated asks that each reference a completed blocker card
-	// (testing both asks filed before completion and asks filed after completion).
+	// Seed 65 older low-priority asks referencing completed blocker cards,
+	// both before and after completion. All but the first share a deadline.
+	var fallback, deadline string
 	completedBeforeAsk, err := store.CreateWork(ctx, "actor-1", anyString(board["id"]), map[string]any{"title": "Completed Before Ask"})
 	if err != nil {
 		t.Fatal(err)
@@ -307,28 +308,41 @@ func TestBriefV1UndatedAskCandidatePriorityAndAgentSummaryRecency(t *testing.T) 
 		if i%2 == 1 {
 			staleRef = completedAfterAsk["ref"]
 		}
-		if _, err := store.AppendEvent(ctx, "agent-1", map[string]any{
+		payload := map[string]any{
+			"kind":               "ask",
+			"title":              title,
+			"subject_ref":        subjectCard["ref"],
+			"requester_actor_id": "agent-1",
+			"priority":           "low",
+			"blocks":             []any{staleRef},
+		}
+		if i != 0 {
+			payload["by"] = deadline
+		}
+		ask, err := store.AppendEvent(ctx, "agent-1", map[string]any{
 			"type":      "human_attention_requested",
 			"thread_id": subjectCard["thread_id"],
 			"refs":      []string{"thread:" + anyString(subjectCard["thread_id"])},
 			"summary":   title,
-			"payload": map[string]any{
-				"kind":               "ask",
-				"title":              title,
-				"subject_ref":        subjectCard["ref"],
-				"requester_actor_id": "agent-1",
-				"priority":           "low",
-				"blocks":             []any{staleRef},
-			},
-		}); err != nil {
+			"payload":   payload,
+		})
+		if err != nil {
 			t.Fatal(err)
+		}
+		if i == 0 {
+			filedAt, err := time.Parse(time.RFC3339Nano, anyString(ask["ts"]))
+			if err != nil {
+				t.Fatal(err)
+			}
+			fallback = filedAt.Add(plans.NoPromiseFallback).Format(time.RFC3339)
+			deadline = filedAt.Add(plans.NoPromiseFallback + time.Minute).Format(time.RFC3339)
 		}
 	}
 	if _, err := h.workspace.DB().Exec(`UPDATE cards SET column_key='done' WHERE id=?`, completedAfterAsk["id"]); err != nil {
 		t.Fatal(err)
 	}
 
-	// Seed newer critical/blocking and high-priority undated asks after the 65 stale-blocker asks.
+	// The newer asks share the later deadline with the bulk of the candidates.
 	if _, err := store.AppendEvent(ctx, "agent-1", map[string]any{
 		"type":      "human_attention_requested",
 		"thread_id": subjectCard["thread_id"],
@@ -340,6 +354,7 @@ func TestBriefV1UndatedAskCandidatePriorityAndAgentSummaryRecency(t *testing.T) 
 			"subject_ref":        subjectCard["ref"],
 			"requester_actor_id": "agent-1",
 			"priority":           "critical",
+			"by":                 deadline,
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -356,6 +371,7 @@ func TestBriefV1UndatedAskCandidatePriorityAndAgentSummaryRecency(t *testing.T) 
 			"requester_actor_id": "agent-1",
 			"priority":           "low",
 			"blocks":             []any{blockedCard["ref"]},
+			"by":                 deadline,
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -366,10 +382,16 @@ func TestBriefV1UndatedAskCandidatePriorityAndAgentSummaryRecency(t *testing.T) 
 	if len(decisions) != primitives.BriefSectionLimit {
 		t.Fatalf("decisions len = %d, want %d", len(decisions), primitives.BriefSectionLimit)
 	}
-	firstTitle := anyString(decisions[0].(map[string]any)["title"])
-	secondTitle := anyString(decisions[1].(map[string]any)["title"])
-	if firstTitle != "Critical blocking ask" || secondTitle != "Urgent non-blocking ask" {
-		t.Fatalf("top decisions = [%q, %q], want [\"Critical blocking ask\", \"Urgent non-blocking ask\"]", firstTitle, secondTitle)
+	// Decide sorts by deadline, blocks, priority, then oldest first. The
+	// fallback clock gives the first ask an earlier deadline. Among asks
+	// with the same deadline, actual blocks and priority still win.
+	for i, want := range []string{"Old stale-blocker ask 00", "Critical blocking ask", "Urgent non-blocking ask", "Old stale-blocker ask 01"} {
+		if got := decisions[i].(map[string]any)["title"]; got != want {
+			t.Errorf("decision %d title = %q, want %q", i, got, want)
+		}
+	}
+	if got := decisions[0].(map[string]any)["decide_by"]; got != fallback {
+		t.Fatalf("fallback deadline = %v, want %s", got, fallback)
 	}
 
 	// 2. Seed 60 assigned cards where lexicographically larger IDs have newer updated_at timestamps.
