@@ -17,6 +17,7 @@ type contextBatchEnv struct {
 	agent    notificationTestAgent
 	human    lockoutPrincipalSeed
 	threadID string
+	cardRef  string
 }
 
 func newContextBatchEnv(t *testing.T, name string) contextBatchEnv {
@@ -25,13 +26,22 @@ func newContextBatchEnv(t *testing.T, name string) contextBatchEnv {
 	env := newAuthIntegrationEnv(t, authIntegrationOptions{bootstrapToken: testBootstrapToken})
 	agent := seedNotificationTestAgent(t, env, name+".agent")
 	human := seedHumanPrincipalForLockoutTest(t, context.Background(), env.workspace.DB(), name+"-human", name+"-human-actor", name+"-human", name+"-human-token")
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Context batch thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
-	return contextBatchEnv{env: env, agent: agent, human: human, threadID: threadID}
+	store := env.primitiveStore.(*primitives.Store)
+	board, err := store.CreateBoard(context.Background(), agent.ActorID, map[string]any{"title": name + " board"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := store.CreateBoardCard(context.Background(), agent.ActorID, anyString(board["id"]), primitives.AddBoardCardInput{Title: name + " card", ColumnKey: "ready"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return contextBatchEnv{
+		env:      env,
+		agent:    agent,
+		human:    human,
+		threadID: anyString(card.Card["thread_id"]),
+		cardRef:  "card:" + anyString(card.Card["id"]),
+	}
 }
 
 // question is a batch member with no situation or impact of its own: only
@@ -40,7 +50,7 @@ func (c contextBatchEnv) question(n int, extra map[string]any) map[string]any {
 	title := fmt.Sprintf("Policy question %d?", n)
 	payload := map[string]any{
 		"kind": "ask", "title": title,
-		"subject_ref":        "thread:" + c.threadID,
+		"subject_ref":        c.cardRef,
 		"requester_actor_id": c.agent.ActorID,
 		"requester_label":    c.agent.Username,
 		"response_proposals": []any{"Yes", "No", "Later"},
@@ -53,7 +63,7 @@ func (c contextBatchEnv) question(n int, extra map[string]any) map[string]any {
 	}
 	return map[string]any{
 		"type": "human_attention_requested", "thread_id": c.threadID, "summary": title,
-		"refs": []string{"thread:" + c.threadID}, "payload": payload,
+		"refs": []string{"thread:" + c.threadID, c.cardRef}, "payload": payload,
 		"provenance": map[string]any{"sources": []string{"event:cli.ask"}},
 	}
 }

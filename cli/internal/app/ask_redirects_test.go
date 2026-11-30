@@ -16,7 +16,7 @@ func TestAskReportsCoreRedirects(t *testing.T) {
 	}{
 		"repeat":            {`{"deduplicated":true,"event":{"id":"open-1","payload":{"title":"Rerun?"}}}`, []string{"event:open-1", "ask_already_open"}},
 		"ruling":            {`{"answered_by_ruling":true,"ruling":{"ref":"ruling:r1","kind":"answer","answer":"Yes, rerun freely"}}`, []string{"Yes, rerun freely", "ask_covered_by_ruling", "ruling:r1"}},
-		"not a decision":    {`{"redirected":"tell","ruling":{"ref":"ruling:r2","kind":"not_a_decision"},"event":{"id":"fyi-1"}}`, []string{"ask_not_a_decision", "anx tell"}},
+		"not a decision":    {`{"redirected":"tell","ruling":{"ref":"ruling:r2","kind":"not_a_decision"},"event":{"id":"fyi-1"}}`, []string{"ask_not_a_decision", "filed as a tell"}},
 		"filed with intent": {`{"event":{"id":"new-1","thread_id":"thread-1"}}`, []string{"event:new-1"}},
 	} {
 		t.Run(name, func(t *testing.T) {

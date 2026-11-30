@@ -82,7 +82,7 @@ describe("event validation", () => {
     expect(error).toBe("");
   });
 
-  it("requires the right refs for human attention request and response events", () => {
+  it("requires payload fields for human attention requests and inbox refs for responses", () => {
     expect(
       validateEventCreatePayload(
         validBaseEvent({
@@ -91,29 +91,24 @@ describe("event validation", () => {
           payload: {
             kind: "ask",
             title: "Need approval",
-            subject_ref: "topic:topic-1",
             requester_actor_id: "actor-1",
-            response_proposals: ["Approve", "Reject"],
           },
         }),
       ),
-    ).toContain('event.refs must include a "thread:<id>"');
+    ).toBe("");
 
     expect(
       validateEventCreatePayload(
         validBaseEvent({
           type: "human_attention_requested",
-          refs: ["thread:thread-1"],
+          refs: ["topic:topic-1"],
           payload: {
-            kind: "ask",
             title: "Need approval",
-            subject_ref: "topic:topic-1",
             requester_actor_id: "actor-1",
-            response_proposals: ["Approve", "Reject"],
           },
         }),
       ),
-    ).toBe("");
+    ).toContain('event.payload.kind is required');
 
     expect(
       validateEventCreatePayload(

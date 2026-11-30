@@ -20,7 +20,6 @@ import (
 	"agent-nexus-cli/internal/config"
 	"agent-nexus-cli/internal/errnorm"
 	"agent-nexus-cli/internal/output"
-	"agent-nexus-cli/runcontext"
 )
 
 const humanAttentionRequestedEventType = "human_attention_requested"
@@ -189,10 +188,9 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	if previewFlag.value && (dryRunFlag.set || deliveryFlag.set || onAnswerFlag.set || webhookFlag.set) {
 		return nil, errnorm.Usage("invalid_flags", "--preview cannot be combined with --dry-run, --delivery, --on-answer or --webhook; preview performs no delivery")
 	}
-	if topLevelFlag.value && underFlag.set {
-		return nil, errnorm.Usage("invalid_request", "--top-level and --under cannot be combined")
+	if topLevelFlag.value || underFlag.set {
+		return nil, errnorm.Usage("invalid_request", "--top-level and --under no longer create a subject card; pass --subject-ref card:<slug>, or omit it to use your standing Asks card")
 	}
-	ctx = runcontext.WithTopLevel(ctx, topLevelFlag.value)
 	trailingPositionals := fs.Args()
 	if err := rejectHumanFromFileFlagConflicts(
 		fromFileFlag,
@@ -384,6 +382,12 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	if prefix, id, splitErr := splitTypedRef(subjectRef); splitErr == nil && prefix == "thread" && threadID == "" {
 		threadID = strings.TrimSpace(id)
 	}
+	if subjectRef != "" {
+		prefix, _, splitErr := splitTypedRef(subjectRef)
+		if splitErr == nil && prefix != "card" && prefix != "thread" {
+			return nil, errnorm.Usage("invalid_request", "asks attach to a card; pass --subject-ref card:<slug>, or omit it to use your standing Asks card")
+		}
+	}
 	var subjectBody map[string]any
 	if threadID == "" && subjectRef != "" {
 		resolvedThreadID, body, err := a.resolveHumanAttentionSubject(ctx, cfg, subjectRef)
@@ -488,17 +492,20 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		payload["severity"] = severity
 	}
 
-	bodyMap := map[string]any{
-		"event": map[string]any{
-			"type":      humanAttentionRequestedEventType,
-			"thread_id": threadID,
-			"summary":   title,
-			"refs":      refs,
-			"payload":   payload,
-			"provenance": map[string]any{
-				"sources": []string{"event:cli.ask"},
-			},
+	eventBody := map[string]any{
+		"type":    humanAttentionRequestedEventType,
+		"summary": title,
+		"refs":    refs,
+		"payload": payload,
+		"provenance": map[string]any{
+			"sources": []string{"event:cli.ask"},
 		},
+	}
+	if threadID != "" {
+		eventBody["thread_id"] = threadID
+	}
+	bodyMap := map[string]any{
+		"event": eventBody,
 	}
 	if actorIDFlag.set {
 		bodyMap["actor_id"] = strings.TrimSpace(actorIDFlag.value)

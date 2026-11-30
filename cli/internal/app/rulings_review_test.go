@@ -151,7 +151,7 @@ func TestRulingsConfirmationRequiresRecordedDecision(t *testing.T) {
 	}
 }
 
-func TestRulingsProjectionRetriesLegacy404(t *testing.T) {
+func TestRulingsListRecoversAfterIndexUnavailable(t *testing.T) {
 	var reads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/rulings" {
@@ -166,8 +166,9 @@ func TestRulingsProjectionRetriesLegacy404(t *testing.T) {
 	}))
 	defer server.Close()
 	home, root := t.TempDir(), t.TempDir()
-	if code, _, _ := runRulingCLI(t, home, root, server.URL, nil, "rulings", "list"); code != 0 {
-		t.Fatalf("legacy list failed with %d", code)
+	code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "list")
+	if code != 2 || !strings.Contains(stderr, "rulings_index_unavailable") {
+		t.Fatalf("first list should fail closed on a missing index: %d %q", code, stderr)
 	}
 	code, stdout, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "show", "R-20261127-01")
 	if code != 0 || reads.Load() != 2 || !strings.Contains(stdout, "New projection") {

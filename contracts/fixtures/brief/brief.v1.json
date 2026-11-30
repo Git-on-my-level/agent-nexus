@@ -48,6 +48,32 @@
       }
     },
     {
+      "ref": "inbox:ask-93",
+      "kind": "ask",
+      "inbox_item_id": "ask-93",
+      "event_ref": "event:ask-93",
+      "title": "Withdraw the old label scheme?",
+      "body": "The scheme was overtaken after the later PRs merged.",
+      "requested_by": {
+        "id": "agent:codex",
+        "display": "codex"
+      },
+      "created_at": "2026-10-15T08:58:00Z",
+      "decide_by": null,
+      "overdue_for_seconds": null,
+      "blocks": [],
+      "subject": {
+        "ref": "card:labels",
+        "title": "Label scheme"
+      },
+      "proposals": [
+        "Withdraw",
+        "Keep"
+      ],
+      "blocks_count": 0,
+      "age_seconds": 120
+    },
+    {
       "ref": "inbox:ask-88",
       "kind": "review",
       "inbox_item_id": "ask-88",

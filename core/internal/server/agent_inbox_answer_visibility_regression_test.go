@@ -24,12 +24,17 @@ func TestAgentInboxReturnsCallersOwnAnsweredAsks(t *testing.T) {
 	ctx := context.Background()
 	human := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "answer-human", "answer-human-actor", "answer-human", "answer-human-token")
 
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Five ask thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
+	store := env.primitiveStore.(*primitives.Store)
+	board, err := store.CreateBoard(ctx, agent.ActorID, map[string]any{"title": "Five ask board"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := store.CreateBoardCard(ctx, agent.ActorID, anyString(board["id"]), primitives.AddBoardCardInput{Title: "Five ask card", ColumnKey: "ready"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cardRef := "card:" + anyString(card.Card["id"])
+	threadID := anyString(card.Card["thread_id"])
 
 	askIDs := map[string]bool{}
 	for i := 1; i <= 5; i++ {
@@ -40,10 +45,10 @@ func TestAgentInboxReturnsCallersOwnAnsweredAsks(t *testing.T) {
 				"type":      "human_attention_requested",
 				"thread_id": threadID,
 				"summary":   fmt.Sprintf("Decision %d: ship now?", i),
-				"refs":      []string{"thread:" + threadID},
+				"refs":      []string{"thread:" + threadID, cardRef},
 				"payload": map[string]any{
 					"kind": "ask", "title": fmt.Sprintf("Decision %d: ship now?", i),
-					"subject_ref":        "thread:" + threadID,
+					"subject_ref":        cardRef,
 					"requester_actor_id": agent.ActorID,
 					"requester_label":    agent.Username,
 					"response_proposals": []any{"Accept", "Wait"},

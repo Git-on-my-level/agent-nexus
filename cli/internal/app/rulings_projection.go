@@ -416,6 +416,9 @@ func (a *App) fetchOperatingRulingPages(ctx context.Context, cfg config.Resolved
 		}
 		res, err := a.invokeRawJSON(ctx, cfg, "rulings pull", http.MethodGet, path, nil)
 		if err != nil {
+			if cursor == "" && intValue(asMap(errnorm.Normalize(err).Details)["status"]) == http.StatusNotFound {
+				return p, false, errnorm.Usage("rulings_index_unavailable", "the workspace does not serve an operating ruling projection")
+			}
 			return p, false, err
 		}
 		body := commandResultBody(res)
