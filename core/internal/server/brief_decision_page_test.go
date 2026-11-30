@@ -165,3 +165,48 @@ func codeOf(body map[string]any) string {
 	errBody, _ := body["error"].(map[string]any)
 	return anyString(errBody["code"])
 }
+
+func TestBriefDecisionOperatingRulingPermalink(t *testing.T) {
+	requireIntegrationTest(t)
+	t.Parallel()
+
+	h := newPrimitivesTestServerWithHumanPrincipal(t)
+	ctx := context.Background()
+	store := h.primitiveStore.(*primitives.Store)
+	now := time.Now().UTC()
+	const id = "R-20261130-02"
+	ref := "ruling:" + id
+	if _, err := store.ProposeOperatingRuling(ctx, "author", primitives.OperatingRulingProposal{
+		RulingID: id, Scope: "workspace", Topic: "review",
+		Title: "Omi: review, deploy, routing and hosts", Body: "One ruling.",
+		SourceQuote: "Can you give me one ruling instead?",
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, raw := range []string{ref, id} {
+		body := readAuthed(t, h.baseURL+"/brief/decisions/"+url.PathEscape(raw), h.humanAccessToken, http.StatusOK)
+		decision, _ := body["decision"].(map[string]any)
+		if anyString(decision["ref"]) != ref || anyString(decision["kind"]) != "ruling_proposal" {
+			t.Fatalf("%s decision = %#v", raw, body)
+		}
+		proposal, _ := decision["ruling_proposal"].(map[string]any)
+		if anyString(proposal["status"]) != "proposed" {
+			t.Fatalf("%s status = %#v", raw, proposal)
+		}
+	}
+
+	if _, err := store.ConfirmOperatingRuling(ctx, "human", id, primitives.OperatingRulingDecision{}, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	confirmed := readAuthed(t, h.baseURL+"/brief/decisions/"+url.PathEscape(ref), h.humanAccessToken, http.StatusOK)
+	proposal, _ := confirmed["decision"].(map[string]any)["ruling_proposal"].(map[string]any)
+	if anyString(proposal["status"]) != "active" {
+		t.Fatalf("confirmed = %#v", confirmed)
+	}
+
+	missing := readAuthed(t, h.baseURL+"/brief/decisions/"+url.PathEscape("ruling:R-20261130-99"), h.humanAccessToken, http.StatusNotFound)
+	if codeOf(missing) != "not_found" {
+		t.Fatalf("missing = %#v", missing)
+	}
+}

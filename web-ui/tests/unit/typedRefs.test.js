@@ -58,6 +58,7 @@ describe("typed refs", () => {
     expect(isKnownRefPrefix("document_revision")).toBe(true);
     expect(isKnownRefPrefix("topic")).toBe(true);
     expect(isKnownRefPrefix("card")).toBe(true);
+    expect(isKnownRefPrefix("ruling")).toBe(true);
     expect(isKnownRefPrefix("snapshot")).toBe(false);
   });
 });

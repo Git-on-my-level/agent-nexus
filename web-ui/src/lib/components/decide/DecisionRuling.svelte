@@ -22,6 +22,19 @@
     )?.target ||
       [confirmTarget, dismissTarget].find((key) => $mutationConfirmations[key]),
   );
+  let status = $derived(String(ruling?.status ?? "").trim());
+  let open = $derived(!status || status === "proposed");
+  let statusCopy = $derived(
+    status === "active"
+      ? "This ruling is in effect."
+      : status === "revoked"
+        ? "This ruling has been revoked."
+        : status === "superseded"
+          ? "This ruling was superseded."
+          : status === "withdrawn"
+            ? "This proposal was withdrawn."
+            : `This ruling is ${status}.`,
+  );
 
   async function submit(confirm) {
     if (sending || target) return;
@@ -76,6 +89,8 @@
   {/if}
   {#if target}
     <MutationSendStatus {target} />
+  {:else if !open}
+    <p class="text-fg-muted" data-ruling-status={status}>{statusCopy}</p>
   {:else if crossWorkspace}
     <a class="ui-btn-secondary" {href}>Open in Decide</a>
   {:else}
