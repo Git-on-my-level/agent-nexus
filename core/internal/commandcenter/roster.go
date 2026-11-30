@@ -123,6 +123,7 @@ type OpenAsk struct {
 	RequesterAgentID *string `json:"requester_agent_id,omitempty"`
 }
 type Summary struct {
+	Grants           *[]string  `json:"grants,omitempty"`
 	ID               string     `json:"id"`
 	Ref              string     `json:"ref"`
 	ActorID          string     `json:"actor_id"`

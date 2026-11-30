@@ -29,7 +29,7 @@ func TestAskSubjectBoardPrivateDefaultAndReplacement(t *testing.T) {
 	}
 	publish := func() string {
 		t.Helper()
-		ask, err := s.AppendTaskAttentionEvent(scope, "writer", map[string]any{"type": "human_attention_requested", "thread_id": topic.Topic["thread_id"], "refs": []string{anyStringValue(topic.Topic["ref"])}, "payload": map[string]any{"subject_ref": topic.Topic["ref"], "title": "Legacy topic question", "requester_actor_id": "writer", "again": true}})
+		ask, err := s.AppendTaskAttentionEvent(scope, "writer", map[string]any{"type": "human_attention_requested", "thread_id": topic.Topic["thread_id"], "refs": []string{anyStringValue(topic.Topic["ref"])}, "payload": map[string]any{"subject_ref": topic.Topic["ref"], "title": "Legacy topic question", "requester_actor_id": "writer", "again": true, "response_proposals": []string{"Proceed", "Wait"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +134,7 @@ func TestAskStandingCardAndLegacyRead(t *testing.T) {
 	s, ws, card, _ := askDeliveryFixture(t)
 	ctx := context.Background()
 	detail := strings.Repeat("Context and consequences. ", 30)
-	event := map[string]any{"type": "human_attention_requested", "thread_id": card["thread_id"], "summary": detail, "refs": []string{"thread:" + anyStringValue(card["thread_id"])}, "payload": map[string]any{"subject_ref": "thread:" + anyStringValue(card["thread_id"]), "title": "Accept the change?", "body": detail, "requester_actor_id": "requester"}}
+	event := map[string]any{"type": "human_attention_requested", "thread_id": card["thread_id"], "summary": detail, "refs": []string{"thread:" + anyStringValue(card["thread_id"])}, "payload": map[string]any{"subject_ref": "thread:" + anyStringValue(card["thread_id"]), "title": "Accept the change?", "body": detail, "requester_actor_id": "requester", "response_proposals": []string{"Proceed", "Wait"}}}
 	ask, err := s.AppendTaskAttentionEvent(ctx, "requester", event)
 	if err != nil {
 		t.Fatal(err)

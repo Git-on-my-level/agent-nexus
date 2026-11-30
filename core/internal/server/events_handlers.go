@@ -283,7 +283,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 					// A retry also retries closing the ask this one replaced.
 					withdrawSupersededAsk(r.Context(), opts, actorID, existing)
 				}
-				response := map[string]any{"event": existing}
+				response := eventCreateResponse(typeValue, existing)
 				status, payload, replayErr := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(response))
 				if writeIdempotencyError(w, replayErr) {
 					return
@@ -323,10 +323,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		return
 	}
 
-	response := map[string]any{"event": stored}
-	if typeValue == humanAttentionRequestedEventType && stored["type"] == "message_posted" {
-		response["redirected"] = "tell"
-	}
+	response := eventCreateResponse(typeValue, stored)
 	status, payload, err := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(response))
 	if writeIdempotencyError(w, err) {
 		return
@@ -339,6 +336,14 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		return
 	}
 	writeJSON(w, status, payload)
+}
+
+func eventCreateResponse(requestType string, stored map[string]any) map[string]any {
+	response := map[string]any{"event": stored}
+	if requestType == humanAttentionRequestedEventType && stored["type"] == "message_posted" {
+		response["redirected"] = "tell"
+	}
+	return response
 }
 
 func isGenericAppendProtectedEventType(eventType string) bool {

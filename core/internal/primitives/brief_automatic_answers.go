@@ -11,15 +11,23 @@ func (b *briefBuild) decidedForYou() ([]map[string]any, error) {
 	if !b.reader.human() {
 		return out, nil
 	}
-	id, prefixed := b.readerIDs()
-	rows, err := b.s.db.QueryContext(b.ctx, `SELECT a.ask_id,a.title,a.answer_basis,a.answered_at,a.subject_ref,COALESCE(e.thread_id,''),a.requester,
+	id, _ := b.readerIDs()
+	since := b.now.Add(-briefAnsweredWindow).Format(time.RFC3339)
+	rows, err := b.s.db.QueryContext(b.groupingContext(), `WITH candidates AS (
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_automatic_answer
+			WHERE state='answered' AND answer_basis<>'' AND answer_for=? AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+		UNION
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_automatic_answer
+			WHERE state='answered' AND answer_basis<>'' AND answer_for='' AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+	)
+	SELECT a.ask_id,a.title,a.answer_basis,a.answered_at,a.subject_ref,COALESCE(e.thread_id,''),a.requester,
 		COALESCE(json_extract(r.payload_json,'$.payload.response_text'),'')
-		FROM brief_asks a INDEXED BY idx_brief_asks_automatic_answer
+		FROM candidates c CROSS JOIN brief_asks a ON a.ask_id=c.ask_id
 		CROSS JOIN events e ON e.id=a.ask_id CROSS JOIN events r ON r.id=a.response_event_id
-		WHERE a.state='answered' AND a.answer_basis<>'' AND a.answered_at>=?
-		AND a.recipient IN ('',?,?) AND COALESCE(json_extract(r.payload_json,'$.payload.decided_for'),?)=?
-		AND COALESCE(e.trashed_at,'')='' AND COALESCE(r.trashed_at,'')=''
-		ORDER BY a.answered_at DESC,a.ask_id LIMIT ?`, b.now.Add(-briefAnsweredWindow).Format(time.RFC3339), id, prefixed, id, id, BriefSectionLimit)
+		WHERE COALESCE(e.trashed_at,'')='' AND COALESCE(r.trashed_at,'')=''
+		ORDER BY a.answered_at DESC,a.ask_id LIMIT ?`, id, since, BriefSectionLimit, since, BriefSectionLimit, BriefSectionLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -35,6 +43,9 @@ func (b *briefBuild) decidedForYou() ([]map[string]any, error) {
 }
 
 func (s *Store) askTopics(ctx context.Context, asks []BriefAsk) (map[string]string, error) {
+	if len(asks) == 0 {
+		return nil, nil
+	}
 	ids := make([]string, 0, len(asks))
 	for _, ask := range asks {
 		ids = append(ids, ask.AskID)

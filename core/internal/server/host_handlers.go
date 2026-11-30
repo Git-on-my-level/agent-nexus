@@ -58,6 +58,7 @@ func hostWithRoster(host auth.Host, byID map[string]commandcenter.Summary) hostR
 	out := hostRosterView{Host: host, Agents: []commandcenter.Summary{}}
 	for _, child := range host.Agents {
 		if item, ok := byID[child.ID]; ok {
+			item.Grants = &child.Grants
 			out.Agents = append(out.Agents, item)
 		}
 	}

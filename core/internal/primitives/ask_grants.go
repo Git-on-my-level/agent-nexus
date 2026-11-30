@@ -119,7 +119,7 @@ func (s *Store) ResolveAskUnderRuling(ctx context.Context, actor auth.Principal,
 		if err != nil {
 			return err
 		}
-		if asMapValue(ask.payload["stakes"])["irreversible"] == true || !slices.Contains(anyStringSlice(ask.payload["response_proposals"]), answer) {
+		if asMapValue(ask.payload["stakes"])["irreversible"] == true || !askHasChoice(ask.payload, answer) {
 			return workInvalid("only a verbatim choice on a reversible ask can be recorded under a ruling")
 		}
 		ask.recipient, err = auth.AskHumanRecipientTx(ctx, tx, stripActor(ask.recipient))

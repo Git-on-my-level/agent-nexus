@@ -979,7 +979,9 @@
             hosts={activeHosts}
             {principals}
             canEditGrants={isHumanPrincipal}
-            ongrantschanged={loadPeople}
+            ongrantschanged={async () => {
+              await Promise.all([loadPeople(), loadHosts()]);
+            }}
             canManage={canManageAccess}
             canArchive={canManageAccess && isHumanPrincipal}
             {workspaceHref}

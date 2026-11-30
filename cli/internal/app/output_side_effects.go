@@ -122,7 +122,7 @@ func commandSideEffectClass(command string) string {
 		return "external_side_effect"
 	}
 	if strings.HasPrefix(command, "attention ") {
-		if command == "attention place" || command == "attention agent set" || command == "attention feedback create" || command == "attention visits" {
+		if command == "attention visits" {
 			return "remote_coordination_write"
 		}
 		return "read_only"

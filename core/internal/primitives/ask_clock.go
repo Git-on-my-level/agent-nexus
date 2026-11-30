@@ -17,19 +17,25 @@ type automaticAsk struct {
 	payload                                          map[string]any
 }
 
+func askHasChoice(payload map[string]any, choice string) bool {
+	options, err := normalizeStringSlice(payload["response_proposals"])
+	return err == nil && slices.Contains(options, choice)
+}
+
 func askDefault(payload map[string]any) string {
 	if asMapValue(payload["stakes"])["irreversible"] == true {
 		return ""
 	}
-	choice := anyStringValue(payload["default"])
-	if choice != "" && slices.Contains(anyStringSlice(payload["response_proposals"]), choice) {
+	choice, _ := payload["default"].(string)
+	if choice != "" && askHasChoice(payload, choice) {
 		return choice
 	}
 	return ""
 }
 
 // ExpireDueAsks runs on the existing Escalator. The deadline ledger drives
-// the bounded page. The write transaction rechecks state and excludes access
+// the bounded page. A whole-second cutoff preserves the order of legacy
+// timestamps with mixed precision. The transaction excludes access
 // requests before any resolution can claim the ask.
 func (s *Store) ExpireDueAsks(ctx context.Context, now time.Time) error {
 	ctx = CanonicalMaintenanceContext(ctx)
@@ -39,13 +45,12 @@ func (s *Store) ExpireDueAsks(ctx context.Context, now time.Time) error {
 	}
 	return s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT a.ask_id,a.inbox_item_id,COALESCE(e.thread_id,''),a.subject_ref,a.requester,a.recipient,e.payload_json
-			FROM ask_deadlines d INDEXED BY idx_ask_deadlines_decide_by
-			CROSS JOIN brief_asks a ON a.ask_id=d.request_event_id
+			FROM brief_asks a INDEXED BY idx_brief_asks_expiry
 			CROSS JOIN events e ON e.id=a.ask_id
-			WHERE d.decide_by<=? AND a.state='open' AND a.kind='ask'
+			WHERE a.decide_by<? AND a.state='open' AND a.kind='ask'
 			AND COALESCE(e.trashed_at,'')='' AND NOT EXISTS (SELECT 1 FROM access_requests ar WHERE ar.request_event_id=a.ask_id)
-			ORDER BY d.decide_by,d.request_event_id LIMIT ?`,
-			now.UTC().Format("2006-01-02T15:04:05.000000000Z"), askExpiryPage)
+			ORDER BY a.decide_by,a.ask_id LIMIT ?`,
+			now.UTC().Format("2006-01-02T15:04:05"), askExpiryPage)
 		if err != nil {
 			return err
 		}
@@ -126,7 +131,7 @@ func (s *Store) resolveAutomaticAskTx(ctx context.Context, tx *accessTx, ask aut
 		return nil, ErrHumanAttentionAlreadyResponded
 	}
 	if answer != "" {
-		if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET answer_basis=? WHERE ask_id=?`, basis, ask.id); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET answer_basis=?,answer_for=? WHERE ask_id=?`, basis, stripActor(ask.recipient), ask.id); err != nil {
 			return nil, err
 		}
 	}

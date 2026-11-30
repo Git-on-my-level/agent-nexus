@@ -11,8 +11,7 @@ import (
 // Core keeps Decide to decisions: it returns the open ask for a repeat, the
 // human's answer for a question a standing ruling covers, and stores the rest
 // as an fyi when the human said this is not a decision. This file reports
-// those outcomes, and checks them before a subject card would be created for
-// an ask that is never filed.
+// those outcomes from the filing response.
 
 // askCostMaxRunes is core's bound on stakes.cost, checked here so a long
 // value fails before any write.

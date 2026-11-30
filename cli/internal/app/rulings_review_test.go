@@ -154,7 +154,7 @@ func TestRulingsConfirmationRequiresRecordedDecision(t *testing.T) {
 func TestRulingsProjectionRetriesLegacy404(t *testing.T) {
 	var reads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/rulings/projection" {
+		if r.URL.Path == "/rulings" {
 			if reads.Add(1) == 1 {
 				http.NotFound(w, r)
 				return
@@ -192,7 +192,7 @@ func testRulingWorkspaceNames(t *testing.T, secondaryScope string) {
 			switch r.URL.Path {
 			case "/auth/token":
 				_, _ = fmt.Fprint(w, `{"tokens":{"access_token":"secondary-token","expires_in":300}}`)
-			case "/rulings/projection":
+			case "/rulings":
 				_, _ = fmt.Fprintf(w, `{"source_revision":"fixture","rulings":[{"ruling_id":%q,"aliases":["R17"],"kind":"operating","scope":%q,"active":true,"status":"active","question":%q}]}`, id, scope, title)
 			case "/rulings/propose":
 				writes.Add(1)
@@ -319,7 +319,7 @@ func TestRulingsWithdrawAndConfirmRequests(t *testing.T) {
 	var writes []sent
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.URL.Path == "/rulings/projection":
+		case r.URL.Path == "/rulings":
 			_, _ = fmt.Fprint(w, `{"source_revision":"rev-7","rulings":[{"ruling_id":"R-20261128-02","kind":"operating","scope":"workspace","status":"proposed","question":"Merged"}]}`)
 		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/rulings/"):
 			var body map[string]any

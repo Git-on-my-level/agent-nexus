@@ -28,9 +28,7 @@ vi.mock("$lib/inboxResponseQueue.js", () => ({
   inboxResponseOverlay: writable({}),
   inboxUnsentResponses: writable([]),
 }));
-const outbox = vi.hoisted(() => ({
-  enqueuePmDecisionAnswer: vi.fn(async () => ({})),
-}));
+const outbox = vi.hoisted(() => ({}));
 vi.mock("$lib/mutationOutbox.js", () => ({
   ...outbox,
   mutationOutbox: writable([]),
@@ -250,40 +248,16 @@ describe("DecisionCard", () => {
     }
   });
 
-  it("answers a decision record through the durable decision route", async () => {
-    const record = brief.decisions.find((d) => d.ref === "decision:pm_7");
-    const { container, findByText } = render(DecisionCard, {
-      decision: record,
-      now: NOW,
-    });
-    await fireEvent.click(
-      container.querySelector('[data-decision-proposal="2"]'),
-    );
-    expect(outbox.enqueuePmDecisionAnswer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        decisionId: "pm_7",
-        revision: 3,
-        approve: false,
-      }),
-    );
-    expect(queue.queueInboxResponse).not.toHaveBeenCalled();
-    await findByText(/^Answer sent\.$/);
-  });
-
-  it("keeps the answer and says so when it cannot be saved", async () => {
-    outbox.enqueuePmDecisionAnswer.mockRejectedValueOnce(new Error("quota"));
-    const record = brief.decisions.find((d) => d.ref === "decision:pm_7");
-    const { container, findByRole } = render(DecisionCard, {
-      decision: record,
-      now: NOW,
-    });
-    await fireEvent.click(
-      container.querySelector('[data-decision-proposal="1"]'),
-    );
-    expect((await findByRole("alert")).textContent).toContain("not sent");
+  it("shows a configured default before it applies", () => {
+    const decision = {
+      ...merge,
+      defaultAnswer: "Wait",
+      decideBy: "2026-11-01T00:00:00Z",
+    };
+    const { getByText } = render(DecisionCard, { decision, now: NOW });
     expect(
-      container.querySelector('[data-decision-proposal="1"]'),
-    ).not.toBeNull();
+      getByText("At the deadline, the answer will be “Wait”."),
+    ).toBeTruthy();
   });
 });
 

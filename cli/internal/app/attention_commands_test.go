@@ -42,12 +42,12 @@ func TestAttentionCLIAndPreflight(t *testing.T) {
 			t.Fatalf("invalid args accepted: %v", args)
 		}
 	}
-	for _, name := range []string{"attention place", "attention agent set", "attention feedback create", "attention visits"} {
+	for _, name := range []string{"attention visits"} {
 		if commandSideEffectClass(name) != "remote_coordination_write" {
 			t.Fatal(name)
 		}
 	}
-	for _, name := range []string{"attention items", "attention feedback list", "attention agent get"} {
+	for _, name := range []string{"attention changes"} {
 		if commandSideEffectClass(name) != "read_only" {
 			t.Fatal(name)
 		}

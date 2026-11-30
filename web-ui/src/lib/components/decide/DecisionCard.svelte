@@ -112,6 +112,9 @@
   let structured = $derived(
     decision.kind === "access" || decision.kind === "ruling_proposal",
   );
+  let elsewhere = $derived(decision.kind === "host");
+  let elsewhereHref = $derived(href("/access"));
+  let confirming = $state("");
   /** "Make this a ruling": the answer becomes a ruling once it is sent. */
   let always = $state(false);
   standing.watchStandingAnswers();
@@ -510,7 +513,6 @@
       {decision}
       {itemId}
       {rich}
-      {href}
       {binding}
       {onAnswered}
       disabled={answered}

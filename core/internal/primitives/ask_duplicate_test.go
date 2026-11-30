@@ -35,7 +35,7 @@ func TestRepeatedOpenAskReturnsTheOpenAsk(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := func(actor string, subject map[string]any, extra map[string]any) (map[string]any, error) {
-		payload := map[string]any{"subject_ref": subject["ref"], "requester_actor_id": actor, "kind": "ask", "title": "  proceed ", "response_proposals": []string{"Proceed"}}
+		payload := map[string]any{"subject_ref": subject["ref"], "requester_actor_id": actor, "kind": "ask", "title": "  proceed ", "response_proposals": []string{"Proceed", "Wait"}}
 		for k, v := range extra {
 			payload[k] = v
 		}

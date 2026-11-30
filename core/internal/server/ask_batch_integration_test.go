@@ -239,7 +239,7 @@ func TestAskRespondSuppressesWakeForDeliveryNone(t *testing.T) {
 					"subject_ref":        "thread:" + threadID,
 					"requester_actor_id": agent.ActorID,
 					"requester_label":    agent.Username,
-					"response_proposals": []any{"Noted"},
+					"response_proposals": []any{"Noted", "Discuss"},
 					"delivery":           delivery,
 				},
 				"provenance": map[string]any{"sources": []string{"event:cli.ask"}},

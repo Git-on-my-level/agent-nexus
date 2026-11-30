@@ -22,8 +22,11 @@ func installAskClock(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE brief_asks SET decide_by=? WHERE state='open' AND decide_by IS NULL AND kind='ask'`, plain); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_brief_asks_lapse ON brief_asks(answered_at DESC,ask_id)
+	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_brief_asks_lapse ON brief_asks(recipient,answered_at DESC,ask_id)
 		WHERE state='withdrawn' AND responder='system'`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_brief_asks_expiry ON brief_asks(decide_by,ask_id) WHERE kind='ask' AND state='open' AND decide_by IS NOT NULL`); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DROP TRIGGER IF EXISTS brief_asks_insert`); err != nil {

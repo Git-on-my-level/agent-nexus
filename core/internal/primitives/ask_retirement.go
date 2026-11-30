@@ -254,8 +254,7 @@ func (s *Store) RetireAsk(ctx context.Context, principal auth.Principal, ref, ke
 			if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET state='open',answered_at=NULL,responder='',response_event_id='' WHERE ask_id=?`, resolved.ID); err != nil {
 				return err
 			}
-			// Restore the original deadline to the pending-normalization ledger. Never
-			// extend the deadline or reset any original option/revision metadata.
+			// Restore the deadline ledger and give a lapse a fresh decision window.
 			if _, err = tx.ExecContext(ctx, `INSERT INTO ask_deadlines(request_event_id,requester_actor_id,ask_ts,by_raw,blocks_count) SELECT id,?,ts,trim(COALESCE(json_extract(payload_json,'$.payload.decide_by'),json_extract(payload_json,'$.payload.by'),'')),CASE WHEN json_type(payload_json,'$.payload.blocks')='array' THEN json_array_length(payload_json,'$.payload.blocks') ELSE 0 END FROM events WHERE id=? ON CONFLICT DO NOTHING`, requester, resolved.ID); err != nil {
 				return err
 			}

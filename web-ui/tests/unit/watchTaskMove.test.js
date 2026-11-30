@@ -104,17 +104,17 @@ it("keeps a version-1 work.create card and a drag anchor on the same move", asyn
 
 it("files a request for a card Nexus does not own", async () => {
   const work = watchWork({ authority: "github", version: 4 });
-  work.source.revision = "abc";
-  work.decision_revision = "abc";
+  work.thread_id = "discussion";
   const entry = await enqueueTaskMove(watchDraft(work, "in_progress"), {
     draftTarget: "tasks:move",
   });
-  expect(entry.operation).toBe("pm.decisions.create");
-  expect(entry.request.body).toMatchObject({
+  expect(entry.operation).toBe("events.create");
+  expect(entry.request.event).toMatchObject({
     actor_id: "actor-1",
-    payload: { phase: "in_progress" },
+    type: "message_posted",
+    thread_id: "discussion",
+    payload: { text: expect.stringContaining("In progress at GitHub") },
   });
-  expect(entry.request.body).not.toHaveProperty("column_key");
 });
 
 it("still requires evidence before done and reports that reason", () => {

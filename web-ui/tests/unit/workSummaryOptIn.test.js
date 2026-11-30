@@ -110,9 +110,6 @@ describe("no card read is left opted out", () => {
       "resolves a /r/ link to the task's handle and redirects; shows no state",
     ],
     [
-      "names the source behind an inbox row",
-    ],
-    [
       "listWork src/routes/o/[organization]/w/[workspace]/integrations/+page.svelte",
       "counts and lists tasks per connection; shows read freshness, not state",
     ],

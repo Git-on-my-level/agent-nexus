@@ -428,16 +428,8 @@ func briefInboxKind(kind string) string {
 	}
 }
 
-// collapseBatches folds the open members of a batch into the first (most
-// urgent) member's decision. A batch is either asks filed together through
-// POST /asks/batch (their pinned batch_id) or an accepted curation batch
-// proposal. The member list only includes asks already on this page, so a
-// batch never reveals or counts a member the reader cannot see.
-//
-// The kept decision's inbox_item_id is the id that answers every member.
-// A filed batch uses the inbox projection's id: the oldest member of the
-// full batch, withdrawn or off this page. A curation batch uses
-// inbox:curation-batch:<key>.
+// collapseBatches groups questions filed together into their shared decision.
+// Topic grouping leaves each question's response binding independent.
 func (b *briefBuild) collapseBatches(items []map[string]any, metas []briefDecisionMeta) ([]map[string]any, error) {
 	if len(metas) < 2 || len(metas) != len(items) {
 		return items, nil
@@ -484,10 +476,7 @@ func (b *briefBuild) collapseBatches(items []map[string]any, metas []briefDecisi
 	return out, nil
 }
 
-// batchRespondInboxID is the single inbox id that answers the group. A filed
-// batch uses the same id the inbox projection derives. anchors holds that
-// oldest full-batch member; without one, the oldest open member on the page
-// is the fallback. A curation batch uses a stable id the respond handler fans out.
+// batchRespondInboxID uses the same anchor as the inbox projection.
 func batchRespondInboxID(key string, group []int, metas []briefDecisionMeta, anchors map[string]briefDecisionMeta) string {
 	if strings.HasPrefix(key, "filed:") {
 		batchID := strings.TrimPrefix(key, "filed:")
@@ -512,10 +501,7 @@ func batchRespondInboxID(key string, group []int, metas []briefDecisionMeta, anc
 		}
 		return HumanAttentionInboxItemID(kind, page.thread, batchID, anchor.askID)
 	}
-	if strings.TrimSpace(key) == "" {
-		return ""
-	}
-	return CurationBatchInboxItemID(key)
+	return ""
 }
 
 func (a BriefAsk) blocksJSON(titles map[string]string) []map[string]any {

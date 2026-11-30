@@ -5,9 +5,7 @@
    * stated once on top, each question with its options (recommendation
    * marked) and a free-text "other", and one submit. Questions left
    * unanswered stay open: the submit is partial and core keeps the item with
-   * only those. Anything else (a curation batch, an older payload) is the
-   * grouped list answered by the card's own proposals, with Ungroup when the
-   * group is a curation batch.
+   * only those. Older batch payloads use the card's shared proposals.
    */
   import AskPresentation from "./AskPresentation.svelte";
   import { durableDraft } from "$lib/actions/durableDraft.js";
@@ -25,7 +23,6 @@
     itemId,
     rich = false,
     disabled = false,
-    href,
     organizationSlug,
     workspaceSlug,
     binding = null,

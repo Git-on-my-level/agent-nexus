@@ -557,7 +557,7 @@ func (a *App) runHostDoctor(ctx context.Context, cfg config.Resolved) (*commandR
 	checks = append(checks, agentctlPresenceDoctorCheck(agentctlErr))
 	if home, homeErr := a.skillHome(""); homeErr == nil {
 		if skillsConfigDir, dirErr := resolveSkillsConfigDir(home, cfg.ConfigDir); dirErr == nil {
-			preferences, _, prefErr := readSkillsSyncConfig(skillsConfigDir)
+			_, _, prefErr := readSkillsSyncConfig(skillsConfigDir)
 			if prefErr == nil {
 				roles := []string{"participant"}
 				targets := detectSkillHarnesses(home, a.Getenv, a.skillsLookPath())

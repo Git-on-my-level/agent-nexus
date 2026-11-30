@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import { buildInboxRows, filterMailbox } from "../../src/lib/inboxMailbox.js";
 
-
 it("keeps human next actors in Needs you and prioritizes asks over routine Watching edits", () => {
   const rows = buildInboxRows({
     humanIds: new Set(["operator"]),

@@ -66,11 +66,8 @@ func TestTellPostsAnFYIAndRulingsListReads(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/cards/"):
 			fmt.Fprint(w, `{"card":{"id":"c1","ref":"card:support","thread_id":"thread-1"}}`)
-		case r.Method == http.MethodGet && r.URL.Path == "/rulings/projection":
-			w.WriteHeader(http.StatusNotFound)
-			fmt.Fprint(w, `{"error":{"code":"not_found"}}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/rulings":
-			fmt.Fprint(w, `{"rulings":[{"ref":"ruling:r1","kind":"answer","question":"Rerun?","answer":"Yes","uses":3,"active":true},{"ref":"ruling:r2","kind":"not_a_decision","question":"Digest 1","requester":"guard","uses":1,"active":true}]}`)
+			fmt.Fprint(w, `{"source_revision":"fixture","rulings":[{"ruling_id":"R-20261015-01","ref":"ruling:R-20261015-01","kind":"operating","question":"Rerun?","body":"Yes","scope":"workspace","topic":"diagnostic","status":"active","uses":3,"active":true},{"ruling_id":"R-20261015-02","ref":"ruling:R-20261015-02","kind":"operating","question":"Digest 1","body":"File this as a tell.","scope":"workspace","topic":"diagnostic","status":"active","uses":1,"active":true}]}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/events":
 			var input map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&input)
@@ -89,7 +86,7 @@ func TestTellPostsAnFYIAndRulingsListReads(t *testing.T) {
 		t.Fatalf("payload=%v output=%s", payload, raw)
 	}
 	text := runCLIForTest(t, home, map[string]string{}, nil, []string{"--base-url", server.URL, "--as", "agent-a", "rulings", "list"})
-	for _, want := range []string{`ruling:r1  "Rerun?" → "Yes" · applies whoever asks · used 3×`, "not a decision when guard asks: use anx tell"} {
+	for _, want := range []string{`R-20261015-01  "Rerun?" · active · workspace/diagnostic`, `R-20261015-02  "Digest 1"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("rulings list lacks %q: %s", want, text)
 		}

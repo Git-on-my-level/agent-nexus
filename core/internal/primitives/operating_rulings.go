@@ -60,6 +60,8 @@ type OperatingRuling struct {
 	// it and DecidedFor the human. DecidedBy stays the confirming agent.
 	DecisionRef, DecidedFor               string
 	MatchKind, MatchTitle, MatchRequester string
+	Uses                                  int
+	LastUsedAt                            string
 }
 
 // OperatingRulingDecision is the answered ask an agent cites to confirm. It
@@ -83,7 +85,7 @@ func (r OperatingRuling) ContentDigest() string {
 const MaxOperatingRulingAliases = 64
 
 func (r OperatingRuling) JSON() map[string]any {
-	out := StandingRuling{ID: r.RulingID, Kind: "operating", Question: r.Title, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, RevokedBy: r.RevokedBy, RevokedAt: r.RevokedAt}.JSON()
+	out := StandingRuling{ID: r.RulingID, Kind: "operating", Question: r.Title, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, RevokedBy: r.RevokedBy, RevokedAt: r.RevokedAt, Uses: r.Uses, LastUsedAt: r.LastUsedAt}.JSON()
 	out["ruling_id"], out["scope"], out["topic"], out["body"] = r.RulingID, r.Scope, r.Topic, r.Body
 	out["source_quote"], out["aliases"], out["relations"] = r.SourceQuote, r.Aliases, r.Relations
 	out["status"], out["active"] = r.Status, r.Status == "active"
@@ -109,12 +111,12 @@ func (r OperatingRuling) JSON() map[string]any {
 	return out
 }
 
-const operatingRulingColumns = `ruling_id,ruling_title,aliases_json,scope,topic,body,source_quote,source,status_hint,superseded_by_hint,relations_json,created_by,created_at,decided_by,decided_at,status,superseded_by,revoked_by,COALESCE(revoked_at,''),decision_ref,decided_for,kind,title_key,requester`
+const operatingRulingColumns = `ruling_id,ruling_title,aliases_json,scope,topic,body,source_quote,source,status_hint,superseded_by_hint,relations_json,created_by,created_at,decided_by,decided_at,status,superseded_by,revoked_by,COALESCE(revoked_at,''),decision_ref,decided_for,kind,title_key,requester,uses,COALESCE(last_used_at,'')`
 
 func scanOperatingRuling(row interface{ Scan(...any) error }) (OperatingRuling, error) {
 	var r OperatingRuling
 	var aliases, relations string
-	err := row.Scan(&r.RulingID, &r.Title, &aliases, &r.Scope, &r.Topic, &r.Body, &r.SourceQuote, &r.Source, &r.StatusHint, &r.SupersededByHint, &relations, &r.CreatedBy, &r.CreatedAt, &r.DecidedBy, &r.DecidedAt, &r.Status, &r.SupersededBy, &r.RevokedBy, &r.RevokedAt, &r.DecisionRef, &r.DecidedFor, &r.MatchKind, &r.MatchTitle, &r.MatchRequester)
+	err := row.Scan(&r.RulingID, &r.Title, &aliases, &r.Scope, &r.Topic, &r.Body, &r.SourceQuote, &r.Source, &r.StatusHint, &r.SupersededByHint, &relations, &r.CreatedBy, &r.CreatedAt, &r.DecidedBy, &r.DecidedAt, &r.Status, &r.SupersededBy, &r.RevokedBy, &r.RevokedAt, &r.DecisionRef, &r.DecidedFor, &r.MatchKind, &r.MatchTitle, &r.MatchRequester, &r.Uses, &r.LastUsedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}

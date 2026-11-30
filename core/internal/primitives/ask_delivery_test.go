@@ -397,7 +397,7 @@ func sourceAskFixture(t *testing.T, s *Store, board string) (map[string]any, map
 	if err != nil {
 		t.Fatal(err)
 	}
-	ask, err := s.AppendTaskAttentionEvent(ctx, "requester", map[string]any{"type": "human_attention_requested", "thread_id": work["thread_id"], "refs": []string{anyStringValue(work["ref"])}, "payload": map[string]any{"kind": "ask", "title": "Source question", "subject_ref": work["ref"], "requester_actor_id": "requester"}})
+	ask, err := s.AppendTaskAttentionEvent(ctx, "requester", map[string]any{"type": "human_attention_requested", "thread_id": work["thread_id"], "refs": []string{anyStringValue(work["ref"])}, "payload": map[string]any{"kind": "ask", "title": "Source question", "subject_ref": work["ref"], "requester_actor_id": "requester", "response_proposals": []string{"Proceed", "Wait"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +477,7 @@ func TestAskCompatibilityCardRollsBackWithEvent(t *testing.T) {
 	if err := ws.DB().QueryRow(`SELECT count(*) FROM cards`).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	_, err := s.AppendTaskAttentionEvent(context.Background(), "requester", map[string]any{"type": "human_attention_requested", "thread_id": card["thread_id"], "refs": []string{"thread:" + anyStringValue(card["thread_id"])}, "payload": map[string]any{"subject_ref": "thread:" + anyStringValue(card["thread_id"]), "title": "Legacy question"}})
+	_, err := s.AppendTaskAttentionEvent(context.Background(), "requester", map[string]any{"type": "human_attention_requested", "thread_id": card["thread_id"], "refs": []string{"thread:" + anyStringValue(card["thread_id"])}, "payload": map[string]any{"subject_ref": "thread:" + anyStringValue(card["thread_id"]), "title": "Legacy question", "response_proposals": []string{"Proceed", "Wait"}}})
 	if err == nil {
 		t.Fatal("expected failed publication")
 	}
@@ -502,7 +502,7 @@ func TestAskSourceClosureBackfillAndNullOwner(t *testing.T) {
 		t.Fatalf("null owner %#v %v", response, err)
 	}
 	// A previously indexed open ask predating the effective-closure migration.
-	pending, err := s.AppendEvent(context.Background(), "requester", map[string]any{"type": "human_attention_requested", "refs": []string{anyStringValue(work["ref"])}, "thread_id": work["thread_id"], "payload": map[string]any{"subject_ref": work["ref"], "requester_actor_id": "requester"}})
+	pending, err := s.AppendEvent(context.Background(), "requester", map[string]any{"type": "human_attention_requested", "refs": []string{anyStringValue(work["ref"])}, "thread_id": work["thread_id"], "payload": map[string]any{"subject_ref": work["ref"], "requester_actor_id": "requester", "response_proposals": []string{"Proceed", "Wait"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,7 +533,7 @@ func TestAskSourceClosureBackfillAndNullOwner(t *testing.T) {
 	}
 }
 
-func TestAskCompatibilityCardInheritsEntireAskPrivacy(t *testing.T) {
+func TestAskOnStandingCardRetainsEntireAskPrivacy(t *testing.T) {
 	t.Parallel()
 	for _, dependency := range []string{"body", "thread", "provenance"} {
 		t.Run(dependency, func(t *testing.T) {
@@ -547,7 +547,7 @@ func TestAskCompatibilityCardInheritsEntireAskPrivacy(t *testing.T) {
 				t.Fatal(err)
 			}
 			thread := anyStringValue(public["thread_id"])
-			event := map[string]any{"type": "human_attention_requested", "thread_id": thread, "summary": "Secret decision", "refs": []string{"thread:" + thread}, "payload": map[string]any{"kind": "ask", "title": "Secret decision", "subject_ref": "thread:" + thread, "requester_actor_id": "requester"}}
+			event := map[string]any{"type": "human_attention_requested", "thread_id": thread, "summary": "Secret decision", "refs": []string{"thread:" + thread}, "payload": map[string]any{"kind": "ask", "title": "Secret decision", "subject_ref": "thread:" + thread, "requester_actor_id": "requester", "response_proposals": []string{"Proceed", "Wait"}}}
 			switch dependency {
 			case "body":
 				event["payload"].(map[string]any)["body"] = "Discuss " + anyStringValue(hidden["ref"])
@@ -563,13 +563,9 @@ func TestAskCompatibilityCardInheritsEntireAskPrivacy(t *testing.T) {
 			ref := anyStringValue(asMapValue(ask["payload"])["subject_ref"])
 			for _, actor := range []string{"stranger", "unauthorized-agent", "requester"} {
 				scope := WithAccessScope(ctx, AccessScope{ActorID: actor})
-				_, e := s.GetWork(scope, ref)
-				if actor == "requester" {
-					if e != nil {
-						t.Fatal(e)
-					}
-				} else if !errors.Is(e, ErrNotFound) {
-					t.Fatalf("%s read compatibility card: %v", actor, e)
+				standing, err := s.GetWork(scope, ref)
+				if err != nil || standing["title"] != "Asks" {
+					t.Fatalf("standing card should show only its generic label: %v %v", standing, err)
 				}
 				if s.CanAccessResource(scope, "event", anyStringValue(ask["id"])) != (actor == "requester") {
 					t.Fatalf("event access %s", actor)
@@ -585,7 +581,7 @@ func TestAskSourceReopenDoesNotWithdrawNewAsk(t *testing.T) {
 	work, _ := sourceAskFixture(t, s, anyStringValue(card["board_id"]))
 	sourceAskObservation(t, s, work, "cancel", "reported", map[string]any{"phase": "cancelled"})
 	sourceAskObservation(t, s, work, "reopen", "reported", map[string]any{"phase": "ready"})
-	ask, err := s.AppendTaskAttentionEvent(context.Background(), "requester", map[string]any{"type": "human_attention_requested", "thread_id": work["thread_id"], "refs": []string{anyStringValue(work["ref"])}, "payload": map[string]any{"subject_ref": work["ref"], "requester_actor_id": "requester"}})
+	ask, err := s.AppendTaskAttentionEvent(context.Background(), "requester", map[string]any{"type": "human_attention_requested", "thread_id": work["thread_id"], "refs": []string{anyStringValue(work["ref"])}, "payload": map[string]any{"subject_ref": work["ref"], "requester_actor_id": "requester", "response_proposals": []string{"Proceed", "Wait"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

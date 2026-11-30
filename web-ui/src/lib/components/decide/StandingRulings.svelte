@@ -71,10 +71,13 @@
     if (!fragment.startsWith("revoke-")) return;
     open = true;
     if (state !== "ready") await load();
-    while (
+    for (
+      let page = 0;
+      page < 10 &&
       cursor &&
       !pageError &&
-      !rulings.some((row) => `revoke-${row.id}` === fragment)
+      !rulings.some((row) => `revoke-${row.id}` === fragment);
+      page += 1
     ) {
       await loadMore();
     }
@@ -165,8 +168,8 @@
         </p>
       {:else if !shown.length}
         <p class="text-meta text-fg-muted" data-standing-rulings-empty>
-          None yet. An answer becomes a ruling when you tick “Always answer this
-          way” before answering.
+          None yet. An answer becomes a ruling when you tick “Make this a
+          ruling” before answering.
         </p>
       {:else}
         <ul class="m-0 list-none space-y-2 p-0">

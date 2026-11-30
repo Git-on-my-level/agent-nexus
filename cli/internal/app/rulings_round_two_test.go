@@ -47,7 +47,7 @@ func TestRulingsEquivalentWorkspaceBaseFetchedOnce(t *testing.T) {
 		switch r.URL.Path {
 		case "/auth/token":
 			t.Error("selected workspace was opened a second time with host credentials")
-		case "/rulings/projection":
+		case "/rulings":
 			projectionReads.Add(1)
 			_, _ = fmt.Fprint(w, `{"source_revision":"fixture","rulings":[{"ruling_id":"R-20261127-01","kind":"operating","scope":"account","active":true,"question":"One workspace"}]}`)
 		default:
@@ -66,7 +66,7 @@ func TestRulingsEquivalentWorkspaceBaseFetchedOnce(t *testing.T) {
 
 func TestRulingsPullRequiresOperatingProjection(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/rulings/projection" {
+		if r.URL.Path == "/rulings" {
 			http.NotFound(w, r)
 			return
 		}
@@ -82,7 +82,7 @@ func TestRulingsPullRequiresOperatingProjection(t *testing.T) {
 func TestRulingsLegacyPagesReuseShortCacheAndProbeProjection(t *testing.T) {
 	var projectionReads, legacyReads atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/rulings/projection" {
+		if r.URL.Path == "/rulings" {
 			projectionReads.Add(1)
 			http.NotFound(w, r)
 			return
@@ -112,7 +112,7 @@ func TestRulingsLegacyAliasConflictIsIsolated(t *testing.T) {
 	var writes atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/rulings/projection":
+		case "/rulings":
 			aliases := "[]"
 			if collision.Load() {
 				aliases = `["ruling_old123"]`
@@ -154,7 +154,7 @@ func TestRulingsReproposeAfterTerminalStatus(t *testing.T) {
 			reqs := make(chan rulingWrite, 1)
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
-				case "/rulings/projection":
+				case "/rulings":
 					_, _ = fmt.Fprintf(w, `{"source_revision":"fixture","rulings":[{"ruling_id":"R-20261127-01","kind":"operating","scope":"workspace","topic":"test","body":"Routing","source_quote":"Quote","question":"Routing","status":%q}]}`, status)
 				case "/rulings/propose":
 					var proposal rulingWrite

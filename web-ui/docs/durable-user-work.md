@@ -666,7 +666,6 @@ that a 524 followed by reload/online does not resend the unkeyed write.
 | Root actor creation             | `createActor` in the shell; preserve the complete creation form                                                    |
 | Watch dashboard chooser         | `setWorkspaceDashboard`; preserve the selected document                                                            |
 | Access and agent details        | Host patches/revocation, enrollment token creation/revocation, human invites/revocation and principal revocation   |
-| Access administrator grants     | Grant/revoke mutations in `AuthAdminGrants`                                                                        |
 | Setup prompt and workspace tour | Enrollment token issuance/revocation; audit their cleanup and authentication boundaries                            |
 | Secrets                         | Creation/deletion; preserve complete owner-scoped authored work and audit original receipt/private result handling |
 | Task refresh                    | `requestWorkRefresh`; preserve the requested target and original intent                                            |

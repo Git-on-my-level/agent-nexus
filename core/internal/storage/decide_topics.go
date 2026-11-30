@@ -30,7 +30,10 @@ func migrateRulingIDs(ctx context.Context, tx *sql.Tx) error {
 	for _, row := range batch {
 		at, err := time.Parse(time.RFC3339Nano, row.at)
 		if err != nil {
-			at = time.Unix(0, 0)
+			at, err = time.Parse(time.DateOnly, row.at)
+			if err != nil {
+				at = time.Unix(0, 0)
+			}
 		}
 		id, err := rulingid.Next(ctx, tx, at)
 		if err != nil {

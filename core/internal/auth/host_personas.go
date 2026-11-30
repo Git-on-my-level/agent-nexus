@@ -55,6 +55,7 @@ const (
 // are set by IssueHostAgentToken for the token response and never serialized
 // with the agent itself.
 type HostAgent struct {
+	Grants           []string `json:"grants,omitempty"`
 	ID               string   `json:"id"`
 	Ref              string   `json:"ref"`
 	ActorID          string   `json:"actor_id"`

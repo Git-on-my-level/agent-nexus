@@ -24,11 +24,14 @@ func principalGrants(metadata string, legacy bool, kind string) []string {
 	if kind == string(PrincipalKindHuman) {
 		return slices.Clone(knownGrants)
 	}
-	var stored struct{ Grants []string }
+	var stored struct {
+		Grants    []string
+		AuthAdmin bool `json:"auth_admin"`
+	}
 	_ = json.Unmarshal([]byte(metadata), &stored)
 	out := []string{}
 	for _, grant := range knownGrants {
-		if (legacy && grant == GrantAccessAdmin) || slices.Contains(stored.Grants, grant) {
+		if ((legacy || stored.AuthAdmin) && grant == GrantAccessAdmin) || slices.Contains(stored.Grants, grant) {
 			out = append(out, grant)
 		}
 	}
@@ -118,10 +121,11 @@ func (s *Store) SetGrants(ctx context.Context, target string, requested []string
 // can be answered on behalf of a human when the workspace has one live human.
 func AskHumanRecipientTx(ctx context.Context, tx Transaction, actor string) (string, error) {
 	ctx = resourceaccess.WithoutPolicy(ctx)
-	query := `SELECT actor_id FROM agents a WHERE revoked_at IS NULL AND ` + principalKindExpr("a") + `='human'`
+	query := `SELECT actor_id FROM agents INDEXED BY idx_agents_active_humans
+		WHERE revoked_at IS NULL AND json_extract(metadata_json,'$.principal_kind')='human'`
 	var args []any
 	if actor != "" {
-		query += ` AND actor_id=?`
+		query = `SELECT actor_id FROM agents a WHERE actor_id=? AND revoked_at IS NULL AND ` + principalKindExpr("a") + `='human'`
 		args = append(args, actor)
 	}
 	rows, err := tx.QueryContext(ctx, query+` LIMIT 2`, args...)

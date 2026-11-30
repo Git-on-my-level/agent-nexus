@@ -190,14 +190,26 @@ func (b *briefBuild) lapsedAsks() ([]map[string]any, error) {
 		return out, nil
 	}
 	id, prefixed := b.readerIDs()
-	rows, err := b.s.db.QueryContext(b.ctx, `SELECT a.ask_id,a.title,r.id
-		FROM brief_asks a INDEXED BY idx_brief_asks_lapse
+	since := b.now.Add(-briefAnsweredWindow).Format(time.RFC3339)
+	rows, err := b.s.db.QueryContext(b.groupingContext(), `WITH candidates AS (
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_lapse
+			WHERE state='withdrawn' AND responder='system' AND recipient=? AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+		UNION
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_lapse
+			WHERE state='withdrawn' AND responder='system' AND recipient=? AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+		UNION
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_lapse
+			WHERE state='withdrawn' AND responder='system' AND recipient='' AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+	)
+	SELECT a.ask_id,a.title,r.id
+		FROM candidates c CROSS JOIN brief_asks a ON a.ask_id=c.ask_id
 		CROSS JOIN events e ON e.id=a.ask_id CROSS JOIN events r ON r.id=a.response_event_id
-		WHERE a.state='withdrawn' AND a.responder='system' AND a.answered_at>=?
-		AND a.recipient IN ('',?,?) AND r.type='human_attention_withdrawn'
-		AND json_extract(r.payload_json,'$.payload.reason')='expired'
+		WHERE r.type='human_attention_withdrawn' AND json_extract(r.payload_json,'$.payload.reason')='expired'
 		AND COALESCE(e.trashed_at,'')='' AND COALESCE(r.trashed_at,'')=''
-		ORDER BY a.answered_at DESC,a.ask_id LIMIT ?`, b.now.Add(-briefAnsweredWindow).Format(time.RFC3339), id, prefixed, BriefSectionLimit)
+		ORDER BY a.answered_at DESC,a.ask_id LIMIT ?`, id, since, BriefSectionLimit, prefixed, since, BriefSectionLimit, since, BriefSectionLimit, BriefSectionLimit)
 	if err != nil {
 		return nil, err
 	}

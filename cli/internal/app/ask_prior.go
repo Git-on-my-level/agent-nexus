@@ -40,12 +40,6 @@ func askLifecycleNames(ev, ask map[string]any) bool {
 	return slices.Contains(names, responseAskID(payload))
 }
 
-func (a *App) findPriorAsk(ctx context.Context, cfg config.Resolved, threadID, title string) *priorAsk {
-	return priorAskIn(a.priorAskEvents(ctx, cfg, threadID), title)
-}
-
-// priorAskEvents reads events newest first. Prior-ask lookup is advisory: a failed
-// read must not stop an agent reaching a human, so it reports nothing found.
 func (a *App) priorAskEvents(ctx context.Context, cfg config.Resolved, threadID string) []any {
 	path := "/events?thread_id=" + url.QueryEscape(threadID) + "&type=human_attention_requested,human_attention_responded,human_attention_withdrawn,human_attention_retired,human_attention_reopened,human_attention_revised&limit=" + askPriorEventLimit
 	result, err := a.invokeRawJSON(ctx, cfg, "ask prior", "GET", path, nil)
@@ -208,22 +202,4 @@ func (a *App) repeatedAskBatch(ctx context.Context, cfg config.Resolved, entries
 		"created":   false,
 	}
 	return result, nil
-}
-
-// priorRulings warns about decisions already recorded on the subject, which is
-// the only way an agent in another session finds out the human already ruled.
-func (a *App) priorRulings(ctx context.Context, cfg config.Resolved, threadID string) []output.Warning {
-	path := "/events?thread_id=" + url.QueryEscape(threadID) + "&type=message_posted&limit=50"
-	result, err := a.invokeRawJSON(ctx, cfg, "ask rulings", "GET", path, nil)
-	if err != nil {
-		return nil
-	}
-	for _, raw := range asSlice(commandResultBody(result)["events"]) {
-		ev := asMap(raw)
-		payload := asMap(ev["payload"])
-		if anyString(payload["decided_by"]) != "" {
-			return []output.Warning{askWarning("ask_prior_ruling", "this card has a recorded ruling; check it still leaves this open: "+truncateRunes(anyString(payload["text"]), 200), nil)}
-		}
-	}
-	return nil
 }

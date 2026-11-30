@@ -124,6 +124,14 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 			body["refs"] = uniqueSortedStrings(append(refs, "thread:"+cardThread, subject))
 		}
 	}
+	var topic string
+	if raw, exists := payload["topic"]; exists {
+		var ok bool
+		topic, ok = raw.(string)
+		if !ok || !askTopic.MatchString(topic) {
+			return nil, nil, workInvalid("topic must be a slug")
+		}
+	}
 	kind := strings.TrimSpace(anyStringValue(payload["kind"]))
 	var proposals []string
 	if raw := payload["response_proposals"]; raw != nil {
@@ -190,10 +198,7 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 	if err = insertPreparedEvent(ctx, tx, prepared); err != nil {
 		return nil, nil, err
 	}
-	if topic := anyStringValue(payload["topic"]); topic != "" && body["type"] == "human_attention_requested" {
-		if !askTopic.MatchString(topic) {
-			return nil, nil, workInvalid("topic must be a slug")
-		}
+	if topic != "" && body["type"] == "human_attention_requested" {
 		if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET topic=? WHERE ask_id=?`, topic, prepared.Body["id"]); err != nil {
 			return nil, nil, err
 		}

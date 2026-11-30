@@ -13,7 +13,6 @@ import (
 
 type rulingStore interface {
 	CreateStandingRuling(ctx context.Context, actorID, askID, kind, answer string, now time.Time) (primitives.StandingRuling, error)
-	StandingRulings(ctx context.Context, includeRevoked bool) ([]primitives.StandingRuling, error)
 	RevokeStandingRuling(ctx context.Context, actorID, id string, now time.Time) (primitives.StandingRuling, error)
 	RecordStandingRulingUse(ctx context.Context, id string, now time.Time) error
 }
@@ -24,28 +23,6 @@ func rulingStoreFrom(w http.ResponseWriter, opts handlerOptions) (rulingStore, b
 		writeError(w, http.StatusServiceUnavailable, "primitives_unavailable", "standing rulings store is not configured")
 	}
 	return store, ok
-}
-
-// handleListRulings returns at most primitives.StandingRulingListLimit
-// rulings, newest first: one indexed page however large the workspace is.
-func handleListRulings(w http.ResponseWriter, r *http.Request, opts handlerOptions) {
-	if _, ok := requireAuthenticatedPrincipal(w, r, opts); !ok {
-		return
-	}
-	store, ok := rulingStoreFrom(w, opts)
-	if !ok {
-		return
-	}
-	rulings, err := store.StandingRulings(r.Context(), r.URL.Query().Get("include_revoked") == "true")
-	if err != nil {
-		writeReadInternalError(w, r, err, "cannot list standing rulings")
-		return
-	}
-	out := make([]map[string]any, 0, len(rulings))
-	for _, ruling := range rulings {
-		out = append(out, ruling.JSON())
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"rulings": out})
 }
 
 // handleCreateRuling makes a human's answer to one ask durable. Only a human

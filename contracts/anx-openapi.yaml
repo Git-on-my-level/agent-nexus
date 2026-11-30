@@ -10173,6 +10173,7 @@ components:
         name: {type: string, description: Derived agents use AgentName rules; excluded legacy standalone agents retain their previous username.}
         handle: {type: string, description: Derived agents use `<name>.<host_slug>`.}
         display_name: {type: string}
+        grants: {type: array, items: {type: string}, description: Explicit permissions on an agent in the host response.}
         identity_kind: {type: string, enum: [derived, adopted, standalone]}
         state: {type: string, enum: [waiting_on_human, working, idle, stale]}
         bridge_online: {type: boolean}
@@ -12200,7 +12201,7 @@ components:
           type: array
           description: >
             Ordered agent-provided response suggestions; index 0 is the recommended response
-            (highlighted in the respond UI). Attention requests require 1–6 suggestions; report_review returns an empty list. Strings have max length 240 after
+            (highlighted in the respond UI). New asks need at least two distinct choices. Legacy asks and other request kinds can have fewer. Report reviews return an empty list. Strings have max length 240 after
             server normalization (trim, drop empty, exact dedupe).
           minItems: 0
           maxItems: 6
@@ -14335,6 +14336,13 @@ components:
         question: { type: string }
         answer: { type: string }
         requester: { type: string, description: Set for not_a_decision rulings, which bind one requester. }
+        match:
+          type: object
+          description: Optional structural filing match for an exact title.
+          properties:
+            kind: {type: string, enum: [answer, not_a_decision]}
+            title: {type: string}
+            requester: {type: string}
         source_ask_ref: { type: string }
         created_by: { type: string }
         created_at: { type: string, format: date-time }
