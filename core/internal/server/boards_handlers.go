@@ -43,11 +43,12 @@ func handleListBoards(w http.ResponseWriter, r *http.Request, opts handlerOption
 	}
 
 	items, nextCursor, err := opts.primitiveStore.ListBoards(r.Context(), primitives.BoardListFilter{
-		States: states,
-		Owners: normalizedQueryValues(query["owner"]),
-		Query:  strings.TrimSpace(query.Get("q")),
-		Limit:  limitFilter,
-		Cursor: strings.TrimSpace(query.Get("cursor")),
+		States:        states,
+		Owners:        normalizedQueryValues(query["owner"]),
+		Query:         strings.TrimSpace(query.Get("q")),
+		Limit:         limitFilter,
+		Cursor:        strings.TrimSpace(query.Get("cursor")),
+		SkipSummaries: true,
 	})
 	if err != nil {
 		if errors.Is(err, primitives.ErrInvalidCursor) {

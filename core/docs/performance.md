@@ -1,5 +1,34 @@
 # Performance guardrails
 
+## Legacy inventory pages
+
+`limit` on `GET /cards` and `GET /boards/{board_id}/cards` now selects an
+id-ordered page of at most 50 cards before plan enrichment. Omitting `limit`
+still returns the complete placement-ordered inventory. `GET /boards` counts
+membership from `board_column_counts` (maintained on card writes) and reads due
+dates, done resolutions, and parent threads only from the rows that have them.
+List rows preview at most 20 card refs. Readers with a denial root subtract
+admission-owner card ids from those counts and from the preview, so a revoked
+or inherited-private card on a visible board does not contribute. Readers with
+no denial root skip that probe. Board lists no longer take the full-inventory
+denial batch.
+
+On the shared 4,096-card corpus, `ANX_PERFORMANCE_TEST=1` `TestPerformanceCanonicalAdmission`
+measured every phase (first, warm, invalidated) under the unchanged 50,000 VM
+ceiling:
+
+| Route / reader                                       |     VM |
+| ---------------------------------------------------- | -----: |
+| `GET /cards?limit=20` / owner                        | 15,809 |
+| `GET /cards?limit=20` / partial                      | 28,223 |
+| `GET /boards?limit=20` / owner                       |  4,662 |
+| `GET /boards?limit=20` / partial                     |  5,513 |
+| `GET /boards/scale-board-0/cards?limit=20` / owner   | 18,209 |
+| `GET /boards/scale-board-0/cards?limit=20` / partial | 35,873 |
+
+No budget, baseline, or allowance was widened. The historical tables below
+record the pre-fix overruns.
+
 ## Stored work tree
 
 Parentage now uses `cards.parent_card_id`; initiative membership uses a null
@@ -733,13 +762,13 @@ Every bounded request, the grouping gate and the micro/adversarial gates passed.
 The combined command remains red only for the six legacy inventory reader cases
 below; their hard 50,000 assertions are deliberately retained.
 
-### Separate known issue: legacy full inventory hydration
+### Historical: legacy full inventory hydration
 
-`limit=20` does not page the legacy card/board inventories. They still hydrate
-workspace inventories and exceed 50,000 VM on main after warming. This remains
-a separate pagination/hydration repair, tracked in
-[issue #472](https://github.com/Git-on-my-level/agent-nexus/issues/472), with no
-new budget, baseline or allowance.
+`limit=20` did not page the legacy card/board inventories when this section was
+written. They hydrated workspace inventories and exceeded 50,000 VM. That repair
+is recorded at the top of this document. The numbers below are the pre-fix
+measurements, kept so the denial-batch improvement is still visible. No budget,
+baseline, or allowance was added for them.
 Full inventories now take one complete indexed denial batch for their immutable
 read transaction, then retain the candidate projection policy and constant-time
 membership map. Empty-root inventories use the cheaper empty-root fast path.
@@ -772,7 +801,8 @@ The repository's main ruleset requires `ci-ok`; `.github/workflows/ci.yml` does
 not include the separate `.github/workflows/performance.yml` jobs in `ci-ok`.
 That advisory workflow runs on main pushes or manual dispatch and enables the
 variable. Its discovered legacy shard and broad advisory partition both select
-this test. Those runs retain all six hard failures until #472 fixes hydration;
+this test. Those runs retained all six hard failures until the paging fix
+recorded under Legacy inventory pages;
 no allowance, test selection change or gate weakening is introduced here.
 
 ### Regression and write-cost evidence
@@ -2238,7 +2268,7 @@ ANX_PERFORMANCE_TEST=1 go test -C core ./internal/primitives -count=1 -v \
 ```
 
 No budget, baseline or allowance was widened. The six legacy inventory gaps
-remain the separate pre-existing issue #472 described above.
+were the separate pre-existing issue #472, since fixed under Legacy inventory pages.
 
 ## Quiet curation suggestions
 

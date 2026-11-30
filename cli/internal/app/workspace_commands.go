@@ -96,7 +96,7 @@ func (a *App) runWorkspaceCommand(ctx context.Context, args []string, cfg config
 	}
 	warnings := make([]any, 0, 3)
 
-	if cardsResult, cardsErr := a.invokeTypedJSON(ctx, cfg, "cards list", "cards.list", nil, nil, nil); cardsErr == nil {
+	if cardsResult, cardsErr := a.collectPagedCards(ctx, cfg, "cards list", "cards.list", nil, nil); cardsErr == nil {
 		activeCardCount := 0
 		for _, row := range asSlice(commandResultBody(cardsResult)["cards"]) {
 			card := asMap(row)

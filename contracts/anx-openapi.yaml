@@ -4334,8 +4334,8 @@ paths:
       x-anx-concepts: [boards, cards]
       x-anx-stability: beta
       parameters:
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}, description: Page size only with summary=1. Legacy requests remain unpaged; summary pages default to 50.}
-        - {name: cursor, in: query, schema: {type: string}, description: Opaque card page continuation.}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}, description: Page size. With summary=1 this defaults to 50. Without summary=1, omit limit for the complete legacy inventory; a limit returns that many cards in immutable id order and a next_cursor.}
+        - {name: cursor, in: query, schema: {type: string}, description: Opaque card page continuation. Follow next_cursor until it is empty. The cursor names only a card already returned on the previous page.}
         - {name: summary, in: query, schema: {type: integer, enum: [1]}, description: Opt in to computed work_summary and its summary alias; prose remains in summary_text. Default responses retain their legacy fields.}
         - $ref: '#/components/parameters/BoardID'
       responses:
@@ -4463,8 +4463,8 @@ paths:
       x-anx-concepts: [cards]
       x-anx-stability: beta
       parameters:
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}, description: Page size only with summary=1. Legacy requests remain unpaged; summary pages default to 50.}
-        - {name: cursor, in: query, schema: {type: string}, description: Opaque card page continuation.}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}, description: Page size. With summary=1 this defaults to 50. Without summary=1, omit limit for the complete legacy inventory; a limit returns that many cards in immutable id order and a next_cursor.}
+        - {name: cursor, in: query, schema: {type: string}, description: Opaque card page continuation. Follow next_cursor until it is empty. The cursor names only a card already returned on the previous page.}
         - {name: summary, in: query, schema: {type: integer, enum: [1]}, description: Opt in to computed work_summary and its summary alias; prose remains in summary_text. Default responses retain their legacy fields.}
         - name: state
           in: query
@@ -12956,8 +12956,9 @@ components:
         card_refs_truncated:
           type: boolean
           description: >
-            The membership preview is partial. Single-card create responses echo only the
-            created card; list board cards to read memberships. Omitted on full board reads.
+            The membership preview is partial. Board lists include at most 20 card refs;
+            single-card create echoes only the created card. List board cards for the
+            collection. Omitted when the returned refs are complete.
         pinned_refs:
           type: array
           items: { $ref: '#/components/schemas/TypedRef' }
@@ -15295,7 +15296,7 @@ components:
     BoardCardsResponse:
       type: object
       properties:
-        next_cursor: {type: string, description: Present only with summary=1. Opaque UUID keyset cursor; empty when complete.}
+        next_cursor: {type: string, description: Opaque id-ordered card cursor. Present for summary=1 and whenever a limited page has more cards. Empty when that page is complete. It names only a card from the page just returned.}
         board_ref: { $ref: '#/components/schemas/ResourceRef' }
         board_handle: { $ref: '#/components/schemas/ResourceHandle' }
         board_id:
@@ -15380,7 +15381,7 @@ components:
     CardsResponse:
       type: object
       properties:
-        next_cursor: {type: string, description: Present only with summary=1. Opaque UUID keyset cursor; empty when complete.}
+        next_cursor: {type: string, description: Opaque id-ordered card cursor. Present for summary=1 and whenever a limited page has more cards. Empty when that page is complete. It names only a card from the page just returned.}
         cards:
           type: array
           items: { $ref: '#/components/schemas/Card' }

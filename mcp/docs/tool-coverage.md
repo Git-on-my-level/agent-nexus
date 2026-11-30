@@ -161,10 +161,10 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | boards.archive | boards | POST | /boards/{board_id}/archive | exposed_write | ordinary reversible board lifecycle write |
 | boards.cards.batch_add | boards | POST | /boards/{board_id}/cards/batch | exposed_write | ordinary board card creation |
 | boards.cards.get | boards | GET | /boards/{board_id}/cards/{card_id} | exposed_read | board-scoped card read |
-| boards.cards.list | boards | GET | /boards/{board_id}/cards | exposed_read | board card inventory read |
+| boards.cards.list | boards | GET | /boards/{board_id}/cards | exposed_read | paged board card inventory; follow next_cursor |
 | boards.create | boards | POST | /boards | exposed_write | ordinary board creation |
 | boards.get | boards | GET | /boards/{board_id} | exposed_read | board read |
-| boards.list | boards | GET | /boards | exposed_read | board inventory read |
+| boards.list | boards | GET | /boards | exposed_read | paged board inventory; summaries do not hydrate every card |
 | boards.patch | boards | PATCH | /boards/{board_id} | exposed_write | ordinary board update with concurrency controls |
 | boards.purge | boards | POST | /boards/{board_id}/purge | gated_sensitive | permanent deletion is destructive |
 | boards.restore | boards | POST | /boards/{board_id}/restore | exposed_write | ordinary reversible board lifecycle write |
@@ -185,7 +185,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | cards.archive | cards | POST | /cards/{card_id}/archive | exposed_write | ordinary reversible card lifecycle write |
 | cards.create | cards | POST | /cards | exposed_write | ordinary card creation |
 | cards.get | cards | GET | /cards/{card_id} | exposed_read | card read |
-| cards.list | cards | GET | /cards | exposed_read | card inventory read |
+| cards.list | cards | GET | /cards | exposed_read | paged card inventory; follow next_cursor when limit is set |
 | cards.move | cards | POST | /cards/{card_id}/move | exposed_write | ordinary card board-position write |
 | cards.patch | cards | PATCH | /cards/{card_id} | exposed_write | ordinary card update with concurrency controls |
 | cards.purge | cards | POST | /cards/{card_id}/purge | gated_sensitive | permanent deletion is destructive |

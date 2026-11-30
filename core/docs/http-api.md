@@ -599,11 +599,16 @@ and retain authored prose in `summary_text`. The computed `status` is always
 present; other parts appear only when supported by canonical data. Existing
 stored phase and plan fields remain available.
 
-`GET /cards` and `GET /boards/{board_id}/cards` remain complete and unpaged by
-default. With `summary=1`, they return at most 50 cards (optional `limit=1..50`)
-and a `next_cursor`; follow `cursor` until it is empty to read the full collection.
-The opt-in page order is immutable card ID order; legacy placement ordering is
-unchanged. An Archive consumer can keep using its existing default read.
+`GET /cards` and `GET /boards/{board_id}/cards` remain complete and in placement
+order when `limit` is omitted. `summary=1` pages at most 50 cards (optional
+`limit=1..50`, default 50). A `limit` without `summary=1` is the same id-ordered
+keyset page and returns `next_cursor` when more cards remain; follow `cursor`
+until it is empty. The cursor is the last card id already on the page. Clients
+that need the whole inventory, including `anx cards list` and Archive, walk
+those pages instead of one unbounded read. `GET /boards` still pages board rows
+with `limit`, and each row's summary counts membership in one grouped read
+without hydrating card bodies. List rows preview at most 20 `card_refs` and set
+`card_refs_truncated` when the board has more.
 
 Opted-in topic workspace/timeline, card timeline and board workspace reads cap
 their computed card preview at 50 and report `cards_truncated`. Their default
@@ -767,11 +772,11 @@ owner/inherited-reference policy as an ordinary agent, including generic card,
 thread, event, artifact, inbox and overview routes. Hidden records are filtered
 in SQL before pagination; point reads fail closed.
 
-| Routes (all methods unless specified)                                                                                    | Read authority                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /pm/context`                                                                                                        | Authenticated principal, ordinary visibility; 1–50 results.                                                                                                                                |
-| `/pm/decisions`, `/pm/decisions/{id}`, `/pm/actions`, `/pm/actions/{id}`                                                 | Ordinary visibility, including inherited private evidence, receipts and live resolution summaries; collections cap at 200.                                                                 |
-| `/pm/decisions/{id}/answer`, `/pm/decisions/{id}/dispatch`, `/pm/actions/{id}/reconcile`, `/pm/actions/{id}/acknowledge` | Ordinary resource visibility plus existing human approval/action checks, including returned records.                                                                                       |
+| Routes (all methods unless specified)                                                                                    | Read authority                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `GET /pm/context`                                                                                                        | Authenticated principal, ordinary visibility; 1–50 results.                                                                |
+| `/pm/decisions`, `/pm/decisions/{id}`, `/pm/actions`, `/pm/actions/{id}`                                                 | Ordinary visibility, including inherited private evidence, receipts and live resolution summaries; collections cap at 200. |
+| `/pm/decisions/{id}/answer`, `/pm/decisions/{id}/dispatch`, `/pm/actions/{id}/reconcile`, `/pm/actions/{id}/acknowledge` | Ordinary resource visibility plus existing human approval/action checks, including returned records.                       |
 
 No new database queries, workspace scans or ownership rebuilds are added by the
 route checks: route dispatch is constant work and existing scoped SQL,
