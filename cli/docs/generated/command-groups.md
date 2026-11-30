@@ -109,15 +109,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `attention`
 
-- Commands: `8`
+- Commands: `2`
 - Command IDs:
-  - `attention.agent.get` (`attention agent get`)
-  - `attention.agent.set` (`attention agent set`)
   - `attention.changes` (`attention changes`)
-  - `attention.feedback.create` (`attention feedback create`)
-  - `attention.feedback.list` (`attention feedback list`)
-  - `attention.items` (`attention items`)
-  - `attention.place` (`attention place`)
   - `attention.visits` (`attention visits`)
 
 ## `auth`

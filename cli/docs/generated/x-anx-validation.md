@@ -4,9 +4,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `276`
+- Command operations: `270`
 - Baseline-allowed required-field gaps: `120`
-- Missing recommended examples: `225`
+- Missing recommended examples: `219`
 
 ## Baseline gap counts
 
@@ -183,13 +183,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - `asks.stream` `GET /stream/asks/{ask_id}`
 - `asks.subscribe` `POST /asks/{ask_id}/subscriptions`
 - `asks.triage` `POST /asks/{ask_id}/triage`
-- `attention.agent.get` `GET /attention/agent`
-- `attention.agent.set` `PUT /attention/agent`
 - `attention.changes` `GET /attention/changes`
-- `attention.feedback.create` `POST /attention/feedback`
-- `attention.feedback.list` `GET /attention/feedback`
-- `attention.items` `GET /attention/items`
-- `attention.place` `POST /attention/placements`
 - `attention.visits` `POST /attention/visits`
 - `auth.access-requests.approve` `POST /auth/access-requests/{request_id}/approve`
 - `auth.access-requests.deny` `POST /auth/access-requests/{request_id}/deny`

@@ -560,9 +560,6 @@ func (a *App) runHostDoctor(ctx context.Context, cfg config.Resolved) (*commandR
 			preferences, _, prefErr := readSkillsSyncConfig(skillsConfigDir)
 			if prefErr == nil {
 				roles := []string{"participant"}
-				if preferences.PMEnabled {
-					roles = append(roles, "pm")
-				}
 				targets := detectSkillHarnesses(home, a.Getenv, a.skillsLookPath())
 				states, stateErr := inspectDetectedSkillStates(targets, roles)
 				if stateErr == nil {

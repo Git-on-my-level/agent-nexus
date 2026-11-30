@@ -63,8 +63,12 @@ func (a *App) runSkillsSync(args []string, cfg config.Resolved) (*commandResult,
 	noAutoSync := parsed.boolValue("no-auto-sync")
 	scheduled := parsed.boolValue("scheduled")
 	homeFlag := parsed.stringValue("home")
-	if pm.set && noPM.set || autoSync.set && noAutoSync.set {
-		return nil, "skills sync", errnorm.Usage("invalid_request", "choose only one of --pm/--no-pm and --auto-sync/--no-auto-sync")
+	if pm.set || noPM.set {
+		a.writeOutput(a.Stderr, "warning: --pm and --no-pm are retired. The participant skill covers granted permissions.\n")
+	}
+
+	if autoSync.set && noAutoSync.set {
+		return nil, "skills sync", errnorm.Usage("invalid_request", "choose only one of --auto-sync/--no-auto-sync")
 	}
 
 	home, err := a.skillHome(homeFlag.value)
@@ -82,12 +86,6 @@ func (a *App) runSkillsSync(args []string, cfg config.Resolved) (*commandResult,
 	if err != nil {
 		return nil, "skills sync", errnorm.Wrap(errnorm.KindLocal, "skill_config_read_failed", "read ANX skills preferences", err)
 	}
-	if pm.set {
-		preferences.PMEnabled = pm.value
-	}
-	if noPM.set {
-		preferences.PMEnabled = !noPM.value
-	}
 	if autoSync.set {
 		preferences.AutoSync = autoSync.value
 	}
@@ -95,9 +93,6 @@ func (a *App) runSkillsSync(args []string, cfg config.Resolved) (*commandResult,
 		preferences.AutoSync = !noAutoSync.value
 	}
 	roles := []string{"participant"}
-	if preferences.PMEnabled {
-		roles = append(roles, "pm")
-	}
 	lookPath := a.skillsLookPath()
 	targets := detectSkillHarnesses(home, a.Getenv, lookPath)
 	states := make([]managedSkillState, 0, len(targets)*len(roles))
@@ -166,7 +161,7 @@ func (a *App) runSkillsSync(args []string, cfg config.Resolved) (*commandResult,
 		if err := writeSkillsSyncConfig(configDir, preferences); err != nil {
 			return nil, "skills sync", errnorm.Wrap(errnorm.KindLocal, "skill_config_write_failed", "record successful automatic ANX skills refresh", err)
 		}
-	} else if !dryRun.value && (pm.set || noPM.set || autoSync.set || noAutoSync.set) {
+	} else if !dryRun.value && (autoSync.set || noAutoSync.set) {
 		if err := writeSkillsSyncConfig(configDir, preferences); err != nil {
 			return nil, "skills sync", errnorm.Wrap(errnorm.KindLocal, "skill_config_write_failed", "save ANX skills preferences", err)
 		}
@@ -200,8 +195,8 @@ func (a *App) runSkillsStatus(args []string, cfg config.Resolved) (*commandResul
 	}
 	if pathFlag.set {
 		role := strings.TrimSpace(roleFlag.value)
-		if role != "participant" && role != "pm" {
-			return nil, "skills status", errnorm.Usage("invalid_request", "unknown skill role; use participant or pm")
+		if role != "participant" {
+			return nil, "skills status", errnorm.Usage("invalid_request", "unknown skill role; use participant")
 		}
 		skill, err := skills.Get(role)
 		if err != nil {
@@ -242,9 +237,6 @@ func (a *App) runSkillsStatus(args []string, cfg config.Resolved) (*commandResul
 	lookPath := a.skillsLookPath()
 	targets := detectSkillHarnesses(home, a.Getenv, lookPath)
 	roles := []string{"participant"}
-	if preferences.PMEnabled {
-		roles = append(roles, "pm")
-	}
 	states, err := inspectDetectedSkillStates(targets, roles)
 	if err != nil {
 		return nil, "skills status", errnorm.Wrap(errnorm.KindLocal, "skill_read_failed", "inspect detected harness skill state", err)
@@ -264,7 +256,7 @@ func (a *App) runSkillsAdopt(args []string) (*commandResult, string, error) {
 		return nil, "skills adopt", errnorm.Usage("invalid_flags", err.Error())
 	}
 	if len(positionals) != 1 {
-		return nil, "skills adopt", errnorm.Usage("invalid_args", "usage: anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]")
+		return nil, "skills adopt", errnorm.Usage("invalid_args", "usage: anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]")
 	}
 	expectedDigest := parsed.stringValue("expected-digest")
 	roleFlag := parsed.stringValue("role")
@@ -274,7 +266,7 @@ func (a *App) runSkillsAdopt(args []string) (*commandResult, string, error) {
 	}
 	skill, err := skills.Get(role)
 	if err != nil {
-		return nil, "skills adopt", errnorm.Usage("invalid_request", "unknown skill role; use participant or pm")
+		return nil, "skills adopt", errnorm.Usage("invalid_request", "unknown skill role; use participant")
 	}
 	requested := strings.TrimSpace(positionals[0])
 	abs, err := filepath.Abs(requested)

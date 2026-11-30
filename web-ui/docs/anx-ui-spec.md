@@ -410,7 +410,7 @@ Docs are a first-class operator surface. Boards are the backing store Tasks writ
 **Tasks:**
 
 - The UI MUST present Tasks as the operator projection over work (`work.list` / `work.get`), as table or board.
-- Nexus-owned Tasks board drops MUST persist through `cards.move` with public `card:` refs. Source-owned drops MUST file a PM decision rather than silently mutating the source.
+- Nexus-owned Tasks board drops MUST persist through `cards.move` with public `card:` refs. Source-owned drops post a note on the initiative and mention the connected owner.
 - `/boards` is not an operator destination, and neither is `/work` — the operator route is `/tasks`.
 - There is no card-detail modal on a board workspace.
 - **Attention order.** The table lists open work by what needs a look first: Blocked, In progress, In review, Ready, Backlog, then phases Nexus has no name for; within a phase, `work.list` order (most recently updated first). Done and Cancelled fold into one quiet toggle under the table ("3 done"); `?closed=1` shows them (URL-backed) and filtering by Done or Cancelled shows them regardless. On the board, columns keep workflow order and cards keep their rank (rank is what a drag writes); the Done and Cancelled columns collapse to their count with the same toggle and stay drop targets.
@@ -430,7 +430,7 @@ Docs are a first-class operator surface. Boards are the backing store Tasks writ
 
 The palette (`CommandPalette.svelte`, model in `lib/commandPaletteModel.js`) is keyboard-first and takes actions, not only searches. Rows are grouped, in this order:
 
-1. **Actions on the task or doc in view.** Task: Move to… (M), Assign to… (A, Nexus-owned tasks only; source-owned assignment belongs to the source), Open in <source> (O, when the source has a URL), Copy link, Copy ref. Doc: Edit doc (E), Copy link, Copy ref. "Move to…" and "Assign to…" open a sub-list; with a query, their leaves ("Move to In review", "Assign to Leo Park") match directly. A source-owned task's moves read "Request move to … at GitHub" and file a PM decision exactly like a board drop. Done is not offered: completion needs an evidence ref, which the board's evidence form collects.
+1. **Actions on the task or doc in view.** Task: Move to… (M), Assign to… (A, Nexus-owned tasks only; source-owned assignment belongs to the source), Open in <source> (O, when the source has a URL), Copy link, Copy ref. Doc: Edit doc (E), Copy link, Copy ref. "Move to…" and "Assign to…" open a sub-list; with a query, their leaves ("Move to In review", "Assign to Leo Park") match directly. A source-owned task's moves read "Request move to … at GitHub" and post the same owner note as a board drop. Done is not offered: completion needs an evidence ref, which the board's evidence form collects.
 2. **Go to:** Overview (G O), Inbox (G I), Agents (G A), Tasks (G T), Docs (G D), then every Settings and Diagnostics destination.
 3. **Search results:** tasks (one row per source item) and docs, from two characters on.
 
@@ -504,6 +504,13 @@ a 401 is an expired session and stays on the error path.
 
 Agent identity is managed through host enrollment and host-level exclusions; there are no per-agent enrollment or wake controls. There is no Refresh button: actions re-read what they change.
 
+### Decide and Access permissions
+
+Decide groups questions by their topic. Recent default and delegated answers appear
+under “Decided for you,” with the cited ruling and a link to the asker’s discussion.
+Decide shows a count of recent lapses and lets the reader reopen them.
+Access lists Permissions for each connected agent. A human can edit those grants.
+
 ### 3.8 Agents
 
 `/agents` is the roster of every agent in the workspace (`GET /agents`), grouped by the state core derives: **Waiting on you**, **Working**, **Idle**, **Stale**, in that order, each with its state dot and count. The subtitle counts the roster ("6 agents · 1 working · 2 waiting on you · 1 idle · 2 stale").
@@ -533,7 +540,7 @@ Waiting rows read everything from the roster: `waiting_ask` carries the ask's ti
 
 ---
 
-### 3.8a Ask PM (removed)
+## 3.8a Ask PM (removed)
 
 The built-in Ask PM conversation, its setup and presence surfaces, and the
 `/pm` and `/pm/setup` routes were removed in 2026-11. There is no PM runner to

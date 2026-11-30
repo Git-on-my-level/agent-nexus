@@ -41,8 +41,7 @@
   import RevokedHosts from "$lib/components/access/RevokedHosts.svelte";
   import AccessRequestRow from "$lib/components/access/AccessRequestRow.svelte";
   import HostEnrollmentRequest from "$lib/components/access/HostEnrollmentRequest.svelte";
-  import HostEnrollmentTokens from "$lib/components/access/HostEnrollmentTokens.svelte";
-  import SetupPrompt from "$lib/components/setup/SetupPrompt.svelte";
+  import ConnectAgent from "$lib/components/access/ConnectAgent.svelte";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
 
   let { data } = $props();
@@ -955,54 +954,18 @@
         {/if}
 
         {#if enrollOpen || (sections.hosts.status === "ready" && !sections.hosts.forbidden && !activeHosts.length && !arrivedHost)}
-          <div
-            class="mb-3 space-y-4 rounded-md border border-line bg-bg-soft px-4 py-3"
-            data-host-enroll-help
-          >
-            <SetupPrompt
-              {cliBaseUrl}
-              {cliInstallCommand}
-              {workspaceLabel}
-              heading={activeHosts.length
-                ? "Connect another machine"
-                : "Connect your first machine"}
-              lede="Agents reach this workspace through the computer they run on. Set one up once — every agent on that computer is in from then on, with no per-agent setup. Agents already set up there keep their history."
-            >
-              {#snippet status()}
-                {#if !activeHosts.length}
-                  <p
-                    class="flex items-center gap-2 border-t border-line-subtle pt-3 text-micro text-fg-muted"
-                    data-host-waiting
-                  >
-                    <span
-                      class="h-1.5 w-1.5 shrink-0 rounded-full bg-fg-subtle"
-                      aria-hidden="true"
-                    ></span>
-                    No machine has checked in yet. This page notices the first one
-                    on its own.
-                  </p>
-                {/if}
-              {/snippet}
-            </SetupPrompt>
-            <div class="space-y-2 border-t border-line-subtle pt-3">
-              <p class="text-micro text-fg-muted">
-                For CI or cloud machines that cannot wait for approval, create a
-                one-time token instead.
-              </p>
-              {#if sections.tokens.status === "error"}
-                <p class="text-micro text-danger-text">
-                  {sections.tokens.error}
-                </p>
-              {/if}
-              <HostEnrollmentTokens
-                {tokens}
-                {cliBaseUrl}
-                {now}
-                oncreate={createToken}
-                onrevoke={revokeToken}
-              />
-            </div>
-          </div>
+          <ConnectAgent
+            {cliBaseUrl}
+            {cliInstallCommand}
+            {workspaceLabel}
+            {workspaceHref}
+            waiting={!activeHosts.length}
+            {tokens}
+            tokenError={sections.tokens.error}
+            {now}
+            oncreate={createToken}
+            onrevoke={revokeToken}
+          />
         {/if}
 
         {#if sections.hosts.status === "error"}

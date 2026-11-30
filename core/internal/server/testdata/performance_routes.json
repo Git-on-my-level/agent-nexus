@@ -1462,17 +1462,6 @@
   },
   {
     "method": "GET",
-    "path": "/attention/agent",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Indexed principal-local bounded attention read; includes authentication and scoped canonical event visibility.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
     "path": "/attention/changes",
     "max_queries": 100,
     "max_rows": 1024,
@@ -1482,28 +1471,6 @@
     "latency_ms": 500,
     "max_vm_steps": 50000,
     "query": "scope_ref=builtin:initiatives"
-  },
-  {
-    "method": "GET",
-    "path": "/attention/feedback",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Indexed principal-local bounded attention read; includes authentication and scoped canonical event visibility.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/attention/items",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Indexed principal-local bounded attention read; includes authentication and scoped canonical event visibility.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
   },
   {
     "method": "GET",

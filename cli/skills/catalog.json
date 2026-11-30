@@ -4,14 +4,8 @@
     {
       "role": "participant",
       "name": "anx-participant",
-      "version": "anx.participant.v44",
-      "content_sha256": "sha256:765d87f157a0306d36215e511283005d44eaedc029f2c324cd542b0bccc29aa5"
-    },
-    {
-      "role": "pm",
-      "name": "anx-pm",
-      "version": "anx.pm.v9",
-      "content_sha256": "sha256:b8f0166af553bf393c738b3cfea88d0117e9feee9a41c30c37f260273cd85abb"
+      "version": "anx.participant.v45",
+      "content_sha256": "sha256:6278045e1803f9f4647677f6ab73c81f6bb48b0c332ffe9038902c518731822d"
     }
   ]
 }

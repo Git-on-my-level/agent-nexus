@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "route_count": 256,
+  "route_count": 250,
   "routes": [
     {
       "method": "GET",
@@ -214,37 +214,7 @@
     },
     {
       "method": "GET",
-      "path": "/attention/agent",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "PUT",
-      "path": "/attention/agent",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
       "path": "/attention/changes",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/attention/feedback",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/attention/feedback",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/attention/items",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/attention/placements",
       "access_class": "workspace_business_surface"
     },
     {

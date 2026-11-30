@@ -13,14 +13,7 @@ func TestAttentionCLIAndPreflight(t *testing.T) {
 		args         []string
 		method, path string
 	}{
-		{[]string{"attention", "place", "card:launch", "--for", "actor:human", "--to", "watch", "--reason", "Launch progress", "--rank", "2"}, "POST", "/attention/placements"},
-		{[]string{"attention", "agent", "get"}, "GET", "/attention/agent"},
-		{[]string{"attention", "agent", "set", "actor:agent"}, "PUT", "/attention/agent"},
-		{[]string{"attention", "agent", "set", "none"}, "PUT", "/attention/agent"},
-		{[]string{"attention", "feedback", "list", "--since", "24h", "--for", "actor:human"}, "GET", "/attention/feedback"},
-		{[]string{"attention", "feedback", "create", "card:launch", "--signal", "needed_sooner", "--surface", "watch", "--note", "Earlier please", "--seconds-visible", "4.5", "--request-key", "fb-1"}, "POST", "/attention/feedback"},
 		{[]string{"attention", "visits", "--scope-ref", "builtin:initiatives"}, "POST", "/attention/visits"},
-		{[]string{"attention", "items", "--surface", "all"}, "GET", "/attention/items"},
 		{[]string{"attention", "changes", "--scope-ref", "builtin:initiatives"}, "GET", "/attention/changes"},
 	}
 	for _, tc := range tests {
@@ -28,20 +21,6 @@ func TestAttentionCLIAndPreflight(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != tc.method || r.URL.Path != tc.path {
 					t.Errorf("request=%s %s", r.Method, r.URL)
-				}
-				if tc.path == "/attention/placements" {
-					var body map[string]any
-					json.NewDecoder(r.Body).Decode(&body)
-					if body["for"] != "actor:human" || body["rank"] != float64(2) {
-						t.Error(body)
-					}
-				}
-				if tc.path == "/attention/feedback" && r.Method == "POST" {
-					var body map[string]any
-					json.NewDecoder(r.Body).Decode(&body)
-					if body["subject_ref"] != "card:launch" || body["signal"] != "needed_sooner" || body["surface"] != "watch" || body["note"] != "Earlier please" || body["seconds_visible"] != 4.5 || body["request_key"] != "fb-1" {
-						t.Error(body)
-					}
 				}
 				if tc.path == "/attention/visits" {
 					var body map[string]any

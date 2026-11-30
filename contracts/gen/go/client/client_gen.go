@@ -533,28 +533,6 @@ var CommandRegistry = []CommandSpec{
 		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.revise"},
 	},
 	{
-		CommandID: "attention.agent.get",
-		CLIPath:   "attention agent get",
-		Group:     "attention",
-		Method:    "GET",
-		Path:      "/attention/agent",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.set", "attention.changes", "attention.feedback.create", "attention.feedback.list", "attention.items", "attention.place", "attention.visits"},
-	},
-	{
-		CommandID: "attention.agent.set",
-		CLIPath:   "attention agent set",
-		Group:     "attention",
-		Method:    "PUT",
-		Path:      "/attention/agent",
-		InputMode: "json-body",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.changes", "attention.feedback.create", "attention.feedback.list", "attention.items", "attention.place", "attention.visits"},
-	},
-	{
 		CommandID: "attention.changes",
 		CLIPath:   "attention changes",
 		Group:     "attention",
@@ -563,51 +541,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.feedback.create", "attention.feedback.list", "attention.items", "attention.place", "attention.visits"},
-	},
-	{
-		CommandID: "attention.feedback.create",
-		CLIPath:   "attention feedback create",
-		Group:     "attention",
-		Method:    "POST",
-		Path:      "/attention/feedback",
-		InputMode: "json-body",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.changes", "attention.feedback.list", "attention.items", "attention.place", "attention.visits"},
-	},
-	{
-		CommandID: "attention.feedback.list",
-		CLIPath:   "attention feedback list",
-		Group:     "attention",
-		Method:    "GET",
-		Path:      "/attention/feedback",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.changes", "attention.feedback.create", "attention.items", "attention.place", "attention.visits"},
-	},
-	{
-		CommandID: "attention.items",
-		CLIPath:   "attention items",
-		Group:     "attention",
-		Method:    "GET",
-		Path:      "/attention/items",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.changes", "attention.feedback.create", "attention.feedback.list", "attention.place", "attention.visits"},
-	},
-	{
-		CommandID: "attention.place",
-		CLIPath:   "attention place",
-		Group:     "attention",
-		Method:    "POST",
-		Path:      "/attention/placements",
-		InputMode: "json-body",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.changes", "attention.feedback.create", "attention.feedback.list", "attention.items", "attention.visits"},
+		Adjacent:  []string{"attention.visits"},
 	},
 	{
 		CommandID: "attention.visits",
@@ -618,7 +552,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.changes", "attention.feedback.create", "attention.feedback.list", "attention.items", "attention.place"},
+		Adjacent:  []string{"attention.changes"},
 	},
 	{
 		CommandID:  "auth.access-requests.approve",
@@ -3802,32 +3736,8 @@ func (c *Client) AsksTriage(ctx context.Context, pathParams map[string]string, o
 	return c.Invoke(ctx, "asks.triage", pathParams, opts)
 }
 
-func (c *Client) AttentionAgentGet(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.agent.get", nil, opts)
-}
-
-func (c *Client) AttentionAgentSet(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.agent.set", nil, opts)
-}
-
 func (c *Client) AttentionChanges(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "attention.changes", nil, opts)
-}
-
-func (c *Client) AttentionFeedbackCreate(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.feedback.create", nil, opts)
-}
-
-func (c *Client) AttentionFeedbackList(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.feedback.list", nil, opts)
-}
-
-func (c *Client) AttentionItems(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.items", nil, opts)
-}
-
-func (c *Client) AttentionPlace(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.place", nil, opts)
 }
 
 func (c *Client) AttentionVisits(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {

@@ -49,6 +49,11 @@ func handleGetBriefV1(w http.ResponseWriter, r *http.Request, opts handlerOption
 		brief["grants"] = append([]string{}, p.Grants...)
 	}
 	if reader.Kind == "human" {
+		if lapsed, ok := brief["lapsed_asks"].([]map[string]any); ok && len(lapsed) > 0 && opts.authStore != nil {
+			if granted, err := opts.authStore.HasAgentGrants(r.Context()); err == nil {
+				brief["has_agent_grants"] = granted
+			}
+		}
 		if reader.ActorID != "" {
 			if err := appendOperatingRulingDecisions(ctx, opts.primitiveStore, brief); err != nil {
 				log.Printf("anx-core: pending ruling proposals unavailable: %s", serverFaultClass(err))

@@ -536,6 +536,12 @@
 
   {#if $brief.data?.lapsedAsks?.length}
     <LapsedAsks asks={$brief.data.lapsedAsks} />
+    {#if $brief.data.hasAgentGrants === false}
+      <p class="text-meta text-fg-muted">
+        Asks have lapsed. You can give an agent permission to help in
+        <a class="ui-prose-link" href={href("/access#hosts")}>Access</a>.
+      </p>
+    {/if}
   {/if}
 
   {#if $brief.data && (decisions.length || $pendingSkip)}

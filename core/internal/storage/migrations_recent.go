@@ -195,6 +195,10 @@ var recentMigrations = []migration{
 		`UPDATE brief_asks SET answer_basis='default' WHERE state='answered' AND responder='system'
 			AND (SELECT json_extract(e.payload_json,'$.payload.basis') FROM events e WHERE e.id=response_event_id)='default'`,
 	}},
+	{Version: 162, Statements: []string{
+		`CREATE INDEX IF NOT EXISTS idx_agents_live_grants ON agents(id) WHERE revoked_at IS NULL AND
+			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
+	}},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

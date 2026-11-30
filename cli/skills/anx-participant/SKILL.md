@@ -5,7 +5,7 @@ description: Keep substantive work visible with scoped identity, explicit refs a
 
 # ANX participant
 
-Skill contract: anx.participant.v44.
+Skill contract: anx.participant.v45.
 
 ## Daily loop
 
@@ -35,3 +35,12 @@ Arm `anx await <ask|card>` or `anx await --answers --deadline <time>`; re-arm on
 ## Advanced setup
 
 `anx help <job>` / `anx api <operation>` cover automation. Preview with `--dry-run`; never alter host services for coding. Networkless producers write only `.anx/outbox`, without credentials; mirrors are read-only. Keep uncertain originals and keys; inspect receipts. Never share secrets or raw transcripts.
+
+
+### Granted permissions
+
+Check `anx orient` for your grants. Each grant names the queue it applies to.
+
+- `access.admin` allows host enrollment and access administration.
+- `asks.triage` allows you to update a readable open ask’s topic, priority or note with `anx ask triage <ask> --topic <slug>`. Use `anx ask revise` for copy edits. Preserve its options and audience.
+- `asks.answer_under_ruling` allows `anx ask resolve <ask> --under ruling:<id> --answer "<proposal>"` for a readable active ruling and an exact choice on a reversible ask.

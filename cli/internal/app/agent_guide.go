@@ -76,7 +76,6 @@ func agentGuideSections() []guideSection {
 			"- Optional networkless sandbox transport: preview `anx sync enable <directory> --card-id card:<slug> --dry-run`; enabling registers an independent files job on the recommended host bridge. Mount only `.anx/outbox` writable with no token/config/network access. UUID files submit notes and optional next promises; never completion/status. Check receipts and `anx sync status <directory>`. Mirror is read-only: compare stale_after with your clock. Preserve uncertain originals and keys; see `anx help sync`.",
 			"- Prefer fresh context from durable task evidence. Use previous sessions only as supported provenance/recovery clues for unfinished or unreflected work; do not assume a session can be resumed.",
 			"- Prefer native live dashboard queries, then declared host-local pushed series; pasted numbers need an as-of timestamp. Declare an adapter before pushing (`anx adapters declare --body-file adapter.json`).",
-			"- If designated as PM, remain an ordinary agent: summarize with provenance, file `anx ask` recommendations, ask the user about consequential unresolved ambiguity, and preserve human approval gates. `pm.propose` and `pm.approve` are human-only; designation grants no extra authority, including no source-write or private-history authority.",
 			"- Text output is compact. Use `--json` for scripts; follow `next_actions` rather than guessing refs.",
 			"- Use `anx help <command>` for flags and `anx debug meta doc agent-guide` for this guide.",
 		}},
@@ -118,16 +117,16 @@ func agentGuideText() string {
 func init() {
 	localHelperTopics = append(localHelperTopics, localHelperTopic{
 		Path:        "meta skill",
-		Summary:     "Render the bundled participant or PM skill.",
+		Summary:     "Render the bundled participant skill.",
 		JSONShape:   "`target`, `content`, `default_file`, `written_files`, `guide_topic`, `skill_name`",
-		Composition: "Pure local helper. Renders a canonical portable participant or PM skill and optionally writes an unmanaged export.",
+		Composition: "Pure local helper. Renders a canonical portable participant skill and optionally writes an unmanaged export.",
 		Examples: []string{
 			"anx meta skill anx",
 			"anx meta skill anx --write-file ./SKILL.md",
 			"anx meta skill --target participant --write-file ./SKILL.md",
 		},
 		Flags: []localHelperFlag{
-			{Name: "<target>", Description: "Skill target to render. Use `participant` or `pm`; `anx` and legacy `cursor` export the participant skill."},
+			{Name: "<target>", Description: "Skill target to render. Use `participant`; `anx` and legacy `cursor` export the participant skill."},
 			{Name: "--target <target>", Description: "Flag form of the skill target."},
 			{Name: "--write-file <path>", Description: "Write the rendered skill to this exact path."},
 			{Name: "--write-dir <dir>", Description: "Write the rendered skill into this directory using its default filename."},

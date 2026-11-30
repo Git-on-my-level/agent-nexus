@@ -358,6 +358,7 @@ export function normalizeBrief(raw) {
     decidedForYou: Array.isArray(brief?.decided_for_you)
       ? brief.decided_for_you
       : [],
+    hasAgentGrants: brief?.has_agent_grants,
     lapsedAsks: Array.isArray(brief?.lapsed_asks) ? brief.lapsed_asks : [],
     asOf: text(brief?.generated_at),
     truncated: {

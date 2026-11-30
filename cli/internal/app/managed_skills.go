@@ -86,11 +86,11 @@ func (a *App) runSkills(args []string, cfg config.Resolved) (*commandResult, str
 	role := parsed.stringValue("role")
 	dryRun := parsed.boolValue("dry-run")
 	if strings.TrimSpace(path.value) == "" || strings.TrimSpace(role.value) == "" {
-		return nil, name, errnorm.Usage("invalid_request", "--path <skill-directory> and --role participant|pm are required")
+		return nil, name, errnorm.Usage("invalid_request", "--path <skill-directory> and --role participant are required")
 	}
 	roleValue := strings.TrimSpace(role.value)
-	if roleValue != "participant" && roleValue != "pm" {
-		return nil, name, errnorm.Usage("invalid_request", "unknown skill role; use participant or pm")
+	if roleValue != "participant" {
+		return nil, name, errnorm.Usage("invalid_request", "unknown skill role; use participant")
 	}
 	skill, err := skills.Get(roleValue)
 	if err != nil {
@@ -408,13 +408,13 @@ func skillsUsageText() string {
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.

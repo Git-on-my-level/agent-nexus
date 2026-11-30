@@ -66,15 +66,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `attention`
 
-- Commands: `8`
+- Commands: `2`
 - Command IDs:
-  - `attention.agent.get`
-  - `attention.agent.set`
   - `attention.changes`
-  - `attention.feedback.create`
-  - `attention.feedback.list`
-  - `attention.items`
-  - `attention.place`
   - `attention.visits`
 
 ## `audit`
@@ -149,17 +143,11 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `cards`
 
-- Commands: `64`
+- Commands: `58`
 - Command IDs:
   - `agents.get`
   - `agents.me.presence`
-  - `attention.agent.get`
-  - `attention.agent.set`
   - `attention.changes`
-  - `attention.feedback.create`
-  - `attention.feedback.list`
-  - `attention.items`
-  - `attention.place`
   - `attention.visits`
   - `boards.cards.batch_add`
   - `boards.cards.get`

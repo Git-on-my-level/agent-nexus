@@ -9,16 +9,6 @@ discover/upload project history.
 
 - `anx-participant/SKILL.md`: lean participation, clear project matching, explicit
   task refs, source authority, privacy, provenance and meaningful status updates
-- `anx-pm/SKILL.md`: how any **ordinary agent** supports project PM work on top of
-  Decide and work using the normal CLI. It grants no extra permissions (`pm.propose`
-  and `pm.approve` stay human-only), creates no runtime, and requires no runner,
-  turn lease or Ask PM UI
-- `catalog.json`: schema-v1 role, name, skill-contract version and SHA-256 over
-  the exact UTF-8 `SKILL.md` bytes. The CLI embeds these same source files and
-  rejects mismatched metadata. Change the skill-contract version and digest
-  together whenever a skill's behavior changes
-- `participant.json` and `pm.json`: agentctl schema-v1 pack manifests. The PM
-  pack includes both skills. Paths resolve from the repository/archive root
 
 Release archives preserve `cli/skills/` and contain these exact sources,
 manifests, catalog and README alongside the binary. Archive checksums cover
@@ -130,8 +120,6 @@ anx skills configure --path ./anx-participant --role participant --dry-run
 anx skills configure --path ./anx-participant --role participant
 anx skills status --path ./anx-participant --role participant
 anx skills verify --path ./anx-participant --role participant
-# Only for an explicitly designated PM; load alongside the participant skill:
-anx skills configure --path ./anx-pm --role pm
 ```
 
 Configure writes only `SKILL.md` and its schema-v1 `.anx-skill.json` ownership
