@@ -24,7 +24,8 @@ machine-readable source for that check.
 | note_moved_without_evidence    | note                                             | `promise moved without evidence`            | Attach evidence so the move resets the clock: `anx note <card> --evidence <url-or-ref> --next <when>`.                                                                          |
 | note_beyond_horizon            | note                                             | `beyond the 2-day horizon`                  | Promise a nearer checkpoint, for example `--next 2d "<checkpoint>"`.                                                                                                            |
 | ask_covered_by_ruling          | ask                                              | `a standing ruling already answers this`    | Nothing was filed. Act on the returned answer and cite the ruling ref; pass `--again` only if the facts changed.                                                                |
-| ask_not_a_decision             | ask                                              | `filed as a tell`                           | The content was stored as an fyi on the card. Use `anx tell <card> "<headline>"` for it next time.                                                                              |
+| ask_not_a_decision             | ask                                              | `posted as a tell`                          | A standing ruling says this is not a decision. The content was stored as an fyi on the card. Use `anx tell <card> "<headline>"` for it next time.                              |
+| ask_needs_two_choices          | ask                                              | `Posted as a tell, not an ask`              | Core stored a tell because the ask had fewer than two distinct choices. Re-run with `--alt "<other option>"` to ask for a decision.                                             |
 | work_create_goal_needs_human   | work create                                      | `a human sets top-level goals`              | The card was created in Unsorted. Group it under a goal with `anx mv <card> --under <goal>`, or if a human asked, `anx mv <card> --root --reason <why> --requested-by <human>`. |
 | rulings_projection_stale       | rulings list, show, check                        | `using cached rulings`                      | The workspace is unavailable. The warning includes the snapshot time and revision in JSON.                                                                                      |
 | rulings_projection_unavailable | rulings list, show                               | `cannot read rulings for`                   | A secondary enrollment could not be read. Results cover the successfully loaded workspaces.                                                                                     |
@@ -60,6 +61,8 @@ How each warning is computed, and what it costs:
   has no subject card yet, the CLI first makes one `GET /brief` and one
   `GET /rulings` (at most 200 rows), so a card is not created for an ask that
   is never filed.
+- `ask_needs_two_choices`: core posts a tell when an ask is filed with fewer
+  than two distinct response proposals. No extra request.
 - `ask_similar_ruling`: one `GET /rulings` per filed ask; token Jaccard or
   normalized Levenshtein >= 0.5 against the questions of live answer rulings,
   at most three named. Whether one covers the new question is the asker's

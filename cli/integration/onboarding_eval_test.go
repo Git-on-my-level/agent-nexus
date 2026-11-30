@@ -45,7 +45,7 @@ func TestNaiveAgentLeavesAReadableWorkspace(t *testing.T) {
 	ask := []string{"ask", "Ship the rollout to everyone?", "--subject-ref", ref,
 		"--situation", "Half the fleet runs the new build with no errors in a day, which is what changed since last week.",
 		"--impact", "The other half keeps the slower build until someone chooses, and the choice rests on that one clean day.",
-		"--recommend", "Ship it", "--why", "One clean day and a one-line rollback", "--by", "2d", "--delivery", "await"}
+		"--recommend", "Ship it", "--alt", "Wait", "--why", "One clean day and a one-line rollback", "--by", "2d", "--delivery", "await"}
 	first := h.runCLIExpectOK(t, "worker", nil, ask...)
 	askID := mustStringPath(t, first.Payload, "result.ask_id")
 	if !strings.Contains(first.Stdout, "ask_prior_ruling") || !strings.Contains(first.Stdout, ruling) {

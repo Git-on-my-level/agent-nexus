@@ -16,7 +16,8 @@ func TestAskReportsCoreRedirects(t *testing.T) {
 	}{
 		"repeat":            {`{"deduplicated":true,"event":{"id":"open-1","payload":{"title":"Rerun?"}}}`, []string{"event:open-1", "ask_already_open"}},
 		"ruling":            {`{"answered_by_ruling":true,"ruling":{"ref":"ruling:r1","kind":"answer","answer":"Yes, rerun freely"}}`, []string{"Yes, rerun freely", "ask_covered_by_ruling", "ruling:r1"}},
-		"not a decision":    {`{"redirected":"tell","ruling":{"ref":"ruling:r2","kind":"not_a_decision"},"event":{"id":"fyi-1"}}`, []string{"ask_not_a_decision", "filed as a tell"}},
+		"not a decision":    {`{"redirected":"tell","ruling":{"ref":"ruling:r2","kind":"not_a_decision"},"event":{"id":"fyi-1"}}`, []string{"ask_not_a_decision", "posted as a tell"}},
+		"too few choices":   {`{"redirected":"tell","event":{"id":"fyi-1","type":"message_posted"}}`, []string{"ask_needs_two_choices", "Posted as a tell, not an ask", "asks need at least two choices", "Re-run with --alt", "to ask for a decision"}},
 		"filed with intent": {`{"event":{"id":"new-1","thread_id":"thread-1"}}`, []string{"event:new-1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -94,6 +95,43 @@ func TestTellPostsAnFYIAndRulingsListReads(t *testing.T) {
 	for _, bad := range [][]string{{"tell", "card:support"}, {"tell", "card:support", "two\nlines"}, {"rulings"}} {
 		if out := runCLIForTestJSONError(t, home, map[string]string{}, append([]string{"--json", "--base-url", server.URL, "--as", "agent-a"}, bad...)); !strings.Contains(out, "usage:") && !strings.Contains(out, "one line") {
 			t.Errorf("%v should be a usage error: %s", bad, out)
+		}
+	}
+}
+
+func TestAskTooFewChoicesPrintsNotice(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/cards/"):
+			fmt.Fprint(w, `{"card":{"id":"c1","ref":"card:task","thread_id":"thread-1"}}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/events":
+			fmt.Fprint(w, `{"redirected":"tell","event":{"id":"fyi-1","type":"message_posted"}}`)
+		default:
+			fmt.Fprint(w, `{"events":[],"your_asks":[],"decisions":[]}`)
+		}
+	}))
+	defer server.Close()
+	home := t.TempDir()
+	writeDerivedAgentFixture(t, home, "agent-a", `{"agent":"agent-a","username":"agent.alpha","actor_id":"actor_asker","access_token":"token-a","access_token_expires_at":"2099-01-01T00:00:00Z"}`)
+	args := []string{
+		"--base-url", server.URL, "--as", "agent-a",
+		"ask", "Rerun the export diagnostic?", "--subject-ref", "card:task",
+		"--situation", "The diagnostic reads counts only and changes nothing in the export.",
+		"--impact", "The serializer work waits on each rerun until someone approves it.",
+		"--why", "It is read-only and cheap.", "--recommend", "Yes, rerun it",
+	}
+	text := runCLIForTest(t, home, map[string]string{}, nil, args)
+	for _, want := range []string{"ask_needs_two_choices", "Posted as a tell, not an ask", "asks need at least two choices", "Re-run with --alt", "to ask for a decision"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("text output lacks %q: %s", want, text)
+		}
+	}
+	raw := runCLIForTest(t, home, map[string]string{}, nil, append([]string{"--json"}, args...))
+	assertEnvelopeOK(t, raw)
+	for _, want := range []string{"ask_needs_two_choices", "Posted as a tell, not an ask", "asks need at least two choices", "Re-run with --alt", "to ask for a decision"} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("json output lacks %q: %s", want, raw)
 		}
 	}
 }

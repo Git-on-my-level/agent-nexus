@@ -55,10 +55,20 @@ func askRedirectResult(body map[string]any, subjectRef, kind string) (*commandRe
 		}
 		return &commandResult{
 			Data:     data,
-			Warnings: []output.Warning{askWarning("ask_not_a_decision", "this was filed as a tell. An ask needs at least two choices and must request a decision", []string{"anx", "tell", subjectRef, "<headline>"})},
+			Warnings: []output.Warning{tellRedirectWarning(body, ruling, subjectRef)},
 		}, true
 	}
 	return nil, false
+}
+
+const askNeedsTwoChoicesMessage = `Posted as a tell, not an ask: asks need at least two choices. Re-run with --alt "<other option>" to ask for a decision.`
+
+func tellRedirectWarning(body, ruling map[string]any, subjectRef string) output.Warning {
+	event := asMap(body["event"])
+	if anyString(ruling["kind"]) == "not_a_decision" || anyString(asMap(event["payload"])["redirected_by_ruling"]) != "" {
+		return askWarning("ask_not_a_decision", "a standing ruling says this is not a decision; posted as a tell", []string{"anx", "tell", subjectRef, "<headline>"})
+	}
+	return askWarning("ask_needs_two_choices", askNeedsTwoChoicesMessage, []string{"anx", "ask", "--alt", "<other option>"})
 }
 
 // settleRedirectedAskWait fixes the session's wait list after a redirect. The

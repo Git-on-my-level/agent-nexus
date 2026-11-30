@@ -78,7 +78,11 @@ unrelated reference history. Preview shows the same headings and paragraphs as
 Decide, plus
 all lint results locally, without creating anything. Publish without `--preview`.
 Inline flags are `--situation`, `--impact`, `--recommend`, `--why`,
-`--alternative 'Action=consequence'`, `--if-no-answer` and `--details`.
+`--alt` (required for a decision), `--alternative 'Action=consequence'`,
+`--if-no-answer` and `--details`.
+A decision needs `--recommend` and at least one `--alt` (two distinct
+choices). With fewer than two choices, core posts a tell instead of an
+ask; re-run with `--alt "<other option>"` to ask for a decision.
 Missing situation, impact or recommendation (including why) is an error.
 `--force --reason 'explanation'` records a deliberate authoring exception.
 Soft warnings flag situations above 250 words, situation and impact together
@@ -249,7 +253,9 @@ copied unchanged to inbox items (including `batch.asks`), completed inbox items,
 `brief.v1.decisions` and brief batch members. Core accepts older writers that
 omit them. The CLI requires situation, impact and recommendation with why;
 `--recommend` supplies the action, `--why` supplies its explanation, and
-`--alternative 'Action=consequence'` also adds an answer button. Frontmatter
+`--alt` adds further answer buttons and is required for a decision (two
+distinct choices). `--alternative 'Action=consequence'` also adds an
+answer button. Frontmatter
 uses the same nested objects and derives answer buttons from their actions;
 legacy `recommended_response` / `proposals` remain accepted.
 
