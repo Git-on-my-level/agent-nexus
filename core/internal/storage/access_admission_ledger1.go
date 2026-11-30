@@ -57,7 +57,8 @@ func prepareAdmissionLedger1Retirement(ctx context.Context, tx *sql.Tx) error {
 	if err := installAdmissionLedger1Guards(ctx, tx); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `CREATE TABLE `+admissionLedger1State+`(
+	// A rerun (an upgrade replaying migrations) restarts the idempotent worker.
+	_, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+admissionLedger1State+`; CREATE TABLE `+admissionLedger1State+`(
 		phase INTEGER NOT NULL,k1,k2,k3,k4,k5,k6,k7,k8
 	); INSERT INTO `+admissionLedger1State+`(phase) VALUES(0)`)
 	return err
@@ -67,7 +68,7 @@ func prepareAdmissionLedger1Retirement(ctx context.Context, tx *sql.Tx) error {
 // rebuild work, and graph vertex checks while the worker deletes them.
 func installAdmissionLedger1Guards(ctx context.Context, tx *sql.Tx) error {
 	rows, err := tx.QueryContext(ctx, `SELECT name,sql FROM sqlite_schema WHERE type='trigger' AND (
-		name IN ('admission_key_delete','admission_graph_delete','admission_owner_reach_delete','admission_reach_root_delete',
+		name IN ('admission_key_delete','admission_graph_delete','admission_reach_graph_delete','admission_owner_reach_delete','admission_reach_root_delete',
 			'admission_work_lifecycle_owner_delete','admission_spelling_resource_access_admission_graph_delete',
 			'admission_spelling_resource_access_admission_graph_update','admission_spelling_resource_access_admission_roots_delete',
 			'admission_spelling_resource_access_admission_roots_update')
@@ -104,16 +105,20 @@ func installAdmissionLedger1Guards(ctx context.Context, tx *sql.Tx) error {
 	found := map[string]bool{}
 	for _, t := range triggers {
 		found[t.name] = true
-		program := rewrite.Replace(t.sql)
+		guard := admissionLedger1TriggerGuard(t.name)
+		if admissionTriggerAlreadyRetired(t.name, t.sql, guard) {
+			// Some upgrade paths install this trigger already ledger-filtered.
+			continue
+		}
+		// Shield already-filtered rebuild reads so the rebuild rewrite stays idempotent.
+		program := strings.ReplaceAll(t.sql, admissionRebuildRetired, "\x00rebuild\x00")
+		program = rewrite.Replace(program)
+		program = strings.ReplaceAll(program, "\x00rebuild\x00", admissionRebuildRetired)
 		var err error
-		switch t.name {
-		case "admission_graph_delete":
-			program, err = requireTriggerRewrite(t.name, program, " BEGIN ", " WHEN OLD.ledger<>1 AND OLD.origin<>'exact' BEGIN ")
-		case "admission_reach_graph_delete", "admission_owner_reach_delete", "admission_spelling_resource_access_admission_graph_delete":
-			program, err = requireTriggerRewrite(t.name, program, " BEGIN ", " WHEN OLD.ledger<>1 BEGIN ")
-		case "admission_work_lifecycle_owner_delete":
-			program, err = requireTriggerRewrite(t.name, program, " WHEN ", " WHEN OLD.ledger<>1 AND ")
-		case "admission_key_delete":
+		switch {
+		case guard != "":
+			program, err = guardTriggerWhen(t.name, program, guard)
+		case t.name == "admission_key_delete":
 			// Keep the original predicate so SQLite can seek the partial via index.
 			program, err = requireTriggerRewrite(t.name, program, "AND via_id=OLD.key_id", "AND origin IN ('compact','external','ref','project') AND ledger<>1 AND via_id=OLD.key_id")
 		}
@@ -145,6 +150,66 @@ var admissionLedger1GuardedTriggers = []string{
 	"admission_key_delete", "admission_graph_delete", "admission_reach_graph_delete",
 	"admission_owner_reach_delete", "admission_work_lifecycle_owner_delete",
 	"admission_spelling_resource_access_admission_graph_delete",
+}
+
+const admissionRebuildRetired = "FROM resource_access_admission_rebuild WHERE ledger IN (-1,2)"
+
+// admissionLedger1LegacyReads are trigger fragments that still read ledger 1.
+var admissionLedger1LegacyReads = []string{
+	"json_each('[-1,1,2]')",
+	"WHERE ledger=1 AND kind=NEW.kind",
+	"FROM resource_access_admission_reach WHERE root_kind=",
+	"FROM resource_access_admission_graph WHERE parent_kind=",
+	"FROM resource_access_admission_graph WHERE child_kind=",
+	"DELETE FROM work_lifecycle_positions WHERE id IN",
+}
+
+// admissionLedger1TriggerGuard is the WHEN guard a delete cascade needs, if any.
+func admissionLedger1TriggerGuard(name string) string {
+	switch name {
+	case "admission_graph_delete":
+		return "OLD.ledger<>1 AND OLD.origin<>'exact'"
+	case "admission_reach_graph_delete", "admission_owner_reach_delete", "admission_spelling_resource_access_admission_graph_delete",
+		"admission_work_lifecycle_owner_delete":
+		return "OLD.ledger<>1"
+	}
+	return ""
+}
+
+// admissionTriggerAlreadyRetired reports whether program reads no ledger-1
+// state and already carries its guard. admission_key_delete qualifies only
+// once it carries its rewritten predicate.
+func admissionTriggerAlreadyRetired(name, program, guard string) bool {
+	if name == "admission_key_delete" {
+		return strings.Contains(program, "AND ledger<>1 AND via_id=OLD.key_id")
+	}
+	for _, legacy := range admissionLedger1LegacyReads {
+		if strings.Contains(program, legacy) {
+			return false
+		}
+	}
+	if strings.Count(program, "FROM resource_access_admission_rebuild") != strings.Count(program, admissionRebuildRetired) {
+		return false
+	}
+	if guard != "" {
+		begin := strings.Index(program, " BEGIN ")
+		return begin >= 0 && strings.Contains(program[:begin], " WHEN "+guard)
+	}
+	return true
+}
+
+// guardTriggerWhen adds guard to the trigger header, before its first BEGIN.
+// An existing WHEN condition is kept and parenthesized so OR keeps its meaning.
+func guardTriggerWhen(name, program, guard string) (string, error) {
+	begin := strings.Index(program, " BEGIN ")
+	if begin < 0 {
+		return "", fmt.Errorf("migration 163: trigger %s has no BEGIN; refusing a partial ledger-1 rewrite", name)
+	}
+	header, body := program[:begin], program[begin:]
+	if when := strings.Index(header, " WHEN "); when >= 0 {
+		return header[:when] + " WHEN " + guard + " AND (" + header[when+len(" WHEN "):] + ")" + body, nil
+	}
+	return header + " WHEN " + guard + body, nil
 }
 
 // requireTriggerRewrite replaces the first old in program and fails the

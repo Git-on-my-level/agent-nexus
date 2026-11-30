@@ -306,3 +306,43 @@ func TestRequireTriggerRewrite(t *testing.T) {
 		t.Fatal("missing pattern did not fail")
 	}
 }
+
+func TestGuardTriggerWhenKeepsExistingCondition(t *testing.T) {
+	got, err := guardTriggerWhen("t", "CREATE TRIGGER t AFTER DELETE ON x WHEN OLD.a=1 OR OLD.b=2 BEGIN SELECT CASE WHEN 1 THEN 2 END; END", "OLD.ledger<>1")
+	scopeMust(t, err)
+	if want := "CREATE TRIGGER t AFTER DELETE ON x WHEN OLD.ledger<>1 AND (OLD.a=1 OR OLD.b=2) BEGIN SELECT CASE WHEN 1 THEN 2 END; END"; got != want {
+		t.Fatalf("guard = %q", got)
+	}
+	got, err = guardTriggerWhen("t", "CREATE TRIGGER t AFTER DELETE ON x BEGIN SELECT 1; END", "OLD.ledger<>1")
+	scopeMust(t, err)
+	if want := "CREATE TRIGGER t AFTER DELETE ON x WHEN OLD.ledger<>1 BEGIN SELECT 1; END"; got != want {
+		t.Fatalf("guard = %q", got)
+	}
+	if _, err := guardTriggerWhen("t", "no body", "g"); err == nil {
+		t.Fatal("missing BEGIN did not fail")
+	}
+}
+
+func TestAdmissionTriggerAlreadyRetired(t *testing.T) {
+	filtered := "CREATE TRIGGER r AFTER DELETE ON resource_access_admission_roots BEGIN DELETE FROM s WHERE NOT EXISTS(SELECT 1 FROM resource_access_admission_graph WHERE ledger IN (0,2) AND parent_kind=OLD.kind); END"
+	if !admissionTriggerAlreadyRetired("r", filtered, "") {
+		t.Fatal("ledger-filtered trigger was not treated as retired")
+	}
+	if admissionTriggerAlreadyRetired("r", strings.Replace(filtered, "WHERE ledger IN (0,2) AND parent_kind=", "WHERE parent_kind=", 1), "") {
+		t.Fatal("unfiltered graph read was treated as retired")
+	}
+	if admissionTriggerAlreadyRetired("r", filtered, "OLD.ledger<>1") {
+		t.Fatal("unguarded cascade was treated as retired")
+	}
+	guarded, err := guardTriggerWhen("r", filtered, "OLD.ledger<>1")
+	scopeMust(t, err)
+	if !admissionTriggerAlreadyRetired("r", guarded, "OLD.ledger<>1") {
+		t.Fatal("guarded cascade was not treated as retired")
+	}
+	if admissionTriggerAlreadyRetired("admission_key_delete", "CREATE TRIGGER k AFTER DELETE ON x BEGIN DELETE FROM y WHERE origin='compact' AND via_id=OLD.key_id; END", "") {
+		t.Fatal("unrewritten key cascade was treated as retired")
+	}
+	if admissionTriggerAlreadyRetired("b", "CREATE TRIGGER b AFTER INSERT ON x BEGIN INSERT INTO y SELECT 1 FROM resource_access_admission_rebuild; END", "") {
+		t.Fatal("unfiltered rebuild read was treated as retired")
+	}
+}
