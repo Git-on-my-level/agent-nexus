@@ -40,8 +40,13 @@ func TestResolveAskChecksGrantChoiceRulingAndStakes(t *testing.T) {
 	under := "ruling:" + rulingID
 	human := auth.Principal{ActorID: "human", AgentID: "human-id", PrincipalKind: string(auth.PrincipalKindHuman)}
 	humanScope := WithRequestAccessScope(ctx, AccessScope{ActorID: human.ActorID})
-	if _, err = store.ResolveAskUnderRuling(humanScope, human, ref, under, "Deploy"); !errors.Is(err, auth.ErrAuthAdminRequired) {
-		t.Fatalf("human using delegated resolve: %v", err)
+	humanRef := file("Deploy later?", false)
+	humanResult, err := store.ResolveAskUnderRuling(humanScope, human, humanRef, under, "Deploy")
+	if err != nil {
+		t.Fatalf("human resolving under a ruling: %v", err)
+	}
+	if payload := asMapValue(asMapValue(humanResult["event"])["payload"]); payload["basis"] != under || payload["decided_for"] != "human" {
+		t.Fatalf("human answer provenance: %v", humanResult)
 	}
 	if _, err = store.ResolveAskUnderRuling(scoped, delegate, ref, under, "Deploy"); !errors.Is(err, auth.ErrAuthAdminRequired) {
 		t.Fatalf("without grant: %v", err)
@@ -68,7 +73,7 @@ func TestResolveAskChecksGrantChoiceRulingAndStakes(t *testing.T) {
 	if payload["basis"] != under || payload["decided_for"] != "human" {
 		t.Fatalf("answer provenance: %v", result)
 	}
-	for human, want := range map[string]int{"human": 1, "other": 0} {
+	for human, want := range map[string]int{"human": 2, "other": 0} {
 		reader := WithRequestAccessScope(ctx, AccessScope{ActorID: human})
 		brief, err := store.Brief(reader, BriefReader{ActorID: human, Kind: "human"}, time.Now())
 		if err != nil {

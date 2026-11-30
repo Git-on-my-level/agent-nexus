@@ -105,14 +105,15 @@ func (s *Store) ResolveAskUnderRuling(ctx context.Context, actor auth.Principal,
 	}
 	var out map[string]any
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
-		if err := auth.RequireAgentTx(ctx, tx, actor); err != nil {
-			if errors.Is(err, auth.ErrInvalidRequest) {
-				return auth.ErrAuthAdminRequired
+		// Humans may resolve a reversible ask under a readable active ruling.
+		// Agents need a live asks.answer_under_ruling grant for the same path.
+		if actor.PrincipalKind != string(auth.PrincipalKindHuman) {
+			if err := auth.RequireAgentTx(ctx, tx, actor); err != nil {
+				return err
 			}
-			return err
-		}
-		if err := auth.RequireGrantTx(ctx, tx, actor, auth.GrantAskAnswerUnderRuling); err != nil {
-			return err
+			if err := auth.RequireGrantTx(ctx, tx, actor, auth.GrantAskAnswerUnderRuling); err != nil {
+				return err
+			}
 		}
 		resolved, err := resolveResourceRef(ctx, tx, ResourceRefInput{Type: "event", Ref: ref})
 		if err != nil {
