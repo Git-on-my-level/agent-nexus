@@ -574,9 +574,10 @@
         draftTarget: "tasks:move",
         href: workspaceHref("/initiatives?view=board"),
       });
-      // The outbox owns the sent move. Holding evidenceFor would block the
-      // next card (Finish or discard the saved move) after confirmation.
-      evidenceFor = null;
+      // Done keeps the evidence composer for retries and other tabs. Any other
+      // sent move would otherwise block the next card with "Finish or discard
+      // the saved move".
+      if (phase !== "done") evidenceFor = null;
       setMoveNotice(
         { text: `Saved move to ${label(phase)}. Waiting for confirmation.` },
         { pointer },
