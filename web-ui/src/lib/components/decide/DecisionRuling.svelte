@@ -90,7 +90,7 @@
   {#if target}
     <MutationSendStatus {target} />
   {:else if !open}
-    <p class="text-fg-muted" data-ruling-status={status}>{statusCopy}</p>
+    <p class="text-fg-muted" data-ruling-closed={status}>{statusCopy}</p>
   {:else if crossWorkspace}
     <a class="ui-btn-secondary" {href}>Open in Decide</a>
   {:else}
