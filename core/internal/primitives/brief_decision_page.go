@@ -31,6 +31,9 @@ var (
 // BriefDecision is one ask rendered with the brief.v1 decision shape, including
 // an open ask the brief cap left out. A batch member returns the group.
 func (s *Store) BriefDecision(ctx context.Context, reader BriefReader, now time.Time, rawID string) (map[string]any, error) {
+	if id, ok := operatingRulingDecisionID(rawID); ok {
+		return lookupOperatingRulingDecision(s, ctx, now, id)
+	}
 	b := newBriefBuild(s, ctx, reader, now)
 	row, err := b.lookupDecisionAsk(rawID)
 	if err != nil {
@@ -437,4 +440,41 @@ func decisionItemMatches(item map[string]any, raw string) bool {
 		}
 	}
 	return false
+}
+
+// operatingRulingDecisionID accepts the typed ref or the bare date ID.
+func operatingRulingDecisionID(raw string) (string, bool) {
+	id := strings.TrimPrefix(strings.TrimSpace(raw), "ruling:")
+	return id, ValidOperatingRulingID(id)
+}
+
+func lookupOperatingRulingDecision(s *Store, ctx context.Context, now time.Time, id string) (map[string]any, error) {
+	rulings, err := s.readOperatingRulings(ctx, `WHERE ruling_id=? LIMIT 1`, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(rulings) == 0 {
+		return nil, ErrBriefDecisionNotFound
+	}
+	return operatingRulingBriefDecision(rulings[0], now), nil
+}
+
+// operatingRulingBriefDecision is the brief.v1 decision shape used both for
+// an open proposal and for a confirmed, revoked or superseded ruling, so the
+// Decide permalink can render the record instead of "no longer open".
+func operatingRulingBriefDecision(r OperatingRuling, now time.Time) map[string]any {
+	created, _ := time.Parse(time.RFC3339Nano, r.CreatedAt)
+	author := stripActor(r.CreatedBy)
+	item := map[string]any{
+		"ref": "ruling:" + r.RulingID, "inbox_item_id": "ruling:" + r.RulingID, "kind": "ruling_proposal",
+		"title": r.Title, "body": r.Body, "subject": map[string]any{"ref": "ruling:" + r.RulingID},
+		"requested_by": map[string]any{"id": author, "display": author},
+		"created_at":   r.CreatedAt, "age_seconds": int64(now.Sub(created) / time.Second),
+		"decide_by": nil, "overdue_for_seconds": nil, "blocks": []map[string]any{}, "blocks_count": 0,
+		"proposals": []string{}, "ruling_proposal": r.JSON(),
+	}
+	if r.Status == "proposed" {
+		item["proposals"] = []string{"Confirm ruling"}
+	}
+	return item
 }

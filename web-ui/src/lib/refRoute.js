@@ -41,6 +41,7 @@ export const REF_ROUTE_KINDS = Object.freeze({
   host: "host",
   run: "run",
   series: "series",
+  ruling: "ruling",
   url: "url",
 });
 
@@ -376,6 +377,21 @@ export async function resolveRefRoute(raw, client) {
         if (!item) return notFound(ref);
         const id = isSafeRefValue(asText(item.id)) ? asText(item.id) : ref;
         return redirectTo(ref, `/decide/${segment(id)}`);
+      }
+      case "ruling": {
+        // Same core route the Decide permalink uses, including a proposed
+        // operating ruling and a confirmed or revoked one.
+        const { decision } = (await client.getBriefDecision(ref)) ?? {};
+        if (!decision) return notFound(ref);
+        const destCandidate =
+          asText(decision.ref) ||
+          asText(decision.inbox_item_id) ||
+          asText(decision.inboxItemId) ||
+          ref;
+        const dest = isSafeRefValue(destCandidate) ? destCandidate : "";
+        return dest
+          ? redirectTo(ref, `/decide/${segment(dest)}`)
+          : notFound(ref);
       }
       case "event": {
         const { event } = (await client.getEvent(value)) ?? {};
