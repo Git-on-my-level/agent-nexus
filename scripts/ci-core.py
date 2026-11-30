@@ -101,10 +101,12 @@ def main():
         packages = subprocess.check_output(['go', 'list', './...'], text=True).splitlines()
         packages = other_packages(packages)
         # The storage package already takes ~21m on a slow runner on main
-        # (run 44331725824) and migration 150 adds bounded upgrade cost. Keep
-        # the blocking lane at 30m so runner variance does not fail a correct
-        # change; the measured fixtures above stay in the advisory lane.
-        command = ['go', 'test', '-parallel=2', '-timeout=30m', *packages, '-skip', ADVISORY]
+        # (run 44331725824). Migrations 150 and 156 added bounded upgrade cost;
+        # after 156, main CI timed out at 1800.03s on 3eda5c49 and 7f2f5214
+        # while remaining storage tests were still running. Keep the blocking
+        # lane at 45m so runner variance does not fail a correct change; the
+        # measured fixtures above stay in the advisory lane.
+        command = ['go', 'test', '-parallel=2', '-timeout=45m', *packages, '-skip', ADVISORY]
     print(' '.join(command), flush=True)
     if not args.plan:
         subprocess.run(command, check=True)
