@@ -473,6 +473,10 @@ func privacyWritePayload(t *testing.T, path, actor, board, card, thread, doc, ev
 		return map[string]any{}
 	case "/asks/{ask_id}/revise":
 		return map[string]any{"if_revision": 0, "request_key": "private-revision", "presentation": map[string]any{"title": "Attempt?", "details": "card:" + card}}
+	case "/asks/{ask_id}/triage":
+		return map[string]any{"priority": "p2", "note": "attempt"}
+	case "/asks/{ask_id}/resolve":
+		return map[string]any{"under": "ruling:R-20261129-01", "answer": "attempt"}
 	case "/asks/batch":
 		ask := func() map[string]any {
 			return map[string]any{

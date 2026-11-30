@@ -655,5 +655,7 @@
     }
   ],
   "returned_to_you": [],
-  "open_asks": []
+  "open_asks": [],
+  "lapsed_asks": [],
+  "decided_for_you": []
 }

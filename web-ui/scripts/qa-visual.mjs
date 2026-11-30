@@ -289,7 +289,8 @@ export const QA_SCENES = [
       await page.waitForSelector('[data-host-enrollment="henr_qa_ci"]');
       await page.waitForSelector("text=reviewer");
       await page
-        .getByRole("button", { name: "Revoke administration", exact: true })
+        .getByRole("button", { name: "Revoke…", exact: true })
+        .first()
         .waitFor();
     },
   },
