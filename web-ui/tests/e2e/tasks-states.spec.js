@@ -256,22 +256,6 @@ const OBSERVATIONS = [
   })),
 ];
 
-function buildDecisions() {
-  return [
-    {
-      id: `decision-${LONG_ID}`,
-      work_ref: "card:release",
-      instruction: `request status change at GitHub to In review`,
-      scope: "work.phase",
-      target_revision: "7",
-      status: "awaiting_answer",
-      revision: 2,
-      created_at: stamp(2),
-      payload: { phase: "review" },
-    },
-  ];
-}
-
 /**
  * Mutable mock of every endpoint the Tasks area touches. Endpoints read their
  * behavior from `api` at request time, so a test flips a field and drives the
@@ -282,7 +266,11 @@ function buildDecisions() {
 async function installTasksApi(page, overrides = {}) {
   const digest = await getExpectedCommandRegistryDigest();
   const api = {
-    work: buildWork().map((work) => ({ ...work, version: 1 })),
+    work: buildWork().map((work) => ({
+      ...work,
+      version: 1,
+      thread_id: work.thread_id || `${work.handle}-thread`,
+    })),
     workNextCursor: "",
     boards: [
       {
@@ -297,8 +285,6 @@ async function installTasksApi(page, overrides = {}) {
         updated_at: stamp(1),
       },
     ],
-    decisions: buildDecisions(),
-    actions: [],
     artifacts: Array.from({ length: 4 }, (_, i) => ({
       id: `${LONG_ID.slice(0, 24)}${i}`,
       ref: `artifact:${LONG_ID.slice(0, 24)}${i}`,
@@ -411,7 +397,24 @@ async function installTasksApi(page, overrides = {}) {
         generated_at: stamp(),
       });
     if (path === "/inbox") return json(200, { items: [], total: 0 });
-    if (path === "/events") return json(200, { events: [] });
+    if (path === "/events" && method === "GET")
+      return json(200, { events: [] });
+    if (path === "/events" && method === "POST")
+      return respond(
+        "postEvent",
+        () => {
+          const body = request.postDataJSON() ?? {};
+          api.eventCount = (api.eventCount || 0) + 1;
+          return {
+            event: {
+              id: `event-new-${api.eventCount}`,
+              ts: new Date().toISOString(),
+              ...body.event,
+            },
+          };
+        },
+        201,
+      );
     if (path === "/stream/events") {
       const waiter = deferred();
       if (queuedLive > 0) {
@@ -515,33 +518,7 @@ async function installTasksApi(page, overrides = {}) {
       return respond("getWork", () => ({
         work: api.work.find((item) => item.ref === path.slice(6)) || null,
       }));
-    if (path === "/pm/decisions" && method === "POST")
-      return respond(
-        "createDecision",
-        () => {
-          const body = request.postDataJSON();
-          const decision = {
-            id: `decision-created-${api.decisions.length}`,
-            ...body,
-            status: "awaiting_answer",
-            created_at: stamp(),
-          };
-          api.decisions = [...api.decisions, decision];
-          return decision;
-        },
-        201,
-      );
-    if (path === "/pm/decisions")
-      return respond("decisions", () => ({
-        items: api.decisions,
-        has_more: false,
-      }));
-    if (path === "/pm/actions")
-      return respond("actions", () => ({
-        items: api.actions,
-        has_more: false,
-      }));
-    if (path.startsWith("/pm/") || path.startsWith("/work"))
+    if (path.startsWith("/work"))
       return json(404, { error: { message: "Unconfigured synthetic route" } });
     return route.continue();
   });
@@ -757,6 +734,7 @@ for (const viewport of AUDIT_VIEWPORTS) {
       await focusCard(page, "card:unreachable");
       await page.keyboard.press("ArrowRight");
       await expect(notice).toContainText("Posted the move request");
+      await expect(notice).toContainText("Reconcile");
       await expect(
         notice.getByRole("link", { name: "Open in Decide" }),
       ).toHaveCount(0);
@@ -986,9 +964,8 @@ for (const viewport of AUDIT_VIEWPORTS) {
        */
       await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(0);
 
-      // Evidence and decisions fail independently of the task itself.
+      // Evidence fails independently of the task itself.
       api.fail.observations = { message: LONG_ERROR };
-      api.fail.decisions = { message: LONG_ERROR };
       await page.reload();
       await expect(page.getByText("Evidence history unavailable")).toBeVisible(
         firstPaint,
