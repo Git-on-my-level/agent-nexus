@@ -549,6 +549,20 @@ func renderOrientText(brief map[string]any, identity string) string {
 		identity = firstNonEmpty(anyString(principal["display"]), anyString(principal["id"]))
 	}
 	fmt.Fprintf(&b, "you: %s\n", identity)
+	if raw, present := brief["grants"]; present {
+		grants := stringList(raw)
+		if len(grants) == 0 {
+			b.WriteString("grants: none\n")
+		}
+		for _, grant := range grants {
+			queue := "Access"
+			if strings.HasPrefix(grant, "asks.") {
+				queue = "Decide"
+			}
+			fmt.Fprintf(&b, "grant: %s queue=%s\n", grant, queue)
+		}
+	}
+
 	if budget := asMap(brief["initiative_budget"]); budget != nil {
 		suffix := ""
 		if asBool(budget["truncated"]) {

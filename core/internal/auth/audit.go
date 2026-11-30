@@ -44,6 +44,7 @@ type AuthAuditListFilter struct {
 }
 
 type AuthPrincipalSummary struct {
+	Grants           []string           `json:"grants"`
 	AuthAdmin        bool               `json:"auth_admin"`
 	AgentID          string             `json:"agent_id"`
 	ActorID          string             `json:"actor_id"`
@@ -149,6 +150,7 @@ func (s *Store) ListPrincipals(ctx context.Context, filter AuthPrincipalListFilt
 			return nil, "", fmt.Errorf("scan auth principal row: %w", err)
 		}
 		item.Revoked = revokedRaw.Valid
+		item.Grants = principalGrants(metadataJSON, item.AuthAdmin, item.PrincipalKind)
 		if revokedRaw.Valid {
 			item.RevokedAt = &revokedRaw.String
 		}

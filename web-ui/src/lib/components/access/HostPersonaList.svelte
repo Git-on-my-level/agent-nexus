@@ -1,4 +1,5 @@
 <script>
+  import AgentPermissions from "$lib/components/access/AgentPermissions.svelte";
   import { accessErrorMessage } from "$lib/accessErrors.js";
   import { agentPath, agentStateShortLabel } from "$lib/agentPresence.js";
   import {
@@ -19,6 +20,9 @@
   let {
     host,
     agents = [],
+    principals = [],
+    canEditGrants = false,
+    ongrantschanged = async () => {},
     excluded = [],
     canArchive = false,
     showIdle = false,
@@ -69,6 +73,9 @@
   <ul>
     {#each rows as agent (agent.id)}
       {@const kind = personaKind(agent, host)}
+      {@const principal = principals.find(
+        (entry) => entry.agent_id === agent.id,
+      )}
       <li
         class="border-t border-line-subtle px-4 py-1.5 first:border-t-0 {agent.revoked_at
           ? 'opacity-60'
@@ -106,6 +113,13 @@
             >
           {/if}
         </div>
+        {#if principal && kind !== "adapter" && !agent.revoked_at}
+          <AgentPermissions
+            {principal}
+            canEdit={canEditGrants}
+            onchanged={ongrantschanged}
+          />
+        {/if}
         {#if confirming === agent.id}
           <div
             class="mt-1.5 flex flex-wrap items-center gap-2 rounded-md bg-bg px-2 py-1.5 text-micro"

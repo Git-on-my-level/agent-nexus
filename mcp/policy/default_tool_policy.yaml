@@ -316,6 +316,9 @@ commands:
   "auth.principals.list":
     classification: gated_admin
     reason: "principal inventory is administrative"
+  "auth.grants.set":
+    classification: gated_admin
+    reason: "only a human can change agent permissions"
   "auth.principals.revoke":
     classification: gated_admin
     reason: "principal revocation is administrative and disabling"

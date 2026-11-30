@@ -14,7 +14,7 @@ func RequireAskCuratorTx(ctx context.Context, tx Transaction, actor Principal, r
 		return ErrAuthAdminRequired
 	}
 	if actor.ActorID != requester {
-		return requireAdministrationTx(ctx, tx, actor, false)
+		return RequireGrantTx(ctx, tx, actor, GrantAskTriage)
 	}
 	var id string
 	err := tx.QueryRowContext(resourceaccess.WithoutPolicy(ctx), `SELECT id FROM agents WHERE id=? AND actor_id=? AND revoked_at IS NULL`, actor.AgentID, actor.ActorID).Scan(&id)

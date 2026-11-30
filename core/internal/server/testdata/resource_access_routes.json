@@ -419,6 +419,12 @@
     "reason": "Deployment, identity, credentials or telemetry service; no canonical board/card record ownership."
   },
   {
+    "method": "PUT",
+    "path": "/auth/principals/{principal_id}/grants",
+    "policy": "independent",
+    "reason": "Deployment, identity, credentials or telemetry service; no canonical board/card record ownership."
+  },
+  {
     "method": "POST",
     "path": "/auth/principals/{principal_id}/revoke",
     "policy": "independent",

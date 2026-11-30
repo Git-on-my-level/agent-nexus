@@ -1518,6 +1518,10 @@ work_summary:
     - Inbox related_cards is a bounded batch of readable card previews, never an authority grant. Work search uses the same summary as work lists; document-only search contains no cards.
     - Inbox stream identity uses canonical summary inputs, creation and oldest-ask timestamps. Elapsed age, oldest_age, rolling digest windows and timer-only health changes never change event IDs; underlying plan, progress, ownership, due, movement, source and attention changes do.
 
+grants:
+  values: [access.admin, asks.triage, asks.answer_under_ruling]
+  description: A human sets permissions for an agent name on a host. People hold all grants implicitly. The legacy auth_admin flag means access.admin.
+
 promises:
   description: >
     One clock: promise versus evidence. A promise is a field on things agents already write,

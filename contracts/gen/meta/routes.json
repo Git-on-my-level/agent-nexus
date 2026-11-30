@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "route_count": 253,
+  "route_count": 254,
   "routes": [
     {
       "method": "GET",
@@ -390,6 +390,11 @@
     {
       "method": "GET",
       "path": "/auth/principals",
+      "access_class": "authenticated_principal_surface"
+    },
+    {
+      "method": "PUT",
+      "path": "/auth/principals/{principal_id}/grants",
       "access_class": "authenticated_principal_surface"
     },
     {

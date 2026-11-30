@@ -292,6 +292,8 @@ func preflightKnownCommandShape(args []string) error {
 		}
 		if len(args) >= 3 {
 			switch authSubcommandSpec.normalize(args[1]) {
+			case "grants":
+				return preflightSubcommand(args[2:], authGrantsSubcommands)
 			case "invites":
 				return preflightSubcommand(args[2:], authInvitesSubcommandSpec)
 			case "bootstrap":

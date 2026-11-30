@@ -78,7 +78,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `auth`
 
-- Commands: `38`
+- Commands: `39`
 - Command IDs:
   - `actors.create`
   - `actors.list`
@@ -93,6 +93,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `auth.admins.revoke`
   - `auth.audit.list`
   - `auth.bootstrap.status`
+  - `auth.grants.set`
   - `auth.invites.create`
   - `auth.invites.list`
   - `auth.invites.revoke`

@@ -45,6 +45,9 @@ func handleGetBriefV1(w http.ResponseWriter, r *http.Request, opts handlerOption
 		writeError(w, 500, "internal_error", "brief could not be loaded")
 		return
 	}
+	if p, ok := cachedAuthenticatedPrincipal(r); ok && p != nil && reader.Kind == "agent" {
+		brief["grants"] = append([]string{}, p.Grants...)
+	}
 	if reader.Kind == "human" {
 		if reader.ActorID != "" {
 			if err := appendOperatingRulingDecisions(ctx, opts.primitiveStore, brief); err != nil {

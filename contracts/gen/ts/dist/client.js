@@ -2460,6 +2460,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -2519,6 +2520,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -2575,6 +2577,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -2664,6 +2667,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -2720,6 +2724,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -2777,6 +2782,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -2830,6 +2836,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -2887,6 +2894,7 @@ export const commandRegistry = [
             "auth.admins.list",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -2937,6 +2945,7 @@ export const commandRegistry = [
             "auth.admins.list",
             "auth.admins.revoke",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -2982,6 +2991,7 @@ export const commandRegistry = [
             "auth.admins.list",
             "auth.admins.revoke",
             "auth.audit.list",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -2997,6 +3007,76 @@ export const commandRegistry = [
         ],
         "go_method": "AuthBootstrapStatus",
         "ts_method": "authBootstrapStatus"
+    },
+    {
+        "command_id": "auth.grants.set",
+        "cli_path": "auth grants set",
+        "group": "auth",
+        "method": "PUT",
+        "path": "/auth/principals/{principal_id}/grants",
+        "operation_id": "setPrincipalGrants",
+        "summary": "Set an agent's permissions",
+        "description": "A human replaces the explicit grants for a live agent. Replaying a request key returns the original result.",
+        "why": "Change which structural actions an agent is allowed to take.",
+        "input_mode": "json-body",
+        "streaming": {
+            "mode": "none"
+        },
+        "output_envelope": "Returns the agent principal ID and its grants.",
+        "error_codes": [
+            "auth_required",
+            "human_required",
+            "invalid_request",
+            "not_found",
+            "conflict"
+        ],
+        "concepts": [
+            "auth"
+        ],
+        "stability": "beta",
+        "surface": "utility",
+        "agent_notes": "Only a human can change agent permissions.",
+        "body_schema": {
+            "required": [
+                {
+                    "name": "grants",
+                    "type": "list\u003cstring\u003e"
+                },
+                {
+                    "name": "request_key",
+                    "type": "string"
+                }
+            ]
+        },
+        "path_params": [
+            "principal_id"
+        ],
+        "adjacent_commands": [
+            "auth.access-requests.approve",
+            "auth.access-requests.deny",
+            "auth.access-requests.list",
+            "auth.access-requests.request",
+            "auth.access-requests.summary",
+            "auth.admins.grant",
+            "auth.admins.list",
+            "auth.admins.revoke",
+            "auth.audit.list",
+            "auth.bootstrap.status",
+            "auth.invites.create",
+            "auth.invites.list",
+            "auth.invites.revoke",
+            "auth.passkey.dev.login",
+            "auth.passkey.dev.register",
+            "auth.passkey.login.options",
+            "auth.passkey.login.verify",
+            "auth.passkey.register.options",
+            "auth.passkey.register.verify",
+            "auth.principals.list",
+            "auth.principals.revoke",
+            "auth.token"
+        ],
+        "go_method": "AuthGrantsSet",
+        "ts_method": "authGrantsSet"
     },
     {
         "command_id": "auth.invites.create",
@@ -3052,6 +3132,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.list",
             "auth.invites.revoke",
             "auth.passkey.dev.login",
@@ -3101,6 +3182,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.revoke",
             "auth.passkey.dev.login",
@@ -3157,6 +3239,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.passkey.dev.login",
@@ -3208,6 +3291,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -3259,6 +3343,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -3309,6 +3394,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -3360,6 +3446,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -3410,6 +3497,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -3461,6 +3549,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -3484,7 +3573,7 @@ export const commandRegistry = [
         "path": "/auth/principals",
         "operation_id": "listAuthPrincipals",
         "summary": "List principals",
-        "description": "Auth-admin principal inventory. Each summary includes auth_admin, the explicit metadata grant; human administration remains implicit in the human principal kind.",
+        "description": "Administrator principal inventory. Summaries include grants and the legacy auth_admin flag.",
         "why": "Operator visibility into registered principals for the workspace.",
         "input_mode": "none",
         "streaming": {
@@ -3511,6 +3600,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -3568,6 +3658,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -3680,6 +3771,7 @@ export const commandRegistry = [
             "auth.admins.revoke",
             "auth.audit.list",
             "auth.bootstrap.status",
+            "auth.grants.set",
             "auth.invites.create",
             "auth.invites.list",
             "auth.invites.revoke",
@@ -15819,6 +15911,9 @@ export class AnxClient {
     }
     authBootstrapStatus(options = {}) {
         return this.invoke("auth.bootstrap.status", {}, options);
+    }
+    authGrantsSet(pathParams, options = {}) {
+        return this.invoke("auth.grants.set", pathParams, options);
     }
     authInvitesCreate(options = {}) {
         return this.invoke("auth.invites.create", {}, options);

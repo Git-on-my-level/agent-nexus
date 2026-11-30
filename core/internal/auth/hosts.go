@@ -673,7 +673,7 @@ func (s *Store) createHostTx(ctx context.Context, tx Transaction, in HostEnrollm
 		if count > 0 {
 			return Host{}, ErrAgentHandleTaken
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE agents SET username=?,updated_at=?,metadata_json=json_set(metadata_json,'$.auth_admin',false,'$.auth_method','host_assertion') WHERE id=? AND revoked_at IS NULL`, handle, now, a.AgentID)
+		res, err := tx.ExecContext(ctx, `UPDATE agents SET username=?,updated_at=?,metadata_json=json_set(metadata_json,'$.auth_admin',false,'$.grants',json('[]'),'$.auth_method','host_assertion') WHERE id=? AND revoked_at IS NULL`, handle, now, a.AgentID)
 		if err != nil {
 			return Host{}, err
 		}

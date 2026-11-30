@@ -28,7 +28,7 @@ for host edits need the human to use Access > Hosts instead.
   anx host tokens list                                   list issued tokens
   anx host tokens revoke <token-id>                      revoke a token
   anx host token                                         print this host's short-lived access token
-  anx auth admins list|grant|revoke                      manage who may issue tokens
+  anx auth grants list|set                              read or change agent permissions
 `,
 	"secrets": `Store and use workspace secrets
 

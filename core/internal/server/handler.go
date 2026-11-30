@@ -417,6 +417,9 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		if remainder == "" {
 			return routeAccessRequirement{}
 		}
+		if target, ok := strings.CutSuffix(remainder, "/grants"); ok && target != "" && !strings.Contains(target, "/") {
+			return exactRouteAccess(routeAccessAuthenticatedPrincipal, routeMutationBusiness, http.MethodPut)(r)
+		}
 		if strings.Count(remainder, "/") != 1 || !strings.HasSuffix(remainder, "/revoke") {
 			return routeAccessRequirement{}
 		}
@@ -427,11 +430,15 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		}
 		return exactRouteAccess(routeAccessAuthenticatedPrincipal, routeMutationAuthCeremony, http.MethodPost)(r)
 	}, func(w http.ResponseWriter, r *http.Request) {
+		remainder := strings.TrimPrefix(r.URL.Path, "/auth/principals/")
+		if target, ok := strings.CutSuffix(remainder, "/grants"); ok && r.Method == http.MethodPut {
+			handleSetPrincipalGrants(w, r, opts, target)
+			return
+		}
 		if r.Method != http.MethodPost {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only POST is supported")
 			return
 		}
-		remainder := strings.TrimPrefix(r.URL.Path, "/auth/principals/")
 		agentID := strings.TrimSuffix(strings.TrimSuffix(remainder, "/revoke"), "/")
 		if agentID == "" || strings.Contains(agentID, "/") {
 			writeError(w, http.StatusNotFound, "not_found", "endpoint not found")

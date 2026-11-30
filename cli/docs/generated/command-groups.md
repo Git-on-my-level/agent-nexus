@@ -120,7 +120,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `auth`
 
-- Commands: `22`
+- Commands: `23`
 - Command IDs:
   - `auth.access-requests.approve` (`auth access-requests approve`)
   - `auth.access-requests.deny` (`auth access-requests deny`)
@@ -132,6 +132,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `auth.admins.revoke` (`auth admins revoke`)
   - `auth.audit.list` (`auth audit list`)
   - `auth.bootstrap.status` (`auth bootstrap status`)
+  - `auth.grants.set` (`auth grants set`)
   - `auth.invites.create` (`auth invites create`)
   - `auth.invites.list` (`auth invites list`)
   - `auth.invites.revoke` (`auth invites revoke`)

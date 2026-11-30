@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `273`
+- Commands: `274`
 
 ## `actors.create`
 
@@ -754,6 +754,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Why: Report whether first-human passkey bootstrap registration is still available; hosts cannot bootstrap.
 - Concepts: `auth`
 - Output: Returns `{ bootstrap_registration_available, dev_passkey_bypass_available? }`, where the dev bypass field reflects the effective local-only passkey bypass capability.
+
+## `auth.grants.set`
+
+- CLI path: `auth grants set`
+- HTTP: `PUT /auth/principals/{principal_id}/grants`
+- Stability: `beta`
+- Surface: `utility`
+- Input mode: `json-body`
+- Why: Change which structural actions an agent is allowed to take.
+- Concepts: `auth`
+- Error codes: `auth_required`, `human_required`, `invalid_request`, `not_found`, `conflict`
+- Output: Returns the agent principal ID and its grants.
+- Agent notes: Only a human can change agent permissions.
 
 ## `auth.invites.create`
 

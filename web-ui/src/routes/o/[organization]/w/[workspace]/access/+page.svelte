@@ -35,7 +35,6 @@
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
   import CopyableId from "$lib/components/CopyableId.svelte";
   import CopyButton from "$lib/components/CopyButton.svelte";
-  import AuthAdminGrants from "$lib/components/access/AuthAdminGrants.svelte";
   import { accessErrorMessage as message } from "$lib/accessErrors.js";
   import AccessPageSkeleton from "$lib/components/access/AccessPageSkeleton.svelte";
   import HostRoster from "$lib/components/access/HostRoster.svelte";
@@ -80,7 +79,6 @@
     pending: { status: "idle", error: "", forbidden: false },
     requests: { status: "idle", error: "", forbidden: false },
     tokens: { status: "idle", error: "", forbidden: false },
-    admins: { status: "idle", error: "", forbidden: false },
     principals: { status: "idle", error: "", forbidden: false },
     invites: { status: "idle", error: "", forbidden: false },
     audit: { status: "idle", error: "", forbidden: false },
@@ -90,7 +88,6 @@
   let pending = $state([]);
   let accessRequests = $state([]);
   let tokens = $state([]);
-  let admins = $state([]);
   let principals = $state([]);
   let activeHumanPrincipalCount = $state(0);
   let invites = $state([]);
@@ -173,7 +170,6 @@
   // the heading counts both, the same way the list shows both.
   // `listPrincipals` returns one page, newest first, and host-derived agents
   // can fill it; core's active-human count is the number that is true.
-  let adminCount = $derived(activeHumanPrincipalCount + admins.length);
   // Deciding a grant is human-only, so an agent principal never sees the
   // requests — including the ones a person was reading a moment ago in this
   // same mounted page.
@@ -319,14 +315,9 @@
       coreClient.listPrincipals({ limit: 200 }),
       coreClient.listInvites(),
       coreClient.listAuthAudit({ limit: 50 }),
-      coreClient.listAuthAdmins(),
     ]);
     if (!results) return;
-    const [principalsResult, invitesResult, auditResult, adminsResult] =
-      results;
-    settle("admins", adminsResult, (value) => {
-      admins = value?.admins ?? [];
-    });
+    const [principalsResult, invitesResult, auditResult] = results;
     settle("principals", principalsResult, (value) => {
       principals = value?.principals ?? [];
       activeHumanPrincipalCount = value?.active_human_principal_count ?? 0;
@@ -357,7 +348,6 @@
     pending = [];
     accessRequests = [];
     tokens = [];
-    admins = [];
     principals = [];
     activeHumanPrincipalCount = 0;
     invites = [];
@@ -1024,6 +1014,9 @@
         {:else if activeHosts.length}
           <HostRoster
             hosts={activeHosts}
+            {principals}
+            canEditGrants={isHumanPrincipal}
+            ongrantschanged={loadPeople}
             canManage={canManageAccess}
             canArchive={canManageAccess && isHumanPrincipal}
             {workspaceHref}
@@ -1041,37 +1034,6 @@
           />
         {/if}
         <RevokedHosts hosts={revokedHosts} {workspaceHref} {now} />
-      </section>
-
-      <section
-        id="admins"
-        class="scroll-mt-20 space-y-3"
-        aria-labelledby="admins-title"
-      >
-        <h2 id="admins-title" class="text-meta font-semibold text-fg">
-          Administrators
-          {#if sections.admins.status === "ready" && !sections.admins.forbidden && adminCount}
-            <span class="ml-1 font-normal text-fg-muted">{adminCount}</span>
-          {/if}
-        </h2>
-        {#if sections.admins.status === "error"}
-          <p class="text-meta text-danger-text" role="alert">
-            {sections.admins.error}
-          </p>
-        {:else if sections.admins.status === "ready"}
-          <AuthAdminGrants
-            {admins}
-            {principals}
-            {hosts}
-            {auditEvents}
-            activeHumanCount={activeHumanPrincipalCount}
-            currentPrincipalId={authenticatedAgentId}
-            displayName={principalName}
-            canEdit={$authenticatedAgent?.principal_kind === "human"}
-            forbidden={sections.admins.forbidden}
-            onchanged={loadPeople}
-          />
-        {/if}
       </section>
 
       <section id="people" class="scroll-mt-20" aria-labelledby="people-title">

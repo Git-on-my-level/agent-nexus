@@ -8459,7 +8459,7 @@ paths:
   /auth/principals:
     get:
       operationId: listAuthPrincipals
-      description: Auth-admin principal inventory. Each summary includes auth_admin, the explicit metadata grant; human administration remains implicit in the human principal kind.
+      description: Administrator principal inventory. Summaries include grants and the legacy auth_admin flag.
       summary: List principals
       tags: [auth]
       x-anx-surface: utility
@@ -8481,6 +8481,45 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
         '401':
           $ref: '#/components/responses/ErrorResponse'
+
+  /auth/principals/{principal_id}/grants:
+    put:
+      operationId: setPrincipalGrants
+      summary: Set an agent's permissions
+      description: A human replaces the explicit grants for a live agent. Replaying a request key returns the original result.
+      tags: [auth]
+      x-anx-surface: utility
+      x-anx-command-id: auth.grants.set
+      x-anx-cli-path: auth grants set
+      x-anx-why: Change which structural actions an agent is allowed to take.
+      x-anx-agent-notes: Only a human can change agent permissions.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns the agent principal ID and its grants.
+      x-anx-error-codes: [auth_required, human_required, invalid_request, not_found, conflict]
+      x-anx-concepts: [auth]
+      x-anx-stability: beta
+      parameters: [{name: principal_id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_key, grants]
+              properties:
+                request_key: {type: string, maxLength: 128}
+                grants:
+                  type: array
+                  uniqueItems: true
+                  items: {type: string, enum: [access.admin, asks.triage, asks.answer_under_ruling]}
+      responses:
+        '200': {description: Updated grants, content: {application/json: {schema: {$ref: '#/components/schemas/JsonValue'}}}}
+        '400': {$ref: '#/components/responses/ErrorResponse'}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+        '404': {$ref: '#/components/responses/ErrorResponse'}
+        '409': {$ref: '#/components/responses/ErrorResponse'}
 
   /auth/principals/{principal_id}/revoke:
     post:
@@ -14257,6 +14296,7 @@ components:
           maxItems: 10
           description: What agents told a human reader in the last 7 days without wanting an answer (`anx tell`), newest first. A repeat of one headline on one card by one author collapses into the newest, counted in `repeats`. Empty for agent readers.
           items: { $ref: '#/components/schemas/BriefFYI' }
+        grants: {type: array, items: {type: string}, description: Current explicit grants for an agent reader.}
         lapsed_asks:
           type: array
           maxItems: 50

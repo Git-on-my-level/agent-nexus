@@ -4,9 +4,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `273`
+- Command operations: `274`
 - Baseline-allowed required-field gaps: `120`
-- Missing recommended examples: `222`
+- Missing recommended examples: `223`
 
 ## Baseline gap counts
 
@@ -199,6 +199,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - `auth.admins.revoke` `POST /auth/admins/{principal_id}/revoke`
 - `auth.audit.list` `GET /auth/audit`
 - `auth.bootstrap.status` `GET /auth/bootstrap/status`
+- `auth.grants.set` `PUT /auth/principals/{principal_id}/grants`
 - `auth.invites.create` `POST /auth/invites`
 - `auth.invites.list` `GET /auth/invites`
 - `auth.invites.revoke` `POST /auth/invites/{invite_id}/revoke`

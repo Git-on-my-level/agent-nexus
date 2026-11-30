@@ -65,6 +65,7 @@ type Principal struct {
 	PrincipalKind string
 	AuthMethod    string
 	AuthAdmin     bool
+	Grants        []string
 }
 
 type RevocationMode string
@@ -484,6 +485,7 @@ func (s *Store) AuthenticateAccessToken(ctx context.Context, accessToken string)
 		principalKind string
 		authMethod    string
 		authAdmin     bool
+		metadataJSON  string
 		agentRevoked  sql.NullString
 		agentArchived sql.NullString
 		expiresAtRaw  string
@@ -494,14 +496,14 @@ func (s *Store) AuthenticateAccessToken(ctx context.Context, accessToken string)
 	err := resourceaccess.NewDB(s.db).QueryRowContext(
 		ctx,
 		fmt.Sprintf(`SELECT a.id, a.username, a.actor_id, %s, %s,
-		        COALESCE(json_extract(a.metadata_json, '$.auth_admin'), 0),
+		        COALESCE(json_extract(a.metadata_json, '$.auth_admin'), 0), a.metadata_json,
 		        a.revoked_at, t.expires_at, t.revoked_at, COALESCE(t.series_adapter,''), t.id,
 		        (SELECT ha.archived_at FROM host_agents ha WHERE ha.agent_id = a.id)
 		 FROM auth_access_tokens t
 		 JOIN agents a ON a.id = t.agent_id
 		 WHERE t.token_hash = ?`, principalKindExpr("a"), authMethodExpr("a")),
 		hashToken(accessToken),
-	).Scan(&agentID, &username, &actorID, &principalKind, &authMethod, &authAdmin, &agentRevoked, &expiresAtRaw, &tokenRevoked, &seriesAdapter, &accessTokenID, &agentArchived)
+	).Scan(&agentID, &username, &actorID, &principalKind, &authMethod, &authAdmin, &metadataJSON, &agentRevoked, &expiresAtRaw, &tokenRevoked, &seriesAdapter, &accessTokenID, &agentArchived)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Principal{}, ErrInvalidToken
@@ -534,6 +536,7 @@ func (s *Store) AuthenticateAccessToken(ctx context.Context, accessToken string)
 		PrincipalKind: strings.TrimSpace(principalKind),
 		AuthMethod:    strings.TrimSpace(authMethod),
 		AuthAdmin:     authAdmin && seriesAdapter == "",
+		Grants:        tokenGrants(metadataJSON, authAdmin, principalKind, seriesAdapter),
 	}, nil
 }
 

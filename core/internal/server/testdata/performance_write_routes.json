@@ -205,6 +205,11 @@
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
   {
+    "method": "PUT",
+    "path": "/auth/principals/{principal_id}/grants",
+    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
+  },
+  {
     "method": "POST",
     "path": "/auth/principals/{principal_id}/revoke",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."

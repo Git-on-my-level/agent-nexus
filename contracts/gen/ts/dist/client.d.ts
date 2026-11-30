@@ -114,6 +114,7 @@ export declare class AnxClient {
     authAdminsRevoke(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     authAuditList(options?: RequestOptions): Promise<InvokeResult>;
     authBootstrapStatus(options?: RequestOptions): Promise<InvokeResult>;
+    authGrantsSet(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     authInvitesCreate(options?: RequestOptions): Promise<InvokeResult>;
     authInvitesList(options?: RequestOptions): Promise<InvokeResult>;
     authInvitesRevoke(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;

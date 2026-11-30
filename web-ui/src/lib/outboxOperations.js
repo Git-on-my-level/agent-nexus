@@ -31,6 +31,7 @@ export const KNOWN_OPERATIONS = Object.freeze(
     "cards.move",
     "cards.patch",
     "asks.reopen",
+    "auth.grants.set",
     PINS_OPERATION,
     NOT_A_DECISION,
     RULING_CONFIRM,
