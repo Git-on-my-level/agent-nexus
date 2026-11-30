@@ -10,7 +10,7 @@
  *
  * Add an operation here in the same change that teaches `send` it.
  */
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { PINS_OPERATION } from "$lib/dashboardPins.js";
 import {
   NOT_A_DECISION,
@@ -76,7 +76,10 @@ export function revivable(entry) {
  * revived every time that tab marks it, after the backoff that tab set.
  */
 const TAB = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-export const stampFailure = (failure) => ({ ...failure, tab: TAB });
+export function stampFailure(failure, key) {
+  clearOlderTabKey(key);
+  return { ...failure, tab: TAB };
+}
 
 /**
  * Retry for a skip never writes "pending" outside the send lock: an older
@@ -95,7 +98,25 @@ export const OLDER_TAB_HELP =
   "An old tab of this app is blocking this. Close your other tabs, then retry.";
 
 /** An older open tab failed a row this page had already sent. */
-export const olderTabBlocking = writable(false);
+export const olderTabKeys = writable(new Set());
+
+export function isOlderTabRow(entry, keys) {
+  return revivable(entry) || keys.has(entry?.key);
+}
+
+function clearOlderTabKey(key) {
+  const keys = get(olderTabKeys);
+  if (!keys.has(key)) return;
+  const next = new Set(keys);
+  next.delete(key);
+  olderTabKeys.set(next);
+}
+
+export function forgetSend(key) {
+  retrying.delete(key);
+  sentHere.delete(key);
+  clearOlderTabKey(key);
+}
 
 /** An attention row the outbox may send: retried here, or revived. */
 export const sendableAttention = (entry) =>
@@ -111,11 +132,13 @@ export const sendableAttention = (entry) =>
 export function claimSend(entry) {
   if (entry?.state !== "attention") {
     retrying.delete(entry?.key);
+    if (entry?.key) sentHere.add(entry.key);
     return true;
   }
   if (!sendableAttention(entry)) return false;
   const retried = retrying.delete(entry.key);
-  if (!retried && sentHere.has(entry.key)) olderTabBlocking.set(true);
+  if (!retried && sentHere.has(entry.key))
+    olderTabKeys.update((keys) => new Set([...keys, entry.key]));
   sentHere.add(entry.key);
   return true;
 }

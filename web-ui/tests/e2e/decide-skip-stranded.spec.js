@@ -52,9 +52,16 @@ test("every stranded skip is sent after a reload", async ({
   const sent = [];
   const batches = [];
   await context.route(/\/inbox\/responses$/, (route) => {
-    if (phase === 1)
-      return json(route, { error: { code: "bad", message: "bad" } }, 400);
     const { items } = route.request().postDataJSON();
+    if (phase === 1)
+      return json(route, {
+        results: items.map((_, index) => ({
+          index,
+          status: "failed",
+          http_status: 404,
+          error: { code: "not_found", message: "Inbox item not found" },
+        })),
+      });
     batches.push(items.length);
     return json(route, {
       results: items.map((_, index) => ({ index, status: "responded" })),
@@ -107,6 +114,10 @@ test("every stranded skip is sent after a reload", async ({
       { timeout: 30_000 },
     )
     .toBe(1);
+
+  await expect(page.locator("[data-decide-skip-stuck]")).toContainText(
+    "1 skip: Inbox item not found",
+  );
 
   // Clone it into N single skips an older tab gave up on.
   await page.evaluate(async (n) => {

@@ -4,7 +4,11 @@
     inboxUnsentResponses,
   } from "$lib/inboxResponseQueue.js";
   import { mutationOutbox, retryMutation } from "$lib/mutationOutbox.js";
-  import { OLDER_TAB_HELP, olderTabBlocking } from "$lib/outboxOperations.js";
+  import {
+    OLDER_TAB_HELP,
+    isOlderTabRow,
+    olderTabKeys,
+  } from "$lib/outboxOperations.js";
   import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import InboxSendStatus from "./InboxSendStatus.svelte";
   import { workspacePath } from "$lib/workspacePaths.js";
@@ -95,7 +99,7 @@
         class="absolute right-0 top-full mt-1 max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] space-y-3 overflow-auto rounded-md border border-line bg-panel p-3 shadow-[var(--shadow-menu)]"
         data-unsent-list
       >
-        {#if $olderTabBlocking}
+        {#if $mutationOutbox.some( (entry) => isOlderTabRow(entry, $olderTabKeys), )}
           <p class="text-meta text-warn-text" role="status" data-older-tab>
             {OLDER_TAB_HELP}
           </p>

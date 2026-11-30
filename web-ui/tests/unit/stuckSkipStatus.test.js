@@ -23,7 +23,10 @@ vi.mock("$lib/mutationOutbox.js", async () => {
 import UnsentIndicator from "../../src/lib/components/inbox/UnsentIndicator.svelte";
 import MutationSendStatus from "../../src/lib/components/MutationSendStatus.svelte";
 import { mutationOutbox } from "$lib/mutationOutbox.js";
-import { UNKNOWN_OPERATION } from "../../src/lib/outboxOperations.js";
+import {
+  olderTabKeys,
+  UNKNOWN_OPERATION,
+} from "../../src/lib/outboxOperations.js";
 
 const stuck = (key, operation = "inbox.skip_many") => ({
   key,
@@ -41,6 +44,7 @@ const stuck = (key, operation = "inbox.skip_many") => ({
 
 afterEach(() => {
   cleanup();
+  olderTabKeys.set(new Set());
   mutationOutbox.set([]);
   h.retried.length = 0;
   h.discarded.length = 0;
@@ -91,4 +95,17 @@ it("floats the open list over the page and retries every stuck row at once", asy
   expect(list.className).toContain("absolute");
   await fireEvent.click(document.querySelector("[data-unsent-retry-all]"));
   expect(h.retried).toEqual(["a", "b"]);
+});
+
+it("shows old-tab help only for the affected row", () => {
+  const refused = (key) => ({
+    ...stuck(key),
+    failure: { message: "1 skip: Inbox item not found" },
+  });
+  olderTabKeys.set(new Set(["bounced"]));
+  const bounced = render(MutationSendStatus, { entry: refused("bounced") });
+  const other = render(MutationSendStatus, { entry: refused("unrelated") });
+  expect(bounced.container.textContent).toContain("An old tab");
+  expect(other.container.textContent).not.toContain("An old tab");
+  expect(other.container.textContent).toContain("Inbox item not found");
 });

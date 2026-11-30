@@ -82,6 +82,9 @@ export async function autoApplyStageKey(entry, stage) {
 
 export function freshRequest(request, operation = "", receipt = null) {
   const value = JSON.parse(JSON.stringify(request));
+  // A renewed skip keeps its per-item response and quiet keys.
+  if (operation === "inbox.skip" || operation === "inbox.skip_many")
+    return value;
   for (const body of [
     value,
     value.body,
