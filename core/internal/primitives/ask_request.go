@@ -165,15 +165,16 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 		askToTell(body, payload, subject, "")
 	} else if kind := strings.TrimSpace(anyStringValue(payload["kind"])); (kind == "" || kind == "ask") && payload["again"] != true && strings.TrimSpace(anyStringValue(payload["batch_id"])) == "" {
 		// One question, one row: a repeat by the same requester about the
-		// same card returns the open ask, and a question a standing ruling
-		// covers returns the ruling.
+		// same card returns the open or already-answered ask, and a question
+		// a standing ruling covers returns the ruling. --again files a new
+		// row when the facts changed.
 		requester := firstNonEmpty(strings.TrimSpace(anyStringValue(payload["requester_actor_id"])), actor)
-		duplicate, err := openDuplicateAskTx(ctx, tx, requester, strings.TrimSpace(anyStringValue(payload["recipient_actor_id"])), subject, anyStringValue(payload["title"]), strings.TrimPrefix(strings.TrimSpace(anyStringValue(payload["supersedes"])), "event:"), anyStringValue(prepared.Body["id"]))
+		duplicate, err := existingDuplicateAskTx(ctx, tx, requester, strings.TrimSpace(anyStringValue(payload["recipient_actor_id"])), subject, anyStringValue(payload["title"]), strings.TrimPrefix(strings.TrimSpace(anyStringValue(payload["supersedes"])), "event:"), anyStringValue(prepared.Body["id"]))
 		if err != nil {
 			return nil, nil, err
 		}
-		if duplicate != "" {
-			return nil, nil, &DuplicateAskError{AskID: duplicate}
+		if duplicate != nil {
+			return nil, nil, duplicate
 		}
 		ruling, err := standingRulingForAskTx(ctx, tx, requester, anyStringValue(payload["title"]))
 		if err != nil {

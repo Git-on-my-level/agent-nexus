@@ -41,7 +41,11 @@ func askRedirectResult(body map[string]any, subjectRef, kind string) (*commandRe
 	switch {
 	case body["deduplicated"] == true:
 		event := asMap(body["event"])
-		return priorAskResult(&priorAsk{event: event, ref: "event:" + anyString(event["id"])}, subjectRef, kind), true
+		prior := &priorAsk{event: event, ref: "event:" + anyString(event["id"])}
+		if response := asMap(body["response"]); len(response) > 0 {
+			prior.response = response
+		}
+		return priorAskResult(prior, subjectRef, kind), true
 	case body["answered_by_ruling"] == true:
 		return &commandResult{
 			Data: map[string]any{"created": false, "status": "answered", "answer": anyString(ruling["answer"]), "ruling": ruling, "subject_ref": subjectRef, "kind": kind},

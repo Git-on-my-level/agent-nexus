@@ -237,10 +237,17 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	if err != nil {
 		var duplicate *primitives.DuplicateAskError
 		if errors.As(err, &duplicate) {
-			// Redirect, never reject: the caller gets the ask it already has open.
+			// Redirect, never reject: the caller gets the ask it already has
+			// open, or the answer if that question was already decided.
 			existing, loadErr := opts.primitiveStore.GetEvent(r.Context(), duplicate.AskID)
 			if loadErr == nil {
-				writeJSON(w, http.StatusOK, hygiene.attach(map[string]any{"event": existing, "deduplicated": true}))
+				body := map[string]any{"event": existing, "deduplicated": true}
+				if duplicate.ResponseEventID != "" {
+					if response, responseErr := opts.primitiveStore.GetEvent(r.Context(), duplicate.ResponseEventID); responseErr == nil {
+						body["response"] = response
+					}
+				}
+				writeJSON(w, http.StatusOK, hygiene.attach(body))
 				return
 			}
 			err = loadErr
