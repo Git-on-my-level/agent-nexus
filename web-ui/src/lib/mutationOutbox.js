@@ -214,6 +214,15 @@ async function send(entry, lease = null) {
     return persist(entry, lease);
   });
   if (standing !== undefined) return standing;
+  if (entry.operation === "asks.reopen") {
+    const result = await client.asksRetire(
+      entry.request.id,
+      entry.request.body,
+    );
+    if (result?.status !== "open")
+      throw new Error("Reopen receipt is incomplete.");
+    return result;
+  }
   if (entry.operation === "cards.patch") {
     const result = await client.updateBoardCard(
       "",

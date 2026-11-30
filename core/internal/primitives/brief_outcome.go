@@ -64,6 +64,11 @@ func (b *briefBuild) outcomeSections(result map[string]any) error {
 	b.fillPrincipals(fyi, "author")
 	b.fillPrincipals(returned, "returned_by")
 	b.fillPrincipals(openAsks, "requested_by")
+	lapsed, err := b.lapsedAsks()
+	if err != nil {
+		return err
+	}
+	result["lapsed_asks"] = lapsed
 	result["open_asks"] = openAsks
 	result["fyi"], result["returned_to_you"] = fyi, returned
 	return nil
@@ -139,7 +144,7 @@ func (b *briefBuild) returnedToYou() ([]map[string]any, error) {
 		if t, e := time.Parse(time.RFC3339Nano, at); e == nil {
 			item["returned_at"] = t.UTC().Format(time.RFC3339)
 		}
-		if kind == AskRetiredEventType {
+		if kind == AskRetiredEventType || (kind == "human_attention_withdrawn" && by == "system" && reason == askLapseReason) {
 			item["undo_argv"] = []string{"anx", "ask", "retire", "event:" + ask, "--undo"}
 		}
 		out = append(out, item)
@@ -170,4 +175,34 @@ func (b *briefBuild) openAsks() ([]map[string]any, error) {
 		out = append(out, item)
 	}
 	return out, nil
+}
+
+// lapsedAsks reads the current human's visible lapses within the decision
+// history window. The partial resolution-time index drives a bounded page.
+func (b *briefBuild) lapsedAsks() ([]map[string]any, error) {
+	out := []map[string]any{}
+	if !b.reader.human() {
+		return out, nil
+	}
+	id, prefixed := b.readerIDs()
+	rows, err := b.s.db.QueryContext(b.ctx, `SELECT a.ask_id,a.title,r.id
+		FROM brief_asks a INDEXED BY idx_brief_asks_lapse
+		CROSS JOIN events e ON e.id=a.ask_id CROSS JOIN events r ON r.id=a.response_event_id
+		WHERE a.state='withdrawn' AND a.responder='system' AND a.answered_at>=?
+		AND a.recipient IN ('',?,?) AND r.type='human_attention_withdrawn'
+		AND json_extract(r.payload_json,'$.payload.reason')='expired'
+		AND COALESCE(e.trashed_at,'')='' AND COALESCE(r.trashed_at,'')=''
+		ORDER BY a.answered_at DESC,a.ask_id LIMIT ?`, b.now.Add(-briefAnsweredWindow).Format(time.RFC3339), id, prefixed, BriefSectionLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ask, title, withdrawal string
+		if err = rows.Scan(&ask, &title, &withdrawal); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{"event_ref": "event:" + ask, "title": title, "if_retirement": "event:" + withdrawal})
+	}
+	return out, rows.Err()
 }

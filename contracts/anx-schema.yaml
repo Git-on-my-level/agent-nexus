@@ -877,13 +877,13 @@ reference_conventions:
         alternatives:
           type: list<object>
           description: "At most 5 {action, consequence} objects; action at most 240 characters, consequence at most 4000. Both required."
-        if_no_answer: {type: string, description: "Default or blocked work and by when; at most 4000 characters. by remains the machine-readable decision deadline."}
+        if_no_answer: {type: string, description: "Prose for the reader; at most 4000 characters."}
+        default: {type: string, description: "Verbatim proposed answer to record at the deadline when stakes are reversible."}
         details: {type: string, description: "Technical Markdown, collapsed with evidence; at most 32000 characters."}
         by:
           description: >
             The requester's deadline for the human (review_by grammar, resolved from the
-            request event ts). Core derives decide_by and overdue_for from it. It is not a
-            promise by the agent.
+            request event ts). Ordinary asks without a deadline have a seven-day clock.
         blocks:
           description: >
             Typed refs (at most 20) this decision blocks. A blocks ref that reaches a
@@ -916,6 +916,8 @@ reference_conventions:
     human_attention_responded:
       refs_must_include: ["inbox:<inbox_item_id>"]
       payload_must_include: ["inbox_item_id", "kind", "response_text", "outcome", "responding_actor_id"]
+      optional_payload:
+        basis: {type: string, description: "Absent for a human answer; default for an answer recorded at the ask deadline."}
 
     human_attention_withdrawn:
       refs_must_include: ["event:<request_event_id>"]

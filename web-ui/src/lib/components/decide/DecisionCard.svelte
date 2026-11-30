@@ -499,6 +499,12 @@
     {/if}
   {/if}
 
+  {#if decision.defaultAnswer && decision.decideBy}
+    <p class="mt-2 text-meta text-fg-muted">
+      At the deadline, the answer will be “{decision.defaultAnswer}”.
+    </p>
+  {/if}
+
   {#if decision.batch}
     <DecisionBatch
       {decision}

@@ -1,4 +1,5 @@
 <script>
+  import LapsedAsks from "$lib/components/decide/LapsedAsks.svelte";
   import { onMount, tick } from "svelte";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
@@ -508,6 +509,10 @@
         onclick={() => brief.refresh({ force: true })}>Retry</button
       >
     </div>
+  {/if}
+
+  {#if $brief.data?.lapsedAsks?.length}
+    <LapsedAsks asks={$brief.data.lapsedAsks} />
   {/if}
 
   {#if $brief.data && (decisions.length || $pendingSkip)}

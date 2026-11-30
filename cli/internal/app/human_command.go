@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -37,7 +38,7 @@ Use a one-line question or decision near 80 characters (hard maximum 160). Soft 
 anx ask --template decision > ask.md prints a fictional narrative proposal of about 300 words with YAML frontmatter; edit it, then use --from-file ask.md. The example explains why reports that used to arrive in 10 minutes now take 45, and recommends measuring queue wait before buying capacity. See cli/docs/ask-delivery.md for the same example as friendly sections.
 ask|review|escalate share these flags. --preview prints Decide copy plus all lint results, completely locally and without creating anything (JSON includes preview, rendered and lint). --dry-run validates and prints the API request without sending it. --force --reason <explanation> records an authoring override; it cannot bypass hard limits.
 Attach to --subject-ref card:<slug>, or the current card; otherwise create a ready card on the default board. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref and evidence. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
-Supply 1–6 distinct responses as answer buttons, at most 240 Unicode characters each. --by <when> sets the machine-readable deadline (date, RFC3339 or duration like 2d); --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
+Supply 2–6 distinct responses as answer buttons, at most 240 Unicode characters each. --by <when> sets the deadline (default 7d). --default <proposal> applies that exact choice at the deadline for reversible asks; --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
 Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire <ask-ref> --undo.
 Revise copy: anx ask revise <ask-ref> --from-file presentation.json; anx ask revise <ask-ref> --undo. Read the concurrency token with anx ask presentation <ask-ref>.
 Withdraw: anx ask withdraw <event:ask-id> --reason <text>.
@@ -123,6 +124,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		proposalFlags                                                   trackedStrings
 		previewFlag                                                     trackedBool
 		situationFlag, impactFlag, whyFlag, ifNoAnswerFlag, detailsFlag trackedString
+		defaultFlag                                                     trackedString
 		alternativeFlags                                                trackedStrings
 		dryRunFlag                                                      trackedBool
 		againFlag, irreversibleFlag                                     trackedBool
@@ -138,6 +140,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	fs.Var(&situationFlag, "situation", "What is happening in one or two plain sentences")
 	fs.Var(&impactFlag, "impact", "Who or what is affected: users, money, risk or time")
 	fs.Var(&whyFlag, "why", "Why the recommended action is best, including cost")
+	fs.Var(&defaultFlag, "default", "A proposed answer to record at the deadline")
 	fs.Var(&ifNoAnswerFlag, "if-no-answer", "Default or blocked work and by when")
 	fs.Var(&detailsFlag, "details", "Technical Markdown, collapsed with evidence")
 	fs.Var(&alternativeFlags, "alternative", "Action=consequence in plain words (repeatable)")
@@ -363,9 +366,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		return nil, errnorm.WithDetails(errnorm.Usage("ask_authoring", fmt.Sprintf("%d problems: %s; or use --force --reason <explanation>", len(lintErrors), lintErr.Error())), map[string]any{"violations": lintErrors, "forceable": true})
 	}
 	var loopWarnings []output.Warning
-	if kind == "ask" && decision.empty() {
-		loopWarnings = append(loopWarnings, askWarning("ask_no_deadline", "no --by or --blocks; this sorts below every decision with a deadline or blocked work", nil))
-	}
+
 	if subjectRef == "" && threadID == "" {
 		current, err := a.currentCardRef(ctx, cfg)
 		var typed *errnorm.Error
@@ -444,6 +445,12 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		payload["body"] = body
 	}
 	decision.apply(payload)
+	if defaultFlag.set {
+		if !slices.Contains(responseProposals, any(defaultFlag.value)) {
+			return nil, errnorm.Usage("invalid_request", "--default must equal one response proposal")
+		}
+		payload["default"] = defaultFlag.value
+	}
 	if utf8.RuneCountInString(strings.TrimSpace(costFlag.value)) > askCostMaxRunes {
 		return nil, errnorm.Usage("invalid_request", "--cost is at most 80 characters; put the detail in --situation or --why")
 	}
@@ -582,17 +589,6 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		asMap(asMap(result.Data)["body"])["webhook"] = commandResultBody(sub)
 	}
 	for i := range loopWarnings {
-		if loopWarnings[i].Code == "ask_no_deadline" {
-			// Best effort: a warning never rejects a write, and a failed brief
-			// read leaves the generic message.
-			if count, atLeast, ok := a.briefDeadlineDecisions(ctx, cfg); ok && count > 0 {
-				qualifier := ""
-				if atLeast {
-					qualifier = "at least "
-				}
-				loopWarnings[i].Message = fmt.Sprintf("no --by or --blocks; it will sort below %s%d decisions that have a deadline", qualifier, count)
-			}
-		}
 		if askRef := anyString(asMap(asMap(result.Data)["body"])["ask_id"]); askRef != "" {
 			loopWarnings[i].Message = strings.ReplaceAll(loopWarnings[i].Message, "<ask-id>", askRef)
 			if details := asMap(loopWarnings[i].Details); details != nil {

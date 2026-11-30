@@ -373,6 +373,9 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 		if a.Priority != "" {
 			item["priority"] = a.Priority
 		}
+		if choice := askDefault(payload); choice != "" {
+			item["default"] = choice
+		}
 		if a.DecideBy != nil {
 			item["decide_by"] = a.DecideBy.UTC().Format(time.RFC3339)
 			overdue := int64(0)

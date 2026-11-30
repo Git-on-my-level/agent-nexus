@@ -13144,7 +13144,7 @@ components:
         ask_id: {type: string}
         access_request_ref: {type: string, description: Set when the ask is the caller's own access request, or a human is reading that request's event. Absent for ordinary asks.}
         status: {type: string, enum: [open, answered, needs_context, withdrawn, withdrawn_as_stale, expired]}
-        retirement_event_ref: {type: string, description: Current retirement token required to undo.}
+        retirement_event_ref: {type: string, description: Current retirement or lapse token required to reopen.}
         subject_ref: {type: string}
         response: {type: object, additionalProperties: true, nullable: true}
         task_outcome:
@@ -14257,6 +14257,17 @@ components:
           maxItems: 10
           description: What agents told a human reader in the last 7 days without wanting an answer (`anx tell`), newest first. A repeat of one headline on one card by one author collapses into the newest, counted in `repeats`. Empty for agent readers.
           items: { $ref: '#/components/schemas/BriefFYI' }
+        lapsed_asks:
+          type: array
+          maxItems: 50
+          description: Recent readable asks addressed to this human that lapsed without an answer.
+          items:
+            type: object
+            required: [event_ref, title, if_retirement]
+            properties:
+              event_ref: {type: string}
+              title: {type: string}
+              if_retirement: {type: string, description: Current lapse event to pass when reopening.}
         returned_to_you:
           type: array
           maxItems: 10
@@ -14475,6 +14486,7 @@ components:
         details: {$ref: '#/components/schemas/AskPresentation/properties/details'}
         evidence: {$ref: '#/components/schemas/AskPresentation/properties/evidence'}
         stakes: { $ref: '#/components/schemas/AskStakes' }
+        default: {type: string, description: Verbatim answer applied at the deadline for reversible asks.}
         requested_by: { $ref: '#/components/schemas/BriefPrincipal' }
         subject: { $ref: '#/components/schemas/BriefRefTitle' }
         created_at: { type: string, format: date-time }

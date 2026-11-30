@@ -70,8 +70,9 @@ type Escalator struct {
 	Interval      time.Duration
 	// CanRead reports whether principalID may read the ask event. Content for
 	// a principal is withheld unless it returns true.
-	CanRead func(ctx context.Context, principalID, askEventID string) bool
-	Logf    func(format string, args ...any)
+	CanRead    func(ctx context.Context, principalID, askEventID string) bool
+	Logf       func(format string, args ...any)
+	ExpireAsks func(context.Context, time.Time) error
 }
 
 func (e *Escalator) Run(ctx context.Context) {
@@ -102,6 +103,11 @@ func (e *Escalator) Step(ctx context.Context, now time.Time) error {
 	if err := e.normalize(ctx); err != nil {
 		return err
 	}
+	if e.ExpireAsks != nil {
+		if err := e.ExpireAsks(ctx, now); err != nil {
+			return err
+		}
+	}
 	if err := e.Store.RefreshReadability(ctx, now, e.CanRead); err != nil {
 		return fmt.Errorf("refresh readability: %w", err)
 	}
@@ -112,7 +118,9 @@ func (e *Escalator) Step(ctx context.Context, now time.Time) error {
 }
 
 func (e *Escalator) normalize(ctx context.Context) error {
-	rows, err := e.Store.DB.QueryContext(ctx, `SELECT request_event_id, ask_ts, by_raw FROM ask_deadlines INDEXED BY idx_ask_deadlines_pending WHERE normalized=0 LIMIT ?`, normalizeBatch)
+	rows, err := e.Store.DB.QueryContext(ctx, `SELECT d.request_event_id,d.ask_ts,COALESCE(NULLIF(d.by_raw,''),a.decide_by,'')
+		FROM ask_deadlines d INDEXED BY idx_ask_deadlines_pending LEFT JOIN brief_asks a ON a.ask_id=d.request_event_id
+		WHERE d.normalized=0 LIMIT ?`, normalizeBatch)
 	if err != nil {
 		return fmt.Errorf("select pending ask deadlines: %w", err)
 	}

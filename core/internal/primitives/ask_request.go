@@ -1,10 +1,12 @@
 package primitives
 
 import (
+	"agent-nexus-core/internal/plans"
 	"agent-nexus-core/internal/schema"
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -134,6 +136,21 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 	for _, proposal := range proposals {
 		if proposal = strings.TrimSpace(proposal); proposal != "" {
 			distinct[proposal] = true
+		}
+	}
+	if kind == "" || kind == "ask" {
+		if choice, exists := payload["default"]; exists {
+			text, ok := choice.(string)
+			if !ok || text == "" || !slices.Contains(proposals, text) {
+				return nil, nil, workInvalid("default must equal one response proposal")
+			}
+		}
+		now := time.Now().UTC()
+		raw := anyStringValue(payload["by"])
+		if raw == "" {
+			payload["by"] = now.Add(plans.NoPromiseFallback).Format(time.RFC3339Nano)
+		} else if _, ok := plans.ParseWhen(raw, now); !ok {
+			return nil, nil, workInvalid("by must be a date, timestamp or positive duration")
 		}
 	}
 	if (kind == "" || kind == "ask") && len(distinct) < 2 {
