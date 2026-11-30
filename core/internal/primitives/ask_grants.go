@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	contractenums "agent-nexus-contracts-go-client/enums"
 	"agent-nexus-core/internal/auth"
 )
 
@@ -45,7 +45,7 @@ func (s *Store) TriageAsk(ctx context.Context, actor auth.Principal, ref string,
 	if input.Topic != nil && *input.Topic != "" && !askTopic.MatchString(*input.Topic) {
 		return nil, workInvalid("topic must be a slug")
 	}
-	if input.Priority != nil && !slices.Contains([]string{"", "p0", "p1", "p2", "p3"}, *input.Priority) {
+	if input.Priority != nil && *input.Priority != "" && !contractenums.IsPriority(*input.Priority) {
 		return nil, workInvalid("priority must be p0, p1, p2 or p3")
 	}
 	if utf8.RuneCountInString(input.Note) > 2000 || (input.Topic == nil && input.Priority == nil && strings.TrimSpace(input.Note) == "") {

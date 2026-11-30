@@ -87,7 +87,8 @@ test("standing rulings restart pagination when the revision changes", async ({
     active: true,
   });
   await context.route(
-    (url) => url.pathname === "/rulings" || url.pathname === "/rulings/projection",
+    (url) =>
+      url.pathname === "/rulings" || url.pathname === "/rulings/projection",
     (route) => {
       const after = new URL(route.request().url()).searchParams.get("after");
       calls.push(after);

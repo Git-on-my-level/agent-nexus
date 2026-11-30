@@ -108,7 +108,7 @@ describe("event validation", () => {
           },
         }),
       ),
-    ).toContain('event.payload.kind is required');
+    ).toContain("event.payload.kind is required");
 
     expect(
       validateEventCreatePayload(
