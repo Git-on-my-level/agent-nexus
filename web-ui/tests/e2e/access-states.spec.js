@@ -546,7 +546,7 @@ for (const viewport of AUDIT_VIEWPORTS) {
       api.tokens = [];
       api.agents = [];
       await page.reload();
-      await expect(page.getByText("Connect your first machine")).toBeVisible();
+      await expect(page.getByText("Connect an agent")).toBeVisible();
       await expect(page.locator("[data-host-waiting]")).toBeVisible();
       await expectCleanLayout(page, "empty workspace", bothEnds);
 
