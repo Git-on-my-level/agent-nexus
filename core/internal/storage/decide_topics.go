@@ -8,6 +8,41 @@ import (
 	"agent-nexus-core/internal/rulingid"
 )
 
+func installDecideAskColumnsAndRulingIDs(ctx context.Context, tx *sql.Tx) error {
+	for _, column := range []struct {
+		name, definition string
+	}{
+		{"topic", "TEXT NOT NULL DEFAULT ''"},
+		{"answer_basis", "TEXT NOT NULL DEFAULT ''"},
+		{"answer_for", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		exists, err := sqliteTableHasColumn(ctx, tx, "brief_asks", column.name)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := tx.ExecContext(ctx, `ALTER TABLE brief_asks ADD COLUMN `+column.name+" "+column.definition); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_brief_asks_topic ON brief_asks(topic,state,decide_by,ask_id)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE brief_asks SET topic='group-'||substr(replace(replace(lower((SELECT batch_key FROM curation_batch_members m WHERE m.ask_id=brief_asks.ask_id)),'_','-'),':','-'),1,52)
+		WHERE ask_id IN (SELECT ask_id FROM curation_batch_members)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_brief_asks_automatic_answer ON brief_asks(answer_for,answered_at DESC,ask_id) WHERE state='answered' AND answer_basis<>''`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE brief_asks SET answer_basis='default',answer_for=CASE WHEN recipient LIKE 'actor:%' THEN substr(recipient,7) ELSE recipient END WHERE state='answered' AND responder='system'
+		AND (SELECT json_extract(e.payload_json,'$.payload.basis') FROM events e WHERE e.id=response_event_id)='default'`); err != nil {
+		return err
+	}
+	return migrateRulingIDs(ctx, tx)
+}
+
 func migrateRulingIDs(ctx context.Context, tx *sql.Tx) error {
 	rows, err := tx.QueryContext(ctx, `SELECT id,created_at FROM standing_rulings WHERE ruling_id IS NULL ORDER BY created_at,id`)
 	if err != nil {
