@@ -753,12 +753,13 @@ for (const viewport of AUDIT_VIEWPORTS) {
       await expect(notice.getByRole("button", { name: "Undo" })).toBeVisible();
       await expectCleanLayout(page, "move notice with undo", bothEnds);
 
-      // Source-owned move files a request: the longest notice the page has.
+      // Source-owned move posts a card note rather than a Decide ask.
       await focusCard(page, "card:unreachable");
       await page.keyboard.press("ArrowRight");
+      await expect(notice).toContainText("Posted the move request");
       await expect(
         notice.getByRole("link", { name: "Open in Decide" }),
-      ).toBeVisible();
+      ).toHaveCount(0);
       await expectCleanLayout(page, "requested move notice", bothEnds);
 
       // The shortcut overlay can be opened while the notice is still up.
