@@ -1,23 +1,16 @@
 <script>
   import { onMount } from "svelte";
-  import {
-    discardMutation,
-    mutationOutbox,
-    retryMutation,
-  } from "$lib/mutationOutbox.js";
-  import { replayExpired } from "$lib/replayPolicy.js";
-  import {
-    OLDER_TAB_HELP,
-    olderTabBlocking,
-    revivable,
-  } from "$lib/outboxOperations.js";
+  import { discardMutation, mutationOutbox } from "$lib/mutationOutbox.js";
+  import { OLDER_TAB_HELP, olderTabKeys } from "$lib/outboxOperations.js";
   import {
     canSkip,
     flushSkip,
     pendingSkip,
+    retrySkip,
     skipDecisions,
     skipSaveFailures,
     stuckSkipCount,
+    stuckSkipReasons,
     stuckSkips,
     undoSkip,
     watchPendingSkips,
@@ -57,13 +50,7 @@
   }
   let stuck = $derived(stuckSkips($mutationOutbox));
   let stuckCount = $derived(stuckSkipCount(stuck));
-  // The newest reason, in the outbox's own reader-safe words. An older open
-  // tab that lacks Skip is the usual cause, and only the reader can end it.
-  let stuckReason = $derived(
-    $olderTabBlocking || stuck.some(revivable)
-      ? OLDER_TAB_HELP
-      : (stuck.at(-1)?.failure?.message ?? ""),
-  );
+  let stuckReasons = $derived(stuckSkipReasons(stuck, $olderTabKeys));
   let now = $state(Date.now());
   // The clock restarts with each skip, so the countdown starts at 5.
   $effect(() => {
@@ -89,12 +76,7 @@
   }
 
   function retryStuck() {
-    // A row too old for safe replay goes again as a new request; skipping
-    // twice is harmless, since core closes each ask once.
-    for (const entry of stuck)
-      void retryMutation(entry.key, {
-        asNew: replayExpired(entry.createdAt),
-      }).catch(() => {});
+    for (const entry of stuck) retrySkip(entry);
   }
 
   let discardFailed = $state(false);
@@ -204,7 +186,12 @@
             >{stuckCount}
             {stuckCount === 1 ? "skip" : "skips"} didn’t go through.</span
           >
-          {#if stuckReason}<span class="text-fg-muted">{stuckReason}</span>{/if}
+          {#if stuckReasons.message}<span class="text-fg-muted"
+              >{stuckReasons.message}</span
+            >{/if}
+          {#if stuckReasons.olderTab}<span class="text-fg-muted"
+              >{OLDER_TAB_HELP}</span
+            >{/if}
         </p>
         <div class="flex flex-wrap items-center gap-3">
           <button type="button" class="ui-prose-link" onclick={retryStuck}

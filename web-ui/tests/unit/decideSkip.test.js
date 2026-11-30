@@ -6,6 +6,8 @@ const outbox = await vi.hoisted(async () => {
   return {
     enqueueLocalMutation: vi.fn(async (entry) => entry),
     mutationConfirmations: writable({}),
+    mutationOutbox: writable([]),
+    retryMutation: vi.fn(async () => {}),
   };
 });
 vi.mock("$lib/mutationOutbox.js", () => outbox);
@@ -21,10 +23,20 @@ const store = vi.hoisted(() => {
   const records = new Map();
   return {
     records,
+    journalRecords: () => [...records.values()],
+    localWorkEpoch: () => "epoch",
     saveLocalWork: vi.fn((scope, kind, target, value) => {
       const key = `${scope}|${kind}|${target}`;
       if (value === null) records.delete(key);
-      else records.set(key, { scope, kind, target, value });
+      else
+        records.set(key, {
+          scope,
+          kind,
+          target,
+          value,
+          epoch: "epoch",
+          updatedAt: Date.now(),
+        });
       return Promise.resolve();
     }),
     listLocalWork: vi.fn(async (scope, kind) =>
@@ -51,9 +63,11 @@ import {
   skipTarget,
   skippingItemIds,
   stuckSkipCount,
+  stuckSkipReasons,
   stuckSkips,
   undoSkip,
 } from "../../src/lib/decideSkip.js";
+import { freshRequest } from "../../src/lib/replayPolicy.js";
 import { sendStandingMutation } from "../../src/lib/standingRulingSend.js";
 
 const agentAsk = {
@@ -77,6 +91,8 @@ beforeEach(() => {
   store.records.clear();
   store.saveLocalWork.mockClear();
   outbox.mutationConfirmations.set({});
+  outbox.mutationOutbox.set([]);
+  outbox.retryMutation.mockClear();
   brief.refreshBrief.mockClear();
 });
 afterEach(() => vi.useRealTimers());
@@ -136,6 +152,123 @@ describe("skipping", () => {
     expect(new Set(keys).size).toBe(4);
   });
 
+  it("journals one entry per 25 items with distinct confirmation targets", async () => {
+    const decisions = Array.from({ length: 51 }, (_, index) => ({
+      ...agentAsk,
+      inboxItemId: `inbox:${index}`,
+    }));
+    expect(skipDecisions(decisions)).toBe(51);
+    const [record] = [...store.records.values()];
+    const entries = record.value.entries;
+    expect(entries.map((entry) => entry.request.items.length)).toEqual([
+      25, 25, 1,
+    ]);
+    expect(new Set(entries.map((entry) => entry.target)).size).toBe(3);
+    await flushSkip();
+    expect(
+      outbox.enqueueLocalMutation.mock.calls.map(([entry]) => entry),
+    ).toEqual(entries);
+  });
+
+  it("freezes the same response and quiet keys for the same item", async () => {
+    skipDecisions([agentAsk]);
+    await flushSkip();
+    skipDecisions([agentAsk]);
+    await flushSkip();
+    const [first, second] = outbox.enqueueLocalMutation.mock.calls.map(
+      ([entry]) => entry.request,
+    );
+    expect(second).toEqual(first);
+    const [item] = first.items;
+    expect(item.body.idempotency_key).toMatch(/^decide-skip-v1:[0-9a-f]{64}$/);
+    expect(item.quiet_key).toMatch(/^decide-skip-quiet-v1:[0-9a-f]{64}$/);
+    expect(freshRequest(first, SKIP_MANY)).toEqual(first);
+    expect(freshRequest(item, SKIP)).toEqual(item);
+  });
+
+  it("excludes held ids and retries the original stuck entries", async () => {
+    const decision = (id) => ({ ...agentAsk, inboxItemId: id });
+    const row = (key, state, ids, more = {}) => ({
+      key,
+      operation: SKIP_MANY,
+      state,
+      createdAt: Date.now(),
+      request: { items: ids.map((item_id) => ({ item_id })) },
+      ...more,
+    });
+    skipDecisions([decision("undo")]);
+    outbox.mutationOutbox.set([
+      row("queued", "pending", ["queued"]),
+      row("sending", "sending", ["sending"]),
+      row("retrying", "retrying", ["retrying"]),
+      row("stuck", "attention", ["stuck", "done"], {
+        receipt: { done: { done: "closed" } },
+      }),
+      row("expired", "attention", ["expired"], { createdAt: 1 }),
+    ]);
+    expect(skipDecisions([decision("undo")])).toBe(0);
+    expect(
+      skipDecisions(
+        [
+          "undo",
+          "queued",
+          "sending",
+          "retrying",
+          "stuck",
+          "done",
+          "expired",
+          "new",
+          "new",
+        ].map(decision),
+      ),
+    ).toBe(3);
+    expect(get(pendingSkip).ids).toEqual(["new"]);
+    expect(outbox.retryMutation.mock.calls).toEqual([
+      ["stuck", { asNew: false }],
+      ["expired", { asNew: true }],
+    ]);
+    expect(skipDecisions([decision("stuck")])).toBe(0);
+    await flushSkip();
+    expect(
+      outbox.enqueueLocalMutation.mock.calls.map(([entry]) =>
+        entry.request.items.map((item) => item.item_id),
+      ),
+    ).toEqual([["undo"], ["new"]]);
+  });
+
+  it("groups actual refusal reasons across chunks and counts duplicate ids once", () => {
+    const missing = {
+      status: 404,
+      code: "not_found",
+      message: "Inbox item not found",
+    };
+    const row = (key, failed) => ({
+      key,
+      operation: SKIP_MANY,
+      state: "attention",
+      request: { items: Object.keys(failed).map((item_id) => ({ item_id })) },
+      receipt: { failed },
+    });
+    const stuck = [
+      row("first", { a: missing, b: missing }),
+      row("second", {
+        b: missing,
+        c: { status: 403, message: "Permission denied" },
+      }),
+      {
+        operation: SKIP,
+        target: skipTarget("a"),
+        failure: { message: missing.message },
+      },
+      row("older", { d: missing }),
+    ];
+    expect(stuckSkipCount(stuck)).toBe(4);
+    expect(stuckSkipReasons(stuck, new Set(["older"]))).toEqual({
+      message: "2 skips: Inbox item not found · 1 skip: Permission denied",
+      olderTab: true,
+    });
+  });
+
   it("never says the decision was made or ruled", () => {
     expect(SKIP_REASON).toMatch(/without a decision/i);
     expect(SKIP_REASON).toMatch(/ask again later/i);
@@ -187,6 +320,7 @@ describe("skipping", () => {
     resetDecideSkip();
     store.records.clear();
     store.records.set("other", record);
+    expect(skipDecisions([agentAsk])).toBe(0);
     await recoverPendingSkips();
     expect(outbox.enqueueLocalMutation).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(SKIP_UNDO_MS + 100);
@@ -245,14 +379,43 @@ describe("skipping", () => {
     expect(stuckSkipCount(stuck)).toBe(2);
   });
 
-  it("reads the brief once after a burst of confirmations", async () => {
+  it("reads the brief once after all chunks settle, even when confirmations are spaced out", async () => {
+    skipDecisions(
+      Array.from({ length: 51 }, (_, index) => ({
+        ...agentAsk,
+        inboxItemId: `inbox:${index}`,
+      })),
+    );
+    await flushSkip();
+    const entries = outbox.enqueueLocalMutation.mock.calls.map(([entry]) => ({
+      ...entry,
+      state: "pending",
+    }));
+    const confirmations = {};
+    for (const [index, entry] of entries.entries()) {
+      outbox.mutationOutbox.set(entries.slice(index + 1));
+      confirmations[entry.target] = entry;
+      outbox.mutationConfirmations.set({ ...confirmations });
+      if (index < 2) {
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(brief.refreshBrief).not.toHaveBeenCalled();
+      }
+    }
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(brief.refreshBrief).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes when a partially confirmed chunk settles in attention", async () => {
     skipDecisions([agentAsk, humanReview]);
     await flushSkip();
-    outbox.mutationConfirmations.set({ [skipTarget("inbox:a")]: {} });
-    outbox.mutationConfirmations.set({
-      [skipTarget("inbox:a")]: {},
-      [skipTarget("inbox:b")]: {},
-    });
+    const [[entry]] = outbox.enqueueLocalMutation.mock.calls;
+    outbox.mutationOutbox.set([
+      {
+        ...entry,
+        state: "attention",
+        receipt: { done: { "inbox:a": "closed" } },
+      },
+    ]);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(brief.refreshBrief).toHaveBeenCalledTimes(1);
   });
@@ -444,10 +607,51 @@ describe("sending many skips", () => {
       checkpoint,
     ).catch((e) => e);
     expect(error.status).toBe(400);
-    expect(error.publicMessage).toContain("1 skip could not be sent");
+    expect(error.publicMessage).toContain("1 skip:");
     expect(error.publicMessage).toContain("missing source event id");
     expect(checkpoint).toHaveBeenCalledWith({
       done: { "inbox:0": "responded" },
+      failed: {
+        "inbox:1": {
+          status: 400,
+          code: "",
+          message: "inbox item is missing source event id",
+        },
+      },
+    });
+  });
+
+  it("backs off on mixed refusals and clears a failure on later success", async () => {
+    const longMessage = "a".repeat(400);
+    const client = {
+      respondInboxItems: vi
+        .fn()
+        .mockResolvedValueOnce({
+          results: [
+            {
+              status: "failed",
+              http_status: 404,
+              error: { code: "not_found", message: longMessage },
+            },
+            { status: "failed", http_status: 429 },
+          ],
+        })
+        .mockImplementation(async (items) => ok(items)),
+    };
+    const checkpoint = vi.fn(async () => {});
+    await expect(
+      sendStandingMutation(client, entry(2), checkpoint),
+    ).rejects.toMatchObject({ status: 429 });
+    const [receipt] = checkpoint.mock.calls[0];
+    expect(receipt.failed["inbox:0"]).toEqual({
+      status: 404,
+      code: "not_found",
+      message: longMessage.slice(0, 300),
+    });
+    await sendStandingMutation(client, entry(2, receipt), checkpoint);
+    expect(checkpoint).toHaveBeenLastCalledWith({
+      done: { "inbox:0": "responded", "inbox:1": "responded" },
+      failed: {},
     });
   });
 

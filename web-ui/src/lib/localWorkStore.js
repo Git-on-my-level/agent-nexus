@@ -466,7 +466,7 @@ async function transaction(mode, operation) {
   });
 }
 
-function journalRecords() {
+export function journalRecords() {
   const result = [];
   try {
     for (let i = 0; i < localStorage.length; i += 1) {

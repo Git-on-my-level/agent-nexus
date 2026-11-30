@@ -14,8 +14,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -142,7 +145,29 @@ func handleRespondInboxItems(w http.ResponseWriter, r *http.Request, opts handle
 		writeError(w, http.StatusServiceUnavailable, "batch_failed", "the batch could not be saved; send it again")
 		return
 	}
+	logRespondManyResults(results)
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+}
+
+// Log only aggregate outcomes for a committed batch.
+func logRespondManyResults(results []map[string]any) {
+	counts := make(map[string]int)
+	failures := make(map[string]int)
+	for _, result := range results {
+		status := anyString(result["status"])
+		counts[status]++
+		if status == respondManyFailed {
+			failures[fmt.Sprintf("%d:%s", result["http_status"], errorCode(result))]++
+		}
+	}
+	reasons := make([]string, 0, len(failures))
+	for reason, count := range failures {
+		reasons = append(reasons, fmt.Sprintf("%s=%d", reason, count))
+	}
+	sort.Strings(reasons)
+	log.Printf("inbox_respond_many items=%d responded=%d closed=%d deferred=%d failed=%d failures=%s",
+		len(results), counts[respondManyResponded], counts[respondManyClosed],
+		counts[respondManyDeferred], counts[respondManyFailed], strings.Join(reasons, ","))
 }
 
 // respondOneOfMany answers one item through the single-item handler and
@@ -163,12 +188,18 @@ func respondOneOfMany(r *http.Request, opts handlerOptions, id string, item resp
 			status, body = callRespondInboxItem(r, opts, id, single)
 		}
 	}
+	return classifyRespondManyResult(status, body)
+}
+
+func classifyRespondManyResult(status int, body map[string]any) map[string]any {
 	result := map[string]any{"http_status": status}
+	code := errorCode(body)
 	switch {
 	case status >= 200 && status < 300:
 		result["status"] = respondManyResponded
 		result["response"] = body
-	case status == http.StatusConflict && errorCode(body) == "conflict" && closedElsewhereMessages[errorMessage(body)]:
+	case status == http.StatusConflict && (code == "idempotency_conflict" ||
+		code == "conflict" && closedElsewhereMessages[errorMessage(body)]):
 		result["status"] = respondManyClosed
 		result["error"] = body["error"]
 	default:

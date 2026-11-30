@@ -82,7 +82,7 @@ vi.mock("$lib/localWorkStore.js", () => {
 
 const { recoverMutations, retryMutation } =
   await import("../../src/lib/mutationOutbox.js");
-const { olderTabBlocking } = await import("../../src/lib/outboxOperations.js");
+const { olderTabKeys } = await import("../../src/lib/outboxOperations.js");
 const { get } = await import("svelte/store");
 
 function stuckSkip(
@@ -171,11 +171,33 @@ describe("reviving rows an older tab gave up on", () => {
     expect(h.respondInboxItem).toHaveBeenCalledTimes(1);
     // The older tab claims the pending row and fails it again.
     stuckSkip("k5");
-    h.respondInboxItem = vi.fn(async () => ({ event: { id: "ev" } }));
+    h.respondInboxItem = vi.fn(async () => {
+      expect(get(olderTabKeys)).toEqual(new Set(["k5"]));
+      return { event: { id: "ev" } };
+    });
     await recoverMutations();
     expect(h.respondInboxItem).toHaveBeenCalledTimes(1);
-    expect(get(olderTabBlocking)).toBe(true);
+    expect(get(olderTabKeys).has("k5")).toBe(false);
     expect(h.records.get("mutation|k5")).toMatchObject({ deleted: true });
+  });
+
+  it("clears the old-tab marker when the current tab records a refusal", async () => {
+    stuckSkip("local-refusal");
+    h.respondInboxItem = vi.fn(async () => {
+      throw Object.assign(new Error("try later"), { status: 503 });
+    });
+    await recoverMutations();
+    stuckSkip("local-refusal");
+    h.respondInboxItem = vi.fn(async () => {
+      expect(get(olderTabKeys).has("local-refusal")).toBe(true);
+      throw Object.assign(new Error("permission denied"), { status: 403 });
+    });
+    await recoverMutations();
+    expect(h.respondInboxItem).toHaveBeenCalledTimes(1);
+    expect(get(olderTabKeys).has("local-refusal")).toBe(false);
+    expect(h.records.get("mutation|local-refusal").value.failure.status).toBe(
+      403,
+    );
   });
 
   it("retries a stuck skip inside the lock, never writing it pending", async () => {

@@ -20,7 +20,7 @@ const json = (route, body, status = 200) =>
     body: JSON.stringify(body),
   });
 
-async function setup(context, { batchRoute = true } = {}) {
+async function setup(context, { batchRoute = true, failFirst = false } = {}) {
   await context.addInitScript((actor) => {
     localStorage.setItem("anx_ui_actor_id:local", actor);
     localStorage.setItem("workspaceTourSeen.local", "1");
@@ -57,7 +57,16 @@ async function setup(context, { batchRoute = true } = {}) {
     batches.push(items.length);
     for (const { inbox_item_id: id, ...body } of items) sent.push({ id, body });
     return json(route, {
-      results: items.map((_, index) => ({ index, status: "responded" })),
+      results: items.map((_, index) =>
+        failFirst && batches.length === 1
+          ? {
+              index,
+              status: "failed",
+              http_status: 404,
+              error: { code: "not_found", message: "Inbox item not found" },
+            }
+          : { index, status: "responded" },
+      ),
     });
   });
   sent.batches = batches;
@@ -104,10 +113,34 @@ test.describe("wide", () => {
     for (const { body } of sent) {
       expect(body.outcome).toBe("skipped");
       expect(body.response_text).toMatch(/without a decision/i);
-      expect(body.idempotency_key).toBeTruthy();
+      expect(body.idempotency_key).toMatch(/^decide-skip-v1:[a-f0-9]{64}$/);
+      expect(body.quiet_idempotency_key).toMatch(
+        /^decide-skip-quiet-v1:[a-f0-9]{64}$/,
+      );
     }
     await expect(page.locator("[data-decide-row]")).toHaveCount(2);
     await expect(page.locator("[data-decide-skip-toast]")).toHaveCount(0);
+  });
+
+  test("Skip all retries a refused batch with the same per-item keys", async ({
+    page,
+    context,
+  }) => {
+    const sent = await setup(context, { failFirst: true });
+    await page.goto(LIST);
+    const skipAll = page.locator("[data-decide-skip-all]");
+    const stuck = page.locator("[data-decide-skip-stuck]");
+    await skipAll.click();
+    await expect(stuck).toContainText("3 skips: Inbox item not found", {
+      timeout: 15_000,
+    });
+    await expect(stuck).not.toContainText("old tab");
+
+    await skipAll.click();
+    await expect(stuck).toHaveCount(0);
+    await expect.poll(() => sent.length).toBe(6);
+    expect(sent.batches).toEqual([3, 3]);
+    expect(sent.slice(3)).toEqual(sent.slice(0, 3));
   });
 
   test("falls back to one respond per decision where the batch route is missing", async ({
