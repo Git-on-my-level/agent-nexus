@@ -867,8 +867,7 @@ reference_conventions:
       payload_must_include: ["subtype"]
 
     human_attention_requested:
-      refs_must_include: ["thread:<thread_id>"]
-      payload_must_include: ["kind", "title", "subject_ref", "requester_actor_id", "response_proposals"]
+      payload_must_include: ["kind", "title", "requester_actor_id"]
       optional_payload:
         situation: {type: string, description: "Plain words: the baseline, what changed and the key numbers; at most 4000 characters."}
         impact: {type: string, description: "Who or what is affected: users, money, risk or time; at most 4000 characters."}

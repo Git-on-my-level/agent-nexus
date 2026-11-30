@@ -375,7 +375,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `36`
+- Commands: `35`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.asks.list`
@@ -404,7 +404,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `inbox.summary`
   - `notifications.settings.get`
   - `notifications.settings.set`
-  - `rulings.applied`
   - `rulings.confirm`
   - `rulings.create`
   - `rulings.list`
@@ -602,7 +601,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `write`
 
-- Commands: `74`
+- Commands: `73`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.subscribe`
@@ -663,7 +662,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `lease.release`
   - `lease.renew`
   - `plan.set`
-  - `rulings.applied`
   - `rulings.confirm`
   - `rulings.create`
   - `rulings.propose`

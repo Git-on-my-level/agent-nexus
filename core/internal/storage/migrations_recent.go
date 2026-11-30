@@ -183,6 +183,7 @@ var recentMigrations = []migration{
 		 END`,
 	}},
 	{Version: 158, Statements: []string{`DROP TABLE IF EXISTS curation_proposals`}},
+	{Version: 159, Statements: []string{`CREATE TABLE IF NOT EXISTS ask_subject_cards(actor_id TEXT PRIMARY KEY, card_id TEXT NOT NULL)`}},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

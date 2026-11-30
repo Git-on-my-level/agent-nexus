@@ -9,20 +9,6 @@ import (
 	"testing"
 )
 
-func TestAskTitleKeysMatchCore(t *testing.T) {
-	if askTitleKey("  Restore the  loop​-audit card,\twhich keeps failing?! ") != "restore the loop audit card which keeps failing" {
-		t.Fatal(askTitleKey("Restore the loop-audit card, which keeps failing?"))
-	}
-	if askTitlePattern("Daily digest 2026-11-12: change priorities?") != askTitlePattern("Daily digest 2026-11-13: change priorities?") {
-		t.Fatal("dated copies must share one pattern")
-	}
-	if askTitlePattern("Daily digest 2026-11-12") != "daily digest # # #" {
-		t.Fatal(askTitlePattern("Daily digest 2026-11-12"))
-	}
-}
-
-// An ask core does not file is reported as what happened, with the answer or
-// the open ask, and stakes and --again travel in the payload.
 func TestAskReportsCoreRedirects(t *testing.T) {
 	for name, tc := range map[string]struct {
 		response string

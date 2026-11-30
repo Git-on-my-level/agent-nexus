@@ -666,11 +666,6 @@
   },
   {
     "method": "POST",
-    "path": "/rulings/{ruling_id}/applied",
-    "reason": "One ruling primary-key read joined to its scoped source ask, one primary-key counter update."
-  },
-  {
-    "method": "POST",
     "path": "/rulings/propose",
     "reason": "Workspace member proposal with scoped prose references and a durable request key."
   },

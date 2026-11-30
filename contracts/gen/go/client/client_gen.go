@@ -2678,18 +2678,6 @@ var CommandRegistry = []CommandSpec{
 		Adjacent:   []string{"report.preview"},
 	},
 	{
-		CommandID:  "rulings.applied",
-		CLIPath:    "rulings applied",
-		Group:      "rulings",
-		Method:     "POST",
-		Path:       "/rulings/{ruling_id}/applied",
-		PathParams: []string{"ruling_id"},
-		InputMode:  "none",
-		Stability:  "beta",
-		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
-	},
-	{
 		CommandID:  "rulings.confirm",
 		CLIPath:    "rulings confirm",
 		Group:      "rulings",
@@ -2699,7 +2687,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"rulings.applied", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:   []string{"rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.create",
@@ -2710,7 +2698,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"rulings.applied", "rulings.confirm", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.list",
@@ -2721,7 +2709,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "read"},
-		Adjacent:  []string{"rulings.applied", "rulings.confirm", "rulings.create", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.projection",
@@ -2732,7 +2720,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "query",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "read"},
-		Adjacent:  []string{"rulings.applied", "rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.propose",
@@ -2743,7 +2731,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"rulings.applied", "rulings.confirm", "rulings.create", "rulings.list", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID:  "rulings.revoke",
@@ -2755,7 +2743,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"rulings.applied", "rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.withdraw"},
+		Adjacent:   []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.withdraw",
@@ -2766,7 +2754,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"rulings.applied", "rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke"},
 	},
 	{
 		CommandID:  "runs.get",
@@ -4348,10 +4336,6 @@ func (c *Client) ReportPreview(ctx context.Context, opts RequestOptions) (*http.
 
 func (c *Client) ReportRender(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "report.render", pathParams, opts)
-}
-
-func (c *Client) RulingsApplied(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "rulings.applied", pathParams, opts)
 }
 
 func (c *Client) RulingsConfirm(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {

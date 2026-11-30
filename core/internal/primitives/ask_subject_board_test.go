@@ -74,7 +74,7 @@ func TestAskSubjectBoardAllocationRollsBackAndSerializes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	board, err := ensureAskSubjectBoardTx(ctx, tx, "rollback-writer")
+	board, err := standingAskBoardTx(ctx, tx, "rollback-writer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestAskSubjectBoardAllocationRollsBackAndSerializes(t *testing.T) {
 				return
 			}
 			defer tx.Rollback()
-			board, err := ensureAskSubjectBoardTx(ctx, tx, "concurrent-writer")
+			board, err := standingAskBoardTx(ctx, tx, "concurrent-writer")
 			if err == nil {
 				err = tx.Commit()
 			}
@@ -130,7 +130,7 @@ func TestAskSubjectBoardAllocationRollsBackAndSerializes(t *testing.T) {
 	}
 }
 
-func TestAskCardTitleDerivationAndLegacyRead(t *testing.T) {
+func TestAskStandingCardAndLegacyRead(t *testing.T) {
 	s, ws, card, _ := askDeliveryFixture(t)
 	ctx := context.Background()
 	detail := strings.Repeat("Context and consequences. ", 30)
@@ -140,7 +140,7 @@ func TestAskCardTitleDerivationAndLegacyRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	work, err := s.GetWork(ctx, anyStringValue(asMapValue(ask["payload"])["subject_ref"]))
-	if err != nil || work["title"] != "Accept the change?" {
+	if err != nil || work["title"] != "Asks" {
 		t.Fatalf("card title: %#v %v", work, err)
 	}
 	var revisionID string
@@ -162,7 +162,7 @@ func TestAskCardTitleDerivationAndLegacyRead(t *testing.T) {
 	}
 }
 
-func TestAskBatchCompatibilityCardBlobSurvivesCommit(t *testing.T) {
+func TestAskBatchStandingCardBlobSurvivesCommit(t *testing.T) {
 	s, ws, card, _ := askDeliveryFixture(t)
 	ctx := context.Background()
 	threadRef := "thread:" + anyStringValue(card["thread_id"])

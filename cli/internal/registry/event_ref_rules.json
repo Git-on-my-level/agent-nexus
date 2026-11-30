@@ -152,15 +152,10 @@
       ]
     },
     "human_attention_requested": {
-      "refs_must_include": [
-        "thread:\u003cthread_id\u003e"
-      ],
       "payload_must_include": [
         "kind",
         "title",
-        "subject_ref",
-        "requester_actor_id",
-        "response_proposals"
+        "requester_actor_id"
       ]
     },
     "human_attention_responded": {

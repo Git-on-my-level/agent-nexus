@@ -4825,7 +4825,7 @@ paths:
     post:
       operationId: createEvent
       summary: Create event
-      description: New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Historical data is unchanged. Generic attention asks are stored against an open subject card. For compatibility, legacy typed non-card subjects (including thread, document and topic) create a ready card atomically with the ask; the original subject and references remain evidence. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
+      description: New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
       tags: [events]
       x-anx-surface: canonical
       x-anx-command-id: events.create
@@ -6513,45 +6513,6 @@ paths:
         '401':
           $ref: '#/components/responses/ErrorResponse'
         '403':
-          $ref: '#/components/responses/ErrorResponse'
-        '404':
-          $ref: '#/components/responses/ErrorResponse'
-  /rulings/{ruling_id}/applied:
-    post:
-      operationId: recordStandingRulingApplied
-      summary: Count an ask a standing ruling answered before it was filed
-      description: >
-        Core counts a ruling's uses when it applies one to a filed ask. A client that settles an
-        ask against the rulings list before filing it (the CLI does, for an ask that names no
-        card) calls this so the use count the human reads stays true. Increments `uses` only.
-      tags: [inbox]
-      x-anx-surface: canonical
-      x-anx-command-id: rulings.applied
-      x-anx-cli-path: rulings applied
-      x-anx-why: Keep a ruling's use count true when a client applied it.
-      x-anx-input-mode: none
-      x-anx-streaming: {mode: none}
-      x-anx-agent-notes: Any authenticated member who can read the ruling. anx ask calls it for you.
-      x-anx-concepts: [inbox, write]
-      x-anx-stability: beta
-      x-anx-output-envelope: "Returns `{ recorded }`."
-      x-anx-error-codes: [auth_required, invalid_token, not_found]
-      parameters:
-        - name: ruling_id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: The use was counted.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [recorded]
-                properties:
-                  recorded: { type: boolean }
-        '401':
           $ref: '#/components/responses/ErrorResponse'
         '404':
           $ref: '#/components/responses/ErrorResponse'

@@ -192,7 +192,7 @@ func TestWarningsDocListsEveryWarning(t *testing.T) {
 	ruling := map[string]any{"ref": "ruling:r1", "question": "Rerun the diagnostic?", "answer": "Yes"}
 	covered, _ := askRedirectResult(map[string]any{"answered_by_ruling": true, "ruling": ruling}, "card:x", "ask")
 	told, _ := askRedirectResult(map[string]any{"redirected": "tell", "ruling": ruling}, "card:x", "ask")
-	for _, w := range append(append(append(covered.Warnings, told.Warnings...), similarRulingWarning([]map[string]any{ruling})...), goalNeedsHumanWarning("card:x")) {
+	for _, w := range append(append(covered.Warnings, told.Warnings...), goalNeedsHumanWarning("card:x")) {
 		messages[w.Code] = w.Message
 	}
 	for _, w := range workCreateWarningsFor("Fix flaky BLE test", func() []map[string]any {

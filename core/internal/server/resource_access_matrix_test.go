@@ -469,7 +469,7 @@ func privacyWritePayload(t *testing.T, path, actor, board, card, thread, doc, ev
 		return map[string]any{"idempotency_key": "matrix-ruling-confirm"}
 	case "/rulings/withdraw":
 		return map[string]any{"ruling_ids": []string{"R-20261129-01"}, "idempotency_key": "matrix-ruling-withdraw"}
-	case "/rulings/{ruling_id}/revoke", "/rulings/{ruling_id}/applied":
+	case "/rulings/{ruling_id}/revoke":
 		return map[string]any{}
 	case "/asks/{ask_id}/revise":
 		return map[string]any{"if_revision": 0, "request_key": "private-revision", "presentation": map[string]any{"title": "Attempt?", "details": "card:" + card}}

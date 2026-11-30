@@ -7996,7 +7996,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/events",
     "operation_id": "createEvent",
     "summary": "Create event",
-    "description": "New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Historical data is unchanged. Generic attention asks are stored against an open subject card. For compatibility, legacy typed non-card subjects (including thread, document and topic) create a ready card atomically with the ask; the original subject and references remain evidence. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.",
+    "description": "New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.",
     "why": "Append an event that links first-class resources and evidence through typed refs.",
     "input_mode": "json-body",
     "streaming": {
@@ -11673,48 +11673,6 @@ export const commandRegistry: CommandSpec[] = [
     "ts_method": "reportRender"
   },
   {
-    "command_id": "rulings.applied",
-    "cli_path": "rulings applied",
-    "group": "rulings",
-    "method": "POST",
-    "path": "/rulings/{ruling_id}/applied",
-    "operation_id": "recordStandingRulingApplied",
-    "summary": "Count an ask a standing ruling answered before it was filed",
-    "description": "Core counts a ruling's uses when it applies one to a filed ask. A client that settles an ask against the rulings list before filing it (the CLI does, for an ask that names no card) calls this so the use count the human reads stays true. Increments `uses` only.",
-    "why": "Keep a ruling's use count true when a client applied it.",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `{ recorded }`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "not_found"
-    ],
-    "concepts": [
-      "inbox",
-      "write"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Any authenticated member who can read the ruling. anx ask calls it for you.",
-    "path_params": [
-      "ruling_id"
-    ],
-    "adjacent_commands": [
-      "rulings.confirm",
-      "rulings.create",
-      "rulings.list",
-      "rulings.propose",
-      "rulings.projection",
-      "rulings.revoke",
-      "rulings.withdraw"
-    ],
-    "go_method": "RulingsApplied",
-    "ts_method": "rulingsApplied"
-  },
-  {
     "command_id": "rulings.confirm",
     "cli_path": "rulings confirm",
     "group": "rulings",
@@ -11762,7 +11720,6 @@ export const commandRegistry: CommandSpec[] = [
       "ruling_id"
     ],
     "adjacent_commands": [
-      "rulings.applied",
       "rulings.create",
       "rulings.list",
       "rulings.propose",
@@ -11826,7 +11783,6 @@ export const commandRegistry: CommandSpec[] = [
       ]
     },
     "adjacent_commands": [
-      "rulings.applied",
       "rulings.confirm",
       "rulings.list",
       "rulings.propose",
@@ -11864,7 +11820,6 @@ export const commandRegistry: CommandSpec[] = [
     "surface": "canonical",
     "agent_notes": "Any authenticated member. One indexed page; pass include_revoked=true for history.",
     "adjacent_commands": [
-      "rulings.applied",
       "rulings.confirm",
       "rulings.create",
       "rulings.propose",
@@ -11903,7 +11858,6 @@ export const commandRegistry: CommandSpec[] = [
     "surface": "canonical",
     "agent_notes": "Pages include the revision used for cache consistency.",
     "adjacent_commands": [
-      "rulings.applied",
       "rulings.confirm",
       "rulings.create",
       "rulings.list",
@@ -12010,7 +11964,6 @@ export const commandRegistry: CommandSpec[] = [
       ]
     },
     "adjacent_commands": [
-      "rulings.applied",
       "rulings.confirm",
       "rulings.create",
       "rulings.list",
@@ -12053,7 +12006,6 @@ export const commandRegistry: CommandSpec[] = [
       "ruling_id"
     ],
     "adjacent_commands": [
-      "rulings.applied",
       "rulings.confirm",
       "rulings.create",
       "rulings.list",
@@ -12106,7 +12058,6 @@ export const commandRegistry: CommandSpec[] = [
       ]
     },
     "adjacent_commands": [
-      "rulings.applied",
       "rulings.confirm",
       "rulings.create",
       "rulings.list",
@@ -16493,10 +16444,6 @@ export class AnxClient {
 
   reportRender(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("report.render", pathParams, options);
-  }
-
-  rulingsApplied(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("rulings.applied", pathParams, options);
   }
 
   rulingsConfirm(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {

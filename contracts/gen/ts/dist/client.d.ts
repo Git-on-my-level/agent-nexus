@@ -241,7 +241,6 @@ export declare class AnxClient {
     refsResolve(options?: RequestOptions): Promise<InvokeResult>;
     reportPreview(options?: RequestOptions): Promise<InvokeResult>;
     reportRender(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
-    rulingsApplied(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     rulingsConfirm(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     rulingsCreate(options?: RequestOptions): Promise<InvokeResult>;
     rulingsList(options?: RequestOptions): Promise<InvokeResult>;

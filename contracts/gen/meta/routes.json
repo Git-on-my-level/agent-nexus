@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "route_count": 254,
+  "route_count": 253,
   "routes": [
     {
       "method": "GET",
@@ -940,11 +940,6 @@
     {
       "method": "POST",
       "path": "/rulings/withdraw",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/rulings/{ruling_id}/applied",
       "access_class": "workspace_business_surface"
     },
     {

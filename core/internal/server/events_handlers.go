@@ -323,7 +323,11 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		return
 	}
 
-	status, payload, err := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(map[string]any{"event": stored}))
+	response := map[string]any{"event": stored}
+	if typeValue == humanAttentionRequestedEventType && stored["type"] == "message_posted" {
+		response["redirected"] = "tell"
+	}
+	status, payload, err := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(response))
 	if writeIdempotencyError(w, err) {
 		return
 	}

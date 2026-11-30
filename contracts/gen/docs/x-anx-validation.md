@@ -4,9 +4,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `274`
+- Command operations: `273`
 - Baseline-allowed required-field gaps: `120`
-- Missing recommended examples: `223`
+- Missing recommended examples: `222`
 
 ## Baseline gap counts
 
@@ -301,7 +301,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - `refs.resolve` `POST /refs/resolve`
 - `report.preview` `POST /reports/preview`
 - `report.render` `GET /docs/{document_id}/report`
-- `rulings.applied` `POST /rulings/{ruling_id}/applied`
 - `rulings.confirm` `POST /rulings/{ruling_id}/confirm`
 - `rulings.create` `POST /rulings`
 - `rulings.list` `GET /rulings`

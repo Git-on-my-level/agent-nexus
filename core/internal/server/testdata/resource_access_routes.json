@@ -1312,11 +1312,6 @@
     "policy": "reference-write"
   },
   {
-    "method": "POST",
-    "path": "/rulings/{ruling_id}/applied",
-    "policy": "reference-write"
-  },
-  {
     "method": "GET",
     "path": "/rulings/projection",
     "policy": "collection",

@@ -109,13 +109,6 @@ func TestDecideHoldsOnlyDecisions(t *testing.T) {
 	if list["rulings"].([]any)[0].(map[string]any)["uses"].(float64) != 2 {
 		t.Fatalf("a retried covered ask must count once: %v", list)
 	}
-	// A client that applied the ruling before filing reports the use.
-	status, p = hostHTTP(t, "POST", env.server.URL+"/rulings/"+rulingID+"/applied", asker.AccessToken, map[string]any{})
-	hostStatus(t, status, 200, p)
-	status, list = hostHTTP(t, "GET", env.server.URL+"/rulings", asker.AccessToken, nil)
-	if list["rulings"].([]any)[0].(map[string]any)["uses"].(float64) != 3 {
-		t.Fatalf("an applied use must be counted: %v", list)
-	}
 	// --again reaches the human even when a ruling exists: the facts changed.
 	status, again := file("Rerun the counts-only diagnostic?", map[string]any{"again": true})
 	hostStatus(t, status, 201, again)

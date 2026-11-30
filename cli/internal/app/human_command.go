@@ -366,86 +366,31 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	if kind == "ask" && decision.empty() {
 		loopWarnings = append(loopWarnings, askWarning("ask_no_deadline", "no --by or --blocks; this sorts below every decision with a deadline or blocked work", nil))
 	}
-	autoSubject := false
-	var autoHomes any
-	var autoDefault any
-	var autoGroupingActions []output.NextAction
-	if subjectRef == "" {
-		var err error
-		subjectRef, err = a.currentCardRef(ctx, cfg)
-		if err != nil {
-			var typed *errnorm.Error
-			if !errors.As(err, &typed) || typed.Code != "no_current_task" {
-				return nil, err
-			}
-			input := map[string]any{"create_surface": "ask.auto_create", "title": title, "summary": body, "phase": "ready", "owner": requesterActorID}
-			if board := strings.TrimSpace(a.Getenv("ANX_ASK_DEFAULT_BOARD")); board != "" {
-				input["board_ref"] = board
-			}
-			if underFlag.set {
-				input["under"] = underFlag.value
-			}
-			if dryRunFlag.value {
-				hint := a.prepareRunParent(ctx, cfg, input, false)
-				result := &commandResult{Data: map[string]any{"auto_create_subject": true, "title": title, "default_board": a.Getenv("ANX_ASK_DEFAULT_BOARD"), "body": body, "under": input["under"]}, Warnings: askAuthoringWarnings(warnings)}
-				for _, warning := range hint.Warnings {
-					result.Warnings = append(result.Warnings, output.Warning{Code: warning.Code, Message: warning.Message})
-				}
-				return result, nil
-			}
-			if kind == "ask" && !againFlag.value {
-				// Settle a repeat or a ruled question before a subject card exists.
-				if early, _ := a.askBeforeSubject(ctx, cfg, title, kind); early != nil {
-					return early, nil
-				}
-			}
-			if e := ensureGroupingRequestKey(input); e != nil {
-				return nil, e
-			}
-			created, e := a.invokeRawJSON(ctx, cfg, "ask subject", "POST", "/work", input)
-			if e != nil {
-				return nil, e
-			}
-			autoBody := commandResultBody(created)
-			autoHomes = autoBody["likely_home"]
-			autoDefault = autoBody["run_parent_default"]
-			loopWarnings = append(loopWarnings, created.Warnings...)
-			autoGroupingActions = append(autoGroupingActions, created.NextActions...)
-			for _, raw := range asSlice(autoBody["next_actions"]) {
-				if argv := stringList(asMap(raw)["argv"]); len(argv) > 0 {
-					autoGroupingActions = append(autoGroupingActions, action("Group the new subject", argv...))
-				}
-			}
-			work := asMap(autoBody["work"])
-			subjectRef = firstNonEmpty(anyString(work["ref"]), anyString(work["card_ref"]))
-			if subjectRef == "" {
-				return nil, errnorm.Local("invalid_response", "created subject has no card ref")
-			}
-			autoSubject = true
-			board := firstNonEmpty(anyString(work["board_ref"]), strings.TrimSpace(a.Getenv("ANX_ASK_DEFAULT_BOARD")))
-			// One bounded work page. A failed read leaves the warning without suggestions.
-			suggestions := a.suggestOpenInitiativeCards(ctx, cfg, subjectRef)
-			loopWarnings = append(loopWarnings, askAutoCreatedCardWarning(subjectRef, board, suggestions))
+	if subjectRef == "" && threadID == "" {
+		current, err := a.currentCardRef(ctx, cfg)
+		var typed *errnorm.Error
+		if err != nil && (!errors.As(err, &typed) || typed.Code != "no_current_task") {
+			return nil, err
 		}
+		subjectRef = current
 	}
-	if !strings.HasPrefix(subjectRef, "card:") {
-		return nil, errnorm.Usage("invalid_request", "asks require a card subject; put documents or topics in --ref evidence")
-	}
-	if err := validateTypedRefShape(subjectRef); err != nil {
-		return nil, err
+	if subjectRef != "" {
+		if err := validateTypedRefShape(subjectRef); err != nil {
+			return nil, err
+		}
 	}
 	if prefix, id, splitErr := splitTypedRef(subjectRef); splitErr == nil && prefix == "thread" && threadID == "" {
 		threadID = strings.TrimSpace(id)
 	}
 	var subjectBody map[string]any
-	if threadID == "" {
+	if threadID == "" && subjectRef != "" {
 		resolvedThreadID, body, err := a.resolveHumanAttentionSubject(ctx, cfg, subjectRef)
 		if err != nil {
 			return nil, err
 		}
 		threadID, subjectBody = resolvedThreadID, body
 	}
-	if !autoSubject && kind == "ask" {
+	if kind == "ask" {
 		// Reuse the subject read that grounded the thread; an explicit
 		// --thread-id skips it rather than adding a request.
 		if moot := asMap(subjectBody["possibly_moot"]); moot["flagged"] == true {
@@ -453,31 +398,24 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 			loopWarnings = append(loopWarnings, askWarning("ask_overtaken_subject", reason+" since the subject last moved; if this decision is overtaken, run anx ask withdraw <ask-id> --reason overtaken", []string{"anx", "ask", "withdraw", "<ask-id>", "--reason", "overtaken"}))
 		}
 	}
-	if err := validateID(threadID, "thread id"); err != nil {
-		return nil, err
-	}
-	if !autoSubject && kind == "ask" && !againFlag.value && !dryRunFlag.value && firstNonEmpty(supersedesFlag.value, fmFromFile.Supersedes) == "" {
-		if prior := a.findPriorAsk(ctx, cfg, threadID, title); prior != nil {
-			repeat := priorAskResult(prior, subjectRef, kind)
-			// This session now waits on the open ask it would have filed.
-			if prior.response == nil && priorAskIsMine(prior, cfg) {
-				if warning := a.recordAskForSession(cfg, prior.ref, title); warning != nil {
-					repeat.Warnings = append(repeat.Warnings, *warning)
-				}
-			}
-			return repeat, nil
+	if threadID != "" {
+		if err := validateID(threadID, "thread id"); err != nil {
+			return nil, err
 		}
-		loopWarnings = append(loopWarnings, a.priorRulings(ctx, cfg, threadID)...)
-		_, similar := a.coveringRuling(ctx, cfg, title)
-		loopWarnings = append(loopWarnings, similarRulingWarning(similar)...)
 	}
-
 	for _, ref := range relatedRefs {
 		if err := validateTypedRef(ref); err != nil {
 			return nil, errnorm.Usage("invalid_request", err.Error())
 		}
 	}
-	refs := uniqueStringsInOrder(append([]string{"thread:" + threadID, subjectRef}, relatedRefs...))
+	refs := append([]string{}, relatedRefs...)
+	if subjectRef != "" {
+		refs = append(refs, subjectRef)
+	}
+	if threadID != "" {
+		refs = append(refs, "thread:"+threadID)
+	}
+	refs = uniqueStringsInOrder(refs)
 
 	payload := map[string]any{
 		"kind":               kind,
@@ -673,15 +611,6 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	}
 	result.Warnings = append(result.Warnings, loopWarnings...)
 	result.Warnings = append(result.Warnings, askDeliveryWarnings(delivery)...)
-	if autoSubject {
-		if body := commandResultBody(result); body != nil {
-			body["likely_home"] = autoHomes
-			if autoDefault != nil {
-				body["run_parent_default"] = autoDefault
-			}
-		}
-		result.NextActions = append(result.NextActions, autoGroupingActions...)
-	}
 	return result, nil
 }
 

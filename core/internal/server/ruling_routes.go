@@ -38,7 +38,7 @@ func registerRulingRoutes(registerRoute func(string, routeAccessClassifier, http
 	})
 	registerRoute("/rulings/", func(r *http.Request) routeAccessRequirement {
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/rulings/"), "/")
-		if len(parts) == 2 && parts[0] != "" && (parts[1] == "revoke" || parts[1] == "applied" || parts[1] == "confirm") && r.Method == http.MethodPost {
+		if len(parts) == 2 && parts[0] != "" && (parts[1] == "revoke" || parts[1] == "confirm") && r.Method == http.MethodPost {
 			return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, mutation: routeMutationBusiness, supported: true}
 		}
 		return routeAccessRequirement{}
@@ -47,9 +47,6 @@ func registerRulingRoutes(registerRoute func(string, routeAccessClassifier, http
 		switch parts[1] {
 		case "confirm":
 			handleConfirmOperatingRuling(w, r, opts, parts[0])
-			return
-		case "applied":
-			handleRulingApplied(w, r, opts, parts[0])
 			return
 		}
 		handleRevokeRuling(w, r, opts, parts[0])

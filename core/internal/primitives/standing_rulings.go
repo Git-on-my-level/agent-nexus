@@ -213,7 +213,13 @@ func (s *Store) RecordStandingRulingUse(ctx context.Context, id string, now time
 	} else if err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE standing_rulings SET uses=uses+1,last_used_at=? WHERE id=?`, now.UTC().Format(time.RFC3339), id)
+	return recordStandingRulingUseTx(ctx, s.db, id, now)
+}
+
+func recordStandingRulingUseTx(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, id string, now time.Time) error {
+	_, err := db.ExecContext(ctx, `UPDATE standing_rulings SET uses=uses+1,last_used_at=? WHERE id=?`, now.UTC().Format(time.RFC3339), id)
 	return err
 }
 

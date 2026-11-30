@@ -389,9 +389,8 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `rulings`
 
-- Commands: `8`
+- Commands: `7`
 - Command IDs:
-  - `rulings.applied` (`rulings applied`)
   - `rulings.confirm` (`rulings confirm`)
   - `rulings.create` (`rulings create`)
   - `rulings.list` (`rulings list`)
