@@ -113,3 +113,34 @@ func (s *Store) SetGrants(ctx context.Context, target string, requested []string
 	})
 	return out, err
 }
+
+// AskHumanRecipientTx checks the explicit addressee. An unaddressed ask
+// can be answered on behalf of a human when the workspace has one live human.
+func AskHumanRecipientTx(ctx context.Context, tx Transaction, actor string) (string, error) {
+	ctx = resourceaccess.WithoutPolicy(ctx)
+	query := `SELECT actor_id FROM agents a WHERE revoked_at IS NULL AND ` + principalKindExpr("a") + `='human'`
+	var args []any
+	if actor != "" {
+		query += ` AND actor_id=?`
+		args = append(args, actor)
+	}
+	rows, err := tx.QueryContext(ctx, query+` LIMIT 2`, args...)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err = rows.Err(); err != nil {
+			return "", err
+		}
+		return "", ErrInvalidRequest
+	}
+	var id string
+	if err = rows.Scan(&id); err != nil {
+		return "", err
+	}
+	if rows.Next() {
+		return "", ErrInvalidRequest
+	}
+	return id, rows.Err()
+}

@@ -422,7 +422,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"asks.presentation.get", "asks.retire", "asks.revise"},
+		Adjacent:  []string{"asks.presentation.get", "asks.resolve", "asks.retire", "asks.revise", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.delivery",
@@ -458,7 +458,19 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "read"},
-		Adjacent:   []string{"asks.batch.create", "asks.retire", "asks.revise"},
+		Adjacent:   []string{"asks.batch.create", "asks.resolve", "asks.retire", "asks.revise", "asks.triage"},
+	},
+	{
+		CommandID:  "asks.resolve",
+		CLIPath:    "ask resolve",
+		Group:      "ask",
+		Method:     "POST",
+		Path:       "/asks/{ask_id}/resolve",
+		PathParams: []string{"ask_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"asks"},
+		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.retire", "asks.revise", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.retire",
@@ -470,7 +482,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.revise"},
+		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.revise", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.revise",
@@ -482,7 +494,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.retire"},
+		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.stream",
@@ -507,6 +519,18 @@ var CommandRegistry = []CommandSpec{
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
 		Adjacent:   []string{"asks.delivery", "asks.get", "asks.stream"},
+	},
+	{
+		CommandID:  "asks.triage",
+		CLIPath:    "ask triage",
+		Group:      "ask",
+		Method:     "POST",
+		Path:       "/asks/{ask_id}/triage",
+		PathParams: []string{"ask_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"asks"},
+		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.revise"},
 	},
 	{
 		CommandID: "attention.agent.get",
@@ -3754,6 +3778,10 @@ func (c *Client) AsksPresentationGet(ctx context.Context, pathParams map[string]
 	return c.Invoke(ctx, "asks.presentation.get", pathParams, opts)
 }
 
+func (c *Client) AsksResolve(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.resolve", pathParams, opts)
+}
+
 func (c *Client) AsksRetire(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "asks.retire", pathParams, opts)
 }
@@ -3768,6 +3796,10 @@ func (c *Client) AsksStream(ctx context.Context, pathParams map[string]string, o
 
 func (c *Client) AsksSubscribe(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "asks.subscribe", pathParams, opts)
+}
+
+func (c *Client) AsksTriage(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.triage", pathParams, opts)
 }
 
 func (c *Client) AttentionAgentGet(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {

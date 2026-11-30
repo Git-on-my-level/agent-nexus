@@ -2051,7 +2051,7 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 	registerRoute("/asks/", func(r *http.Request) routeAccessRequirement {
 		rest := strings.TrimPrefix(r.URL.Path, "/asks/")
 		parts := strings.Split(rest, "/")
-		if len(parts) == 2 && parts[0] != "" && ((parts[1] == "presentation" && r.Method == http.MethodGet) || ((parts[1] == "revise" || parts[1] == "retire") && r.Method == http.MethodPost)) {
+		if len(parts) == 2 && parts[0] != "" && ((parts[1] == "presentation" && r.Method == http.MethodGet) || ((parts[1] == "revise" || parts[1] == "retire" || parts[1] == "triage" || parts[1] == "resolve") && r.Method == http.MethodPost)) {
 			mutation := routeMutationNone
 			if r.Method == http.MethodPost {
 				mutation = routeMutationBusiness
@@ -2077,6 +2077,9 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		}
 		if len(parts) == 2 && r.Method == http.MethodPost {
 			switch parts[1] {
+			case "triage", "resolve":
+				handleAskGrant(w, r, opts, parts[0], parts[1])
+				return
 			case "retire":
 				handleAskRetirement(w, r, opts, parts[0])
 				return

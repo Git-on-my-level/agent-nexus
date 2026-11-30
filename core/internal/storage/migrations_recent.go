@@ -185,6 +185,16 @@ var recentMigrations = []migration{
 	{Version: 158, Statements: []string{`DROP TABLE IF EXISTS curation_proposals`}},
 	{Version: 159, Statements: []string{`CREATE TABLE IF NOT EXISTS ask_subject_cards(actor_id TEXT PRIMARY KEY, card_id TEXT NOT NULL)`}},
 	{Version: 160, AfterApply: installAskClock},
+	{Version: 161, AfterApply: migrateRulingIDs, Statements: []string{
+		`ALTER TABLE brief_asks ADD COLUMN topic TEXT NOT NULL DEFAULT ''`,
+		`CREATE INDEX idx_brief_asks_topic ON brief_asks(topic,state,decide_by,ask_id)`,
+		`UPDATE brief_asks SET topic='group-'||substr(lower((SELECT batch_key FROM curation_batch_members m WHERE m.ask_id=brief_asks.ask_id)),1,52)
+			WHERE ask_id IN (SELECT ask_id FROM curation_batch_members)`,
+		`ALTER TABLE brief_asks ADD COLUMN answer_basis TEXT NOT NULL DEFAULT ''`,
+		`CREATE INDEX idx_brief_asks_automatic_answer ON brief_asks(answered_at DESC,ask_id) WHERE state='answered' AND answer_basis<>''`,
+		`UPDATE brief_asks SET answer_basis='default' WHERE state='answered' AND responder='system'
+			AND (SELECT json_extract(e.payload_json,'$.payload.basis') FROM events e WHERE e.id=response_event_id)='default'`,
+	}},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

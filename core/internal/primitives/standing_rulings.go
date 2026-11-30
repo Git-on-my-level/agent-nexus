@@ -6,9 +6,8 @@ import (
 	"errors"
 	"strings"
 	"time"
-	"unicode"
 
-	"github.com/google/uuid"
+	"agent-nexus-core/internal/rulingid"
 )
 
 // A standing ruling is an answer a human made durable. Two kinds exist:
@@ -69,29 +68,10 @@ func (e *RulingAppliedError) Error() string {
 	return "a standing ruling covers this ask: ruling:" + e.Ruling.ID
 }
 
-// AskTitlePattern is AskTitleKey with every run of digits collapsed, so
-// "Digest 2026-11-12" and "Digest 2026-11-13" are one recurring subject.
-func AskTitlePattern(title string) string {
-	var b strings.Builder
-	digits := false
-	for _, r := range AskTitleKey(title) {
-		if unicode.IsDigit(r) {
-			if !digits {
-				b.WriteByte('#')
-			}
-			digits = true
-			continue
-		}
-		digits = false
-		b.WriteRune(r)
-	}
-	return strings.Join(strings.Fields(b.String()), " ")
-}
-
 // A ruling quotes the ask it was made from, so it is readable exactly where
 // that ask is: every read joins the reader's scoped events relation. A member
 // who cannot read the source ask neither lists the ruling nor has it applied.
-const standingRulingColumns = `r.id,r.kind,r.question,r.answer,r.requester,r.source_ask_id,r.created_by,r.created_at,r.uses,COALESCE(r.last_used_at,''),COALESCE(r.revoked_at,''),r.revoked_by`
+const standingRulingColumns = `COALESCE(r.ruling_id,r.id),r.kind,r.question,r.answer,r.requester,r.source_ask_id,r.created_by,r.created_at,r.uses,COALESCE(r.last_used_at,''),COALESCE(r.revoked_at,''),r.revoked_by`
 
 const standingRulingFrom = ` FROM standing_rulings r JOIN events e ON e.id=r.source_ask_id`
 
@@ -143,18 +123,29 @@ func (s *Store) CreateStandingRuling(ctx context.Context, actorID, askID, kind, 
 	if state == "open" {
 		return StandingRuling{}, ErrStandingRulingAskOpen
 	}
-	r := StandingRuling{ID: "ruling_" + strings.ReplaceAll(uuid.NewString(), "-", ""), Kind: kind, Question: strings.TrimSpace(title), Answer: answer, SourceAskID: askID, CreatedBy: actorID, CreatedAt: now.UTC().Format(time.RFC3339)}
-	key := AskTitleKey(title)
+	if _, err = tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {
+		return StandingRuling{}, err
+	}
+	id, err := rulingid.Next(ctx, tx, now)
+	if err != nil {
+		return StandingRuling{}, err
+	}
+	r := StandingRuling{ID: id, Kind: kind, Question: strings.TrimSpace(title), Answer: answer, SourceAskID: askID, CreatedBy: actorID, CreatedAt: now.UTC().Format(time.RFC3339)}
+	key := strings.ToLower(strings.TrimSpace(title))
 	if kind == RulingKindNotADecision {
-		key, r.Requester = AskTitlePattern(title), requester
+		r.Requester = requester
 	}
 	if key == "" {
 		return StandingRuling{}, workInvalid("the ask has no title to rule on")
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE standing_rulings SET revoked_at=?,revoked_by=? WHERE title_key=? AND requester=? AND kind=? AND revoked_at IS NULL`, r.CreatedAt, actorID, key, r.Requester, kind); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE standing_rulings SET revoked_at=?,revoked_by=?,status='revoked' WHERE title_key=? AND requester=? AND kind=? AND revoked_at IS NULL`, r.CreatedAt, actorID, key, r.Requester, kind); err != nil {
 		return StandingRuling{}, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO standing_rulings(id,title_key,requester,kind,question,answer,source_ask_id,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)`, r.ID, key, r.Requester, kind, r.Question, r.Answer, askID, actorID, r.CreatedAt); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO standing_rulings(id,title_key,requester,kind,question,answer,source_ask_id,created_by,created_at,ruling_id,ruling_title,body,scope,topic,source,status,decided_by,decided_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'workspace',COALESCE(NULLIF((SELECT topic FROM brief_asks WHERE ask_id=?),''),'general'),?,'active',?,?)`, r.ID, key, r.Requester, kind, r.Question, r.Answer, askID, actorID, r.CreatedAt, r.ID, r.Question, firstNonEmpty(r.Answer, "File this as a tell."), askID, "event:"+askID, actorID, r.CreatedAt); err != nil {
+		return StandingRuling{}, err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO standing_ruling_names(name,ruling_id) VALUES(?,?)`, r.ID, r.ID); err != nil {
 		return StandingRuling{}, err
 	}
 	return r, tx.Commit()
@@ -193,7 +184,7 @@ func (s *Store) RevokeStandingRuling(ctx context.Context, actorID, id string, no
 	} else if err != nil {
 		return StandingRuling{}, err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE standing_rulings SET revoked_at=?,revoked_by=? WHERE id=? AND revoked_at IS NULL`, now.UTC().Format(time.RFC3339), actorID, id); err != nil {
+	if _, err := s.db.ExecContext(ctx, `UPDATE standing_rulings SET revoked_at=?,revoked_by=?,status='revoked' WHERE id=? AND revoked_at IS NULL`, now.UTC().Format(time.RFC3339), actorID, id); err != nil {
 		return StandingRuling{}, err
 	}
 	r, err := scanStandingRuling(s.db.QueryRowContext(ctx, `SELECT `+standingRulingColumns+standingRulingFrom+` WHERE r.id=?`, id))
@@ -208,7 +199,7 @@ func (s *Store) RevokeStandingRuling(ctx context.Context, actorID, id string, no
 // not found and not counted.
 func (s *Store) RecordStandingRulingUse(ctx context.Context, id string, now time.Time) error {
 	id = strings.TrimPrefix(strings.TrimSpace(id), "ruling:")
-	if _, err := scanStandingRuling(s.db.QueryRowContext(ctx, `SELECT `+standingRulingColumns+standingRulingFrom+` WHERE r.id=? AND r.revoked_at IS NULL`, id)); errors.Is(err, sql.ErrNoRows) {
+	if _, err := scanStandingRuling(s.db.QueryRowContext(ctx, `SELECT `+standingRulingColumns+standingRulingFrom+` WHERE (r.id=? OR r.ruling_id=?) AND r.revoked_at IS NULL`, id, id)); errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	} else if err != nil {
 		return err
@@ -219,7 +210,7 @@ func (s *Store) RecordStandingRulingUse(ctx context.Context, id string, now time
 func recordStandingRulingUseTx(ctx context.Context, db interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, id string, now time.Time) error {
-	_, err := db.ExecContext(ctx, `UPDATE standing_rulings SET uses=uses+1,last_used_at=? WHERE id=?`, now.UTC().Format(time.RFC3339), id)
+	_, err := db.ExecContext(ctx, `UPDATE standing_rulings SET uses=uses+1,last_used_at=? WHERE id=? OR ruling_id=?`, now.UTC().Format(time.RFC3339), id, id)
 	return err
 }
 
@@ -227,13 +218,13 @@ func recordStandingRulingUseTx(ctx context.Context, db interface {
 // for the exact question, else a not_a_decision for this requester's pattern.
 // Two index seeks on idx_standing_rulings_key.
 func standingRulingForAskTx(ctx context.Context, tx *accessTx, requester, title string) (*StandingRuling, error) {
-	key := AskTitleKey(title)
+	key := strings.ToLower(strings.TrimSpace(title))
 	if key == "" {
 		return nil, nil
 	}
 	for _, q := range []struct {
 		kind, key, requester string
-	}{{RulingKindAnswer, key, ""}, {RulingKindNotADecision, AskTitlePattern(title), requester}} {
+	}{{RulingKindAnswer, key, ""}, {RulingKindNotADecision, key, requester}} {
 		r, err := scanStandingRuling(tx.QueryRowContext(ctx, `SELECT `+standingRulingColumns+standingRulingFrom+` WHERE r.title_key=? AND r.requester=? AND r.kind=? AND r.revoked_at IS NULL ORDER BY r.created_at DESC LIMIT 1`, q.key, q.requester, q.kind))
 		if err == nil {
 			return &r, nil

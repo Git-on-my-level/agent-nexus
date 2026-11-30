@@ -166,6 +166,12 @@ commands:
   "asks.presentation.get":
     classification: exposed_read
     reason: "Scoped point read of ask presentation and concurrency token."
+  "asks.resolve":
+    classification: gated_admin
+    reason: "answers under a ruling require a live grant"
+  "asks.triage":
+    classification: gated_admin
+    reason: "ask triage requires a live grant"
   "asks.retire":
     classification: exposed_write
     reason: "Current curator authorization, resource visibility, atomic withdrawal or fenced undo, and replay."

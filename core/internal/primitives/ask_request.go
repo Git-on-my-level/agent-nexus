@@ -190,6 +190,15 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 	if err = insertPreparedEvent(ctx, tx, prepared); err != nil {
 		return nil, nil, err
 	}
+	if topic := anyStringValue(payload["topic"]); topic != "" && body["type"] == "human_attention_requested" {
+		if !askTopic.MatchString(topic) {
+			return nil, nil, workInvalid("topic must be a slug")
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET topic=? WHERE ask_id=?`, topic, prepared.Body["id"]); err != nil {
+			return nil, nil, err
+		}
+	}
+
 	if err = markTopicProjectionsDirtyTx(ctx, tx, projectionThreads, time.Now().UTC()); err != nil {
 		return nil, nil, err
 	}

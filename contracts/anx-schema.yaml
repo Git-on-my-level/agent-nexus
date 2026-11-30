@@ -878,6 +878,7 @@ reference_conventions:
           type: list<object>
           description: "At most 5 {action, consequence} objects; action at most 240 characters, consequence at most 4000. Both required."
         if_no_answer: {type: string, description: "Prose for the reader; at most 4000 characters."}
+        topic: {type: string, description: "Optional slug grouping asks on Decide."}
         default: {type: string, description: "Verbatim proposed answer to record at the deadline when stakes are reversible."}
         details: {type: string, description: "Technical Markdown, collapsed with evidence; at most 32000 characters."}
         by:
@@ -917,7 +918,8 @@ reference_conventions:
       refs_must_include: ["inbox:<inbox_item_id>"]
       payload_must_include: ["inbox_item_id", "kind", "response_text", "outcome", "responding_actor_id"]
       optional_payload:
-        basis: {type: string, description: "Absent for a human answer; default for an answer recorded at the ask deadline."}
+        basis: {type: string, description: "Absent for a human answer, default at the deadline, or ruling:<id> for a delegated answer."}
+        decided_for: {type: string, description: "Human actor for whom the answer was recorded."}
 
     human_attention_withdrawn:
       refs_must_include: ["event:<request_event_id>"]

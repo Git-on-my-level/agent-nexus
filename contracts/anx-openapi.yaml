@@ -6227,8 +6227,7 @@ paths:
       operationId: listStandingRulings
       summary: List standing rulings
       description: >
-        Returns the answers a human made durable, newest first, at most 200. An agent reads these
-        before asking: an ask a ruling covers is answered at once and never reaches Decide.
+        Returns one page of rulings and the current revision. A structural match may settle an ask at filing.
       tags: [inbox]
       x-anx-surface: canonical
       x-anx-command-id: rulings.list
@@ -6236,7 +6235,7 @@ paths:
       x-anx-why: Check whether a human already answered this kind of question.
       x-anx-input-mode: none
       x-anx-streaming: {mode: none}
-      x-anx-agent-notes: Any authenticated member. One indexed page; pass include_revoked=true for history.
+      x-anx-agent-notes: Any authenticated member. Follow next_cursor to continue the indexed list.
       x-anx-concepts: [inbox, read]
       x-anx-stability: beta
       x-anx-output-envelope: "Returns `{ rulings }`."
@@ -6245,6 +6244,7 @@ paths:
         - name: include_revoked
           in: query
           schema: { type: boolean }
+        - {name: after, in: query, schema: {type: string}, description: Opaque next_cursor from the previous page.}
       responses:
         '200':
           description: Standing rulings.
@@ -6310,6 +6310,7 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
   /rulings/projection:
     get:
+      deprecated: true
       operationId: listOperatingRulings
       summary: Read a page of the operating ruling projection
       description: Authenticated workspace members receive a bounded page of visible operating rulings, including proposals and inactive history.
@@ -6583,6 +6584,77 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AskPresentationState'}
+        '400': {$ref: '#/components/responses/ErrorResponse'}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+        '404': {$ref: '#/components/responses/ErrorResponse'}
+        '409': {$ref: '#/components/responses/ErrorResponse'}
+
+  /asks/{ask_id}/triage:
+    post:
+      operationId: triageAsk
+      summary: Triage an ask
+      description: A live asks.triage grant permits changes to the topic, priority or a note.
+      tags: [asks]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.triage
+      x-anx-cli-path: ask triage
+      x-anx-why: Triage an ask.
+      x-anx-agent-notes: Core checks the grant and current ask in the write transaction.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns the updated ask metadata or the answer event.
+      x-anx-error-codes: [auth_required, grant_required, invalid_request, not_found, conflict]
+      x-anx-concepts: [asks]
+      x-anx-stability: beta
+      parameters: [{name: ask_id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                topic: {type: string, maxLength: 64}
+                priority: {type: string, enum: ["", p0, p1, p2, p3]}
+                note: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: Updated ask, content: {application/json: {schema: {$ref: '#/components/schemas/JsonValue'}}}}
+        '400': {$ref: '#/components/responses/ErrorResponse'}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+        '404': {$ref: '#/components/responses/ErrorResponse'}
+        '409': {$ref: '#/components/responses/ErrorResponse'}
+
+  /asks/{ask_id}/resolve:
+    post:
+      operationId: resolveAsk
+      summary: Answer an ask under a ruling
+      description: A live asks.answer_under_ruling grant permits a verbatim proposed answer on a reversible ask, citing a readable active ruling.
+      tags: [asks]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.resolve
+      x-anx-cli-path: ask resolve
+      x-anx-why: Answer an ask under a ruling.
+      x-anx-agent-notes: Core checks the grant and current ask in the write transaction.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns the updated ask metadata or the answer event.
+      x-anx-error-codes: [auth_required, grant_required, invalid_request, not_found, conflict]
+      x-anx-concepts: [asks]
+      x-anx-stability: beta
+      parameters: [{name: ask_id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                under: {type: string, example: "ruling:R-20261130-01"}
+                answer: {type: string}
+      responses:
+        '200': {description: Updated ask, content: {application/json: {schema: {$ref: '#/components/schemas/JsonValue'}}}}
         '400': {$ref: '#/components/responses/ErrorResponse'}
         '401': {$ref: '#/components/responses/ErrorResponse'}
         '403': {$ref: '#/components/responses/ErrorResponse'}
@@ -14297,6 +14369,7 @@ components:
           description: What agents told a human reader in the last 7 days without wanting an answer (`anx tell`), newest first. A repeat of one headline on one card by one author collapses into the newest, counted in `repeats`. Empty for agent readers.
           items: { $ref: '#/components/schemas/BriefFYI' }
         grants: {type: array, items: {type: string}, description: Current explicit grants for an agent reader.}
+        decided_for_you: {type: array, maxItems: 50, items: {type: object, additionalProperties: true}, description: Recent automatic answers visible to the human addressee.}
         lapsed_asks:
           type: array
           maxItems: 50
@@ -14526,6 +14599,7 @@ components:
         details: {$ref: '#/components/schemas/AskPresentation/properties/details'}
         evidence: {$ref: '#/components/schemas/AskPresentation/properties/evidence'}
         stakes: { $ref: '#/components/schemas/AskStakes' }
+        topic: {type: string, description: Grouping slug for Decide.}
         default: {type: string, description: Verbatim answer applied at the deadline for reversible asks.}
         requested_by: { $ref: '#/components/schemas/BriefPrincipal' }
         subject: { $ref: '#/components/schemas/BriefRefTitle' }

@@ -125,6 +125,12 @@ func (s *Store) resolveAutomaticAskTx(ctx context.Context, tx *accessTx, ask aut
 		}
 		return nil, ErrHumanAttentionAlreadyResponded
 	}
+	if answer != "" {
+		if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET answer_basis=? WHERE ask_id=?`, basis, ask.id); err != nil {
+			return nil, err
+		}
+	}
+
 	if requester != "" && requester != actors.SystemActorID && (answer == "" || ask.payload["delivery"] != "none") {
 		notify := map[string]any{"requested": true, "target_actor_id": requester, "thread_id": ask.thread, "subject_ref": ask.subject}
 		if err = queueHumanAttentionAnswerWakeBatchTx(ctx, tx, ask.id, prepared.Body, notify); err != nil {

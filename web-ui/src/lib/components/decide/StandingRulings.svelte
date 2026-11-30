@@ -4,6 +4,7 @@
    * ask they sent back for good. Collapsed until opened; the list is read
    * only then. Revoking goes through the durable outbox.
    */
+  import { tick } from "svelte";
   import { coreClient } from "$lib/coreClient";
   import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import {
@@ -31,16 +32,10 @@
   async function load() {
     state = "loading";
     try {
-      const [legacy, operating] = await Promise.all([
-        coreClient.rulingsList(),
-        coreClient.rulingsProjection().catch((error) => {
-          if (error?.status === 404 || error?.status === 405) return {};
-          throw error;
-        }),
-      ]);
-      rulings = [...(legacy?.rulings ?? []), ...(operating?.rulings ?? [])];
-      cursor = operating?.next_cursor ?? "";
-      revision = operating?.source_revision ?? "";
+      const result = await coreClient.rulingsList();
+      rulings = result?.rulings ?? [];
+      cursor = result?.next_cursor ?? "";
+      revision = result?.source_revision ?? "";
       pageError = false;
       state = "ready";
     } catch {
@@ -53,7 +48,7 @@
     loadingMore = true;
     pageError = false;
     try {
-      const result = await coreClient.rulingsProjection({ after: cursor });
+      const result = await coreClient.rulingsList({ after: cursor });
       if (result?.source_revision !== revision) {
         await load();
         return;
@@ -70,6 +65,28 @@
       loadingMore = false;
     }
   }
+
+  async function followCitation() {
+    const fragment = window.location.hash.slice(1);
+    if (!fragment.startsWith("revoke-")) return;
+    open = true;
+    if (state !== "ready") await load();
+    while (
+      cursor &&
+      !pageError &&
+      !rulings.some((row) => `revoke-${row.id}` === fragment)
+    ) {
+      await loadMore();
+    }
+    await tick();
+    document.getElementById(fragment)?.focus();
+  }
+
+  $effect(() => {
+    void followCitation();
+    window.addEventListener("hashchange", followCitation);
+    return () => window.removeEventListener("hashchange", followCitation);
+  });
 
   function toggle() {
     open = !open;
@@ -168,10 +185,7 @@
                   class="m-0 mt-0.5 text-meta text-fg [overflow-wrap:anywhere]"
                 >
                   {#if ruling.kind === "operating"}
-                    {ruling.ruling_id} · {ruling.topic} · {ruling.scope ===
-                    "account"
-                      ? "Account"
-                      : "Workspace"}
+                    {ruling.body}
                   {:else if ruling.kind === "not_a_decision"}
                     {ruling.requester
                       ? `Not a decision · from ${ruling.requester}`
@@ -191,6 +205,7 @@
               <button
                 type="button"
                 class="ui-btn-secondary"
+                id={`revoke-${ruling.id}`}
                 data-standing-ruling-revoke
                 onclick={() => revoke(ruling)}>Revoke</button
               >

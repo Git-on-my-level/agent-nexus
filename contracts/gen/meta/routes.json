@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "route_count": 254,
+  "route_count": 256,
   "routes": [
     {
       "method": "GET",
@@ -189,6 +189,11 @@
     },
     {
       "method": "POST",
+      "path": "/asks/{ask_id}/resolve",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
       "path": "/asks/{ask_id}/retire",
       "access_class": "workspace_business_surface"
     },
@@ -200,6 +205,11 @@
     {
       "method": "POST",
       "path": "/asks/{ask_id}/subscriptions",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/asks/{ask_id}/triage",
       "access_class": "workspace_business_surface"
     },
     {

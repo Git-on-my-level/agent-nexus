@@ -89,12 +89,14 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `ask`
 
-- Commands: `4`
+- Commands: `6`
 - Command IDs:
   - `asks.batch.create` (`ask batch`)
   - `asks.presentation.get` (`ask presentation`)
+  - `asks.resolve` (`ask resolve`)
   - `asks.retire` (`ask retire`)
   - `asks.revise` (`ask revise`)
+  - `asks.triage` (`ask triage`)
 
 ## `asks`
 

@@ -1,4 +1,5 @@
 <script>
+  import DecidedForYou from "$lib/components/decide/DecidedForYou.svelte";
   import LapsedAsks from "$lib/components/decide/LapsedAsks.svelte";
   import { onMount, tick } from "svelte";
   import { page } from "$app/stores";
@@ -171,6 +172,24 @@
   /** Wide screens show both panes; a phone shows the pane only when open. */
   let wide = $state(true);
   let paneVisible = $derived(wide || showingDetail);
+
+  function topicRows(rows) {
+    const groups = new Map();
+    for (const decision of rows) {
+      const topic = decision.topic || "";
+      if (!groups.has(topic)) groups.set(topic, []);
+      groups.get(topic).push(decision);
+    }
+    return [...groups].flatMap(([topic, members]) =>
+      members.map((decision, index) => ({
+        decision,
+        heading:
+          index === 0 && (topic || groups.size > 1)
+            ? topic || "Other asks"
+            : "",
+      })),
+    );
+  }
 
   let freshness = $derived(freshnessLabel($brief.data?.asOf, now));
   let filterTitle = $derived(
@@ -511,6 +530,10 @@
     </div>
   {/if}
 
+  {#if $brief.data?.decidedForYou?.length}
+    <DecidedForYou answers={$brief.data.decidedForYou} {href} />
+  {/if}
+
   {#if $brief.data?.lapsedAsks?.length}
     <LapsedAsks asks={$brief.data.lapsedAsks} />
   {/if}
@@ -612,7 +635,14 @@
         aria-label="Decisions"
       >
         <ul class="divide-y divide-line-subtle" bind:this={listEl}>
-          {#each decisions as decision (decision.ref)}
+          {#each topicRows(decisions) as { decision, heading } (decision.ref)}
+            {#if heading}
+              <li
+                class="bg-bg-soft px-3 py-1 text-micro font-medium text-fg-muted"
+              >
+                {heading}
+              </li>
+            {/if}
             {@const wait = rowWait(decision)}
             {@const isSelected = decision.inboxItemId === selectedId}
             <li class="flex min-w-0 items-stretch">

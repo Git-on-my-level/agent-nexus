@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Concepts: `37`
+- Concepts: `38`
 
 ## `actors`
 
@@ -56,6 +56,13 @@ Generated from `contracts/anx-openapi.yaml`.
   - `artifacts.restore`
   - `artifacts.trash`
   - `artifacts.unarchive`
+
+## `asks`
+
+- Commands: `2`
+- Command IDs:
+  - `asks.resolve`
+  - `asks.triage`
 
 ## `attention`
 

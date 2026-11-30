@@ -112,7 +112,7 @@
   let structured = $derived(
     decision.kind === "access" || decision.kind === "ruling_proposal",
   );
-  /** "Always answer this way": the answer becomes a ruling once it is sent. */
+  /** "Make this a ruling": the answer becomes a ruling once it is sent. */
   let always = $state(false);
   standing.watchStandingAnswers();
 

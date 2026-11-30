@@ -1282,6 +1282,16 @@
     "policy": "reference-write"
   },
   {
+    "method": "POST",
+    "path": "/asks/{ask_id}/resolve",
+    "policy": "reference-write"
+  },
+  {
+    "method": "POST",
+    "path": "/asks/{ask_id}/triage",
+    "policy": "reference-write"
+  },
+  {
     "method": "GET",
     "path": "/work/tree",
     "policy": "collection"

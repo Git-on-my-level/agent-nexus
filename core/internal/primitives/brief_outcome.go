@@ -68,6 +68,11 @@ func (b *briefBuild) outcomeSections(result map[string]any) error {
 	if err != nil {
 		return err
 	}
+	decided, err := b.decidedForYou()
+	if err != nil {
+		return err
+	}
+	result["decided_for_you"] = decided
 	result["lapsed_asks"] = lapsed
 	result["open_asks"] = openAsks
 	result["fyi"], result["returned_to_you"] = fyi, returned
@@ -101,7 +106,7 @@ func (b *briefBuild) fyi() ([]map[string]any, error) {
 		if b.reader.Visible != nil && !b.reader.Visible(thread, private) {
 			continue
 		}
-		key := stripActor(author) + "\x00" + cardID + "\x00" + AskTitlePattern(firstNonEmpty(title, excerpt))
+		key := stripActor(author) + "\x00" + cardID + "\x00" + AskTitleKey(firstNonEmpty(title, excerpt))
 		if prior, ok := seen[key]; ok {
 			prior["repeats"] = prior["repeats"].(int) + 1
 			continue

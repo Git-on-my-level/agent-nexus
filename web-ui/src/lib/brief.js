@@ -122,6 +122,7 @@ export function normalizeDecision(raw) {
     priority: text(raw.priority).toLowerCase(),
     stakes: normalizeStakes(raw.stakes),
     defaultAnswer: text(raw.default),
+    topic: text(raw.topic),
     subject: refTitle(raw.subject),
     ...(raw.ruling_proposal?.ruling_id
       ? { rulingProposal: raw.ruling_proposal }
@@ -354,6 +355,9 @@ export function normalizeBrief(raw) {
     workspace: text(brief?.workspace),
     principal: actor(brief?.principal),
     // Core does not know its hosted slug; the shell supplies `workspace`.
+    decidedForYou: Array.isArray(brief?.decided_for_you)
+      ? brief.decided_for_you
+      : [],
     lapsedAsks: Array.isArray(brief?.lapsed_asks) ? brief.lapsed_asks : [],
     asOf: text(brief?.generated_at),
     truncated: {

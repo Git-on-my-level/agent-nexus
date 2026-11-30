@@ -124,7 +124,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		proposalFlags                                                   trackedStrings
 		previewFlag                                                     trackedBool
 		situationFlag, impactFlag, whyFlag, ifNoAnswerFlag, detailsFlag trackedString
-		defaultFlag                                                     trackedString
+		defaultFlag, topicFlag                                          trackedString
 		alternativeFlags                                                trackedStrings
 		dryRunFlag                                                      trackedBool
 		againFlag, irreversibleFlag                                     trackedBool
@@ -140,6 +140,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	fs.Var(&situationFlag, "situation", "What is happening in one or two plain sentences")
 	fs.Var(&impactFlag, "impact", "Who or what is affected: users, money, risk or time")
 	fs.Var(&whyFlag, "why", "Why the recommended action is best, including cost")
+	fs.Var(&topicFlag, "topic", "A slug for grouping in Decide")
 	fs.Var(&defaultFlag, "default", "A proposed answer to record at the deadline")
 	fs.Var(&ifNoAnswerFlag, "if-no-answer", "Default or blocked work and by when")
 	fs.Var(&detailsFlag, "details", "Technical Markdown, collapsed with evidence")
@@ -445,6 +446,9 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		payload["body"] = body
 	}
 	decision.apply(payload)
+	if topicFlag.set {
+		payload["topic"] = topicFlag.value
+	}
 	if defaultFlag.set {
 		if !slices.Contains(responseProposals, any(defaultFlag.value)) {
 			return nil, errnorm.Usage("invalid_request", "--default must equal one response proposal")

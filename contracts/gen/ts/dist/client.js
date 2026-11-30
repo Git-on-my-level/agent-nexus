@@ -1597,8 +1597,10 @@ export const commandRegistry = [
         },
         "adjacent_commands": [
             "asks.presentation.get",
+            "asks.resolve",
             "asks.retire",
-            "asks.revise"
+            "asks.revise",
+            "asks.triage"
         ],
         "go_method": "AsksBatchCreate",
         "ts_method": "asksBatchCreate"
@@ -1733,11 +1735,66 @@ export const commandRegistry = [
         ],
         "adjacent_commands": [
             "asks.batch.create",
+            "asks.resolve",
             "asks.retire",
-            "asks.revise"
+            "asks.revise",
+            "asks.triage"
         ],
         "go_method": "AsksPresentationGet",
         "ts_method": "asksPresentationGet"
+    },
+    {
+        "command_id": "asks.resolve",
+        "cli_path": "ask resolve",
+        "group": "ask",
+        "method": "POST",
+        "path": "/asks/{ask_id}/resolve",
+        "operation_id": "resolveAsk",
+        "summary": "Answer an ask under a ruling",
+        "description": "A live asks.answer_under_ruling grant permits a verbatim proposed answer on a reversible ask, citing a readable active ruling.",
+        "why": "Answer an ask under a ruling.",
+        "input_mode": "json-body",
+        "streaming": {
+            "mode": "none"
+        },
+        "output_envelope": "Returns the updated ask metadata or the answer event.",
+        "error_codes": [
+            "auth_required",
+            "grant_required",
+            "invalid_request",
+            "not_found",
+            "conflict"
+        ],
+        "concepts": [
+            "asks"
+        ],
+        "stability": "beta",
+        "surface": "canonical",
+        "agent_notes": "Core checks the grant and current ask in the write transaction.",
+        "body_schema": {
+            "optional": [
+                {
+                    "name": "answer",
+                    "type": "string"
+                },
+                {
+                    "name": "under",
+                    "type": "string"
+                }
+            ]
+        },
+        "path_params": [
+            "ask_id"
+        ],
+        "adjacent_commands": [
+            "asks.batch.create",
+            "asks.presentation.get",
+            "asks.retire",
+            "asks.revise",
+            "asks.triage"
+        ],
+        "go_method": "AsksResolve",
+        "ts_method": "asksResolve"
     },
     {
         "command_id": "asks.retire",
@@ -1800,7 +1857,9 @@ export const commandRegistry = [
         "adjacent_commands": [
             "asks.batch.create",
             "asks.presentation.get",
-            "asks.revise"
+            "asks.resolve",
+            "asks.revise",
+            "asks.triage"
         ],
         "go_method": "AsksRetire",
         "ts_method": "asksRetire"
@@ -1890,7 +1949,9 @@ export const commandRegistry = [
         "adjacent_commands": [
             "asks.batch.create",
             "asks.presentation.get",
-            "asks.retire"
+            "asks.resolve",
+            "asks.retire",
+            "asks.triage"
         ],
         "go_method": "AsksRevise",
         "ts_method": "asksRevise"
@@ -1990,6 +2051,69 @@ export const commandRegistry = [
         ],
         "go_method": "AsksSubscribe",
         "ts_method": "asksSubscribe"
+    },
+    {
+        "command_id": "asks.triage",
+        "cli_path": "ask triage",
+        "group": "ask",
+        "method": "POST",
+        "path": "/asks/{ask_id}/triage",
+        "operation_id": "triageAsk",
+        "summary": "Triage an ask",
+        "description": "A live asks.triage grant permits changes to the topic, priority or a note.",
+        "why": "Triage an ask.",
+        "input_mode": "json-body",
+        "streaming": {
+            "mode": "none"
+        },
+        "output_envelope": "Returns the updated ask metadata or the answer event.",
+        "error_codes": [
+            "auth_required",
+            "grant_required",
+            "invalid_request",
+            "not_found",
+            "conflict"
+        ],
+        "concepts": [
+            "asks"
+        ],
+        "stability": "beta",
+        "surface": "canonical",
+        "agent_notes": "Core checks the grant and current ask in the write transaction.",
+        "body_schema": {
+            "optional": [
+                {
+                    "name": "note",
+                    "type": "string"
+                },
+                {
+                    "name": "priority",
+                    "type": "string",
+                    "enum_values": [
+                        "p0",
+                        "p1",
+                        "p2",
+                        "p3"
+                    ]
+                },
+                {
+                    "name": "topic",
+                    "type": "string"
+                }
+            ]
+        },
+        "path_params": [
+            "ask_id"
+        ],
+        "adjacent_commands": [
+            "asks.batch.create",
+            "asks.presentation.get",
+            "asks.resolve",
+            "asks.retire",
+            "asks.revise"
+        ],
+        "go_method": "AsksTriage",
+        "ts_method": "asksTriage"
     },
     {
         "command_id": "attention.agent.get",
@@ -11842,7 +11966,7 @@ export const commandRegistry = [
         "path": "/rulings",
         "operation_id": "listStandingRulings",
         "summary": "List standing rulings",
-        "description": "Returns the answers a human made durable, newest first, at most 200. An agent reads these before asking: an ask a ruling covers is answered at once and never reaches Decide.",
+        "description": "Returns one page of rulings and the current revision. A structural match may settle an ask at filing.",
         "why": "Check whether a human already answered this kind of question.",
         "input_mode": "none",
         "streaming": {
@@ -11859,7 +11983,7 @@ export const commandRegistry = [
         ],
         "stability": "beta",
         "surface": "canonical",
-        "agent_notes": "Any authenticated member. One indexed page; pass include_revoked=true for history.",
+        "agent_notes": "Any authenticated member. Follow next_cursor to continue the indexed list.",
         "adjacent_commands": [
             "rulings.confirm",
             "rulings.create",
@@ -15846,6 +15970,9 @@ export class AnxClient {
     asksPresentationGet(pathParams, options = {}) {
         return this.invoke("asks.presentation.get", pathParams, options);
     }
+    asksResolve(pathParams, options = {}) {
+        return this.invoke("asks.resolve", pathParams, options);
+    }
     asksRetire(pathParams, options = {}) {
         return this.invoke("asks.retire", pathParams, options);
     }
@@ -15857,6 +15984,9 @@ export class AnxClient {
     }
     asksSubscribe(pathParams, options = {}) {
         return this.invoke("asks.subscribe", pathParams, options);
+    }
+    asksTriage(pathParams, options = {}) {
+        return this.invoke("asks.triage", pathParams, options);
     }
     attentionAgentGet(options = {}) {
         return this.invoke("attention.agent.get", {}, options);

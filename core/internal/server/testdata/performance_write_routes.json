@@ -651,6 +651,16 @@
   },
   {
     "method": "POST",
+    "path": "/asks/{ask_id}/resolve",
+    "reason": "Transactional stale withdrawal or exact-retirement undo: indexed ask, subject, authority and claim reads; bounded evidence, audit, requester notification and replay receipt."
+  },
+  {
+    "method": "POST",
+    "path": "/asks/{ask_id}/triage",
+    "reason": "Transactional stale withdrawal or exact-retirement undo: indexed ask, subject, authority and claim reads; bounded evidence, audit, requester notification and replay receipt."
+  },
+  {
+    "method": "POST",
     "path": "/work/{card_ref}/move",
     "reason": "Atomic replay-safe hierarchy mutation; bounded advisory reads covered by work-tree scale tests."
   },

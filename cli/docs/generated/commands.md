@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `274`
+- Commands: `276`
 
 ## `actors.create`
 
@@ -472,6 +472,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns AskPresentationState.
 - Agent notes: Read presentation_revision before revising. Preserve request_key across retries.
 
+## `asks.resolve`
+
+- CLI path: `ask resolve`
+- HTTP: `POST /asks/{ask_id}/resolve`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Answer an ask under a ruling.
+- Concepts: `asks`
+- Error codes: `auth_required`, `grant_required`, `invalid_request`, `not_found`, `conflict`
+- Output: Returns the updated ask metadata or the answer event.
+- Agent notes: Core checks the grant and current ask in the write transaction.
+
 ## `asks.retire`
 
 - CLI path: `ask retire`
@@ -523,6 +536,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Error codes: `not_found`, `auth_required`, `invalid_request`, `quota_exceeded`
 - Output: Returns subscription or receipt.
 - Agent notes: Requester-only subscription; webhook secrets are returned once and encrypted at rest. Labels must not contain secrets.
+
+## `asks.triage`
+
+- CLI path: `ask triage`
+- HTTP: `POST /asks/{ask_id}/triage`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Triage an ask.
+- Concepts: `asks`
+- Error codes: `auth_required`, `grant_required`, `invalid_request`, `not_found`, `conflict`
+- Output: Returns the updated ask metadata or the answer event.
+- Agent notes: Core checks the grant and current ask in the write transaction.
 
 ## `attention.agent.get`
 
@@ -2737,7 +2763,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `inbox`, `read`
 - Error codes: `auth_required`, `invalid_token`
 - Output: Returns `{ rulings }`.
-- Agent notes: Any authenticated member. One indexed page; pass include_revoked=true for history.
+- Agent notes: Any authenticated member. Follow next_cursor to continue the indexed list.
 
 ## `rulings.projection`
 

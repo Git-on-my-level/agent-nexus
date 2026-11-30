@@ -2,7 +2,6 @@ package primitives
 
 import (
 	"agent-nexus-core/internal/askpresentation"
-	"agent-nexus-core/internal/resourceaccess"
 	"context"
 	"encoding/json"
 	"strings"
@@ -343,6 +342,10 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 	if err != nil {
 		return nil, nil, false, err
 	}
+	topics, err := b.s.askTopics(b.ctx, asks)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	out := make([]map[string]any, 0, len(asks))
 	metas := make([]briefDecisionMeta, 0, len(asks))
 	for _, a := range asks {
@@ -372,6 +375,9 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 		}
 		if a.Priority != "" {
 			item["priority"] = a.Priority
+		}
+		if topic := topics[a.AskID]; topic != "" {
+			item["topic"] = topic
 		}
 		if choice := askDefault(payload); choice != "" {
 			item["default"] = choice
@@ -443,24 +449,6 @@ func (b *briefBuild) collapseBatches(items []map[string]any, metas []briefDecisi
 		if meta.batchID != "" {
 			keys[meta.askID] = "filed:" + meta.batchID
 		}
-	}
-	encoded, _ := json.Marshal(ids)
-	rows, err := b.s.db.QueryContext(resourceaccess.WithoutPolicy(b.ctx), `SELECT ask_id,batch_key FROM curation_batch_members WHERE ask_id IN (SELECT value FROM json_each(?))`, string(encoded))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, key string
-		if err = rows.Scan(&id, &key); err != nil {
-			return nil, err
-		}
-		if keys[id] == "" {
-			keys[id] = key
-		}
-	}
-	if err = rows.Err(); err != nil {
-		return nil, err
 	}
 	if len(keys) == 0 {
 		return items, nil

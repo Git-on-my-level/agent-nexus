@@ -22,7 +22,7 @@ func registerRulingRoutes(registerRoute func(string, routeAccessClassifier, http
 		return routeAccessRequirement{}
 	}, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			handleListRulings(w, r, opts)
+			handleOperatingRulingPage(w, r, opts)
 			return
 		}
 		handleCreateRuling(w, r, opts)
