@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
@@ -265,4 +266,43 @@ func migration163Count(t *testing.T, db *sql.DB, table, where string, args ...an
 	var n int
 	scopeMust(t, db.QueryRow(`SELECT count(*) FROM `+table+` WHERE `+where, args...).Scan(&n))
 	return n
+}
+
+// A drifted trigger must fail migration 163 and leave the pre-163 schema intact.
+func TestMigration163RejectsDriftedTriggerRewrite(t *testing.T) {
+	ctx := context.Background()
+	db := mainHistoryDatabase(t, t.TempDir(), admissionLedger1Version-1)
+	defer db.Close()
+	var program string
+	scopeMust(t, db.QueryRow(`SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='admission_key_delete'`).Scan(&program))
+	drifted := strings.Replace(program, "AND via_id=OLD.key_id", "AND OLD.key_id=via_id", 1)
+	if drifted == program {
+		t.Fatal("fixture: admission_key_delete lacks the expected predicate")
+	}
+	_, err := db.Exec(`DROP TRIGGER admission_key_delete`)
+	scopeMust(t, err)
+	_, err = db.Exec(drifted)
+	scopeMust(t, err)
+
+	err = applyMigrations(ctx, db)
+	if err == nil || !strings.Contains(err.Error(), "trigger admission_key_delete does not contain") {
+		t.Fatalf("migration 163 error = %v, want a drifted-rewrite failure", err)
+	}
+	if n := migration163Count(t, db, "sqlite_schema", "type='trigger' AND name='admission_exact_insert'"); n != 1 {
+		t.Fatal("failed migration 163 did not roll back its trigger changes")
+	}
+	if n := migration163Count(t, db, "schema_migrations", "version=?", admissionLedger1Version); n != 0 {
+		t.Fatal("failed migration 163 was recorded")
+	}
+}
+
+func TestRequireTriggerRewrite(t *testing.T) {
+	got, err := requireTriggerRewrite("t", "A BEGIN B BEGIN", " BEGIN ", " WHEN x BEGIN ")
+	scopeMust(t, err)
+	if got != "A WHEN x BEGIN B BEGIN" {
+		t.Fatalf("rewrite = %q", got)
+	}
+	if _, err := requireTriggerRewrite("t", "no match", " BEGIN ", "x"); err == nil {
+		t.Fatal("missing pattern did not fail")
+	}
 }

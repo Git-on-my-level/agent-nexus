@@ -38,7 +38,14 @@ func prepareAdmissionLedger1Retirement(ctx context.Context, tx *sql.Tx) error {
 			}
 			program = before + after
 		}
-		program = strings.ReplaceAll(program, "origin IN ('exact','compact')", "origin='compact'")
+		if name == "admission_compact_source_delete" {
+			var err error
+			if program, err = requireTriggerRewrite(name, program, "origin IN ('exact','compact')", "origin='compact'"); err != nil {
+				return err
+			}
+		} else {
+			program = strings.ReplaceAll(program, "origin IN ('exact','compact')", "origin='compact'")
+		}
 		if _, err := tx.ExecContext(ctx, `DROP TRIGGER `+name); err != nil {
 			return err
 		}
@@ -94,18 +101,29 @@ func installAdmissionLedger1Guards(ctx context.Context, tx *sql.Tx) error {
 		"FROM resource_access_admission_graph WHERE child_kind=", "FROM resource_access_admission_graph WHERE ledger IN (0,2) AND child_kind=",
 		"DELETE FROM work_lifecycle_positions WHERE id IN", "DELETE FROM work_lifecycle_positions WHERE ledger IN (-1,2) AND id IN",
 	)
+	found := map[string]bool{}
 	for _, t := range triggers {
+		found[t.name] = true
 		program := rewrite.Replace(t.sql)
+		var err error
 		switch t.name {
 		case "admission_graph_delete":
-			program = strings.Replace(program, " BEGIN ", " WHEN OLD.ledger<>1 AND OLD.origin<>'exact' BEGIN ", 1)
+			program, err = requireTriggerRewrite(t.name, program, " BEGIN ", " WHEN OLD.ledger<>1 AND OLD.origin<>'exact' BEGIN ")
 		case "admission_reach_graph_delete", "admission_owner_reach_delete", "admission_spelling_resource_access_admission_graph_delete":
-			program = strings.Replace(program, " BEGIN ", " WHEN OLD.ledger<>1 BEGIN ", 1)
+			program, err = requireTriggerRewrite(t.name, program, " BEGIN ", " WHEN OLD.ledger<>1 BEGIN ")
 		case "admission_work_lifecycle_owner_delete":
-			program = strings.Replace(program, " WHEN ", " WHEN OLD.ledger<>1 AND ", 1)
+			program, err = requireTriggerRewrite(t.name, program, " WHEN ", " WHEN OLD.ledger<>1 AND ")
 		case "admission_key_delete":
 			// Keep the original predicate so SQLite can seek the partial via index.
-			program = strings.Replace(program, "AND via_id=OLD.key_id", "AND origin IN ('compact','external','ref','project') AND ledger<>1 AND via_id=OLD.key_id", 1)
+			program, err = requireTriggerRewrite(t.name, program, "AND via_id=OLD.key_id", "AND origin IN ('compact','external','ref','project') AND ledger<>1 AND via_id=OLD.key_id")
+		}
+		if err != nil {
+			return err
+		}
+		// Every selected program names retired ledger state; an unchanged or
+		// partially rewritten program means its installed SQL drifted.
+		if program == t.sql || strings.Contains(program, "json_each('[-1,1,2]')") {
+			return fmt.Errorf("migration 163: trigger %s did not match its ledger-1 rewrite", t.name)
 		}
 		if _, err := tx.ExecContext(ctx, `DROP TRIGGER "`+strings.ReplaceAll(t.name, `"`, `""`)+`"`); err != nil {
 			return err
@@ -114,7 +132,28 @@ func installAdmissionLedger1Guards(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
+	for _, name := range admissionLedger1GuardedTriggers {
+		if !found[name] {
+			return fmt.Errorf("migration 163: trigger %s is missing", name)
+		}
+	}
 	return nil
+}
+
+// admissionLedger1GuardedTriggers must all exist before migration 163 rewrites them.
+var admissionLedger1GuardedTriggers = []string{
+	"admission_key_delete", "admission_graph_delete", "admission_reach_graph_delete",
+	"admission_owner_reach_delete", "admission_work_lifecycle_owner_delete",
+	"admission_spelling_resource_access_admission_graph_delete",
+}
+
+// requireTriggerRewrite replaces the first old in program and fails the
+// migration when old is absent, so schema drift never yields an unguarded trigger.
+func requireTriggerRewrite(name, program, old, replacement string) (string, error) {
+	if !strings.Contains(program, old) {
+		return "", fmt.Errorf("migration 163: trigger %s does not contain %q; refusing a partial ledger-1 rewrite", name, old)
+	}
+	return strings.Replace(program, old, replacement, 1), nil
 }
 
 func verifyAdmissionLedger1Retired(ctx context.Context, tx *sql.Tx) error {
