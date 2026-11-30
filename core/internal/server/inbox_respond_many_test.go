@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -114,6 +115,34 @@ func TestRespondInboxItemsSkipsManyAndReportsEachItem(t *testing.T) {
 	} {
 		status, p = hostHTTP(t, "POST", path, human.AccessToken, bad)
 		hostStatus(t, status, 400, p)
+	}
+}
+
+func TestRespondManyClassifiesIdempotencyConflict(t *testing.T) {
+	body := map[string]any{"error": errorPayload("idempotency_conflict", "idempotency key was used for another response")}
+	result := classifyRespondManyResult(http.StatusConflict, body)
+	if result["status"] != respondManyClosed || result["http_status"] != http.StatusConflict {
+		t.Fatalf("want closed idempotency conflict, got %#v", result)
+	}
+}
+
+func TestRespondInboxItemsClosesIdempotencyConflict(t *testing.T) {
+	requireIntegrationTest(t)
+	f := newRespondManyFixture(t, "key-conflict", authIntegrationOptions{})
+	id := f.fileAsk("First?", nil)
+	token := f.human.AccessToken
+	status, p := hostHTTP(t, "POST", f.env.server.URL+"/inbox/"+id+"/respond", token, map[string]any{
+		"response_text": "Yes", "outcome": "answered", "idempotency_key": "already-used",
+	})
+	hostStatus(t, status, 201, p)
+
+	status, p = hostHTTP(t, "POST", f.env.server.URL+"/inbox/responses", token, map[string]any{
+		"items": []any{skipItem(f.fileAsk("Second?", nil), "already-used")},
+	})
+	hostStatus(t, status, 200, p)
+	result := p["results"].([]any)[0].(map[string]any)
+	if result["status"] != "closed" || errorCode(result) != "idempotency_conflict" {
+		t.Fatalf("want closed idempotency conflict, got %#v", result)
 	}
 }
 

@@ -7,22 +7,36 @@
  * that would stop the same question coming back.
  *
  * Skipping is journaled at once, then waits a few seconds behind an Undo,
- * like an answer. Then the whole selection goes into the durable outbox
- * (`mutationOutbox.js`) as one entry, sent in chunks through
+ * like an answer. Each chunk then goes into the durable outbox
+ * (`mutationOutbox.js`) as its own entry, sent through
  * POST /inbox/responses with a receipt per item, so a reload, a crash or a
  * dropped connection never loses it, a retry sends only what is left, and a
  * failure brings back only the rows that did not go through.
  */
-import { get, writable } from "svelte/store";
+import { derived, get, writable } from "svelte/store";
 import { refreshBrief } from "$lib/briefStore.js";
 import {
   enqueueLocalMutation,
   mutationConfirmations,
+  mutationOutbox,
+  retryMutation,
 } from "$lib/mutationOutbox.js";
-import { randomUUID } from "$lib/replayPolicy.js";
+import { randomUUID, replayExpired } from "$lib/replayPolicy.js";
 import { localWorkScope, canUseLocalWorkScope } from "$lib/localWorkScope.js";
-import { listLocalWork, saveLocalWork } from "$lib/localWorkStore.js";
-import { SKIP, SKIP_MANY } from "$lib/standingRulingSend.js";
+import {
+  journalRecords,
+  listLocalWork,
+  localWorkEpoch,
+  saveLocalWork,
+} from "$lib/localWorkStore.js";
+import { sha256PureJsHex } from "$lib/cryptoFallback.js";
+import { isOlderTabRow, retryRequested } from "$lib/outboxOperations.js";
+import {
+  SKIP,
+  SKIP_CHUNK,
+  SKIP_MANY,
+  formatSkipFailureCounts,
+} from "$lib/standingRulingSend.js";
 
 export { SKIP, SKIP_MANY };
 
@@ -57,15 +71,18 @@ export function canSkip(decision) {
 function skipRequest(decision) {
   // Core wakes only an agent requester; anyone else reads it from their asks.
   const notify = decision.requestedBy?.kind === "agent" ? "original" : "none";
+  const digest = sha256PureJsHex(
+    new TextEncoder().encode(decision.inboxItemId),
+  );
   return {
     item_id: decision.inboxItemId,
     body: {
       response_text: SKIP_REASON,
       outcome: "skipped",
       notify_mode: notify,
-      idempotency_key: randomUUID(),
+      idempotency_key: `decide-skip-v1:${digest}`,
     },
-    quiet_key: randomUUID(),
+    quiet_key: `decide-skip-quiet-v1:${digest}`,
   };
 }
 
@@ -83,9 +100,11 @@ export const PENDING_KIND = "skip-pending";
 export const pendingSkip = writable(null);
 let timer = null;
 let current = null;
+let recovered = null;
+const retries = new Set();
 export const skipSaveFailures = writable(0);
 
-/** One outbox entry for the whole selection; the sender chunks it. */
+/** Each chunk has its own outbox row and confirmation target. */
 function frozenEntry(decisions, batch, href) {
   const count = decisions.length;
   return {
@@ -104,21 +123,70 @@ function frozenEntry(decisions, batch, href) {
 
 /** Skip these decisions after the undo window. Returns how many will go. */
 export function skipDecisions(decisions, { href = "" } = {}) {
-  const chosen = (decisions ?? []).filter(canSkip);
-  if (!chosen.length) return 0;
   const scope = get(localWorkScope);
   if (!canUseLocalWorkScope(scope)) return 0;
+  const requested = new Map(
+    (decisions ?? [])
+      .filter(canSkip)
+      .map((decision) => [decision.inboxItemId, decision]),
+  );
+  const outbox = get(mutationOutbox).filter(
+    (entry) => !entry.scope || entry.scope === scope,
+  );
+  const pending = current?.scope === scope ? current : null;
+  const held = new Set(skippingItemIds(pending, outbox));
+  // Read the synchronous journal too, since another tab may still be in Undo.
+  const queued = new Set(outbox.map((entry) => entry.key));
+  const epoch = localWorkEpoch(scope);
+  const records = new Map(recovered?.scope === scope ? recovered.records : []);
+  for (const record of journalRecords()) {
+    if (
+      record.scope !== scope ||
+      record.kind !== PENDING_KIND ||
+      record.epoch !== epoch
+    )
+      continue;
+    if (record.updatedAt >= (records.get(record.target)?.updatedAt ?? 0))
+      records.set(record.target, record);
+  }
+  for (const record of records.values())
+    if (!record.deleted)
+      for (const entry of record.value?.entries ?? [])
+        if (!queued.has(entry.key))
+          for (const id of coveredIds(entry)) held.add(id);
+  for (const id of held) requested.delete(id);
+  const retried = new Set();
+  const stuck = new Set();
+  for (const entry of stuckSkips(outbox)) {
+    const ids = unsentIds(entry);
+    if (!ids.some((id) => requested.has(id))) continue;
+    for (const id of ids) stuck.add(id);
+    if (retrySkip(entry)) for (const id of ids) retried.add(id);
+  }
+  const chosen = [...requested.values()].filter(
+    (decision) => !stuck.has(decision.inboxItemId),
+  );
+  if (!chosen.length) return retried.size;
   if (current) void flushSkip();
   const batch = randomUUID();
   const deadline = Date.now() + SKIP_UNDO_MS;
-  const entries = [frozenEntry(chosen, batch, href)];
+  const entries = [];
+  for (let offset = 0; offset < chosen.length; offset += SKIP_CHUNK) {
+    entries.push(
+      frozenEntry(
+        chosen.slice(offset, offset + SKIP_CHUNK),
+        `${batch}:${offset}`,
+        href,
+      ),
+    );
+  }
   let saved;
   try {
     // Writes the synchronous journal now; storage failure stops the skip.
     saved = saveLocalWork(scope, PENDING_KIND, batch, { entries, deadline });
   } catch {
     skipSaveFailures.set(chosen.length);
-    return 0;
+    return retried.size;
   }
   void saved.catch(() => {});
   current = {
@@ -130,7 +198,7 @@ export function skipDecisions(decisions, { href = "" } = {}) {
   };
   pendingSkip.set({ ids: current.ids, deadline });
   timer = setTimeout(() => void flushSkip(), SKIP_UNDO_MS);
-  return chosen.length;
+  return chosen.length + retried.size;
 }
 
 function forgetPending(scope, batch, reason) {
@@ -152,6 +220,7 @@ export function undoSkip() {
   current = null;
   pendingSkip.set(null);
   forgetPending(scope, batch, "undo");
+  if (recovered?.scope === scope) recovered.records.delete(batch);
   return ids;
 }
 
@@ -174,7 +243,10 @@ async function sendBatch(scope, batch, entries) {
   );
   skipSaveFailures.set(failed);
   // Keep the journal until every entry is in the outbox.
-  if (!failed) forgetPending(scope, batch, "sent");
+  if (!failed) {
+    forgetPending(scope, batch, "sent");
+    if (recovered?.scope === scope) recovered.records.delete(batch);
+  }
 }
 
 /** Send the waiting skip now (window closed, page left). */
@@ -184,12 +256,14 @@ export async function flushSkip() {
   clearTimeout(timer);
   timer = null;
   current = null;
-  pendingSkip.set(null);
   // The reader moved to another workspace inside the window. The outbox
   // writes to the active one, so the journaled skip waits until this reader
   // is back there; sign-out discards it.
-  if (scope !== get(localWorkScope)) return;
-  await sendBatch(scope, batch, entries);
+  // Enqueue publishes each chunk synchronously before awaiting persistence.
+  const sending =
+    scope === get(localWorkScope) ? sendBatch(scope, batch, entries) : null;
+  pendingSkip.set(null);
+  await sending;
 }
 
 /**
@@ -206,6 +280,11 @@ export async function recoverPendingSkips() {
   } catch {
     return;
   }
+  if (scope !== get(localWorkScope)) return;
+  recovered = {
+    scope,
+    records: new Map(records.map((record) => [record.target, record])),
+  };
   for (const record of records) {
     const { entries, deadline } = record.value ?? {};
     if (record.target === current?.batch || !Array.isArray(entries)) continue;
@@ -227,6 +306,7 @@ let recoveryTimer = null;
 /** Idempotent: recover on mount and whenever the reader's scope changes. */
 export function watchPendingSkips() {
   if (stopRecovery) return;
+  watchSkipConfirmations();
   stopRecovery = localWorkScope.subscribe(() => {
     void recoverPendingSkips();
   });
@@ -273,45 +353,107 @@ export function stuckSkips(outbox) {
   );
 }
 
-/** How many decisions those stuck entries still hold. */
+/** The still-unsent members of a stuck entry. */
+function unsentIds(entry) {
+  return coveredIds(entry).filter((id) => id && !entry.receipt?.done?.[id]);
+}
+
 export function stuckSkipCount(stuck) {
-  return (stuck ?? []).reduce(
-    (sum, entry) =>
-      sum +
-      (entry.operation === SKIP
-        ? 1
-        : coveredIds(entry).length -
-          coveredIds(entry, { sentOnly: true }).length),
-    0,
-  );
+  return new Set((stuck ?? []).flatMap(unsentIds)).size;
+}
+
+export function stuckSkipReasons(stuck, olderKeys) {
+  const reasons = new Map();
+  let olderTab = false;
+  for (const entry of stuck) {
+    for (const id of unsentIds(entry)) {
+      if (isOlderTabRow(entry, olderKeys)) olderTab = true;
+      else {
+        const failure = entry.receipt?.failed?.[id];
+        if (failure?.message) reasons.set(id, failure.message);
+        else if (!reasons.has(id))
+          reasons.set(
+            id,
+            (!failure && entry.failure?.message) ||
+              "This skip did not go through.",
+          );
+      }
+    }
+  }
+  return {
+    message: formatSkipFailureCounts(reasons.values()),
+    olderTab,
+  };
+}
+
+export function retrySkip(entry) {
+  if (retries.has(entry.key) || retryRequested(entry)) return false;
+  retries.add(entry.key);
+  watchSkipConfirmations();
+  void retryMutation(entry.key, { asNew: replayExpired(entry.createdAt) })
+    .catch(() => {})
+    .finally(() => retries.delete(entry.key));
+  return true;
 }
 
 let stopConfirmed = null;
 let refreshTimer = null;
-/**
- * Once core confirms skips, read the brief again so the rows are gone
- * because core says so. A bulk skip confirms many at once: one read after
- * they settle, not one per row.
- */
+/** Refresh once confirmations arrive and the ready skip queue settles. */
 export function watchSkipConfirmations() {
   if (stopConfirmed) return;
-  const seen = new Set(Object.keys(get(mutationConfirmations) ?? {}));
-  const prefixes = [skipTarget(""), skipManyTarget("")];
-  stopConfirmed = mutationConfirmations.subscribe((rows) => {
-    let fresh = false;
-    for (const target of Object.keys(rows ?? {})) {
-      if (seen.has(target) || !prefixes.some((p) => target.startsWith(p)))
-        continue;
-      seen.add(target);
-      fresh = true;
-    }
-    if (!fresh) return;
-    clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(
-      () => void refreshBrief()?.catch?.(() => {}),
-      400,
+  let scope = get(localWorkScope);
+  let seen = new Set(Object.keys(get(mutationConfirmations)));
+  let dirty = false;
+  let partial = new Map();
+  const stores = derived(
+    [localWorkScope, pendingSkip, mutationOutbox, mutationConfirmations],
+    (values) => values,
+  );
+  const busy = (pending, rows) =>
+    pending ||
+    rows.some(
+      (entry) =>
+        isSkip(entry) &&
+        (entry.state === "pending" ||
+          entry.state === "sending" ||
+          (entry.state === "retrying" && entry.nextAt <= Date.now()) ||
+          retryRequested(entry)),
     );
-  });
+  stopConfirmed = stores.subscribe(
+    ([activeScope, pending, rows, confirmations]) => {
+      clearTimeout(refreshTimer);
+      if (activeScope !== scope) {
+        scope = activeScope;
+        seen = new Set();
+        partial.clear();
+        dirty = false;
+      }
+      const checkpoints = new Map();
+      for (const entry of rows) {
+        if (!isSkip(entry) || (entry.scope && entry.scope !== scope)) continue;
+        const count = Object.keys(entry.receipt?.done ?? {}).length;
+        if (count > (partial.get(entry.key) ?? 0)) dirty = true;
+        if (count) checkpoints.set(entry.key, count);
+      }
+      partial = checkpoints;
+      for (const [target, entry] of Object.entries(confirmations)) {
+        if (
+          seen.has(target) ||
+          (entry?.scope && entry.scope !== scope) ||
+          !(isSkip(entry) || target.startsWith(skipTarget("")))
+        )
+          continue;
+        seen.add(target);
+        dirty = true;
+      }
+      if (!dirty || busy(pending, rows)) return;
+      refreshTimer = setTimeout(() => {
+        if (busy(get(pendingSkip), get(mutationOutbox))) return;
+        dirty = false;
+        void refreshBrief()?.catch?.(() => {});
+      }, 400);
+    },
+  );
 }
 
 export function resetDecideSkip() {
@@ -319,10 +461,12 @@ export function resetDecideSkip() {
   clearTimeout(refreshTimer);
   timer = null;
   current = null;
-  pendingSkip.set(null);
-  skipSaveFailures.set(0);
+  recovered = null;
+  retries.clear();
   stopConfirmed?.();
   stopConfirmed = null;
+  pendingSkip.set(null);
+  skipSaveFailures.set(0);
   stopRecovery?.();
   stopRecovery = null;
   clearTimeout(recoveryTimer);

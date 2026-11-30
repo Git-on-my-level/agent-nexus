@@ -26,6 +26,7 @@ import { commitInboxView } from "$lib/inboxViewCache.js";
 import { failureSubject, mutationFailure } from "$lib/mutationStatus.js";
 import {
   claimSend,
+  forgetSend,
   isKnownOperation,
   requestRetry,
   retryInLock,
@@ -346,6 +347,7 @@ async function send(entry, lease = null) {
  * receipt recovered later keeps its own time instead of looking new.
  */
 function confirm(entry, result = null, confirmedAt = null) {
+  forgetSend(entry.key);
   mutationOutbox.update((rows) =>
     rows.filter((row) => row.key !== entry.key || row.scope !== entry.scope),
   );
@@ -881,6 +883,7 @@ async function attempt(entry) {
     }
     entry.failure = stampFailure(
       mutationFailure(error, failureSubject(entry.operation)),
+      entry.key,
     );
     entry.state = entry.failure.state;
     entry.nextAt =
@@ -947,7 +950,10 @@ export async function recoverMutations() {
         else rows.set(key, entry);
       }
       for (const entry of get(mutationOutbox)) {
-        if (!active(entry) || rows.has(entry.key)) continue;
+        if (!active(entry)) continue;
+        const row = rows.get(entry.key);
+        if (row && visible(row)) continue;
+        forgetSend(entry.key);
         const latest = await loadLocalWorkRecord(scope, "mutation", entry.key);
         if (latest?.deleted && latest.deletionReason === "confirmed")
           confirm(entry, latest.confirmation, latest.submission?.confirmedAt);
@@ -1077,6 +1083,7 @@ export async function discardMutation(key) {
   const entry = get(mutationOutbox).find((row) => row.key === key);
   if (!entry || !active(entry) || entry.state !== "attention") return;
   await persist({ ...entry, state: "superseded", discarded: true });
+  forgetSend(key);
   volatile.delete(key);
   requestRecovery();
 }

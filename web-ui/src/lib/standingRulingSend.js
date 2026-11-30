@@ -128,6 +128,18 @@ async function respondChunk(client, chunk) {
   }
 }
 
+export function formatSkipFailureCounts(messages) {
+  const counts = new Map();
+  for (const reason of messages)
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  return [...counts]
+    .map(
+      ([reason, count]) =>
+        `${count} ${count === 1 ? "skip" : "skips"}: ${reason}`,
+    )
+    .join(" · ");
+}
+
 /**
  * Skip many decisions: chunks go out until every item is done, and each
  * chunk's receipts are checkpointed so a retry sends only what is left.
@@ -138,10 +150,12 @@ async function respondChunk(client, chunk) {
 async function sendSkipMany(client, entry, checkpoint) {
   const items = entry.request.items ?? [];
   const done = { ...(entry.receipt?.done ?? {}) };
-  const failed = new Map();
+  const failed = { ...entry.receipt?.failed };
+  const attemptedFailures = [];
+  const refused = new Set();
   for (;;) {
     const left = items.filter(
-      (item) => !done[item.item_id] && !failed.has(item.item_id),
+      (item) => !done[item.item_id] && !refused.has(item.item_id),
     );
     if (!left.length) break;
     const chunk = left.slice(0, SKIP_CHUNK);
@@ -151,31 +165,44 @@ async function sendSkipMany(client, entry, checkpoint) {
       const id = chunk[index].item_id;
       if (result?.status === "responded" || result?.status === "closed") {
         done[id] = result.status;
+        delete failed[id];
         progressed = true;
       } else if (result?.status === "failed") {
-        failed.set(id, result);
+        const failure = {
+          status: Number(result.http_status || 0),
+          code: typeof result.error?.code === "string" ? result.error.code : "",
+          message:
+            typeof result.error?.message === "string"
+              ? result.error.message.slice(0, 300)
+              : "",
+        };
+        failed[id] = failure;
+        refused.add(id);
+        attemptedFailures.push(failure);
         progressed = true;
       }
     });
-    if (progressed) await checkpoint?.({ ...entry.receipt, done });
+    if (progressed) await checkpoint?.({ ...entry.receipt, done, failed });
     else
       throw Object.assign(new Error("No skip was attempted; trying again."), {
         status: 503,
       });
   }
-  if (!failed.size) return { skipped: Object.keys(done).length, done };
-  const first = [...failed.values()][0];
-  const status = Number(first?.http_status || 0);
-  const reason = String(first?.error?.message || "refused").slice(0, 300);
-  const count = failed.size;
+  if (!attemptedFailures.length)
+    return { skipped: Object.keys(done).length, done };
+  const transient = attemptedFailures.find((failure) =>
+    retryableStatus(failure.status),
+  );
+  const message = formatSkipFailureCounts(
+    attemptedFailures.map(
+      (failure) => failure.message || "This skip did not go through.",
+    ),
+  );
   throw Object.assign(
-    new Error(`${count} of ${items.length} skips failed: ${reason}`),
-    retryableStatus(status)
-      ? { status: status || 503 }
-      : {
-          status,
-          publicMessage: `${count} ${count === 1 ? "skip" : "skips"} could not be sent (${reason}). The rest went through.`,
-        },
+    new Error(message),
+    transient
+      ? { status: transient.status || 503 }
+      : { status: attemptedFailures[0].status, publicMessage: message },
   );
 }
 

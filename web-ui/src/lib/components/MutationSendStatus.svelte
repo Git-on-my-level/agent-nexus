@@ -7,7 +7,11 @@
     retryMutation,
   } from "$lib/mutationOutbox.js";
   import { SKIP, SKIP_MANY } from "$lib/standingRulingSend.js";
-  import { OLDER_TAB_HELP, UNKNOWN_OPERATION } from "$lib/outboxOperations.js";
+  import {
+    OLDER_TAB_HELP,
+    isOlderTabRow,
+    olderTabKeys,
+  } from "$lib/outboxOperations.js";
   import Time from "$lib/time/Time.svelte";
   import { attachmentFile } from "$lib/attachmentWork.js";
   let { target = "", entry: provided = null } = $props();
@@ -33,7 +37,7 @@
     }
   }
   /** An older open tab, which lacked this operation, gave up on it. */
-  let olderTab = $derived(entry?.failure?.detail === UNKNOWN_OPERATION);
+  let olderTab = $derived(isOlderTabRow(entry, $olderTabKeys));
   function download() {
     const url = URL.createObjectURL(attachmentFile(entry.request));
     const link = document.createElement("a");
@@ -123,8 +127,10 @@
       {/if}
     {:else if entry.state !== "sent"}
       <p class="mt-1 text-fg-muted">
-        {entry.failure?.message ||
-          "Saved on this device. Waiting for confirmation."}
+        {olderTab
+          ? OLDER_TAB_HELP
+          : entry.failure?.message ||
+            "Saved on this device. Waiting for confirmation."}
       </p>
       {#if entry.state === "retrying"}<p class="mt-1 text-fg-muted">
           Next attempt: <Time value={entry.nextAt} style="clock" />

@@ -13192,7 +13192,8 @@ components:
                 enum: [responded, closed, failed, deferred]
                 description: >
                   responded: recorded or replayed. closed: the item was already
-                  answered or withdrawn some other way. failed: see error.
+                  answered or withdrawn, or the response returned an idempotency
+                  conflict. failed: see error.
                   deferred: not attempted within this request's time budget.
               http_status: { type: integer, description: "What POST /inbox/{inbox_id}/respond would have returned." }
               response: { $ref: '#/components/schemas/JsonValue' }

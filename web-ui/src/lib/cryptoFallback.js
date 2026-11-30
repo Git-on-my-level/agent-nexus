@@ -24,7 +24,7 @@ function rotr(value, shift) {
   return (value >>> shift) | (value << (32 - shift));
 }
 
-function sha256PureJsHex(inputBytes) {
+export function sha256PureJsHex(inputBytes) {
   const bytes =
     inputBytes instanceof Uint8Array
       ? inputBytes
