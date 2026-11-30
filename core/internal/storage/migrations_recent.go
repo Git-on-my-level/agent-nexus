@@ -183,7 +183,7 @@ var recentMigrations = []migration{
 		 END`,
 	}},
 	// Migration versions 158–162 are reserved by #587.
-	{Version: admissionLedger1Version, ApplyChunk: retireAdmissionLedger1Chunk, BetweenChunks: checkpointMigrationWAL, Verify: verifyAdmissionLedger1Retired},
+	{Version: admissionLedger1Version, AfterApply: prepareAdmissionLedger1Retirement, Verify: verifyAdmissionLedger1Retired},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

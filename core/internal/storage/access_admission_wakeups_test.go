@@ -101,6 +101,9 @@ func TestHistoricalWakeupAdmissionMatchesCanonical(t *testing.T) {
 		}
 	}
 	check("upgrade")
+	drainAdmissionLedger1Maintenance(t, db)
+	assertCompactAdmissionLedgerMatches(t, db, true)
+	check("after retirement")
 	for _, q := range []string{
 		`UPDATE agent_wakeups SET thread_id='historical-public' WHERE wakeup_id='old-private'`,
 		`UPDATE agent_wakeups SET thread_id='historical-public' WHERE wakeup_id='old-empty-parent'`,

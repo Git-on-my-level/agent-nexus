@@ -124,13 +124,9 @@ func verifyRetiredAccessLedger(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// Migration 163 removes the exact writers in its first committed chunk.
+// Migration 163 removes the exact writers when it records its version.
 // Earlier schemas still need all three to pass the 150 postcondition.
 func verifyLegacyAdmissionWriters(ctx context.Context, tx *sql.Tx) error {
-	active, err := sqliteTableExists(ctx, tx, admissionLedger1State)
-	if err != nil || active {
-		return err
-	}
 	fenced, err := sqliteTableExists(ctx, tx, "scope_schema_migrations")
 	if err != nil {
 		return err

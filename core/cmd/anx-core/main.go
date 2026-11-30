@@ -641,12 +641,12 @@ func main() {
 	defer func() { maintenanceCancel(); <-cardManifestDone }()
 	go server.RunCurationFormulaLoop(maintenanceCtx, primitiveStore, func(err error) { fmt.Fprintf(os.Stderr, "curation formula pass: %v\n", err) })
 
-	replayGCDone := make(chan struct{})
+	storageMaintenanceDone := make(chan struct{})
 	go func() {
-		defer close(replayGCDone)
-		storage.RunReplayReceiptMaintenance(maintenanceCtx, workspace.DB(), func(error) { fmt.Fprintln(os.Stderr, "replay receipt maintenance: retrying bounded batch") })
+		defer close(storageMaintenanceDone)
+		runStorageMaintenance(maintenanceCtx, workspace.DB())
 	}()
-	defer func() { maintenanceCancel(); <-replayGCDone }()
+	defer func() { maintenanceCancel(); <-storageMaintenanceDone }()
 	commentSearchDone := make(chan struct{})
 	documentSearchDone := make(chan struct{})
 	go func() {

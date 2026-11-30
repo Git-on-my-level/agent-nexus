@@ -176,7 +176,7 @@ func TestAdmissionLinkIndexesArePartialAndUsed(t *testing.T) {
 	}{
 		{`DELETE FROM resource_access_admission_links WHERE origin='document_comment' AND parent_kind='event' AND parent_id='x'`, "idx_access_admission_parent"},
 		{`DELETE FROM resource_access_admission_links WHERE origin='comment' AND child_kind='document' AND child_id='x'`, "idx_access_admission_child"},
-		{`DELETE FROM resource_access_admission_links WHERE origin IN ('exact','compact','external','ref','project') AND via_id=1`, "idx_access_admission_via"},
+		{`DELETE FROM resource_access_admission_links WHERE origin IN ('exact','compact','external','ref','project') AND origin IN ('compact','external','ref','project') AND ledger<>1 AND via_id=1`, "idx_access_admission_via"},
 	} {
 		rows, err := ws.DB().QueryContext(ctx, "EXPLAIN QUERY PLAN "+tc.query)
 		if err != nil {

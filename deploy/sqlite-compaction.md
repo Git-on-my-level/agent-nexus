@@ -13,14 +13,26 @@ with this procedure.
 
 ## Admission ledger cleanup
 
-Open the workspace with a core that includes migration 163 before running
-`anx-sqlite-compact`. The migration removes duplicate admission links and graph
-edges that account for roughly half the admission graph's packed footprint in
-workspaces dominated by those edges. It returns emptied pages to SQLite's
-freelist, lowering the live-page requirement enough for the largest workspaces
-to fit a compaction copy on the same volume. Compaction packs the partially
-filled pages as well. Recheck the helper's free-space preflight after migration
-completes.
+Open the workspace with a core that includes migration 163 and keep it running
+until the admission ledger cleanup finishes. Migration 163 switches the
+admission writers at startup. A background job then removes duplicate links
+and graph edges that account for roughly half the admission graph's packed
+footprint in workspaces dominated by those edges.
+
+Monitor `background_loop=admission_ledger1_retirement` in the core logs. Its
+`rows` field shows the work committed in each reporting interval. After the
+workspace has opened on this release, confirm completion with a read-only
+SQLite connection to `state.sqlite`. The following query must return `0`.
+
+```sql
+SELECT count(*) FROM sqlite_schema
+WHERE type = 'table' AND name = 'resource_access_admission_ledger1_retirement';
+```
+
+Then recheck `anx-sqlite-compact` free-space preflight and follow the offline
+procedure below. The job returns emptied pages to SQLite's freelist and lowers
+the live-page requirement for the copy. Compaction packs partially filled
+pages as well.
 
 ## Preconditions
 
