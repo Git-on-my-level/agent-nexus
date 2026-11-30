@@ -94,7 +94,7 @@ func TestHistoricalWakeupAdmissionMatchesCanonical(t *testing.T) {
 				return out
 			}
 			want := read(resourceaccess.NewDB(db).QueryContext(primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: actor}), `SELECT kind,CAST(id AS TEXT) FROM _anx_denied`))
-			got := read(db.Query(`SELECT DISTINCT kind,id FROM resource_access_admission_owners WHERE ledger=CASE WHEN `+resourceaccess.CompactReaderSQL+` THEN 2 WHEN NOT (`+resourceaccess.CompactReaderSQL+`) THEN 1 ELSE -1 END AND (unconditional=1 OR owner<>?)`, actor))
+			got := read(db.Query(`SELECT DISTINCT kind,id FROM resource_access_admission_owners WHERE ledger=CASE WHEN `+resourceaccess.CompactReaderSQL+` THEN 2 ELSE -1 END AND (unconditional=1 OR owner<>?)`, actor))
 			if !reflect.DeepEqual(want, got) {
 				t.Fatalf("%s actor=%q canonical=%v indexed=%v", stage, actor, want, got)
 			}

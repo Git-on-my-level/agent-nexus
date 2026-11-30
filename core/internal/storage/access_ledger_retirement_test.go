@@ -591,15 +591,12 @@ func TestMigration150RebuildsStaleAdmissionLedgers(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `DELETE FROM resource_access_admission_links WHERE origin IN ('exact','compact')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Close(); err != nil {
+	defer w.Close()
+	m := migration{Version: 150, ApplyChunk: retireLegacyAccessLedgerChunk, BetweenChunks: checkpointMigrationWAL, Verify: verifyRetiredAccessLedger}
+	if err := applyMigration(ctx, db, m); err != nil {
 		t.Fatal(err)
 	}
-	ws, err := InitializeWorkspace(ctx, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ws.Close()
-	tx, err := ws.DB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}

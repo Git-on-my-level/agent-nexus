@@ -1,9 +1,6 @@
 package primitives
 
-import (
-	"agent-nexus-core/internal/resourceaccess"
-	"context"
-)
+import "context"
 
 func (s *Store) hiddenWorkPage(ctx context.Context, after string, limit int, visible func(string, string) bool) ([]string, string, bool, error) {
 	scope, scoped := accessScopeFrom(ctx)
@@ -13,13 +10,12 @@ func (s *Store) hiddenWorkPage(ctx context.Context, after string, limit int, vis
 	refs := []string{}
 	more := false
 	for pass := 0; pass < maxWorkAccessFilterPasses; pass++ {
-		ledger := `CASE WHEN ` + resourceaccess.CompactReaderSQL + ` THEN 2 WHEN NOT (` + resourceaccess.CompactReaderSQL + `) THEN 1 ELSE -1 END`
-		source := `SELECT id FROM work_lifecycle_positions WHERE ledger=(` + ledger + `) AND id>?`
+		source := `SELECT id FROM work_lifecycle_positions WHERE ledger=(` + admissionLedgerSQL + `) AND id>?`
 		args := []any{after}
 		if scope.ActorID != "" && scope.ActorID == scope.PMActorID {
 			source += ` AND availability<>3`
 		} else {
-			source += ` AND availability=0 UNION ALL SELECT id FROM work_lifecycle_positions WHERE ledger=(` + ledger + `) AND availability=1 AND owner=? AND id>?`
+			source += ` AND availability=0 UNION ALL SELECT id FROM work_lifecycle_positions WHERE ledger=(` + admissionLedgerSQL + `) AND availability=1 AND owner=? AND id>?`
 			args = append(args, scope.ActorID, after)
 		}
 		args = append(args, limit+1)

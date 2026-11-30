@@ -417,16 +417,18 @@ func retireStableFinalize(ctx context.Context, tx *sql.Tx) (int, sql.NullInt64, 
 	return retirePhaseVerifyExact, sql.NullInt64{}, false, nil
 }
 
+const compactAdmissionLinkValues = `CAST(e.rowid AS TEXT),k.key_id,k.kind,k.id,e.source_kind,e.source_id`
+const compactAdmissionLinkAllowed = `(k.published=0 OR e.source_kind NOT IN ('work_metadata','work_observation','work_evidence_record','work_evidence_alias'))`
+
 // admissionLedgerMatches compares one admission ledger with the rows derived
 // from the verified compact ledger. It is read-only and builds only temp
 // b-trees, so it never forces a graph/reach recomputation.
 func admissionLedgerMatches(ctx context.Context, tx *sql.Tx, origin string, ledger int) (bool, error) {
-	publication := `('work_metadata','work_observation','work_evidence_record','work_evidence_alias')`
-	expected := `SELECT '` + origin + `',CAST(e.rowid AS TEXT),k.key_id,k.kind,k.id,e.source_kind,e.source_id,` + strconv.Itoa(ledger) + `
+	expected := `SELECT '` + origin + `',` + compactAdmissionLinkValues + `,` + strconv.Itoa(ledger) + `
 FROM resource_access_compact_edges c
 JOIN resource_access_edges e ON e.rowid=c.edge_id
 JOIN resource_access_admission_keys k ON k.atom=c.target_key
-WHERE k.published=0 OR e.source_kind NOT IN ` + publication
+WHERE ` + compactAdmissionLinkAllowed
 	actual := `SELECT origin,origin_id,via_id,parent_kind,parent_id,child_kind,child_id,ledger FROM resource_access_admission_links WHERE origin='` + origin + `'`
 	for _, q := range []string{
 		`SELECT EXISTS(` + actual + ` EXCEPT ` + expected + `)`,
