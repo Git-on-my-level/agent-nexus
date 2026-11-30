@@ -38,9 +38,7 @@ anx skills status
 The CLI uses the shared `~/.agents/skills` root for Codex and OMP, plus the
 canonical user skill roots for Claude Code, Cursor, Hermes, Gemini CLI, Pi,
 Continue and OpenCode. It creates a skill directory only for a detected harness.
-The participant skill is installed by default. `anx skills sync --pm` also
-installs and remembers the optional PM skill; installing it does not grant any
-agent extra authority or make it the workspace PM.
+The participant skill is installed by default.
 
 ANX refreshes only clean marker-owned files. The marker records skill version,
 CLI version, source revision and content digest. Edited and unmanaged files stay

@@ -37,7 +37,6 @@ export const KNOWN_OPERATIONS = Object.freeze(
     RULING_REVOKE,
     SKIP,
     SKIP_MANY,
-    "curation.ungroup",
     "work.move",
     "work.group",
     "work.fold",

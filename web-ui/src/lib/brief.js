@@ -22,7 +22,6 @@ import {
   normalizeFyi,
   normalizeMeasure,
   normalizeStakes,
-  normalizeUpkeep,
 } from "$lib/briefOutcome.js";
 
 /** Computed initiative states, in attention order. */
@@ -128,46 +127,12 @@ export function normalizeDecision(raw) {
       : {}),
     // A host enrollment answers on the Access page's own routes.
     accessRequestId: text(raw.access_request_id),
-    curation: normalizeCuration(raw.curation, refTitle(raw.subject)),
     batch: normalizeBatch(raw.batch, { normalizeAskPresentation, refTitle }),
     // Core orders proposals with the recommendation first; keep that order.
-    proposals: decisionProposals(raw),
+    proposals: (Array.isArray(raw.proposals) ? raw.proposals : [])
+      .map(text)
+      .filter(Boolean),
   };
-}
-
-/** A curation proposal: what the PM wants to do, to which refs, and why. */
-function normalizeCuration(raw, subject) {
-  if (!raw || typeof raw !== "object") return null;
-  // Targets may be bare refs; the subject's title is the only one core has
-  // already cleared for this reader, so only it fills a missing title.
-  const targets = (Array.isArray(raw.targets) ? raw.targets : [])
-    .map(refTitle)
-    .filter(Boolean)
-    .map((target) =>
-      !target.title && subject?.ref === target.ref && subject.title
-        ? { ...target, title: subject.title }
-        : target,
-    );
-  return {
-    action: text(raw.action).replace(/[-_]+/g, " "),
-    targets,
-    source: text(raw.source),
-  };
-}
-
-/**
- * The asker's proposals, recommended first. A curation proposal always
- * answers in one tap: proposals[0] accepts, and Dismiss is offered when the
- * asker gave no alternative.
- */
-function decisionProposals(raw) {
-  const proposals = (Array.isArray(raw.proposals) ? raw.proposals : [])
-    .map(text)
-    .filter(Boolean);
-  if (!raw.curation || typeof raw.curation !== "object") return proposals;
-  if (proposals.length === 0) proposals.push("Accept");
-  if (proposals.length === 1) proposals.push("Dismiss");
-  return proposals;
 }
 
 const count = (value) => Math.max(0, Math.trunc(Number(value) || 0));
@@ -410,7 +375,6 @@ export function normalizeBrief(raw) {
       .filter(Boolean)
       .map((row) => ({ ...row, section: "loops" })),
     fyi: normalizeFyi(brief?.fyi),
-    upkeep: normalizeUpkeep(brief?.upkeep),
     initiativeBudget: normalizeBudget(brief?.initiative_budget),
     overTarget: normalizeOverTarget(brief?.over_target),
     initiativeChanges: normalizeInitiativeChanges(brief?.initiative_changes),

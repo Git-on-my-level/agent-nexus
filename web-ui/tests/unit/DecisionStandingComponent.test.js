@@ -36,7 +36,6 @@ vi.mock("$lib/inboxResponseQueue.js", () => ({
 const outbox = vi.hoisted(() => ({
   enqueueLocalMutation: vi.fn(async (entry) => entry),
   enqueuePmDecisionAnswer: vi.fn(async () => ({})),
-  enqueueCurationUngroup: vi.fn(async () => ({})),
 }));
 vi.mock("$lib/mutationOutbox.js", () => ({
   ...outbox,

@@ -436,11 +436,6 @@ const adapterCommandTable = [
     true,
   ],
   ["getWorkCapabilities", "work.capabilities"],
-  [
-    "ungroupCurationBatch",
-    "curation.ungroup",
-    (payload) => ({ options: b(payload) }),
-  ],
   ...rulingCommands(q, b, pb, pathParams),
   ...batchCommands(b),
   ["getVersion", "meta.version"],

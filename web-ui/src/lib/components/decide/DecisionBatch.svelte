@@ -10,7 +10,6 @@
    * group is a curation batch.
    */
   import AskPresentation from "./AskPresentation.svelte";
-  import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import { durableDraft } from "$lib/actions/durableDraft.js";
   import { refreshBrief } from "$lib/briefStore.js";
   import { batchAnswers } from "$lib/decideBatch.js";
@@ -20,10 +19,6 @@
     onInboxResponseCommitted,
     queueInboxResponse,
   } from "$lib/inboxResponseQueue.js";
-  import {
-    enqueueCurationUngroup,
-    mutationOutbox,
-  } from "$lib/mutationOutbox.js";
 
   let {
     decision,
@@ -101,42 +96,6 @@
       choices = {};
       void refreshBrief();
     });
-  });
-
-  let batchTarget = $derived(`curation-batch:${batch.key}`);
-  let ungroupQueued = $derived(
-    ($mutationOutbox ?? []).some((entry) => entry.target === batchTarget),
-  );
-  let ungroupError = $state("");
-
-  async function ungroup() {
-    ungroupError = "";
-    try {
-      // Persisted before it is sent; a storage failure stops the send.
-      await enqueueCurationUngroup({
-        key: batch.key,
-        target: batchTarget,
-        href: href("/decide"),
-        title: "Ungroup asks",
-        preview: `Ungroup ${batch.count} grouped asks`,
-      });
-    } catch {
-      ungroupError =
-        "Couldn’t save this on your device, so it was not sent. Try again.";
-    }
-  }
-
-  $effect(() => {
-    const target = batchTarget;
-    const confirmed = (event) => {
-      if (event.detail?.target === target) {
-        void refreshBrief();
-        onAnswered?.(decision);
-      }
-    };
-    window.addEventListener("anx:mutation-confirmed", confirmed);
-    return () =>
-      window.removeEventListener("anx:mutation-confirmed", confirmed);
   });
 </script>
 
@@ -286,20 +245,7 @@
         >{batch.count} grouped asks</span
       >
       <span class="text-micro">One answer closes all of them.</span>
-      {#if ungroupQueued}
-        <MutationSendStatus target={batchTarget} />
-      {:else if batch.ungroupable !== false}
-        <button
-          type="button"
-          class="ml-auto text-micro text-fg-muted hover:text-fg hover:underline"
-          data-decision-ungroup
-          onclick={ungroup}>Ungroup</button
-        >
-      {/if}
     </div>
-    {#if ungroupError}
-      <p class="mt-1 text-danger-text" role="alert">{ungroupError}</p>
-    {/if}
     {#if batch.members.length}
       <ul class="mt-1 list-disc pl-4" data-decision-batch-members>
         {#each batch.members as member, index (member.ref || index)}

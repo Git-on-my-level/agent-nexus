@@ -182,6 +182,7 @@ var recentMigrations = []migration{
 		   ON CONFLICT(board_id, column_key) DO UPDATE SET n = n + 1;
 		 END`,
 	}},
+	{Version: 158, Statements: []string{`DROP TABLE IF EXISTS curation_proposals`}},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

@@ -31,7 +31,7 @@ func commandRequiresHuman(cmd registry.Command) bool {
 		return cmd.Method == "PUT"
 	case "/hosts/{host_id}":
 		return cmd.Method == "PATCH"
-	case "/curation/ungroup", "/derived/rebuild", "/ops/blob-usage/rebuild":
+	case "/derived/rebuild", "/ops/blob-usage/rebuild":
 		return cmd.Method == "POST"
 	}
 	return false

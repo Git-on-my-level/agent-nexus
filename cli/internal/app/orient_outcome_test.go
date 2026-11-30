@@ -10,11 +10,7 @@ import (
 // other agents have waiting on a human.
 func TestOrientOutcomeLines(t *testing.T) {
 	brief := map[string]any{
-		"principal": map[string]any{"id": "me", "display": "me", "kind": "agent"},
-		"curation_suggestions": []any{
-			map[string]any{"key": "mine", "action": "batch", "title": "Batch 2 related asks?", "yours": true, "apply_argv": []any{"anx", "api", "createCurationProposal"}},
-			map[string]any{"key": "theirs", "action": "merge", "title": "Merge A into B?", "yours": false},
-		},
+		"principal":       map[string]any{"id": "me", "display": "me", "kind": "agent"},
 		"returned_to_you": []any{map[string]any{"event_ref": "event:a1", "title": "Rerun?", "reason": "Already ran", "returned_by": map[string]any{"display": "lead on host"}, "undo_argv": []any{"anx", "ask", "retire", "event:a1", "--undo"}}},
 		"open_asks":       []any{map[string]any{"event_ref": "event:b2", "title": "Cover refunds?", "requested_by": map[string]any{"display": "lead on host"}, "age_seconds": float64(7200), "subject_ref": "card:macros"}},
 		"initiatives": []any{
@@ -25,8 +21,6 @@ func TestOrientOutcomeLines(t *testing.T) {
 	}
 	text := renderOrientText(brief, "me")
 	for _, want := range []string{
-		`suggestion: mine batch "Batch 2 related asks?"`,
-		"upkeep: 1 suggestions about other owners' work · anx orient --upkeep",
 		`returned to you:  event:a1 "Rerun?" by lead on host: Already ran`,
 		"next anx ask retire event:a1 --undo",
 		"Monthly churn 12.4% → 10% (was 13.1%) · read 4d ago",
@@ -37,18 +31,8 @@ func TestOrientOutcomeLines(t *testing.T) {
 			t.Errorf("orient lacks %q:\n%s", want, text)
 		}
 	}
-	if strings.Contains(text, "Merge A into B?") || strings.Contains(text, "asked of humans") {
-		t.Errorf("the default view must leave other owners' upkeep out:\n%s", text)
-	}
-	brief["upkeep_view"] = true
-	text = renderOrientText(brief, "me")
-	for _, want := range []string{`suggestion: theirs merge "Merge A into B?"`, `asked of humans:  event:b2 "Cover refunds?" by lead on host · 2h · on card:macros`, "next anx ask retire <ask>"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("orient --upkeep lacks %q:\n%s", want, text)
-		}
-	}
 	text = renderOrientText(map[string]any{"principal": brief["principal"], "upkeep_view": true}, "me")
-	for _, want := range []string{"upkeep: no open suggestions", "asked of humans:  none by other agents"} {
+	for _, want := range []string{"upkeep: none"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("an empty upkeep view must say so, lacks %q:\n%s", want, text)
 		}

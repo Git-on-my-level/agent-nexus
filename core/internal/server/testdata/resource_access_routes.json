@@ -619,31 +619,6 @@
   },
   {
     "method": "GET",
-    "path": "/curation/candidates",
-    "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/curation/metrics",
-    "policy": "collection"
-  },
-  {
-    "method": "POST",
-    "path": "/curation/proposals",
-    "policy": "reference-write"
-  },
-  {
-    "method": "POST",
-    "path": "/curation/run",
-    "policy": "maintenance"
-  },
-  {
-    "method": "POST",
-    "path": "/curation/ungroup",
-    "policy": "reference-write"
-  },
-  {
-    "method": "GET",
     "path": "/deliveries",
     "policy": "independent",
     "reason": "Principal/channel authority controls queue admission. All claim/history payload and source refs use the recipient's current resource policy; receipt acknowledgements redact all cached business content, including on retry. Covered by delivery producer revocation and HTTP history/receipt regressions."

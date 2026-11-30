@@ -57,7 +57,6 @@ describe("which decisions can be ruled on", () => {
       { ...ask, kind: "host" },
       { ...ask, kind: "pm_proposal" },
       { ...ask, batch: { count: 2 } },
-      { ...ask, curation: { action: "merge" } },
       { ...ask, accessRequestId: "a1" },
     ])
       expect(canRuleOn(other)).toBe(false);
@@ -194,7 +193,7 @@ describe("outbox senders", () => {
     });
     expect(client.rulingsRevoke).toHaveBeenCalledWith("r1");
     expect(
-      await sendStandingMutation(client, { operation: "curation.ungroup" }),
+      await sendStandingMutation(client, { operation: "events.create" }),
     ).toBeUndefined();
   });
 

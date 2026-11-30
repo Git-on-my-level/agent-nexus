@@ -152,14 +152,6 @@
     "milliseconds": 5269
   },
   {
-    "key": "GET /curation/candidates",
-    "milliseconds": 20000
-  },
-  {
-    "key": "GET /curation/metrics",
-    "milliseconds": 20000
-  },
-  {
     "key": "GET /deliveries",
     "milliseconds": 4000
   },

@@ -782,21 +782,6 @@ commands:
   "brief.get":
     classification: exposed_read
     reason: "brief.v1: the caller's decisions, initiatives against promises, own asks and answers."
-  "curation.candidates":
-    classification: exposed_read
-    reason: "Bounded curation candidates a PM reviews before proposing; read only."
-  "curation.metrics":
-    classification: exposed_read
-    reason: "Counts only; no titles or refs."
-  "curation.propose":
-    classification: exposed_write
-    reason: "Agent-only curation resolution applies or dismisses quiet suggestions and records a receipt; never creates human attention."
-  "curation.run":
-    classification: gated_admin
-    reason: "Workspace-wide formula pass that core also runs on its own schedule."
-  "curation.ungroup":
-    classification: exposed_write
-    reason: "Authenticated agent or human reverses delivery grouping without answering or withdrawing asks."
   "rulings.list":
     classification: exposed_read
     reason: "One bounded page of standing rulings, scoped to rulings whose source ask the caller can read; an agent checks it before asking."

@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Groups: `45`
+- Groups: `44`
 
 ## `topics`
 
@@ -194,16 +194,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `cards.revisions.list` (`cards history`)
   - `cards.timeline` (`cards timeline`)
   - `cards.trash` (`cards trash`)
-
-## `curation`
-
-- Commands: `5`
-- Command IDs:
-  - `curation.candidates` (`curation candidates`)
-  - `curation.metrics` (`curation metrics`)
-  - `curation.propose` (`curation propose`)
-  - `curation.run` (`curation run`)
-  - `curation.ungroup` (`curation ungroup`)
 
 ## `deliveries`
 

@@ -578,7 +578,9 @@ func renderOrientText(brief map[string]any, identity string) string {
 		}
 	}
 
-	b.WriteString(orientSuggestions(brief))
+	if brief["upkeep_view"] == true {
+		b.WriteString("upkeep: none\n")
+	}
 	answered := asSlice(brief["answered_for_you"])
 	if len(answered) == 0 {
 		b.WriteString("answered for you:  none\n")

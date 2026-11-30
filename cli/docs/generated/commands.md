@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `279`
+- Commands: `274`
 
 ## `actors.create`
 
@@ -1380,71 +1380,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `cards`, `write`
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Output: Returns `{ board, card }`.
-
-## `curation.candidates`
-
-- CLI path: `curation candidates`
-- HTTP: `GET /curation/candidates`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Let a PM review the same candidates the formula would propose, with judgment.
-- Concepts: `inbox`
-- Error codes: `auth_required`, `invalid_token`, `forbidden`
-- Output: Returns `{ candidates, limitations }`.
-- Agent notes: Read only. Review suggestions; use `curation propose` with resolution apply or dismiss and a rationale.
-
-## `curation.metrics`
-
-- CLI path: `curation metrics`
-- HTTP: `GET /curation/metrics`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Watch whether asks, decisions and promises are getting better.
-- Concepts: `inbox`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `forbidden`
-- Output: Returns `{ metrics }`.
-- Agent notes: Counts only; no titles or refs.
-
-## `curation.propose`
-
-- CLI path: `curation propose`
-- HTTP: `POST /curation/proposals`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Let a PM post a curation proposal with its rationale.
-- Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `forbidden`, `not_found`, `conflict`
-- Output: Returns `{ proposal, can_apply }` with `status` created, existing, accepted or dismissed.
-- Agent notes: Only authenticated agents may apply or dismiss suggestions. Formula passes only suggest.
-
-## `curation.run`
-
-- CLI path: `curation run`
-- HTTP: `POST /curation/run`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Run the no-PM formula fallback now.
-- Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_token`, `forbidden`
-- Output: Returns `{ proposals, skipped }`.
-- Agent notes: Quiet suggestions only; an agent must explicitly apply or dismiss them.
-
-## `curation.ungroup`
-
-- CLI path: `curation ungroup`
-- HTTP: `POST /curation/ungroup`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Undo a delivery grouping.
-- Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `forbidden`
-- Output: Returns `{ ungrouped }`.
-- Agent notes: Authenticated humans or agents. Returns whether any grouping was removed.
 
 ## `deliveries.claim`
 

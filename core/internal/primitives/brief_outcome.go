@@ -66,18 +66,6 @@ func (b *briefBuild) outcomeSections(result map[string]any) error {
 	b.fillPrincipals(openAsks, "requested_by")
 	result["open_asks"] = openAsks
 	result["fyi"], result["returned_to_you"] = fyi, returned
-	if suggestions, ok := result["curation_suggestions"].([]map[string]any); ok {
-		if err = b.markSuggestionOwnership(suggestions); err != nil {
-			return err
-		}
-	}
-	upkeep, err := b.upkeep()
-	if err != nil {
-		return err
-	}
-	if upkeep != nil {
-		result["upkeep"] = upkeep
-	}
 	return nil
 }
 

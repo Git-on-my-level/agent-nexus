@@ -435,7 +435,7 @@ func init() {
 		var examples []string
 		switch sub {
 		case "sync":
-			examples = []string{"anx skills sync --dry-run", "anx skills sync --pm"}
+			examples = []string{"anx skills sync --dry-run"}
 		case "adopt":
 			examples = []string{"anx skills adopt ~/.codex/skills/anx"}
 		case "configure":

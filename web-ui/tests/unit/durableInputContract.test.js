@@ -45,7 +45,6 @@ it("migrated UI mutation surfaces cannot bypass their outbox sender", () => {
           "respondInboxItem",
           "createEvent",
           "answerPmDecision",
-          "ungroupCurationBatch",
           "createPmDecision",
           "createArtifactAttachment",
           "createWork",

@@ -375,7 +375,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `41`
+- Commands: `36`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.asks.list`
@@ -394,11 +394,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `brief.decisions.get`
   - `brief.decisions.list`
   - `brief.get`
-  - `curation.candidates`
-  - `curation.metrics`
-  - `curation.propose`
-  - `curation.run`
-  - `curation.ungroup`
   - `deliveries.claim`
   - `deliveries.list`
   - `deliveries.receipt`
@@ -607,7 +602,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `write`
 
-- Commands: `77`
+- Commands: `74`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.subscribe`
@@ -641,9 +636,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `cards.restore`
   - `cards.revisions.create`
   - `cards.trash`
-  - `curation.propose`
-  - `curation.run`
-  - `curation.ungroup`
   - `docs.archive`
   - `docs.comments.create`
   - `docs.comments.delete`

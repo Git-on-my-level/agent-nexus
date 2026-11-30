@@ -2095,7 +2095,7 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		handleAskOutcome(w, r, opts, true)
 	})
 
-	registerCurationAndRulingRoutes(registerRoute, opts)
+	registerRulingRoutes(registerRoute, opts)
 
 	registerRoute("/inbox/summary", exactRouteAccess(routeAccessWorkspaceBusiness, routeMutationNone, http.MethodGet), func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

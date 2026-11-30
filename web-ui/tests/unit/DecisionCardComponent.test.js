@@ -30,7 +30,6 @@ vi.mock("$lib/inboxResponseQueue.js", () => ({
 }));
 const outbox = vi.hoisted(() => ({
   enqueuePmDecisionAnswer: vi.fn(async () => ({})),
-  enqueueCurationUngroup: vi.fn(async () => ({})),
 }));
 vi.mock("$lib/mutationOutbox.js", () => ({
   ...outbox,
@@ -198,54 +197,6 @@ describe("DecisionCard", () => {
     expect(
       container.querySelector("[data-decision-open]").getAttribute("href"),
     ).toBe("/o/acme/w/main/access");
-  });
-
-  it("answers a curation proposal like an ask, the first proposal applying it", async () => {
-    const proposal = brief.decisions.find((d) => d.kind === "pm_proposal");
-    const { container } = render(DecisionCard, {
-      decision: proposal,
-      now: NOW,
-    });
-    await fireEvent.click(
-      container.querySelector('[data-decision-proposal="1"]'),
-    );
-    expect(queue.queueInboxResponse.mock.calls[0][0]).toMatchObject({
-      itemId: "ask-93",
-      request: { response_text: "Withdraw", outcome: "answered" },
-    });
-  });
-
-  it("shows what a curation proposal does and to which refs", () => {
-    const proposal = brief.decisions.find((d) => d.kind === "pm_proposal");
-    const { container } = render(DecisionCard, {
-      decision: proposal,
-      now: NOW,
-    });
-    const curation = container.querySelector("[data-decision-curation]");
-    expect(curation.textContent).toContain("Proposes: withdraw");
-    expect(
-      curation.querySelectorAll("[data-decision-curation-targets] li"),
-    ).toHaveLength(1);
-  });
-
-  it("offers one-tap Accept and Dismiss when a curation proposal names none", async () => {
-    const raw = structuredClone(
-      fixture.decisions.find((d) => d.kind === "pm_proposal"),
-    );
-    raw.proposals = [];
-    const decision = normalizeBrief({ ...fixture, decisions: [raw] })
-      .decisions[0];
-    const { container } = render(DecisionCard, { decision, now: NOW });
-    const buttons = [
-      ...container.querySelectorAll("[data-decision-proposal]"),
-    ].map((b) => b.textContent.trim());
-    expect(buttons).toEqual(["Accept Recommended", "Dismiss"]);
-    await fireEvent.click(
-      container.querySelector('[data-decision-proposal="2"]'),
-    );
-    expect(queue.queueInboxResponse.mock.calls.at(-1)[0].request).toMatchObject(
-      { response_text: "Dismiss", outcome: "answered" },
-    );
   });
 
   it("offers to answer without notifying when the requester is unreachable", async () => {

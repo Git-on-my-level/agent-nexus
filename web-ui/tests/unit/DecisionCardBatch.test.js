@@ -21,7 +21,6 @@ vi.mock("$lib/inboxResponseQueue.js", () => ({
 }));
 const outbox = vi.hoisted(() => ({
   enqueuePmDecisionAnswer: vi.fn(async () => ({})),
-  enqueueCurationUngroup: vi.fn(async () => ({})),
 }));
 vi.mock("$lib/mutationOutbox.js", () => ({
   ...outbox,
@@ -60,7 +59,6 @@ const decide = (decision) =>
 
 afterEach(() => {
   cleanup();
-  outbox.enqueueCurationUngroup.mockClear();
   queueInboxResponse.mockClear();
 });
 
@@ -86,29 +84,7 @@ describe("DecisionCard batch", () => {
       li.textContent.trim(),
     );
     expect(items).toEqual(["Old deploy ask", "inbox:ask-2", "Stale review"]);
-    expect(
-      container.querySelector("[data-decision-ungroup]").textContent,
-    ).toContain("Ungroup");
-  });
-
-  it("queues the ungroup through the outbox with the batch key", async () => {
-    const { container } = render(DecisionCard, { decision: decide(raw) });
-    await fireEvent.click(container.querySelector("[data-decision-ungroup]"));
-    expect(outbox.enqueueCurationUngroup).toHaveBeenCalledWith(
-      expect.objectContaining({
-        key: "batch-key-1",
-        target: "curation-batch:batch-key-1",
-      }),
-    );
-  });
-
-  it("says so when the ungroup cannot be saved", async () => {
-    outbox.enqueueCurationUngroup.mockRejectedValueOnce(new Error("quota"));
-    const { container, findByRole } = render(DecisionCard, {
-      decision: decide(raw),
-    });
-    await fireEvent.click(container.querySelector("[data-decision-ungroup]"));
-    expect((await findByRole("alert")).textContent).toContain("not sent");
+    expect(container.querySelector("[data-decision-ungroup]")).toBeNull();
   });
 
   it("sends one answer to the batch inbox id, covering every member", async () => {
@@ -133,15 +109,5 @@ describe("DecisionCard batch", () => {
       notify_mode: "none",
     });
     expect(call.request.answers).toBeUndefined();
-  });
-
-  it("refreshes the brief once the ungroup is confirmed", async () => {
-    render(DecisionCard, { decision: decide(raw) });
-    window.dispatchEvent(
-      new CustomEvent("anx:mutation-confirmed", {
-        detail: { target: "curation-batch:batch-key-1" },
-      }),
-    );
-    expect(brief.refreshBrief).toHaveBeenCalled();
   });
 });

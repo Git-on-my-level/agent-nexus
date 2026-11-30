@@ -2,13 +2,11 @@ package primitives
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"agent-nexus-core/internal/blob"
-	"agent-nexus-core/internal/curation"
 )
 
 // The production ask is a human_attention_requested event whose thread_id has
@@ -406,9 +404,7 @@ func TestOpenCurationBatchOmitsMemberWhoseThreadIsMissing(t *testing.T) {
 	}
 	live := ask(anyStringValue(card["thread_id"]), "Live member")
 	orphan := ask("ac17545a-6113-47bc-b33c-4b0df6b0df6968893", "Orphan member")
-	if err = store.GroupCurationBatch(ctx, CurationProposalRecord{
-		Key: "batch-orphan", ProposalEventID: "prop-1", Targets: []string{"event:" + live, "event:" + orphan},
-	}); err != nil {
+	if _, err = workspace.DB().ExecContext(ctx, `INSERT INTO curation_batch_members(ask_id,batch_key,proposal_event_id,created_at) VALUES(?,'batch-orphan','prop-1','now'),(?,'batch-orphan','prop-1','now')`, live, orphan); err != nil {
 		t.Fatal(err)
 	}
 	members, hidden, err := store.OpenCurationBatchMembers(WithAccessScope(ctx, AccessScope{ActorID: "reader"}), "batch-orphan")
@@ -417,125 +413,5 @@ func TestOpenCurationBatchOmitsMemberWhoseThreadIsMissing(t *testing.T) {
 	}
 	if hidden || len(members) != 1 || members[0].AskID != live || members[0].Title != "Live member" {
 		t.Fatalf("members hidden=%v %#v", hidden, members)
-	}
-}
-
-// An ask whose thread row is missing is not a curation candidate, and
-// accepting a withdraw proposal does not resolve it. A proposal event whose
-// own thread is missing is not readable, including when the caller has no
-// visibility predicate that would otherwise treat an empty owner as public.
-func TestCurationOmitsAskWhoseThreadIsMissing(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	workspace, err := initializeTestWorkspace(ctx, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer workspace.Close()
-	store := NewStore(workspace.DB(), blob.NewFilesystemBackend(workspace.Layout().ArtifactContentDir), workspace.Layout().ArtifactContentDir)
-	board, err := store.CreateBoard(ctx, "actor-1", map[string]any{"title": "Portfolio", "role": "initiatives"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	work := func(title string) map[string]any {
-		t.Helper()
-		card, err := store.CreateWork(ctx, "actor-1", anyStringValue(board["id"]), map[string]any{"title": title})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return card
-	}
-	subject := work("Battery")
-	done := work("Landed")
-	if _, err = workspace.DB().ExecContext(ctx, `UPDATE cards SET column_key='done' WHERE id=?`, anyStringValue(done["id"])); err != nil {
-		t.Fatal(err)
-	}
-	ask := func(threadID, title string) string {
-		t.Helper()
-		event, err := store.AppendEvent(ctx, "agent-1", map[string]any{
-			"type": "human_attention_requested", "thread_id": threadID, "summary": title,
-			"refs": []string{"thread:" + threadID, anyStringValue(done["ref"])},
-			"payload": map[string]any{
-				"kind": "ask", "title": title, "requester_actor_id": "agent-1",
-				"subject_ref": anyStringValue(subject["ref"]), "related_refs": []any{done["ref"]},
-				"response_proposals": []any{"Proceed", "Wait"},
-			},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return anyStringValue(event["id"])
-	}
-	const orphanThread = "ac17545a-6113-47bc-b33c-4b0df6b0df6968893"
-	liveID := ask(anyStringValue(subject["thread_id"]), "Authorize the merge?")
-	orphanID := ask(orphanThread, "Orphan ask")
-
-	candidates, _, err := store.CurationCandidates(ctx, nil, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	withdrawn := map[string]bool{}
-	for _, candidate := range candidates {
-		if candidate.Action != curation.ActionWithdraw {
-			continue
-		}
-		for _, target := range candidate.Targets {
-			withdrawn[target] = true
-		}
-	}
-	if withdrawn["event:"+orphanID] {
-		t.Fatalf("orphan ask is a curation candidate: %#v", candidates)
-	}
-	if !withdrawn["event:"+liveID] {
-		t.Fatalf("live moot ask was not a withdraw candidate: %#v", candidates)
-	}
-
-	file := func(threadID, target string) CurationProposalRecord {
-		t.Helper()
-		candidate := curation.Candidate{
-			Key: curation.Key(curation.ActionWithdraw, []string{"event:" + target}), Action: curation.ActionWithdraw,
-			Targets: []string{"event:" + target}, Title: "Withdraw " + target, ThreadID: threadID,
-			SubjectRef: anyStringValue(subject["ref"]), ResponseProposals: []string{"Withdraw"},
-		}
-		event := map[string]any{
-			"type": "human_attention_requested", "thread_id": threadID, "summary": candidate.Title,
-			"refs":       []string{"thread:" + threadID, candidate.SubjectRef, "event:" + target},
-			"provenance": map[string]any{"sources": []string{"inferred"}},
-			"payload": map[string]any{
-				"kind": "ask", "title": candidate.Title, "subject_ref": candidate.SubjectRef,
-				"requester_actor_id": "reader", "response_proposals": candidate.ResponseProposals,
-				"curation": map[string]any{"action": "withdraw", "targets": candidate.Targets, "key": candidate.Key},
-			},
-		}
-		rec, created, err := store.FileCurationProposal(ctx, "reader", candidate, "formula", event)
-		if err != nil || !created {
-			t.Fatalf("file proposal: created=%v err=%v", created, err)
-		}
-		return rec
-	}
-	orphanProposal := file(anyStringValue(subject["thread_id"]), orphanID)
-	if _, _, err = store.ApplyCurationAction(ctx, "human", orphanProposal.ProposalEventID, orphanProposal); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("accepting a withdraw of an orphan ask: %v", err)
-	}
-	if store.askResolutionIs(ctx, orphanID, "withdrawn") {
-		t.Fatal("orphan ask was withdrawn")
-	}
-	liveProposal := file(anyStringValue(subject["thread_id"]), liveID)
-	if _, _, err = store.ApplyCurationAction(ctx, "human", liveProposal.ProposalEventID, liveProposal); err != nil {
-		t.Fatal(err)
-	}
-	if !store.askResolutionIs(ctx, liveID, "withdrawn") {
-		t.Fatal("live ask was not withdrawn")
-	}
-
-	const missingProposalThread = "ac17545a-6113-47bc-b33c-4b0df6b0df6968894"
-	missing := file(missingProposalThread, liveID+"-gone")
-	for _, visible := range []func(string, string) bool{nil, func(string, string) bool { return true }} {
-		if _, err = store.ReadableCurationProposal(ctx, missing.Key, visible); !errors.Is(err, ErrNotFound) {
-			t.Fatalf("proposal with a missing thread is readable: %v", err)
-		}
-	}
-	if _, err = store.ReadableCurationProposal(ctx, liveProposal.Key, nil); err != nil {
-		t.Fatalf("proposal on a present thread: %v", err)
 	}
 }

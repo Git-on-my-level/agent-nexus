@@ -1,48 +1,3 @@
-<script>
-  /**
-   * Watch's Initiatives list: one row per top-level initiative, in sections
-   * by what it needs (`watchList.js`): Needs you, Lagging, Blocked, Stale,
-   * Moving, Not started. Done folds away under the list.
-   *
-   * A row is a title, one status line (what is late or stuck, then the next
-   * step), a bar from core's progress, and on the right its owner and why
-   * it is in its section. On a narrow container a row is a card with the
-   * same parts stacked.
-   *
-   * A row opens inline on a click or tap anywhere on it outside its links,
-   * or Enter/Space on its title button. Open, it shows the outcome, its
-   * workstreams (or its children) and the initiative's details. Every row
-   * starts closed; several can be open.
-   *
-   * Beside the list (under it on a phone): an over-target notice, only when
-   * the open initiatives exceed the board's target, and the last week of
-   * changes to the set. Watch offers no way to change the set.
-   *
-   * Everything shown is in the brief except a row's plan steps, which
-   * `InitiativeDetails` reads only when the reader opens that row.
-   */
-  import { SvelteSet } from "svelte/reactivity";
-  import {
-    actorDisplayLabel,
-    actorRegistry,
-    principalRegistry,
-  } from "$lib/actorSession";
-  import { kidRows, outcomeLine } from "$lib/watchRollup.js";
-  import {
-    childrenCount,
-    groupSections,
-    overTargetNotice,
-    rowProgress,
-    rowStatus,
-    statusParts,
-    lineText,
-    sectionTone,
-  } from "$lib/watchList.js";
-  import { demotePromiseParts } from "$lib/briefOutcome.js";
-  import FyiList from "./FyiList.svelte";
-  import InitiativeChanges from "./InitiativeChanges.svelte";
-  import MeasureLine from "./MeasureLine.svelte";
-  import UpkeepNotice from "./UpkeepNotice.svelte";
   import InitiativeDetails from "./InitiativeDetails.svelte";
 
   let {
@@ -65,8 +20,6 @@
     hidden = null,
     /** `brief.fyi`: what agents told the reader, wanting no answer. */
     fyi = [],
-    /** `brief.upkeep`; null from a core that omits it. */
-    upkeep = null,
   } = $props();
 
   const opened = new SvelteSet();
@@ -334,7 +287,6 @@
 {/snippet}
 
 <div class="rollup" data-rollup-list>
-  <UpkeepNotice {upkeep} />
   <div class="layout">
     {#if notice}
       <p

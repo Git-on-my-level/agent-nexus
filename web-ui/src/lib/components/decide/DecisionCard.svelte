@@ -40,7 +40,6 @@
   import { refreshBrief } from "$lib/briefStore.js";
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
-  import RefLink from "$lib/components/RefLink.svelte";
   import SignalBadge from "$lib/components/work/SignalBadge.svelte";
   import { formatShortcut } from "$lib/keyboardHints.js";
   /**
@@ -498,33 +497,6 @@
         >{bodyOpen ? "Show less" : "Show more"}</button
       >
     {/if}
-  {/if}
-
-  {#if decision.curation}
-    <div
-      class="rounded-md border border-line-subtle bg-bg-soft px-3 py-2 text-meta text-fg-muted {rich
-        ? ''
-        : 'mt-2'}"
-      data-decision-curation
-    >
-      {#if decision.curation.action}<span class="font-medium text-fg"
-          >Proposes: {decision.curation.action}</span
-        >{/if}
-      {#if decision.curation.targets.length}
-        <ul class="mt-1 flex flex-wrap gap-1" data-decision-curation-targets>
-          {#each decision.curation.targets as target (target.ref)}
-            <li>
-              <RefLink
-                refValue={target.ref}
-                labelHints={target.title ? { [target.ref]: target.title } : {}}
-                humanize
-                showRaw={false}
-              />
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
   {/if}
 
   {#if decision.batch}

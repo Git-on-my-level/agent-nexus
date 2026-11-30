@@ -214,12 +214,6 @@ async function send(entry, lease = null) {
     return persist(entry, lease);
   });
   if (standing !== undefined) return standing;
-  if (entry.operation === "curation.ungroup") {
-    const result = await client.ungroupCurationBatch(entry.request.body);
-    if (typeof result?.ungrouped !== "boolean")
-      throw new Error("Ungroup receipt is incomplete.");
-    return result;
-  }
   if (entry.operation === "cards.patch") {
     const result = await client.updateBoardCard(
       "",
@@ -574,16 +568,6 @@ export function enqueueDashboardPin({ op, ref, ...options }) {
     target: DASHBOARD_PINS_TARGET,
     operation: PINS_OPERATION,
     request: { op, ref, order: lastPinOrder, request_key: key },
-  });
-}
-
-/** Undo an accepted batch; ungrouping by key is idempotent, so replay-safe. */
-export function enqueueCurationUngroup({ key: batchKey, ...options }) {
-  return enqueueLocalMutation({
-    ...options,
-    key: randomUUID(),
-    operation: "curation.ungroup",
-    request: { body: { key: batchKey } },
   });
 }
 

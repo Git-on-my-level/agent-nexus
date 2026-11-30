@@ -2,6 +2,7 @@ package primitives
 
 import (
 	"agent-nexus-core/internal/askpresentation"
+	"agent-nexus-core/internal/resourceaccess"
 	"context"
 	"encoding/json"
 	"strings"
@@ -110,29 +111,20 @@ func (s *Store) Brief(ctx context.Context, reader BriefReader, now time.Time) (m
 			b.fillPrincipals([]map[string]any{n}, "author")
 		}
 	}
-	curationSuggestions := []map[string]any{}
-	curationTruncated := false
-	if !reader.human() {
-		curationSuggestions, curationTruncated, err = s.CurationSuggestions(ctx, reader.Visible)
-		if err != nil {
-			return nil, err
-		}
-	}
 	result := map[string]any{
-		"schema":               "brief.v1",
-		"curation_suggestions": curationSuggestions,
-		"generated_at":         now.Format(time.RFC3339),
-		"principal":            map[string]any{"id": reader.ActorID, "display": firstNonEmptyString(reader.Display, reader.ActorID), "kind": firstNonEmptyString(reader.Kind, "human")},
-		"decisions":            nonNilMaps(decisions),
-		"initiatives":          nonNilMaps(initiatives),
-		"daily_digest":         digest,
-		"loops":                nonNilMaps(loops),
-		"initiative_budget":    budget,
-		"initiative_changes":   changes,
-		"next_actions":         suggestions,
-		"your_asks":            nonNilMaps(yourAsks),
-		"answered_for_you":     nonNilMaps(answered),
-		"truncated":            map[string]bool{"curation_suggestions": curationTruncated, "decisions": decisionsTruncated, "initiatives": initiativesTruncated, "loops": loopsTruncated, "your_asks": yourTruncated, "answered_for_you": answeredTruncated},
+		"schema":             "brief.v1",
+		"generated_at":       now.Format(time.RFC3339),
+		"principal":          map[string]any{"id": reader.ActorID, "display": firstNonEmptyString(reader.Display, reader.ActorID), "kind": firstNonEmptyString(reader.Kind, "human")},
+		"decisions":          nonNilMaps(decisions),
+		"initiatives":        nonNilMaps(initiatives),
+		"daily_digest":       digest,
+		"loops":              nonNilMaps(loops),
+		"initiative_budget":  budget,
+		"initiative_changes": changes,
+		"next_actions":       suggestions,
+		"your_asks":          nonNilMaps(yourAsks),
+		"answered_for_you":   nonNilMaps(answered),
+		"truncated":          map[string]bool{"decisions": decisionsTruncated, "initiatives": initiativesTruncated, "loops": loopsTruncated, "your_asks": yourTruncated, "answered_for_you": answeredTruncated},
 	}
 	if overTarget != nil {
 		result["over_target"] = overTarget
@@ -297,10 +289,6 @@ type briefDecisionMeta struct {
 // renderAsks returns the rendered items and, in the same order, the meta
 // collapse uses to address a whole batch with one inbox id.
 func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([]map[string]any, []briefDecisionMeta, bool, error) {
-	rows, err := b.readableProposals(rows)
-	if err != nil {
-		return nil, nil, false, err
-	}
 	presentationAsks := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		var event map[string]any
@@ -402,9 +390,6 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 				item["subject"] = subject
 			}
 		}
-		if curation, ok := payload["curation"].(map[string]any); ok {
-			item["curation"] = curation
-		}
 		out = append(out, item)
 		metas = append(metas, withBatchQuestion(briefDecisionMeta{
 			askID: a.AskID, thread: r.thread, inboxKind: briefInboxKind(a.Kind),
@@ -434,84 +419,6 @@ func briefInboxKind(kind string) string {
 	}
 }
 
-func curationTargets(payload string) ([]string, bool) {
-	var event struct {
-		Payload struct {
-			Curation *struct {
-				Targets []string `json:"targets"`
-			} `json:"curation"`
-		} `json:"payload"`
-	}
-	if json.Unmarshal([]byte(payload), &event) != nil || event.Payload.Curation == nil {
-		return nil, false
-	}
-	return event.Payload.Curation.Targets, true
-}
-
-// readableProposals drops curation proposals naming any target the reader
-// cannot read: cards resolve through the scoped cards relation and asks
-// through the scoped events relation, both under the PM-private thread rule.
-// A target of any other shape, or beyond the lookup bound, fails closed.
-func (b *briefBuild) readableProposals(rows []briefAskRow) ([]briefAskRow, error) {
-	cards, events := []string{}, []string{}
-	for _, r := range rows {
-		targets, ok := curationTargets(r.payload)
-		if !ok {
-			continue
-		}
-		for _, t := range targets {
-			switch {
-			case strings.HasPrefix(t, "card:"):
-				cards = append(cards, t)
-			case strings.HasPrefix(t, "event:") && len(events) < 1000:
-				events = append(events, strings.TrimPrefix(t, "event:"))
-			}
-		}
-	}
-	if len(cards) == 0 && len(events) == 0 {
-		return rows, nil
-	}
-	readable, err := b.cardTitles(cards)
-	if err != nil {
-		return nil, err
-	}
-	if len(events) > 0 {
-		encoded, _ := json.Marshal(events)
-		q, err := b.s.db.QueryContext(b.ctx, `SELECT e.id,COALESCE(e.thread_id,''),COALESCE((SELECT json_extract(t.body_json,'$.pm_actor_id') FROM threads t WHERE t.id=e.thread_id),'') FROM events e WHERE e.id IN (SELECT value FROM json_each(?)) AND COALESCE(e.trashed_at,'')=''`, string(encoded))
-		if err != nil {
-			return nil, err
-		}
-		defer q.Close()
-		for q.Next() {
-			var id, thread, owner string
-			if err = q.Scan(&id, &thread, &owner); err != nil {
-				return nil, err
-			}
-			if b.reader.Visible == nil || b.reader.Visible(thread, owner) {
-				readable["event:"+id] = id
-			}
-		}
-		if err = q.Err(); err != nil {
-			return nil, err
-		}
-	}
-	kept := rows[:0:0]
-	for _, r := range rows {
-		targets, ok := curationTargets(r.payload)
-		visible := true
-		for _, t := range targets {
-			if _, seen := readable[t]; !seen {
-				visible = false
-				break
-			}
-		}
-		if !ok || visible {
-			kept = append(kept, r)
-		}
-	}
-	return kept, nil
-}
-
 // collapseBatches folds the open members of a batch into the first (most
 // urgent) member's decision. A batch is either asks filed together through
 // POST /asks/batch (their pinned batch_id) or an accepted curation batch
@@ -535,7 +442,7 @@ func (b *briefBuild) collapseBatches(items []map[string]any, metas []briefDecisi
 		}
 	}
 	encoded, _ := json.Marshal(ids)
-	rows, err := b.s.db.QueryContext(curationInternal(b.ctx), `SELECT ask_id,batch_key FROM curation_batch_members WHERE ask_id IN (SELECT value FROM json_each(?))`, string(encoded))
+	rows, err := b.s.db.QueryContext(resourceaccess.WithoutPolicy(b.ctx), `SELECT ask_id,batch_key FROM curation_batch_members WHERE ask_id IN (SELECT value FROM json_each(?))`, string(encoded))
 	if err != nil {
 		return nil, err
 	}
