@@ -58,7 +58,7 @@ func externalKeyReferenceAtomsJSON(value, kind string) string {
 func ExternalKeyReferenceExpression(source OwnershipSource, columns []string, prefix string) string {
 	fields := []string{}
 	for _, col := range columns {
-		value := prefix + col
+		value := ManifestColumnSQL(prefix, col)
 		fields = append(fields, "'"+col+"',CASE WHEN json_valid("+value+") THEN json("+value+") ELSE "+value+" END")
 	}
 	return "anx_resource_external_key_refs(CAST(json_object(" + strings.Join(fields, ",") + ") AS BLOB),CAST('" + source.Kind + "' AS BLOB))"

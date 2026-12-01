@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"agent-nexus-core/internal/resourceaccess"
+	"agent-nexus-core/internal/storagecodec"
 )
 
 // Migration 69 installs receipt authority metadata without scanning history.
@@ -106,7 +107,7 @@ func installReceiptStreamAccess(ctx context.Context, tx *sql.Tx) error {
 				}
 				prose := resourceaccess.TextReferenceMatchSQL("e.target_ref", "('wakeup:'||"+row+".ref)")
 				if externalEdges {
-					prose = resourceaccess.ProvedTextReferenceMatchSQL("e.target_ref", "('wakeup:'||"+row+".ref)")
+					prose = resourceaccess.ProvedTextReferenceMatchSQL("e.target_ref", "('wakeup:'||"+row+".ref)", storagecodec.StorageCompressionPhase2)
 				}
 				when = " WHEN " + row + ".kind<>'wakeup' OR EXISTS (SELECT 1 FROM resource_access_compact_edges WHERE target_key IN (unhex(anx_resource_atom_key(CAST(" + row + ".ref AS BLOB))),unhex(anx_resource_atom_key(CAST(('wakeup:'||" + row + ".ref) AS BLOB))))) OR EXISTS (SELECT 1 FROM resource_access_mention_buckets b JOIN resource_access_edges e ON e.rowid=b.edge_id WHERE b.bucket=" + row + ".bucket AND " + prose + ")"
 				when += " OR EXISTS (SELECT 1 FROM ref_edges WHERE target_type='wakeup' AND target_id=" + row + ".ref COLLATE NOCASE)"
@@ -162,7 +163,7 @@ func receiptEdgeWakeupMatch(row string, external bool) string {
 	}
 	ref := row + ".target_ref"
 	ext := row + ".ref_external"
-	body := resourceaccess.StoredAtomBodySQL(ref, ext)
+	body := resourceaccess.StoredAtomBodySQL(ref, ext, storagecodec.StorageCompressionPhase2)
 	bare := "CASE WHEN lower(substr(" + body + ",1,7))='wakeup:' THEN substr(" + body + ",8) ELSE " + body + " END"
 	return "i.kind='wakeup' AND anx_resource_atom_key(CAST(i.ref AS BLOB)) IN (" + resourceaccess.StoredAtomKeySQL(ref, ext) + ",anx_resource_atom_key(CAST((" + bare + ") AS BLOB)))"
 }

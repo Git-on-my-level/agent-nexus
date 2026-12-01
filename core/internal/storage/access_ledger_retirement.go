@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"agent-nexus-core/internal/resourceaccess"
+	"agent-nexus-core/internal/storagecodec"
 )
 
 // Migration 150 completes the compact-access contraction (SCA-774). The legacy
@@ -609,9 +610,9 @@ func reinstallMentionEdgeWriters(ctx context.Context, tx *sql.Tx) error {
 	if external {
 		plainWhen = " WHEN NEW.ref_external=0"
 		ext = mentionEdgeProgramFor(
-			resourceaccess.StoredAtomBodySQL("NEW.target_ref", "NEW.ref_external"),
+			resourceaccess.StoredAtomBodySQL("NEW.target_ref", "NEW.ref_external", storagecodec.StorageCompressionPhase2),
 			resourceaccess.StoredAtomKeySQL("NEW.target_ref", "NEW.ref_external"),
-			resourceaccess.StoredTextReferenceMatchSQL("NEW.target_ref", "NEW.ref_external", "(i.kind||':'||i.ref)"),
+			resourceaccess.StoredTextReferenceMatchSQL("NEW.target_ref", "NEW.ref_external", "(i.kind||':'||i.ref)", storagecodec.StorageCompressionPhase2),
 		)
 	}
 	clear := `DELETE FROM resource_access_compact_edges WHERE edge_id=OLD.rowid; DELETE FROM resource_access_mentions WHERE edge_id=OLD.rowid; DELETE FROM resource_access_mention_buckets WHERE edge_id=OLD.rowid;`

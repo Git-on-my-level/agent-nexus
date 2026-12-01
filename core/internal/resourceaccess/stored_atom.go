@@ -32,40 +32,48 @@ func StoredAtomKeySQL(ref, external string) string {
 }
 
 // StoredAtomBodySQL returns the original atom bytes. Inline rows are the
-// target text. External rows load the shared body.
-func StoredAtomBodySQL(ref, external string) string {
+// target text. External rows load the shared body. Legacy trigger definitions
+// can request the original SQL until migration 164 rewrites them.
+func StoredAtomBodySQL(ref, external string, decode bool) string {
 	return "CASE WHEN " + external + "=1 AND " + sentinelShapeSQL(ref) +
-		" THEN (SELECT body FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(" + ref + "," + strconv.Itoa(len(AtomBodyPrefix)+1) +
+		" THEN (SELECT " + storedBodyColumnSQL("body", "atom_key", decode) + " FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(" + ref + "," + strconv.Itoa(len(AtomBodyPrefix)+1) +
 		"))) ELSE CAST(" + ref + " AS BLOB) END"
 }
 
 // StoredTextReferenceMatchSQL matches a stored edge atom. A missing external
 // body fails closed (treated as a match) so prose cannot become public when
 // its body cannot be read. Inline atoms use the ordinary matcher.
-func StoredTextReferenceMatchSQL(ref, external, target string) string {
-	body := StoredAtomBodySQL(ref, external)
+func StoredTextReferenceMatchSQL(ref, external, target string, decode bool) string {
+	body := StoredAtomBodySQL(ref, external, decode)
 	return textMatchSQL(body, external+"=1 AND ("+body+") IS NULL", target)
 }
 
 // ProvedAtomBodySQL resolves an edge target without reading ref_external.
 // Triggers on other tables outlive an edges rebuild, so they recognize a
 // sentinel by the body that proves it instead of by the flag column.
-func ProvedAtomBodySQL(ref string) string {
-	return "CASE WHEN " + provedSentinelSQL(ref) +
-		" THEN (SELECT body FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(" + ref + "," + strconv.Itoa(len(AtomBodyPrefix)+1) +
+func ProvedAtomBodySQL(ref string, decode bool) string {
+	return "CASE WHEN " + provedSentinelSQL(ref, decode) +
+		" THEN (SELECT " + storedBodyColumnSQL("body", "atom_key", decode) + " FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(" + ref + "," + strconv.Itoa(len(AtomBodyPrefix)+1) +
 		"))) ELSE CAST(" + ref + " AS BLOB) END"
 }
 
 // ProvedTextReferenceMatchSQL is StoredTextReferenceMatchSQL for callers that
 // cannot rely on the ref_external column.
-func ProvedTextReferenceMatchSQL(ref, target string) string {
-	body := ProvedAtomBodySQL(ref)
-	return textMatchSQL(body, provedSentinelSQL(ref)+" AND ("+body+") IS NULL", target)
+func ProvedTextReferenceMatchSQL(ref, target string, decode bool) string {
+	body := ProvedAtomBodySQL(ref, decode)
+	return textMatchSQL(body, provedSentinelSQL(ref, decode)+" AND ("+body+") IS NULL", target)
 }
 
-func provedSentinelSQL(ref string) string {
+func provedSentinelSQL(ref string, decode bool) string {
 	start := strconv.Itoa(len(AtomBodyPrefix) + 1)
-	return sentinelShapeSQL(ref) + " AND EXISTS(SELECT 1 FROM resource_access_atom_bodies b WHERE b.atom_key=unhex(substr(" + ref + "," + start + ")) AND anx_resource_atom_key(b.body)=lower(substr(" + ref + "," + start + ")))"
+	return sentinelShapeSQL(ref) + " AND EXISTS(SELECT 1 FROM resource_access_atom_bodies b WHERE b.atom_key=unhex(substr(" + ref + "," + start + ")) AND anx_resource_atom_key(" + storedBodyColumnSQL("b.body", "b.atom_key", decode) + ")=lower(substr(" + ref + "," + start + ")))"
+}
+
+func storedBodyColumnSQL(body, key string, decode bool) string {
+	if decode {
+		return AtomBodySQL(body, key)
+	}
+	return body
 }
 
 func textMatchSQL(bodyExpr, missing, target string) string {

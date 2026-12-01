@@ -41,7 +41,7 @@ func openIncrementalVacuumTestDB(t *testing.T, autoVacuum string) (*sql.DB, *sql
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`DELETE FROM items`); err != nil {
+	if _, err := db.Exec(`DELETE FROM items WHERE id>=17`); err != nil {
 		t.Fatal(err)
 	}
 	conn, err := db.Conn(context.Background())
@@ -65,12 +65,16 @@ func TestIncrementalVacuumReclaimsFreelistOnIncrementalDatabase(t *testing.T) {
 	if before.freelistCount == 0 {
 		t.Fatal("fixture has no freelist pages")
 	}
+	var beforeCount, beforeBytes int
+	if err := conn.QueryRowContext(ctx, `SELECT count(*),sum(length(body)) FROM items`).Scan(&beforeCount, &beforeBytes); err != nil {
+		t.Fatal(err)
+	}
 	executor := &sqliteIncrementalVacuumExecutor{conn: conn}
 	result, err := executor.Reclaim(ctx, incrementalVacuumConfig{
 		enabled:            true,
 		minFreelistBytes:   1,
 		minFreelistPercent: 0,
-		pages:              2048,
+		pages:              64,
 		busyTimeout:        250 * time.Millisecond,
 	})
 	if err != nil {
@@ -79,12 +83,24 @@ func TestIncrementalVacuumReclaimsFreelistOnIncrementalDatabase(t *testing.T) {
 	if result.skipped {
 		t.Fatal("incremental database was skipped")
 	}
-	if result.reclaimed <= 0 {
-		t.Fatalf("reclaimed = %d, want > 0", result.reclaimed)
+	if result.reclaimed != 64 {
+		t.Fatalf("reclaimed = %d, want 64", result.reclaimed)
 	}
 	if result.stats.freelistCount >= before.freelistCount {
 		t.Fatalf("freelist did not shrink: before=%d after=%d", before.freelistCount, result.stats.freelistCount)
 	}
+	var afterCount, afterBytes int
+	if err := conn.QueryRowContext(ctx, `SELECT count(*),sum(length(body)) FROM items`).Scan(&afterCount, &afterBytes); err != nil {
+		t.Fatal(err)
+	}
+	if beforeCount != 17 || beforeCount != afterCount || beforeBytes != afterBytes {
+		t.Fatalf("vacuum changed stored rows: before %d/%d, after %d/%d", beforeCount, beforeBytes, afterCount, afterBytes)
+	}
+	var check string
+	if err := conn.QueryRowContext(ctx, `PRAGMA quick_check`).Scan(&check); err != nil || check != "ok" {
+		t.Fatalf("quick_check = %q, %v", check, err)
+	}
+
 }
 
 func TestIncrementalVacuumNoOpOnNoneDatabase(t *testing.T) {
@@ -176,5 +192,132 @@ func TestIncrementalVacuumThresholds(t *testing.T) {
 	config.enabled = false
 	if config.shouldReclaim(incrementalVacuumStats{autoVacuum: 2, pageSize: 4096, pageCount: 100000, freelistCount: 100000}) {
 		t.Fatal("disabled config reclaimed")
+	}
+}
+
+func TestIncrementalVacuumWriterContention(t *testing.T) {
+	db, conn := openIncrementalVacuumTestDB(t, "INCREMENTAL")
+	db.SetMaxOpenConns(2)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	writer, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	if _, err := writer.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
+	}
+	defer writer.ExecContext(context.Background(), `ROLLBACK`)
+	if _, err := conn.ExecContext(ctx, `PRAGMA busy_timeout=20000`); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	_, err = (&sqliteIncrementalVacuumExecutor{conn: conn}).Reclaim(ctx, incrementalVacuumConfig{
+		enabled: true, minFreelistBytes: 1, pages: 64, busyTimeout: 20 * time.Millisecond,
+	})
+	var sqliteErr interface{ Code() int }
+	if !errors.As(err, &sqliteErr) || sqliteErr.Code()&255 != 5 || time.Since(start) > 500*time.Millisecond {
+		t.Fatalf("vacuum contention after %s: %v", time.Since(start), err)
+	}
+	var restored int
+	if err := conn.QueryRowContext(ctx, `PRAGMA busy_timeout`).Scan(&restored); err != nil || restored != 20000 {
+		t.Fatalf("restored busy timeout = %d, %v", restored, err)
+	}
+}
+
+func TestWorkspaceDefaultIncrementalVacuumPreservesExistingNone(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		existing bool
+		want     int
+	}{
+		{"new", false, 2}, {"existing", true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if tc.existing {
+				db, err := sql.Open("sqlite", NewLayout(root).DatabasePath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := db.Exec(`CREATE TABLE mode_probe(id INTEGER)`); err != nil {
+					db.Close()
+					t.Fatal(err)
+				}
+				db.Close()
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			ws, err := InitializeWorkspace(ctx, root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ws.Close()
+			var mode int
+			if err := ws.DB().QueryRowContext(ctx, `PRAGMA auto_vacuum`).Scan(&mode); err != nil || mode != tc.want {
+				t.Fatalf("auto_vacuum = %d, %v, want %d", mode, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestWALWatchdogVacuumGate(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		wal        int64
+		checkpoint walCheckpointResult
+		wantCalls  int
+		wasPinned  bool
+	}{
+		{"small tail", 16 << 20, walCheckpointResult{logFrames: 80, checkpointedFrames: 79}, 1, false},
+		{"previously pinned", 16 << 20, walCheckpointResult{logFrames: 80, checkpointedFrames: 79}, 0, true},
+		{"pinned", defaultWALWarnBytes + 1, walCheckpointResult{logFrames: 80, checkpointedFrames: 30}, 0, false},
+		{"large", defaultWALWarnBytes + 1, walCheckpointResult{logFrames: 80, checkpointedFrames: 80}, 0, false},
+		{"busy", 16 << 20, walCheckpointResult{busy: 1}, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			vacuum := &fakeIncrementalVacuumExecutor{}
+			watchdog := &walWatchdog{
+				config: sqliteMaintenanceConfig{
+					warnBytes:         defaultWALWarnBytes,
+					pinnedRuns:        defaultWALPinnedRuns,
+					incrementalVacuum: incrementalVacuumConfig{enabled: true},
+				},
+				statWAL: func() (int64, error) { return tc.wal, nil },
+				openExecutor: func(context.Context) (walCheckpointExecutor, error) {
+					return &fakeWALExecutor{passive: tc.checkpoint}, nil
+				},
+				openVacuum: func(context.Context) (incrementalVacuumExecutor, error) { return vacuum, nil },
+				logf:       t.Logf,
+			}
+			watchdog.lastPinned.Store(tc.wasPinned)
+			watchdog.tick(context.Background())
+			if vacuum.calls != tc.wantCalls {
+				t.Fatalf("vacuum ran %d times, want %d", vacuum.calls, tc.wantCalls)
+			}
+		})
+	}
+}
+
+func TestIncrementalVacuumAdaptiveBudgetUsesElapsedTime(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		pages     int
+		reclaimed int64
+		elapsed   time.Duration
+		want      int
+	}{
+		{"fast full batch", 512, 512, 100 * time.Millisecond, 1024},
+		{"small freelist", 512, 128, 100 * time.Millisecond, 512},
+		{"steady", 1024, 1024, 350 * time.Millisecond, 1024},
+		{"slow batch", 1024, 1024, 600 * time.Millisecond, 512},
+		{"growth cap", 4096, 4096, 100 * time.Millisecond, 4096},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nextVacuumPageBudget(tc.pages, tc.reclaimed, tc.elapsed, nil); got != tc.want {
+				t.Fatalf("next budget = %d, want %d", got, tc.want)
+			}
+		})
 	}
 }

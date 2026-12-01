@@ -30,7 +30,7 @@ func TestStoredAtomRoundTripPreservesExactKeyAndProse(t *testing.T) {
 		t.Fatalf("stored key %s, want %s", key, AtomKey(prose))
 	}
 	var matched int
-	query := `SELECT ` + StoredTextReferenceMatchSQL("target_ref", "ref_external", "?") + ` FROM resource_access_edges`
+	query := `SELECT ` + StoredTextReferenceMatchSQL("target_ref", "ref_external", "?", true) + ` FROM resource_access_edges`
 	if err := db.QueryRow(query, "document:two words").Scan(&matched); err != nil || matched != 1 {
 		t.Fatalf("legacy id match=%d err=%v", matched, err)
 	}
@@ -60,7 +60,7 @@ func TestStoredAtomLookalikeStaysInlineAndMissingBodyFailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	var matched int
-	if err := db.QueryRow(`SELECT `+StoredTextReferenceMatchSQL("target_ref", "ref_external", "?")+` FROM resource_access_edges WHERE source_id='missing'`, "document:secret").Scan(&matched); err != nil || matched != 1 {
+	if err := db.QueryRow(`SELECT `+StoredTextReferenceMatchSQL("target_ref", "ref_external", "?", true)+` FROM resource_access_edges WHERE source_id='missing'`, "document:secret").Scan(&matched); err != nil || matched != 1 {
 		t.Fatalf("missing body did not fail closed: %d %v", matched, err)
 	}
 }
@@ -76,14 +76,14 @@ func TestStoredAtomBodyPreservesNUL(t *testing.T) {
 		t.Fatal(err)
 	}
 	var storedLen, bodyNull int
-	if err := db.QueryRow(`SELECT length(body), CASE WHEN `+StoredAtomBodySQL("e.target_ref", "e.ref_external")+` IS NULL THEN 1 ELSE length(`+StoredAtomBodySQL("e.target_ref", "e.ref_external")+`) END FROM resource_access_atom_bodies, resource_access_edges e`).Scan(&storedLen, &bodyNull); err != nil {
+	if err := db.QueryRow(`SELECT length(body), CASE WHEN `+StoredAtomBodySQL("e.target_ref", "e.ref_external", true)+` IS NULL THEN 1 ELSE length(`+StoredAtomBodySQL("e.target_ref", "e.ref_external", true)+`) END FROM resource_access_atom_bodies, resource_access_edges e`).Scan(&storedLen, &bodyNull); err != nil {
 		t.Fatal(err)
 	}
 	if storedLen != len(atom) || bodyNull != len(atom) {
 		t.Fatalf("body length stored=%d resolved=%d atom=%d", storedLen, bodyNull, len(atom))
 	}
 	var matched int
-	if err := db.QueryRow(`SELECT `+StoredTextReferenceMatchSQL("target_ref", "ref_external", "?")+` FROM resource_access_edges`, "document:line\x00break").Scan(&matched); err != nil || matched != 1 {
+	if err := db.QueryRow(`SELECT `+StoredTextReferenceMatchSQL("target_ref", "ref_external", "?", true)+` FROM resource_access_edges`, "document:line\x00break").Scan(&matched); err != nil || matched != 1 {
 		t.Fatalf("NUL body match=%d err=%v", matched, err)
 	}
 }

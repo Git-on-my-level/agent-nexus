@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sync"
 
+	"agent-nexus-core/internal/storagecodec"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -30,8 +32,7 @@ type Workspace struct {
 	askSubjectsBatch    adaptiveMaintenanceBatch
 	inboxLifecycleBatch adaptiveMaintenanceBatch
 	compactAccessBatch  adaptiveMaintenanceBatch
-	walWatchdogCancel   context.CancelFunc
-	walWatchdogDone     chan struct{}
+	walWatchdog         *walWatchdog
 	closeErr            error
 }
 
@@ -50,6 +51,9 @@ func NewLayout(root string) Layout {
 }
 
 func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace, error) {
+	if _, err := storagecodec.Environment(); err != nil {
+		return nil, err
+	}
 	maintenanceConfig, err := loadSQLiteMaintenanceConfig()
 	if err != nil {
 		return nil, err
@@ -71,6 +75,9 @@ func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace,
 		return nil, fmt.Errorf("resolve sqlite database path: %w", err)
 	}
 
+	if err := initializeWorkspaceDatabase(ctx, databasePath); err != nil {
+		return nil, err
+	}
 	db, err := openScopeDatabase(sqliteDSNWithJournalLimit(databasePath, maintenanceConfig.journalSizeLimit), processLock)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database: %w", err)
@@ -154,9 +161,9 @@ func (w *Workspace) Close() error {
 		return nil
 	}
 	w.closeOnce.Do(func() {
-		if w.walWatchdogCancel != nil {
-			w.walWatchdogCancel()
-			<-w.walWatchdogDone
+		if w.walWatchdog != nil {
+			w.walWatchdog.cancel()
+			<-w.walWatchdog.done
 		}
 		w.closeErr = w.db.Close()
 		if w.processLock != nil {

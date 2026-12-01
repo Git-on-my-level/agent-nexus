@@ -633,7 +633,7 @@ func main() {
 	storageMaintenanceDone := make(chan struct{})
 	go func() {
 		defer close(storageMaintenanceDone)
-		runStorageMaintenance(maintenanceCtx, workspace.DB())
+		runStorageMaintenance(maintenanceCtx, workspace, blobBackendImpl)
 	}()
 	defer func() { maintenanceCancel(); <-storageMaintenanceDone }()
 	commentSearchDone := make(chan struct{})

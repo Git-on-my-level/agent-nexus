@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// Build real main history from the unchanged migration definitions, rather than
-// deleting ledger entries from an already upgraded database. No PR-preview
-// schemas or numbers participate in the supported upgrade matrix.
+// Replay migrations through the given version using this checkout's code.
+// This tests a historical ledger, but shared migration helpers may differ
+// from the released versions.
 func mainHistoryDatabase(t *testing.T, root string, version int) *sql.DB {
 	t.Helper()
 	ctx := context.Background()

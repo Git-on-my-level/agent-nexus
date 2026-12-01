@@ -106,7 +106,7 @@ func TestLongProseAccessAtomsStayCompact(t *testing.T) {
 	if _, err = db.ExecContext(ctx, `DELETE FROM events WHERE id='msg-000'`); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.QueryRowContext(ctx, `SELECT count(*) FROM resource_access_atom_bodies WHERE body=CAST(? AS BLOB)`, trimmed).Scan(&bodies); err != nil || bodies != 1 {
+	if err = db.QueryRowContext(ctx, `SELECT count(*) FROM resource_access_atom_bodies WHERE atom_key=unhex(?) AND `+resourceaccess.AtomBodySQL("body", "atom_key")+`=CAST(? AS BLOB)`, resourceaccess.AtomKey(trimmed), trimmed).Scan(&bodies); err != nil || bodies != 1 {
 		t.Fatalf("shared body dropped with one event: %d %v", bodies, err)
 	}
 	if _, err = db.ExecContext(ctx, `DELETE FROM events`); err != nil {
