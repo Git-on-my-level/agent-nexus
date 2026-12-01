@@ -1,8 +1,8 @@
 # Restriction-scoped access index
 
-This is an offline prototype. The shipped read paths, writers, schema and
-maintenance jobs keep using the existing access indexes. A live cutover requires
-a separate migration and a decision-equivalence gate.
+Release A adds a private-side serving index and keeps the legacy access index
+operational. The workspace defaults to the legacy reader. The independent
+offline builder remains the decision-equivalence oracle.
 
 ## Current decisions
 
@@ -90,9 +90,10 @@ retained edges. It uses canonical privacy declarations, source fields,
 current identities and publication data. Card revision keyframes/deltas can
 recover the complete manifest when its verified pruned form is present.
 The prototype must report mismatches where current data cannot reconstruct
-past access inputs. Compacted series contributor states, removed document
-revision contributors and historical stale projections are examples. Preserve
-or recover this provenance before a live cutover.
+past access inputs. Release A gives the builder retained atoms for compacted
+series, removed revision contributors, stale projections, pruned manifests,
+and surviving edges whose source row disappeared. It also preserves historical
+wakeup spellings and tombstones.
 
 For normal writes, run the existing Go extractor on the changed source and
 match against current private spellings in the same transaction. A newly
@@ -100,8 +101,8 @@ reached source publishes its spellings and can extend the closure. The work
 queue visits each new vertex or owner membership at most once per generation.
 Keep enough match provenance to retract one contribution independently; when
 edges or roots disappear, recompute affected reachability from surviving
-roots so cycles cannot sustain themselves. The prototype builds a static
-fixed point and does not install these writers.
+roots so cycles cannot sustain themselves. The offline builder computes a static fixed point. Release A uses the live
+legacy extractor and admission writer as its transactional input.
 
 When a root, ownership input, private alias, identity or tombstone can add
 matches to previously written rows, create a durable pending scan record in
@@ -117,15 +118,11 @@ spellings. While scanning, check an unverified source's payload, current
 parents and typed references against pending spellings in the same snapshot.
 A direct hit can deny immediately. A direct miss needs further proof because
 an unscanned intermediate reference may become restricted and introduce a
-new spelling. Already-scanned rows can also need another round. Retain the
-old exact policy as the read fence during migration. After retiring it,
-require proof that outgoing ancestry and applicable spellings are complete
-for the pending generation before granting access, or temporarily deny the
-unproven row. Keep this fence before pagination, aggregation and payload
-loads, including stream pages. Clear it atomically once closure reaches a
-fixed point and the change log drains at the same watermark. This can
-temporarily hide rows after retirement and needs explicit product approval
-and latency testing before shipping.
+new spelling. Already-scanned rows can also need another round. Release A treats all scoped resource rows as unproven while a generation is
+pending in `on` mode. Apply the fence in the consuming statement before
+pagination, aggregation and payload loads, including stream pages. The worker
+clears it in the same transaction that observes completion and an empty change
+log. A later writer raises the fence again in its own transaction.
 
 ## Equivalence boundary
 
@@ -160,30 +157,85 @@ mismatch is emitted for every member. The report maps each enumerated scope
 to the representative that ran. The ungrouped switch evaluates each scope
 independently.
 
-## Migration and rollback
+## Release A
 
-1. Install the shadow schema additively. Seed declarations, scan in bounded
-   chunks, preserve non-reconstructible historical provenance, and replay
-   concurrent changes with the old policy authoritative.
-2. Verify both models in-process at the same authority epoch. Require exact
-   parity on the full offline matrix and on live served decisions before
-   cutover. Verify bounded read behavior, stream epochs and the pending fence
-   separately. Switch the active index, completed watermark and reader epoch
-   in one transaction.
-3. Keep dual writes and the old readers/tables through the rollback window.
-   Rollback during this window is a transactional reader switch. After
-   stopping the old writers or dropping their tables, the migration is
-   forward-only for the running database. Recovery then needs a compatible
-   backup plus a write replay strategy or a verified rebuild of the old
-   index, which may take hours. Retained historical provenance must survive
-   either route.
-4. Remove old readers and triggers before dropping unused tables in a later
-   release. Audit non-admission consumers, including receipt snapshots,
-   reference lookups, projections and purge. Reclaim free pages through the
-   bounded incremental vacuum introduced by #595
-   (`core/internal/storage/incremental_vacuum.go`).
+Migration `privateAccessReleaseAVersion` is 164. It records its state in
+`ra_private_migration`, outside the authority ledger. A pre-release loader
+with a fenced authority ledger rejects unknown versions there. Startup
+installs only new objects and leaves each existing table, view and trigger
+definition intact. The compatibility test reopens the migrated database
+through the pre-release loader and exercises legacy writes. Reconcile the
+164 reservation with #594, #596 and AN-28 at merge. If #596 lands first,
+adapt the provenance reader to its stored-atom decoder before combining the
+releases.
 
-## Running the prototype
+The background migration copies historical provenance in keyset pages before
+the serving build can clear its fence. Each page commits its cursor and data
+together. New triggers preserve series and revision contributors as canonical
+rows disappear. Legacy edge deletion retracts retained contributions.
+
+The live projection shares Release A's legacy Go extraction, reference
+resolution, and root-reachability writer. Additive triggers copy selected
+resolved membership changes into the private roots, closure and matches in the
+same transaction. The legacy writer already handles transitive introduction
+and recomputes affected reachability on retraction. The background job seeks
+resolved edges and canonical identities for reached targets, builds selector
+spellings, and drains changed targets before releasing the fence. Live
+maintenance therefore requires the old admission writer and its indexes.
+The independent offline builder uses canonical inputs and the retained
+provenance to check the result.
+
+The default `off` mode serves legacy decisions. `compare` serves legacy
+decisions while counting differences from private predicates whenever the
+private index is ready. Core emits aggregate counts at one-minute intervals
+and at shutdown. `on` selects private ownership labels and selector
+spellings, subject to the pending fence. Recipient rules and the historical
+unknown-series marker still apply.
+
+Set the workspace mode from the host that owns its SQLite database.
+
+```sh
+sqlite3 -cmd '.timeout 5000' "$ANX_WORKSPACE_ROOT/state.sqlite"   "UPDATE ra_private_control SET mode='compare' WHERE singleton=1;"
+```
+
+The same statement accepts `on` or `off`. The setting and authorization
+epoch change in one transaction. Use the following status query to check
+readiness. The generation advances when a new fence is raised.
+
+```sql
+SELECT mode, generation, EXISTS(SELECT 1 FROM ra_private_pending_scan) AS pending
+FROM ra_private_control WHERE singleton=1;
+```
+
+Roll back to the legacy reader by setting `off`. A binary downgrade can keep
+using the same database. The additive triggers continue to collect changes
+while it runs, and Release A resumes the pending work when it returns.
+
+Point decisions seek up to three owner ranges by `(kind,id)`. Selector
+decisions seek exact or prose keys for the candidate's atoms and confirm prose
+boundaries before applying owner ranges. Each statement reads singleton mode
+and fence state. Event and receipt payload reads keep their existing page
+bounds. Board preview filtering applies before the cap in `on` mode. Board
+rollups seek relevant placements by denied card ID. Compare mode performs
+both predicates for eligible reads. Workspace-scoped reports that request the
+complete denial set can still materialize the restricted closure.
+
+## Release B
+
+Replace the legacy extractor and admission-output feed with an independent
+private-side writer. Verify read, write, scan and retraction parity with
+production shadow comparison and the offline matrix before retiring legacy
+consumers. Audit receipt snapshots, reference lookups, projections and purge
+before removing their legacy indexes.
+
+Then remove the old readers and triggers, drop unused tables, and reclaim
+pages through the bounded incremental vacuum introduced by #595
+(`core/internal/storage/incremental_vacuum.go`). Release B is forward-only.
+Recovery after the drop requires a compatible backup and write replay or a
+verified rebuild of the legacy index. Preserve the retained history
+throughout that transition.
+
+## Running the offline oracle
 
 From `core/`, run the opt-in test on a stationary, checkpointed SQLite copy.
 The path and its resolved target must be under `/tmp`. Snapshots at migrations 157 and 163
@@ -217,10 +269,10 @@ reports.
   Boolean values indicate row visibility. Compound physical keys are JSON arrays.
 - `closure-diff.tsv` records owner labels present on only one side.
 
-The builder reads the canonical source fields, durable tombstones and
-persisted business rows used as access inputs, including published evidence
-lookup keys. The existing admission graph, raw edges, exact indexes,
-identities, mentions and owner labels are excluded from the build. The
+The builder reads canonical source fields, durable tombstones,
+Release A provenance and published evidence lookup keys. It builds without
+the existing admission graph, raw edges, exact indexes, identities, mentions
+or owner labels. The
 unknown-series marker is a durable access input shared by both readers.
 A missing historical contribution can change a matrix result. Even a clean
 result only establishes parity for authorities, spellings and records in that
@@ -235,3 +287,9 @@ streams counts and mismatches. Running time scales with payload bytes, the
 number of spelling rounds, and the number of stored rows and scope classes.
 Deep chains can require additional passes. Benchmark the larger snapshots
 before relying on the one-hour target.
+
+To exercise Release A on a pre-release snapshot, set
+`ANX_PRIVATE_ACCESS_MIGRATE_SOURCE` to the checkpointed copy under `/tmp` and
+run `TestPrivateAccessReleaseLegacySnapshot`. The test copies the file
+before writing and compares the new closure to both the retained decisions
+and the fixed point of the private roots and matches.
