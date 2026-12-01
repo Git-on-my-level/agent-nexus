@@ -3,6 +3,7 @@ import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, expect, it } from "vitest";
 import ReviewLinks from "$lib/components/decide/ReviewLinks.svelte";
 import LinkedAskText from "$lib/components/decide/LinkedAskText.svelte";
+import { ICONS } from "$lib/icons.js";
 import {
   effectiveReviewLinks,
   linkifyReviewText,
@@ -123,4 +124,9 @@ it("preserves punctuation and escapes prose while linkifying explicit PR referen
   );
   expect(container.querySelector("script")).toBeNull();
   expect(container.querySelectorAll("a")).toHaveLength(2);
+});
+
+it("ships glyph paths for card and document review chips", () => {
+  expect(ICONS.card?.d).toBeTruthy();
+  expect(ICONS.docs?.d).toBeTruthy();
 });

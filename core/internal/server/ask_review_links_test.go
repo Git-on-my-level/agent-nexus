@@ -97,6 +97,13 @@ func TestReviewLinksHTTP(t *testing.T) {
 	}
 
 	t.Setenv("ANX_ASK_REVIEW_LINKS", "")
+	defaultWarned := file(agent, "Approve the unlinked screen?", nil, 201)
+	defaultWarnings, _ := defaultWarned["warnings"].([]any)
+	if len(defaultWarnings) != 1 || defaultWarnings[0].(map[string]any)["code"] != reviewlinks.RequiredCode {
+		t.Fatalf("default mode warnings = %v", defaultWarned["warnings"])
+	}
+
+	t.Setenv("ANX_ASK_REVIEW_LINKS", "enforce")
 	missing := file(agent, "Approve PR #10?", nil, 422)
 	if err := missing["error"].(map[string]any); err["code"] != reviewlinks.RequiredCode || err["message"] != reviewlinks.RequiredMessage {
 		t.Fatalf("missing link error: %v", err)

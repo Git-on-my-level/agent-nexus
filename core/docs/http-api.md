@@ -183,13 +183,14 @@ Core infers omitted kinds and fills available slots from evidence, URLs and
 unambiguous GitHub pull-request references in the ask, and typed URL refs.
 A link in a filed batch's shared context covers its members.
 
-Agent-filed asks that request approval or review of a reviewable item return
-HTTP 422 `review_link_required` when there is no effective link. File an
-intentional exception with `review_links_waived`, a reason of at least ten
-characters. Authenticated human requesters are exempt. Set
-`ANX_ASK_REVIEW_LINKS=warn` to accept the ask and return a
-`warnings` entry, or `off` to accept silently. The default is `enforce`.
-Derivation and field validation run in all modes.
+Agent-filed asks that request approval or review of a reviewable item are
+checked for an effective link. The default is `ANX_ASK_REVIEW_LINKS=warn`:
+core accepts the ask and returns a `warnings` entry with code
+`review_link_required`. Set `enforce` to return HTTP 422 instead, or `off`
+to accept silently. File an intentional exception with `review_links_waived`,
+a reason of at least ten characters. Authenticated human requesters are
+exempt. Derivation and field validation run in all modes. After a week of
+clean warnings in production, the default will flip to `enforce`.
 
 Inbox list/detail and brief decision reads expose stored links followed by
 labelled evidence, deduplicated by normalized URL. This works for evidence on

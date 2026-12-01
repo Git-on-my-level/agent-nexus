@@ -9,7 +9,7 @@
     pr: "pullRequest",
     preview: "preview",
     screenshot: "image",
-    card: "tasks",
+    card: "card",
     doc: "docs",
     link: "link",
   };

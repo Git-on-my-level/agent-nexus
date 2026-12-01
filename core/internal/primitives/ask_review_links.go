@@ -29,11 +29,24 @@ func prepareAskReviewLinks(ctx context.Context, payload map[string]any) error {
 	if links := reviewlinks.Derive(payload, nil); len(links) > 0 {
 		payload["review_links"] = reviewlinks.Objects(links)
 	}
-	mode := os.Getenv("ANX_ASK_REVIEW_LINKS")
-	if mode != "warn" && mode != "off" && missingAskReviewLink(ctx, payload) {
+	if askReviewLinksMode() == "enforce" && missingAskReviewLink(ctx, payload) {
 		return ErrReviewLinkRequired
 	}
 	return nil
+}
+
+// askReviewLinksMode is warn by default so the first release reports missing
+// links without rejecting agent-filed asks. Set ANX_ASK_REVIEW_LINKS=enforce
+// to reject, or off to stay silent. Unknown values stay fail-closed.
+func askReviewLinksMode() string {
+	switch mode := os.Getenv("ANX_ASK_REVIEW_LINKS"); mode {
+	case "enforce", "warn", "off":
+		return mode
+	case "":
+		return "warn"
+	default:
+		return "enforce"
+	}
 }
 
 func missingAskReviewLink(ctx context.Context, payload map[string]any) bool {
@@ -51,7 +64,7 @@ func missingAskReviewLink(ctx context.Context, payload map[string]any) bool {
 // AskReviewLinkWarning is attached to the creation receipt, including replay.
 // Derived links have already been stored, so no prose derivation is needed.
 func AskReviewLinkWarning(ctx context.Context, event map[string]any) map[string]any {
-	if event["type"] != "human_attention_requested" || os.Getenv("ANX_ASK_REVIEW_LINKS") != "warn" ||
+	if event["type"] != "human_attention_requested" || askReviewLinksMode() != "warn" ||
 		!missingAskReviewLink(ctx, asMapValue(event["payload"])) {
 		return nil
 	}
