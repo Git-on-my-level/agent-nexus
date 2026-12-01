@@ -15,7 +15,7 @@ func TestWorkspaceDatabaseUsesCreationUmask(t *testing.T) {
 		t.Fatal(err)
 	}
 	reference := filepath.Join(root, "reference")
-	f, err := os.OpenFile(reference, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o666)
+	f, err := os.OpenFile(reference, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		t.Fatal(err)
 	}
