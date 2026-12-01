@@ -45,7 +45,8 @@
       "stakes": {
         "irreversible": true,
         "cost": "$1,200 of rig time"
-      }
+      },
+      "review_links": []
     },
     {
       "ref": "inbox:ask-93",
@@ -71,7 +72,8 @@
         "Keep"
       ],
       "blocks_count": 0,
-      "age_seconds": 120
+      "age_seconds": 120,
+      "review_links": []
     },
     {
       "ref": "inbox:ask-88",
@@ -102,7 +104,8 @@
         "Request changes"
       ],
       "blocks_count": 1,
-      "age_seconds": 432000
+      "age_seconds": 432000,
+      "review_links": []
     },
     {
       "ref": "inbox:ask-95",
@@ -125,7 +128,8 @@
         "Deny"
       ],
       "blocks_count": 0,
-      "age_seconds": 10800
+      "age_seconds": 10800,
+      "review_links": []
     }
   ],
   "initiatives": [
@@ -494,7 +498,8 @@
         "id": "human:operator",
         "display": "Operator"
       },
-      "followed_recommendation": false
+      "followed_recommendation": false,
+      "review_links": []
     }
   ],
   "truncated": {
