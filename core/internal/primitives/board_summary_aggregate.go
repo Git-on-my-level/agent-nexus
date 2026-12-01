@@ -61,8 +61,14 @@ func (s *Store) readerHidesCards(ctx context.Context) (bool, error) {
 		constraint = "(unconditional=1 OR owner<>?)"
 		args = append(args, scope.ActorID)
 	}
+	query := `SELECT EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE ` + constraint + ` LIMIT 1)`
+	if privateAccessReader(ctx) {
+		legacy := "EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners r WHERE " + candidateRootConstraintSQL(scope, "r") + ")"
+		query = "SELECT " + privateAccessInlineDecision(choosePrivateAccess(legacy, "NOT ("+privateAccessReady+") OR "+privateAccessActive(scope)))
+		args = nil
+	}
 	var hides bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE `+constraint+` LIMIT 1)`, args...).Scan(&hides)
+	err := s.db.QueryRowContext(ctx, query, args...).Scan(&hides)
 	if err != nil {
 		return false, fmt.Errorf("board summary denial roots: %w", err)
 	}
@@ -76,7 +82,14 @@ func cardDenialSQL(ctx context.Context, idExpr string) (string, []any) {
 	if constraint == "" {
 		return "0", nil
 	}
-	return `EXISTS (SELECT 1 FROM main.resource_access_admission_owners r WHERE r.ledger=(` + admissionLedgerSQL + `) AND r.kind='card' AND r.id=` + idExpr + ` AND ` + constraint + `)`, args
+	base := `EXISTS (SELECT 1 FROM main.resource_access_admission_owners r WHERE r.ledger=(` + admissionLedgerSQL + `) AND r.kind='card' AND r.id=` + idExpr
+	if privateAccessReader(ctx) {
+		scope, _ := accessScopeFrom(ctx)
+		canonical := base + " AND (" + candidateRootConstraintSQL(scope, "r") + "))"
+		next := "NOT (" + privateAccessReady + ") OR NOT (" + privateAccessVisible(scope, "'card'", idExpr) + ")"
+		return privateAccessInlineDecision(choosePrivateAccess(canonical, next)), nil
+	}
+	return base + " AND " + constraint + ")", args
 }
 
 func cardDenialConstraint(ctx context.Context) (string, []any) {
@@ -93,7 +106,11 @@ func cardDenialConstraint(ctx context.Context) (string, []any) {
 func (s *Store) aggregateOneBoard(ctx context.Context, out map[string]boardSummaryCounts, boardID, nowTS, horizonTS string, hideDenied bool) error {
 	// Column counts use the narrow board/column index. Due and resolution are
 	// read only for the rows that can change risk or closed-done state.
-	rows, err := s.db.QueryContext(ctx, `SELECT column_key, n FROM main.board_column_counts WHERE board_id = ?`, boardID)
+	query := `SELECT column_key, n FROM main.board_column_counts WHERE board_id = ?`
+	if _, scoped := accessScopeFrom(ctx); scoped && privateAccessReader(ctx) {
+		query += " AND " + privateAccessInlineDecision(privateAccessFence("1"))
+	}
+	rows, err := s.db.QueryContext(ctx, query, boardID)
 	if err != nil {
 		return fmt.Errorf("aggregate board columns: %w", err)
 	}
@@ -236,11 +253,27 @@ func (s *Store) subtractDeniedBoardCards(ctx context.Context, stat *boardSummary
 	}
 	// CROSS JOIN keeps the owner index on the left. Probing placed rows by id
 	// avoids scanning every card on the board.
-	rows, err := s.db.QueryContext(ctx, `SELECT v.column_key, COUNT(DISTINCT r.id)
+	query := `SELECT v.column_key, COUNT(DISTINCT r.id)
 		FROM main.resource_access_admission_owners r
 		CROSS JOIN main.board_rollup_placed v ON v.id = r.id AND v.board_id = ?
-		WHERE r.ledger = (`+admissionLedgerSQL+`) AND r.kind = 'card' AND `+constraint+`
-		GROUP BY v.column_key`, append([]any{boardID}, args...)...)
+		WHERE r.ledger = (` + admissionLedgerSQL + `) AND r.kind = 'card' AND ` + constraint + `
+		GROUP BY v.column_key`
+	if privateAccessReader(ctx) {
+		scope, _ := accessScopeFrom(ctx)
+		denied := candidateRootConstraintSQL(scope, "r")
+		query = "WITH " + privateAccessSettingsCTE + `,
+			denied_cards(id) AS NOT MATERIALIZED (
+				SELECT r.id FROM main.resource_access_admission_owners r
+				WHERE NOT (` + privateAccessOn + `) AND r.ledger=(` + admissionLedgerSQL + `) AND r.kind='card' AND (` + denied + `)
+				UNION ALL
+				SELECT r.id FROM main.ra_private_closure r
+				WHERE ` + privateAccessOn + ` AND ` + privateAccessReady + ` AND r.kind='card' AND (` + denied + `)
+			)
+			SELECT v.column_key,COUNT(DISTINCT r.id) FROM denied_cards r
+			CROSS JOIN main.board_rollup_placed v ON v.id=r.id AND v.board_id=? GROUP BY v.column_key`
+		args = nil
+	}
+	rows, err := s.db.QueryContext(ctx, query, append([]any{boardID}, args...)...)
 	if err != nil {
 		return fmt.Errorf("subtract denied board cards: %w", err)
 	}

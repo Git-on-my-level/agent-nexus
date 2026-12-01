@@ -138,6 +138,22 @@ VALUES('document_history','removed-revision-document','thread:late-private'),
 WHERE source_kind IN ('series','document_history','brief_progress')`).Scan(&atoms); err != nil || atoms != 3 {
 		t.Fatalf("preserved historical atoms=%d: %v", atoms, err)
 	}
+	assertPrivateAccessLabels(t, ws)
+	assertPrivateAccessFixedPoint(t, ws)
+	exec(`UPDATE ra_private_control SET mode='on'`)
+	var serving []privateShadowReader
+	for _, actor := range []string{owner, reader, "other-owner", "17", "recipient", ""} {
+		scope := AccessScope{ActorID: actor}
+		old := WithRequestAccessScope(ctx, scope)
+		next := WithRequestAccessScope(WithPrivateAccessIndex(ctx), scope)
+		serving = append(serving, privateShadowReader{old: old, new: next, names: []string{actor}})
+	}
+	servingTotal, err := comparePrivateShadow(ctx, ws.DB(), serving, privateShadowRelations(), privateShadowFixtureReport{t})
+	if err != nil || servingTotal.mismatches != 0 {
+		t.Fatalf("serving equivalence: %+v, %v", servingTotal, err)
+	}
+	t.Logf("serving equivalence: %d rows, %d decisions, zero mismatches", servingTotal.resources, servingTotal.decisions)
+	exec(`UPDATE ra_private_control SET mode='off'`)
 	path := ws.Layout().DatabasePath
 	if err := ws.Close(); err != nil {
 		t.Fatal(err)

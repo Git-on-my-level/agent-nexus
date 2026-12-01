@@ -61,7 +61,11 @@ END;
 // InitializePrivateAccessIndex runs before serving. The history copy runs
 // after startup, so opening a large workspace requires only additive DDL.
 func (w *Workspace) InitializePrivateAccessIndex(ctx context.Context) error {
-	tx, err := w.db.BeginTx(ctx, nil)
+	return initializePrivateAccessIndex(ctx, w.db)
+}
+
+func initializePrivateAccessIndex(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

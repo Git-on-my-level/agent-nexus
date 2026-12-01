@@ -27,6 +27,12 @@ type BoardListItem struct {
 }
 
 func (s *Store) GetBoard(ctx context.Context, boardID string) (map[string]any, error) {
+	ctx, finish, err := s.beginPrivateAccessRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
+
 	row, err := s.getBoardRow(ctx, boardID)
 	if err != nil {
 		return nil, err
@@ -35,6 +41,12 @@ func (s *Store) GetBoard(ctx context.Context, boardID string) (map[string]any, e
 }
 
 func (s *Store) GetBoardSummary(ctx context.Context, boardID string) (map[string]any, error) {
+	ctx, finish, err := s.beginPrivateAccessRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
+
 	row, err := s.getBoardRow(ctx, boardID)
 	if err != nil {
 		return nil, err
@@ -51,6 +63,12 @@ func (s *Store) GetBoardSummary(ctx context.Context, boardID string) (map[string
 }
 
 func (s *Store) ListBoards(ctx context.Context, filter BoardListFilter) ([]BoardListItem, string, error) {
+	ctx, finish, err := s.beginPrivateAccessRead(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	defer finish()
+
 	if s == nil || s.db == nil {
 		return nil, "", fmt.Errorf("primitives store database is not initialized")
 	}

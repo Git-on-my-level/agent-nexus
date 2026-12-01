@@ -2,13 +2,9 @@ package primitives
 
 import (
 	"context"
-	"database/sql/driver"
 	"strings"
-	"sync"
 
 	"agent-nexus-core/internal/resourceaccess"
-
-	"modernc.org/sqlite"
 )
 
 type privateAccessReaderKey struct{}
@@ -100,35 +96,6 @@ UNION ALL SELECT p.kind,p.id FROM main.ra_private_closure p WHERE ` + privateAcc
 AND ` + privateAccessReady + ` AND (` + candidateRootConstraintSQL(scope, "p") + `) GROUP BY p.kind,p.id)`
 }
 
-var privateAccessCounts struct {
-	sync.Mutex
-	decisions, mismatches uint64
-}
-
-func init() {
-	sqlite.MustRegisterScalarFunction("anx_private_access_compare", 2, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
-		old, next := args[0], args[1]
-		// Visibility expressions return integer booleans or NULL. SQLite's
-		// WHERE treats NULL and zero identically.
-		privateAccessCounts.Lock()
-		privateAccessCounts.decisions++
-		if (old == int64(1)) != (next == int64(1)) {
-			privateAccessCounts.mismatches++
-		}
-		privateAccessCounts.Unlock()
-		return old, nil
-	})
-}
-
-// TakePrivateAccessCompareCounts exposes only process-wide aggregate counts.
-func TakePrivateAccessCompareCounts() (decisions, mismatches uint64) {
-	privateAccessCounts.Lock()
-	defer privateAccessCounts.Unlock()
-	decisions, mismatches = privateAccessCounts.decisions, privateAccessCounts.mismatches
-	privateAccessCounts.decisions, privateAccessCounts.mismatches = 0, 0
-	return decisions, mismatches
-}
-
 func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessScope, atoms string, candidate bool) (bool, error) {
 	const atomInput = "(SELECT atoms FROM _anx_private_input)"
 	cte := "_anx_private_input(atoms) AS (VALUES(?))"
@@ -161,4 +128,15 @@ func privateAccessSeriesDefinition(scope AccessScope) string {
 	return privateAccessActive(scope) + ` AND (EXISTS(SELECT 1 FROM main.ra_private_closure p WHERE
 p.kind='series' AND p.id>=` + prefix + `||'"' AND p.id<` + prefix + `||'#' AND (` + candidateRootConstraintSQL(scope, "p") +
 		`)) OR EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name))`
+}
+
+func privateAccessInlineDecision(expression string) string {
+	return "(WITH " + privateAccessSettingsCTE + " SELECT " + expression + ")"
+}
+
+func (s *Store) beginPrivateAccessRead(ctx context.Context) (context.Context, func(), error) {
+	if _, scoped := accessScopeFrom(ctx); scoped && privateAccessReader(ctx) {
+		return s.BeginResourceRead(ctx)
+	}
+	return ctx, func() {}, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"time"
 
 	"agent-nexus-core/internal/resourceaccess"
@@ -266,6 +267,34 @@ func (w *Workspace) RunPrivateAccessMaintenance(ctx context.Context, onError fun
 				onError(err)
 			}
 			delay = time.Minute
+		}
+	}
+}
+
+func (w *Workspace) runServingPrivateAccess(ctx context.Context) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.RunPrivateAccessMaintenance(ctx, func(error) {
+			log.Print("private access index: retrying bounded batch")
+		})
+	}()
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	report := func() {
+		decisions, mismatches := resourceaccess.TakePrivateAccessCompareCounts()
+		if decisions != 0 {
+			log.Printf("private_access_compare decisions=%d mismatches=%d", decisions, mismatches)
+		}
+	}
+	for {
+		select {
+		case <-ticker.C:
+			report()
+		case <-ctx.Done():
+			<-done
+			report()
+			return
 		}
 	}
 }

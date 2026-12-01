@@ -76,11 +76,13 @@ func loadBoardCardRefPreview(ctx context.Context, q sqlRowsQuerier, boardIDs []s
 		// Index range on (source_type, source_id, edge_type, target_type, target_id).
 		// main.ref_edges avoids materializing the workspace edge shadow. The
 		// caller drops refs the reader cannot see from this bounded preview.
-		rows, err := q.QueryContext(ctx, `SELECT target_id
-			FROM main.ref_edges
-			WHERE source_type = 'board' AND source_id = ? AND edge_type = ? AND target_type = 'card'
-			ORDER BY target_id
-			LIMIT ?`, boardID, refEdgeTypeBoardCard, cap+1)
+		query := `SELECT target_id FROM main.ref_edges
+			WHERE source_type='board' AND source_id=? AND edge_type=? AND target_type='card'`
+		if scope, scoped := accessScopeFrom(ctx); scoped && privateAccessReader(ctx) {
+			next := privateAccessReady + " AND (" + privateAccessVisible(scope, "'card'", "target_id") + ")"
+			query += " AND " + privateAccessInlineDecision("CASE WHEN "+privateAccessOn+" THEN ("+next+") ELSE 1 END")
+		}
+		rows, err := q.QueryContext(ctx, query+` ORDER BY target_id LIMIT ?`, boardID, refEdgeTypeBoardCard, cap+1)
 		if err != nil {
 			return nil, nil, fmt.Errorf("query board card ref preview: %w", err)
 		}
@@ -121,21 +123,23 @@ func dropDeniedBoardCardRefs(ctx context.Context, q sqlRowsQuerier, out map[stri
 	if !ok {
 		return nil
 	}
-	constraint := "unconditional=1"
-	rootArgs := []any{}
-	if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-		constraint = "(unconditional=1 OR owner<>?)"
-		rootArgs = append(rootArgs, scope.ActorID)
-	}
-	rootRows, err := q.QueryContext(ctx, `SELECT 1 FROM main.resource_access_admission_root_owners WHERE `+constraint+` LIMIT 1`, rootArgs...)
-	if err != nil {
-		return fmt.Errorf("board card ref denial roots: %w", err)
-	}
-	hides := rootRows.Next()
-	rootErr := rootRows.Err()
-	rootRows.Close()
-	if rootErr != nil || !hides {
-		return rootErr
+	if !privateAccessReader(ctx) {
+		constraint := "unconditional=1"
+		rootArgs := []any{}
+		if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
+			constraint = "(unconditional=1 OR owner<>?)"
+			rootArgs = append(rootArgs, scope.ActorID)
+		}
+		rootRows, err := q.QueryContext(ctx, `SELECT 1 FROM main.resource_access_admission_root_owners WHERE `+constraint+` LIMIT 1`, rootArgs...)
+		if err != nil {
+			return fmt.Errorf("board card ref denial roots: %w", err)
+		}
+		hides := rootRows.Next()
+		rootErr := rootRows.Err()
+		rootRows.Close()
+		if rootErr != nil || !hides {
+			return rootErr
+		}
 	}
 	ids := []string{}
 	for _, refs := range out {
@@ -157,10 +161,15 @@ func dropDeniedBoardCardRefs(ctx context.Context, q sqlRowsQuerier, out map[stri
 	if constraint == "" {
 		return nil
 	}
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT r.id
-		FROM main.resource_access_admission_owners r
-		WHERE r.ledger = (`+admissionLedgerSQL+`) AND r.kind = 'card'
-		  AND r.id IN (SELECT value FROM json_each(?)) AND `+constraint, append([]any{string(encoded)}, args...)...)
+	query := `SELECT DISTINCT r.id FROM main.resource_access_admission_owners r
+		WHERE r.ledger = (` + admissionLedgerSQL + `) AND r.kind = 'card'
+		  AND r.id IN (SELECT value FROM json_each(?)) AND ` + constraint
+	if privateAccessReader(ctx) {
+		var denied string
+		denied, args = cardDenialSQL(ctx, "j.value")
+		query = `SELECT j.value FROM json_each(?) j WHERE ` + denied
+	}
+	rows, err := q.QueryContext(ctx, query, append([]any{string(encoded)}, args...)...)
 	if err != nil {
 		return fmt.Errorf("filter board card ref preview: %w", err)
 	}
