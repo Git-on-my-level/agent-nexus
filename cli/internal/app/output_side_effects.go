@@ -17,7 +17,7 @@ func commandSideEffectClass(command string) string {
 	if command == "rulings pull" {
 		return "local_operational_write"
 	}
-	if command == "work briefing" || command == "rulings list" || command == "rulings show" || command == "rulings check" {
+	if command == "work briefing" || command == "rulings list" || command == "rulings show" || command == "rulings check" || command == "rulings test" || command == "ask lint" || command == "policy show" || command == "policy history" {
 		return "read_only"
 	}
 	if command == "work checkpoint" {

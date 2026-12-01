@@ -42,9 +42,11 @@ type rulingProposalArgs struct {
 	date, scope, topic, title, bodyFile, quote string
 	aliases                                    []string
 	relations                                  []rulingRelation
+	matcher                                    rulingMatcherArgs
 }
 
 func (p *rulingProposalArgs) bind(fs *flag.FlagSet) {
+	p.matcher.bind(fs)
 	fs.StringVar(&p.date, "id-date", "", "Pinned ID or decision date")
 	fs.StringVar(&p.scope, "scope", "", "workspace or account")
 	fs.StringVar(&p.topic, "topic", "", "Ruling topic")
@@ -70,6 +72,9 @@ func (p rulingProposalArgs) validate() error {
 		return errnorm.Usage("invalid_ruling_proposal", "--scope account|workspace, --topic, --quote and --body-file are required")
 	}
 	if err := validateRulingRelations(p.date, p.relations); err != nil {
+		return err
+	}
+	if _, err := p.matcher.request(); err != nil {
 		return err
 	}
 	return validateRulingAliases(p.aliases)
@@ -99,6 +104,7 @@ func validateRulingAliases(aliases []string) error {
 }
 
 type rulingProposal struct {
+	Matcher          map[string]any   `json:"matcher,omitempty"`
 	ID               string           `json:"ruling_id"`
 	Aliases          []string         `json:"aliases,omitempty"`
 	Scope            string           `json:"scope"`
@@ -152,6 +158,13 @@ func (a *App) proposeRuling(ctx context.Context, cfg config.Resolved, args rulin
 		title = strings.TrimSpace(strings.TrimLeft(line, "#"))
 	}
 	req := rulingProposal{ID: args.date, Title: title, Body: string(body), Quote: args.quote, Scope: args.scope, Topic: args.topic, Aliases: args.aliases, Relations: args.relations}
+	req.Matcher, err = args.matcher.request()
+	if err != nil {
+		return nil, err
+	}
+	if args.matcher.source != "" {
+		req.Source = args.matcher.source
+	}
 	if err := req.validateContent(); err != nil {
 		return nil, err
 	}
@@ -205,6 +218,9 @@ func (a *App) proposeRuling(ctx context.Context, cfg config.Resolved, args rulin
 }
 
 func sameRulingProposal(row map[string]any, req rulingProposal) bool {
+	if !sameRulingMatcher(asMap(row["matcher"]), req.Matcher) {
+		return false
+	}
 	if row["status"] != "proposed" {
 		return false
 	}
@@ -334,12 +350,18 @@ func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []st
 // confirmRulings confirms proposals on a human's answered ask. The server
 // checks that the ask names each ruling ID and that a human answered Confirm.
 // A human confirms in Decide instead.
-func (a *App) confirmRulings(ctx context.Context, cfg config.Resolved, ids []string, decision string) (*commandResult, error) {
+func (a *App) confirmRulings(ctx context.Context, cfg config.Resolved, ids []string, decision string, suppliedMode ...string) (*commandResult, error) {
 	rulings := []map[string]any{}
 	lines := []string{}
 	for _, id := range ids {
-		key := fmt.Sprintf("confirm:%x", sha256.Sum256([]byte(id+"\x00"+decision)))
-		result, err := a.invokeRawJSON(ctx, cfg, "rulings confirm", http.MethodPost, "/rulings/"+id+"/confirm", map[string]any{"idempotency_key": key, "decision_ref": decision})
+		keyMaterial := id + "\x00" + decision
+		body := map[string]any{"decision_ref": decision}
+		if len(suppliedMode) > 0 && suppliedMode[0] != "" {
+			body["mode"] = suppliedMode[0]
+			keyMaterial += "\x00" + suppliedMode[0]
+		}
+		body["idempotency_key"] = fmt.Sprintf("confirm:%x", sha256.Sum256([]byte(keyMaterial)))
+		result, err := a.invokeRawJSON(ctx, cfg, "rulings confirm", http.MethodPost, "/rulings/"+id+"/confirm", body)
 		if err != nil {
 			// Confirmations replay by request key, so rerunning is safe.
 			return nil, err

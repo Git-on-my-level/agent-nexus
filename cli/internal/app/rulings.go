@@ -10,7 +10,7 @@ import (
 )
 
 func rulingsUsage() string {
-	return "usage: anx rulings list|show|pull|check|propose|import|withdraw|confirm (see anx rulings --help)"
+	return "usage: anx rulings list|show|pull|check|propose|import|withdraw|confirm|test (see anx rulings --help)"
 }
 
 type rulingsArgs struct {
@@ -18,7 +18,7 @@ type rulingsArgs struct {
 	includeRevoked, strictLegacy bool
 	dryRun                       bool
 	paths, ids                   []string
-	decision                     string
+	decision, mode               string
 	maxEntries                   int
 	proposal                     rulingProposalArgs
 }
@@ -35,6 +35,13 @@ func parseRulingsArgs(args []string) (rulingsArgs, error) {
 	case "list":
 		fs.BoolVar(&parsed.includeRevoked, "include-revoked", false, "Include inactive and proposed rulings")
 	case "show", "pull":
+	case "test":
+		if len(input) == 0 {
+			return parsed, errnorm.Usage("invalid_args", "usage: anx rulings test <id> --ask-file ask.md")
+		}
+		parsed.ref = strings.TrimPrefix(input[0], "ruling:")
+		input = input[1:]
+		fs.StringVar(&parsed.file, "ask-file", "", "Ask Markdown file")
 	case "check":
 		fs.StringVar(&parsed.surfaces, "surfaces", "", "Enforcement surface globs")
 		fs.BoolVar(&parsed.strictLegacy, "strict-legacy", false, "Fail bare active legacy citations")
@@ -62,6 +69,9 @@ func parseRulingsArgs(args []string) (rulingsArgs, error) {
 	case "propose":
 		parsed.proposal.bind(fs)
 	case "withdraw", "confirm":
+		if parsed.verb == "confirm" {
+			fs.StringVar(&parsed.mode, "mode", "", "shadow or live")
+		}
 		fs.StringVar(&parsed.decision, "decision", "", "event:<ask-id> of an ask listing the rulings' content digests that the human answered Confirm all")
 		// Accept --decision before or after the ruling IDs.
 		var options []string
@@ -73,7 +83,7 @@ func parseRulingsArgs(args []string) (rulingsArgs, error) {
 				i = len(input)
 			case strings.HasPrefix(token, "-"):
 				options = append(options, token)
-				if (token == "--decision" || token == "-decision") && i+1 < len(input) {
+				if (token == "--decision" || token == "-decision" || token == "--mode" || token == "-mode") && i+1 < len(input) {
 					i++
 					options = append(options, input[i])
 				}
@@ -106,12 +116,17 @@ func parseRulingsArgs(args []string) (rulingsArgs, error) {
 			}
 			seen[id] = true
 		}
-		if parsed.verb == "confirm" && !strings.HasPrefix(parsed.decision, "event:") {
+		if parsed.mode != "" && parsed.mode != "shadow" && parsed.mode != "live" {
+			return parsed, errnorm.Usage("invalid_flags", "--mode must be shadow or live")
+		}
+		if parsed.verb == "confirm" && (parsed.decision != "" || parsed.mode == "") && !strings.HasPrefix(parsed.decision, "event:") {
 			return parsed, errnorm.Usage("invalid_flags", "--decision event:<ask-id> is required: file one anx ask listing each ruling's content_digest with proposals Confirm all and Hold, and pass it once the human answers")
 		}
 		return parsed, nil
 	}
 	switch {
+	case parsed.verb == "test" && (!validRulingDateID(parsed.ref) || parsed.file == ""):
+		return parsed, errnorm.Usage("invalid_args", "usage: anx rulings test <id> --ask-file ask.md")
 	case parsed.verb == "show" && fs.NArg() == 1:
 		parsed.ref = fs.Arg(0)
 	case parsed.verb == "show" || fs.NArg() != 0:
@@ -146,7 +161,13 @@ func (a *App) runRulings(ctx context.Context, args []string, cfg config.Resolved
 	case "withdraw":
 		return a.withdrawRulings(ctx, cfg, p.ids)
 	case "confirm":
-		return a.confirmRulings(ctx, cfg, p.ids, p.decision)
+		return a.confirmRulings(ctx, cfg, p.ids, p.decision, p.mode)
+	case "test":
+		sample, err := a.askSample(ctx, cfg, p.file)
+		if err != nil {
+			return nil, err
+		}
+		return a.invokeRawJSON(ctx, cfg, "rulings test", "POST", "/rulings/"+p.ref+"/matcher/test", sampleAskRequest(sample))
 	}
 	snapshot, err := a.collectRulings(ctx, cfg, p.verb == "pull", p.verb == "list" || p.verb == "show")
 	if err != nil {
@@ -214,6 +235,13 @@ func formatRuling(ruling map[string]any, detail bool) string {
 		line := fmt.Sprintf("%s  %q · %s · %s/%s", anyString(ruling["ruling_id"]), anyString(ruling["question"]), anyString(ruling["status"]), anyString(ruling["scope"]), anyString(ruling["topic"]))
 		if next := anyString(ruling["superseded_by"]); next != "" {
 			line += " → " + next
+		}
+		if m := asMap(ruling["matcher"]); m != nil {
+			line += fmt.Sprintf(" · matcher %s/%s", anyString(m["mode"]), anyString(m["effect"]))
+			if detail {
+				p := asMap(ruling["preview"])
+				line += fmt.Sprintf("\nHistory preview: %d of %d matched, %d open", intValue(p["matched"]), intValue(p["scanned"]), intValue(p["open_now"]))
+			}
 		}
 		if detail {
 			line += "\n" + anyString(ruling["body"]) + "\nSource quote: " + anyString(ruling["source_quote"])

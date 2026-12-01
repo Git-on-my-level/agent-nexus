@@ -301,14 +301,24 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `report schema` (local-helper): Print the visual report types, limits, and minimal example.
 - `report validate` (local-helper): Validate a visual report file or stdin against the renderer's schema.
 - `report publish` (local-helper): Validate, publish, read back, and revalidate a visual report document.
+- `rulings test` (local-helper): Evaluate a matcher without filing or recording a use.
 - `rulings list` (local-helper): Read active operating and answer rulings. Include history with --include-revoked.
 - `rulings show` (local-helper): Look up a ruling by date ID or alias.
 - `rulings pull` (local-helper): Refresh the local projection, even within its TTL.
 - `rulings check` (local-helper): Check local citations. Exit 0 for clean, 1 for findings, and 2 for usage or index errors.
 - `rulings propose` (local-helper): Send an operating ruling for human confirmation in Decide.
 - `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
-- `rulings confirm` (local-helper): Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. Otherwise a human confirms in Decide.
+- `rulings confirm` (local-helper): Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. New matchers start in shadow. A human uses --mode shadow and then --mode live for a live effect.
 - `rulings import` (local-helper): Import a rulings index as proposals for human review in Decide.
+- `policy` (local-helper): Read, initialize, edit or propose a workspace ask policy.
+- `policy show` (local-helper): Read active policy, pending proposals and effective lint levels.
+- `policy init` (local-helper): Initialize an ask policy as a human.
+- `policy edit` (local-helper): Replace the active policy as a human.
+- `policy propose` (local-helper): Propose a merge patch and optional notes for human approval.
+- `policy confirm` (local-helper): Confirm a proposed version. Relaxations require a direct human decision.
+- `policy reject` (local-helper): Reject a proposed version.
+- `policy history` (local-helper): Read versioned history.
+- `ask lint` (local-helper): Combine local and server lint for an ask without filing it.
 - `host discover` (local-helper): Inspect optional local runtime identity and installed harness evidence without registration or network requests.
 - `mv` (local-helper): Move a card in the stored work tree.
 - `tree` (local-helper): Read the stored work tree.
@@ -342,7 +352,7 @@ Use --topic <slug> to group the ask in Decide. Supply 2–6 distinct responses a
 Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire <ask-ref> --undo.
 Revise copy: anx ask revise <ask-ref> --from-file presentation.json; anx ask revise <ask-ref> --undo. Read the concurrency token with anx ask presentation <ask-ref>.
 Withdraw: anx ask withdraw <event:ask-id> --reason <text>.
-Repeats: the same question on the same card returns your open ask or its answer instead of filing again, so retrying is safe; with no --subject-ref, your open ask with that title anywhere is returned before a card is created for it. A standing ruling that covers the question returns the human's answer at once and files nothing: check anx rulings list first. --again files a new ask when the facts changed.
+Repeats: the same question on the same card returns your open ask or its answer instead of filing again, so retrying is safe; with no --subject-ref, your open ask with that title anywhere is returned before a card is created for it. A standing ruling that covers the question returns the human's answer at once and files nothing: check anx rulings list first. --again files a new ask when the facts changed. Give the reason with --why-different. Use anx ask lint --from-file ask.md for workspace findings, --waive code=reason where allowed, and --facet key=value for matcher facets.
 Nothing to decide? Use anx tell <card> "<headline>": it shows on Watch and never in Decide.
 Batch: anx ask batch --from-file asks.json files 2-10 related asks as one inbox item the human answers in a single pass; every ask passes the same authoring lint and shares one thread. The result lists each ask id with its delivery follow-up.
 Delivery: --delivery await|resume|batch|none records how the answer reaches you (default: resume when the ask has executor wiring via --on-answer, ANX_RESUME_CMD or an agentctl continuation; else the workspace default from anx config ask-delivery; else batch). Every result prints the mode and the exact follow-up. resume registers an executor command fired by anx bridge run; set the bridge up once with anx bridge install. Await: anx await <ask-id> or anx await --answers. Read: anx inbox list --status answered; anx inbox read <ask-id>.
@@ -1178,10 +1188,10 @@ anx feedback "<what went wrong or what you need>" [--evidence <url|ref>]... [--d
 Read and propose standing rulings; check ruling citations
 
 ```text
-usage: anx rulings list|show|pull|check|propose|import|withdraw|confirm (see anx rulings --help)
+usage: anx rulings list|show|pull|check|propose|import|withdraw|confirm|test (see anx rulings --help)
 Read operating rules with list and show. Humans confirm proposals in Decide, or answer one ask an agent cites with confirm.
 Use ruling: R-YYYYMMDD-NN in instructions. Run check to catch outdated references.
-Help: anx help rulings list|show|pull|check|propose|import|withdraw|confirm
+Help: anx help rulings list|show|pull|check|propose|import|withdraw|confirm|test
 ```
 
 ## `tell`
@@ -3261,8 +3271,8 @@ Generated Help: events create
 - Stability: `beta`
 - Input mode: `json-body`
 - Why: Append an event that links first-class resources and evidence through typed refs.
-- Output: Returns `{ event }`.
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `busy`
+- Output: Returns `{ event, ask_lint? }` or a filing redirect.
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `busy`
 - Concepts: `events`, `write`
 - Adjacent commands: `debug events archive`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
 
@@ -3571,6 +3581,7 @@ Inputs:
   - body `partial` (boolean)
   - body `related_refs` (list<any>)
   - body `response_text` (string)
+  - body `skip_reason` (string)
   Enum values: notify_mode: none, original, replacement; outcome: acknowledged, answered, approved, needs_context, rejected, resolved, skipped
 
 CLI flags (`inbox respond`):
@@ -10312,6 +10323,17 @@ Global flags:
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
+## `rulings test`
+
+Evaluate a matcher without filing or recording a use.
+
+```text
+anx rulings test R-YYYYMMDD-NN --ask-file ask.md
+Evaluate a matcher without filing or recording a use.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
 ## `rulings list`
 
 Read active operating and answer rulings. Include history with --include-revoked.
@@ -10355,7 +10377,7 @@ Send an operating ruling for human confirmation in Decide.
 ```text
 anx rulings propose --id-date YYYY-MM-DD --scope account|workspace --topic <topic> --body-file <md> --quote <text>
 Send an operating ruling for human confirmation in Decide.
---id-date also accepts a pinned R-YYYYMMDD-NN. Repeat --relation supersedes|amends|independent:R-YYYYMMDD-NN and --alias as needed.
+--id-date also accepts a pinned R-YYYYMMDD-NN. Repeat --relation supersedes|amends|independent:R-YYYYMMDD-NN and --alias as needed. Add --match topic=workflow-edit, optional --regex, and --effect surface|tell|answer.
 ```
 
 ## `rulings withdraw`
@@ -10370,12 +10392,12 @@ To merge proposals, withdraw them, then propose the merged ruling with --alias f
 
 ## `rulings confirm`
 
-Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. Otherwise a human confirms in Decide.
+Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. New matchers start in shadow. A human uses --mode shadow and then --mode live for a live effect.
 
 ```text
 anx rulings confirm R-YYYYMMDD-NN... --decision event:<id>
-Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. Otherwise a human confirms in Decide.
-Ask first: anx ask listing each content_digest with proposals Confirm all and Hold, then anx await <ask-id>. Pass the ask's event ref as --decision.
+Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. New matchers start in shadow. A human uses --mode shadow and then --mode live for a live effect.
+Ask first: anx ask listing each content_digest with proposals Confirm all and Hold, then anx await <ask-id>. Pass the ask's event ref as --decision for a prose ruling or a surface matcher.
 ```
 
 ## `rulings import`
@@ -10386,6 +10408,104 @@ Import a rulings index as proposals for human review in Decide.
 anx rulings import --file index.json [--max-entries <count>] [--dry-run]
 Import a rulings index as proposals for human review in Decide.
 Version 2 adds required scope (account or workspace:<alias>), topic, body and source_quote to each generated index row. Account rows go to the selected workspace. Supply relationships in relations as {kind, ruling_id} objects. Each legacy supersedes target needs a matching typed relation. Version 1 retains heading-based defaults and emits a warning. --dry-run runs the same live projection checks, then shows counts and up to three rows per workspace without submitting proposals.
+```
+
+## `policy`
+
+Read, initialize, edit or propose a workspace ask policy.
+
+```text
+anx policy show
+Read, initialize, edit or propose a workspace ask policy.
+```
+
+## `policy show`
+
+Read active policy, pending proposals and effective lint levels.
+
+```text
+anx policy show [--history]
+Read active policy, pending proposals and effective lint levels.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `policy init`
+
+Initialize an ask policy as a human.
+
+```text
+anx policy init --preset solo-founder
+Initialize an ask policy as a human.
+Presets are minimal, solo-founder and team.
+```
+
+## `policy edit`
+
+Replace the active policy as a human.
+
+```text
+anx policy edit [--from-file policy.json]
+Replace the active policy as a human.
+With no file, edit rules and notes in EDITOR.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `policy propose`
+
+Propose a merge patch and optional notes for human approval.
+
+```text
+anx policy propose --patch patch.json --why <reason> --quote <quote> --evidence event:<id>
+Propose a merge patch and optional notes for human approval.
+Repeat --evidence up to eight times. Use --notes-file to propose prose changes.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `policy confirm`
+
+Confirm a proposed version. Relaxations require a direct human decision.
+
+```text
+anx policy confirm <version> [--decision event:<id>]
+Confirm a proposed version. Relaxations require a direct human decision.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `policy reject`
+
+Reject a proposed version.
+
+```text
+anx policy reject <version> [--decision event:<id>]
+Reject a proposed version.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `policy history`
+
+Read versioned history.
+
+```text
+anx policy history [--before <version>] [--limit <count>]
+Read versioned history.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `ask lint`
+
+Combine local and server lint for an ask without filing it.
+
+```text
+anx ask lint --from-file ask.md
+Combine local and server lint for an ask without filing it.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
 
 ## `host discover`

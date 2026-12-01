@@ -113,6 +113,14 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 		result, err := a.runAskBatch(ctx, args[2:], cfg)
 		return "ask batch", result, err
 	}
+	if args[0] == "ask" && len(args) > 1 && args[1] == "lint" {
+		result, err := a.runAskLint(ctx, cfg, args[2:])
+		return "ask lint", result, err
+	}
+	if args[0] == "policy" {
+		result, err := a.runAskPolicy(ctx, args[1:], cfg)
+		return strings.Join(args[:min(len(args), 2)], " "), result, err
+	}
 	if args[0] == "ask" || args[0] == "review" || args[0] == "escalate" {
 		result, err := a.runHumanAttentionCommand(ctx, args[0], args[1:], cfg)
 		return args[0], result, err

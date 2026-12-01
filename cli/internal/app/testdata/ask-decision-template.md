@@ -50,6 +50,7 @@ evidence: []
 # Label=URL is an inline flag syntax, not the YAML evidence shape.
 # Every named pull request, even in details, needs its own pull-request URL;
 # a checks or commit URL does not qualify. Omit unrelated reference history.
-# Preview: anx ask --from-file ask.md --preview
+# Preview locally: anx ask --from-file ask.md --preview
+# Check workspace policy: anx ask lint --from-file ask.md
 # Publish: add subject_ref: card:<your-card> to frontmatter, then anx ask --from-file ask.md.
 ---
