@@ -268,11 +268,13 @@ func TestWALWatchdogVacuumGate(t *testing.T) {
 		wal        int64
 		checkpoint walCheckpointResult
 		wantCalls  int
+		wasPinned  bool
 	}{
-		{"small tail", 16 << 20, walCheckpointResult{logFrames: 80, checkpointedFrames: 79}, 1},
-		{"pinned", defaultWALWarnBytes + 1, walCheckpointResult{logFrames: 80, checkpointedFrames: 30}, 0},
-		{"large", defaultWALWarnBytes + 1, walCheckpointResult{logFrames: 80, checkpointedFrames: 80}, 0},
-		{"busy", 16 << 20, walCheckpointResult{busy: 1}, 0},
+		{"small tail", 16 << 20, walCheckpointResult{logFrames: 80, checkpointedFrames: 79}, 1, false},
+		{"previously pinned", 16 << 20, walCheckpointResult{logFrames: 80, checkpointedFrames: 79}, 0, true},
+		{"pinned", defaultWALWarnBytes + 1, walCheckpointResult{logFrames: 80, checkpointedFrames: 30}, 0, false},
+		{"large", defaultWALWarnBytes + 1, walCheckpointResult{logFrames: 80, checkpointedFrames: 80}, 0, false},
+		{"busy", 16 << 20, walCheckpointResult{busy: 1}, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vacuum := &fakeIncrementalVacuumExecutor{}
@@ -289,9 +291,32 @@ func TestWALWatchdogVacuumGate(t *testing.T) {
 				openVacuum: func(context.Context) (incrementalVacuumExecutor, error) { return vacuum, nil },
 				logf:       t.Logf,
 			}
+			watchdog.lastPinned.Store(tc.wasPinned)
 			watchdog.tick(context.Background())
 			if vacuum.calls != tc.wantCalls {
 				t.Fatalf("vacuum ran %d times, want %d", vacuum.calls, tc.wantCalls)
+			}
+		})
+	}
+}
+
+func TestIncrementalVacuumAdaptiveBudgetUsesElapsedTime(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		pages     int
+		reclaimed int64
+		elapsed   time.Duration
+		want      int
+	}{
+		{"fast full batch", 512, 512, 100 * time.Millisecond, 1024},
+		{"small freelist", 512, 128, 100 * time.Millisecond, 512},
+		{"steady", 1024, 1024, 350 * time.Millisecond, 1024},
+		{"slow batch", 1024, 1024, 600 * time.Millisecond, 512},
+		{"growth cap", 4096, 4096, 100 * time.Millisecond, 4096},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nextVacuumPageBudget(tc.pages, tc.reclaimed, tc.elapsed, nil); got != tc.want {
+				t.Fatalf("next budget = %d, want %d", got, tc.want)
 			}
 		})
 	}

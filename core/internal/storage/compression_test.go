@@ -213,22 +213,39 @@ func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
 	if err := db.QueryRowContext(ctx, edgeQuery, "legacy").Scan(&edge); err != nil || edge != originalEdge {
 		t.Fatalf("encoding-only update rebuilt the edge: %d -> %d, %v", originalEdge, edge, err)
 	}
-	for _, tc := range []struct{ mode, want string }{{"off", "text"}, {"read-only", "text"}, {"on", "blob"}} {
-		t.Run(tc.mode, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, manifestType string
+		packed                   bool
+	}{
+		{"default", "", "text", false},
+		{"off", "off", "text", false},
+		{"read-only", "read-only", "text", false},
+		{"on", "on", "blob", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ANX_STORAGE_COMPRESSION", tc.mode)
-			if _, err := db.ExecContext(ctx, insert, tc.mode, manifest); err != nil {
+			if _, err := db.ExecContext(ctx, insert, tc.name, manifest); err != nil {
 				t.Fatal(err)
 			}
 			var kind, decoded string
 			q := `SELECT typeof(content_refs_json),` + resourceaccess.ManifestSQL("content_refs_json") + ` FROM artifacts WHERE id=?`
-			if err := db.QueryRowContext(ctx, q, tc.mode).Scan(&kind, &decoded); err != nil || kind != tc.want || decoded != string(manifest) {
+			if err := db.QueryRowContext(ctx, q, tc.name).Scan(&kind, &decoded); err != nil || kind != tc.manifestType || decoded != string(manifest) {
 				t.Fatalf("manifest %s decoded %d bytes: %v", kind, len(decoded), err)
 			}
-			if err := db.QueryRowContext(ctx, edgeQuery, tc.mode).Scan(&edge); err != nil {
+			if err := db.QueryRowContext(ctx, edgeQuery, tc.name).Scan(&edge); err != nil {
 				t.Fatal(err)
 			}
 			if err := db.QueryRowContext(ctx, q, "legacy").Scan(&kind, &decoded); err != nil || kind != "blob" || decoded != string(manifest) {
-				t.Fatalf("backfilled manifest unreadable in %s mode: %v", tc.mode, err)
+				t.Fatalf("backfilled manifest unreadable in %s mode: %v", tc.name, err)
+			}
+			body := strings.Repeat("long atom payload ", 100) + tc.name
+			if _, err := db.ExecContext(ctx, `INSERT INTO resource_access_edges(source_kind,source_id,target_ref) VALUES('artifact',?,?)`, tc.name, body); err != nil {
+				t.Fatal(err)
+			}
+			var stored []byte
+			atom := `SELECT typeof(body),body,` + resourceaccess.AtomBodySQL("body", "atom_key") + ` FROM resource_access_atom_bodies WHERE atom_key=unhex(?)`
+			if err := db.QueryRowContext(ctx, atom, resourceaccess.AtomKey(body)).Scan(&kind, &stored, &decoded); err != nil || storagecodec.IsPackedRow(stored, kind) != tc.packed || decoded != body {
+				t.Fatalf("atom packed = %t, decoded %d bytes, %v", storagecodec.IsPackedRow(stored, kind), len(decoded), err)
 			}
 		})
 	}
