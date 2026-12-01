@@ -191,6 +191,7 @@ var recentMigrations = []migration{
 			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
 	}},
 	{Version: admissionLedger1Version, AfterApply: prepareAdmissionLedger1Retirement, Verify: verifyAdmissionLedger1Retired},
+	{Version: compressionVersion, AfterApply: installStorageCompression},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

@@ -3,12 +3,16 @@ package primitives
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"agent-nexus-core/internal/storagecodec"
 )
 
 func TestResourceAccessBlobContentAndDocumentSearch(t *testing.T) {
-	t.Parallel()
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
 	ws, err := initializeTestWorkspace(ctx, t.TempDir())
 	if err != nil {
@@ -24,7 +28,7 @@ func TestResourceAccessBlobContentAndDocumentSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := anyStringValue(private["ref"])
-	content := map[string]any{"report": map[string]any{"ref": ref, "title": "BlobSecret"}}
+	content := map[string]any{"report": map[string]any{"ref": ref, "title": "BlobSecret", "detail": strings.Repeat("Compressible evidence details. ", 80)}}
 	a, err := s.CreateArtifact(ctx, "owner", map[string]any{"kind": "note", "refs": []string{}}, content, "structured")
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +37,7 @@ func TestResourceAccessBlobContentAndDocumentSearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	attachment, err := s.CreateArtifactAttachment(ctx, "owner", map[string]any{"refs": []string{}}, "text/markdown", "note.md", strings.NewReader("BlobSecret [evidence]("+ref+")\xff"), 1024)
+	attachment, err := s.CreateArtifactAttachment(ctx, "owner", map[string]any{"refs": []string{}}, "text/markdown", "note.md", strings.NewReader("BlobSecret [evidence]("+ref+")"+strings.Repeat(" details", 90)+"\xff"), 1024)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,6 +52,13 @@ func TestResourceAccessBlobContentAndDocumentSearch(t *testing.T) {
 	comment := "CommentSecret [evidence](" + ref + ")"
 	if _, err = s.CreateDocumentComment(ctx, "owner", anyStringValue(public["id"]), comment, ""); err != nil {
 		t.Fatal(err)
+	}
+	for _, artifact := range []map[string]any{a, pair, attachment} {
+		path := filepath.Join(ws.Layout().ArtifactContentDir, anyStringValue(artifact["content_hash"]))
+		stored, err := os.ReadFile(path)
+		if err != nil || !strings.HasPrefix(string(stored), storagecodec.BlobMagic) {
+			t.Fatalf("fixture blob was not compressed: %v", err)
+		}
 	}
 	for _, actor := range []string{"stranger", "unauthorized-agent", "owner"} {
 		scope := WithAccessScope(ctx, AccessScope{ActorID: actor})

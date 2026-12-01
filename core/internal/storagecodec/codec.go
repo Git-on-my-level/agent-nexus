@@ -1,0 +1,87 @@
+// Package storagecodec implements the workspace's marked zstd storage format.
+package storagecodec
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+
+	"github.com/klauspost/compress/zstd"
+)
+
+const (
+	RowMagic      = "ANXZ1\x00"
+	BlobMagic     = "ANXBLOBZ1\n"
+	RowThreshold  = 256
+	BlobThreshold = 512
+	MaxRowBytes   = 64 << 20
+)
+
+type Mode string
+
+const (
+	On       Mode = "on"
+	Off      Mode = "off"
+	ReadOnly Mode = "read-only"
+)
+
+func Environment() (Mode, error) {
+	switch mode := Mode(strings.TrimSpace(os.Getenv("ANX_STORAGE_COMPRESSION"))); mode {
+	case "", On:
+		return On, nil
+	case Off, ReadOnly:
+		return mode, nil
+	default:
+		return "", fmt.Errorf("ANX_STORAGE_COMPRESSION must be on, off, or read-only")
+	}
+}
+
+var rowEncoder = sync.OnceValues(func() (*zstd.Encoder, error) {
+	return zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1), zstd.WithZeroFrames(true))
+})
+var rowDecoder = sync.OnceValues(func() (*zstd.Decoder, error) {
+	return zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(MaxRowBytes))
+})
+
+func SavesEnough(before, after int64) bool {
+	return after < before && before-after >= (before+9)/10
+}
+
+// PackRow returns nil when the original row representation should be kept.
+// A magic-prefixed atom can be kept raw while writes are disabled because its
+// digest distinguishes it from encoded data. Manifest TEXT is self-identifying.
+func PackRow(raw []byte, mode Mode) ([]byte, error) {
+	if mode != On || len(raw) > MaxRowBytes {
+		return nil, nil
+	}
+	collision := bytes.HasPrefix(raw, []byte(RowMagic))
+	if len(raw) < RowThreshold && !collision {
+		return nil, nil
+	}
+	enc, err := rowEncoder()
+	if err != nil {
+		return nil, err
+	}
+	packed := enc.EncodeAll(raw, []byte(RowMagic))
+	if collision || SavesEnough(int64(len(raw)), int64(len(packed))) {
+		return packed, nil
+	}
+	return nil, nil
+}
+
+func IsPackedRow(raw []byte, sqliteType string) bool {
+	return sqliteType == "blob" && bytes.HasPrefix(raw, []byte(RowMagic))
+}
+
+func DecodeRow(raw []byte, sqliteType string) ([]byte, error) {
+	if !IsPackedRow(raw, sqliteType) {
+		return raw, nil
+	}
+	dec, err := rowDecoder()
+	if err != nil {
+		return nil, err
+	}
+	return dec.DecodeAll(raw[len(RowMagic):], nil)
+}

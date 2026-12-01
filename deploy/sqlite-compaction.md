@@ -200,16 +200,22 @@ workspaces into one maintenance action.
 
 ## Online reclaim after compaction
 
-Once the workspace runs on the compacted file, the normal watchdog tick can
-reclaim freed pages without another outage. It acts only when
-`PRAGMA auto_vacuum=2` and the freelist exceeds both the absolute and relative
-thresholds, then runs at most `ANX_SQLITE_INCREMENTAL_VACUUM_PAGES` (default
-2048 pages, 8 MiB at 4 KiB pages; maximum 65536) per tick with a short busy
-timeout. It is a
-no-op on `auto_vacuum=NONE` databases. See the
-[core runbook](../core/docs/runbook.md#sqlite-incremental-vacuum) for the
-threshold and timeout knobs. This online path does not convert an existing
-`auto_vacuum=NONE` file; use the offline procedure above for that.
+The watchdog reclaims free pages online on mode-2 databases, including newly
+created workspaces and compacted workspaces. The defaults require 64 MiB and
+10% free, a checkpoint with no pinned frames, and a WAL below the warning
+threshold. The default budget starts at 4,096 pages (16 MiB at 4 KiB pages) and
+rises as the free share increases. A busy tick yields to workspace traffic.
+See the [core runbook](../core/docs/runbook.md#sqlite-incremental-vacuum) for the
+thresholds and time bounds.
+
+Storage compression can free additional pages at the existing page size.
+`anx-storage-compress --workspace <directory> --vacuum` rewrites eligible
+values and drains the freelist in mode 2. `anx-sqlite-compact` also repacks
+unused space inside live pages and can convert existing mode-0 databases.
+Both compaction tools preserve encoded values byte for byte. A SQLite
+backup and restore retains the database's auto-vacuum setting.
+See the [storage compression reference](../core/docs/storage-compression.md)
+for the complete command and compatibility details.
 
 ## Self-host operators
 

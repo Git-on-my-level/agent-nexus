@@ -12,6 +12,8 @@ import (
 
 	"agent-nexus-core/internal/handles"
 	"modernc.org/sqlite"
+
+	"agent-nexus-core/internal/storagecodec"
 )
 
 // Scan explicit references in both structured content and prose/Markdown. The
@@ -199,7 +201,17 @@ func ReferenceAtomsJSON(value string) string {
 // decoding never constructs this type; authorization still scans its contents.
 type ReferenceManifest string
 
-func (m ReferenceManifest) Value() (driver.Value, error) { return string(m), nil }
+func (m ReferenceManifest) Value() (driver.Value, error) {
+	mode, err := storagecodec.Environment()
+	if err != nil {
+		return nil, err
+	}
+	packed, err := storagecodec.PackRow([]byte(m), mode)
+	if err != nil || packed != nil {
+		return packed, err
+	}
+	return string(m), nil
+}
 
 func ContentReferenceAtomsJSON(value, contentType string) ReferenceManifest {
 	contentType = strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]))

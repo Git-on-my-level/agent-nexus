@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sync"
 
+	"agent-nexus-core/internal/storagecodec"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -50,6 +52,9 @@ func NewLayout(root string) Layout {
 }
 
 func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace, error) {
+	if _, err := storagecodec.Environment(); err != nil {
+		return nil, err
+	}
 	maintenanceConfig, err := loadSQLiteMaintenanceConfig()
 	if err != nil {
 		return nil, err

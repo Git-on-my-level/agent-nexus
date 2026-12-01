@@ -178,7 +178,7 @@ type cardRevisionContentWork struct {
 // later revision waits for the next chunk, as it did when rows were read one
 // at a time.
 func loadCardRevisionContentWork(ctx context.Context, tx *sql.Tx) ([]cardRevisionContentWork, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT cr.revision_id, cr.card_id, cr.revision_number, a.id, a.content_hash, a.metadata_json, a.content_refs_json, c.title, c.summary, c.definition_of_done_json
+	rows, err := tx.QueryContext(ctx, `SELECT cr.revision_id, cr.card_id, cr.revision_number, a.id, a.content_hash, a.metadata_json, `+resourceaccess.ManifestSQL("a.content_refs_json")+`, c.title, c.summary, c.definition_of_done_json
 		  FROM card_revisions cr INDEXED BY idx_card_revisions_content_pending
 		  LEFT JOIN cards c ON c.id = cr.card_id
 		  LEFT JOIN artifacts a ON a.id = cr.artifact_id
