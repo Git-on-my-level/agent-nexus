@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"agent-nexus-core/internal/asklint"
 	"github.com/google/uuid"
 )
 
@@ -134,17 +135,32 @@ func (s *Store) AppendTaskAttentionEventBatch(ctx context.Context, actor, reques
 	}
 	stored := make([]map[string]any, 0, len(bodies))
 	var warnings []map[string]any
+	lintMembers := make([]asklint.Result, 0, len(bodies))
 	for _, body := range bodies {
 		storedBody, _, err := s.appendTaskAttentionEventTx(ctx, tx, actor, body)
 		if err != nil {
+			if found, ok := lintError(err); ok {
+				lintMembers = append(lintMembers, found)
+				continue
+			}
 			return nil, false, err
 		}
+		member, ok := storedBody["ask_lint"].(asklint.Result)
+		if !ok {
+			member = emptyAskLint()
+		}
+		lintMembers = append(lintMembers, member)
+		delete(storedBody, "ask_lint")
 		stored = append(stored, storedBody)
-		if warning := AskReviewLinkWarning(ctx, storedBody); warning != nil {
+		if warning := AskReviewLintWarning(storedBody, member); warning != nil {
 			warnings = append(warnings, warning)
 		}
 	}
-	response := map[string]any{"batch_id": batchID, "events": stored}
+	lint := combinedAskLint(lintMembers)
+	if lint.Blocked {
+		return nil, false, &AskLintError{Result: lint}
+	}
+	response := map[string]any{"batch_id": batchID, "events": stored, "ask_lint": lint}
 	if len(warnings) > 0 {
 		response["warnings"] = warnings
 	}

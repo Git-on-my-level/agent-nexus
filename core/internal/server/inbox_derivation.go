@@ -133,6 +133,8 @@ func inboxItemIDVariants(inboxItemID string) []string {
 
 func canonicalHumanAttentionKind(kind string) string {
 	switch strings.TrimSpace(strings.ToLower(kind)) {
+	case "approval":
+		return "ask"
 	case "ask", "review", "escalate":
 		return strings.TrimSpace(strings.ToLower(kind))
 	default:

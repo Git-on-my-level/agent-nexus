@@ -3,6 +3,7 @@ package primitives
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"time"
 )
 
@@ -42,8 +43,40 @@ func (b *briefBuild) decidedForYou() ([]map[string]any, bool, error) {
 	if err = rows.Err(); err != nil {
 		return nil, false, err
 	}
+	rows.Close()
+	hits, err := b.decidedByMatcher(id, since)
+	if err != nil {
+		return nil, false, err
+	}
+	out = append(out, hits...)
+	sort.SliceStable(out, func(i, j int) bool {
+		return anyStringValue(out[i]["answered_at"]) > anyStringValue(out[j]["answered_at"])
+	})
 	out, truncated := trimSection(out, BriefSectionLimit)
 	return out, truncated, nil
+}
+
+func (b *briefBuild) decidedByMatcher(actor, since string) ([]map[string]any, error) {
+	rows, err := b.s.db.QueryContext(b.ctx, `SELECT h.ask_id,h.ruling_id,h.at,COALESCE(e.thread_id,''),
+		COALESCE(json_extract(e.payload_json,'$.payload.title'),''),COALESCE(json_extract(e.payload_json,'$.payload.ruling_answer'),''),
+		COALESCE(json_extract(e.payload_json,'$.payload.subject_ref'),''),COALESCE(json_extract(e.payload_json,'$.payload.ruling_requester'),'')
+		FROM (SELECT ask_id,ruling_id,at FROM ruling_match_log WHERE effect_applied='answer' AND at>=? ORDER BY at DESC,ask_id LIMIT ?) h
+		JOIN events e ON e.id=h.ask_id AND e.trashed_at IS NULL JOIN standing_rulings r ON r.ruling_id=h.ruling_id
+		WHERE COALESCE(json_extract(e.payload_json,'$.payload.ruling_recipient'),'') IN ('',?)`, since, BriefSectionLimit, actor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []map[string]any
+	for rows.Next() {
+		var id, ruling, at, thread, title, answer, subject, requester string
+		if err := rows.Scan(&id, &ruling, &at, &thread, &title, &answer, &subject, &requester); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{"event_ref": "event:" + id, "title": title, "basis": "ruling:" + ruling, "answered_at": at,
+			"answer": answer, "subject_ref": subject, "thread_id": thread, "requester_actor_id": stripActor(requester)})
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) askTopics(ctx context.Context, asks []BriefAsk) (map[string]string, error) {

@@ -102,33 +102,59 @@ type askPolicySnapshot struct {
 // activeAskPolicy consumes the revision and a cache-miss row in one indexed
 // statement. Readers and transactional filings observe the same snapshot.
 func (s *Store) activeAskPolicy(ctx context.Context, q queryRower) (AskPolicyVersion, error) {
+	p, _, err := s.readAskPolicySnapshot(ctx, q, nil)
+	return p, err
+}
+
+type askFilingLookup struct{ requester, titleKey, topic, subject, cutoff string }
+type askFilingSignals struct {
+	skipped  bool
+	matchers []matchedAskRuling
+}
+
+func (s *Store) readAskPolicySnapshot(ctx context.Context, q queryRower, filing *askFilingLookup) (AskPolicyVersion, askFilingSignals, error) {
 	cached := s.askPolicyCache.Load()
 	known := int64(-1)
 	if cached != nil {
 		known = cached.revision
 	}
-	var revision, version int64
+	var revision int64
+	var version int64
 	var rules, notes, digest, decidedAt string
+	var signals askFilingSignals
+	flags := ",0,'[]'"
+	var matcherJSON string
+	var args []any
+	if filing != nil {
+		flags = `, (EXISTS(SELECT 1 FROM ask_skip_signals WHERE requester=? AND title_key=? AND title_key<>'' AND skipped_at>=?)
+		OR EXISTS(SELECT 1 FROM ask_skip_signals WHERE topic=? AND topic<>'' AND subject_ref=? AND subject_ref<>'' AND skipped_at>=?)),
+		` + scopedAskMatchersJSON
+		args = []any{filing.requester, filing.titleKey, filing.cutoff, filing.topic, filing.subject, filing.cutoff}
+	}
+	args = append(args, known)
 	err := q.QueryRowContext(ctx, `SELECT r.version,COALESCE(p.version,0),COALESCE(p.rules_json,''),COALESCE(p.notes_md,''),
-		COALESCE(p.digest,''),COALESCE(p.decided_at,'') FROM ask_policy_revision r
-		LEFT JOIN ask_policy p ON r.version<>? AND p.status='active' WHERE r.singleton=1`, known).
-		Scan(&revision, &version, &rules, &notes, &digest, &decidedAt)
+		COALESCE(p.digest,''),COALESCE(p.decided_at,'')`+flags+` FROM ask_policy_revision r
+		LEFT JOIN ask_policy p ON r.version<>? AND p.status='active' WHERE r.singleton=1`, args...).
+		Scan(&revision, &version, &rules, &notes, &digest, &decidedAt, &signals.skipped, &matcherJSON)
 	if err != nil {
-		return AskPolicyVersion{}, err
+		return AskPolicyVersion{}, signals, err
+	}
+	if signals.matchers, err = s.decodeAskMatchers(matcherJSON); err != nil {
+		return AskPolicyVersion{}, signals, err
 	}
 	if revision == known {
-		return cached.policy, nil
+		return cached.policy, signals, nil
 	}
 	p := defaultAskPolicy()
 	if version != 0 {
 		p.Rules, err = askpolicy.Decode([]byte(rules))
 		if err != nil {
-			return p, err
+			return p, signals, err
 		}
 		p.Version, p.Notes, p.Digest, p.DecidedAt = version, notes, digest, decidedAt
 	}
 	s.askPolicyCache.CompareAndSwap(cached, &askPolicySnapshot{revision: revision, policy: p})
-	return p, nil
+	return p, signals, nil
 }
 
 func (p AskPolicyVersion) brief(now time.Time, cap askpolicy.Level) map[string]any {

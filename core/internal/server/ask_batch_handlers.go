@@ -133,7 +133,7 @@ func handleCreateAskBatch(w http.ResponseWriter, r *http.Request, opts handlerOp
 	// batch instead of filing a second one.
 	response, replayed, err := batchStore.AppendTaskAttentionEventBatch(withAskRequester(r).Context(), actorID, body.RequestKey, requestHash, members)
 	if err != nil {
-		if writeAskReviewLinkError(w, err) || writePrimitiveQuotaViolationError(w, err) {
+		if writeAskLintError(w, err) || writeAskReviewLinkError(w, err) || writePrimitiveQuotaViolationError(w, err) {
 			return
 		}
 		if errors.Is(err, primitives.ErrHumanAttentionAlreadyResponded) {
