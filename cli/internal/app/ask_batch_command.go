@@ -16,6 +16,7 @@ import (
 	"agent-nexus-cli/internal/errnorm"
 	"agent-nexus-cli/internal/output"
 	"agent-nexus-cli/internal/workspaceconfig"
+	"agent-nexus-reviewlinks"
 )
 
 type askBatchEntry struct {
@@ -40,6 +41,7 @@ type askBatchEntry struct {
 	MultiSelect  bool              `json:"multi_select"`
 	decision     askDecision
 	shared       bool // the batch states a shared context
+	sharedLinks  []reviewlinks.Link
 
 	proposals      []any               `json:"-"`
 	decided        askDeliveryDecision `json:"-"`
@@ -114,12 +116,14 @@ func (a *App) runAskBatch(ctx context.Context, args []string, cfg config.Resolve
 	}
 
 	entries := make([]askBatchEntry, 0, len(rawAsks))
+	sharedLinks := batchContext.derivedReviewLinks()
 	for index, rawAsk := range rawAsks {
 		entry, err := decodeAskBatchEntry(rawAsk, index)
 		if err != nil {
 			return nil, err
 		}
 		entry.shared = batchContext != nil
+		entry.sharedLinks = sharedLinks
 		entries = append(entries, entry)
 	}
 
@@ -208,6 +212,7 @@ func (a *App) runAskBatch(ctx context.Context, args []string, cfg config.Resolve
 	}
 	result.Warnings = append(result.Warnings, askWaitWarnings...)
 	body := commandResultBody(result)
+	result.Warnings = append(result.Warnings, askReviewServerWarnings(body)...)
 	batchID := anyString(body["batch_id"])
 	events := asSlice(body["events"])
 	askViews := make([]map[string]any, 0, len(entries))
@@ -384,12 +389,28 @@ func (a *App) prepareAskBatchEntry(
 	for _, alt := range entry.Alts {
 		options = append(options, alt)
 	}
-	warnings, authoringErrors := lintAskAuthoring(strings.TrimSpace(entry.Body+"\n"+entry.Details), entry.Refs, entry.Evidence, forges)
+	if entry.ReviewLinks != nil {
+		if err := reviewlinks.ValidateLinks(entry.ReviewLinks); err != nil {
+			hard = append(hard, err.Error())
+		}
+	}
+	candidate := askReviewPayload("ask", entry.Title, entry.Body, entry.SubjectRef, entry.Refs, entry.askPresentation, entry.Evidence)
+	links := append(reviewlinks.Derive(candidate, nil), entry.sharedLinks...)
+	missingReview := reviewlinks.NeedsReview(candidate) && len(links) == 0
+	waiver, err := askReviewWaiver(entry.ReviewLinksWaived, reasonFlag.value, false, forceFlag.value, missingReview)
+	if err != nil {
+		hard = append(hard, err.Error())
+	}
+	entry.ReviewLinksWaived = waiver
+	warnings, authoringErrors := lintAskAuthoringWithReview(strings.TrimSpace(entry.Body+"\n"+entry.Details), entry.Refs, entry.Evidence, forges, links, waiver != "")
 	plainWarnings, lintErrors := lintAskPresentationShared(entry.Title, entry.askPresentation, options, entry.shared)
 	warnings = append(warnings, plainWarnings...)
 	lintErrors = append(append(append([]string{}, hard...), lintErrors...), authoringErrors...)
 	if len(hard) > 0 || evidenceShapeInvalid(entry.Evidence) {
 		return errnorm.WithDetails(errnorm.Usage("invalid_request", fmt.Sprintf("asks[%d]: %s", index, strings.Join(lintErrors, "; "))), map[string]any{"violations": lintErrors, "forceable": false})
+	}
+	if missingReview && waiver == "" {
+		return errnorm.Usage(reviewlinks.RequiredCode, reviewlinks.RequiredMessage)
 	}
 	if len(lintErrors) > 0 && !forceFlag.value {
 		return errnorm.WithDetails(errnorm.Usage("ask_authoring", fmt.Sprintf("asks[%d]: %s; or use --force --reason <explanation>", index, strings.Join(lintErrors, "; "))), map[string]any{"violations": lintErrors, "forceable": true})

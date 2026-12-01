@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"agent-nexus-reviewlinks"
 )
 
 type askRecommendation struct {
@@ -18,12 +20,14 @@ type askAlternative struct {
 	Consequence string `json:"consequence" yaml:"consequence"`
 }
 type askPresentation struct {
-	Situation      string             `json:"situation,omitempty" yaml:"situation"`
-	Impact         string             `json:"impact,omitempty" yaml:"impact"`
-	Recommendation *askRecommendation `json:"recommendation,omitempty" yaml:"recommendation"`
-	Alternatives   []askAlternative   `json:"alternatives,omitempty" yaml:"alternatives"`
-	IfNoAnswer     string             `json:"if_no_answer,omitempty" yaml:"if_no_answer"`
-	Details        string             `json:"details,omitempty" yaml:"details"`
+	Situation         string             `json:"situation,omitempty" yaml:"situation"`
+	Impact            string             `json:"impact,omitempty" yaml:"impact"`
+	Recommendation    *askRecommendation `json:"recommendation,omitempty" yaml:"recommendation"`
+	Alternatives      []askAlternative   `json:"alternatives,omitempty" yaml:"alternatives"`
+	IfNoAnswer        string             `json:"if_no_answer,omitempty" yaml:"if_no_answer"`
+	Details           string             `json:"details,omitempty" yaml:"details"`
+	ReviewLinks       []map[string]any   `json:"review_links,omitempty" yaml:"review_links"`
+	ReviewLinksWaived string             `json:"review_links_waived,omitempty" yaml:"review_links_waived"`
 }
 
 func (p askPresentation) forPayload() askPresentation {
@@ -157,9 +161,16 @@ func askJargonWarnings(fields []askLintField) []string {
 	}
 	return warnings
 }
-func renderAskPreview(title, body string, p askPresentation, options []any, evidence []askEvidenceLink) string {
+func renderAskPreview(title, body string, p askPresentation, options []any, evidence []askEvidenceLink, review ...reviewlinks.Link) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n", title)
+	if len(review) > 0 {
+		b.WriteString("Review\n\n")
+		for _, link := range review {
+			fmt.Fprintf(&b, "%s: %s\n", link.Label, link.URL)
+		}
+		b.WriteByte('\n')
+	}
 	section := func(heading string, paragraphs ...string) {
 		fmt.Fprintf(&b, "%s\n\n%s\n\n", heading, strings.Join(paragraphs, "\n\n"))
 	}
@@ -220,7 +231,7 @@ func hasAskPreview(args []string) bool {
 			preview, _ = strconv.ParseBool(value)
 			continue
 		}
-		if strings.HasPrefix(arg, "--") && !strings.Contains(arg, "=") && arg != "--force" && arg != "--dry-run" {
+		if strings.HasPrefix(arg, "--") && !strings.Contains(arg, "=") && arg != "--force" && arg != "--dry-run" && arg != "--no-review-link" {
 			i++
 		}
 	}

@@ -120,7 +120,8 @@ func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 	})
 	for _, kind := range []string{"ask", "review", "escalate"} {
 		addLayer(map[string]map[string]preflightFlagSpec{kind: {
-			"preview":   {kind: preflightFlagBool},
+			"preview":     {kind: preflightFlagBool},
+			"review-link": {kind: preflightFlagString}, "no-review-link": {kind: preflightFlagBool},
 			"situation": {kind: preflightFlagString}, "impact": {kind: preflightFlagString}, "why": {kind: preflightFlagString}, "if-no-answer": {kind: preflightFlagString}, "details": {kind: preflightFlagString}, "alternative": {kind: preflightFlagString},
 			"template": {kind: preflightFlagString}, "force": {kind: preflightFlagBool}, "again": {kind: preflightFlagBool}, "irreversible": {kind: preflightFlagBool}, "cost": {kind: preflightFlagString}, "reason": {kind: preflightFlagString}, "supersedes": {kind: preflightFlagString}, "evidence": {kind: preflightFlagString}, "on-answer": {kind: preflightFlagString}, "webhook": {kind: preflightFlagString}, "delivery": {kind: preflightFlagString},
 			"recommend": {kind: preflightFlagString}, "alt": {kind: preflightFlagString},

@@ -32,6 +32,12 @@ note. A repeat of one headline on one card by one author collapses into the
 newest row with a count, where numbers in the headline are ignored, so a daily
 digest is one row that says how often it arrived.
 
+**Review links.** If a human has to look at something to decide (a PR, preview,
+screenshot, doc or card), attach it as `review_links` or use
+`anx ask --review-link 'Label=URL'`. Decide shows the links directly below the
+question. Agent-filed review asks without a link are rejected unless the author
+uses `--no-review-link --reason "…"`. One shared context link can cover a batch.
+
 **Stakes.** `anx ask --irreversible --cost "<text>"` records the asker's claim
 about what the decision risks, as `stakes` on the ask. Decide shows it as
 badges so a reader can size a decision before opening it. It is never a sort

@@ -49,6 +49,14 @@ Every ask result prints:
   `anx await --answers` for `batch`, `anx orient` (delivery state) for
   `resume`, and `anx inbox list --status answered` for `none`.
 
+## Attaching review links
+
+If a human has to look at something to decide (a PR, preview, screenshot, doc
+or card), attach it as `review_links` or repeat `--review-link 'Label=URL'`.
+Core rejects agent-filed review asks without a link by default. Use
+`--no-review-link --reason "…"` with a reason of at least 10 characters to
+record an exception.
+
 ## Filing related asks as one batch
 
 ```bash
@@ -60,7 +68,7 @@ every ask passes the same authoring lint as `anx ask`, all asks share one
 backing thread, and the server assigns the shared batch id. The file holds
 `{"asks":[...]}` where each entry accepts `title`, `body`, `subject_ref`,
 `thread_id`, `refs`, `recommend`, `alts`, `request_id`, `coverage_hint`,
-`evidence`, `supersedes`, and an optional per-ask `delivery` override (a
+`evidence`, `review_links`, `review_links_waived`, `supersedes`, and an optional per-ask `delivery` override (a
 top-level `delivery` or `--delivery` is the default mode). `--dry-run`
 validates and prints every member without sending; `-` reads the JSON from
 stdin.
@@ -76,10 +84,10 @@ The result prints the batch id plus each ask's id and delivery follow-up.
 ### Shared context, ordering and partial answers
 
 Related questions usually share one background. Put it once in a top-level
-`context` (`title`, `situation`, `impact`, `details`, `evidence`); each ask
+`context` (`title`, `situation`, `impact`, `details`, `evidence`, `review_links`); each ask
 then needs only its `question` (or `title`), `recommendation {action, why}`,
 `alternatives` and an optional `note`. The per-ask situation and impact lint
-is waived and the context is linted once instead. `"multi_select": true` lets
+is waived and the context is linted once instead. A link in the shared context covers every member. `"multi_select": true` lets
 the human pick several options for one question. Questions are numbered in
 file order.
 

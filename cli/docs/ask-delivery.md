@@ -120,9 +120,17 @@ Add capacity now for an estimated $300 a month. It may reduce the delay immediat
 
 We will keep the current queue and capacity, and continue checking that every report arrives. The delay remains unresolved. Please choose before tomorrow’s run if you want the measurement step included; no purchase will happen without approval.
 
-Use `evidence: [{label: Change, url: https://example.org/repository/pull/123}]`
-for external links; use typed document/card/topic refs in `refs`. The equivalent
-CLI option is `--evidence 'Change=https://example.org/repository/pull/123'`.
+If a human has to look at something to decide (a PR, preview, screenshot, doc
+or card), attach it with `--review-link 'Label=URL'` or YAML
+`review_links: [{label: Change, url: "https://github.com/example/checkout/pull/123", kind: pr}]`.
+Repeat the flag for up to eight links. The kind is optional. Review asks without
+a link are rejected. Use `--no-review-link --reason "…"` with a reason of at
+least 10 characters, or give that reason as `review_links_waived` in the file.
+The same minimum applies when `--force --reason` supplies a review-link waiver.
+Put supporting sources in `evidence` and typed document, card or topic refs in
+`refs`. Decide shows the review links above the question's context and keeps
+supporting evidence in Details and evidence.
+
 Summarise source changes and link PRs or commit-pinned file lines instead of
 pasting code. A named "PR #N" is satisfied by a pull-request URL on a
 registered forge host — github.com is built in; register other forges with

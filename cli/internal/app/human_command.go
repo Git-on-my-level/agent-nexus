@@ -20,6 +20,7 @@ import (
 	"agent-nexus-cli/internal/config"
 	"agent-nexus-cli/internal/errnorm"
 	"agent-nexus-cli/internal/output"
+	"agent-nexus-reviewlinks"
 )
 
 const humanAttentionRequestedEventType = "human_attention_requested"
@@ -33,10 +34,11 @@ Alternatives (--alternative): give real choices and their consequences.
 If no answer (--if-no-answer): say what happens or stays blocked, when known.
 Explain what the work does before naming its implementation. Write connected paragraphs showing why the facts lead to the decision, not terse labelled fragments. Use enough context to explain the choice; do not compress it into a tight word quota. Preserve uncertainty, conditions and numbers. Never invent facts, urgency, costs, approvals or a default. Preserve the original choices and conditions; later progress is dated context, not approval or proof that a gate passed. Use only stated facts and clearly conditional consequences; do not turn an unexplained technical term into an assumed mechanism. For an existing ask, preserve its decision conditions and answer choices without adding new choices, deadlines or dependencies. A next-step promise is not an ask deadline. Omit unused optional fields instead of padding them with "Not specified".
 Required by CLI lint: --situation, --impact, --recommend and --why. A decision also requires --alt: pass --recommend and at least one --alt (two distinct choices). With fewer than two choices, core posts a tell instead of an ask; re-run with --alt "<other option>" to ask for a decision. Optional: --alternative "Plain action=consequence" (repeatable), --if-no-answer, --details. Use plain sentences for --recommend and --alt answer buttons. Technical identifiers, code and internal history belong in collapsed --details and --evidence Label=URL.
+If a human has to look at something to decide (PR, preview, screenshot, doc, card), attach it with --review-link "Label=URL" (repeatable) or frontmatter review_links: [{label, url, kind}]. A review ask is rejected without a link. Waive it with --no-review-link --reason "<at least 10 characters>".
 Use a one-line question or decision near 80 characters (hard maximum 160). Soft lint warns above 250 situation words or below 40 words for situation plus impact: add the baseline, what changed and why it matters.
 anx ask --template decision > ask.md prints a fictional narrative proposal of about 300 words with YAML frontmatter; edit it, then use --from-file ask.md. The example explains why reports that used to arrive in 10 minutes now take 45, and recommends measuring queue wait before buying capacity. See cli/docs/ask-delivery.md for the same example as friendly sections.
 ask|review|escalate share these flags. --preview prints Decide copy plus all lint results, completely locally and without creating anything (JSON includes preview, rendered and lint). --dry-run validates and prints the API request without sending it. --force --reason <explanation> records an authoring override; it cannot bypass hard limits.
-Attach to --subject-ref card:<slug>, or the current card; otherwise core uses your standing Asks card in Unsorted. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref and evidence. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
+Attach to --subject-ref card:<slug>, or the current card; otherwise core uses your standing Asks card in Unsorted. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref, evidence and review_links. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
 Use --topic <slug> to group the ask in Decide. Supply 2–6 distinct responses as answer buttons (--recommend plus --alt), at most 240 Unicode characters each; --alt is required for a decision. --by <when> sets the deadline (default 7d). --default <proposal> applies that exact choice at the deadline for reversible asks; --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
 Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire <ask-ref> --undo.
 Revise copy: anx ask revise <ask-ref> --from-file presentation.json; anx ask revise <ask-ref> --undo. Read the concurrency token with anx ask presentation <ask-ref>.
@@ -131,7 +133,8 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		forceFlag                                                       trackedBool
 		reasonFlag, supersedesFlag, onAnswerFlag, webhookFlag           trackedString
 		deliveryFlag                                                    trackedString
-		evidenceFlags                                                   trackedStrings
+		evidenceFlags, reviewLinkFlags                                  trackedStrings
+		noReviewLinkFlag                                                trackedBool
 		byFlag, priorityFlag                                            trackedString
 		blocksFlags                                                     trackedStrings
 	)
@@ -169,6 +172,8 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	fs.Var(&reasonFlag, "reason", "Recorded authoring override reason")
 	fs.Var(&supersedesFlag, "supersedes", "Previous ask event ref")
 	fs.Var(&evidenceFlags, "evidence", "Label=URL evidence (repeatable)")
+	fs.Var(&reviewLinkFlags, "review-link", "Label=URL to review before deciding (repeatable, at most 8)")
+	fs.Var(&noReviewLinkFlag, "no-review-link", "Waive the review link requirement with --reason")
 	fs.Var(&onAnswerFlag, "on-answer", "Host-only command to resume on answer")
 	fs.Var(&webhookFlag, "webhook", "HTTPS answer subscription URL")
 	fs.Var(&deliveryFlag, "delivery", "Answer delivery mode: await, resume, batch, or none")
@@ -328,7 +333,21 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	if err != nil {
 		return nil, err
 	}
-	warnings, authoringErrors := lintAskAuthoring(strings.TrimSpace(body+"\n"+presentation.Details), relatedRefs, links, a.workspaceForges(cfg))
+	authoredLinks, linkErrors := parseAskReviewLinks(presentation.ReviewLinks, reviewLinkFlags.values)
+	presentation.ReviewLinks = authoredLinks
+	hardErrors = append(hardErrors, linkErrors...)
+	candidate := askReviewPayload(kind, title, body, subjectRef, relatedRefs, presentation, links)
+	derivedLinks := reviewlinks.Derive(candidate, nil)
+	missingReview := reviewlinks.NeedsReview(candidate) && len(derivedLinks) == 0
+	waiver, waiverErr := askReviewWaiver(presentation.ReviewLinksWaived, reasonFlag.value, noReviewLinkFlag.value, forceFlag.value, missingReview)
+	if waiverErr != nil {
+		hardErrors = append(hardErrors, waiverErr.Error())
+	}
+	presentation.ReviewLinksWaived = waiver
+	warnings, authoringErrors := lintAskAuthoringWithReview(strings.TrimSpace(body+"\n"+presentation.Details), relatedRefs, links, a.workspaceForges(cfg), derivedLinks, waiver != "")
+	if missingReview && waiver == "" && waiverErr == nil {
+		authoringErrors = append(authoringErrors, reviewlinks.RequiredMessage)
+	}
 	plainWarnings, lintErrors := lintAskPresentation(title, presentation, responseProposals)
 	warnings = append(warnings, plainWarnings...)
 	lintErrors = append(append(append([]string{}, hardErrors...), lintErrors...), authoringErrors...)
@@ -337,7 +356,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		lintErr = fmt.Errorf("%s", strings.Join(lintErrors, "; "))
 	}
 	if previewFlag.value {
-		rendered := renderAskPreview(title, body, presentation, responseProposals, links)
+		rendered := renderAskPreview(title, body, presentation, responseProposals, links, derivedLinks...)
 		if !cfg.JSON {
 			a.writeOutput(a.Stdout, rendered+"\nLint:\n")
 			for _, e := range lintErrors {
@@ -353,6 +372,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		}
 		preview := map[string]any{"title": title, "body": body, "response_proposals": responseProposals, "evidence": links}
 		presentation.apply(preview)
+		preview["review_links"] = reviewlinks.Objects(derivedLinks)
 		return &commandResult{Data: map[string]any{"preview": preview, "rendered": rendered, "lint": map[string]any{"errors": lintErrors, "warnings": warnings, "valid": len(lintErrors) == 0}}}, nil
 	}
 	if forceFlag.value && strings.TrimSpace(reasonFlag.value) == "" {
@@ -360,6 +380,9 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	}
 	if len(hardErrors) > 0 || evidenceShapeInvalid(links) {
 		return nil, errnorm.WithDetails(errnorm.Usage(hardCode, fmt.Sprintf("%d problems: %s", len(lintErrors), lintErr.Error())), map[string]any{"violations": lintErrors, "forceable": false})
+	}
+	if missingReview && waiver == "" {
+		return nil, errnorm.WithDetails(errnorm.Usage(reviewlinks.RequiredCode, reviewlinks.RequiredMessage), map[string]any{"violations": lintErrors, "forceable": true})
 	}
 	if lintErr != nil && !forceFlag.value {
 		return nil, errnorm.WithDetails(errnorm.Usage("ask_authoring", fmt.Sprintf("%d problems: %s; or use --force --reason <explanation>", len(lintErrors), lintErr.Error())), map[string]any{"violations": lintErrors, "forceable": true})
@@ -567,6 +590,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	if err != nil {
 		return nil, err
 	}
+	result.Warnings = append(result.Warnings, askReviewServerWarnings(commandResultBody(result))...)
 	if redirect, ok := askRedirectResult(commandResultBody(result), subjectRef, kind); ok {
 		a.settleRedirectedAskWait(cfg, "event:"+localAskID, title, commandResultBody(result))
 		return redirect, nil

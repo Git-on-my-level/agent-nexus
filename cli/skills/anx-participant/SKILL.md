@@ -28,14 +28,13 @@ One parent, depth ≤3 (initiative → workstream → task). Without `--under` o
 
 Preserve uncertainty. Omit unused fields.
 
-`anx ask --template decision` prints a template; preview `anx ask --from-file ask.md --preview`. Supply `--subject-ref card:<slug>`, `--recommend`, `--alt` (required for a decision), `--body`, `--by <when>`, `--blocks <ref>`. Withdraw stale asks; act on answers or re-ask. `anx orient` lists your upkeep.
+`anx ask --template decision` prints a template; preview `anx ask --from-file ask.md --preview`. Supply `--subject-ref card:<slug>`, `--recommend`, `--alt` (required for a decision), `--body`, `--by <when>`, `--blocks <ref>`. If a human has to look at a PR, preview, screenshot, doc or card to decide, attach it with `--review-link Label=URL` or YAML `review_links`. Review asks without a link are rejected unless explicitly waived. Withdraw stale asks; act on answers or re-ask. `anx orient` lists your upkeep.
 
 Arm `anx await <ask|card>` or `anx await --answers --deadline <time>`; re-arm on return; cards return `resolution`. Mark only your asks read. Report issues with `anx feedback "<text>"`.
 
 ## Advanced setup
 
 `anx help <job>` / `anx api <operation>` cover automation. Preview with `--dry-run`; never alter host services for coding. Networkless producers write only `.anx/outbox`, without credentials; mirrors are read-only. Keep uncertain originals and keys; inspect receipts. Never share secrets or raw transcripts.
-
 
 ### Granted permissions
 
