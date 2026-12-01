@@ -25,7 +25,6 @@
   "web-ui/src/lib/anxCoreClient.js": 1505,
   "web-ui/src/lib/components/CommandPalette.svelte": 1319,
   "web-ui/src/lib/components/DiscussionDrawer.svelte": 1321,
-  "web-ui/src/lib/components/decide/DecisionCard.svelte": 825,
   "web-ui/src/lib/components/onboarding/SpotlightTour.svelte": 822,
   "web-ui/src/lib/components/reports/LiveReportPanel.svelte": 824,
   "web-ui/src/lib/components/timeline/MessagesTab.svelte": 1550,

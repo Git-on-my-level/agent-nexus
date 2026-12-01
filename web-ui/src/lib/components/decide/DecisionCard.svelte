@@ -3,7 +3,7 @@
   import DecisionBatch from "./DecisionBatch.svelte";
   import DecisionRuling from "./DecisionRuling.svelte";
   import DecisionStanding from "./DecisionStanding.svelte";
-  import StakesBadges from "./StakesBadges.svelte";
+  import DecisionHeader from "./DecisionHeader.svelte";
   import { editable, outcomeFor, reducedMotion } from "$lib/decideCard.js";
   import * as standing from "$lib/standingRulings.js";
   let showOriginal = $state(false);
@@ -14,18 +14,16 @@
           ...decision.presentationRewrite.original,
           body: decision.body,
           evidence: decision.evidence,
+          review_links: decision.review_links,
+          related_refs: decision.related_refs,
+          related_cards: decision.related_cards,
         }
       : decision,
   );
   import { page } from "$app/stores";
   import { durableDraft } from "$lib/actions/durableDraft.js";
   import { copyText } from "$lib/clipboard.js";
-  import {
-    DECISION_KIND_LABELS,
-    ageSeconds,
-    decisionDeadline,
-    formatSpan,
-  } from "$lib/brief.js";
+  import { ageSeconds, decisionDeadline } from "$lib/brief.js";
   import {
     captureInboxResponseBinding,
     discardInboxResponse,
@@ -40,7 +38,6 @@
   import { refreshBrief } from "$lib/briefStore.js";
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
-  import SignalBadge from "$lib/components/work/SignalBadge.svelte";
   import { formatShortcut } from "$lib/keyboardHints.js";
   /**
    * The one rendering of a decision: Decide's list, its permalink and the
@@ -382,72 +379,20 @@
   onkeydown={onKeydown}
   aria-label={shownDecision.title}
 >
-  <header class="space-y-1.5">
-    <p
-      class="flex flex-wrap items-center gap-x-2 gap-y-1 text-micro text-fg-muted"
-    >
-      <span class="ui-label mb-0"
-        >{DECISION_KIND_LABELS[decision.kind] ?? decision.kind}</span
-      >
-      {#if decision.requestedBy}
-        <span aria-hidden="true">·</span>
-        <span data-author-chip title={decision.requestedBy.id}
-          >from <span class="text-fg">{decision.requestedBy.display}</span
-          ></span
-        >
-      {/if}
-      {#if workspace}<span aria-hidden="true">·</span><span>{workspace}</span
-        >{/if}
-      {#if age !== null}
-        <span aria-hidden="true">·</span>
-        <span class="tabular-nums">waiting {formatSpan(age)}</span>
-      {/if}
-      {#if deadline}
-        <span aria-hidden="true">·</span>
-        <span
-          class={deadline.overdue ? "font-medium text-danger-text" : ""}
-          data-source={`computed:${deadline.field}`}>{deadline.text}</span
-        >
-      {/if}
-      {#if decision.priority}
-        <SignalBadge
-          tone={decision.priority === "p0" || decision.priority === "p1"
-            ? "warn"
-            : "neutral"}
-          ><span data-source="computed:decisions.priority"
-            >{decision.priority.toUpperCase()}</span
-          ></SignalBadge
-        >
-      {/if}
-      <StakesBadges stakes={decision.stakes} />
-    </p>
-    <h3
-      class="{rich
-        ? 'text-subtitle'
-        : 'text-body font-medium'} text-fg [overflow-wrap:anywhere]"
-      data-decision-title
-    >
-      {#if full || pane}
-        {shownDecision.title}
-      {:else}
-        <a
-          class="hover:underline"
-          href={href(`/decide/${encodeURIComponent(itemId)}`)}
-          data-decision-link>{shownDecision.title}</a
-        >
-      {/if}
-    </h3>
-    {#if decision.blocksCount}
-      <p
-        class="text-meta text-fg-muted [overflow-wrap:anywhere]"
-        data-source="computed:decisions.blocks"
-      >
-        Blocks {decision.blocksCount}{#if decision.blocks.length}: {decision.blocks
-            .map((block) => block.title || block.ref)
-            .join(", ")}{/if}
-      </p>
-    {/if}
-  </header>
+  <DecisionHeader
+    {decision}
+    {shownDecision}
+    {workspace}
+    {age}
+    {deadline}
+    {rich}
+    {full}
+    {pane}
+    {filedBatch}
+    organizationSlug={organizationSlug || $page.params.organization}
+    workspaceSlug={workspaceSlug || $page.params.workspace}
+    permalink={href(`/decide/${encodeURIComponent(itemId)}`)}
+  />
 
   {#if filedBatch}
     <!-- Every question of a filed batch carries its own copy below. -->
