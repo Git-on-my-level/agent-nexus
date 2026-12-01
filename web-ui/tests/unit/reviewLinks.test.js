@@ -40,6 +40,7 @@ it.each([
   [" REVIEW ", "Review the mockup?", true],
   ["review", "Review last week's costs?", false],
   ["escalate", "Who owns this incident?", false],
+  ["custom", "Approve the preview?", true],
 ])("classifies %s with title %s", (kind, title, expected) => {
   expect(needsReview({ kind, title })).toBe(expected);
 });

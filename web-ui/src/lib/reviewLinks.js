@@ -105,12 +105,8 @@ function inferKind(url, label) {
 }
 
 export function needsReview(ask) {
-  const kind = text(ask?.kind).toLowerCase();
-  if (
-    !["", "ask", "review", "escalate"].includes(kind) ||
-    ask?.requestedBy?.kind === "human" ||
-    ask?.requester_kind === "human"
-  )
+  // Kind is client-controlled; the server policy ignores it, and so does this hint.
+  if (ask?.requestedBy?.kind === "human" || ask?.requester_kind === "human")
     return false;
   return [ask?.title, ask?.recommendation?.action].some((value) =>
     text(value)
