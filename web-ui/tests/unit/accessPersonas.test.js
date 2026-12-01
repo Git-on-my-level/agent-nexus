@@ -398,6 +398,37 @@ describe("AgentDirectory", () => {
     expect(shown(container)).toHaveLength(80);
   });
 
+  it("keeps every holder in Overview but only ten busy agents", async () => {
+    const busy = Array.from({ length: 15 }, (_, i) =>
+      agent(`busy-${String(i).padStart(2, "0")}`, {
+        last_used_at: ago((i + 1) * MINUTE),
+      }),
+    );
+    const holders = Array.from({ length: 12 }, (_, i) =>
+      agent(`holder-${String(i).padStart(2, "0")}`, {
+        last_used_at: ago((20 + i) * DAY),
+        grants: ["asks.triage"],
+      }),
+    );
+    const roster = host([...busy, ...holders]);
+    const { container } = render(AgentDirectory, {
+      entries: buildAccessDirectory({ hosts: [roster], now: NOW }),
+      hosts: [roster],
+      now: NOW,
+    });
+    // 12 holders (all of them) + the first 10 busy agents.
+    expect(shown(container)).toHaveLength(22);
+    const more = container.querySelector('[data-directory-more="recent"]');
+    expect(more.textContent.replace(/\s+/g, " ")).toContain(
+      "Show 5 more · 5 not shown",
+    );
+    expect(
+      container.querySelector('[data-directory-more="holding"]'),
+    ).toBeNull();
+    await fireEvent.click(more);
+    expect(shown(container)).toHaveLength(27);
+  });
+
   it("says when permissions could not be loaded instead of showing none", () => {
     const mystery = withoutGrants(
       agent("mystery", { last_used_at: ago(MINUTE) }),
