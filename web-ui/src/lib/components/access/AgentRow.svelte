@@ -31,6 +31,11 @@
       : "Never used",
   );
   let target = $derived(`${entry.name} on ${entry.hostSlug}`);
+  // On a phone an empty permissions line is a row of dashes; the column
+  // header that makes "—" readable only exists on wider screens.
+  let noGrants = $derived(
+    Array.isArray(entry.grants) && !entry.grants.length && !entry.request,
+  );
   let editable = $derived(status !== "revoked");
 </script>
 
@@ -75,7 +80,7 @@
       ><span class="sr-only">Last used </span>{used}</span
     >
   </div>
-  <div class="agent-row__grants">
+  <div class="agent-row__grants" class:agent-row__grants--none={noGrants}>
     <span class="sr-only">Permissions: </span>
     <GrantChips grants={entry.grants} request={entry.request} />
   </div>
@@ -174,6 +179,9 @@
     grid-area: grants;
     min-width: 0;
   }
+  .agent-row__grants--none {
+    display: none;
+  }
   .agent-row__actions {
     grid-area: actions;
     display: flex;
@@ -222,6 +230,9 @@
     }
     .agent-row__used {
       grid-area: used;
+    }
+    .agent-row__grants--none {
+      display: block;
     }
     .agent-row__button {
       min-height: 1.75rem;

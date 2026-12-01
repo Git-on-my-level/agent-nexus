@@ -573,7 +573,7 @@ export async function installOmiAccessApi(page, fixture) {
     state.calls.push("hosts");
     return json(route, 200, { hosts: state.hosts });
   });
-  await page.route(/(?<!\/auth)\/hosts\/bridge-status$/, (route) =>
+  await page.route(/(?<!\/auth)\/hosts\/bridge-status(\?.*)?$/, (route) =>
     json(route, 200, {
       as_of: new Date().toISOString(),
       hosts: state.hosts.map((host) => ({

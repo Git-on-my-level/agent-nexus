@@ -125,6 +125,10 @@ export const ICONS = {
     d: "M9 5l7 7-7 7",
     stroke: true,
   },
+  host: {
+    d: "M4 5.5h16v10H4zM9 19.5h6M12 15.5v4",
+    stroke: true,
+  },
 };
 
 /**

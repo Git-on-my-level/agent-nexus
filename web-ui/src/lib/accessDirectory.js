@@ -25,6 +25,7 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const PAGE_SIZE = 40;
+const RECENT_PAGE_SIZE = 10;
 
 export const TABS = Object.freeze([
   { key: "overview", label: "Overview" },
@@ -261,9 +262,16 @@ export function directoryGroups(
         Number(b.status === "waiting") - Number(a.status === "waiting") ||
         byRecent(a, b),
     );
+  // Every holder stays in view (that list is the security review); the busy
+  // list shows its first ten so it cannot push hosts and people off a phone.
   return [
     { key: "holding", label: "Hold permissions", entries: holding },
-    { key: "recent", label: "Active today or waiting", entries: busy },
+    {
+      key: "recent",
+      label: "Active today or waiting",
+      entries: busy,
+      pageSize: RECENT_PAGE_SIZE,
+    },
   ].filter((group) => group.entries.length);
 }
 

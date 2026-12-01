@@ -45,14 +45,16 @@
         >
       {/if}
     {/each}
-    {#each asked as id (id)}
+    {#if asked.length}
       <span
         class="inline-flex items-center whitespace-nowrap rounded border border-dashed border-line-strong px-1.5 py-px text-micro text-fg-muted"
-        data-grant-asked={id}
-        use:tooltip={`Asked for ${grantInfo(id).label}; waiting for you at the top of this page.`}
-        >Asked: {grantInfo(id).short}</span
+        data-grant-asked={asked.join(" ")}
+        use:tooltip={`Asked for ${asked.map((id) => grantInfo(id).label).join(" and ")}; waiting for you at the top of this page.`}
+        >{asked.length === 1
+          ? `Asked: ${grantInfo(asked[0]).short}`
+          : `Asked for ${asked.length}`}</span
       >
-    {/each}
+    {/if}
     {#if !grants.length && !asked.length}
       <span class="text-micro text-fg-subtle" aria-hidden="true">—</span>
       <span class="sr-only">No permissions</span>

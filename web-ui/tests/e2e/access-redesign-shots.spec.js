@@ -47,6 +47,11 @@ async function shootFull(page, testInfo, name, size) {
     width: size.width,
     height: Math.max(size.height, Math.min(height + 40, 14_000)),
   });
+  // Bridge badges read their status once they scroll into view; photograph
+  // the answer, not the "Checking bridge…" placeholder.
+  await expect(page.locator('[data-bridge-state="loading"]'))
+    .toHaveCount(0, { timeout: 15_000 })
+    .catch(() => {});
   await shoot(page, testInfo, name);
   await page.setViewportSize({ width: size.width, height: size.height });
 }

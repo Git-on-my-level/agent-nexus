@@ -77,10 +77,9 @@
   <div class="min-w-0 flex-1">
     <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <p class="min-w-0 text-meta text-fg [overflow-wrap:anywhere]">
-        <span class="font-semibold">{who}</span>
-        {#if host}<span class="text-fg-muted"> on </span><span
-            class="font-medium">{host}</span
-          >{/if}
+        <span class="font-semibold">{who}</span>{#if host}{" "}<span
+            class="text-fg-muted">on</span
+          >{" "}<span class="font-medium">{host}</span>{/if}
       </p>
       {#if askedAt}
         <span class="text-micro text-fg-muted"
@@ -110,8 +109,9 @@
       {#each grants as id (id)}
         {@const info = grantInfo(id)}
         <li class:text-warn-text={info.risk === "high"}>
-          <span class="font-medium text-fg">{info.label}:</span>
-          {info.description}
+          {#if grants.length > 1}<span class="font-medium text-fg"
+              >{info.label}:</span
+            >{" "}{/if}{info.description}
         </li>
       {/each}
     </ul>
@@ -135,13 +135,17 @@
           {grantPhrase(grants)}?
         </p>
         <p class="text-micro text-fg-muted">
-          {describeGrantAuthority({ who, grants, hostSlug: host })}
+          {describeGrantAuthority({
+            who: host ? `${who} on ${host}` : who,
+            grants,
+            hostSlug: host,
+          })}
         </p>
         <div class="flex flex-wrap gap-2 pt-1">
           <Button
             variant="primary"
             size="compact"
-            class="max-sm:h-11"
+            class="max-sm:h-11 {highRisk ? 'request-confirm__high' : ''}"
             busy={busy === "approve"}
             disabled={Boolean(busy)}
             onclick={() => onapprove(request)}
@@ -240,5 +244,12 @@
   .request-confirm--high {
     background: var(--warn-soft);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent);
+  }
+  /* The highest-risk grant confirms in the same amber as the grant panel. */
+  .request-confirm :global(.request-confirm__high) {
+    background: color-mix(in srgb, var(--warn) 62%, #1a1206);
+  }
+  .request-confirm :global(.request-confirm__high:hover) {
+    background: color-mix(in srgb, var(--warn) 74%, #1a1206);
   }
 </style>

@@ -96,12 +96,21 @@
       access.hosts.flatMap((host) => (host.agents ?? []).map((a) => a.id)),
     ),
   );
-  // Which host's shared key can request a given agent. A grant confirmation
-  // may only name a host when the roster actually says there is one.
-  let hostSlugByAgentId = $derived(
+  // A host agent's own name and host, by principal and actor id: the
+  // request rows and audit sentences say "grok-bot-pm on grok-bot-vm-…"
+  // rather than the raw handle. It is also which host's shared key can
+  // request a given agent: a grant confirmation may only name a host when
+  // the roster actually says there is one.
+  let rosterAgents = $derived(
     new Map(
       access.hosts.flatMap((host) =>
-        (host.agents ?? []).map((agent) => [agent.id, host.slug]),
+        (host.agents ?? []).flatMap((agent) => {
+          const named = { name: agent.name, host: host.slug };
+          return [
+            [agent.id, named],
+            [agent.actor_id, named],
+          ].filter(([id]) => id);
+        }),
       ),
     ),
   );
@@ -219,6 +228,7 @@
 
   function requestName(request) {
     return (
+      rosterAgents.get(request?.principal_id)?.name ||
       nameFor(request?.actor_id) ||
       nameFor(request?.principal_id) ||
       request?.username ||
@@ -239,7 +249,10 @@
 
   function auditSentence(event) {
     return describeAuthAuditEvent(event, {
-      nameFor,
+      nameFor: (id) => {
+        const agent = rosterAgents.get(String(id ?? "").trim());
+        return agent ? `${agent.name} on ${agent.host}` : nameFor(id);
+      },
       hostName: (hostId) => hostById.get(hostId)?.slug ?? "",
     });
   }
@@ -443,7 +456,7 @@
         {now}
         {requestName}
         requestHost={(request) =>
-          hostSlugByAgentId.get(request.principal_id) ?? ""}
+          rosterAgents.get(request.principal_id)?.host ?? ""}
         requestBusy={access.requestBusy}
         requestErrors={access.requestErrors}
         enrollmentBusy={access.enrollmentBusy}

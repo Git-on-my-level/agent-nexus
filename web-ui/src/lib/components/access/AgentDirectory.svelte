@@ -315,6 +315,8 @@
       height: 2.75rem;
     }
     .directory-select {
+      flex: 1 1 0;
+      min-width: 0;
       max-width: none;
       height: 2.75rem;
     }

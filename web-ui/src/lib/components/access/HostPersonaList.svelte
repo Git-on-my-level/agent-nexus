@@ -1,4 +1,6 @@
 <script>
+  import { untrack } from "svelte";
+
   import { PAGE_SIZE } from "$lib/accessDirectory.js";
   import AgentRow from "$lib/components/access/AgentRow.svelte";
 
@@ -17,7 +19,8 @@
     onrestore = () => {},
   } = $props();
 
-  let limit = $state(PAGE_SIZE);
+  let step = $derived(group.pageSize ?? PAGE_SIZE);
+  let limit = $state(untrack(() => group.pageSize ?? PAGE_SIZE));
   let rows = $derived(group.entries.slice(0, limit));
   let hidden = $derived(Math.max(0, group.entries.length - limit));
 </script>
@@ -46,8 +49,8 @@
     type="button"
     class="persona-more"
     data-directory-more={group.key}
-    onclick={() => (limit += PAGE_SIZE)}
-    >Show {Math.min(PAGE_SIZE, hidden)} more
+    onclick={() => (limit += step)}
+    >Show {Math.min(step, hidden)} more
     <span class="font-normal text-fg-muted">· {hidden} not shown</span></button
   >
 {/if}
