@@ -13,7 +13,8 @@ import (
 const (
 	defaultIncrementalVacuumMinFreelistBytes   int64 = 64 * 1024 * 1024
 	defaultIncrementalVacuumMinFreelistPercent       = 10
-	defaultIncrementalVacuumPages                    = 2048
+	defaultIncrementalVacuumPages                    = 4096
+	incrementalVacuumTickBudget                      = time.Second
 	maxIncrementalVacuumPages                        = 65536
 	defaultIncrementalVacuumBusyTimeout              = 250 * time.Millisecond
 )
@@ -25,6 +26,7 @@ type incrementalVacuumConfig struct {
 	minFreelistBytes   int64
 	minFreelistPercent int
 	pages              int
+	adaptive           bool
 	busyTimeout        time.Duration
 }
 
@@ -63,7 +65,9 @@ type sqliteIncrementalVacuumExecutor struct {
 
 func (e *sqliteIncrementalVacuumExecutor) Reclaim(ctx context.Context, config incrementalVacuumConfig) (incrementalVacuumResult, error) {
 	var result incrementalVacuumResult
-	restore, err := sqliteutil.SetConnectionBusyTimeout(ctx, e.conn, config.busyTimeout)
+	ctx, cancel := context.WithTimeout(ctx, incrementalVacuumTickBudget)
+	defer cancel()
+	restore, err := sqliteutil.SetConnectionBusyTimeout(ctx, e.conn, min(config.busyTimeout, defaultIncrementalVacuumBusyTimeout))
 	if err != nil {
 		return result, err
 	}
@@ -78,7 +82,7 @@ func (e *sqliteIncrementalVacuumExecutor) Reclaim(ctx context.Context, config in
 		result.skipped = true
 		return result, nil
 	}
-	if _, err = e.conn.ExecContext(ctx, fmt.Sprintf("PRAGMA incremental_vacuum(%d)", config.pages)); err != nil {
+	if err := vacuumPages(ctx, e.conn, config.pageBudget(before)); err != nil {
 		return result, err
 	}
 	after, err := readIncrementalVacuumStats(ctx, e.conn)
@@ -91,6 +95,32 @@ func (e *sqliteIncrementalVacuumExecutor) Reclaim(ctx context.Context, config in
 		result.reclaimed = 0
 	}
 	return result, nil
+}
+
+func (c incrementalVacuumConfig) pageBudget(stats incrementalVacuumStats) int {
+	pages := c.pages
+	if c.adaptive {
+		switch freePercent := stats.freelistCount * 100 / stats.pageCount; {
+		case freePercent >= 50:
+			pages *= 4
+		case freePercent >= 25:
+			pages *= 2
+		}
+	}
+	return min(pages, maxIncrementalVacuumPages)
+}
+
+func vacuumPages(ctx context.Context, conn *sql.Conn, pages int) error {
+	rows, err := conn.QueryContext(ctx, fmt.Sprintf("PRAGMA incremental_vacuum(%d)", pages))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	// SQLite frees one page per result row. Stepping once, as Exec does,
+	// ignores the rest of the configured page budget.
+	for rows.Next() {
+	}
+	return rows.Err()
 }
 
 func (e *sqliteIncrementalVacuumExecutor) Close(ctx context.Context) error {
