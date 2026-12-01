@@ -45,6 +45,11 @@ func handleGetBriefV1(w http.ResponseWriter, r *http.Request, opts handlerOption
 		writeError(w, 500, "internal_error", "brief could not be loaded")
 		return
 	}
+	if policy, ok := brief["ask_policy"].(map[string]any); ok {
+		if known := r.URL.Query().Get("ask_policy_digest"); known != "" {
+			policy["changed_since_last_orient"] = known != policy["digest"]
+		}
+	}
 	if p, ok := cachedAuthenticatedPrincipal(r); ok && p != nil && reader.Kind == "agent" {
 		brief["grants"] = append([]string{}, p.Grants...)
 	}
