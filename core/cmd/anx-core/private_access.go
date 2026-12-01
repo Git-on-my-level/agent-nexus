@@ -25,8 +25,8 @@ func runStorageAndPrivateAccessMaintenance(ctx context.Context, workspace *stora
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		workspace.RunPrivateAccessProvenance(ctx, func(error) {
-			fmt.Fprintln(os.Stderr, "private access provenance: retrying bounded batch")
+		workspace.RunPrivateAccessMaintenance(ctx, func(error) {
+			fmt.Fprintln(os.Stderr, "private access index: retrying bounded batch")
 		})
 	}()
 	runStorageMaintenance(ctx, workspace, backend)

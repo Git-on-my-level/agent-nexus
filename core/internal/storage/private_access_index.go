@@ -12,7 +12,8 @@ import (
 const privateAccessIndexSchema = `
 CREATE TABLE ra_private_control(
 	singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-	mode TEXT NOT NULL DEFAULT 'off' CHECK(mode IN ('off','compare','on'))
+	mode TEXT NOT NULL DEFAULT 'off' CHECK(mode IN ('off','compare','on')),
+	generation INTEGER NOT NULL DEFAULT 0
 );
 INSERT INTO ra_private_control(singleton) VALUES(1);
 CREATE TABLE ra_private_roots(
@@ -47,6 +48,7 @@ CREATE TABLE ra_private_pending_scan(
 INSERT INTO ra_private_pending_scan(singleton) VALUES(1);
 CREATE TABLE ra_private_change_log(
 	kind TEXT NOT NULL, id TEXT NOT NULL,
+	stage INTEGER NOT NULL DEFAULT 0, cursor1, cursor2,
 	PRIMARY KEY(kind,id)
 ) WITHOUT ROWID;
 `
@@ -74,14 +76,17 @@ func installPrivateAccessIndex(ctx context.Context, tx *sql.Tx) error {
 // covers maintenance, imports and writes from a rolled-back binary.
 func privateAccessWriteTriggers() []string {
 	var triggers []string
-	for _, relation := range []struct{ old, next, when string }{
-		{"resource_access_admission_roots", "ra_private_roots", ""},
-		{"resource_access_admission_owners", "ra_private_closure", "ledger=2 AND "},
+	for _, relation := range []struct {
+		old, next string
+		selected  bool
+	}{
+		{"resource_access_admission_roots", "ra_private_roots", false},
+		{"resource_access_admission_owners", "ra_private_closure", true},
 	} {
 		insert := `INSERT INTO ` + relation.next + ` VALUES(NEW.kind,NEW.id,NEW.unconditional,NEW.owner) ON CONFLICT DO NOTHING;`
 		remove := `DELETE FROM ` + relation.next + ` WHERE kind=OLD.kind AND id=OLD.id AND unconditional=OLD.unconditional AND owner IS OLD.owner;`
 		when := func(row string) string {
-			if relation.when == "" {
+			if !relation.selected {
 				return "1"
 			}
 			return row + ".ledger=2"
@@ -95,7 +100,7 @@ func privateAccessWriteTriggers() []string {
 		remove = strings.TrimSuffix(remove, ";") + " AND " + when("OLD") + ";"
 		columns := "kind,id,unconditional,owner"
 		changed := "(OLD.kind,OLD.id,OLD.unconditional,OLD.owner) IS NOT (NEW.kind,NEW.id,NEW.unconditional,NEW.owner)"
-		if relation.when != "" {
+		if relation.selected {
 			columns += ",ledger"
 			changed += " OR OLD.ledger IS NOT NEW.ledger"
 		}
@@ -128,7 +133,11 @@ END`,
 DELETE FROM ra_private_prose_prefixes WHERE atom IN (`+prefixes("OLD")+`) AND spellings=1;
 UPDATE ra_private_prose_prefixes SET spellings=spellings-1 WHERE atom IN (`+prefixes("OLD")+`) AND spellings>1;
 END`)
-	return append(triggers, privateAccessQueueTriggers()...)
+	triggers = append(triggers, `CREATE TRIGGER ra_private_scan_generation AFTER INSERT ON ra_private_pending_scan BEGIN
+UPDATE ra_private_control SET generation=generation+1 WHERE singleton=1;
+END`)
+	triggers = append(triggers, privateAccessQueueTriggers()...)
+	return append(triggers, privateAccessHistoryTriggers()...)
 }
 
 func privateAccessQueueTriggers() []string {
@@ -139,9 +148,9 @@ func privateAccessQueueTriggers() []string {
 		{"resource_access_identities", "resource_id"},
 		{"ra_private_provenance_wakeups", "id"},
 	} {
-		for _, change := range []struct{ event, row, when string }{
-			{"INSERT", "NEW", ""},
-			{"DELETE", "OLD", ""},
+		for _, change := range []struct{ event, row string }{
+			{"INSERT", "NEW"},
+			{"DELETE", "OLD"},
 		} {
 			kind := change.row + ".kind"
 			id := change.row + "." + input.id
@@ -175,6 +184,7 @@ BEGIN `+privateAccessEnqueueSQL("'card'", id)+` END`)
 }
 
 func privateAccessEnqueueSQL(kind, id string) string {
-	return `INSERT INTO ra_private_change_log VALUES(` + kind + `,` + id + `) ON CONFLICT DO NOTHING;
+	return `INSERT INTO ra_private_change_log(kind,id) VALUES(` + kind + `,` + id + `)
+ON CONFLICT(kind,id) DO UPDATE SET stage=0,cursor1=NULL,cursor2=NULL WHERE stage<>0;
 INSERT INTO ra_private_pending_scan(singleton,phase) VALUES(1,2) ON CONFLICT DO NOTHING;`
 }

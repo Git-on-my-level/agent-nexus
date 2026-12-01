@@ -124,6 +124,15 @@ VALUES('document_history','removed-revision-document','thread:late-private'),
 			t.Fatal(err)
 		}
 	}
+	for done, i := false, 0; !done; i++ {
+		if i == 2000 {
+			t.Fatal("private access index did not finish")
+		}
+		done, err = ws.MaintainPrivateAccessBatch(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	var atoms int
 	if err := ws.DB().QueryRowContext(ctx, `SELECT count(*) FROM ra_private_provenance_atoms
 WHERE source_kind IN ('series','document_history','brief_progress')`).Scan(&atoms); err != nil || atoms != 3 {

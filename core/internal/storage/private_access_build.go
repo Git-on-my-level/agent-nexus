@@ -36,8 +36,14 @@ func (w *Workspace) MaintainPrivateAccessBatch(ctx context.Context) (bool, error
 		return false, err
 	case phase < 0:
 		return false, fmt.Errorf("invalid private access build phase %d", phase)
-	case phase >= len(privateAccessSeedTables):
-		return false, nil
+	case phase == len(privateAccessSeedTables):
+		done, err := scanPrivateAccessPage(ctx, tx)
+		if err != nil {
+			return false, err
+		}
+		return done, tx.Commit()
+	case phase > len(privateAccessSeedTables):
+		return false, fmt.Errorf("invalid private access scan phase %d", phase)
 	}
 	if err := seedPrivateAccessPage(ctx, tx, phase, cursor); err != nil {
 		return false, err

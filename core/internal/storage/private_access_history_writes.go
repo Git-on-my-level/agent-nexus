@@ -1,0 +1,68 @@
+package storage
+
+import (
+	"strings"
+
+	"agent-nexus-core/internal/resourceaccess"
+)
+
+// A retained atom can become unrebuildable after the backfill passes its key.
+// Capture outgoing contributors before losing their canonical values. The
+// released writer still determines the lifetime of the aggregate edge.
+func privateAccessHistoryTriggers() []string {
+	var triggers []string
+	for _, series := range []struct{ table, state string }{
+		{"series_points", "state"},
+		{"series_daily", "last_state"},
+		{"series_live_daily", "last_state"},
+	} {
+		value := `json_array(json(OLD.labels),OLD.` + series.state + `)`
+		capture := retainPrivateAccessAtoms("series", `json_array(OLD.series,OLD.labels)`, resourceaccess.ReferenceSQLAtoms(value, true))
+		for _, change := range []struct{ op, guard string }{
+			{"DELETE", ""},
+			{"UPDATE OF series,labels," + series.state,
+				" WHEN OLD.series IS NOT NEW.series OR OLD.labels IS NOT NEW.labels OR OLD." + series.state + " IS NOT NEW." + series.state},
+		} {
+			op, _, _ := strings.Cut(change.op, " ")
+			triggers = append(triggers, `CREATE TRIGGER ra_private_history_`+series.table+"_"+strings.ToLower(op)+
+				` BEFORE `+change.op+` ON `+series.table+change.guard+` BEGIN `+capture+` END`)
+		}
+	}
+
+	var revision []string
+	for _, source := range resourceaccess.OwnershipSources {
+		if source.Kind != "document_revision" && source.Kind != "artifact" {
+			continue
+		}
+		for _, column := range source.Columns {
+			value := resourceaccess.ManifestColumnSQL("OLD.", column)
+			if source.Kind == "artifact" {
+				value = `(SELECT ` + resourceaccess.ManifestColumnSQL("a.", column) + ` FROM artifacts a WHERE a.id=OLD.artifact_id)`
+			}
+			revision = append(revision, retainPrivateAccessAtoms("document_history", "OLD.document_id",
+				resourceaccess.ReferenceSQLAtoms(value, strings.HasSuffix(column, "_json"))))
+		}
+	}
+	triggers = append(triggers, `CREATE TRIGGER ra_private_history_revision_delete BEFORE DELETE ON document_revisions BEGIN `+
+		strings.Join(revision, "\n")+` END`)
+
+	oldManifest := resourceaccess.ManifestColumnSQL("OLD.", "content_refs_json")
+	newManifest := resourceaccess.ManifestColumnSQL("NEW.", "content_refs_json")
+	triggers = append(triggers, `CREATE TRIGGER ra_private_history_card_prune
+BEFORE UPDATE OF content_refs_json ON artifacts
+WHEN OLD.content_refs_json IS NOT NULL AND NEW.content_refs_json IS NOT NULL
+AND instr(`+oldManifest+`,'$anx-ref-text$')>0 AND instr(`+newManifest+`,'$anx-ref-text$')=0
+AND EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=OLD.id AND cr.content_hash=OLD.content_hash)
+BEGIN `+retainPrivateAccessAtoms("artifact", "OLD.id", resourceaccess.ReferenceSQLAtoms(oldManifest, true))+` END`)
+	return triggers
+}
+
+func retainPrivateAccessAtoms(kind, id, atoms string) string {
+	body := resourceaccess.StoredAtomBodySQL("e.target_ref", "e.ref_external", true)
+	return `INSERT INTO ra_private_provenance_atoms
+SELECT e.source_kind,e.source_id,e.target_ref,` + body + `
+FROM json_each(` + atoms + `) j CROSS JOIN resource_access_edges e
+WHERE e.source_kind='` + kind + `' AND e.source_id=` + id + `
+AND e.target_ref IN (j.value,` + resourceaccess.LongAtomSentinelSQL("j.value") + `)
+AND (e.ref_external=1 OR e.target_ref=j.value) ON CONFLICT DO NOTHING;`
+}
