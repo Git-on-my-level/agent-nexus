@@ -120,25 +120,7 @@ home, an audit trail, a standing subject for a digest). Such a card can no
 longer become an initiative on an agent's own say; it is grouped under the goal
 it serves.
 
-## Upkeep without a privileged agent
-
-No agent role has special authority. Every upkeep action is open to every
-agent and undoable; a skill only makes one agent do it habitually.
-
-- `anx orient` shows an agent the upkeep suggestions about its own asks and
-  cards (`curation_suggestions[].yours`) and counts the rest;
-  `anx orient --upkeep` lists all of them.
-- A larger batch suggestion replaces the smaller ones it covers. Before this, a
-  suggestion's key was its exact target set, so one more ask on a subject left
-  "Batch 2", "Batch 3" … open side by side.
-- The brief reports `upkeep`: how many suggestions are open, how long the
-  oldest has waited, and `untended` once that passes the product's single
-  fallback duration (seven days). Watch then tells the person that no agent is
-  tending the workspace and how to give one the project-manager
-  skill (`anx skills sync --pm`).
-- The project-manager skill (`cli/skills/anx-pm`) describes one upkeep pass and
-  its limits: act with undo instead of asking, at most one `anx tell` a day,
-  and be judged on the state of the workspace rather than on activity.
+Use `anx ask retire` to return a stale ask and `anx work fold` or `anx work unfold` to organize duplicate initiatives. Accepted legacy groups remain visible.
 
 ## Cost
 
@@ -152,8 +134,6 @@ Every read added here is bounded and indexed.
 | `brief.fyi`                  | newest 40 fyi notes of the last week through `idx_brief_notes_fyi`, shown as at most 10 |
 | `brief.returned_to_you`      | 10 rows through `idx_brief_asks_answered`                                               |
 | `measure` on initiatives     | one statement over the page's cards, plus at most 31 daily buckets per linked series    |
-| `curation_suggestions.yours` | two batched lookups over the page's targets                                             |
-| `brief.upkeep`               | 51 rows of the open-suggestion ledger; omitted for principal-scoped readers             |
 | superseded batch suggestions | newest 200 open batch suggestions, once per formula run                                 |
 
 ### Operating rulings

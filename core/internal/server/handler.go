@@ -194,14 +194,6 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		writeError(w, http.StatusNotFound, "stream_not_found", "stream endpoint not found")
 	})
 
-	registerRoute("/pm/", pmRouteAccess, func(w http.ResponseWriter, r *http.Request) {
-		if opts.decideRuntime == nil {
-			writeError(w, http.StatusServiceUnavailable, "unavailable", "Decision service is not configured")
-			return
-		}
-		opts.decideRuntime.ServeHTTP(w, r)
-	})
-
 	registerRoute("/sessions", sessionsRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleSessions(w, r, opts) })
 	registerRoute("/sessions/", sessionsRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleSessions(w, r, opts) })
 
@@ -425,6 +417,9 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		if remainder == "" {
 			return routeAccessRequirement{}
 		}
+		if target, ok := strings.CutSuffix(remainder, "/grants"); ok && target != "" && !strings.Contains(target, "/") {
+			return exactRouteAccess(routeAccessAuthenticatedPrincipal, routeMutationBusiness, http.MethodPut)(r)
+		}
 		if strings.Count(remainder, "/") != 1 || !strings.HasSuffix(remainder, "/revoke") {
 			return routeAccessRequirement{}
 		}
@@ -435,11 +430,15 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		}
 		return exactRouteAccess(routeAccessAuthenticatedPrincipal, routeMutationAuthCeremony, http.MethodPost)(r)
 	}, func(w http.ResponseWriter, r *http.Request) {
+		remainder := strings.TrimPrefix(r.URL.Path, "/auth/principals/")
+		if target, ok := strings.CutSuffix(remainder, "/grants"); ok && r.Method == http.MethodPut {
+			handleSetPrincipalGrants(w, r, opts, target)
+			return
+		}
 		if r.Method != http.MethodPost {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only POST is supported")
 			return
 		}
-		remainder := strings.TrimPrefix(r.URL.Path, "/auth/principals/")
 		agentID := strings.TrimSuffix(strings.TrimSuffix(remainder, "/revoke"), "/")
 		if agentID == "" || strings.Contains(agentID, "/") {
 			writeError(w, http.StatusNotFound, "not_found", "endpoint not found")
@@ -1505,30 +1504,8 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		}
 	})
 
-	registerRoute("/attention/placements", exactRouteAccess(routeAccessWorkspaceBusiness, routeMutationBusiness, http.MethodPost), func(w http.ResponseWriter, r *http.Request) { handleAttentionPlace(w, r, opts) })
-	registerRoute("/attention/items", exactRouteAccess(routeAccessWorkspaceBusiness, routeMutationNone, http.MethodGet), func(w http.ResponseWriter, r *http.Request) { handleAttentionItems(w, r, opts) })
 	registerRoute("/attention/visits", exactRouteAccess(routeAccessWorkspaceBusiness, routeMutationBusiness, http.MethodPost), func(w http.ResponseWriter, r *http.Request) { handleAttentionVisit(w, r, opts) })
 	registerRoute("/attention/changes", exactRouteAccess(routeAccessWorkspaceBusiness, routeMutationNone, http.MethodGet), func(w http.ResponseWriter, r *http.Request) { handleAttentionChanges(w, r, opts) })
-	registerRoute("/attention/agent", func(r *http.Request) routeAccessRequirement {
-		switch r.Method {
-		case http.MethodGet:
-			return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, supported: true}
-		case http.MethodPut:
-			return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, mutation: routeMutationBusiness, supported: true}
-		default:
-			return routeAccessRequirement{}
-		}
-	}, func(w http.ResponseWriter, r *http.Request) { handleAttentionAgent(w, r, opts) })
-	registerRoute("/attention/feedback", func(r *http.Request) routeAccessRequirement {
-		switch r.Method {
-		case http.MethodGet:
-			return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, supported: true}
-		case http.MethodPost:
-			return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, mutation: routeMutationBusiness, supported: true}
-		default:
-			return routeAccessRequirement{}
-		}
-	}, func(w http.ResponseWriter, r *http.Request) { handleAttentionFeedback(w, r, opts) })
 	registerBriefRoutes(registerRoute, opts)
 	registerRoute("/watch/trends", exactRouteAccess(routeAccessWorkspaceBusiness, routeMutationNone, http.MethodGet), func(w http.ResponseWriter, r *http.Request) { handleGetWatchTrends(w, r, opts) })
 	registerRoute("/overview", exactRouteAccess(routeAccessWorkspaceBusiness, routeMutationNone, http.MethodGet), func(w http.ResponseWriter, r *http.Request) { handleGetOverview(w, r, opts) })
@@ -2052,7 +2029,7 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 	registerRoute("/asks/", func(r *http.Request) routeAccessRequirement {
 		rest := strings.TrimPrefix(r.URL.Path, "/asks/")
 		parts := strings.Split(rest, "/")
-		if len(parts) == 2 && parts[0] != "" && ((parts[1] == "presentation" && r.Method == http.MethodGet) || ((parts[1] == "revise" || parts[1] == "retire") && r.Method == http.MethodPost)) {
+		if len(parts) == 2 && parts[0] != "" && ((parts[1] == "presentation" && r.Method == http.MethodGet) || ((parts[1] == "revise" || parts[1] == "retire" || parts[1] == "triage" || parts[1] == "resolve") && r.Method == http.MethodPost)) {
 			mutation := routeMutationNone
 			if r.Method == http.MethodPost {
 				mutation = routeMutationBusiness
@@ -2078,6 +2055,9 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		}
 		if len(parts) == 2 && r.Method == http.MethodPost {
 			switch parts[1] {
+			case "triage", "resolve":
+				handleAskGrant(w, r, opts, parts[0], parts[1])
+				return
 			case "retire":
 				handleAskRetirement(w, r, opts, parts[0])
 				return
@@ -2103,7 +2083,7 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		handleAskOutcome(w, r, opts, true)
 	})
 
-	registerCurationAndRulingRoutes(registerRoute, opts)
+	registerRulingRoutes(registerRoute, opts)
 
 	registerRoute("/inbox/summary", exactRouteAccess(routeAccessWorkspaceBusiness, routeMutationNone, http.MethodGet), func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

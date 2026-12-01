@@ -77,7 +77,7 @@ func askRevisionError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, primitives.ErrNotFound), errors.Is(err, primitives.ErrForbidden):
 		writeError(w, 404, "not_found", "ask not found")
 	case errors.Is(err, auth.ErrAuthAdminRequired):
-		writeError(w, 403, "forbidden", "only the requester, a human member or an auth-admin agent may revise an ask")
+		writeError(w, 403, "forbidden", "only the requester, a human member or an agent with asks.triage or access.admin may revise an ask")
 	case errors.Is(err, primitives.ErrInvalidWorkRequest):
 		writeError(w, 400, "invalid_request", err.Error())
 	case errors.Is(err, primitives.ErrConflict), errors.Is(err, primitives.ErrHumanAttentionAlreadyResponded):

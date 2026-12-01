@@ -320,7 +320,6 @@ func (a *App) Run(args []string) int {
 	if result != nil {
 		actions = append(result.NextActions, actions...)
 	}
-	a.writeAskAutoCreatedWarning(warnings)
 	openURL := a.decorateWebURL(resolved, identity.Command, value)
 	if root, ok := value.(map[string]any); ok {
 		if ref := ensureCreatedRef(identity.Command, root); ref != "" && !resolved.JSON {
@@ -335,17 +334,6 @@ func (a *App) Run(args []string) int {
 		return 1
 	}
 	return exitCode
-}
-
-func (a *App) writeAskAutoCreatedWarning(warnings []output.Warning) {
-	if a == nil || a.Stderr == nil {
-		return
-	}
-	for _, warning := range warnings {
-		if warning.Code == askAutoCreatedCardCode {
-			fmt.Fprintf(a.Stderr, "warning: %s\n", warning.Message)
-		}
-	}
 }
 
 func needsAgentIdentity(args []string) bool {

@@ -2,7 +2,7 @@
  * The outcome side of `brief.v1`: the number an initiative is judged by
  * (`measure`), what a decision puts at risk (`stakes`), what agents told the
  * reader without wanting an answer (`fyi`) and whether anyone is doing the
- * housekeeping (`upkeep`).
+ * returned asks.
  *
  * Normalizers ignore unknown fields. Formatters are pure and take `now`, so
  * goldens are deterministic. Nothing here invents state: every string is a
@@ -131,17 +131,6 @@ export function normalizeFyi(raw) {
     .filter(Boolean);
 }
 
-/** `upkeep`, or null from a core that omits it (or a scoped reader). */
-export function normalizeUpkeep(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  return {
-    open: Math.max(0, Math.trunc(Number(raw.open_suggestions) || 0)),
-    truncated: Boolean(raw.truncated),
-    oldestWaiting: Math.max(0, Number(raw.oldest_waiting_seconds) || 0),
-    untended: Boolean(raw.untended),
-  };
-}
-
 /** At most two decimals, no trailing zeros: 41.50 → "41.5", 7.00 → "7". */
 export function formatNumber(value) {
   if (value === null || value === undefined) return "";
@@ -247,22 +236,6 @@ export function demotePromiseParts(parts) {
         }
       : part,
   );
-}
-
-/**
- * The untended-workspace notice: open suggestions that core reports as
- * untended (the oldest has waited longer than the product's one fallback
- * duration). The threshold is core's; this file holds none. Null otherwise.
- *
- * @returns {{ count: string, days: number }|null}
- */
-export function upkeepNotice(upkeep) {
-  if (!upkeep || upkeep.open <= 0) return null;
-  if (!upkeep.untended) return null;
-  return {
-    count: `${upkeep.open}${upkeep.truncated ? "+" : ""}`,
-    days: Math.floor(upkeep.oldestWaiting / 86_400),
-  };
 }
 
 /** "arrived 5 times" for a headline that collapsed four older copies. */

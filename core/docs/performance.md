@@ -1960,12 +1960,13 @@ construction are outside the measured serving phase.
 ## Workspace growth admission (migration 106)
 
 Card writes do not fan out to referencing asks. `blocks_count` is an admission
-hint; undated decisions seek `idx_brief_asks_open_page` for at most 240 candidates
-(dated decisions retain 60), then resolve open blockers through scoped card
-primary-key/handle batches and rank that fixed cohort. The existing 1,000-ref
-hydration cap and 50-item display cap remain. Older candidates outside the
-window can be omitted; the response reports truncation. No workspace-wide
-blocker recount runs on a card insert, patch or delete.
+hint. Dated and undated decisions seek `idx_brief_asks_open_page` with at most
+240 candidates per cohort and 300 combined. Dated candidates use the indexed
+deadline and tiebreakers before the limit. The brief then resolves open
+blockers through scoped card primary-key/handle batches and ranks that fixed
+cohort. The existing 1,000-ref hydration cap and 50-item display cap remain.
+The response reports truncation when older candidates fall outside the window.
+Card inserts, patches and deletes need no workspace-wide blocker recount.
 
 Series declarations sum exact per-adapter definition counts, maintained by
 insert/delete/move triggers. `idx_series_adapters_capacity` contains only active

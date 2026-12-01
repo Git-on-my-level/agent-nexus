@@ -78,9 +78,6 @@ func (s *Store) AppendTaskAttentionEventBatch(ctx context.Context, actor, reques
 	dbBytes := 0
 	for _, event := range events {
 		body := cloneMap(event)
-		if strings.TrimSpace(anyStringValue(asMapValue(body["payload"])["subject_ref"])) == "" {
-			return nil, false, workInvalid("subject_ref is required")
-		}
 		if strings.TrimSpace(anyStringValue(asMapValue(body["payload"])["batch_id"])) != "" {
 			return nil, false, workInvalid("batch_id is assigned by the server")
 		}

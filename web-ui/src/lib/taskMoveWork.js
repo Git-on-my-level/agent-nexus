@@ -2,17 +2,18 @@ import { get } from "svelte/store";
 import { localWorkScope } from "$lib/localWorkScope.js";
 import { enqueueLocalMutation } from "$lib/mutationOutbox.js";
 import { randomUUID } from "$lib/replayPolicy.js";
-import { createStatusChangeDecisionPayload } from "$lib/taskBoardMove.js";
+import { findAgentSummary } from "$lib/actorSession.js";
 import {
   cardIdFromWork,
   isNexusOwned,
   label,
+  sourceLabel,
   workKey,
 } from "$lib/work/presentation.js";
 
 export const taskMoveTarget = (work) => `task:${workKey(work)}:move`;
 export const isTaskMove = (entry) =>
-  ["cards.move", "pm.decisions.create"].includes(entry.operation);
+  entry.operation === "cards.move" || entry.draft?.kind === "source-move";
 
 // A complete immutable intent. Reads and retries may never replace this base.
 export function taskMoveDraft(work, phase, options = {}) {
@@ -32,17 +33,31 @@ export function taskMoveRequest(draft, actor, key) {
   if (!work || !phase) throw new Error("Choose an initiative and destination.");
   if (phase === "done" && !resolutionRefs.length)
     throw new Error("Add evidence before marking this initiative done.");
-  if (!isNexusOwned(work))
+  if (!isNexusOwned(work)) {
+    if (!work.thread_id || !work.ref)
+      throw new Error(
+        "This initiative needs a discussion before you can post a move request.",
+      );
+    const handle = draft.ownerHandle;
+    const text = `${handle ? `@${handle} ` : ""}Please move this initiative to ${label(phase)} at ${sourceLabel(work.source)}.`;
+    const threadRef = `thread:${work.thread_id}`;
     return {
-      operation: "pm.decisions.create",
+      operation: "events.create",
       request: {
-        body: {
-          ...createStatusChangeDecisionPayload(work, phase, { resolutionRefs }),
+        request_key: key,
+        event: {
+          type: "message_posted",
           actor_id: actor,
-          replay_key: key,
+          thread_id: work.thread_id,
+          thread_ref: threadRef,
+          refs: [threadRef, work.ref, ...resolutionRefs],
+          summary: `Requested move to ${label(phase)}`,
+          payload: { text },
+          provenance: { sources: ["event:ui"] },
         },
       },
     };
+  }
   const board = work.board_ref || work.board_id;
   if (!board || !boardToken)
     throw new Error(
@@ -87,6 +102,13 @@ export function taskMoveError(error) {
 export function enqueueTaskMove(draft, options = {}) {
   const key = randomUUID();
   const actor = JSON.parse(get(localWorkScope))[3];
+  if (!isNexusOwned(draft.work)) {
+    draft = {
+      ...draft,
+      kind: "source-move",
+      ownerHandle: findAgentSummary(draft.work.owner)?.handle || "",
+    };
+  }
   return enqueueLocalMutation({
     ...options,
     ...taskMoveRequest(draft, actor, key),

@@ -182,6 +182,14 @@ var recentMigrations = []migration{
 		   ON CONFLICT(board_id, column_key) DO UPDATE SET n = n + 1;
 		 END`,
 	}},
+	{Version: 158, Statements: []string{`DROP TABLE IF EXISTS curation_proposals`}},
+	{Version: 159, Statements: []string{`CREATE TABLE IF NOT EXISTS ask_subject_cards(actor_id TEXT PRIMARY KEY, card_id TEXT NOT NULL)`}},
+	{Version: 160, AfterApply: installAskClock},
+	{Version: 161, AfterApply: installDecideAskColumnsAndRulingIDs},
+	{Version: 162, Statements: []string{
+		`CREATE INDEX IF NOT EXISTS idx_agents_live_grants ON agents(id) WHERE revoked_at IS NULL AND
+			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
+	}},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

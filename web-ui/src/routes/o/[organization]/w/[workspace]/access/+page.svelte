@@ -35,15 +35,13 @@
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
   import CopyableId from "$lib/components/CopyableId.svelte";
   import CopyButton from "$lib/components/CopyButton.svelte";
-  import AuthAdminGrants from "$lib/components/access/AuthAdminGrants.svelte";
   import { accessErrorMessage as message } from "$lib/accessErrors.js";
   import AccessPageSkeleton from "$lib/components/access/AccessPageSkeleton.svelte";
   import HostRoster from "$lib/components/access/HostRoster.svelte";
   import RevokedHosts from "$lib/components/access/RevokedHosts.svelte";
   import AccessRequestRow from "$lib/components/access/AccessRequestRow.svelte";
   import HostEnrollmentRequest from "$lib/components/access/HostEnrollmentRequest.svelte";
-  import HostEnrollmentTokens from "$lib/components/access/HostEnrollmentTokens.svelte";
-  import SetupPrompt from "$lib/components/setup/SetupPrompt.svelte";
+  import ConnectAgent from "$lib/components/access/ConnectAgent.svelte";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
 
   let { data } = $props();
@@ -80,7 +78,6 @@
     pending: { status: "idle", error: "", forbidden: false },
     requests: { status: "idle", error: "", forbidden: false },
     tokens: { status: "idle", error: "", forbidden: false },
-    admins: { status: "idle", error: "", forbidden: false },
     principals: { status: "idle", error: "", forbidden: false },
     invites: { status: "idle", error: "", forbidden: false },
     audit: { status: "idle", error: "", forbidden: false },
@@ -90,7 +87,6 @@
   let pending = $state([]);
   let accessRequests = $state([]);
   let tokens = $state([]);
-  let admins = $state([]);
   let principals = $state([]);
   let activeHumanPrincipalCount = $state(0);
   let invites = $state([]);
@@ -173,7 +169,6 @@
   // the heading counts both, the same way the list shows both.
   // `listPrincipals` returns one page, newest first, and host-derived agents
   // can fill it; core's active-human count is the number that is true.
-  let adminCount = $derived(activeHumanPrincipalCount + admins.length);
   // Deciding a grant is human-only, so an agent principal never sees the
   // requests — including the ones a person was reading a moment ago in this
   // same mounted page.
@@ -319,14 +314,9 @@
       coreClient.listPrincipals({ limit: 200 }),
       coreClient.listInvites(),
       coreClient.listAuthAudit({ limit: 50 }),
-      coreClient.listAuthAdmins(),
     ]);
     if (!results) return;
-    const [principalsResult, invitesResult, auditResult, adminsResult] =
-      results;
-    settle("admins", adminsResult, (value) => {
-      admins = value?.admins ?? [];
-    });
+    const [principalsResult, invitesResult, auditResult] = results;
     settle("principals", principalsResult, (value) => {
       principals = value?.principals ?? [];
       activeHumanPrincipalCount = value?.active_human_principal_count ?? 0;
@@ -357,7 +347,6 @@
     pending = [];
     accessRequests = [];
     tokens = [];
-    admins = [];
     principals = [];
     activeHumanPrincipalCount = 0;
     invites = [];
@@ -965,54 +954,18 @@
         {/if}
 
         {#if enrollOpen || (sections.hosts.status === "ready" && !sections.hosts.forbidden && !activeHosts.length && !arrivedHost)}
-          <div
-            class="mb-3 space-y-4 rounded-md border border-line bg-bg-soft px-4 py-3"
-            data-host-enroll-help
-          >
-            <SetupPrompt
-              {cliBaseUrl}
-              {cliInstallCommand}
-              {workspaceLabel}
-              heading={activeHosts.length
-                ? "Connect another machine"
-                : "Connect your first machine"}
-              lede="Agents reach this workspace through the computer they run on. Set one up once — every agent on that computer is in from then on, with no per-agent setup. Agents already set up there keep their history."
-            >
-              {#snippet status()}
-                {#if !activeHosts.length}
-                  <p
-                    class="flex items-center gap-2 border-t border-line-subtle pt-3 text-micro text-fg-muted"
-                    data-host-waiting
-                  >
-                    <span
-                      class="h-1.5 w-1.5 shrink-0 rounded-full bg-fg-subtle"
-                      aria-hidden="true"
-                    ></span>
-                    No machine has checked in yet. This page notices the first one
-                    on its own.
-                  </p>
-                {/if}
-              {/snippet}
-            </SetupPrompt>
-            <div class="space-y-2 border-t border-line-subtle pt-3">
-              <p class="text-micro text-fg-muted">
-                For CI or cloud machines that cannot wait for approval, create a
-                one-time token instead.
-              </p>
-              {#if sections.tokens.status === "error"}
-                <p class="text-micro text-danger-text">
-                  {sections.tokens.error}
-                </p>
-              {/if}
-              <HostEnrollmentTokens
-                {tokens}
-                {cliBaseUrl}
-                {now}
-                oncreate={createToken}
-                onrevoke={revokeToken}
-              />
-            </div>
-          </div>
+          <ConnectAgent
+            {cliBaseUrl}
+            {cliInstallCommand}
+            {workspaceLabel}
+            {workspaceHref}
+            waiting={!activeHosts.length}
+            {tokens}
+            tokenError={sections.tokens.error}
+            {now}
+            oncreate={createToken}
+            onrevoke={revokeToken}
+          />
         {/if}
 
         {#if sections.hosts.status === "error"}
@@ -1024,6 +977,11 @@
         {:else if activeHosts.length}
           <HostRoster
             hosts={activeHosts}
+            {principals}
+            canEditGrants={isHumanPrincipal}
+            ongrantschanged={async () => {
+              await Promise.all([loadPeople(), loadHosts()]);
+            }}
             canManage={canManageAccess}
             canArchive={canManageAccess && isHumanPrincipal}
             {workspaceHref}
@@ -1041,37 +999,6 @@
           />
         {/if}
         <RevokedHosts hosts={revokedHosts} {workspaceHref} {now} />
-      </section>
-
-      <section
-        id="admins"
-        class="scroll-mt-20 space-y-3"
-        aria-labelledby="admins-title"
-      >
-        <h2 id="admins-title" class="text-meta font-semibold text-fg">
-          Administrators
-          {#if sections.admins.status === "ready" && !sections.admins.forbidden && adminCount}
-            <span class="ml-1 font-normal text-fg-muted">{adminCount}</span>
-          {/if}
-        </h2>
-        {#if sections.admins.status === "error"}
-          <p class="text-meta text-danger-text" role="alert">
-            {sections.admins.error}
-          </p>
-        {:else if sections.admins.status === "ready"}
-          <AuthAdminGrants
-            {admins}
-            {principals}
-            {hosts}
-            {auditEvents}
-            activeHumanCount={activeHumanPrincipalCount}
-            currentPrincipalId={authenticatedAgentId}
-            displayName={principalName}
-            canEdit={$authenticatedAgent?.principal_kind === "human"}
-            forbidden={sections.admins.forbidden}
-            onchanged={loadPeople}
-          />
-        {/if}
       </section>
 
       <section id="people" class="scroll-mt-20" aria-labelledby="people-title">

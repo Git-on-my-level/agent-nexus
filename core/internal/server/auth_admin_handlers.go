@@ -71,3 +71,37 @@ func handleAuthAdminRoutes(w http.ResponseWriter, r *http.Request, opts handlerO
 	}
 	writeJSON(w, 200, map[string]any{"admin": item})
 }
+
+func handleSetPrincipalGrants(w http.ResponseWriter, r *http.Request, opts handlerOptions, target string) {
+	actor, ok := requireHumanPrincipal(w, r, opts)
+	if !ok {
+		return
+	}
+	var request struct {
+		Key    string   `json:"request_key"`
+		Grants []string `json:"grants"`
+	}
+	if !decodeJSONBody(w, r, &request) {
+		return
+	}
+	hash, err := hashJSONPayload(map[string]any{"principal_id": target, "request": request})
+	if err != nil {
+		writeError(w, 400, "invalid_request", "invalid grants")
+		return
+	}
+	result, err := opts.authStore.SetGrants(r.Context(), target, request.Grants, request.Key, hash, *actor)
+	switch {
+	case errors.Is(err, auth.ErrHumanRequired):
+		writeError(w, 403, "human_required", "only humans can change grants")
+	case errors.Is(err, auth.ErrInvalidRequest):
+		writeError(w, 400, "invalid_request", "provide unique grants for an active agent and a request key")
+	case errors.Is(err, auth.ErrAgentNotFound):
+		writeError(w, 404, "not_found", "agent principal not found")
+	case errors.Is(err, auth.ErrGrantReplayConflict):
+		writeError(w, 409, "conflict", "request key was used for a different grant update")
+	case err != nil:
+		writeInternalError(w, r, err, "failed to change grants")
+	default:
+		writeJSON(w, 200, map[string]any{"principal_id": result.PrincipalID, "grants": result.Grants})
+	}
+}

@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"time"
 
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/primitives"
 )
 
@@ -22,44 +21,6 @@ func overviewPrincipal(r *http.Request) string {
 		return ""
 	}
 	return p.PrincipalKind + ":" + p.AgentID
-}
-
-func appendOverviewDecisions(r *http.Request, opts handlerOptions, d *primitives.OverviewChanges, now time.Time) error {
-	if d.Since == nil || opts.decideRuntime == nil || opts.decideRuntime.Service == nil {
-		return nil
-	}
-	p, ok := cachedAuthenticatedPrincipal(r)
-	if !ok {
-		return nil
-	}
-	since, err := time.Parse(time.RFC3339Nano, *d.Since)
-	if err != nil {
-		return err
-	}
-	decisions, partial, err := opts.decideRuntime.Service.NewDecisions(r.Context(), decide.Principal{WorkspaceID: opts.decideRuntime.cfg.Decide.WorkspaceID, ActorID: p.ActorID, Human: p.PrincipalKind == "human"}, since, now)
-	if err != nil {
-		return err
-	}
-	d.Truncated = d.Truncated || partial
-	refs := []string{}
-	for _, decision := range decisions {
-		refs = append(refs, decision.WorkRef)
-	}
-	store, ok := opts.primitiveStore.(planStore)
-	if !ok {
-		return nil
-	}
-	previews, err := store.ResolveRefs(r.Context(), refs, planVisibility(r, opts), now)
-	if err != nil {
-		return err
-	}
-	for i, decision := range decisions {
-		if !previews[i].Resolvable {
-			continue
-		}
-		d.Add(primitives.OverviewChange{Kind: "decision_created", Ref: "decision:" + decision.ID, Title: "New decision for " + previews[i].Title, TS: decision.CreatedAt.Format(time.RFC3339Nano)})
-	}
-	return nil
 }
 
 func handleOverviewChanges(w http.ResponseWriter, r *http.Request, opts handlerOptions) {
@@ -81,9 +42,6 @@ func handleOverviewChanges(w http.ResponseWriter, r *http.Request, opts handlerO
 	}
 	now := time.Now().UTC()
 	d, err := store.LoadOverviewChanges(r.Context(), overviewPrincipal(r), planVisibility(r, opts), now)
-	if err == nil {
-		err = appendOverviewDecisions(r, opts, &d, now)
-	}
 	closeRead()
 	if err != nil {
 		writeError(w, 500, "internal_error", "overview changes could not be loaded")

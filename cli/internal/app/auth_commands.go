@@ -23,6 +23,8 @@ func (a *App) runAuth(ctx context.Context, args []string, cfg config.Resolved) (
 	switch subcommand {
 	case "access-requests":
 		return a.runAccessRequests(ctx, args[1:], cfg)
+	case "grants":
+		return a.runAuthGrants(ctx, cfg, args[1:])
 	case "admins":
 		return a.runAuthAdmins(ctx, args[1:], cfg)
 	case "whoami":
@@ -257,6 +259,9 @@ func (a *App) runAuthPrincipalsList(ctx context.Context, service *authcli.Servic
 		handle := principalWakeHandle(principal)
 		wakeState := principalWakeState(principal)
 		line := fmt.Sprintf("  %s  username=%s  kind=%s  auth=%s  status=%s", principal.AgentID, principal.Username, principal.PrincipalKind, principal.AuthMethod, status)
+		if len(principal.Grants) > 0 {
+			line += "  grants=" + strings.Join(principal.Grants, ",")
+		}
 		if handle != "" {
 			line = fmt.Sprintf("%s  handle=@%s  wake=%s", line, handle, wakeState)
 		}

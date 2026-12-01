@@ -129,7 +129,7 @@ describe("StandingRulings", () => {
       ).not.toBeNull(),
     );
     expect(text(container.querySelector("[data-standing-rulings-empty]"))).toBe(
-      "None yet. An answer becomes a ruling when you tick “Always answer this way” before answering.",
+      "None yet. An answer becomes a ruling when you tick “Make this a ruling” before answering.",
     );
   });
 

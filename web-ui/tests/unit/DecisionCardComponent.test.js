@@ -28,10 +28,7 @@ vi.mock("$lib/inboxResponseQueue.js", () => ({
   inboxResponseOverlay: writable({}),
   inboxUnsentResponses: writable([]),
 }));
-const outbox = vi.hoisted(() => ({
-  enqueuePmDecisionAnswer: vi.fn(async () => ({})),
-  enqueueCurationUngroup: vi.fn(async () => ({})),
-}));
+const outbox = vi.hoisted(() => ({}));
 vi.mock("$lib/mutationOutbox.js", () => ({
   ...outbox,
   mutationOutbox: writable([]),
@@ -200,54 +197,6 @@ describe("DecisionCard", () => {
     ).toBe("/o/acme/w/main/access");
   });
 
-  it("answers a curation proposal like an ask, the first proposal applying it", async () => {
-    const proposal = brief.decisions.find((d) => d.kind === "pm_proposal");
-    const { container } = render(DecisionCard, {
-      decision: proposal,
-      now: NOW,
-    });
-    await fireEvent.click(
-      container.querySelector('[data-decision-proposal="1"]'),
-    );
-    expect(queue.queueInboxResponse.mock.calls[0][0]).toMatchObject({
-      itemId: "ask-93",
-      request: { response_text: "Withdraw", outcome: "answered" },
-    });
-  });
-
-  it("shows what a curation proposal does and to which refs", () => {
-    const proposal = brief.decisions.find((d) => d.kind === "pm_proposal");
-    const { container } = render(DecisionCard, {
-      decision: proposal,
-      now: NOW,
-    });
-    const curation = container.querySelector("[data-decision-curation]");
-    expect(curation.textContent).toContain("Proposes: withdraw");
-    expect(
-      curation.querySelectorAll("[data-decision-curation-targets] li"),
-    ).toHaveLength(1);
-  });
-
-  it("offers one-tap Accept and Dismiss when a curation proposal names none", async () => {
-    const raw = structuredClone(
-      fixture.decisions.find((d) => d.kind === "pm_proposal"),
-    );
-    raw.proposals = [];
-    const decision = normalizeBrief({ ...fixture, decisions: [raw] })
-      .decisions[0];
-    const { container } = render(DecisionCard, { decision, now: NOW });
-    const buttons = [
-      ...container.querySelectorAll("[data-decision-proposal]"),
-    ].map((b) => b.textContent.trim());
-    expect(buttons).toEqual(["Accept Recommended", "Dismiss"]);
-    await fireEvent.click(
-      container.querySelector('[data-decision-proposal="2"]'),
-    );
-    expect(queue.queueInboxResponse.mock.calls.at(-1)[0].request).toMatchObject(
-      { response_text: "Dismiss", outcome: "answered" },
-    );
-  });
-
   it("offers to answer without notifying when the requester is unreachable", async () => {
     queue.failures.set({
       "ask-91": {
@@ -299,40 +248,16 @@ describe("DecisionCard", () => {
     }
   });
 
-  it("answers a decision record through the durable decision route", async () => {
-    const record = brief.decisions.find((d) => d.ref === "decision:pm_7");
-    const { container, findByText } = render(DecisionCard, {
-      decision: record,
-      now: NOW,
-    });
-    await fireEvent.click(
-      container.querySelector('[data-decision-proposal="2"]'),
-    );
-    expect(outbox.enqueuePmDecisionAnswer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        decisionId: "pm_7",
-        revision: 3,
-        approve: false,
-      }),
-    );
-    expect(queue.queueInboxResponse).not.toHaveBeenCalled();
-    await findByText(/^Answer sent\.$/);
-  });
-
-  it("keeps the answer and says so when it cannot be saved", async () => {
-    outbox.enqueuePmDecisionAnswer.mockRejectedValueOnce(new Error("quota"));
-    const record = brief.decisions.find((d) => d.ref === "decision:pm_7");
-    const { container, findByRole } = render(DecisionCard, {
-      decision: record,
-      now: NOW,
-    });
-    await fireEvent.click(
-      container.querySelector('[data-decision-proposal="1"]'),
-    );
-    expect((await findByRole("alert")).textContent).toContain("not sent");
+  it("shows a configured default before it applies", () => {
+    const decision = {
+      ...merge,
+      defaultAnswer: "Wait",
+      decideBy: "2026-11-01T00:00:00Z",
+    };
+    const { getByText } = render(DecisionCard, { decision, now: NOW });
     expect(
-      container.querySelector('[data-decision-proposal="1"]'),
-    ).not.toBeNull();
+      getByText("At the deadline, the answer will be “Wait”."),
+    ).toBeTruthy();
   });
 });
 

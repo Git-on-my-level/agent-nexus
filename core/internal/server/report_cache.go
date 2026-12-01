@@ -177,7 +177,7 @@ func materializeReportPanels(r *http.Request, opts handlerOptions, panels []repo
 					if readErr != nil {
 						result = map[string]any{"status": "unavailable", "data": map[string]any{}, "message": "Report data is unavailable.", "truncated": false, "observed_at": now.Format(time.RFC3339Nano), "provenance_class": "live"}
 					} else {
-						reader := reportReader{r: req, opts: opts, now: now, visibility: map[string]bool{}, decisionLimit: min(maxReportCandidates, j.panel.Query.Limit+1)}
+						reader := reportReader{r: req, opts: opts, now: now, visibility: map[string]bool{}}
 						var panicked bool
 						result, panicked = reader.renderPanelRecovered(j.panel)
 						if jobToken != "" && !panicked {

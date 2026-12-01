@@ -96,3 +96,22 @@ func mutateHumanAttentionResponseProposalsInPayload(payload map[string]any) erro
 	payload["response_proposals"] = HumanAttentionResponseProposalsToAnySlice(normalized)
 	return nil
 }
+
+// Empty choice lists on asks are admitted for the filing gate to turn into tells.
+func normalizeRequestProposals(payload map[string]any) error {
+	if canonicalHumanAttentionKind(anyString(payload["kind"])) == "ask" {
+		if raw := payload["response_proposals"]; raw == nil {
+			return nil
+		} else if list, err := coerceToAnySlice(raw); err == nil {
+			for _, item := range list {
+				text, ok := item.(string)
+				if !ok || strings.TrimSpace(text) != "" {
+					return mutateHumanAttentionResponseProposalsInPayload(payload)
+				}
+			}
+			payload["response_proposals"] = []any{}
+			return nil
+		}
+	}
+	return mutateHumanAttentionResponseProposalsInPayload(payload)
+}

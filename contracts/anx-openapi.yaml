@@ -884,530 +884,6 @@ paths:
           content:
             application/json:
               schema: {type: object, additionalProperties: true}
-  /pm/context:
-    get:
-      operationId: pmContext
-      summary: Read bounded authorized PM context
-      description: Direct reads use the authenticated principal's ordinary resource visibility. Acting as PM grants no additional access to private cards, asks, decisions or evidence.
-      tags:
-      - pm
-      x-anx-surface: canonical
-      x-anx-command-id: pm.context
-      x-anx-cli-path: pm context
-      x-anx-why: Read bounded authorized PM context.
-      x-anx-input-mode: none
-      x-anx-streaming:
-        mode: none
-      x-anx-output-envelope: Returns `PMContextResponse`.
-      x-anx-error-codes:
-      - auth_required
-      - invalid_token
-      - invalid_request
-      - forbidden
-      - not_found
-      - conflict
-      - source_revision_changed
-      - busy
-      - unavailable
-      x-anx-concepts:
-      - cards
-      - evidence
-      x-anx-stability: beta
-      x-anx-agent-notes: Direct reads use ordinary principal visibility; acting as PM grants no private access.
-      x-anx-adjacent-commands: [pm card, pm propose]
-      parameters:
-      - name: work_ref
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: query
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 50
-          default: 20
-      responses:
-        '400':
-          description: 'Invalid context request. Cursor errors distinguish cursor is not valid for a work-scoped context from cursor is malformed or from another scope.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMErrorResponse'
-        '200':
-          description: Read bounded authorized PM context
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMContextResponse'
-  /pm/decisions:
-    get:
-      operationId: pmDecisionsList
-      summary: List durable PM decisions
-      description: Newest first by created_at descending, then internal rowid descending. Opaque cursors retain both ordering values so newer inserts do not shift subsequent pages. Pagination applies permission filtering before deriving has_more and next_cursor.
-      tags:
-      - pm
-      x-anx-surface: canonical
-      x-anx-command-id: pm.decisions.list
-      x-anx-cli-path: pm decisions list
-      x-anx-why: List durable PM decisions.
-      x-anx-input-mode: none
-      x-anx-streaming:
-        mode: none
-      x-anx-output-envelope: Returns `PMDecisionListResponse`.
-      x-anx-error-codes:
-      - auth_required
-      - invalid_token
-      - invalid_request
-      - forbidden
-      - not_found
-      - conflict
-      - source_revision_changed
-      - busy
-      - unavailable
-      x-anx-concepts:
-      - cards
-      - evidence
-      x-anx-stability: beta
-      x-anx-agent-notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery,
-        source reports, and independent verification. Unknown sends must not be blindly retried.
-      parameters:
-      - name: limit
-        in: query
-        schema: {type: integer, minimum: 1, maximum: 200, default: 50}
-      - name: cursor
-        in: query
-        schema: {type: string}
-      responses:
-        '200':
-          description: List durable PM decisions
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMDecisionListResponse'
-    post:
-      operationId: pmDecisionsCreate
-      description: Proposals require live work; missing, trashed, or archived work returns 404 not_found after principal authorization. For work.note, payload.note is required and instruction carries the rationale; approval posts a Nexus card message with atomic revision fencing and action-key readback. For work.annotate, instruction must be a nonempty JSON object containing only labels, roles, project_ref, priority, next_actor, next_action, blockers, wake_condition, start_at, due_at, relations, executions. Priority accepts p0, p1, p2, p3 (or an empty string or null to clear); start_at and due_at accept an RFC 3339 timestamp (or an empty string or null to clear). Blockers accepts an array of strings; relations accepts an array of objects with kind (parent, child, depends_on, related, artifact) and a nonempty string ref of the form <type>:<handle-or-id> (card refs for parent, child, depends_on, also accepting bare card handles or IDs); executions accepts an array of objects with nonempty string authority and run_id. Labels and roles accept arrays of at most 16 nonempty strings of at most 128 characters (or null to clear). Keys and value shapes are validated before proposal insertion; invalid input returns 400 invalid_request, naming the allowed keys for unknown keys or the accepted values and shape for invalid values.
-      summary: Propose a scoped PM decision
-      tags:
-      - pm
-      x-anx-surface: canonical
-      x-anx-command-id: pm.decisions.create
-      x-anx-cli-path: pm decisions create
-      x-anx-why: Propose a scoped PM decision.
-      x-anx-input-mode: json-body
-      x-anx-streaming:
-        mode: none
-      x-anx-output-envelope: Returns `PMDecision`.
-      x-anx-error-codes:
-      - auth_required
-      - invalid_token
-      - invalid_request
-      - forbidden
-      - not_found
-      - conflict
-      - human_proposal_pending
-      - source_revision_changed
-      - busy
-      - unavailable
-      x-anx-concepts:
-      - cards
-      - evidence
-      x-anx-stability: beta
-      x-anx-agent-notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery,
-        source reports, and independent verification. Unknown sends must not be blindly retried.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PMDecisionCreateRequest'
-      responses:
-        '200':
-          description: Existing identical proposal; replayed is true. Terminal decisions also include replayed_terminal_status and do not create another awaiting request.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMDecision'
-        '201':
-          description: Propose a scoped PM decision
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMDecision'
-        '409':
-          description: Request key intent conflicts include error.details.existing_decision_id. Non-human principals are rejected with forbidden before proposal creation. The human_proposal_pending code is retained for compatibility with the removed agent-propose path and is not returned by current servers.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMErrorResponse'
-  /pm/decisions/{decision_id}:
-    get:
-      operationId: pmDecisionsGet
-      summary: Read a PM decision
-      tags:
-      - pm
-      x-anx-surface: canonical
-      x-anx-command-id: pm.decisions.get
-      x-anx-cli-path: pm decisions get
-      x-anx-why: Read a PM decision.
-      x-anx-input-mode: none
-      x-anx-streaming:
-        mode: none
-      x-anx-output-envelope: Returns `PMDecision`.
-      x-anx-error-codes:
-      - auth_required
-      - invalid_token
-      - invalid_request
-      - forbidden
-      - not_found
-      - conflict
-      - source_revision_changed
-      - busy
-      - unavailable
-      x-anx-concepts:
-      - cards
-      - evidence
-      x-anx-stability: beta
-      x-anx-agent-notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery,
-        source reports, and independent verification. Unknown sends must not be blindly retried.
-      parameters:
-      - name: decision_id
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: Read a PM decision
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMDecision'
-  /pm/decisions/{decision_id}/answer:
-    post:
-      operationId: pmDecisionsAnswer
-      summary: Answer and authorize a scoped decision
-      description: Fresh approval requires target_revision to equal current Work.decision_revision and work not already at the payload phase. Stale, missing (including trashed or archived), already-at-target, or unreadable work returns 409 source_revision_changed without recording an answer or action. The refusal message is "Proposal target has changed (proposed at <rev>, source now <rev|unavailable>). Approval refused (<reason>); decline it or wait for a fresh proposal." Details retain approved_revision (the proposed target revision), current_revision (null if unavailable), reason (revision_changed, work_missing, already_at_target, or work_read_failed), origin_kind, and proposed_by. Every source_revision_changed response on answer, dispatch, or reconcile includes origin_kind and proposed_by as strings copied from the decision (empty for legacy decisions without provenance); origin_kind identifies the recorded provenance (human, or legacy channel or pm_turn) and proposed_by identifies the proposing actor so clients can display attribution truthfully. New proposals are human-only; channel and pm_turn values appear only on legacy records. Decline remains allowed in all these cases. Identical recorded answers replay with 200 even after work changes; different answers or decision revision conflicts remain 409.
-      tags:
-      - pm
-      x-anx-surface: canonical
-      x-anx-command-id: pm.decisions.answer
-      x-anx-cli-path: pm decisions answer
-      x-anx-why: Answer and authorize a scoped decision.
-      x-anx-input-mode: json-body
-      x-anx-streaming:
-        mode: none
-      x-anx-output-envelope: Returns `PMDecision`.
-      x-anx-error-codes:
-      - auth_required
-      - invalid_token
-      - invalid_request
-      - forbidden
-      - not_found
-      - conflict
-      - source_revision_changed
-      - busy
-      - unavailable
-      x-anx-concepts:
-      - cards
-      - evidence
-      x-anx-stability: beta
-      x-anx-agent-notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery,
-        source reports, and independent verification. Unknown sends must not be blindly retried.
-      parameters:
-      - name: decision_id
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PMDecisionAnswerRequest'
-      responses:
-        '409':
-          description: source_revision_changed for fresh approval of stale, missing, moot, or unreadable work includes revision and reason details. Decision state conflicts on superseded decisions include error.details.status and error.details.superseded_by (replacement ID, when present).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMErrorResponse'
-        '200':
-          description: Answer and authorize a scoped decision
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMDecision'
-  /pm/decisions/{decision_id}/dispatch:
-    post:
-      operationId: pmDecisionsDispatch
-      description: Missing work (including trashed or archived work) returns 409 source_revision_changed with reason work_missing, approved_revision, current_revision null, and origin_kind and proposed_by copied from the decision before any source call. A changed revision returns the same typed details with reason revision_changed and the observed current_revision. For a pending action with no sent attempt, dispatch durably records a failed attempt without sent_at and advances the action to failed, making it acknowledgeable. Receipt detail is "The task this approval refers to no longer exists (trashed or purged); nothing was sent". Transient work_read_failed errors leave durable state unchanged. Executor availability is independent of work lifecycle. Only the authorized decision owner receives this diagnosis; cross-principal access remains forbidden.
-      summary: Hand off an authorized source action
-      tags:
-      - pm
-      x-anx-surface: canonical
-      x-anx-command-id: pm.decisions.dispatch
-      x-anx-cli-path: pm decisions dispatch
-      x-anx-why: Hand off an authorized source action.
-      x-anx-input-mode: json-body
-      x-anx-streaming:
-        mode: none
-      x-anx-output-envelope: Returns `PMAction`.
-      x-anx-error-codes:
-      - auth_required
-      - invalid_token
-      - invalid_request
-      - forbidden
-      - not_found
-      - conflict
-      - source_revision_changed
-      - busy
-      - unavailable
-      x-anx-concepts:
-      - cards
-      - evidence
-      x-anx-stability: beta
-      x-anx-agent-notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery,
-        source reports, and independent verification. Unknown sends must not be blindly retried.
-      parameters:
-      - name: decision_id
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PMControlRequest'
-      responses:
-        '409':
-          description: Decision state conflict; superseded decisions include error.details.status and error.details.superseded_by (replacement ID, when present).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMErrorResponse'
-        '200':
-          description: Hand off an authorized source action
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMAction'
-        '503':
-          description: No executor is configured for this scope and source. The approved pending action is unchanged and no attempt is recorded.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMErrorResponse'
-  /pm/actions:
-    get:
-      operationId: pmActionsList
-      summary: List action receipts and attempts
-      description: Newest first by created_at descending, then internal rowid descending. Opaque cursors retain both ordering values so newer inserts do not shift subsequent pages. Pagination applies permission filtering before deriving has_more and next_cursor. Legacy actions without created_at use their decision creation time.
-      tags:
-      - pm
-      x-anx-surface: canonical
-      x-anx-command-id: pm.actions.list
-      x-anx-cli-path: pm actions list
-      x-anx-why: List action receipts and attempts.
-      x-anx-input-mode: none
-      x-anx-streaming:
-        mode: none
-      x-anx-output-envelope: Returns `PMActionListResponse`.
-      x-anx-error-codes:
-      - auth_required
-      - invalid_token
-      - invalid_request
-      - forbidden
-      - not_found
-      - conflict
-      - source_revision_changed
-      - busy
-      - unavailable
-      x-anx-concepts:
-      - cards
-      - evidence
-      x-anx-stability: beta
-      x-anx-agent-notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery,
-        source reports, and independent verification. Unknown sends must not be blindly retried.
-      parameters:
-      - name: limit
-        in: query
-        schema: {type: integer, minimum: 1, maximum: 200, default: 50}
-      - name: cursor
-        in: query
-        schema: {type: string}
-      responses:
-        '200':
-          description: List action receipts and attempts
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMActionListResponse'
-  /pm/actions/{action_id}:
-    get:
-      operationId: pmActionsGet
-      summary: Read an action and its receipts
-      tags:
-      - pm
-      x-anx-surface: canonical
-      x-anx-command-id: pm.actions.get
-      x-anx-cli-path: pm actions get
-      x-anx-why: Read an action and its receipts.
-      x-anx-input-mode: none
-      x-anx-streaming:
-        mode: none
-      x-anx-output-envelope: Returns `PMAction`.
-      x-anx-error-codes:
-      - auth_required
-      - invalid_token
-      - invalid_request
-      - forbidden
-      - not_found
-      - conflict
-      - source_revision_changed
-      - busy
-      - unavailable
-      x-anx-concepts:
-      - cards
-      - evidence
-      x-anx-stability: beta
-      x-anx-agent-notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery,
-        source reports, and independent verification. Unknown sends must not be blindly retried.
-      parameters:
-      - name: action_id
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: Read an action and its receipts
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMAction'
-  /pm/actions/{action_id}/reconcile:
-    post:
-      operationId: pmActionsReconcile
-      description: 'Missing work (including trashed or archived work) returns 409 source_revision_changed with reason work_missing, approved_revision, current_revision null, and origin_kind and proposed_by copied from the decision before any source call. The missing-work message is "Nothing was delivered for this approval: the task it refers to no longer exists, so there is nothing to read back." Other unsent failed actions retain the existing "Nothing has been delivered yet, so there is nothing to read back" refusal. Human acknowledgement does not stop read-only reconciliation. Advancing source results update action status and receipt while retaining acknowledged_by, acknowledged_at, and attempts. Missing work never changes durable state during reconciliation or resurrects an action failed before send. Unsent failed actions and acknowledged undeliverable pending actions remain unreconcilable.'
-      summary: Read back an action outcome without resending
-      tags:
-      - pm
-      x-anx-surface: canonical
-      x-anx-command-id: pm.actions.reconcile
-      x-anx-cli-path: pm actions reconcile
-      x-anx-why: Read back an action outcome without resending.
-      x-anx-input-mode: json-body
-      x-anx-streaming:
-        mode: none
-      x-anx-output-envelope: Returns `PMAction`.
-      x-anx-error-codes:
-      - auth_required
-      - invalid_token
-      - invalid_request
-      - forbidden
-      - not_found
-      - conflict
-      - source_revision_changed
-      - busy
-      - unavailable
-      x-anx-concepts:
-      - cards
-      - evidence
-      x-anx-stability: beta
-      x-anx-agent-notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery,
-        source reports, and independent verification. Unknown sends must not be blindly retried.
-      parameters:
-      - name: action_id
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PMControlRequest'
-      responses:
-        '200':
-          description: Read back an action outcome without resending
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMAction'
-        '400':
-          description: A pending action has never been delivered, so there is nothing to read back.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMErrorResponse'
-  /pm/actions/{action_id}/acknowledge:
-    post:
-      operationId: pmActionsAcknowledge
-      summary: Acknowledge a failed, unresolvable, or undeliverable action
-      tags:
-      - pm
-      x-anx-surface: canonical
-      x-anx-command-id: pm.actions.acknowledge
-      x-anx-cli-path: pm actions acknowledge
-      x-anx-why: Acknowledge a failed, unresolvable, or undeliverable action.
-      x-anx-input-mode: json-body
-      x-anx-streaming:
-        mode: none
-      x-anx-output-envelope: Returns `PMAction`.
-      x-anx-error-codes:
-      - auth_required
-      - invalid_token
-      - invalid_request
-      - forbidden
-      - not_found
-      - conflict
-      - source_revision_changed
-      - busy
-      - unavailable
-      x-anx-concepts:
-      - cards
-      - evidence
-      x-anx-stability: beta
-      x-anx-agent-notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery,
-        source reports, and independent verification. Unknown sends must not be blindly retried.
-      description: >-
-        Only the decision actor may acknowledge a failed action, an unknown action whose current read-back cannot advance, or a pending_delivery action with deliverable false. Acknowledging an undeliverable action retains the approval and no-delivery-path detail, places it under Handled, and prevents delivery even if routing later becomes available; a fresh proposal and approval are required. Idempotent. Human acknowledgement does not block later read-only reconciliation; advancing source results update status and receipt while preserving acknowledged_by and acknowledged_at. Failed actions without a sent attempt remain unreconcilable after acknowledgement. Sets acknowledged_by and acknowledged_at and visible status acknowledged preserving existing receipts and attempts; undeliverable pending actions set closed_without_delivery true and receipt.detail to "Closed without delivery: no delivery path is configured for <source>; nothing was sent.". Other states return 409; other actors return 403.
-      parameters:
-      - name: action_id
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PMControlRequest'
-      responses:
-        '200':
-          description: Acknowledge a failed, unresolvable, or undeliverable action
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PMAction'
-        '403':
-          description: Only the decision actor may acknowledge.
-        '409':
-          description: Action is not failed or unresolvable unknown.
   /sessions:
     post:
       operationId: sessionsRegister
@@ -5349,7 +4825,7 @@ paths:
     post:
       operationId: createEvent
       summary: Create event
-      description: New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Historical data is unchanged. Generic attention asks are stored against an open subject card. For compatibility, legacy typed non-card subjects (including thread, document and topic) create a ready card atomically with the ask; the original subject and references remain evidence. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
+      description: New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
       tags: [events]
       x-anx-surface: canonical
       x-anx-command-id: events.create
@@ -5580,197 +5056,6 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
-
-  /attention/placements:
-    post:
-      operationId: placeAttention
-      summary: Place a subject on a principal attention surface
-      tags: [attention]
-      x-anx-agent-notes: Pure records and deterministic rules. Reads never advance human visits.
-      x-anx-surface: projection
-      x-anx-command-id: attention.place
-      x-anx-cli-path: attention place
-      x-anx-why: Place a subject on a principal attention surface
-      x-anx-input-mode: json-body
-      x-anx-streaming: {mode: none}
-      x-anx-output-envelope: Returns workspace-local attention records.
-      x-anx-error-codes: [auth_required, forbidden, invalid_request, not_found, conflict]
-      x-anx-concepts: [attention, cards]
-      x-anx-stability: beta
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/AttentionPlacementRequest'}
-      responses:
-        '201':
-          description: Attention result
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/AttentionItem'}
-        '400': {$ref: '#/components/responses/ErrorResponse'}
-        '401': {$ref: '#/components/responses/ErrorResponse'}
-        '403': {$ref: '#/components/responses/ErrorResponse'}
-        '404': {$ref: '#/components/responses/ErrorResponse'}
-        '409': {$ref: '#/components/responses/ErrorResponse'}
-
-  /attention/items:
-    get:
-      operationId: listAttentionItems
-      summary: Read effective attention placements and mandatory human asks
-      tags: [attention]
-      x-anx-agent-notes: Pure records and deterministic rules. Reads never advance human visits.
-      x-anx-surface: projection
-      x-anx-command-id: attention.items
-      x-anx-cli-path: attention items
-      x-anx-why: Read effective attention placements and mandatory human asks
-      x-anx-input-mode: none
-      x-anx-streaming: {mode: none}
-      x-anx-output-envelope: Returns workspace-local attention records.
-      x-anx-error-codes: [auth_required, forbidden, invalid_request, not_found, conflict]
-      x-anx-concepts: [attention, cards]
-      x-anx-stability: beta
-      parameters:
-        - {name: for, in: query, schema: {type: string}, description: "me (default) or principal ref. Any human or auth-admin may select another principal; other agents read only their own"}
-        - {name: surface, in: query, schema: {type: string}, description: "decide, watch, digest, routine or all"}
-        - {name: since, in: query, schema: {type: string}, description: "RFC3339 or positive duration lower bound on changed items"}
-        - {name: scope_ref, in: query, schema: {type: string}, description: "Dashboard baseline; default builtin:initiatives"}
-        - {name: cursor, in: query, schema: {type: string}, description: "Opaque continuation; keep all selectors unchanged"}
-      responses:
-        '200':
-          description: Attention result
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/AttentionItems'}
-        '400': {$ref: '#/components/responses/ErrorResponse'}
-        '401': {$ref: '#/components/responses/ErrorResponse'}
-        '403': {$ref: '#/components/responses/ErrorResponse'}
-        '404': {$ref: '#/components/responses/ErrorResponse'}
-        '409': {$ref: '#/components/responses/ErrorResponse'}
-
-  /attention/agent:
-    get:
-      operationId: getAttentionAgent
-      summary: Read the designated workspace attention agent
-      tags: [attention]
-      x-anx-agent-notes: Pure records and deterministic rules. Reads never advance human visits.
-      x-anx-surface: projection
-      x-anx-command-id: attention.agent.get
-      x-anx-cli-path: attention agent get
-      x-anx-why: Read the designated workspace attention agent
-      x-anx-input-mode: none
-      x-anx-streaming: {mode: none}
-      x-anx-output-envelope: Returns workspace-local attention records.
-      x-anx-error-codes: [auth_required, forbidden, invalid_request, not_found, conflict]
-      x-anx-concepts: [attention, cards]
-      x-anx-stability: beta
-      responses:
-        '200':
-          description: Attention result
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/AttentionAgent'}
-        '400': {$ref: '#/components/responses/ErrorResponse'}
-        '401': {$ref: '#/components/responses/ErrorResponse'}
-        '403': {$ref: '#/components/responses/ErrorResponse'}
-        '404': {$ref: '#/components/responses/ErrorResponse'}
-        '409': {$ref: '#/components/responses/ErrorResponse'}
-
-    put:
-      operationId: setAttentionAgent
-      summary: Set or clear the designated attention agent as a human
-      tags: [attention]
-      x-anx-agent-notes: Pure records and deterministic rules. Reads never advance human visits.
-      x-anx-surface: projection
-      x-anx-command-id: attention.agent.set
-      x-anx-cli-path: attention agent set
-      x-anx-why: Set or clear the designated attention agent as a human
-      x-anx-input-mode: json-body
-      x-anx-streaming: {mode: none}
-      x-anx-output-envelope: Returns workspace-local attention records.
-      x-anx-error-codes: [auth_required, forbidden, invalid_request, not_found, conflict]
-      x-anx-concepts: [attention, cards]
-      x-anx-stability: beta
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/AttentionAgent'}
-      responses:
-        '200':
-          description: Attention result
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/AttentionAgent'}
-        '400': {$ref: '#/components/responses/ErrorResponse'}
-        '401': {$ref: '#/components/responses/ErrorResponse'}
-        '403': {$ref: '#/components/responses/ErrorResponse'}
-        '404': {$ref: '#/components/responses/ErrorResponse'}
-        '409': {$ref: '#/components/responses/ErrorResponse'}
-
-  /attention/feedback:
-    get:
-      operationId: listAttentionFeedback
-      summary: Read human attention feedback; any human may read it, and workspace agents read all workspace feedback
-      tags: [attention]
-      x-anx-agent-notes: Pure records and deterministic rules. Reads never advance human visits.
-      x-anx-surface: projection
-      x-anx-command-id: attention.feedback.list
-      x-anx-cli-path: attention feedback list
-      x-anx-why: Read human attention feedback; any human may read it, and workspace agents read all workspace feedback
-      x-anx-input-mode: none
-      x-anx-streaming: {mode: none}
-      x-anx-output-envelope: Returns workspace-local attention records.
-      x-anx-error-codes: [auth_required, forbidden, invalid_request, not_found, conflict]
-      x-anx-concepts: [attention, cards]
-      x-anx-stability: beta
-      parameters:
-        - {name: since, in: query, schema: {type: string}, description: "RFC3339 or positive duration lower bound; continuation preserves the original window"}
-        - {name: for, in: query, schema: {type: string}, description: "me or recipient principal ref. Defaults to me for humans and to all workspace feedback for agents"}
-        - {name: cursor, in: query, schema: {type: string}, description: "Opaque continuation"}
-      responses:
-        '200':
-          description: Attention result
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/AttentionFeedbackPage'}
-        '400': {$ref: '#/components/responses/ErrorResponse'}
-        '401': {$ref: '#/components/responses/ErrorResponse'}
-        '403': {$ref: '#/components/responses/ErrorResponse'}
-        '404': {$ref: '#/components/responses/ErrorResponse'}
-        '409': {$ref: '#/components/responses/ErrorResponse'}
-
-    post:
-      operationId: createAttentionFeedback
-      summary: Record human feedback against a displayed attention item
-      tags: [attention]
-      x-anx-agent-notes: Pure records and deterministic rules. Reads never advance human visits.
-      x-anx-surface: projection
-      x-anx-command-id: attention.feedback.create
-      x-anx-cli-path: attention feedback create
-      x-anx-why: Record human feedback against a displayed attention item
-      x-anx-input-mode: json-body
-      x-anx-streaming: {mode: none}
-      x-anx-output-envelope: Returns workspace-local attention records.
-      x-anx-error-codes: [auth_required, forbidden, invalid_request, not_found, conflict]
-      x-anx-concepts: [attention, cards]
-      x-anx-stability: beta
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/AttentionFeedbackRequest'}
-      responses:
-        '201':
-          description: Attention result
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/AttentionFeedbackEvent'}
-        '400': {$ref: '#/components/responses/ErrorResponse'}
-        '401': {$ref: '#/components/responses/ErrorResponse'}
-        '403': {$ref: '#/components/responses/ErrorResponse'}
-        '404': {$ref: '#/components/responses/ErrorResponse'}
-        '409': {$ref: '#/components/responses/ErrorResponse'}
 
   /attention/visits:
     post:
@@ -6746,136 +6031,12 @@ paths:
         '409':
           $ref: '#/components/responses/ErrorResponse'
 
-  /curation/candidates:
-    get:
-      operationId: listCurationCandidates
-      summary: List formula curation candidates
-      description: >
-        Bounded formula review of open asks and initiatives: asks whose every observed linked
-        source is terminal (withdraw as moot), near-duplicate initiatives (merge) and open asks
-        sharing a subject or thread (batch). Candidates are suggestions, never actions. An
-        unobserved source withholds a moot candidate, sources are never named, and restricted
-        asks and initiatives are never candidates. Each pass reads at most 200 open asks,
-        200 open initiatives and 200 resolved refs.
-      tags: [inbox]
-      x-anx-surface: canonical
-      x-anx-command-id: curation.candidates
-      x-anx-cli-path: curation candidates
-      x-anx-why: Let a PM review the same candidates the formula would propose, with judgment.
-      x-anx-input-mode: none
-      x-anx-streaming: {mode: none}
-      x-anx-agent-notes: Read only. Review suggestions; use `curation propose` with resolution apply or dismiss and a rationale.
-      x-anx-concepts: [inbox]
-      x-anx-stability: beta
-      x-anx-output-envelope: "Returns `{ candidates, limitations }`."
-      x-anx-error-codes: [auth_required, invalid_token, forbidden]
-      responses:
-        '200':
-          description: Current candidates.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CurationCandidatesResponse'
-        '401':
-          $ref: '#/components/responses/ErrorResponse'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-  /curation/proposals:
-    post:
-      operationId: createCurationProposal
-      summary: Record or resolve an agent curation suggestion
-      description: >
-        Records a quiet agent suggestion, never a human ask, inbox item or notification.
-        Agents review current formula candidates and use resolution apply or dismiss to act
-        with their own authority and record a receipt. Merge folds the duplicate into the kept
-        card; batch groups delivery without a human decision. Default resolution is suggest.
-        Repeated requests reuse the same action/targets key. Humans can read suggestions
-        through GET /curation/candidates; a separate Watch/board affordance may show them.
-      tags: [inbox]
-      x-anx-surface: canonical
-      x-anx-command-id: curation.propose
-      x-anx-cli-path: curation propose
-      x-anx-why: Let a PM post a curation proposal with its rationale.
-      x-anx-input-mode: json-body
-      x-anx-streaming: {mode: none}
-      x-anx-agent-notes: Only authenticated agents may apply or dismiss suggestions. Formula passes only suggest.
-      x-anx-concepts: [inbox, write]
-      x-anx-stability: beta
-      x-anx-output-envelope: "Returns `{ proposal, can_apply }` with `status` created, existing, accepted or dismissed."
-      x-anx-error-codes: [auth_required, invalid_request, invalid_token, forbidden, not_found, conflict]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CurationProposalRequest'
-      responses:
-        '201':
-          description: Proposal filed, or the existing proposal for the same key.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CurationProposalResponse'
-        '400':
-          $ref: '#/components/responses/ErrorResponse'
-        '401':
-          $ref: '#/components/responses/ErrorResponse'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-        '404':
-          $ref: '#/components/responses/ErrorResponse'
-  /curation/ungroup:
-    post:
-      operationId: ungroupCurationBatch
-      summary: Undo an accepted batch proposal
-      description: >
-        Removes the grouping an accepted batch proposal recorded, so its member asks show as
-        separate decisions again. The key is the proposal key named in the batch decision and in
-        the applied trail's undo. Nothing else changes; no ask is answered or withdrawn.
-      tags: [inbox]
-      x-anx-surface: canonical
-      x-anx-command-id: curation.ungroup
-      x-anx-cli-path: curation ungroup
-      x-anx-why: Undo a delivery grouping.
-      x-anx-input-mode: json-body
-      x-anx-streaming: {mode: none}
-      x-anx-agent-notes: Authenticated humans or agents. Returns whether any grouping was removed.
-      x-anx-concepts: [inbox, write]
-      x-anx-stability: beta
-      x-anx-output-envelope: "Returns `{ ungrouped }`."
-      x-anx-error-codes: [auth_required, invalid_request, invalid_token, forbidden]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [key]
-              properties:
-                key: { type: string, maxLength: 64 }
-      responses:
-        '200':
-          description: Ungroup result.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [ungrouped]
-                properties:
-                  ungrouped: { type: boolean }
-        '400':
-          $ref: '#/components/responses/ErrorResponse'
-        '401':
-          $ref: '#/components/responses/ErrorResponse'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
   /rulings:
     get:
       operationId: listStandingRulings
       summary: List standing rulings
       description: >
-        Returns the answers a human made durable, newest first, at most 200. An agent reads these
-        before asking: an ask a ruling covers is answered at once and never reaches Decide.
+        Returns one page of rulings and the current revision. A structural match may settle an ask at filing.
       tags: [inbox]
       x-anx-surface: canonical
       x-anx-command-id: rulings.list
@@ -6883,7 +6044,7 @@ paths:
       x-anx-why: Check whether a human already answered this kind of question.
       x-anx-input-mode: none
       x-anx-streaming: {mode: none}
-      x-anx-agent-notes: Any authenticated member. One indexed page; pass include_revoked=true for history.
+      x-anx-agent-notes: Any authenticated member. Follow next_cursor to continue the indexed list.
       x-anx-concepts: [inbox, read]
       x-anx-stability: beta
       x-anx-output-envelope: "Returns `{ rulings }`."
@@ -6892,6 +6053,7 @@ paths:
         - name: include_revoked
           in: query
           schema: { type: boolean }
+        - {name: after, in: query, schema: {type: string}, description: Opaque next_cursor from the previous page.}
       responses:
         '200':
           description: Standing rulings.
@@ -6957,6 +6119,7 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
   /rulings/projection:
     get:
+      deprecated: true
       operationId: listOperatingRulings
       summary: Read a page of the operating ruling projection
       description: Authenticated workspace members receive a bounded page of visible operating rulings, including proposals and inactive history.
@@ -7163,117 +6326,6 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '404':
           $ref: '#/components/responses/ErrorResponse'
-  /rulings/{ruling_id}/applied:
-    post:
-      operationId: recordStandingRulingApplied
-      summary: Count an ask a standing ruling answered before it was filed
-      description: >
-        Core counts a ruling's uses when it applies one to a filed ask. A client that settles an
-        ask against the rulings list before filing it (the CLI does, for an ask that names no
-        card) calls this so the use count the human reads stays true. Increments `uses` only.
-      tags: [inbox]
-      x-anx-surface: canonical
-      x-anx-command-id: rulings.applied
-      x-anx-cli-path: rulings applied
-      x-anx-why: Keep a ruling's use count true when a client applied it.
-      x-anx-input-mode: none
-      x-anx-streaming: {mode: none}
-      x-anx-agent-notes: Any authenticated member who can read the ruling. anx ask calls it for you.
-      x-anx-concepts: [inbox, write]
-      x-anx-stability: beta
-      x-anx-output-envelope: "Returns `{ recorded }`."
-      x-anx-error-codes: [auth_required, invalid_token, not_found]
-      parameters:
-        - name: ruling_id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: The use was counted.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [recorded]
-                properties:
-                  recorded: { type: boolean }
-        '401':
-          $ref: '#/components/responses/ErrorResponse'
-        '404':
-          $ref: '#/components/responses/ErrorResponse'
-  /curation/run:
-    post:
-      operationId: runCurationFormula
-      summary: Run the formula curation pass
-      description: >
-        Files every current formula candidate as a proposal from the system principal. Bounded
-        like the candidate list; already proposed and dismissed keys are skipped. Core also runs
-        this pass on its own schedule, so a workspace with no PM still gets proposals.
-      tags: [inbox]
-      x-anx-surface: canonical
-      x-anx-command-id: curation.run
-      x-anx-cli-path: curation run
-      x-anx-why: Run the no-PM formula fallback now.
-      x-anx-input-mode: none
-      x-anx-streaming: {mode: none}
-      x-anx-agent-notes: Quiet suggestions only; an agent must explicitly apply or dismiss them.
-      x-anx-concepts: [inbox, write]
-      x-anx-stability: beta
-      x-anx-output-envelope: "Returns `{ proposals, skipped }`."
-      x-anx-error-codes: [auth_required, invalid_token, forbidden]
-      responses:
-        '200':
-          description: Formula pass result.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CurationRunResponse'
-        '401':
-          $ref: '#/components/responses/ErrorResponse'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-  /curation/metrics:
-    get:
-      operationId: getCurationMetrics
-      summary: Decision and promise health metrics
-      description: >
-        Scorecard metrics folded from events in a bounded window (default 30 days, at most 90):
-        S17 median time-to-decision weighted by blocked refs, S18 ask quality (answered with the
-        recommended proposal, needs context, withdrawn as moot after 24h) and S20 promise
-        calibration (met, median slip, moved twice or more). Reads at most 2000 asks and 5000
-        notes; `truncated` reports when the window held more.
-      tags: [inbox]
-      x-anx-surface: canonical
-      x-anx-command-id: curation.metrics
-      x-anx-cli-path: curation metrics
-      x-anx-why: Watch whether asks, decisions and promises are getting better.
-      x-anx-input-mode: none
-      x-anx-streaming: {mode: none}
-      x-anx-agent-notes: Counts only; no titles or refs.
-      x-anx-concepts: [inbox]
-      x-anx-stability: beta
-      x-anx-output-envelope: "Returns `{ metrics }`."
-      x-anx-error-codes: [auth_required, invalid_request, invalid_token, forbidden]
-      parameters:
-      - name: window_days
-        in: query
-        required: false
-        schema: {type: integer, minimum: 1, maximum: 90}
-      responses:
-        '200':
-          description: Metrics for the window.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CurationMetricsResponse'
-        '400':
-          $ref: '#/components/responses/ErrorResponse'
-        '401':
-          $ref: '#/components/responses/ErrorResponse'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-
   /asks/{ask_id}/presentation:
     get:
       operationId: getAskPresentation
@@ -7341,6 +6393,77 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AskPresentationState'}
+        '400': {$ref: '#/components/responses/ErrorResponse'}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+        '404': {$ref: '#/components/responses/ErrorResponse'}
+        '409': {$ref: '#/components/responses/ErrorResponse'}
+
+  /asks/{ask_id}/triage:
+    post:
+      operationId: triageAsk
+      summary: Triage an ask
+      description: A live asks.triage grant permits changes to the topic, priority or a note.
+      tags: [asks]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.triage
+      x-anx-cli-path: ask triage
+      x-anx-why: Triage an ask.
+      x-anx-agent-notes: Core checks the grant and current ask in the write transaction.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns the updated ask metadata or the answer event.
+      x-anx-error-codes: [auth_required, grant_required, invalid_request, not_found, conflict]
+      x-anx-concepts: [asks]
+      x-anx-stability: beta
+      parameters: [{name: ask_id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                topic: {type: string, maxLength: 64}
+                priority: {type: string, enum: ["", p0, p1, p2, p3]}
+                note: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: Updated ask, content: {application/json: {schema: {$ref: '#/components/schemas/JsonValue'}}}}
+        '400': {$ref: '#/components/responses/ErrorResponse'}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+        '404': {$ref: '#/components/responses/ErrorResponse'}
+        '409': {$ref: '#/components/responses/ErrorResponse'}
+
+  /asks/{ask_id}/resolve:
+    post:
+      operationId: resolveAsk
+      summary: Answer an ask under a ruling
+      description: A live asks.answer_under_ruling grant permits a verbatim proposed answer on a reversible ask, citing a readable active ruling.
+      tags: [asks]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.resolve
+      x-anx-cli-path: ask resolve
+      x-anx-why: Answer an ask under a ruling.
+      x-anx-agent-notes: Core checks the grant and current ask in the write transaction.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns the updated ask metadata or the answer event.
+      x-anx-error-codes: [auth_required, grant_required, invalid_request, not_found, conflict]
+      x-anx-concepts: [asks]
+      x-anx-stability: beta
+      parameters: [{name: ask_id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                under: {type: string, example: "ruling:R-20261130-01"}
+                answer: {type: string}
+      responses:
+        '200': {description: Updated ask, content: {application/json: {schema: {$ref: '#/components/schemas/JsonValue'}}}}
         '400': {$ref: '#/components/responses/ErrorResponse'}
         '401': {$ref: '#/components/responses/ErrorResponse'}
         '403': {$ref: '#/components/responses/ErrorResponse'}
@@ -9217,7 +8340,7 @@ paths:
   /auth/principals:
     get:
       operationId: listAuthPrincipals
-      description: Auth-admin principal inventory. Each summary includes auth_admin, the explicit metadata grant; human administration remains implicit in the human principal kind.
+      description: Administrator principal inventory. Summaries include grants and the legacy auth_admin flag.
       summary: List principals
       tags: [auth]
       x-anx-surface: utility
@@ -9239,6 +8362,45 @@ paths:
                 $ref: '#/components/schemas/JsonValue'
         '401':
           $ref: '#/components/responses/ErrorResponse'
+
+  /auth/principals/{principal_id}/grants:
+    put:
+      operationId: setPrincipalGrants
+      summary: Set an agent's permissions
+      description: A human replaces the explicit grants for a live agent. Replaying a request key returns the original result.
+      tags: [auth]
+      x-anx-surface: utility
+      x-anx-command-id: auth.grants.set
+      x-anx-cli-path: auth grants set
+      x-anx-why: Change which structural actions an agent is allowed to take.
+      x-anx-agent-notes: Only a human can change agent permissions.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns the agent principal ID and its grants.
+      x-anx-error-codes: [auth_required, human_required, invalid_request, not_found, conflict]
+      x-anx-concepts: [auth]
+      x-anx-stability: beta
+      parameters: [{name: principal_id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_key, grants]
+              properties:
+                request_key: {type: string, maxLength: 128}
+                grants:
+                  type: array
+                  uniqueItems: true
+                  items: {type: string, enum: [access.admin, asks.triage, asks.answer_under_ruling]}
+      responses:
+        '200': {description: Updated grants, content: {application/json: {schema: {$ref: '#/components/schemas/JsonValue'}}}}
+        '400': {$ref: '#/components/responses/ErrorResponse'}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+        '404': {$ref: '#/components/responses/ErrorResponse'}
+        '409': {$ref: '#/components/responses/ErrorResponse'}
 
   /auth/principals/{principal_id}/revoke:
     post:
@@ -11011,6 +10173,7 @@ components:
         name: {type: string, description: Derived agents use AgentName rules; excluded legacy standalone agents retain their previous username.}
         handle: {type: string, description: Derived agents use `<name>.<host_slug>`.}
         display_name: {type: string}
+        grants: {type: array, items: {type: string}, description: Explicit permissions on an agent in the host response.}
         identity_kind: {type: string, enum: [derived, adopted, standalone]}
         state: {type: string, enum: [waiting_on_human, working, idle, stale]}
         bridge_online: {type: boolean}
@@ -11124,457 +10287,6 @@ components:
       properties:
         presence: {$ref: '#/components/schemas/Presence'}
       required: [presence]
-    PMOrigin:
-      type: object
-      additionalProperties: true
-      properties:
-        transport:
-          type: string
-        tenant_id:
-          type: string
-        channel_id:
-          type: string
-        thread_id:
-          type: string
-        external_user_id:
-          type: string
-    PMActionPayload:
-      type: object
-      additionalProperties: false
-      description: Exact action parameters bound to approval; work.phase requires phase. Instruction is prose and is never parsed for a phase. Done proposals require existing non-trashed workspace resolution refs and at least one artifact or event. Dispatch revalidates before the canonical write; missing evidence fails without sent_at and names the ref in receipt.detail.
-      properties:
-        phase:
-          type: string
-          enum: [backlog, ready, in_progress, blocked, review, done]
-        resolution_refs:
-          type: array
-          items:
-            type: string
-        resolution:
-          type: array
-          readOnly: true
-          description: Omitted when empty. Derived on decision responses only, never accepted as input or stored approval parameters. Missing, trashed, or unavailable refs have exists false and an empty title_or_summary; summaries are bounded to 240 characters plus an ellipsis.
-          items:
-            type: object
-            additionalProperties: false
-            required: [ref, kind, title_or_summary, exists]
-            properties:
-              ref: {type: string}
-              kind: {type: string}
-              title_or_summary: {type: string}
-              exists: {type: boolean}
-    PMDecision:
-      required: [deliverable, delivery_path]
-      description: Workspace-visible for reading; only the human actor_id may answer or dispatch. Clients must show answer controls only to that human.
-      type: object
-      additionalProperties: true
-      properties:
-        source_authority:
-          type: string
-          readOnly: true
-          description: Trusted source authority captured at proposal and copied to the action for executor routing even after work is purged. Absent on legacy records; live work supplies the legacy fallback.
-        replayed:
-          type: boolean
-          readOnly: true
-          description: Response-only; true when a proposal reuses an existing decision. Absent on new proposals and ordinary reads.
-        replayed_terminal_status:
-          type: string
-          readOnly: true
-          description: Response-only status of a replayed decision that is no longer awaiting_answer. Absent on awaiting replays and ordinary reads.
-        deliverable:
-          type: boolean
-          nullable: true
-          readOnly: true
-          description: Derived on every response from the same configured scope/source executor registry as action deliverable. Availability is independent of work lifecycle and does not imply approval, delivery, or a valid source revision. Null means a legacy record has lost both its work and source authority; delivery_path is unknown, never an unconfigured-executor diagnosis.
-        delivery_path:
-          type: string
-          readOnly: true
-          description: Configured executor route (for example nexus or github); none when no route is available. Open string for future integrations; configured denotes a legacy unnamed executor. Unknown denotes a legacy record whose source cannot be recovered after work purge; deliverable is null.
-        id: {type: string}
-        workspace_id: {type: string}
-        actor_id: {type: string}
-        proposed_by:
-          type: string
-          readOnly: true
-          description: Actor ID of the proposing principal, distinct from actor_id (the human approver). Absent on legacy decisions whose proposer was not recorded.
-        origin_kind:
-          type: string
-          readOnly: true
-          enum: [human, pm_turn, channel]
-          description: Legacy human channel proposals retain origin_kind human; the existing origin field records the validated historical channel identity. pm_turn and channel values are retained for legacy records only. New proposals record origin_kind human and do not accept caller-supplied origin. Absent on legacy decisions without provenance.
-        turn_id:
-          type: string
-          readOnly: true
-          description: Originating turn ID on legacy pm_turn proposals.
-        work_ref: {type: string}
-        created_at: {type: string}
-        instruction:
-          type: string
-        payload:
-          $ref: '#/components/schemas/PMActionPayload'
-        scope:
-          type: string
-        target_revision:
-          type: string
-          description: Copy Work.decision_revision exactly. Core uses source.revision when source.authority is external and the revision is known (nonempty); otherwise it uses <work_metadata.version>.<head_revision_number> (decimal components). Either a canonical metadata mutation or a card content revision changes this fence; refresh attempts, failures, and freshness bookkeeping do not. Dispatch checks the same rule again; freshness.source_revision is not a fallback.
-        work_missing:
-          type: boolean
-          readOnly: true
-          description: Derived on every response; true when the referenced work no longer resolves or is trashed or archived. Such decisions remain visible in lists and pages and can be declined or their actions acknowledged or closed by the owner, but cannot be approved or dispatched.
-        target_current:
-          type: boolean
-          nullable: true
-          readOnly: true
-          description: Derived on every response; true when target_revision equals the referenced work's current decision_revision. False when the work is missing or the revision differs. Null when current work cannot be read or the work reader is unavailable.
-        already_at_target:
-          type: boolean
-          nullable: true
-          readOnly: true
-          description: Derived on every response; true when a nonempty payload.phase equals the referenced work's current phase. False without a phase payload, when work is missing, or the phase differs. Null when current work cannot be read or the work reader is unavailable.
-        can_answer:
-          type: boolean
-          readOnly: true
-          description: Derived for the current reader; true only for the awaiting decision owner with human approval authority and readable existing work. False for missing work; the owner may still decline.
-        answer:
-          type: string
-        superseded_by:
-          type: string
-          description: Replacement decision ID when a changed proposal supersedes this awaiting decision.
-        superseded_by_proposed_by:
-          type: string
-          readOnly: true
-          description: Proposing actor ID of the replacement decision; absent for legacy records with unknown attribution.
-        superseded_by_origin_kind:
-          type: string
-          readOnly: true
-          enum: [human, pm_turn, channel]
-          description: Origin kind of the replacement decision; absent for legacy records with unknown attribution.
-        superseded_reason:
-          type: string
-        supersedes:
-          type: string
-          readOnly: true
-          description: ID of the awaiting decision replaced by this proposal. Persisted on the replacement and returned on create/propose, replay, and reads; absent when nothing was replaced.
-        supersedes_proposed_by:
-          type: string
-          readOnly: true
-          description: Proposing actor ID recorded on the replaced decision; absent when no decision was replaced or its legacy provenance is unknown.
-        supersedes_origin_kind:
-          type: string
-          readOnly: true
-          enum: [human, pm_turn, channel]
-          description: Origin kind recorded on the replaced decision; absent when no decision was replaced or its legacy provenance is unknown.
-        answered_by:
-          type: string
-        action_id:
-          type: string
-        status:
-          type: string
-          enum:
-          - awaiting_answer
-          - answered
-          - declined
-          - superseded
-          description: Declined means the human rejected the proposal; superseded is reserved for replacement. Legacy superseded decisions without superseded_by are returned as declined.
-        revision:
-          type: integer
-        origin:
-          $ref: '#/components/schemas/PMOrigin'
-    PMReceipt:
-      description: Successful native execution followed by canonical Nexus store read-back is verified with independently_verified true in the dispatch response. External executor reports remain source_reported until independently verified.
-      type: object
-      additionalProperties: true
-      properties:
-        status:
-          type: string
-        external_id:
-          type: string
-        url:
-          type: string
-        evidence_refs:
-          type: array
-          items:
-            type: string
-        independently_verified:
-          type: boolean
-        detail:
-          type: string
-    PMAction:
-      required: [deliverable]
-      type: object
-      additionalProperties: true
-      properties:
-        delivery_path:
-          type: string
-          readOnly: true
-          description: Configured scope/source executor route independent of work lifecycle; none when unconfigured. Uses the trusted source_authority snapshot, with live-work fallback for legacy records. If a legacy source cannot be recovered after purge, delivery_path is unknown and deliverable is null.
-        source_authority:
-          type: string
-          readOnly: true
-          description: Trusted source authority captured at proposal and copied to the action for executor routing even after work is purged. Absent on legacy records; live work supplies the legacy fallback.
-        id: {type: string}
-        workspace_id: {type: string}
-        actor_id: {type: string}
-        work_ref: {type: string}
-        created_at: {type: string}
-        decision_id:
-          type: string
-        instruction:
-          type: string
-        payload:
-          $ref: '#/components/schemas/PMActionPayload'
-        scope:
-          type: string
-        target_revision:
-          type: string
-          description: Copy Work.decision_revision exactly. Core uses source.revision when source.authority is external and the revision is known (nonempty); otherwise it uses <work_metadata.version>.<head_revision_number> (decimal components). Either a canonical metadata mutation or a card content revision changes this fence; refresh attempts, failures, and freshness bookkeeping do not. Dispatch checks the same rule again; freshness.source_revision is not a fallback.
-        authorization_basis:
-          type: string
-        status:
-          type: string
-          enum:
-          - pending_delivery
-          - sending
-          - delivered
-          - acknowledged
-          - source_reported
-          - verified
-          - failed
-          - unknown
-        acknowledged_by:
-          type: string
-          readOnly: true
-          description: Decision actor who dismissed a failed, unresolvable unknown, or undeliverable pending action; this is not source acknowledgement.
-        acknowledged_at:
-          type: string
-          format: date-time
-          readOnly: true
-        closed_without_delivery:
-          type: boolean
-          readOnly: true
-          description: True when the decision actor closed an undeliverable pending request without sending it. Receipt detail names the actor and delivery limitation. This is not an acknowledged source failure.
-        deliverable:
-          type: boolean
-          nullable: true
-          description: Derived from configured executors for this scope and source on every read, except acknowledged unsent actions always remain false. For pending actions, false means dispatch returns unavailable (503) without recording an attempt. Acknowledging an undeliverable pending action prevents later delivery; a fresh proposal and approval are required.
-        reconciliation_conflict:
-          type: boolean
-          description: Latest read-back could not advance the action status. Receipt preserves that evidence even when its status is lower.
-        receipt:
-          $ref: '#/components/schemas/PMReceipt'
-        attempts:
-          type: array
-          items:
-            type: object
-            additionalProperties: true
-            properties:
-              started_at:
-                type: string
-              sent_at:
-                type: string
-                format: date-time
-                readOnly: true
-                description: Core entered the executor handoff boundary; this is not proof of source delivery. Absent for preflight failures, confirmed native failures before commit, and legacy attempts. Native commit uncertainty is read back before choosing unknown; confirmed local failures include their cause in receipt.detail.
-              finished_at:
-                type: string
-              status:
-                type: string
-              receipt:
-                $ref: '#/components/schemas/PMReceipt'
-        revision:
-          type: integer
-    PMErrorResponse:
-      description: Temporary principal authorization lookup failures return HTTP 503 unavailable without granting permission or recording a proposal; unknown or revoked principals remain forbidden. Approval and dispatch conflicts return HTTP 409 with a reason naming the stale-work or extra-proposal condition.
-      type: object
-      required: [error]
-      properties:
-        error:
-          type: object
-          required: [code, message]
-          properties:
-            code:
-              type: string
-            message:
-              type: string
-            recoverable:
-              type: boolean
-              description: Standard core auth error retry classification.
-            hint:
-              type: string
-              description: Standard core auth error guidance.
-            details:
-              type: object
-              properties:
-                reason:
-                  type: string
-                  enum: [revision_changed, work_missing, already_at_target, work_read_failed]
-                  description: Approval/source preflight refusal.
-                pending_decision_id:
-                  type: string
-                  description: Retained for compatibility with the removed agent-propose path; current servers reject non-human principals with forbidden before this check.
-                approved_revision:
-                  type: string
-                  description: Decision target_revision that the refused approval would authorize.
-                current_revision:
-                  type: string
-                  nullable: true
-                  description: Current Work.decision_revision, or null when work is missing or unreadable.
-                existing_decision_id:
-                  type: string
-                  description: Existing proposal for a conflicting request key.
-                status:
-                  type: string
-                  description: Current decision status for a superseded answer or dispatch conflict.
-                superseded_by:
-                  type: string
-                  description: Replacement decision ID for a superseded answer or dispatch conflict; empty if no replacement exists.
-    PMActionRequestPayload:
-      type: object
-      additionalProperties: false
-      description: Mutation inputs only. payload.resolution is read-only; send payload.resolution_refs.
-      properties:
-        evidence_refs:
-          type: array
-          maxItems: 32
-          items:
-            type: string
-          description: Supporting evidence for a status or note proposal. Refs must exist and be visible to the requester; participate in intent equality and inherited resource ownership.
-        note:
-          type: string
-          minLength: 1
-          maxLength: 16000
-          description: Required only for work.note. Human-approved Nexus card message; instruction carries the reason. External source notes require a configured executor.
-        phase:
-          type: string
-          enum: [backlog, ready, in_progress, blocked, review, done]
-        resolution_refs:
-          type: array
-          maxItems: 32
-          items:
-            type: string
-    PMDecisionCreateRequest:
-      description: Direct creation is human-only; non-human principals are rejected with forbidden. Agents support PM work by orienting, triaging, filing `anx ask` recommendations, and updating cards, but cannot create or approve PM decisions. Request keys bind immutable intent. Conflicting reuse (including a different target_revision) returns 409 with error.details.existing_decision_id. Identical awaiting intent (same approver, work, scope, instruction, payload, and target revision) from a human proposer returns the existing decision with 200, preserving original authorship without a new decision. The human_proposal_pending code is retained for compatibility with the removed agent-propose path; current servers reject non-human principals with forbidden before this check. Human proposals may atomically supersede changed human proposals for the same approver, work, and scope. Caller-supplied origin is not accepted; channel origin delivery was removed with the built-in PM product.
-      type: object
-      additionalProperties: false
-      properties:
-        actor_id:
-          type: string
-          description: Optional original submitting actor; when supplied it must match the authenticated actor.
-        replay_key:
-          type: string
-          maxLength: 256
-          description: Optional actor/workspace-bound original HTTP receipt key. The decision, superseding writes and original response commit atomically. Retain request_key, replay_key and the complete body unchanged until confirmed. Exact retries return the original status/body after fresh authorization. Clients omitting replay_key retain current-decision replay and its terminal-state metadata.
-        request_key:
-          type: string
-        work_ref:
-          type: string
-        instruction:
-          type: string
-        payload:
-          $ref: '#/components/schemas/PMActionRequestPayload'
-        scope:
-          type: string
-        target_revision:
-          type: string
-          description: Copy Work.decision_revision exactly. Core uses source.revision when source.authority is external and the revision is known (nonempty); otherwise it uses <work_metadata.version>.<head_revision_number> (decimal components). Either a canonical metadata mutation or a card content revision changes this fence; refresh attempts, failures, and freshness bookkeeping do not. Dispatch checks the same rule again; freshness.source_revision is not a fallback.
-      required:
-      - request_key
-      - work_ref
-      - instruction
-      - scope
-      - target_revision
-    PMDecisionAnswerRequest:
-      description: Optional request_key binds the decision, revision, approve flag and text to an actor-scoped replay. The answer, action intent and original response commit atomically; identical keyed retries replay that response after fresh authorization, and changed key reuse returns 409. Unkeyed clients retain revision-based answer replay.
-      type: object
-      additionalProperties: true
-      properties:
-        actor_id:
-          type: string
-          description: When supplied, must match the authenticated actor. Binds a recovered local mutation to its original identity.
-        request_key:
-          type: string
-          maxLength: 256
-        revision:
-          type: integer
-        approve:
-          type: boolean
-        text:
-          type: string
-      required:
-      - revision
-      - approve
-      - text
-    PMControlRequest:
-      type: object
-      description: >-
-        Optional keyed control. request_key and if_revision must be supplied together.
-        Dispatch also requires if_action_revision. Replays return the original admitted
-        action after current authorization checks. A dispatch receipt confirms admission
-        (usually sending), not delivery; read the action for its current outcome. The
-        first action CAS and receipt commit atomically, before an external handoff.
-      properties:
-        request_key: { type: string, minLength: 1, maxLength: 256 }
-        if_revision: { type: integer, minimum: 1 }
-        if_action_revision: { type: integer, minimum: 1 }
-
-    PMContextResponse:
-      type: object
-      additionalProperties: true
-      properties:
-        items:
-          type: array
-          items:
-            type: object
-            additionalProperties: true
-            properties: {}
-        asks:
-          type: array
-          description: Bounded open asks awaiting the requesting reader in a no-pin overview.
-          items: {type: object, additionalProperties: true}
-        decisions:
-          type: array
-          description: Bounded awaiting decisions owned by the requesting reader in a no-pin overview.
-          items: {type: object, additionalProperties: true}
-        activity:
-          type: array
-          description: Bounded recent visible activity in a no-pin overview.
-          items: {type: object, additionalProperties: true}
-        next_cursor:
-          type: string
-        limitations:
-          type: array
-          items:
-            type: string
-      required:
-      - items
-    PMDecisionListResponse:
-      type: object
-      additionalProperties: true
-      properties:
-        next_cursor: {type: string}
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/PMDecision'
-        has_more:
-          type: boolean
-      required:
-      - items
-      - has_more
-    PMActionListResponse:
-      type: object
-      additionalProperties: true
-      properties:
-        next_cursor: {type: string}
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/PMAction'
-        has_more:
-          type: boolean
-      required:
-      - items
-      - has_more
     SessionCapabilities:
       type: object
       additionalProperties: false
@@ -13489,7 +12201,7 @@ components:
           type: array
           description: >
             Ordered agent-provided response suggestions; index 0 is the recommended response
-            (highlighted in the respond UI). Attention requests require 1–6 suggestions; report_review returns an empty list. Strings have max length 240 after
+            (highlighted in the respond UI). New asks need at least two distinct choices. Legacy asks and other request kinds can have fewer. Report reviews return an empty list. Strings have max length 240 after
             server normalization (trim, drop empty, exact dedupe).
           minItems: 0
           maxItems: 6
@@ -14353,7 +13065,7 @@ components:
         ask_id: {type: string}
         access_request_ref: {type: string, description: Set when the ask is the caller's own access request, or a human is reading that request's event. Absent for ordinary asks.}
         status: {type: string, enum: [open, answered, needs_context, withdrawn, withdrawn_as_stale, expired]}
-        retirement_event_ref: {type: string, description: Current retirement token required to undo.}
+        retirement_event_ref: {type: string, description: Current retirement or lapse token required to reopen.}
         subject_ref: {type: string}
         response: {type: object, additionalProperties: true, nullable: true}
         task_outcome:
@@ -14531,86 +13243,6 @@ components:
         explicit review Approve and Reject actions; acknowledged means the operator
         closed the item without answering it. needs_context returns the task to its owner without counting as answered; re-ask with supersedes. resolved explicitly closes a native task. skipped means the human cleared the decision without deciding it (Decide's Skip): the ask closes with status answered so existing waiters end, nothing is ruled or recorded as a standing ruling, the task returns to its owner as with needs_context, a card citing it is not treated as decided, and the requester may ask again later (with supersedes) if it still needs a decision. Server-linked access requests do not accept it. The response text remains the audit note.
 
-    CurationCandidate:
-      type: object
-      required: [key, action, targets, title, rationale, response_proposals]
-      properties:
-        key: {type: string, description: Stable key over the action and its sorted targets.}
-        action: {type: string, enum: [withdraw, merge, batch]}
-        targets:
-          type: array
-          items: {type: string}
-          description: "withdraw: [ask event ref]; merge: [duplicate card ref, kept card ref]; batch: member ask event refs."
-        title: {type: string}
-        body: {type: string}
-        rationale: {type: string}
-        score: {type: number}
-        response_proposals:
-          type: array
-          items: {type: string}
-          description: Legacy response labels; curation never requests a human answer.
-    CurationCandidatesResponse:
-      type: object
-      required: [candidates]
-      properties:
-        candidates:
-          type: array
-          items: {$ref: '#/components/schemas/CurationCandidate'}
-        suggestions:
-          type: array
-          description: Quiet open agent suggestions, at most 50, with runnable apply/dismiss argv. Suitable for a passive Watch or board affordance.
-          items: {type: object, additionalProperties: true}
-        suggestions_truncated: {type: boolean, description: Always true for scoped readers; the suggestion window may omit hidden or older work.}
-        limitations:
-          type: array
-          items: {type: string}
-    CurationProposalRequest:
-      type: object
-      required: [action, targets, rationale]
-      properties:
-        resolution: {type: string, enum: [suggest, apply, dismiss], default: suggest, description: Agent judgment; apply or dismiss records a receipt without asking a human.}
-        action: {type: string, enum: [withdraw, merge, batch]}
-        targets:
-          type: array
-          minItems: 1
-          maxItems: 10
-          items: {type: string}
-        rationale: {type: string, maxLength: 2000, description: Agent rationale, recorded with the suggestion or receipt.}
-        title: {type: string, maxLength: 160, description: Optional suggestion title; defaults to the formula title.}
-    CurationProposal:
-      type: object
-      required: [key, status, action, targets]
-      properties:
-        key: {type: string}
-        status: {type: string, enum: [created, existing, accepted, dismissed]}
-        action: {type: string, enum: [withdraw, merge, batch]}
-        targets:
-          type: array
-          items: {type: string}
-        event_id: {type: string, description: The quiet curation_suggested event id.}
-        source: {type: string, enum: [formula, pm]}
-    CurationProposalResponse:
-      type: object
-      required: [proposal]
-      properties:
-        can_apply: {type: boolean, description: True only for an authenticated agent principal. Other callers file quiet suggestions and skip automatic application.}
-        proposal: {$ref: '#/components/schemas/CurationProposal'}
-    CurationRunResponse:
-      type: object
-      required: [proposals, skipped]
-      properties:
-        proposals:
-          type: array
-          items: {$ref: '#/components/schemas/CurationProposal'}
-        skipped: {type: integer}
-    CurationMetricsResponse:
-      type: object
-      required: [metrics]
-      properties:
-        metrics:
-          type: object
-          additionalProperties: true
-          description: "`{window_start, window_end, s17, s18, s20, truncated}`; see the curation section of anx-schema.yaml."
     CreateAskBatchRequest:
       type: object
       description: >
@@ -15495,7 +14127,7 @@ components:
             message: { type: string }
             truncated: { type: boolean }
             rows: { type: array, items: { $ref: '#/components/schemas/OverviewAttentionRow' } }
-          description: Open asks, blocked work, human next actors and at most 100 actionable PM decision candidates, respecting the reader's existing permissions. truncated flags additional candidates; use the inbox and PM lists for further items.
+          description: Open asks, blocked work and human next actors, filtered to the reader’s permissions.
         dashboard: { $ref: '#/components/schemas/OverviewDashboard' }
         agents:
           type: object
@@ -15510,7 +14142,6 @@ components:
       required: [schema, generated_at, principal, decisions, initiatives, your_asks, answered_for_you, truncated]
       description: brief.v1. See anx-schema.yaml `brief` and `promises` for ordering and derivation rules.
       properties:
-        curation_suggestions: {type: array, maxItems: 50, description: "Quiet agent work with apply_argv and dismiss_argv. Empty for human briefs; passive human suggestions live in GET /curation/candidates.", items: {type: object, additionalProperties: true}}
         loops: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/BriefInitiative'}}
         initiative_changes: {$ref: '#/components/schemas/InitiativeChanges'}
         over_target: {$ref: '#/components/schemas/InitiativeOverTarget'}
@@ -15548,6 +14179,20 @@ components:
           maxItems: 10
           description: What agents told a human reader in the last 7 days without wanting an answer (`anx tell`), newest first. A repeat of one headline on one card by one author collapses into the newest, counted in `repeats`. Empty for agent readers.
           items: { $ref: '#/components/schemas/BriefFYI' }
+        grants: {type: array, items: {type: string}, description: Current explicit grants for an agent reader.}
+        decided_for_you: {type: array, maxItems: 50, items: {type: object, additionalProperties: true}, description: Recent automatic answers visible to the human addressee.}
+        has_agent_grants: {type: boolean, description: Whether a live agent has an explicit grant. Returned to humans when readable lapses exist.}
+        lapsed_asks:
+          type: array
+          maxItems: 50
+          description: Recent readable asks addressed to this human that lapsed without an answer.
+          items:
+            type: object
+            required: [event_ref, title, if_retirement]
+            properties:
+              event_ref: {type: string}
+              title: {type: string}
+              if_retirement: {type: string, description: Current lapse event to pass when reopening.}
         returned_to_you:
           type: array
           maxItems: 10
@@ -15566,20 +14211,10 @@ components:
               requested_by: { $ref: '#/components/schemas/BriefPrincipal' }
               age_seconds: { type: integer }
               subject_ref: { type: string }
-        upkeep:
-          type: object
-          description: Whether housekeeping is being done. Omitted for principal-scoped readers so the count never discloses hidden rows.
-          required: [open_suggestions, truncated, oldest_waiting_seconds, untended]
-          properties:
-            open_suggestions: { type: integer, minimum: 0, maximum: 50 }
-            truncated: { type: boolean }
-            untended: { type: boolean, description: The oldest open suggestion has waited longer than the single no-promise fallback (7 days). }
-            oldest_waiting_seconds: { type: integer, nullable: true, description: Age of the oldest open curation suggestion. }
         truncated:
           type: object
           required: [decisions, initiatives, your_asks, answered_for_you]
           properties:
-            curation_suggestions: {type: boolean}
             decisions: { type: boolean }
             initiatives: { type: boolean }
             your_asks: { type: boolean }
@@ -15702,6 +14337,13 @@ components:
         question: { type: string }
         answer: { type: string }
         requester: { type: string, description: Set for not_a_decision rulings, which bind one requester. }
+        match:
+          type: object
+          description: Optional structural filing match for an exact title.
+          properties:
+            kind: {type: string, enum: [answer, not_a_decision]}
+            title: {type: string}
+            requester: {type: string}
         source_ask_ref: { type: string }
         created_by: { type: string }
         created_at: { type: string, format: date-time }
@@ -15763,7 +14405,7 @@ components:
         event_ref:
           type: string
           description: "Authoritative ask event reference (event:<id>) when backed by a canonical ask event."
-        kind: { type: string, enum: [ask, review, access, host, pm_proposal, ruling_proposal] }
+        kind: { type: string, enum: [ask, review, access, host, ruling_proposal] }
         title: { type: string }
         body: { type: string }
         presentation_revision: {type: integer, minimum: 0}
@@ -15776,6 +14418,8 @@ components:
         details: {$ref: '#/components/schemas/AskPresentation/properties/details'}
         evidence: {$ref: '#/components/schemas/AskPresentation/properties/evidence'}
         stakes: { $ref: '#/components/schemas/AskStakes' }
+        topic: {type: string, description: Grouping slug for Decide.}
+        default: {type: string, description: Verbatim answer applied at the deadline for reversible asks.}
         requested_by: { $ref: '#/components/schemas/BriefPrincipal' }
         subject: { $ref: '#/components/schemas/BriefRefTitle' }
         created_at: { type: string, format: date-time }
@@ -15787,14 +14431,6 @@ components:
         priority: { type: string }
         proposals: { type: array, maxItems: 6, items: { type: string }, description: First is the recommended response. }
         ruling_proposal: { $ref: '#/components/schemas/StandingRuling' }
-        pm_decision:
-          type: object
-          description: Present on a PM decision record awaiting this human; answer it through the PM decision answer route with this revision.
-          required: [id, revision]
-          properties:
-            id: { type: string }
-            revision: { type: integer }
-        curation: { type: object, additionalProperties: true, description: "Legacy curation metadata on historical records only; new suggestions are never decisions." }
         batch:
           type: object
           description: "Present when these asks were filed together through POST /asks/batch (key filed:<batch_id>) or an agent grouped related asks for delivery. The decision's inbox_item_id answers every open member in one request (flat response_text, outcome and notify_mode). Members the reader cannot see are not listed or counted, and a hidden open member makes the batch unanswerable."

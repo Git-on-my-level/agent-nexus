@@ -99,7 +99,7 @@ describe("eventRefRules", () => {
       expect(result.error).toBe("");
     });
 
-    it("requires the right refs for human attention request and response events", () => {
+    it("allows standing-card requests and still requires inbox refs on responses", () => {
       const requestPayload = {
         kind: "ask",
         title: "Need approval",
@@ -113,8 +113,7 @@ describe("eventRefRules", () => {
         ["topic:topic-1"],
         requestPayload,
       );
-      expect(requestMissingThread.valid).toBe(false);
-      expect(requestMissingThread.error).toContain("thread:<id>");
+      expect(requestMissingThread.valid).toBe(true);
 
       const requestGood = validateEventRefRule(
         "human_attention_requested",

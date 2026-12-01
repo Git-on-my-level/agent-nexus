@@ -59,7 +59,7 @@ func hotProjectionRead(r *http.Request) bool {
 		return false
 	}
 	switch path {
-	case "/inbox", "/inbox/summary", "/home/unread", "/events", "/work", "/pm/actions", "/pm/decisions":
+	case "/inbox", "/inbox/summary", "/home/unread", "/events", "/work":
 		return true
 	}
 	return strings.HasPrefix(path, "/topics/") && strings.HasSuffix(path, "/workspace")

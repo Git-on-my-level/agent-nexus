@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -192,24 +191,6 @@ func TestReportActivityPlanSubjectAndPrivateTitle(t *testing.T) {
 	facts, err = store.ReportActivitySubjects(request.Context(), []string{anyString(card["ref"])}, planVisibility(request, reader.opts))
 	if err != nil || len(facts) != 1 || facts[0].Resolvable || facts[0].Title != "" {
 		t.Fatalf("private subject leaked: %#v %v", facts, err)
-	}
-}
-
-func TestReportActivityDoesNotMutateSharedDecisionCounts(t *testing.T) {
-	now := time.Now().UTC()
-	reader := reportReader{eventsRead: true, decisionsRead: true, decisions: []map[string]any{}}
-	for i := range 2 {
-		reader.decisions = append(reader.decisions, map[string]any{"ref": fmt.Sprintf("decision:%d", i), "type": "decision_proposed", "actor_id": "pm", "ts": now.Add(-time.Duration(i) * time.Minute).Format(time.RFC3339Nano), "count": 1, "impact": "normal", "verb": "requested a decision on", "detail": "", "subject": map[string]any{"ref": "card:launch", "kind": "initiative", "title": "Launch"}})
-	}
-	for range 2 {
-		data, _, err := reader.activity(reports.Query{Limit: 10})
-		if err != nil {
-			t.Fatal(err)
-		}
-		items := data["items"].([]map[string]any)
-		if len(items) != 1 || items[0]["count"] != 2 {
-			t.Fatalf("cached decisions mutated: %#v", data)
-		}
 	}
 }
 

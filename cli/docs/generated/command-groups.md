@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Groups: `46`
+- Groups: `44`
 
 ## `topics`
 
@@ -89,12 +89,14 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `ask`
 
-- Commands: `4`
+- Commands: `6`
 - Command IDs:
   - `asks.batch.create` (`ask batch`)
   - `asks.presentation.get` (`ask presentation`)
+  - `asks.resolve` (`ask resolve`)
   - `asks.retire` (`ask retire`)
   - `asks.revise` (`ask revise`)
+  - `asks.triage` (`ask triage`)
 
 ## `asks`
 
@@ -107,20 +109,14 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `attention`
 
-- Commands: `8`
+- Commands: `2`
 - Command IDs:
-  - `attention.agent.get` (`attention agent get`)
-  - `attention.agent.set` (`attention agent set`)
   - `attention.changes` (`attention changes`)
-  - `attention.feedback.create` (`attention feedback create`)
-  - `attention.feedback.list` (`attention feedback list`)
-  - `attention.items` (`attention items`)
-  - `attention.place` (`attention place`)
   - `attention.visits` (`attention visits`)
 
 ## `auth`
 
-- Commands: `22`
+- Commands: `23`
 - Command IDs:
   - `auth.access-requests.approve` (`auth access-requests approve`)
   - `auth.access-requests.deny` (`auth access-requests deny`)
@@ -132,6 +128,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `auth.admins.revoke` (`auth admins revoke`)
   - `auth.audit.list` (`auth audit list`)
   - `auth.bootstrap.status` (`auth bootstrap status`)
+  - `auth.grants.set` (`auth grants set`)
   - `auth.invites.create` (`auth invites create`)
   - `auth.invites.list` (`auth invites list`)
   - `auth.invites.revoke` (`auth invites revoke`)
@@ -194,16 +191,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `cards.revisions.list` (`cards history`)
   - `cards.timeline` (`cards timeline`)
   - `cards.trash` (`cards trash`)
-
-## `curation`
-
-- Commands: `5`
-- Command IDs:
-  - `curation.candidates` (`curation candidates`)
-  - `curation.metrics` (`curation metrics`)
-  - `curation.propose` (`curation propose`)
-  - `curation.run` (`curation run`)
-  - `curation.ungroup` (`curation ungroup`)
 
 ## `deliveries`
 
@@ -378,21 +365,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `plan.set` (`plan set`)
   - `plan.show` (`plan show`)
 
-## `pm`
-
-- Commands: `10`
-- Command IDs:
-  - `pm.actions.acknowledge` (`pm actions acknowledge`)
-  - `pm.actions.get` (`pm actions get`)
-  - `pm.actions.list` (`pm actions list`)
-  - `pm.actions.reconcile` (`pm actions reconcile`)
-  - `pm.context` (`pm context`)
-  - `pm.decisions.answer` (`pm decisions answer`)
-  - `pm.decisions.create` (`pm decisions create`)
-  - `pm.decisions.dispatch` (`pm decisions dispatch`)
-  - `pm.decisions.get` (`pm decisions get`)
-  - `pm.decisions.list` (`pm decisions list`)
-
 ## `ref-edges`
 
 - Commands: `1`
@@ -414,9 +386,8 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `rulings`
 
-- Commands: `8`
+- Commands: `7`
 - Command IDs:
-  - `rulings.applied` (`rulings applied`)
   - `rulings.confirm` (`rulings confirm`)
   - `rulings.create` (`rulings create`)
   - `rulings.list` (`rulings list`)

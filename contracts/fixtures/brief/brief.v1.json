@@ -6,7 +6,6 @@
     "display": "Operator",
     "kind": "human"
   },
-  "curation_suggestions": [],
   "decisions": [
     {
       "ref": "inbox:ask-91",
@@ -50,14 +49,14 @@
     },
     {
       "ref": "inbox:ask-93",
-      "kind": "pm_proposal",
+      "kind": "ask",
       "inbox_item_id": "ask-93",
       "event_ref": "event:ask-93",
-      "title": "Withdraw \"pick label scheme\"?",
-      "body": "Overtaken: PR #212 and #214 merged since the initiative last moved.",
+      "title": "Withdraw the old label scheme?",
+      "body": "The scheme was overtaken after the later PRs merged.",
       "requested_by": {
-        "id": "agent:pm",
-        "display": "PM"
+        "id": "agent:codex",
+        "display": "codex"
       },
       "created_at": "2026-10-15T08:58:00Z",
       "decide_by": null,
@@ -71,13 +70,6 @@
         "Withdraw",
         "Keep"
       ],
-      "curation": {
-        "action": "withdraw",
-        "targets": [
-          "card:labels"
-        ],
-        "source": "pm"
-      },
       "blocks_count": 0,
       "age_seconds": 120
     },
@@ -134,34 +126,6 @@
       ],
       "blocks_count": 0,
       "age_seconds": 10800
-    },
-    {
-      "ref": "decision:pm_7",
-      "kind": "pm_proposal",
-      "inbox_item_id": "pm_7",
-      "title": "Move \"BLE reliability\" to In progress?",
-      "body": "Requested from the initiative page; the source is outside this workspace.",
-      "requested_by": {
-        "id": "agent:pm",
-        "display": "PM"
-      },
-      "created_at": "2026-10-15T07:00:00Z",
-      "age_seconds": 7200,
-      "decide_by": null,
-      "overdue_for_seconds": null,
-      "blocks": [],
-      "blocks_count": 0,
-      "subject": {
-        "ref": "card:ble-reliability"
-      },
-      "proposals": [
-        "Approve",
-        "Reject"
-      ],
-      "pm_decision": {
-        "id": "pm_7",
-        "revision": 3
-      }
     }
   ],
   "initiatives": [
@@ -534,7 +498,6 @@
     }
   ],
   "truncated": {
-    "curation_suggestions": false,
     "decisions": false,
     "initiatives": false,
     "your_asks": false,
@@ -692,11 +655,7 @@
     }
   ],
   "returned_to_you": [],
-  "upkeep": {
-    "open_suggestions": 3,
-    "truncated": false,
-    "oldest_waiting_seconds": 777600,
-    "untended": true
-  },
-  "open_asks": []
+  "open_asks": [],
+  "lapsed_asks": [],
+  "decided_for_you": []
 }

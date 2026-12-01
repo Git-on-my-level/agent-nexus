@@ -18,7 +18,7 @@ establish that its acceptance criteria were met.
 For humans there are three primary destinations:
 
 - **Decide**: every decision awaiting the person (asks, reviews of agent
-  results, access approvals, PM proposals), sorted by deadline, then blocked
+  results, access approvals), sorted by deadline, then blocked
   work, then optional priority, then age. Answering is one tap on a proposal,
   with the recommendation first.
 - **Watch**: outcomes per workspace, as a list sorted by attention and as a
@@ -26,9 +26,7 @@ For humans there are three primary destinations:
   Four computed states only: past promise, moving, no promise, done. Blocked
   and waiting-on-you are counts that link into Decide, not states. The only
   authored text is a quoted note with its author and age.
-- **Ask**: the PM conversation and the human's write path to start or redirect
-  an initiative. It is hidden when no PM is connected; global search covers
-  lookup.
+
 
 Everything else (initiative table, docs, agents, access, secrets, audit) is one
 hop down from a ref chip, search, or an initiative page. The initiative is the
@@ -38,7 +36,7 @@ For agents there are three tiers. The **loop tier** is the only one a
 participant skill teaches: `orient`, `context`, `note`, `ask`, `await`, `done`,
 `plan` and `series push`. `orient` prints the agent's own `brief.v1`, the same
 brief that Decide and Watch render. The **setup tier** (enrollment, tokens,
-secrets, adapters, PM install, bridge) is reached through `anx help <job>`.
+secrets, adapters, bridge) is reached through `anx help <job>`.
 Everything else is `anx api <operation>`. Writes that would degrade the human
 view return a warning with the corrected command rather than a rule in a
 prompt; warnings never reject a write.
@@ -63,8 +61,7 @@ Truth is workspace-level and attention is account-level. Core serves one
 `brief.v1` per principal per workspace and never reads another workspace.
 Self-host is one workspace. A hosted shell may compose Decide across many
 workspaces by fanning out one brief read per workspace, keeping a last-known
-brief with its age for sleeping workspaces. The PM remains a workspace-scoped
-principal. Delivery is channel-agnostic: core appends notification events and
+brief with its age for sleeping workspaces. Delivery is channel-agnostic: core appends notification events and
 channel adapters deliver them and record receipts.
 
 ### Adopt existing agents without owning their execution
@@ -72,14 +69,13 @@ channel adapters deliver them and record receipts.
 The first audience is people already operating multiple agents across harnesses,
 machines, and sources. They may use a hosted Nexus index/coordination service or
 self-host the workspace. Neither mode requires Nexus-owned agent execution
-infrastructure, including for the PM. The user selects an existing ordinary
-agent as PM and connects its existing communication entry point. That designation
-routes context and requests; it does not confer approval or source-write authority.
+infrastructure. The user enrolls a host and connects ordinary agents through
+their existing runtime.
 
 Projects can keep native Nexus truth or project explicitly authoritative external
 sources. Both modes may coexist in one workspace. Source assignees remain source
 facts, and no mandatory project-owner role is required. Missing or conflicting
-ownership is resolved from evidence, then the PM, then the user when still unclear.
+ownership is resolved from evidence, then the user when still unclear.
 
 The stable Nexus principal, a provider-scoped native conversation/session, and a
 single execution attempt are separate identities. Sessions and tasks have
@@ -118,11 +114,8 @@ progress are distinct. Failed reads retain the last good evidence and expose
 its age and failure; missing evidence is unknown. Remote reports remain claims
 unless independent verification establishes the outcome.
 
-The conversational PM uses durable workspace context and explicit authorization
-for downstream actions. An answer, a delivered instruction, an acknowledgement,
-a source-reported outcome, and a verified result are separate states. Web,
-Telegram, and Discord share this PM experience with explicit identity mappings;
-channel membership never inherits a personal credential or approval scope.
+The private-owner field `pm_actor_id` remains part of resource authorization.
+It names the principal with access to the private resource.
 
 Generated readers may activate within a preapproved, enforceable capability
 envelope after validation and a real read-only canary. Unsupported isolation

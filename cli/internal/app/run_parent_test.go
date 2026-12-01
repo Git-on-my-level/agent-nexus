@@ -53,9 +53,6 @@ func TestRunParentCreateSurfaces(t *testing.T) {
 		{name: "lookup timeout", args: []string{"cards", "create", "--from-file", "CARD_FILE"}, labels: "timeout", code: "run_parent_unavailable"},
 		{name: "no label", args: []string{"work", "create", "--from-file", "FILE"}, labels: `[]`},
 		{name: "generic api", args: []string{"api", "work.create", "--json-body", `{"title":"Child"}`}, labels: `["anx.card.parent"]`, want: "card:parent"},
-		{name: "ask", args: []string{"ask", "Ship it?", "--body", "Context", "--recommend", "Yes", "--by", "1d"}, labels: `["anx.card.parent"]`, want: "card:parent"},
-		{name: "ask explicit", args: []string{"ask", "Ship it?", "--body", "Context", "--recommend", "Yes", "--by", "1d", "--under", "card:chosen"}, labels: `["anx.card.parent"]`, want: "card:chosen"},
-		{name: "ask top level", args: []string{"ask", "Ship it?", "--body", "Context", "--recommend", "Yes", "--by", "1d", "--top-level"}, labels: `["anx.card.parent"]`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			creates := 0
@@ -120,9 +117,6 @@ func TestRunParentCreateSurfaces(t *testing.T) {
 			_ = os.WriteFile(cardFile, []byte(`{"board_id":"board:tasks","card":{"title":"Child","summary":"Details"}}`), 0600)
 			batchFile := filepath.Join(t.TempDir(), "batch.json")
 			_ = os.WriteFile(batchFile, []byte(`{"items":[{"card":{"title":"Child","summary":"Details"}}]}`), 0600)
-			if strings.HasPrefix(tt.name, "ask") {
-				tt.args = append(tt.args, "--situation", "A release is ready.", "--impact", "Users are waiting for the fix.", "--why", "The checks passed and shipping resolves the problem.")
-			}
 			args := append([]string{"--json", "--as", "worker"}, tt.args...)
 			for i, arg := range args {
 				if arg == "BATCH_FILE" {
@@ -244,7 +238,7 @@ func TestCardCreateTopLevelFlagValues(t *testing.T) {
 }
 
 func TestRunParentDryRun(t *testing.T) {
-	for _, surface := range []string{"cards", "ask"} {
+	for _, surface := range []string{"cards"} {
 		for _, override := range []string{"", "--top-level", "--under"} {
 			t.Run(surface+override, func(t *testing.T) {
 				reads := 0

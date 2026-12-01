@@ -13,13 +13,13 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"agent-nexus-cli/internal/config"
 	"agent-nexus-cli/internal/errnorm"
 	"agent-nexus-cli/internal/output"
-	"agent-nexus-cli/runcontext"
 )
 
 const humanAttentionRequestedEventType = "human_attention_requested"
@@ -32,12 +32,12 @@ What I recommend (--recommend and --why): give the action, reason and tradeoff, 
 Alternatives (--alternative): give real choices and their consequences.
 If no answer (--if-no-answer): say what happens or stays blocked, when known.
 Explain what the work does before naming its implementation. Write connected paragraphs showing why the facts lead to the decision, not terse labelled fragments. Use enough context to explain the choice; do not compress it into a tight word quota. Preserve uncertainty, conditions and numbers. Never invent facts, urgency, costs, approvals or a default. Preserve the original choices and conditions; later progress is dated context, not approval or proof that a gate passed. Use only stated facts and clearly conditional consequences; do not turn an unexplained technical term into an assumed mechanism. For an existing ask, preserve its decision conditions and answer choices without adding new choices, deadlines or dependencies. A next-step promise is not an ask deadline. Omit unused optional fields instead of padding them with "Not specified".
-Required by CLI lint: --situation, --impact, --recommend and --why. Optional: --alternative "Plain action=consequence" (repeatable), --if-no-answer, --details. Use plain sentences for --recommend and --alt answer buttons. Technical identifiers, code and internal history belong in collapsed --details and --evidence Label=URL.
+Required by CLI lint: --situation, --impact, --recommend and --why. A decision also requires --alt: pass --recommend and at least one --alt (two distinct choices). With fewer than two choices, core posts a tell instead of an ask; re-run with --alt "<other option>" to ask for a decision. Optional: --alternative "Plain action=consequence" (repeatable), --if-no-answer, --details. Use plain sentences for --recommend and --alt answer buttons. Technical identifiers, code and internal history belong in collapsed --details and --evidence Label=URL.
 Use a one-line question or decision near 80 characters (hard maximum 160). Soft lint warns above 250 situation words or below 40 words for situation plus impact: add the baseline, what changed and why it matters.
 anx ask --template decision > ask.md prints a fictional narrative proposal of about 300 words with YAML frontmatter; edit it, then use --from-file ask.md. The example explains why reports that used to arrive in 10 minutes now take 45, and recommends measuring queue wait before buying capacity. See cli/docs/ask-delivery.md for the same example as friendly sections.
 ask|review|escalate share these flags. --preview prints Decide copy plus all lint results, completely locally and without creating anything (JSON includes preview, rendered and lint). --dry-run validates and prints the API request without sending it. --force --reason <explanation> records an authoring override; it cannot bypass hard limits.
-Attach to --subject-ref card:<slug>, or the current card; otherwise create a ready card on the default board. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref and evidence. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
-Supply 1–6 distinct responses as answer buttons, at most 240 Unicode characters each. --by <when> sets the machine-readable deadline (date, RFC3339 or duration like 2d); --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
+Attach to --subject-ref card:<slug>, or the current card; otherwise core uses your standing Asks card in Unsorted. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref and evidence. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
+Use --topic <slug> to group the ask in Decide. Supply 2–6 distinct responses as answer buttons (--recommend plus --alt), at most 240 Unicode characters each; --alt is required for a decision. --by <when> sets the deadline (default 7d). --default <proposal> applies that exact choice at the deadline for reversible asks; --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
 Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire <ask-ref> --undo.
 Revise copy: anx ask revise <ask-ref> --from-file presentation.json; anx ask revise <ask-ref> --undo. Read the concurrency token with anx ask presentation <ask-ref>.
 Withdraw: anx ask withdraw <event:ask-id> --reason <text>.
@@ -123,6 +123,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		proposalFlags                                                   trackedStrings
 		previewFlag                                                     trackedBool
 		situationFlag, impactFlag, whyFlag, ifNoAnswerFlag, detailsFlag trackedString
+		defaultFlag, topicFlag                                          trackedString
 		alternativeFlags                                                trackedStrings
 		dryRunFlag                                                      trackedBool
 		againFlag, irreversibleFlag                                     trackedBool
@@ -138,6 +139,8 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	fs.Var(&situationFlag, "situation", "What is happening in one or two plain sentences")
 	fs.Var(&impactFlag, "impact", "Who or what is affected: users, money, risk or time")
 	fs.Var(&whyFlag, "why", "Why the recommended action is best, including cost")
+	fs.Var(&topicFlag, "topic", "A slug for grouping in Decide")
+	fs.Var(&defaultFlag, "default", "A proposed answer to record at the deadline")
 	fs.Var(&ifNoAnswerFlag, "if-no-answer", "Default or blocked work and by when")
 	fs.Var(&detailsFlag, "details", "Technical Markdown, collapsed with evidence")
 	fs.Var(&alternativeFlags, "alternative", "Action=consequence in plain words (repeatable)")
@@ -161,7 +164,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	fs.Var(&refFlags, "ref", "Additional related typed ref (repeatable)")
 	fs.Var(&fromFileFlag, "from-file", "Markdown file with YAML frontmatter for the human attention request")
 	fs.Var(&recommendedResponseFlag, "recommend", "First (recommended) response proposal for operators")
-	fs.Var(&proposalFlags, "alt", "Additional response proposal (repeatable)")
+	fs.Var(&proposalFlags, "alt", "Additional response proposal (repeatable; required for a decision)")
 	fs.Var(&forceFlag, "force", "Override authoring lint with --reason")
 	fs.Var(&reasonFlag, "reason", "Recorded authoring override reason")
 	fs.Var(&supersedesFlag, "supersedes", "Previous ask event ref")
@@ -185,10 +188,9 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	if previewFlag.value && (dryRunFlag.set || deliveryFlag.set || onAnswerFlag.set || webhookFlag.set) {
 		return nil, errnorm.Usage("invalid_flags", "--preview cannot be combined with --dry-run, --delivery, --on-answer or --webhook; preview performs no delivery")
 	}
-	if topLevelFlag.value && underFlag.set {
-		return nil, errnorm.Usage("invalid_request", "--top-level and --under cannot be combined")
+	if topLevelFlag.value || underFlag.set {
+		return nil, errnorm.Usage("invalid_request", "--top-level and --under no longer create a subject card; pass --subject-ref card:<slug>, or omit it to use your standing Asks card")
 	}
-	ctx = runcontext.WithTopLevel(ctx, topLevelFlag.value)
 	trailingPositionals := fs.Args()
 	if err := rejectHumanFromFileFlagConflicts(
 		fromFileFlag,
@@ -363,89 +365,38 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		return nil, errnorm.WithDetails(errnorm.Usage("ask_authoring", fmt.Sprintf("%d problems: %s; or use --force --reason <explanation>", len(lintErrors), lintErr.Error())), map[string]any{"violations": lintErrors, "forceable": true})
 	}
 	var loopWarnings []output.Warning
-	if kind == "ask" && decision.empty() {
-		loopWarnings = append(loopWarnings, askWarning("ask_no_deadline", "no --by or --blocks; this sorts below every decision with a deadline or blocked work", nil))
-	}
-	autoSubject := false
-	var autoHomes any
-	var autoDefault any
-	var autoGroupingActions []output.NextAction
-	if subjectRef == "" {
-		var err error
-		subjectRef, err = a.currentCardRef(ctx, cfg)
-		if err != nil {
-			var typed *errnorm.Error
-			if !errors.As(err, &typed) || typed.Code != "no_current_task" {
-				return nil, err
-			}
-			input := map[string]any{"create_surface": "ask.auto_create", "title": title, "summary": body, "phase": "ready", "owner": requesterActorID}
-			if board := strings.TrimSpace(a.Getenv("ANX_ASK_DEFAULT_BOARD")); board != "" {
-				input["board_ref"] = board
-			}
-			if underFlag.set {
-				input["under"] = underFlag.value
-			}
-			if dryRunFlag.value {
-				hint := a.prepareRunParent(ctx, cfg, input, false)
-				result := &commandResult{Data: map[string]any{"auto_create_subject": true, "title": title, "default_board": a.Getenv("ANX_ASK_DEFAULT_BOARD"), "body": body, "under": input["under"]}, Warnings: askAuthoringWarnings(warnings)}
-				for _, warning := range hint.Warnings {
-					result.Warnings = append(result.Warnings, output.Warning{Code: warning.Code, Message: warning.Message})
-				}
-				return result, nil
-			}
-			if kind == "ask" && !againFlag.value {
-				// Settle a repeat or a ruled question before a subject card exists.
-				if early, _ := a.askBeforeSubject(ctx, cfg, title, kind); early != nil {
-					return early, nil
-				}
-			}
-			if e := ensureGroupingRequestKey(input); e != nil {
-				return nil, e
-			}
-			created, e := a.invokeRawJSON(ctx, cfg, "ask subject", "POST", "/work", input)
-			if e != nil {
-				return nil, e
-			}
-			autoBody := commandResultBody(created)
-			autoHomes = autoBody["likely_home"]
-			autoDefault = autoBody["run_parent_default"]
-			loopWarnings = append(loopWarnings, created.Warnings...)
-			autoGroupingActions = append(autoGroupingActions, created.NextActions...)
-			for _, raw := range asSlice(autoBody["next_actions"]) {
-				if argv := stringList(asMap(raw)["argv"]); len(argv) > 0 {
-					autoGroupingActions = append(autoGroupingActions, action("Group the new subject", argv...))
-				}
-			}
-			work := asMap(autoBody["work"])
-			subjectRef = firstNonEmpty(anyString(work["ref"]), anyString(work["card_ref"]))
-			if subjectRef == "" {
-				return nil, errnorm.Local("invalid_response", "created subject has no card ref")
-			}
-			autoSubject = true
-			board := firstNonEmpty(anyString(work["board_ref"]), strings.TrimSpace(a.Getenv("ANX_ASK_DEFAULT_BOARD")))
-			// One bounded work page. A failed read leaves the warning without suggestions.
-			suggestions := a.suggestOpenInitiativeCards(ctx, cfg, subjectRef)
-			loopWarnings = append(loopWarnings, askAutoCreatedCardWarning(subjectRef, board, suggestions))
+
+	if subjectRef == "" && threadID == "" {
+		current, err := a.currentCardRef(ctx, cfg)
+		var typed *errnorm.Error
+		if err != nil && (!errors.As(err, &typed) || typed.Code != "no_current_task") {
+			return nil, err
 		}
+		subjectRef = current
 	}
-	if !strings.HasPrefix(subjectRef, "card:") {
-		return nil, errnorm.Usage("invalid_request", "asks require a card subject; put documents or topics in --ref evidence")
-	}
-	if err := validateTypedRefShape(subjectRef); err != nil {
-		return nil, err
+	if subjectRef != "" {
+		if err := validateTypedRefShape(subjectRef); err != nil {
+			return nil, err
+		}
 	}
 	if prefix, id, splitErr := splitTypedRef(subjectRef); splitErr == nil && prefix == "thread" && threadID == "" {
 		threadID = strings.TrimSpace(id)
 	}
+	if subjectRef != "" {
+		prefix, _, splitErr := splitTypedRef(subjectRef)
+		if splitErr == nil && prefix != "card" && prefix != "thread" {
+			return nil, errnorm.Usage("invalid_request", "asks attach to a card; pass --subject-ref card:<slug>, or omit it to use your standing Asks card")
+		}
+	}
 	var subjectBody map[string]any
-	if threadID == "" {
+	if threadID == "" && subjectRef != "" {
 		resolvedThreadID, body, err := a.resolveHumanAttentionSubject(ctx, cfg, subjectRef)
 		if err != nil {
 			return nil, err
 		}
 		threadID, subjectBody = resolvedThreadID, body
 	}
-	if !autoSubject && kind == "ask" {
+	if kind == "ask" {
 		// Reuse the subject read that grounded the thread; an explicit
 		// --thread-id skips it rather than adding a request.
 		if moot := asMap(subjectBody["possibly_moot"]); moot["flagged"] == true {
@@ -453,31 +404,24 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 			loopWarnings = append(loopWarnings, askWarning("ask_overtaken_subject", reason+" since the subject last moved; if this decision is overtaken, run anx ask withdraw <ask-id> --reason overtaken", []string{"anx", "ask", "withdraw", "<ask-id>", "--reason", "overtaken"}))
 		}
 	}
-	if err := validateID(threadID, "thread id"); err != nil {
-		return nil, err
-	}
-	if !autoSubject && kind == "ask" && !againFlag.value && !dryRunFlag.value && firstNonEmpty(supersedesFlag.value, fmFromFile.Supersedes) == "" {
-		if prior := a.findPriorAsk(ctx, cfg, threadID, title); prior != nil {
-			repeat := priorAskResult(prior, subjectRef, kind)
-			// This session now waits on the open ask it would have filed.
-			if prior.response == nil && priorAskIsMine(prior, cfg) {
-				if warning := a.recordAskForSession(cfg, prior.ref, title); warning != nil {
-					repeat.Warnings = append(repeat.Warnings, *warning)
-				}
-			}
-			return repeat, nil
+	if threadID != "" {
+		if err := validateID(threadID, "thread id"); err != nil {
+			return nil, err
 		}
-		loopWarnings = append(loopWarnings, a.priorRulings(ctx, cfg, threadID)...)
-		_, similar := a.coveringRuling(ctx, cfg, title)
-		loopWarnings = append(loopWarnings, similarRulingWarning(similar)...)
 	}
-
 	for _, ref := range relatedRefs {
 		if err := validateTypedRef(ref); err != nil {
 			return nil, errnorm.Usage("invalid_request", err.Error())
 		}
 	}
-	refs := uniqueStringsInOrder(append([]string{"thread:" + threadID, subjectRef}, relatedRefs...))
+	refs := append([]string{}, relatedRefs...)
+	if subjectRef != "" {
+		refs = append(refs, subjectRef)
+	}
+	if threadID != "" {
+		refs = append(refs, "thread:"+threadID)
+	}
+	refs = uniqueStringsInOrder(refs)
 
 	payload := map[string]any{
 		"kind":               kind,
@@ -506,6 +450,15 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		payload["body"] = body
 	}
 	decision.apply(payload)
+	if topicFlag.set {
+		payload["topic"] = topicFlag.value
+	}
+	if defaultFlag.set {
+		if !slices.Contains(responseProposals, any(defaultFlag.value)) {
+			return nil, errnorm.Usage("invalid_request", "--default must equal one response proposal")
+		}
+		payload["default"] = defaultFlag.value
+	}
 	if utf8.RuneCountInString(strings.TrimSpace(costFlag.value)) > askCostMaxRunes {
 		return nil, errnorm.Usage("invalid_request", "--cost is at most 80 characters; put the detail in --situation or --why")
 	}
@@ -539,17 +492,20 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		payload["severity"] = severity
 	}
 
-	bodyMap := map[string]any{
-		"event": map[string]any{
-			"type":      humanAttentionRequestedEventType,
-			"thread_id": threadID,
-			"summary":   title,
-			"refs":      refs,
-			"payload":   payload,
-			"provenance": map[string]any{
-				"sources": []string{"event:cli.ask"},
-			},
+	eventBody := map[string]any{
+		"type":    humanAttentionRequestedEventType,
+		"summary": title,
+		"refs":    refs,
+		"payload": payload,
+		"provenance": map[string]any{
+			"sources": []string{"event:cli.ask"},
 		},
+	}
+	if threadID != "" {
+		eventBody["thread_id"] = threadID
+	}
+	bodyMap := map[string]any{
+		"event": eventBody,
 	}
 	if actorIDFlag.set {
 		bodyMap["actor_id"] = strings.TrimSpace(actorIDFlag.value)
@@ -625,6 +581,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		if delivery.Mode == askDeliveryResume {
 			registration.AskID = askRef
 			registration.AskRef = anyString(event["ref"])
+			registration.ThreadID = firstNonEmpty(anyString(event["thread_id"]), threadID)
 			if err = writeAskRegistration(registryPath, registration); err != nil {
 				return nil, errnorm.WithDetails(errnorm.Local("registration_failed", "ask created; could not save local resume registration"), map[string]any{"ask_id": askRef})
 			}
@@ -633,7 +590,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 				return nil, errnorm.WithDetails(errnorm.Local("subscription_failed", "ask was created but bridge subscription failed"), map[string]any{"ask_id": askRef})
 			}
 		}
-		asMap(result.Data)["body"] = map[string]any{"ask_id": askRef, "subject_ref": subjectRef, "kind": kind, "event": event, "delivery": askDeliveryResultView(delivery, askRef)}
+		asMap(result.Data)["body"] = map[string]any{"ask_id": askRef, "subject_ref": firstNonEmpty(anyString(asMap(event["payload"])["subject_ref"]), subjectRef), "kind": kind, "event": event, "delivery": askDeliveryResultView(delivery, askRef)}
 	}
 	if webhookFlag.value != "" {
 		id := anyString(event["id"])
@@ -644,17 +601,6 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		asMap(asMap(result.Data)["body"])["webhook"] = commandResultBody(sub)
 	}
 	for i := range loopWarnings {
-		if loopWarnings[i].Code == "ask_no_deadline" {
-			// Best effort: a warning never rejects a write, and a failed brief
-			// read leaves the generic message.
-			if count, atLeast, ok := a.briefDeadlineDecisions(ctx, cfg); ok && count > 0 {
-				qualifier := ""
-				if atLeast {
-					qualifier = "at least "
-				}
-				loopWarnings[i].Message = fmt.Sprintf("no --by or --blocks; it will sort below %s%d decisions that have a deadline", qualifier, count)
-			}
-		}
 		if askRef := anyString(asMap(asMap(result.Data)["body"])["ask_id"]); askRef != "" {
 			loopWarnings[i].Message = strings.ReplaceAll(loopWarnings[i].Message, "<ask-id>", askRef)
 			if details := asMap(loopWarnings[i].Details); details != nil {
@@ -673,15 +619,6 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	}
 	result.Warnings = append(result.Warnings, loopWarnings...)
 	result.Warnings = append(result.Warnings, askDeliveryWarnings(delivery)...)
-	if autoSubject {
-		if body := commandResultBody(result); body != nil {
-			body["likely_home"] = autoHomes
-			if autoDefault != nil {
-				body["run_parent_default"] = autoDefault
-			}
-		}
-		result.NextActions = append(result.NextActions, autoGroupingActions...)
-	}
 	return result, nil
 }
 

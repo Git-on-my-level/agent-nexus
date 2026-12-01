@@ -3,7 +3,6 @@
  * `data-source="computed:<field>"` must name one of these (I1).
  */
 export const BRIEF_COMPUTED_FIELDS = new Set([
-  "curation_suggestions",
   "daily_digest",
   "daily_digest.ref",
   "daily_digest.title",
@@ -72,6 +71,5 @@ export const BRIEF_COMPUTED_FIELDS = new Set([
   "initiatives.measure",
   "decisions.stakes",
   "fyi",
-  "upkeep",
   "generated_at",
 ]);

@@ -501,8 +501,9 @@ test("returning to Initiatives reads its lists in one wave", async ({
   });
   await page.getByRole("link", { name: "← Initiatives" }).click();
   /*
-   * The list used to wait on a fresh /auth/session, and the board and PM
-   * reads on the list. With every response held, each must still be sent.
+   * The list used to wait on a fresh /auth/session, then the work and board
+   * list reads. With every response held, each must still be sent. PM
+   * decision and action routes are gone, so they are not part of the wave.
    */
   await expect
     .poll(
@@ -511,9 +512,7 @@ test("returning to Initiatives reads its lists in one wave", async ({
           (start) => window.__taskOpenGate.sent.slice(start),
           fetchBefore,
         );
-        return ["/work", "/boards", "/pm/decisions", "/pm/actions"].filter(
-          (path) => !sent.includes(path),
-        );
+        return ["/work", "/boards"].filter((path) => !sent.includes(path));
       },
       { timeout: 15_000 },
     )

@@ -37,15 +37,9 @@
     resendInboxResponse,
     retryInboxResponse,
   } from "$lib/inboxResponseQueue.js";
-  import {
-    enqueuePmDecisionAnswer,
-    mutationOutbox,
-  } from "$lib/mutationOutbox.js";
-  import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import { refreshBrief } from "$lib/briefStore.js";
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
-  import RefLink from "$lib/components/RefLink.svelte";
   import SignalBadge from "$lib/components/work/SignalBadge.svelte";
   import { formatShortcut } from "$lib/keyboardHints.js";
   /**
@@ -118,24 +112,10 @@
   let structured = $derived(
     decision.kind === "access" || decision.kind === "ruling_proposal",
   );
-  let pmAnswer = $derived(
-    decision.kind === "pm_proposal" && Boolean(decision.pmDecision),
-  );
-  let pmTarget = $derived(
-    decision.pmDecision ? `pm-decision:${decision.pmDecision.id}` : "",
-  );
-  /** An unconfirmed PM answer stays in the outbox across reloads. */
-  let pmQueued = $derived(
-    Boolean(pmTarget) &&
-      ($mutationOutbox ?? []).some((entry) => entry.target === pmTarget),
-  );
   let elsewhere = $derived(decision.kind === "host");
   let elsewhereHref = $derived(href("/access"));
-  /** Approving access hands over authority, so it asks once more. */
   let confirming = $state("");
-  let pmSent = $state(false);
-  let saveError = $state("");
-  /** "Always answer this way": the answer becomes a ruling once it is sent. */
+  /** "Make this a ruling": the answer becomes a ruling once it is sent. */
   let always = $state(false);
   standing.watchStandingAnswers();
 
@@ -169,30 +149,7 @@
     onAnswered?.(answeredDecision);
   }
 
-  async function choose(proposal, index) {
-    if (pmAnswer) {
-      saveError = "";
-      const answeredDecision = decision;
-      try {
-        // Persisted before it is sent; a storage failure stops the send.
-        await enqueuePmDecisionAnswer({
-          decisionId: decision.pmDecision.id,
-          revision: decision.pmDecision.revision,
-          approve: index === 0,
-          text: proposal,
-          target: pmTarget,
-          href: href(`/decide/${encodeURIComponent(itemId)}`),
-          title: decision.title,
-          preview: proposal,
-        });
-        pmSent = true;
-        onAnswered?.(answeredDecision);
-      } catch {
-        saveError =
-          "Couldn’t save your answer on this device, so it was not sent.";
-      }
-      return;
-    }
+  function choose(proposal) {
     const outcome = outcomeFor(structured, proposal);
     if (structured && outcome === "approved" && confirming !== proposal) {
       confirming = proposal;
@@ -239,8 +196,7 @@
       !filedBatch &&
       decision.kind !== "ruling_proposal" &&
       !elsewhere &&
-      !confirming &&
-      !(pmAnswer && (pmSent || pmQueued)),
+      !confirming,
   );
 
   function commit(index) {
@@ -249,14 +205,14 @@
     if (proposal === undefined) return;
     armed = index;
     if (reducedMotion()) {
-      void choose(proposal, index);
+      void choose(proposal);
       return;
     }
     flashing = index;
     clearTimeout(flashTimer);
     flashTimer = setTimeout(() => {
       flashing = -1;
-      void choose(proposal, index);
+      void choose(proposal);
     }, FLASH_MS);
   }
 
@@ -286,8 +242,7 @@
 
   /** `r`: open the composer and put the caret in it. */
   export async function focusReply() {
-    if (structured || pmAnswer || elsewhere || answered || filedBatch)
-      return false;
+    if (structured || elsewhere || answered || filedBatch) return false;
     replying = true;
     await Promise.resolve();
     replyEl?.focus();
@@ -547,31 +502,10 @@
     {/if}
   {/if}
 
-  {#if decision.curation}
-    <div
-      class="rounded-md border border-line-subtle bg-bg-soft px-3 py-2 text-meta text-fg-muted {rich
-        ? ''
-        : 'mt-2'}"
-      data-decision-curation
-    >
-      {#if decision.curation.action}<span class="font-medium text-fg"
-          >Proposes: {decision.curation.action}</span
-        >{/if}
-      {#if decision.curation.targets.length}
-        <ul class="mt-1 flex flex-wrap gap-1" data-decision-curation-targets>
-          {#each decision.curation.targets as target (target.ref)}
-            <li>
-              <RefLink
-                refValue={target.ref}
-                labelHints={target.title ? { [target.ref]: target.title } : {}}
-                humanize
-                showRaw={false}
-              />
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
+  {#if decision.defaultAnswer && decision.decideBy}
+    <p class="mt-2 text-meta text-fg-muted">
+      At the deadline, the answer will be “{decision.defaultAnswer}”.
+    </p>
   {/if}
 
   {#if decision.batch}
@@ -579,17 +513,12 @@
       {decision}
       {itemId}
       {rich}
-      {href}
       {binding}
       {onAnswered}
       disabled={answered}
       organizationSlug={organizationSlug || $page.params.organization}
       workspaceSlug={workspaceSlug || $page.params.workspace}
     />
-  {/if}
-
-  {#if saveError}
-    <p class="text-meta text-danger-text" role="alert">{saveError}</p>
   {/if}
 
   {#if failure}
@@ -659,14 +588,6 @@
         href={href(`/decide/${encodeURIComponent(itemId)}`)}
         crossWorkspace={Boolean(binding)}
       />
-    {:else if pmAnswer && (pmSent || pmQueued)}
-      {#if pmQueued}
-        <MutationSendStatus target={pmTarget} />
-      {:else}
-        <p class="text-meta text-fg-muted" data-decision-answered>
-          Answer sent.
-        </p>
-      {/if}
     {:else if elsewhere}
       <a class="ui-btn-secondary" href={elsewhereHref} data-decision-open
         >Review in Access</a
@@ -767,7 +688,6 @@
         answered ||
         filedBatch ||
         structured ||
-        pmAnswer ||
         elsewhere}
       onsubmit={sendReply}
       onfocusin={onComposerFocusIn}
@@ -823,7 +743,7 @@
     </form>
   </div>
   <div class="flex flex-wrap items-center gap-2 {rich ? '' : 'mt-2'}">
-    {#if !(pane || full) && !(stack && replying) && !answered && !filedBatch && !structured && !pmAnswer && !elsewhere && !confirming}
+    {#if !(pane || full) && !(stack && replying) && !answered && !filedBatch && !structured && !elsewhere && !confirming}
       <button
         type="button"
         class="inline-flex items-center text-meta text-fg-muted hover:text-fg max-lg:min-h-11 {stack

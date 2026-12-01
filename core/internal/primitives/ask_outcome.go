@@ -74,7 +74,10 @@ func (s *Store) AskOutcome(ctx context.Context, ref string) (map[string]any, err
 		if eventType == "human_attention_withdrawn" && resolutionType == "withdrawn" {
 			expires, expiryErr := time.Parse(time.RFC3339Nano, anyStringValue(ask["expires_at"]))
 			resolvedAt, timeErr := time.Parse(time.RFC3339Nano, at)
-			if expiryErr == nil && timeErr == nil && !resolvedAt.Before(expires) {
+			if response["reason"] == askLapseReason && response["withdrawn_by_actor_id"] == "system" {
+				out["status"] = "expired"
+				out["retirement_event_ref"] = "event:" + resolutionID
+			} else if expiryErr == nil && timeErr == nil && !resolvedAt.Before(expires) {
 				out["status"] = "expired"
 			}
 		}

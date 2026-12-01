@@ -1,7 +1,6 @@
 package primitives_test
 
 import (
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/testutil/perfguard"
@@ -19,6 +18,9 @@ func TestResourceAccessPMWriteIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
+	if err := perfguard.InstallLegacyPM(ctx, ws.DB()); err != nil {
+		t.Fatal(err)
+	}
 	s := primitives.NewTestStore(ws.DB(), ws.Layout().ArtifactContentDir)
 	db := resourceaccess.NewDB(ws.DB())
 	private, err := s.CreateWork(ctx, "owner", "", map[string]any{"title": "private"})
@@ -26,9 +28,6 @@ func TestResourceAccessPMWriteIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = s.PatchThread(ctx, "owner", private["thread_id"].(string), map[string]any{"pm_actor_id": "owner"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = decide.NewStore(ws.DB()); err != nil {
 		t.Fatal(err)
 	}
 	put := func(kind, id string, body any) {

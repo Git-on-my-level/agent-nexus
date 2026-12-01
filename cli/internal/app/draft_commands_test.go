@@ -77,7 +77,7 @@ func TestResolveDraftIDFromInputRequiresExactID(t *testing.T) {
 	}
 }
 
-func TestDraftCreateInterventionNeededRequiresThreadRefInRefs(t *testing.T) {
+func TestDraftCreateInterventionNeededRequiresAskPayloadFields(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
@@ -100,8 +100,8 @@ func TestDraftCreateInterventionNeededRequiresThreadRefInRefs(t *testing.T) {
 		joined = append(joined, anyStringValue(item))
 	}
 	joinedText := strings.Join(joined, "\n")
-	if !strings.Contains(joinedText, `event.refs must include a "thread:<id>" typed ref for event.type="human_attention_requested"`) {
-		t.Fatalf("expected thread ref validation in payload=%#v", payload)
+	if !strings.Contains(joinedText, `event.payload.kind is required for event.type="human_attention_requested"`) {
+		t.Fatalf("expected ask payload validation in payload=%#v", payload)
 	}
 }
 

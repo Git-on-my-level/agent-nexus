@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/primitives"
 )
 
@@ -22,6 +23,8 @@ func TestAskRevisionAuthorizationAndIntegrity(t *testing.T) {
 	requester := seedNotificationTestAgent(t, env, "revision.requester")
 	other := seedNotificationTestAgent(t, env, "revision.other")
 	admin := seedNotificationTestAgent(t, env, "revision.admin")
+	legacyAdmin := seedNotificationTestAgent(t, env, "revision.legacy-admin")
+	triager := seedNotificationTestAgent(t, env, "revision.triager")
 	human := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "revision-human", "revision-human-actor", "revision-human", "revision-human-token")
 	humanPrincipal, err := env.authStore.AuthenticateAccessToken(ctx, human.AccessToken)
 	if err != nil {
@@ -32,6 +35,16 @@ func TestAskRevisionAuthorizationAndIntegrity(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = env.authStore.SetAuthAdmin(ctx, adminPrincipal.AgentID, true, humanPrincipal); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = env.workspace.DB().Exec(`UPDATE agents SET metadata_json=json_set(json_remove(metadata_json,'$.grants'),'$.auth_admin',json('true')) WHERE actor_id=?`, legacyAdmin.ActorID); err != nil {
+		t.Fatal(err)
+	}
+	triagerPrincipal, err := env.authStore.AuthenticateAccessToken(ctx, triager.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = env.authStore.SetGrants(ctx, triagerPrincipal.AgentID, []string{auth.GrantAskTriage}, "triage-grant", "triage-grant", humanPrincipal); err != nil {
 		t.Fatal(err)
 	}
 	work, err := store.CreateWork(ctx, requester.ActorID, "", map[string]any{"title": "Revision subject", "phase": "in_progress"})
@@ -59,7 +72,15 @@ func TestAskRevisionAuthorizationAndIntegrity(t *testing.T) {
 	for _, tc := range []struct {
 		name, token string
 		status      int
-	}{{"requester", requester.AccessToken, 200}, {"human", human.AccessToken, 200}, {"admin", admin.AccessToken, 200}, {"other", other.AccessToken, 403}, {"anonymous", "", 401}} {
+	}{
+		{"requester", requester.AccessToken, 200},
+		{"human", human.AccessToken, 200},
+		{"admin", admin.AccessToken, 200},
+		{"legacy_admin_flag", legacyAdmin.AccessToken, 200},
+		{"triage_grant", triager.AccessToken, 200},
+		{"other", other.AccessToken, 403},
+		{"anonymous", "", 401},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ask := fileAsk()
 			status, p := revise(ask, tc.token, req(0, "matrix-"+tc.name))

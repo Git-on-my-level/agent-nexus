@@ -2,7 +2,7 @@
   /**
    * The two ways a reader keeps a kind of ask from coming back:
    *
-   *   "Always answer this way": tick it, answer, and that answer becomes a
+   *   "Make this a ruling": tick it, answer, and that answer becomes a
    *   standing ruling once the answer is sent.
    *   "Not a decision": send the ask back, and optionally say it should
    *   never reach Decide again from this requester.
@@ -77,7 +77,7 @@
     title="Your answer becomes a standing ruling: this exact question is answered without reaching you, whoever asks. Revoke it under Standing rulings."
   >
     <input type="checkbox" bind:checked={always} data-decision-always />
-    Always answer this way
+    Make this a ruling
   </label>
   {#if confirming}
     <div

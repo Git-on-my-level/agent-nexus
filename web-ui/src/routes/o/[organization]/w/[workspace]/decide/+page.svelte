@@ -1,4 +1,7 @@
 <script>
+  import DecideNotices from "$lib/components/decide/DecideNotices.svelte";
+  import DecideHistory from "$lib/components/decide/DecideHistory.svelte";
+  import { topicRows } from "$lib/decideTopics.js";
   import { onMount, tick } from "svelte";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
@@ -132,7 +135,9 @@
    * row returns with Retry, Answer without notifying and Edit.
    */
   let decisions = $derived(
-    all.filter((decision) => !answeredIds.has(decision.inboxItemId)),
+    topicRows(
+      all.filter((decision) => !answeredIds.has(decision.inboxItemId)),
+    ).map(({ decision }) => decision),
   );
 
   /*
@@ -162,12 +167,9 @@
     decisions.find((decision) => decision.inboxItemId === selectedId) ?? null,
   );
   let selectedIndex = $derived(selected ? decisions.indexOf(selected) : -1);
-  // Phone: the list and the reading pane are separate screens. A link to an
-  // item that is gone shows the list, never some other decision.
   let showingDetail = $derived(
     Boolean(selectedParam && selected?.inboxItemId === selectedParam),
   );
-  /** Wide screens show both panes; a phone shows the pane only when open. */
   let wide = $state(true);
   let paneVisible = $derived(wide || showingDetail);
 
@@ -177,8 +179,6 @@
   );
   let proposalCount = $derived(Math.min(5, selected?.proposals?.length ?? 0));
 
-  // Keep a selection: the URL's, else the one we had, else the first row.
-  // An unmatched URL target shows a not-found state instead of another item.
   $effect(() => {
     if (!decisions.length) return;
     if (selectedParam === "__unmatched__") {
@@ -295,7 +295,7 @@
    * stays (showing its send status) until core confirms it.
    */
   function onAnswered(decision) {
-    if (!decision || decision.pmDecision) return;
+    if (!decision) return;
     if (!wide) folded = new Set([...folded, decision.inboxItemId]);
     selectedId = nextAfter(decision.inboxItemId)?.inboxItemId ?? "";
     const next = selectedId;
@@ -481,34 +481,15 @@
     {/snippet}
   </WorkspacePageHeader>
 
-  {#if initiative}
-    <p class="text-meta text-fg-muted" data-decide-filter>
-      Only decisions for <span class="text-fg"
-        >{filterTitle || "this initiative"}</span
-      >.
-      <a class="ui-prose-link" href="?">Show all</a>
-    </p>
-  {/if}
+  <DecideNotices
+    filtered={Boolean(initiative)}
+    {filterTitle}
+    stale={Boolean($brief.error && $brief.data)}
+    {freshness}
+    retry={() => brief.refresh({ force: true })}
+  />
 
-  {#if $brief.error && $brief.data}
-    <div
-      class="flex flex-wrap items-center gap-2 rounded-md border border-warn bg-warn-soft px-3 py-2 text-meta text-fg"
-      role="status"
-      data-decide-stale
-    >
-      <span
-        >Couldn’t refresh. Showing what loaded {freshness.replace(
-          /^as of /,
-          "",
-        )}.</span
-      >
-      <button
-        type="button"
-        class="ui-prose-link"
-        onclick={() => brief.refresh({ force: true })}>Retry</button
-      >
-    </div>
-  {/if}
+  <DecideHistory data={$brief.data} {href} />
 
   {#if $brief.data && (decisions.length || $pendingSkip)}
     <DecideBulkBar
@@ -607,7 +588,14 @@
         aria-label="Decisions"
       >
         <ul class="divide-y divide-line-subtle" bind:this={listEl}>
-          {#each decisions as decision (decision.ref)}
+          {#each topicRows(decisions) as { decision, heading } (decision.ref)}
+            {#if heading}
+              <li
+                class="bg-bg-soft px-3 py-1 text-micro font-medium text-fg-muted"
+              >
+                {heading}
+              </li>
+            {/if}
             {@const wait = rowWait(decision)}
             {@const isSelected = decision.inboxItemId === selectedId}
             <li class="flex min-w-0 items-stretch">

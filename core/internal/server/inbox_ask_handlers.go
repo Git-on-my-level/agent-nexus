@@ -413,8 +413,5 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 		return
 	}
 	notifyProjectionMaintainer(opts)
-	// A fresh answer to a curation proposal applies or dismisses it. A replay
-	// (including the early returns above) reapplies when the proposal was
-	// accepted and the trail never landed.
 	writeJSON(w, http.StatusCreated, storedResponse)
 }

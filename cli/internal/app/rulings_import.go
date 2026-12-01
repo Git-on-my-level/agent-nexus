@@ -304,7 +304,7 @@ func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path strin
 	if dryRun {
 		ctx = context.WithValue(ctx, skipReadCacheWritesKey{}, true)
 	}
-	projections, projectionWarnings, err := a.readRulingProjections(ctx, workspaces, true, false)
+	projections, projectionWarnings, err := a.readRulingProjections(ctx, workspaces, true, true)
 	if err != nil {
 		return nil, err
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -36,6 +37,15 @@ type Transaction interface {
 // write after a concurrent grant removal. SQLite serializes the read/write
 // transaction against grant changes (a stale read snapshot cannot be upgraded).
 func requireAdministrationTx(ctx context.Context, tx Transaction, actor Principal, humanOnly bool) error {
+	if humanOnly {
+		return RequireGrantTx(ctx, tx, actor, "")
+	}
+	return RequireGrantTx(ctx, tx, actor, GrantAccessAdmin)
+}
+
+// RequireGrantTx treats an empty grant as a human-only action.
+func RequireGrantTx(ctx context.Context, tx Transaction, actor Principal, grant string) error {
+	humanOnly := grant == ""
 	// Durable authority is independent of resource visibility; no profile data escapes.
 	ctx = resourceaccess.WithoutPolicy(ctx)
 	denied := ErrAuthAdminRequired
@@ -45,16 +55,16 @@ func requireAdministrationTx(ctx context.Context, tx Transaction, actor Principa
 	if actor.SeriesAdapter != "" {
 		return denied
 	}
-	var kind string
-	var granted bool
-	err := tx.QueryRowContext(ctx, `SELECT `+principalKindExpr("a")+`,COALESCE(json_extract(metadata_json,'$.auth_admin'),0) FROM agents a WHERE id=? AND actor_id=? AND revoked_at IS NULL`, actor.AgentID, actor.ActorID).Scan(&kind, &granted)
+	var kind, metadata string
+	var legacy bool
+	err := tx.QueryRowContext(ctx, `SELECT `+principalKindExpr("a")+`,metadata_json,COALESCE(json_extract(metadata_json,'$.auth_admin'),0) FROM agents a WHERE id=? AND actor_id=? AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM host_agents ha WHERE ha.agent_id=a.id AND ha.archived_at IS NOT NULL)`, actor.AgentID, actor.ActorID).Scan(&kind, &metadata, &legacy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return denied
 	}
 	if err != nil {
 		return err
 	}
-	if kind == string(PrincipalKindHuman) || (!humanOnly && kind == string(PrincipalKindAgent) && granted) {
+	if kind == string(PrincipalKindHuman) || (!humanOnly && kind == string(PrincipalKindAgent) && slices.Contains(principalGrants(metadata, legacy, kind), grant)) {
 		return nil
 	}
 	return denied
@@ -162,10 +172,10 @@ func ApplyAuthAdminTx(ctx context.Context, tx Transaction, target string, grant 
 	if err := requireAdministrationTx(ctx, tx, actor, true); err != nil {
 		return AuthAdmin{}, err
 	}
-	var kind string
+	var kind, metadata string
 	var out AuthAdmin
 	var revoked sql.NullString
-	err := tx.QueryRowContext(ctx, `SELECT id,actor_id,username,`+principalKindExpr("a")+`,COALESCE(json_extract(metadata_json,'$.auth_admin'),0),revoked_at FROM agents a WHERE id=? OR username=? ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END LIMIT 1`, strings.TrimSpace(target), strings.TrimSpace(target), strings.TrimSpace(target)).Scan(&out.PrincipalID, &out.ActorID, &out.Username, &kind, &out.AuthAdmin, &revoked)
+	err := tx.QueryRowContext(ctx, `SELECT id,actor_id,username,`+principalKindExpr("a")+`,COALESCE(json_extract(metadata_json,'$.auth_admin'),0),revoked_at,metadata_json FROM agents a WHERE id=? OR username=? ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END LIMIT 1`, strings.TrimSpace(target), strings.TrimSpace(target), strings.TrimSpace(target)).Scan(&out.PrincipalID, &out.ActorID, &out.Username, &kind, &out.AuthAdmin, &revoked, &metadata)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, ErrAgentNotFound
 	}
@@ -179,7 +189,12 @@ func ApplyAuthAdminTx(ctx context.Context, tx Transaction, target string, grant 
 		return out, err
 	}
 	if out.AuthAdmin != grant {
-		if _, err = tx.ExecContext(ctx, `UPDATE agents SET metadata_json=json_set(metadata_json,'$.auth_admin',json(?)),updated_at=? WHERE id=?`, boolJSON(grant), hostNow(), out.PrincipalID); err != nil {
+		grants := slices.DeleteFunc(principalGrants(metadata, out.AuthAdmin, kind), func(value string) bool { return value == GrantAccessAdmin })
+		if grant {
+			grants = append(grants, GrantAccessAdmin)
+		}
+		raw, _ := json.Marshal(grants)
+		if _, err = tx.ExecContext(ctx, `UPDATE agents SET metadata_json=json_set(metadata_json,'$.auth_admin',json(?),'$.grants',json(?)),updated_at=? WHERE id=?`, boolJSON(grant), string(raw), hostNow(), out.PrincipalID); err != nil {
 			return out, err
 		}
 		event := "auth_admin_revoked"

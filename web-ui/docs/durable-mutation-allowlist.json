@@ -20,15 +20,6 @@
       "transport:requestJSON": 2
     }
   },
-  "lib/components/access/AuthAdminGrants.svelte": {
-    "classification": "stage-2",
-    "reason": "TODO: audit grant/revoke authorization and original receipts, then durable intent recovery.",
-    "followup": "durable-user-work.md#stage-2-handoff",
-    "references": {
-      "grantAuthAdmin": 1,
-      "revokeAuthAdmin": 1
-    }
-  },
   "lib/components/onboarding/WorkspaceTour.svelte": {
     "classification": "stage-2",
     "reason": "TODO: enrollment token creation and cleanup need private-result and original-receipt design.",
@@ -104,29 +95,25 @@
     "reason": "Audited persisted-request adapters; not a direct form sender.",
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
-      "answerPmDecision": 1,
       "createArtifactAttachment": 1,
       "createDocument": 1,
       "createEvent": 1,
-      "createPmDecision": 1,
       "createWork": 1,
-      "dispatchPmDecision": 2,
       "moveBoardCard": 1,
       "patchDocument": 1,
-      "reconcilePmAction": 2,
       "setNotificationSettings": 1,
       "updateBoardCard": 1,
       "updateDocument": 1,
-      "ungroupCurationBatch": 1,
       "updateTopic": 1,
-      "acknowledgePmAction": 1,
       "archiveCard": 1,
       "markHomeRead": 1,
       "setDashboardPins": 1,
       "foldWork": 1,
       "unfoldWork": 1,
       "setCardPlan": 1,
-      "moveWork": 1
+      "moveWork": 1,
+      "asksRetire": 1,
+      "setPrincipalGrants": 1
     }
   },
   "lib/refRoute.js": {

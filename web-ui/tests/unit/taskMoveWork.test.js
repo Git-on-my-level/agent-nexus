@@ -31,24 +31,22 @@ it("freezes original bases, end anchor and completion evidence", () => {
   });
   work.version = 7;
 });
-it("keeps source intent and receipt keys separate and actor bound", () => {
+it("posts an owner mention and evidence on the source initiative", () => {
   const draft = taskMoveDraft(
-    {
-      ...work,
-      source: { authority: "github", revision: "old" },
-      decision_revision: "old",
-    },
+    { ...work, thread_id: "discussion", source: { authority: "github" } },
     "done",
-    { resolutionRefs: ["event:proof"] },
+    { resolutionRefs: ["event:proof"], ownerHandle: "worker.host" },
   );
   const sent = taskMoveRequest(draft, "original-human", "receipt");
-  expect(sent.operation).toBe("pm.decisions.create");
-  expect(sent.request.body).toMatchObject({
-    actor_id: "original-human",
-    replay_key: "receipt",
-    request_key: "task-phase:card:one:done:old",
-    target_revision: "old",
-    payload: { phase: "done", resolution_refs: ["event:proof"] },
+  expect(sent.operation).toBe("events.create");
+  expect(sent.request).toMatchObject({
+    request_key: "receipt",
+    event: {
+      type: "message_posted",
+      actor_id: "original-human",
+      refs: ["thread:discussion", "card:one", "event:proof"],
+      payload: { text: expect.stringMatching(/^@worker.host /) },
+    },
   });
 });
 it("fails closed without task and board bases or completion evidence", () => {

@@ -13,6 +13,19 @@ import (
 	"agent-nexus-core/internal/primitives"
 )
 
+func seedAskSubjectCard(t *testing.T, store PrimitiveStore, actorID, name string) (threadID, cardRef string) {
+	t.Helper()
+	board, err := store.(*primitives.Store).CreateBoard(context.Background(), actorID, map[string]any{"title": name + " board"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := store.(*primitives.Store).CreateBoardCard(context.Background(), actorID, anyString(board["id"]), primitives.AddBoardCardInput{Title: name + " card", ColumnKey: "ready"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return anyString(card.Card["thread_id"]), "card:" + anyString(card.Card["id"])
+}
+
 // Acceptance for oss#394: a batch of three asks appears as one inbox item,
 // and answering it records all three answers atomically.
 func TestAskBatchFilesAtomicallyAndAnswersAsOneItem(t *testing.T) {
@@ -22,12 +35,7 @@ func TestAskBatchFilesAtomicallyAndAnswersAsOneItem(t *testing.T) {
 	ctx := context.Background()
 	human := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "batch-human", "batch-human-actor", "batch-human", "batch-human-token")
 
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Batch thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
+	threadID, cardRef := seedAskSubjectCard(t, env.primitiveStore, agent.ActorID, "batch-thread")
 
 	asks := []map[string]any{}
 	wantRefs := map[string]bool{}
@@ -37,10 +45,10 @@ func TestAskBatchFilesAtomicallyAndAnswersAsOneItem(t *testing.T) {
 			"type":      "human_attention_requested",
 			"thread_id": threadID,
 			"summary":   title,
-			"refs":      []string{"thread:" + threadID},
+			"refs":      []string{"thread:" + threadID, cardRef},
 			"payload": map[string]any{
 				"kind": "ask", "title": title,
-				"subject_ref":        "thread:" + threadID,
+				"subject_ref":        cardRef,
 				"requester_actor_id": agent.ActorID,
 				"requester_label":    agent.Username,
 				"response_proposals": []any{"Accept", "Wait"},
@@ -219,12 +227,7 @@ func TestAskRespondSuppressesWakeForDeliveryNone(t *testing.T) {
 	human := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "none-human", "none-human-actor", "none-human", "none-human-token")
 	store := env.primitiveStore.(*primitives.Store)
 
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Delivery none thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
+	threadID, cardRef := seedAskSubjectCard(t, env.primitiveStore, agent.ActorID, "delivery-none-thread")
 
 	fileAsk := func(delivery string) string {
 		title := "FYI ask (" + delivery + ")"
@@ -233,13 +236,13 @@ func TestAskRespondSuppressesWakeForDeliveryNone(t *testing.T) {
 				"type":      "human_attention_requested",
 				"thread_id": threadID,
 				"summary":   title,
-				"refs":      []string{"thread:" + threadID},
+				"refs":      []string{"thread:" + threadID, cardRef},
 				"payload": map[string]any{
 					"kind": "ask", "title": title,
-					"subject_ref":        "thread:" + threadID,
+					"subject_ref":        cardRef,
 					"requester_actor_id": agent.ActorID,
 					"requester_label":    agent.Username,
-					"response_proposals": []any{"Noted"},
+					"response_proposals": []any{"Noted", "Discuss"},
 					"delivery":           delivery,
 				},
 				"provenance": map[string]any{"sources": []string{"event:cli.ask"}},
@@ -351,28 +354,18 @@ func TestAskBatchValidationAndMixedDeliveryWakes(t *testing.T) {
 	human := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "mixed-human", "mixed-human-actor", "mixed-human", "mixed-human-token")
 	store := env.primitiveStore.(*primitives.Store)
 
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Mixed thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
-	otherThread := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Other thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
+	threadID, cardRef := seedAskSubjectCard(t, env.primitiveStore, agent.ActorID, "mixed-thread")
+	otherThread, otherCardRef := seedAskSubjectCard(t, env.primitiveStore, agent.ActorID, "other-thread")
 
-	batchAsk := func(title, thread, delivery string) map[string]any {
+	batchAsk := func(title, thread, subject, delivery string) map[string]any {
 		return map[string]any{
 			"type":      "human_attention_requested",
 			"thread_id": thread,
 			"summary":   title,
-			"refs":      []string{"thread:" + thread},
+			"refs":      []string{"thread:" + thread, subject},
 			"payload": map[string]any{
 				"kind": "ask", "title": title,
-				"subject_ref":        "thread:" + thread,
+				"subject_ref":        subject,
 				"requester_actor_id": agent.ActorID,
 				"requester_label":    agent.Username,
 				"response_proposals": []any{"Yes", "No"},
@@ -384,14 +377,14 @@ func TestAskBatchValidationAndMixedDeliveryWakes(t *testing.T) {
 
 	// Cross-thread batch is rejected.
 	status, _ := hostHTTP(t, http.MethodPost, env.server.URL+"/asks/batch", agent.AccessToken, map[string]any{
-		"asks": []map[string]any{batchAsk("One", threadID, "batch"), batchAsk("Two", otherThread, "batch")},
+		"asks": []map[string]any{batchAsk("One", threadID, cardRef, "batch"), batchAsk("Two", otherThread, otherCardRef, "batch")},
 	})
 	if status != http.StatusBadRequest {
 		t.Fatalf("cross-thread batch must be rejected, got %d", status)
 	}
 	// One ask cannot form a batch.
 	status, _ = hostHTTP(t, http.MethodPost, env.server.URL+"/asks/batch", agent.AccessToken, map[string]any{
-		"asks": []map[string]any{batchAsk("Solo", threadID, "batch")},
+		"asks": []map[string]any{batchAsk("Solo", threadID, cardRef, "batch")},
 	})
 	if status != http.StatusBadRequest {
 		t.Fatalf("single-ask batch must be rejected, got %d", status)
@@ -399,24 +392,24 @@ func TestAskBatchValidationAndMixedDeliveryWakes(t *testing.T) {
 	// Over the cap is rejected.
 	oversized := []map[string]any{}
 	for i := 0; i < primitives.MaxAskBatchMembers+1; i++ {
-		oversized = append(oversized, batchAsk(fmt.Sprintf("Ask %d", i), threadID, "batch"))
+		oversized = append(oversized, batchAsk(fmt.Sprintf("Ask %d", i), threadID, cardRef, "batch"))
 	}
 	status, _ = hostHTTP(t, http.MethodPost, env.server.URL+"/asks/batch", agent.AccessToken, map[string]any{"asks": oversized})
 	if status != http.StatusBadRequest {
 		t.Fatalf("oversized batch must be rejected, got %d", status)
 	}
 	// Client-supplied batch ids are rejected.
-	withClientBatch := batchAsk("Client batch", threadID, "batch")
+	withClientBatch := batchAsk("Client batch", threadID, cardRef, "batch")
 	withClientBatch["payload"].(map[string]any)["batch_id"] = "askbatch_client"
 	status, _ = hostHTTP(t, http.MethodPost, env.server.URL+"/asks/batch", agent.AccessToken, map[string]any{
-		"asks": []map[string]any{withClientBatch, batchAsk("Client batch two", threadID, "batch")},
+		"asks": []map[string]any{withClientBatch, batchAsk("Client batch two", threadID, cardRef, "batch")},
 	})
 	if status != http.StatusBadRequest {
 		t.Fatalf("client-supplied batch_id must be rejected, got %d", status)
 	}
 
 	// Mixed delivery: one none, one batch. Atomic answer, one wake entry only.
-	mixed := []map[string]any{batchAsk("None member", threadID, "none"), batchAsk("Batch member", threadID, "batch")}
+	mixed := []map[string]any{batchAsk("None member", threadID, cardRef, "none"), batchAsk("Batch member", threadID, cardRef, "batch")}
 	status, result := hostHTTP(t, http.MethodPost, env.server.URL+"/asks/batch", agent.AccessToken, map[string]any{"asks": mixed})
 	if status != http.StatusCreated {
 		t.Fatalf("mixed batch filing: %d %#v", status, result)
@@ -488,21 +481,16 @@ func TestEventsCreateRejectsClientBatchIDOnAsks(t *testing.T) {
 	env := newAuthIntegrationEnv(t, authIntegrationOptions{bootstrapToken: testBootstrapToken})
 	agent := seedNotificationTestAgent(t, env, "ask.agent")
 
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Forged batch thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
+	threadID, cardRef := seedAskSubjectCard(t, env.primitiveStore, agent.ActorID, "forged-batch-thread")
 	status, _ := hostHTTP(t, http.MethodPost, env.server.URL+"/events", agent.AccessToken, map[string]any{
 		"event": map[string]any{
 			"type":      "human_attention_requested",
 			"thread_id": threadID,
 			"summary":   "Forged member",
-			"refs":      []string{"thread:" + threadID},
+			"refs":      []string{"thread:" + threadID, cardRef},
 			"payload": map[string]any{
 				"kind": "ask", "title": "Forged member",
-				"subject_ref":        "thread:" + threadID,
+				"subject_ref":        cardRef,
 				"requester_actor_id": agent.ActorID,
 				"response_proposals": []any{"Yes"},
 				"batch_id":           "askbatch_forged",
@@ -524,21 +512,16 @@ func TestAskBatchShrinksWhenMemberWithdrawn(t *testing.T) {
 	ctx := context.Background()
 	human := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "shrink-human", "shrink-human-actor", "shrink-human", "shrink-human-token")
 
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Shrink thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
+	threadID, cardRef := seedAskSubjectCard(t, env.primitiveStore, agent.ActorID, "shrink-thread")
 	member := func(title string) map[string]any {
 		return map[string]any{
 			"type":      "human_attention_requested",
 			"thread_id": threadID,
 			"summary":   title,
-			"refs":      []string{"thread:" + threadID},
+			"refs":      []string{"thread:" + threadID, cardRef},
 			"payload": map[string]any{
 				"kind": "ask", "title": title,
-				"subject_ref":        "thread:" + threadID,
+				"subject_ref":        cardRef,
 				"requester_actor_id": agent.ActorID,
 				"requester_label":    agent.Username,
 				"response_proposals": []any{"Yes", "No"},
@@ -636,21 +619,16 @@ func TestAskBatchAnsweredRetryAuthorizes(t *testing.T) {
 	stranger := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "retry-stranger", "retry-stranger-actor", "retry-stranger", "retry-stranger-token")
 	store := env.primitiveStore.(*primitives.Store)
 
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Private batch thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
+	threadID, cardRef := seedAskSubjectCard(t, env.primitiveStore, agent.ActorID, "private-batch-thread")
 	member := func(title string) map[string]any {
 		return map[string]any{
 			"type":      "human_attention_requested",
 			"thread_id": threadID,
 			"summary":   title,
-			"refs":      []string{"thread:" + threadID},
+			"refs":      []string{"thread:" + threadID, cardRef},
 			"payload": map[string]any{
 				"kind": "ask", "title": title,
-				"subject_ref":        "thread:" + threadID,
+				"subject_ref":        cardRef,
 				"requester_actor_id": agent.ActorID,
 				"requester_label":    agent.Username,
 				"response_proposals": []any{"Yes", "No"},
@@ -811,21 +789,16 @@ func TestAskBatchWithdrawnMemberAbortsAndNamesTheAsk(t *testing.T) {
 	ctx := context.Background()
 	human := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "abort-human", "abort-human-actor", "abort-human", "abort-human-token")
 
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Abort thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
+	threadID, cardRef := seedAskSubjectCard(t, env.primitiveStore, agent.ActorID, "abort-thread")
 	member := func(title string) map[string]any {
 		return map[string]any{
 			"type":      "human_attention_requested",
 			"thread_id": threadID,
 			"summary":   title,
-			"refs":      []string{"thread:" + threadID},
+			"refs":      []string{"thread:" + threadID, cardRef},
 			"payload": map[string]any{
 				"kind": "ask", "title": title,
-				"subject_ref":        "thread:" + threadID,
+				"subject_ref":        cardRef,
 				"requester_actor_id": agent.ActorID,
 				"requester_label":    agent.Username,
 				"response_proposals": []any{"Yes", "No"},
@@ -944,21 +917,16 @@ func TestAskBatchFilingReplayConflictAndMissingSubject(t *testing.T) {
 	env := newAuthIntegrationEnv(t, authIntegrationOptions{bootstrapToken: testBootstrapToken})
 	agent := seedNotificationTestAgent(t, env, "ask.agent")
 
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Replay thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
+	threadID, cardRef := seedAskSubjectCard(t, env.primitiveStore, agent.ActorID, "replay-thread")
 	member := func(title string) map[string]any {
 		return map[string]any{
 			"type":      "human_attention_requested",
 			"thread_id": threadID,
 			"summary":   title,
-			"refs":      []string{"thread:" + threadID},
+			"refs":      []string{"thread:" + threadID, cardRef},
 			"payload": map[string]any{
 				"kind": "ask", "title": title,
-				"subject_ref":        "thread:" + threadID,
+				"subject_ref":        cardRef,
 				"requester_actor_id": agent.ActorID,
 				"requester_label":    agent.Username,
 				"response_proposals": []any{"Yes", "No"},

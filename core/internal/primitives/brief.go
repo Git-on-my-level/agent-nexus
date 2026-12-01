@@ -14,11 +14,9 @@ import (
 const BriefSectionLimit = 50
 
 const (
-	briefAskCandidates = 60
-	// Overfetch a fixed window before ranking effective (reader-visible) blockers.
-	briefUndatedAskCandidates = 4 * briefAskCandidates
-	briefDoneLimit            = 10
-	briefAnsweredWindow       = 7 * 24 * time.Hour
+	briefAskCandidates  = 60
+	briefDoneLimit      = 10
+	briefAnsweredWindow = 7 * 24 * time.Hour
 )
 
 // BriefReader is the principal a brief is computed for.
@@ -110,29 +108,20 @@ func (s *Store) Brief(ctx context.Context, reader BriefReader, now time.Time) (m
 			b.fillPrincipals([]map[string]any{n}, "author")
 		}
 	}
-	curationSuggestions := []map[string]any{}
-	curationTruncated := false
-	if !reader.human() {
-		curationSuggestions, curationTruncated, err = s.CurationSuggestions(ctx, reader.Visible)
-		if err != nil {
-			return nil, err
-		}
-	}
 	result := map[string]any{
-		"schema":               "brief.v1",
-		"curation_suggestions": curationSuggestions,
-		"generated_at":         now.Format(time.RFC3339),
-		"principal":            map[string]any{"id": reader.ActorID, "display": firstNonEmptyString(reader.Display, reader.ActorID), "kind": firstNonEmptyString(reader.Kind, "human")},
-		"decisions":            nonNilMaps(decisions),
-		"initiatives":          nonNilMaps(initiatives),
-		"daily_digest":         digest,
-		"loops":                nonNilMaps(loops),
-		"initiative_budget":    budget,
-		"initiative_changes":   changes,
-		"next_actions":         suggestions,
-		"your_asks":            nonNilMaps(yourAsks),
-		"answered_for_you":     nonNilMaps(answered),
-		"truncated":            map[string]bool{"curation_suggestions": curationTruncated, "decisions": decisionsTruncated, "initiatives": initiativesTruncated, "loops": loopsTruncated, "your_asks": yourTruncated, "answered_for_you": answeredTruncated},
+		"schema":             "brief.v1",
+		"generated_at":       now.Format(time.RFC3339),
+		"principal":          map[string]any{"id": reader.ActorID, "display": firstNonEmptyString(reader.Display, reader.ActorID), "kind": firstNonEmptyString(reader.Kind, "human")},
+		"decisions":          nonNilMaps(decisions),
+		"initiatives":        nonNilMaps(initiatives),
+		"daily_digest":       digest,
+		"loops":              nonNilMaps(loops),
+		"initiative_budget":  budget,
+		"initiative_changes": changes,
+		"next_actions":       suggestions,
+		"your_asks":          nonNilMaps(yourAsks),
+		"answered_for_you":   nonNilMaps(answered),
+		"truncated":          map[string]bool{"decisions": decisionsTruncated, "initiatives": initiativesTruncated, "loops": loopsTruncated, "your_asks": yourTruncated, "answered_for_you": answeredTruncated},
 	}
 	if overTarget != nil {
 		result["over_target"] = overTarget
@@ -249,33 +238,6 @@ func (b *briefBuild) readerIDs() (string, string) {
 	return id, "actor:" + id
 }
 
-// decisions are open asks addressed to the reader: recipient is the reader,
-// or unaddressed asks when the reader is a human. The reader's own asks are
-// your_asks, never decisions. An ask whose thread row is missing is omitted:
-// the inbox projection never writes it, so respond would 404.
-func (b *briefBuild) decisions() ([]map[string]any, bool, error) {
-	id, prefixed := b.readerIDs()
-	addressed := `(a.recipient IN (?,?)`
-	if b.reader.human() {
-		addressed += ` OR a.recipient=''`
-	}
-	addressed += `) AND a.requester NOT IN (?,?)`
-	dated, err := b.queryAsks(`a.state='open' AND a.decide_by IS NOT NULL AND `+addressed+` ORDER BY a.decide_by LIMIT ?`, id, prefixed, id, prefixed, briefAskCandidates)
-	if err != nil {
-		return nil, false, err
-	}
-	undated, err := b.queryAsks(`a.state='open' AND a.decide_by IS NULL AND `+addressed+` ORDER BY a.blocks_count DESC,`+briefPrioritySQL+`,a.created_at,a.ask_id LIMIT ?`, id, prefixed, id, prefixed, briefUndatedAskCandidates)
-	if err != nil {
-		return nil, false, err
-	}
-	items, metas, truncated, err := b.renderAsks(append(dated, undated...), len(dated) == briefAskCandidates || len(undated) == briefUndatedAskCandidates)
-	if err != nil {
-		return nil, false, err
-	}
-	items, err = b.collapseBatches(items, metas)
-	return items, truncated, err
-}
-
 func (b *briefBuild) yourAsks() ([]map[string]any, bool, error) {
 	id, prefixed := b.readerIDs()
 	rows, err := b.queryAsks(`a.requester IN (?,?) AND a.state='open' ORDER BY a.created_at DESC,a.ask_id LIMIT ?`, id, prefixed, briefAskCandidates)
@@ -297,10 +259,6 @@ type briefDecisionMeta struct {
 // renderAsks returns the rendered items and, in the same order, the meta
 // collapse uses to address a whole batch with one inbox id.
 func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([]map[string]any, []briefDecisionMeta, bool, error) {
-	rows, err := b.readableProposals(rows)
-	if err != nil {
-		return nil, nil, false, err
-	}
 	presentationAsks := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		var event map[string]any
@@ -355,6 +313,10 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 	if err != nil {
 		return nil, nil, false, err
 	}
+	topics, err := b.s.askTopics(b.ctx, asks)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	out := make([]map[string]any, 0, len(asks))
 	metas := make([]briefDecisionMeta, 0, len(asks))
 	for _, a := range asks {
@@ -363,7 +325,7 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 		_ = json.Unmarshal([]byte(r.payload), &event)
 		payload, _ := event["payload"].(map[string]any)
 		_, isAccess := accessRequests["event:"+a.AskID]
-		kind := briefDecisionKind(a.Kind, payload, isAccess)
+		kind := briefDecisionKind(a.Kind, isAccess)
 		item := map[string]any{
 			"ref": a.InboxItemID, "inbox_item_id": a.InboxItemID, "kind": kind, "title": a.Title,
 			"requested_by": stripActor(a.Requester), "created_at": a.CreatedAt.UTC().Format(time.RFC3339),
@@ -385,6 +347,12 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 		if a.Priority != "" {
 			item["priority"] = a.Priority
 		}
+		if topic := topics[a.AskID]; topic != "" {
+			item["topic"] = topic
+		}
+		if choice := askDefault(payload); choice != "" {
+			item["default"] = choice
+		}
 		if a.DecideBy != nil {
 			item["decide_by"] = a.DecideBy.UTC().Format(time.RFC3339)
 			overdue := int64(0)
@@ -401,9 +369,6 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 			} else if !strings.HasPrefix(a.SubjectRef, "card:") {
 				item["subject"] = subject
 			}
-		}
-		if curation, ok := payload["curation"].(map[string]any); ok {
-			item["curation"] = curation
 		}
 		out = append(out, item)
 		metas = append(metas, withBatchQuestion(briefDecisionMeta{
@@ -434,94 +399,8 @@ func briefInboxKind(kind string) string {
 	}
 }
 
-func curationTargets(payload string) ([]string, bool) {
-	var event struct {
-		Payload struct {
-			Curation *struct {
-				Targets []string `json:"targets"`
-			} `json:"curation"`
-		} `json:"payload"`
-	}
-	if json.Unmarshal([]byte(payload), &event) != nil || event.Payload.Curation == nil {
-		return nil, false
-	}
-	return event.Payload.Curation.Targets, true
-}
-
-// readableProposals drops curation proposals naming any target the reader
-// cannot read: cards resolve through the scoped cards relation and asks
-// through the scoped events relation, both under the PM-private thread rule.
-// A target of any other shape, or beyond the lookup bound, fails closed.
-func (b *briefBuild) readableProposals(rows []briefAskRow) ([]briefAskRow, error) {
-	cards, events := []string{}, []string{}
-	for _, r := range rows {
-		targets, ok := curationTargets(r.payload)
-		if !ok {
-			continue
-		}
-		for _, t := range targets {
-			switch {
-			case strings.HasPrefix(t, "card:"):
-				cards = append(cards, t)
-			case strings.HasPrefix(t, "event:") && len(events) < 1000:
-				events = append(events, strings.TrimPrefix(t, "event:"))
-			}
-		}
-	}
-	if len(cards) == 0 && len(events) == 0 {
-		return rows, nil
-	}
-	readable, err := b.cardTitles(cards)
-	if err != nil {
-		return nil, err
-	}
-	if len(events) > 0 {
-		encoded, _ := json.Marshal(events)
-		q, err := b.s.db.QueryContext(b.ctx, `SELECT e.id,COALESCE(e.thread_id,''),COALESCE((SELECT json_extract(t.body_json,'$.pm_actor_id') FROM threads t WHERE t.id=e.thread_id),'') FROM events e WHERE e.id IN (SELECT value FROM json_each(?)) AND COALESCE(e.trashed_at,'')=''`, string(encoded))
-		if err != nil {
-			return nil, err
-		}
-		defer q.Close()
-		for q.Next() {
-			var id, thread, owner string
-			if err = q.Scan(&id, &thread, &owner); err != nil {
-				return nil, err
-			}
-			if b.reader.Visible == nil || b.reader.Visible(thread, owner) {
-				readable["event:"+id] = id
-			}
-		}
-		if err = q.Err(); err != nil {
-			return nil, err
-		}
-	}
-	kept := rows[:0:0]
-	for _, r := range rows {
-		targets, ok := curationTargets(r.payload)
-		visible := true
-		for _, t := range targets {
-			if _, seen := readable[t]; !seen {
-				visible = false
-				break
-			}
-		}
-		if !ok || visible {
-			kept = append(kept, r)
-		}
-	}
-	return kept, nil
-}
-
-// collapseBatches folds the open members of a batch into the first (most
-// urgent) member's decision. A batch is either asks filed together through
-// POST /asks/batch (their pinned batch_id) or an accepted curation batch
-// proposal. The member list only includes asks already on this page, so a
-// batch never reveals or counts a member the reader cannot see.
-//
-// The kept decision's inbox_item_id is the id that answers every member.
-// A filed batch uses the inbox projection's id: the oldest member of the
-// full batch, withdrawn or off this page. A curation batch uses
-// inbox:curation-batch:<key>.
+// collapseBatches groups questions filed together into their shared decision.
+// Topic grouping leaves each question's response binding independent.
 func (b *briefBuild) collapseBatches(items []map[string]any, metas []briefDecisionMeta) ([]map[string]any, error) {
 	if len(metas) < 2 || len(metas) != len(items) {
 		return items, nil
@@ -533,24 +412,6 @@ func (b *briefBuild) collapseBatches(items []map[string]any, metas []briefDecisi
 		if meta.batchID != "" {
 			keys[meta.askID] = "filed:" + meta.batchID
 		}
-	}
-	encoded, _ := json.Marshal(ids)
-	rows, err := b.s.db.QueryContext(curationInternal(b.ctx), `SELECT ask_id,batch_key FROM curation_batch_members WHERE ask_id IN (SELECT value FROM json_each(?))`, string(encoded))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, key string
-		if err = rows.Scan(&id, &key); err != nil {
-			return nil, err
-		}
-		if keys[id] == "" {
-			keys[id] = key
-		}
-	}
-	if err = rows.Err(); err != nil {
-		return nil, err
 	}
 	if len(keys) == 0 {
 		return items, nil
@@ -586,10 +447,7 @@ func (b *briefBuild) collapseBatches(items []map[string]any, metas []briefDecisi
 	return out, nil
 }
 
-// batchRespondInboxID is the single inbox id that answers the group. A filed
-// batch uses the same id the inbox projection derives. anchors holds that
-// oldest full-batch member; without one, the oldest open member on the page
-// is the fallback. A curation batch uses a stable id the respond handler fans out.
+// batchRespondInboxID uses the same anchor as the inbox projection.
 func batchRespondInboxID(key string, group []int, metas []briefDecisionMeta, anchors map[string]briefDecisionMeta) string {
 	if strings.HasPrefix(key, "filed:") {
 		batchID := strings.TrimPrefix(key, "filed:")
@@ -614,10 +472,7 @@ func batchRespondInboxID(key string, group []int, metas []briefDecisionMeta, anc
 		}
 		return HumanAttentionInboxItemID(kind, page.thread, batchID, anchor.askID)
 	}
-	if strings.TrimSpace(key) == "" {
-		return ""
-	}
-	return CurationBatchInboxItemID(key)
+	return ""
 }
 
 func (a BriefAsk) blocksJSON(titles map[string]string) []map[string]any {
@@ -643,10 +498,7 @@ func collectSubjects(asks []BriefAsk) []string {
 	return refs
 }
 
-func briefDecisionKind(kind string, payload map[string]any, isAccessRequest bool) string {
-	if _, ok := payload["curation"].(map[string]any); ok {
-		return "pm_proposal"
-	}
+func briefDecisionKind(kind string, isAccessRequest bool) string {
 	if isAccessRequest {
 		return "access"
 	}

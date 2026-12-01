@@ -30,7 +30,6 @@ vi.mock("$lib/inboxResponseQueue.js", async () => {
 });
 vi.mock("$lib/mutationOutbox.js", () => ({
   enqueuePmDecisionAnswer: vi.fn(async () => ({})),
-  enqueueCurationUngroup: vi.fn(async () => ({})),
   mutationOutbox: writable([]),
   mutationConfirmations: writable({}),
   editMutation: vi.fn(),

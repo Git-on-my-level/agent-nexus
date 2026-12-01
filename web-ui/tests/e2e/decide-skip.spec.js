@@ -4,8 +4,7 @@ import brief from "../../../contracts/fixtures/brief/brief.v1.json" with { type:
 /**
  * Decide's multi-select and Skip all: clear a backlog without deciding it.
  * Every skipped ask is closed with outcome `skipped` and a note saying
- * nothing was decided; access requests and PM decisions are left for an
- * answer. Skips wait behind Undo, then go out through the durable outbox as
+ * nothing was decided; access requests are left for an answer. Skips wait behind Undo, then go out through the durable outbox as
  * chunks of POST /inbox/responses, or one respond per item where the route is
  * not available.
  */
@@ -89,18 +88,18 @@ test.describe("wide", () => {
   }, testInfo) => {
     const sent = await setup(context);
     await page.goto(LIST);
-    await expect(page.locator("[data-decide-row]")).toHaveCount(5);
-    // Access requests and PM decisions get no checkbox.
+    await expect(page.locator("[data-decide-row]")).toHaveCount(4);
+    // Access requests get no checkbox. PM proposals no longer appear.
     await expect(page.locator("[data-decide-pick]")).toHaveCount(3);
     const bar = page.locator("[data-decide-bulk]");
-    await expect(bar).toContainText("2 need an answer here");
+    await expect(bar).toContainText("1 needs an answer here");
     await testInfo.attach("decide-skip-bar", {
       body: await page.screenshot(),
       contentType: "image/png",
     });
 
     await bar.locator("[data-decide-skip-all]").click();
-    await expect(page.locator("[data-decide-row]")).toHaveCount(2);
+    await expect(page.locator("[data-decide-row]")).toHaveCount(1);
     await expect(page.locator("[data-decide-skip-toast]")).toContainText(
       "Skipped 3 decisions",
     );
@@ -118,7 +117,7 @@ test.describe("wide", () => {
         /^decide-skip-quiet-v1:[a-f0-9]{64}$/,
       );
     }
-    await expect(page.locator("[data-decide-row]")).toHaveCount(2);
+    await expect(page.locator("[data-decide-row]")).toHaveCount(1);
     await expect(page.locator("[data-decide-skip-toast]")).toHaveCount(0);
   });
 
@@ -153,7 +152,7 @@ test.describe("wide", () => {
     await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(3);
     expect(sent.batches).toEqual([]);
     expect(sent.map((s) => s.id).sort()).toEqual([...SKIPPABLE].sort());
-    await expect(page.locator("[data-decide-row]")).toHaveCount(2);
+    await expect(page.locator("[data-decide-row]")).toHaveCount(1);
   });
 
   test("select some with clicks and X, then Undo puts them back", async ({
@@ -169,11 +168,11 @@ test.describe("wide", () => {
     const bar = page.locator("[data-decide-bulk]");
     await expect(bar).toContainText("2 selected");
     await bar.locator("[data-decide-skip-selected]").click();
-    await expect(page.locator("[data-decide-row]")).toHaveCount(3);
+    await expect(page.locator("[data-decide-row]")).toHaveCount(2);
     await expect(page.locator('[data-decide-row="ask-93"]')).toBeVisible();
 
     await page.locator("[data-decide-skip-undo]").click();
-    await expect(page.locator("[data-decide-row]")).toHaveCount(5);
+    await expect(page.locator("[data-decide-row]")).toHaveCount(4);
     await page.waitForTimeout(6_000);
     expect(sent).toHaveLength(0);
   });

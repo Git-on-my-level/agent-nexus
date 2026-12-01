@@ -78,15 +78,13 @@ func TestRulingsProjectionAliasRefreshAndOffline(t *testing.T) {
 	var superseded atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/rulings/projection":
+		case "/rulings":
 			reads.Add(1)
 			ruling := map[string]any{"ruling_id": "R-20261126-08", "aliases": []string{"R41"}, "question": "Host may take new work", "kind": "operating", "status": "active", "active": true, "scope": "account"}
 			if superseded.Load() {
 				ruling["status"], ruling["active"], ruling["superseded_by"] = "superseded", false, "R-20261127-01"
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"rulings": []any{ruling}, "source_revision": "fixture"})
-		case "/rulings":
-			_, _ = w.Write([]byte(`{"rulings":[]}`))
 		default:
 			t.Errorf("unexpected request: %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -161,10 +159,8 @@ func TestRulingsImportReusesKeysAndPreservesIndex(t *testing.T) {
 	var posts []rulingWrite
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/rulings/projection":
-			_, _ = w.Write([]byte(`{"rulings":[],"source_revision":"fixture"}`))
 		case "/rulings":
-			_, _ = w.Write([]byte(`{"rulings":[]}`))
+			_, _ = w.Write([]byte(`{"rulings":[],"source_revision":"fixture"}`))
 		case "/rulings/propose":
 			var req rulingWrite
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -198,10 +194,8 @@ func TestRulingsImportReusesKeysAndPreservesIndex(t *testing.T) {
 func TestRulingsProposeReportsRelationRedirect(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/rulings/projection":
-			_, _ = w.Write([]byte(`{"rulings":[],"source_revision":"fixture"}`))
 		case "/rulings":
-			_, _ = w.Write([]byte(`{"rulings":[]}`))
+			_, _ = w.Write([]byte(`{"rulings":[],"source_revision":"fixture"}`))
 		case "/rulings/propose":
 			_, _ = w.Write([]byte(`{"redirected":"needs_relation","missing_relations":["R-20261127-01"]}`))
 		}
@@ -225,7 +219,7 @@ func TestRulingsOfflineHostAssertionAndAccountFanout(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer fixture-bearer" {
 			t.Error("selected workspace did not use its supplied bearer")
 		}
-		if r.URL.Path == "/rulings/projection" {
+		if r.URL.Path == "/rulings" {
 			_, _ = w.Write([]byte(`{"rulings":[],"source_revision":"primary"}`))
 		} else {
 			_, _ = w.Write([]byte(`{"rulings":[]}`))
@@ -268,28 +262,5 @@ func TestRulingsOfflineHostAssertionAndAccountFanout(t *testing.T) {
 	code, out, _ = runRulingCLI(t, home, cwd, primary.URL, nil, "--as", "reviewer", "rulings", "list")
 	if code != 0 || strings.Contains(out, "Scoped rule") {
 		t.Fatalf("remote workspace scope escaped its selected workspace: %d %q", code, out)
-	}
-}
-
-func TestRulingsLegacyActivePageSurvivesHistoryLimit(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/rulings/projection":
-			_, _ = w.Write([]byte(`{"rulings":[],"source_revision":"fixture"}`))
-		case r.URL.Query().Get("include_revoked") == "true":
-			_, _ = w.Write([]byte(`{"rulings":[{"id":"new-revoked","ref":"ruling:new-revoked","kind":"answer","active":false}]}`))
-		default:
-			_, _ = w.Write([]byte(`{"rulings":[{"id":"old-active","ref":"ruling:old-active","kind":"answer","active":true}]}`))
-		}
-	}))
-	defer server.Close()
-	home, cwd := t.TempDir(), t.TempDir()
-	code, out, _ := runRulingCLI(t, home, cwd, server.URL, nil, "rulings", "list")
-	if code != 0 || !strings.Contains(out, "ruling:old-active") || strings.Contains(out, "ruling:new-revoked") {
-		t.Fatalf("active legacy list: %d %q", code, out)
-	}
-	code, out, _ = runRulingCLI(t, home, cwd, server.URL, nil, "rulings", "list", "--include-revoked")
-	if code != 0 || !strings.Contains(out, "ruling:old-active") || !strings.Contains(out, "ruling:new-revoked") {
-		t.Fatalf("combined legacy list: %d %q", code, out)
 	}
 }

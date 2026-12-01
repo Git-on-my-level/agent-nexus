@@ -162,9 +162,7 @@
               onclick={edit}
               >{entry.operation === "artifacts.attachments.create"
                 ? "Choose replacement"
-                : ["cards.move", "pm.decisions.create"].includes(
-                      entry.operation,
-                    )
+                : ["cards.move"].includes(entry.operation)
                   ? "Edit move"
                   : entry.operation === "cards.patch"
                     ? "Edit assignment"

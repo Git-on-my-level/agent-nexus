@@ -16,14 +16,6 @@ func TestContractEnumConformance(t *testing.T) {
 			t.Errorf("ask outcome %q rejected: %v", outcome, errs)
 		}
 	}
-	for _, column := range contractenums.BoardColumnKeyValues {
-		if _, err := parsePMProposal([]string{"card:launch", "--status", column, "--why", "moved", "--evidence", "event:proof"}); err != nil {
-			t.Errorf("pm propose --status %q rejected: %v", column, err)
-		}
-	}
-	if _, err := parsePMProposal([]string{"card:launch", "--status", "doing", "--why", "moved"}); err == nil {
-		t.Error("pm propose accepted a column outside the contract")
-	}
 	priorities := map[string]string{}
 	for _, value := range contractenums.PriorityValues {
 		priorities[value] = value

@@ -236,7 +236,7 @@ func testAsk(t *testing.T, ctx context.Context, s *Store, title string) map[stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string]any{"type": "human_attention_requested", "thread_id": topic.Topic["thread_id"], "refs": []string{fmt.Sprint(topic.Topic["ref"])}, "payload": map[string]any{"subject_ref": topic.Topic["ref"], "title": title, "requester_actor_id": "writer"}}
+	return map[string]any{"type": "human_attention_requested", "thread_id": topic.Topic["thread_id"], "refs": []string{fmt.Sprint(topic.Topic["ref"])}, "payload": map[string]any{"subject_ref": topic.Topic["ref"], "title": title, "requester_actor_id": "writer", "response_proposals": []string{"Proceed", "Wait"}}}
 }
 
 // A create that preloads its blob while a collection holds the write lock,

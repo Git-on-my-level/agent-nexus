@@ -169,7 +169,7 @@ func TestOverviewArchivePinAndInitiativeProjection(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		thread := anyString(active["thread_id"])
-		event := map[string]any{"actor_id": "executive", "event": map[string]any{"type": "human_attention_requested", "thread_id": thread, "refs": []string{"thread:" + thread, anyString(active["ref"])}, "summary": fmt.Sprintf("Ask %d", i), "payload": map[string]any{"kind": "ask", "subject_ref": subject["ref"], "requester_actor_id": "executive", "response_proposals": []string{"Approve"}, "title": fmt.Sprintf("Ask %d", i), "request_id": fmt.Sprintf("ask-%d", i)}, "provenance": map[string]any{"sources": []string{"inferred"}}}}
+		event := map[string]any{"actor_id": "executive", "event": map[string]any{"type": "human_attention_requested", "thread_id": thread, "refs": []string{"thread:" + thread, anyString(active["ref"])}, "summary": fmt.Sprintf("Ask %d", i), "payload": map[string]any{"kind": "ask", "subject_ref": subject["ref"], "requester_actor_id": "executive", "response_proposals": []string{"Approve", "Deny"}, "title": fmt.Sprintf("Ask %d", i), "request_id": fmt.Sprintf("ask-%d", i)}, "provenance": map[string]any{"sources": []string{"inferred"}}}}
 		raw, _ := json.Marshal(event)
 		postJSONExpectStatus(t, h.baseURL+"/events", string(raw), 201).Body.Close()
 	}

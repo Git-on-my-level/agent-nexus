@@ -18,7 +18,6 @@ vi.mock("$lib/workCache.js", () => cache);
 
 import InitiativeRollupList from "../../src/lib/components/watch/InitiativeRollupList.svelte";
 import FyiList from "../../src/lib/components/watch/FyiList.svelte";
-import UpkeepNotice from "../../src/lib/components/watch/UpkeepNotice.svelte";
 import { normalizeBrief } from "../../src/lib/brief.js";
 import { watchRows } from "../../src/lib/watchList.js";
 import { lintComputed } from "./briefLint.js";
@@ -194,41 +193,5 @@ describe("FyiList", () => {
     });
     expect(container.querySelector("[data-fyi-repeats]")).toBeNull();
     expect(container.querySelectorAll("[data-fyi-row] p")).toHaveLength(2);
-  });
-});
-
-describe("UpkeepNotice", () => {
-  it("says nobody is tending the workspace and names the fix", () => {
-    const { container } = render(UpkeepNotice, {
-      upkeep: normalizeBrief(fixture).upkeep,
-    });
-    const notice = container.querySelector("[data-upkeep-notice]");
-    expect(text(notice)).toBe(
-      "3 upkeep suggestions have waited more than 9 days. No agent is tending this workspace. Give one agent the project-manager skill: anx skills sync --pm",
-    );
-    expect(notice.querySelector("code").textContent).toBe(
-      "anx skills sync --pm",
-    );
-    expect(lintComputed(container)).toEqual([]);
-  });
-
-  it("stays quiet while suggestions are fresh, and reads on the list", () => {
-    const fresh = render(UpkeepNotice, {
-      upkeep: {
-        open: 3,
-        truncated: false,
-        oldestWaiting: 3600,
-        untended: false,
-      },
-    });
-    expect(fresh.container.querySelector("[data-upkeep-notice]")).toBeNull();
-    cleanup();
-    const brief = normalizeBrief(fixture);
-    const { container } = list(fixture.initiatives, {
-      fyi: brief.fyi,
-      upkeep: brief.upkeep,
-    });
-    expect(container.querySelector("[data-upkeep-notice]")).not.toBeNull();
-    expect(container.querySelector("[data-watch-fyi]")).not.toBeNull();
   });
 });

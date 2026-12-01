@@ -45,8 +45,6 @@ export function canRuleOn(decision) {
     (decision?.kind === "ask" || decision?.kind === "review") &&
     Boolean(decision.eventRef) &&
     !decision.batch &&
-    !decision.curation &&
-    !decision.pmDecision &&
     !decision.accessRequestId
   );
 }

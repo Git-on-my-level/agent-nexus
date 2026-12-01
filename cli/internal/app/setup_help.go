@@ -28,7 +28,7 @@ for host edits need the human to use Access > Hosts instead.
   anx host tokens list                                   list issued tokens
   anx host tokens revoke <token-id>                      revoke a token
   anx host token                                         print this host's short-lived access token
-  anx auth admins list|grant|revoke                      manage who may issue tokens
+  anx auth grants list|set                              read or change agent permissions
 `,
 	"secrets": `Store and use workspace secrets
 
@@ -47,14 +47,6 @@ for host edits need the human to use Access > Hosts instead.
   anx adapters revoke <name>                 revoke a grant immediately; keep observations
   anx adapters delete <name>                 delete a source and its series history
   anx series push <name> <value> [--adapter <name>]  push one point (loop tier)
-`,
-	"pm": `Read and propose Decide work
-
-  anx pm context                             read visible cards, open decisions and recent activity
-  anx pm card <card-ref>                     read one visible card in full
-  anx pm propose <card-ref> --status <s> --why <reason>  propose a card change for human approval
-  anx pm decisions list|get|answer|dispatch   read and answer decisions
-  anx pm actions list|get|reconcile|acknowledge  inspect and reconcile dispatched actions
 `,
 	"bridge": `Deliver answers to this host (agent bridge)
 

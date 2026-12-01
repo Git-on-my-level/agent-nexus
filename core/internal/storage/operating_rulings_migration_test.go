@@ -49,8 +49,11 @@ func TestOperatingRulingMigrationFromPriorSchemas(t *testing.T) {
 			}
 			defer ws.Close()
 			wantOperating := 0
+			if version >= 148 {
+				wantOperating += 2
+			}
 			if version >= 151 {
-				wantOperating = 2
+				wantOperating += 2
 			}
 			if n := commentSearchCount(t, ws.DB(), `SELECT COUNT(*) FROM operating_ruling_positions`); n != wantOperating {
 				t.Fatalf("operating projection has %d rows, want %d", n, wantOperating)
@@ -67,12 +70,12 @@ func TestOperatingRulingMigrationFromPriorSchemas(t *testing.T) {
 				}
 			}
 			if version >= 148 {
-				if n := commentSearchCount(t, ws.DB(), `SELECT COUNT(*) FROM standing_ruling_names WHERE name IN ('answer-old','revoked-old') AND ruling_id=name`); n != 2 {
+				if n := commentSearchCount(t, ws.DB(), `SELECT COUNT(*) FROM standing_ruling_names WHERE name IN ('answer-old','revoked-old') AND ruling_id GLOB 'R-20261125-*'`); n != 2 {
 					t.Fatalf("legacy answer names were not reserved: %d matched", n)
 				}
-				if n := commentSearchCount(t, ws.DB(), `SELECT COUNT(*) FROM standing_rulings WHERE ruling_id IS NULL AND scope='workspace' AND status='' AND kind='answer'
-				 AND ((id='answer-old' AND uses=7 AND revoked_at IS NULL AND answer='Yes') OR
-				      (id='revoked-old' AND uses=3 AND revoked_at='2026-11-26' AND revoked_by='human' AND answer='No'))`); n != 2 {
+				if n := commentSearchCount(t, ws.DB(), `SELECT COUNT(*) FROM standing_rulings WHERE ruling_id GLOB 'R-20261125-*' AND scope='workspace' AND kind='answer'
+				 AND ((id='answer-old' AND status='active' AND uses=7 AND revoked_at IS NULL AND answer='Yes') OR
+				      (id='revoked-old' AND status='revoked' AND uses=3 AND revoked_at='2026-11-26' AND revoked_by='human' AND answer='No'))`); n != 2 {
 					t.Fatalf("migration changed legacy answers: %d matched", n)
 				}
 			}

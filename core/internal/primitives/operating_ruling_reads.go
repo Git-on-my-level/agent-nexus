@@ -47,7 +47,7 @@ func (s *Store) OperatingRulingPage(ctx context.Context, cursor string) ([]Opera
 		next = base64.RawURLEncoding.EncodeToString(codec.Seal(nonce, nonce, []byte(ids[len(ids)-1]), nil))
 	}
 	raw, _ := json.Marshal(ids)
-	rulings, err := s.readOperatingRulings(ctx, `WHERE ruling_id IN (SELECT value FROM json_each(?)) ORDER BY ruling_id`, string(raw))
+	rulings, err := s.readOperatingRulings(ctx, `WHERE ruling_id IN (SELECT value FROM json_each(?)) AND (source_ask_id='' OR EXISTS(SELECT 1 FROM events e WHERE e.id=source_ask_id)) ORDER BY ruling_id`, string(raw))
 	return rulings, fmt.Sprintf("%d.%d", revision, accessVersion), next, err
 }
 

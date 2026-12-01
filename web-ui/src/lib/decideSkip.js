@@ -64,8 +64,8 @@ const skipManyTarget = (batch) => `skip-many:${batch}`;
  */
 export function canSkip(decision) {
   if (!decision?.inboxItemId) return false;
-  if (!["ask", "review", "pm_proposal"].includes(decision.kind)) return false;
-  return !decision.pmDecision && !decision.accessRequestId;
+  if (!["ask", "review"].includes(decision.kind)) return false;
+  return !decision.accessRequestId;
 }
 
 function skipRequest(decision) {

@@ -209,15 +209,27 @@ func (a *App) runAskBatch(ctx context.Context, args []string, cfg config.Resolve
 	result.Warnings = append(result.Warnings, askWaitWarnings...)
 	body := commandResultBody(result)
 	batchID := anyString(body["batch_id"])
+	events := asSlice(body["events"])
 	askViews := make([]map[string]any, 0, len(entries))
 	registrationFailures := 0
 	for index := range entries {
 		entry := &entries[index]
 		askRef := "event:" + entry.eventID
+		subject := entry.subject
+		if index < len(events) {
+			event := asMap(events[index])
+			subject = firstNonEmpty(anyString(asMap(event["payload"])["subject_ref"]), subject)
+			if event["type"] == "message_posted" {
+				a.settleRedirectedAskWait(cfg, askRef, entry.Title, map[string]any{"redirected": "tell"})
+				askViews = append(askViews, map[string]any{"title": entry.Title, "subject_ref": subject, "event": event, "redirected": "tell"})
+				continue
+			}
+			entry.thread = firstNonEmpty(anyString(event["thread_id"]), entry.thread)
+		}
 		askView := map[string]any{
 			"ask_id":      askRef,
 			"title":       entry.Title,
-			"subject_ref": entry.subject,
+			"subject_ref": subject,
 			"delivery":    askDeliveryResultView(entry.decided, askRef),
 		}
 		if entry.decided.Mode == askDeliveryResume {

@@ -14,21 +14,16 @@ func TestBriefV1CollapsesFiledAskBatch(t *testing.T) {
 	requireIntegrationTest(t)
 	env := newAuthIntegrationEnv(t, authIntegrationOptions{bootstrapToken: testBootstrapToken})
 	agent := seedNotificationTestAgent(t, env, "briefbatch.agent")
-	threadID := integrationSeedThreadWithStore(t, env.primitiveStore, nil, agent.ActorID, map[string]any{
-		"title": "Brief batch thread", "type": "incident", "status": "active", "priority": "p2",
-		"tags": []any{"asks"}, "cadence": "daily", "next_check_in_at": "2026-03-06T00:00:00Z",
-		"current_summary": "summary", "next_actions": []any{"check"}, "key_artifacts": []any{},
-		"provenance": map[string]any{"sources": []any{"inferred"}},
-	})
+	threadID, cardRef := seedAskSubjectCard(t, env.primitiveStore, agent.ActorID, "brief-batch-thread")
 	ask := func(title string) map[string]any {
 		return map[string]any{
 			"type":      "human_attention_requested",
 			"thread_id": threadID,
 			"summary":   title,
-			"refs":      []string{"thread:" + threadID},
+			"refs":      []string{"thread:" + threadID, cardRef},
 			"payload": map[string]any{
 				"kind": "ask", "title": title,
-				"subject_ref":        "thread:" + threadID,
+				"subject_ref":        cardRef,
 				"requester_actor_id": agent.ActorID,
 				"requester_label":    agent.Username,
 				"response_proposals": []any{"Accept", "Wait"},

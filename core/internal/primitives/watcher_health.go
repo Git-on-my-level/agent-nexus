@@ -107,9 +107,6 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 				return err
 			}
 		}
-		if err := clearWatcherPlacement(ctx, tx, a, subject); err != nil {
-			return err
-		}
 		if a.Since != "" || a.Level != "" || a.Ask != "" {
 			a.Episode++
 		}
@@ -141,11 +138,6 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 	if !due {
 		return saveWatcherAlarm(ctx, tx, a)
 	}
-	if a.Recipient != recipient || ask {
-		if err := clearWatcherPlacement(ctx, tx, a, subject); err != nil {
-			return err
-		}
-	}
 	key := fmt.Sprintf("%s:%d:%d", a.Key, a.Episode, a.Raises)
 	if ask && a.Ask != "" {
 		var resolved bool
@@ -169,17 +161,11 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 			return err
 		}
 	}
-	if recipient != "" && !ask {
-		_, err := s.PlaceAttention(ctx, actors.SystemActorID, AttentionPlacement{SubjectRef: subject, For: "actor:" + recipient, To: level, Reason: reason, RequestKey: "watcher:" + key, evidenceRefs: evidence})
-		if err != nil {
-			return err
-		}
-	}
 	refs := append([]string{subject, "thread:" + thread}, evidence...)
 	if a.Ask != "" {
 		refs = append(refs, "event:"+a.Ask)
 	}
-	if _, err := s.AppendEvent(ctx, actors.SystemActorID, map[string]any{"type": "message_posted", "thread_id": thread, "refs": refs, "summary": reason, "payload": map[string]any{"text": reason, "automatic": true, "source": "watcher_health", "request_key": key, "surface": level}}); err != nil {
+	if _, err := s.AppendEvent(ctx, actors.SystemActorID, map[string]any{"type": "message_posted", "thread_id": thread, "refs": refs, "summary": reason, "payload": map[string]any{"text": reason, "title": reason, "kind": "fyi", "subject_ref": subject, "recipient_actor_id": recipient, "automatic": true, "source": "watcher_health", "request_key": key}}); err != nil {
 		return err
 	}
 	interval := cfg.RepeatInitial
@@ -191,19 +177,6 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 	a.Recipient = recipient
 	a.Next = loopTS(now.Add(interval))
 	return saveWatcherAlarm(ctx, tx, a)
-}
-func clearWatcherPlacement(ctx context.Context, tx *accessTx, a watcherAlarm, subject string) error {
-	// Routing cleanup must see other placers, including ones whose payload is
-	// private to a different reader. It never returns their content.
-	ctx = CanonicalMaintenanceContext(ctx)
-	if a.Recipient == "" {
-		return nil
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM attention_placements WHERE for_actor=? AND subject_ref=? AND placed_by=?`, a.Recipient, subject, "actor:"+actors.SystemActorID); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM attention_subjects WHERE for_actor=? AND subject_ref=? AND NOT EXISTS(SELECT 1 FROM attention_placements WHERE for_actor=? AND subject_ref=?)`, a.Recipient, subject, a.Recipient, subject)
-	return err
 }
 func parseWatcherTime(v string) time.Time { t, _ := time.Parse(time.RFC3339Nano, v); return t }
 

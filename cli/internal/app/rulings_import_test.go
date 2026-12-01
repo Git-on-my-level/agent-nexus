@@ -292,11 +292,9 @@ func rulingImportServer(t *testing.T, token string, existing ...map[string]any) 
 			return
 		}
 		switch r.URL.Path {
-		case "/rulings/projection":
+		case "/rulings":
 			rows := append([]map[string]any{}, existing...)
 			_ = json.NewEncoder(w).Encode(map[string]any{"source_revision": "fixture", "rulings": rows})
-		case "/rulings":
-			_, _ = fmt.Fprint(w, `{"rulings":[]}`)
 		case "/rulings/propose":
 			var proposal rulingWrite
 			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&proposal) != nil {
@@ -490,10 +488,8 @@ func rulingImportLegacyServer(t *testing.T) *httptest.Server {
 		switch r.URL.Path {
 		case "/auth/token":
 			_, _ = fmt.Fprint(w, `{"tokens":{"access_token":"legacy-token","expires_in":300}}`)
-		case "/rulings/projection":
-			w.WriteHeader(http.StatusNotFound)
 		case "/rulings":
-			_, _ = fmt.Fprint(w, `{"rulings":[]}`)
+			w.WriteHeader(http.StatusNotFound)
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)

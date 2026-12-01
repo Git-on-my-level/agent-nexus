@@ -35,7 +35,7 @@ func TestRepeatedOpenAskReturnsTheOpenAsk(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := func(actor string, subject map[string]any, extra map[string]any) (map[string]any, error) {
-		payload := map[string]any{"subject_ref": subject["ref"], "requester_actor_id": actor, "kind": "ask", "title": "  proceed ", "response_proposals": []string{"Proceed"}}
+		payload := map[string]any{"subject_ref": subject["ref"], "requester_actor_id": actor, "kind": "ask", "title": "  proceed ", "response_proposals": []string{"Proceed", "Wait"}}
 		for k, v := range extra {
 			payload[k] = v
 		}
@@ -63,7 +63,7 @@ func TestRepeatedOpenAskReturnsTheOpenAsk(t *testing.T) {
 	if _, err = file("someone-else", card, nil); err != nil {
 		t.Fatalf("another requester should file: %v", err)
 	}
-	// Once every open copy is answered the question may be asked again.
+	// Once every open copy is withdrawn the question may be asked again.
 	rows, err := s.db.QueryContext(ctx, `SELECT ask_id FROM brief_asks WHERE requester='requester' AND kind='ask' AND recipient='' AND state='open' AND subject_ref=?`, anyStringValue(asMapValue(first["payload"])["subject_ref"]))
 	if err != nil {
 		t.Fatal(err)
@@ -84,5 +84,40 @@ func TestRepeatedOpenAskReturnsTheOpenAsk(t *testing.T) {
 	}
 	if _, err = file("requester", card, nil); err != nil {
 		t.Fatalf("a closed question may be asked again: %v", err)
+	}
+}
+
+// A requester's repeat of an answered question on the same card returns that
+// ask and its answer. --again or a withdrawn ask files a new row.
+func TestRepeatedAnsweredAskReturnsTheAnsweredAsk(t *testing.T) {
+	t.Parallel()
+	s, _, card, first := askDeliveryFixture(t)
+	ctx := context.Background()
+	file := func(extra map[string]any) (map[string]any, error) {
+		payload := map[string]any{"subject_ref": card["ref"], "requester_actor_id": "requester", "kind": "ask", "title": "  proceed ", "response_proposals": []string{"Proceed", "Wait"}}
+		for k, v := range extra {
+			payload[k] = v
+		}
+		return s.AppendTaskAttentionEvent(ctx, "requester", map[string]any{"type": "human_attention_requested", "thread_id": card["thread_id"], "refs": []string{anyStringValue(card["ref"])}, "payload": payload})
+	}
+	if _, err := answerDeliveryFixture(s, first, "answered"); err != nil {
+		t.Fatal(err)
+	}
+	var duplicate *DuplicateAskError
+	if _, err := file(nil); !errors.As(err, &duplicate) || duplicate.AskID != anyStringValue(first["id"]) || duplicate.State != "answered" || duplicate.ResponseEventID == "" {
+		t.Fatalf("answered repeat: err=%v", err)
+	}
+	if _, err := file(map[string]any{"again": true}); err != nil {
+		t.Fatalf("--again should file: %v", err)
+	}
+	other, err := file(map[string]any{"title": "Restore the loop?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.AppendHumanAttentionWithdrawal(ctx, "requester", anyStringValue(other["id"]), map[string]any{"provenance": map[string]any{"sources": []string{"actor_statement:test"}}, "payload": map[string]any{"reason": "no longer needed"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = file(map[string]any{"title": "Restore the loop?"}); err != nil {
+		t.Fatalf("a withdrawn question may be asked again: %v", err)
 	}
 }

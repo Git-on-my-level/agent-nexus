@@ -66,11 +66,6 @@ hosted_default_commands:
   - "topics.list"
   - "topics.timeline"
   - "topics.workspace"
-  - "pm.actions.get"
-  - "pm.actions.list"
-  - "pm.context"
-  - "pm.decisions.get"
-  - "pm.decisions.list"
   - "work.capabilities"
   - "work.get"
   - "work.list"
@@ -171,6 +166,12 @@ commands:
   "asks.presentation.get":
     classification: exposed_read
     reason: "Scoped point read of ask presentation and concurrency token."
+  "asks.resolve":
+    classification: gated_admin
+    reason: "answers under a ruling require a live grant"
+  "asks.triage":
+    classification: gated_admin
+    reason: "ask triage requires a live grant"
   "asks.retire":
     classification: exposed_write
     reason: "Current curator authorization, resource visibility, atomic withdrawal or fenced undo, and replay."
@@ -321,6 +322,9 @@ commands:
   "auth.principals.list":
     classification: gated_admin
     reason: "principal inventory is administrative"
+  "auth.grants.set":
+    classification: gated_admin
+    reason: "only a human can change agent permissions"
   "auth.principals.revoke":
     classification: gated_admin
     reason: "principal revocation is administrative and disabling"
@@ -708,36 +712,6 @@ commands:
   "refs.resolve":
     classification: exposed_read
     reason: "Read-only batch ref previews; core preserves unknown refs and enforces per-resource visibility."
-  "pm.actions.acknowledge":
-    classification: exposed_write
-    reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
-  "pm.actions.get":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.actions.list":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.actions.reconcile":
-    classification: exposed_write
-    reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
-  "pm.context":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.decisions.answer":
-    classification: gated_sensitive
-    reason: "Human approval or consequential source handoff; explicit exposure never bypasses core authorization."
-  "pm.decisions.create":
-    classification: exposed_write
-    reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
-  "pm.decisions.dispatch":
-    classification: gated_sensitive
-    reason: "Human approval or consequential source handoff; explicit exposure never bypasses core authorization."
-  "pm.decisions.get":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.decisions.list":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
   "work.briefing":
     classification: exposed_read
     reason: "Read bounded authorized context, with source freshness, attributed checkpoint and explicit coverage."
@@ -778,27 +752,9 @@ commands:
     classification: exposed_write
     reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
 
-  "attention.agent.get":
-    classification: exposed_read
-    reason: "Read the workspace's human-designated attention agent."
-  "attention.agent.set":
-    classification: unsupported_interactive
-    reason: "Only a human may designate the workspace attention agent."
   "attention.changes":
     classification: exposed_read
     reason: "Bounded principal-scoped dashboard changes without advancing visit markers."
-  "attention.feedback.create":
-    classification: unsupported_interactive
-    reason: "Attention feedback records human judgment and requires a human principal."
-  "attention.feedback.list":
-    classification: exposed_read
-    reason: "Workspace feedback available to agents under canonical resource visibility."
-  "attention.items":
-    classification: exposed_read
-    reason: "Bounded recipient-scoped attention placements and mandatory human asks."
-  "attention.place":
-    classification: exposed_write
-    reason: "Reversible attention placement with a reason and optional replay key."
   "attention.visits":
     classification: exposed_write
     reason: "Advance only the authenticated agent's own dashboard visit marker."
@@ -817,21 +773,6 @@ commands:
   "brief.get":
     classification: exposed_read
     reason: "brief.v1: the caller's decisions, initiatives against promises, own asks and answers."
-  "curation.candidates":
-    classification: exposed_read
-    reason: "Bounded curation candidates a PM reviews before proposing; read only."
-  "curation.metrics":
-    classification: exposed_read
-    reason: "Counts only; no titles or refs."
-  "curation.propose":
-    classification: exposed_write
-    reason: "Agent-only curation resolution applies or dismisses quiet suggestions and records a receipt; never creates human attention."
-  "curation.run":
-    classification: gated_admin
-    reason: "Workspace-wide formula pass that core also runs on its own schedule."
-  "curation.ungroup":
-    classification: exposed_write
-    reason: "Authenticated agent or human reverses delivery grouping without answering or withdrawing asks."
   "rulings.list":
     classification: exposed_read
     reason: "One bounded page of standing rulings, scoped to rulings whose source ask the caller can read; an agent checks it before asking."
@@ -850,9 +791,6 @@ commands:
   "rulings.create":
     classification: unsupported_other
     reason: "Human-only: a standing ruling answers later asks in the human's name, so an agent tool must not create one."
-  "rulings.applied":
-    classification: unsupported_other
-    reason: "Bookkeeping the CLI does for an ask it settled against a ruling before filing; not an agent action."
   "rulings.revoke":
     classification: unsupported_other
     reason: "Human-only: revoking a standing ruling is the human's decision, made in Decide."

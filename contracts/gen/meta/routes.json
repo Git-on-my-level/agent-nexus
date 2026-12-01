@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "route_count": 269,
+  "route_count": 250,
   "routes": [
     {
       "method": "GET",
@@ -189,6 +189,11 @@
     },
     {
       "method": "POST",
+      "path": "/asks/{ask_id}/resolve",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
       "path": "/asks/{ask_id}/retire",
       "access_class": "workspace_business_surface"
     },
@@ -203,38 +208,13 @@
       "access_class": "workspace_business_surface"
     },
     {
-      "method": "GET",
-      "path": "/attention/agent",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "PUT",
-      "path": "/attention/agent",
+      "method": "POST",
+      "path": "/asks/{ask_id}/triage",
       "access_class": "workspace_business_surface"
     },
     {
       "method": "GET",
       "path": "/attention/changes",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/attention/feedback",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/attention/feedback",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/attention/items",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/attention/placements",
       "access_class": "workspace_business_surface"
     },
     {
@@ -390,6 +370,11 @@
     {
       "method": "GET",
       "path": "/auth/principals",
+      "access_class": "authenticated_principal_surface"
+    },
+    {
+      "method": "PUT",
+      "path": "/auth/principals/{principal_id}/grants",
       "access_class": "authenticated_principal_surface"
     },
     {
@@ -585,31 +570,6 @@
     {
       "method": "POST",
       "path": "/cards/{card_id}/trash",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/curation/candidates",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/curation/metrics",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/curation/proposals",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/curation/run",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/curation/ungroup",
       "access_class": "workspace_business_surface"
     },
     {
@@ -924,56 +884,6 @@
     },
     {
       "method": "GET",
-      "path": "/pm/actions",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/pm/actions/{action_id}",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/pm/actions/{action_id}/acknowledge",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/pm/actions/{action_id}/reconcile",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/pm/context",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/pm/decisions",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/pm/decisions",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/pm/decisions/{decision_id}",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/pm/decisions/{decision_id}/answer",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/pm/decisions/{decision_id}/dispatch",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
       "path": "/readyz",
       "access_class": "always_public"
     },
@@ -1015,11 +925,6 @@
     {
       "method": "POST",
       "path": "/rulings/withdraw",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/rulings/{ruling_id}/applied",
       "access_class": "workspace_business_surface"
     },
     {

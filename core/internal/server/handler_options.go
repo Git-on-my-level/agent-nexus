@@ -24,7 +24,6 @@ type handlerOptions struct {
 	readVisibility                 func(string, string) bool // Request-scoped access for composed resource reads.
 	summaryFormat                  bool                      // Explicit summary=1 migration for composed card collections.
 	observationRuntime             *ObservationRuntime
-	decideRuntime                  *DecideRuntime
 	healthCheck                    HealthCheckFunc
 	actorRegistry                  ActorRegistry
 	seriesStore                    *series.Store
@@ -149,10 +148,6 @@ func WithPasskeySessionStore(store *auth.PasskeySessionStore) HandlerOption {
 
 func WithObservationRuntime(runtime *ObservationRuntime) HandlerOption {
 	return func(opts *handlerOptions) { opts.observationRuntime = runtime }
-}
-
-func WithDecideRuntime(runtime *DecideRuntime) HandlerOption {
-	return func(opts *handlerOptions) { opts.decideRuntime = runtime }
 }
 
 func WithPrimitiveStore(primitiveStore PrimitiveStore) HandlerOption {

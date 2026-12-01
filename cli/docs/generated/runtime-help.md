@@ -36,11 +36,10 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `rulings` (group): Read and propose standing rulings; check ruling citations
 - `tell` (group): Tell a human something that wants no answer; it shows on Watch, never in Decide
 - `work` (group): Query commitments, evidence, freshness and refresh state
-- `pm` (group): Read and operate durable PM conversations, decisions and action receipts
 - `auth` (group): Inspect the enrolled host and derived-agent identity
 - `topics` (group): Discuss and coordinate around a topic, project, incident, or decision
 - `boards` (group): Track active work with boards, columns, and cards
-- `attention` (group): Place updates and read human feedback
+- `attention` (group): Record dashboard visits and read changes
 - `overview` (group): Read the executive Overview projection shown in the web UI
 - `workspace` (group): Summarize workspace boards and counts for first-run orientation
 - `docs` (group): Create and revise durable context and institutional knowledge
@@ -54,14 +53,8 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `ref-edges` (group): Diagnostic typed-ref edge inspection
 - `derived` (group): Run derived-view maintenance actions
 - `meta` (group): Inspect generated command/concept metadata
-- `attention place` (command): Place a subject on a principal attention surface
-- `attention items` (command): Read effective attention placements and mandatory human asks
 - `attention visits` (command): Record the authenticated principal dashboard visit
 - `attention changes` (command): Read dashboard changes without moving its visit marker
-- `attention agent get` (command): Read the designated workspace attention agent
-- `attention agent set` (command): Set or clear the designated attention agent as a human
-- `attention feedback list` (command): Read human attention feedback; any human may read it, and workspace agents read all workspace feedback
-- `attention feedback create` (command): Record human feedback against a displayed attention item
 - `runs list` (command): List launcher runs
 - `runs get` (command): Get one run
 - `host list` (command): List workspace hosts
@@ -137,16 +130,6 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `meta command` (command): Get one command metadata entry
 - `meta concepts` (command): List concept index
 - `meta concept` (command): Get commands grouped by concept
-- `pm context` (command): Read Decide context: visible cards, open decisions and recent activity.
-- `pm actions acknowledge` (command): Acknowledge a failed or unresolvable action.
-- `pm actions get` (command): Read authorization, attempts and receipt; source_reported is not verified.
-- `pm actions list` (command): Report durable action and receipt statuses with principal-bound pagination.
-- `pm actions reconcile` (command): Request authoritative read-back of an action receipt; does not resend the action.
-- `pm decisions answer` (command): Answer with revision, approve and text; the server requires an authorized human principal.
-- `pm decisions create` (command): Propose an instruction bound to work, scope and target_revision; never approves it.
-- `pm decisions dispatch` (command): Explicitly dispatch authorized intent; inspect action receipt for actual outcome.
-- `pm decisions get` (command): Read an instruction, authorization scope, revision and answer status.
-- `pm decisions list` (command): List durable decisions with principal-bound pagination.
 - `report render` (command): Materialize authorized report panels; --panels id,id selects individual panels.
 - `sessions get` (command): Read your own registered provider session and bounded activity; does not expose conversation history.
 - `sessions register` (command): Register or refresh a private provider session with a monotonic sequence; never creates an agent credential or assigns work.
@@ -268,7 +251,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `host tokens list` (local-helper): Explicit workspace administration. Grants and revocations of auth-admin require a human; host administration accepts granted agents.
 - `host tokens revoke` (local-helper): Explicit workspace administration. Grants and revocations of auth-admin require a human; host administration accepts granted agents.
 - `host revoke` (local-helper): Revoke a host by ID or slug. Agents cannot revoke their own host.
-- `meta skill` (local-helper): Render the bundled participant or PM skill.
+- `meta skill` (local-helper): Render the bundled participant skill.
 - `install skill` (local-helper): Install the bundled opinionated ANX agent skill to a specific file path.
 - `git enable` (local-helper): Opt-in agent context and Git progress integration.
 - `git sync` (local-helper): Opt-in agent context and Git progress integration.
@@ -326,8 +309,6 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `mv` (local-helper): Move a card in the stored work tree.
 - `tree` (local-helper): Read the stored work tree.
 - `work ls` (local-helper): List immediate children of a ref or path.
-- `pm card` (command): Read any visible card in full under the requesting reader.
-- `pm propose` (command): Propose a card status or note for human approval in Inbox.
 - `work cadence` (command): Set cadence: <card> --every 1d [--budget 7d] [--stop-rule text], or --clear.
 - `work freshness` (command): Inspect last observed, source activity and meaningful progress independently.
 - `work goal` (command): Set goal: <card> --metric score --direction up [--target n] [--baseline n] [--label text] [--unit unit] [--series series:ref], or --clear.
@@ -347,12 +328,12 @@ What I recommend (--recommend and --why): give the action, reason and tradeoff, 
 Alternatives (--alternative): give real choices and their consequences.
 If no answer (--if-no-answer): say what happens or stays blocked, when known.
 Explain what the work does before naming its implementation. Write connected paragraphs showing why the facts lead to the decision, not terse labelled fragments. Use enough context to explain the choice; do not compress it into a tight word quota. Preserve uncertainty, conditions and numbers. Never invent facts, urgency, costs, approvals or a default. Preserve the original choices and conditions; later progress is dated context, not approval or proof that a gate passed. Use only stated facts and clearly conditional consequences; do not turn an unexplained technical term into an assumed mechanism. For an existing ask, preserve its decision conditions and answer choices without adding new choices, deadlines or dependencies. A next-step promise is not an ask deadline. Omit unused optional fields instead of padding them with "Not specified".
-Required by CLI lint: --situation, --impact, --recommend and --why. Optional: --alternative "Plain action=consequence" (repeatable), --if-no-answer, --details. Use plain sentences for --recommend and --alt answer buttons. Technical identifiers, code and internal history belong in collapsed --details and --evidence Label=URL.
+Required by CLI lint: --situation, --impact, --recommend and --why. A decision also requires --alt: pass --recommend and at least one --alt (two distinct choices). With fewer than two choices, core posts a tell instead of an ask; re-run with --alt "<other option>" to ask for a decision. Optional: --alternative "Plain action=consequence" (repeatable), --if-no-answer, --details. Use plain sentences for --recommend and --alt answer buttons. Technical identifiers, code and internal history belong in collapsed --details and --evidence Label=URL.
 Use a one-line question or decision near 80 characters (hard maximum 160). Soft lint warns above 250 situation words or below 40 words for situation plus impact: add the baseline, what changed and why it matters.
 anx ask --template decision > ask.md prints a fictional narrative proposal of about 300 words with YAML frontmatter; edit it, then use --from-file ask.md. The example explains why reports that used to arrive in 10 minutes now take 45, and recommends measuring queue wait before buying capacity. See cli/docs/ask-delivery.md for the same example as friendly sections.
 ask|review|escalate share these flags. --preview prints Decide copy plus all lint results, completely locally and without creating anything (JSON includes preview, rendered and lint). --dry-run validates and prints the API request without sending it. --force --reason <explanation> records an authoring override; it cannot bypass hard limits.
-Attach to --subject-ref card:<slug>, or the current card; otherwise create a ready card on the default board. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref and evidence. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
-Supply 1–6 distinct responses as answer buttons, at most 240 Unicode characters each. --by <when> sets the machine-readable deadline (date, RFC3339 or duration like 2d); --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
+Attach to --subject-ref card:<slug>, or the current card; otherwise core uses your standing Asks card in Unsorted. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref and evidence. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
+Use --topic <slug> to group the ask in Decide. Supply 2–6 distinct responses as answer buttons (--recommend plus --alt), at most 240 Unicode characters each; --alt is required for a decision. --by <when> sets the deadline (default 7d). --default <proposal> applies that exact choice at the deadline for reversible asks; --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
 Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire <ask-ref> --undo.
 Revise copy: anx ask revise <ask-ref> --from-file presentation.json; anx ask revise <ask-ref> --undo. Read the concurrency token with anx ask presentation <ask-ref>.
 Withdraw: anx ask withdraw <event:ask-id> --reason <text>.
@@ -442,7 +423,7 @@ events
 
 inbox
 - Use when: A human operator needs to inspect the human attention queue (`ask`, `review`, `escalate`).
-- Not for: Agent wake/attention; agents use `anx notifications`. Decide decisions (`anx pm decisions create`) are proposals, not operator Inbox items. Create operator Inbox items with `anx ask|review|escalate` (`human_attention_requested` with required ordered `response_proposals`).
+- Not for: Agent wake/attention; agents use `anx notifications`. Create operator Inbox items with `anx ask|review|escalate` (`human_attention_requested` with required ordered `response_proposals`).
 - Examples: asks, reviews, escalations
 - Read next: anx ask ; anx review ; anx escalate
 
@@ -509,9 +490,9 @@ Work tree
 
 Asking for decisions
 
-- Decide is for choices only a human can make. For anything else a human should know (a digest, a finding, a heads-up) use `anx tell card:<slug> "<headline>" [--body <text>]`: it shows on Watch and never in Decide. One question is one row: core returns your open ask when you repeat it, and `--supersedes event:<old-ask>` closes the ask it replaces.
+- Decide is for choices only a human can make. A decision requires `--recommend` and at least one `--alt` (two distinct choices); `anx ask --recommend X` with no `--alt` is posted as a tell, not an ask. For anything else a human should know (a digest, a finding, a heads-up) use `anx tell card:<slug> "<headline>" [--body <text>]`: it shows on Watch and never in Decide. One question is one row: core returns your open ask when you repeat it, and `--supersedes event:<old-ask>` closes the ask it replaces.
 - Check `anx rulings list` before asking. Use `anx rulings show <id-or-alias>` for operating rules. Submit changes with `anx rulings propose`; a human confirms in Decide. Tag instructions with `ruling: R-YYYYMMDD-NN` and verify them with `anx rulings check`. An ask covered by an answer ruling returns the answer immediately. Pass `--again` only when the facts changed. Size the decision for the reader with `--irreversible` and `--cost "<text>"`.
-- Any agent may retire a stale ask with `anx ask retire <ask> --reason <why> --evidence <ref>`; the asker is told in `anx orient` under "returned to you" and may undo it. `anx orient` lists the upkeep suggestions about your own work; `anx orient --upkeep` lists all of them.
+- Any agent may retire a stale ask with `anx ask retire <ask> --reason <why> --evidence <ref>`; the asker is told in `anx orient` under "returned to you" and may undo it.
 - Every ask, review and escalation belongs to a work card. Pass `--subject-ref card:<slug>`. If that ref and the current card are both absent, the CLI creates a ready card on ANX_ASK_DEFAULT_BOARD or the workspace default and warns. Documents and topics belong in evidence refs.
 - Write a short proposal to a busy boss with no context. What's happening (situation): baseline, what changed and key numbers. Why it matters (impact): who is affected and why the choice depends on the facts. What I recommend (recommendation {action, why}): reason, tradeoff and known cost. Give real alternatives [{action, consequence}] and known no-answer consequences (if_no_answer). Preserve uncertainty; never invent facts, urgency, costs, approvals or defaults. Omit unused optional fields instead of filler. Use enough context to explain the choice, short decision titles and plain answer sentences.
 - Start with anx ask --template decision > ask.md, edit YAML frontmatter and run anx ask --from-file ask.md --preview. Missing situation, impact or recommendation with why fails CLI lint; --force --reason records an exception. Warnings quote jargon to rewrite. Technical details and labelled evidence {label,url} are collapsed. Native evidence stays in related_refs; older asks render body. ANX runs no rewriting model.
@@ -536,7 +517,6 @@ Runs and output
 - Optional networkless sandbox transport: preview `anx sync enable <directory> --card-id card:<slug> --dry-run`; enabling registers an independent files job on the recommended host bridge. Mount only `.anx/outbox` writable with no token/config/network access. UUID files submit notes and optional next promises; never completion/status. Check receipts and `anx sync status <directory>`. Mirror is read-only: compare stale_after with your clock. Preserve uncertain originals and keys; see `anx help sync`.
 - Prefer fresh context from durable task evidence. Use previous sessions only as supported provenance/recovery clues for unfinished or unreflected work; do not assume a session can be resumed.
 - Prefer native live dashboard queries, then declared host-local pushed series; pasted numbers need an as-of timestamp. Declare an adapter before pushing (`anx adapters declare --body-file adapter.json`).
-- If designated as PM, remain an ordinary agent: summarize with provenance, file `anx ask` recommendations, ask the user about consequential unresolved ambiguity, and preserve human approval gates. `pm.propose` and `pm.approve` are human-only; designation grants no extra authority, including no source-write or private-history authority.
 - Text output is compact. Use `--json` for scripts; follow `next_actions` rather than guessing refs.
 - Use `anx help <command>` for flags and `anx debug meta doc agent-guide` for this guide.
 ```
@@ -1220,41 +1200,6 @@ Query commitments, evidence, freshness and refresh state
 Work: anx work start [card]; anx work block <why> [card] [--ask --recommend <answer> [--body <markdown> | --body-file <path|->] [--force --reason <text>]]; anx work create --title <text> [--under <ref|path> | --initiative --requested-by <human>]; anx work list; anx mv <ref|path> (--under <ref|path> | --root --reason <text> --requested-by <human> | --unsorted); anx tree [ref|path]; anx work ls <path>; anx where <ref|path|text>. A human sets top-level goals: an agent names the human who asked with --requested-by, and without one a new card waits in Unsorted. The number a goal is judged by: anx work measure <card> --label <text> --direction up|down --target <n> [--series series:<name>] [--unit <unit>]; Watch shows the latest reading against the target. Recurring work: anx work cadence <card> --every <duration>; anx work goal <card> --metric <name> --direction up|down; anx work receipt <card> --run-id <id> --outcome <acted|measured|no_op|infra_error> --summary <text>. Progress and completion are loop verbs: anx note <card> "<text>" [--next <when> "<what>"] [--evidence <ref>]; anx done [card] --evidence <url|ref>. Omitted cards use presence.
 ```
 
-## `pm`
-
-Read and operate durable PM conversations, decisions and action receipts
-
-```text
-Read and propose Decide work
-
-  anx pm context                             read visible cards, open decisions and recent activity
-  anx pm card <card-ref>                     read one visible card in full
-  anx pm propose <card-ref> --status <s> --why <reason>  propose a card change for human approval
-  anx pm decisions list|get|answer|dispatch   read and answer decisions
-  anx pm actions list|get|reconcile|acknowledge  inspect and reconcile dispatched actions
-
-Local Help: pm
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-  anx pm actions acknowledge   Acknowledge a failed or unresolvable action.
-  anx pm actions get           Read authorization, attempts and receipt; source_reported is not verified.
-  anx pm actions list          Report durable action and receipt statuses with principal-bound pagination.
-  anx pm actions reconcile     Request authoritative read-back of an action receipt; does not resend the action.
-  anx pm card                  Read any visible card in full under the requesting reader.
-  anx pm context               Read Decide context: visible cards, open decisions and recent activity.
-  anx pm decisions answer      Answer with revision, approve and text; the server requires an authorized human principal.
-  anx pm decisions create      Propose an instruction bound to work, scope and target_revision; never approves it.
-  anx pm decisions dispatch    Explicitly dispatch authorized intent; inspect action receipt for actual outcome.
-  anx pm decisions get         Read an instruction, authorization scope, revision and answer status.
-  anx pm decisions list        List durable decisions with principal-bound pagination.
-  anx pm propose               Propose a card status or note for human approval in Inbox.
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-```
-
 ## `auth`
 
 Inspect the enrolled host and derived-agent identity
@@ -1349,29 +1294,15 @@ Tip: `anx help <command path>` for full command-level generated details.
 
 ## `attention`
 
-Place updates and read human feedback
+Record dashboard visits and read changes
 
 ```text
 Generated Help: attention
 
-Attention records
+Dashboard activity
 
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
+Usage: anx attention visits --scope-ref <doc|builtin:initiatives>
        anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
 ```
 
 ## `overview`
@@ -1725,60 +1656,6 @@ Reference commands:
   meta ops        Inspect operational metadata helpers.
 ```
 
-## `attention place`
-
-Place a subject on a principal attention surface
-
-```text
-Generated Help: attention place
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
-## `attention items`
-
-Read effective attention placements and mandatory human asks
-
-```text
-Generated Help: attention items
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
 ## `attention visits`
 
 Record the authenticated principal dashboard visit
@@ -1786,24 +1663,10 @@ Record the authenticated principal dashboard visit
 ```text
 Generated Help: attention visits
 
-Attention records
+Dashboard activity
 
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
+Usage: anx attention visits --scope-ref <doc|builtin:initiatives>
        anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
 ```
 
 ## `attention changes`
@@ -1813,132 +1676,10 @@ Read dashboard changes without moving its visit marker
 ```text
 Generated Help: attention changes
 
-Attention records
+Dashboard activity
 
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
+Usage: anx attention visits --scope-ref <doc|builtin:initiatives>
        anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
-## `attention agent get`
-
-Read the designated workspace attention agent
-
-```text
-Generated Help: attention agent get
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
-## `attention agent set`
-
-Set or clear the designated attention agent as a human
-
-```text
-Generated Help: attention agent set
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
-## `attention feedback list`
-
-Read human attention feedback; any human may read it, and workspace agents read all workspace feedback
-
-```text
-Generated Help: attention feedback list
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
-## `attention feedback create`
-
-Record human feedback against a displayed attention item
-
-```text
-Generated Help: attention feedback create
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
 ```
 
 ## `runs list`
@@ -2072,7 +1813,7 @@ Generated Help: auth invites list
 - Output: Returns `{ invites }`.
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 
 Global flags:
@@ -2100,7 +1841,7 @@ Generated Help: auth invites create
 - Output: Returns `{ invite, token }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `human_required`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -2134,7 +1875,7 @@ Generated Help: auth invites revoke
 - Output: Returns `{ invite }`.
 - Error codes: `human_required`, `auth_required`, `invalid_request`, `not_found`, `invalid_token`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -2164,7 +1905,7 @@ Generated Help: auth bootstrap status
 - Why: Report whether first-human passkey bootstrap registration is still available; hosts cannot bootstrap.
 - Output: Returns `{ bootstrap_registration_available, dev_passkey_bypass_available? }`, where the dev bypass field reflects the effective local-only passkey bypass capability.
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 
 Global flags:
@@ -2190,7 +1931,7 @@ Generated Help: auth principals list
 - Output: Returns principal list JSON.
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals revoke`, `auth token`
 
 
 Global flags:
@@ -2216,7 +1957,7 @@ Generated Help: auth principals revoke
 - Output: Returns result JSON.
 - Error codes: `human_required`, `auth_required`, `invalid_request`, `not_found`, `invalid_token`, `conflict`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth token`
 
 Inputs:
   Required:
@@ -2247,7 +1988,7 @@ Generated Help: auth audit list
 - Output: Returns audit list JSON.
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `auth`, `audit`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 
 Global flags:
@@ -4254,377 +3995,6 @@ Global flags:
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
-## `pm context`
-
-Read Decide context: visible cards, open decisions and recent activity.
-
-```text
-Usage: anx pm context
-
-Open a card with `anx pm card <card-ref>`. `anx pm propose` is human-only; agents file recommendations with `anx ask`.
-
-Adjacent commands: `pm card`, `pm propose`
-
-Legacy filters: `--work-ref`, `--query`, `--limit`, `--cursor`. Pass `next_cursor` unchanged as `--cursor`; cursors are bound to the workspace, principal and record kind. Context limits are 1..50.
-
-Use `--json` for one machine-readable envelope.
-```
-
-## `pm actions acknowledge`
-
-Acknowledge a failed or unresolvable action.
-
-```text
-Generated Help: pm actions acknowledge
-
-- Command ID: `pm.actions.acknowledge`
-- CLI path: `pm actions acknowledge`
-- HTTP: `POST /pm/actions/{action_id}/acknowledge`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Acknowledge a failed, unresolvable, or undeliverable action.
-- Output: Returns `PMAction`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `action_id`
-  Optional:
-  - body `if_action_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `if_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `request_key` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Acknowledge a failed or unresolvable action.
-
-Usage: anx pm actions acknowledge <ref> (or --action-id <ref>)
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
-```
-
-## `pm actions get`
-
-Read authorization, attempts and receipt; source_reported is not verified.
-
-```text
-Generated Help: pm actions get
-
-- Command ID: `pm.actions.get`
-- CLI path: `pm actions get`
-- HTTP: `GET /pm/actions/{action_id}`
-- Side effect class: `read_only`
-- Stability: `beta`
-- Input mode: `none`
-- Why: Read an action and its receipts.
-- Output: Returns `PMAction`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `action_id`
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Read authorization, attempts and receipt; source_reported is not verified.
-
-Usage: anx pm actions get <ref> (or --action-id <ref>)
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-```
-
-## `pm actions list`
-
-Report durable action and receipt statuses with principal-bound pagination.
-
-```text
-Generated Help: pm actions list
-
-- Command ID: `pm.actions.list`
-- CLI path: `pm actions list`
-- HTTP: `GET /pm/actions`
-- Side effect class: `read_only`
-- Stability: `beta`
-- Input mode: `none`
-- Why: List action receipts and attempts.
-- Output: Returns `PMActionListResponse`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Report durable action and receipt statuses with principal-bound pagination.
-
-Usage: anx pm actions list
-  --limit <value>
-  --cursor <value>
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-```
-
-## `pm actions reconcile`
-
-Request authoritative read-back of an action receipt; does not resend the action.
-
-```text
-Generated Help: pm actions reconcile
-
-- Command ID: `pm.actions.reconcile`
-- CLI path: `pm actions reconcile`
-- HTTP: `POST /pm/actions/{action_id}/reconcile`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Read back an action outcome without resending.
-- Output: Returns `PMAction`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `action_id`
-  Optional:
-  - body `if_action_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `if_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `request_key` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Request authoritative read-back of an action receipt; does not resend the action.
-
-Usage: anx pm actions reconcile <ref> (or --action-id <ref>)
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
-```
-
-## `pm decisions answer`
-
-Answer with revision, approve and text; the server requires an authorized human principal.
-
-```text
-Generated Help: pm decisions answer
-
-- Command ID: `pm.decisions.answer`
-- CLI path: `pm decisions answer`
-- HTTP: `POST /pm/decisions/{decision_id}/answer`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Answer and authorize a scoped decision.
-- Output: Returns `PMDecision`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `decision_id`
-  - body `approve` (boolean)
-  - body `revision` (integer)
-  - body `text` (string)
-  Optional:
-  - body `actor_id` (string)
-  - body `request_key` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Answer with revision, approve and text; the server requires an authorized human principal.
-
-Usage: anx pm decisions answer <ref> (or --decision-id <ref>) --from-file <path|->
-
-JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
-```
-
-## `pm decisions create`
-
-Propose an instruction bound to work, scope and target_revision; never approves it.
-
-```text
-Generated Help: pm decisions create
-
-- Command ID: `pm.decisions.create`
-- CLI path: `pm decisions create`
-- HTTP: `POST /pm/decisions`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Propose a scoped PM decision.
-- Output: Returns `PMDecision`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `human_proposal_pending`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - body `instruction` (string)
-  - body `request_key` (string)
-  - body `scope` (string)
-  - body `target_revision` (string)
-  - body `work_ref` (string)
-  Optional:
-  - body `actor_id` (string)
-  - body `payload.evidence_refs` (list<string>)
-  - body `payload.note` (string)
-  - body `payload.phase` (string)
-  - body `payload.resolution_refs` (list<string>)
-  - body `replay_key` (string)
-  Enum values: payload.phase: backlog, blocked, done, in_progress, ready, review
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Propose an instruction bound to work, scope and target_revision; never approves it.
-
-Usage: anx pm decisions create --from-file <path|->
-
-JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
-```
-
-## `pm decisions dispatch`
-
-Explicitly dispatch authorized intent; inspect action receipt for actual outcome.
-
-```text
-Generated Help: pm decisions dispatch
-
-- Command ID: `pm.decisions.dispatch`
-- CLI path: `pm decisions dispatch`
-- HTTP: `POST /pm/decisions/{decision_id}/dispatch`
-- Side effect class: `external_side_effect`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Hand off an authorized source action.
-- Output: Returns `PMAction`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `decision_id`
-  Optional:
-  - body `if_action_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `if_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `request_key` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Explicitly dispatch authorized intent; inspect action receipt for actual outcome.
-
-Usage: anx pm decisions dispatch <ref> (or --decision-id <ref>)
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
-```
-
-## `pm decisions get`
-
-Read an instruction, authorization scope, revision and answer status.
-
-```text
-Generated Help: pm decisions get
-
-- Command ID: `pm.decisions.get`
-- CLI path: `pm decisions get`
-- HTTP: `GET /pm/decisions/{decision_id}`
-- Side effect class: `read_only`
-- Stability: `beta`
-- Input mode: `none`
-- Why: Read a PM decision.
-- Output: Returns `PMDecision`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `decision_id`
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Read an instruction, authorization scope, revision and answer status.
-
-Usage: anx pm decisions get <ref> (or --decision-id <ref>)
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-```
-
-## `pm decisions list`
-
-List durable decisions with principal-bound pagination.
-
-```text
-Generated Help: pm decisions list
-
-- Command ID: `pm.decisions.list`
-- CLI path: `pm decisions list`
-- HTTP: `GET /pm/decisions`
-- Side effect class: `read_only`
-- Stability: `beta`
-- Input mode: `none`
-- Why: List durable PM decisions.
-- Output: Returns `PMDecisionListResponse`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-List durable decisions with principal-bound pagination.
-
-Usage: anx pm decisions list
-  --limit <value>
-  --cursor <value>
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-```
-
 ## `report render`
 
 Materialize authorized report panels; --panels id,id selects individual panels.
@@ -4655,8 +4025,6 @@ Materialize authorized report panels; --panels id,id selects individual panels.
 
 Usage: anx report render <ref> (or --document-id <ref>)
   --panels <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -4690,8 +4058,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Read your own registered provider session and bounded activity; does not expose conversation history.
 
 Usage: anx sessions get <ref> (or --session-id <ref>)
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -4738,8 +4104,6 @@ Usage: anx sessions register --from-file <path|->
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -4773,8 +4137,6 @@ Read a bounded portable briefing for one work card.
 
 Usage: anx work briefing <ref> (or --work-id <ref>)
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -4803,8 +4165,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Read capabilities actually advertised by the authenticated central API.
 
 Usage: anx work capabilities
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -4850,8 +4210,6 @@ Usage: anx work checkpoint <ref> (or --work-id <ref>) --from-file <path|->
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 Body: {"if_version":0,"checkpoint":{"summary":"Progress","next_action":"Inspect the latest run"}}
 Read `anx work briefing <card>` first. Use its `checkpoint.version` as `if_version`, or 0 when the checkpoint is absent; this is independent of `work.version`. Checkpoints replace one attributed report and do not grant ownership, approval or acceptance. Local-only artifacts require a host identifier. For an outage snapshot, explicitly export a private local JSON copy and treat it as stale and reader-scoped; the CLI keeps no implicit offline cache.
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -4936,8 +4294,6 @@ Usage: anx work create [--title <text> | --from-file <path|->] [--handle <slug>]
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -4978,8 +4334,6 @@ Usage: anx work fold <ref> (or --work-id <ref>) [--from-file <path|->]
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -5012,8 +4366,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Read one work card, source authority, executions and current evidence.
 
 Usage: anx work get <ref> (or --work-id <ref>)
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5051,8 +4403,6 @@ Usage: anx work list
   --q <value>
   --limit <value>
   --cursor <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5110,8 +4460,6 @@ Usage: anx work patch <ref> (or --work-id <ref>) --from-file <path|->
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -5148,8 +4496,6 @@ Usage: anx work presence --from-file <path|->
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -5179,8 +4525,6 @@ Resolve a path alias to a canonical card ref.
 
 Usage: anx work resolve
   --path <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5220,8 +4564,6 @@ Usage: anx work unfold <ref> (or --work-id <ref>) [--from-file <path|->]
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -5251,8 +4593,6 @@ Recent ungrouped cards and deterministic likely homes.
 
 Usage: anx work ungrouped
   --limit <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5288,8 +4628,6 @@ Read append-only evidence for a work card, preserving pagination and uncertainty
 Usage: anx work observations list <ref> (or --work-id <ref>)
   --limit <value>
   --cursor <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5352,8 +4690,6 @@ JSON body follows the central API contract; use anx debug meta commands for gene
 Body: {"observation":{"idempotency_key":"stable-report-key","reader_id":"reader","reader_revision":"v1","observed_at":"RFC3339 timestamp","status":"reported","facts":{},"evidence":[]}}
 Preserve source_sequence and idempotency_key on retry; received_at and actor_id are server-owned. Remote verified labels remain claims.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -5388,8 +4724,6 @@ List task-scoped participation and bounded activity without private session deta
 Usage: anx work participants list <ref> (or --work-id <ref>)
   --limit <value>
   --cursor <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5430,8 +4764,6 @@ Usage: anx work participants register <ref> (or --work-id <ref>) --from-file <pa
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -5464,8 +4796,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Read refresh state without queueing work.
 
 Usage: anx work refresh get <ref> (or --work-id <ref>)
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5501,8 +4831,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Request a bounded refresh; queued is not a successful observation.
 
 Usage: anx work refresh request <ref> (or --work-id <ref>)
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -9271,7 +8599,7 @@ Generated Help: auth admins list
 - Error codes: `auth_required`, `invalid_token`, `auth_admin_required`, `invalid_request`
 - Concepts: `auth`
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Local Help: auth admins list
 
@@ -9311,7 +8639,7 @@ Generated Help: auth admins grant
 - Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `not_found`
 - Concepts: `auth`
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -9353,7 +8681,7 @@ Generated Help: auth admins revoke
 - Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `not_found`
 - Concepts: `auth`
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -9656,15 +8984,15 @@ Global flags:
 
 ## `meta skill`
 
-Render the bundled participant or PM skill.
+Render the bundled participant skill.
 
 ```text
 Local Help: meta skill
 
 - Kind: `local helper`
 - Side effect class: `remote_coordination_write`
-- Summary: Render the bundled participant or PM skill.
-- Composition: Pure local helper. Renders a canonical portable participant or PM skill and optionally writes an unmanaged export.
+- Summary: Render the bundled participant skill.
+- Composition: Pure local helper. Renders a canonical portable participant skill and optionally writes an unmanaged export.
 - JSON body: `target`, `content`, `default_file`, `written_files`, `guide_topic`, `skill_name`
 - Examples:
   - `anx debug meta skill anx`
@@ -9672,7 +9000,7 @@ Local Help: meta skill
   - `anx debug meta skill --target participant --write-file ./SKILL.md`
 
 Flags:
-  <target>                     Skill target to render. Use `participant` or `pm`; `anx` and legacy `cursor` export the participant skill.
+  <target>                     Skill target to render. Use `participant`; `anx` and legacy `cursor` export the participant skill.
   --target <target>            Flag form of the skill target.
   --write-file <path>          Write the rendered skill to this exact path.
   --write-dir <dir>            Write the rendered skill into this directory using its default filename.
@@ -10517,13 +9845,13 @@ Install and maintain ANX skills across detected harnesses, or inspect one explic
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.
@@ -10549,13 +9877,13 @@ Install and maintain ANX skills across detected harnesses, or inspect one explic
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.
@@ -10581,13 +9909,13 @@ Install and maintain ANX skills across detected harnesses, or inspect one explic
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.
@@ -10613,13 +9941,13 @@ Install and maintain ANX skills across detected harnesses, or inspect one explic
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.
@@ -10645,13 +9973,13 @@ Install and maintain ANX skills across detected harnesses, or inspect one explic
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.
@@ -10983,24 +10311,6 @@ Usage: anx work ls <ref|path> [--include-done]
 Read immediate children using a depth-2 subtree. has_more and truncated retain the server's bounded-read markers. Use --json for one envelope.
 ```
 
-## `pm card`
-
-Read any visible card in full under the requesting reader.
-
-```text
-Usage: anx pm card <card-ref>
-Read any visible card in full under the requesting reader.
-```
-
-## `pm propose`
-
-Propose a card status or note for human approval in Inbox.
-
-```text
-Usage: anx pm propose <card-ref> (--status <backlog|ready|in_progress|blocked|review|done> | --note <text>) --why <reason> [--evidence <ref> ...]
-Proposes for human approval in Inbox. done requires evidence. Identity comes from the authenticated principal.
-```
-
 ## `work cadence`
 
 Set cadence: <card> --every 1d [--budget 7d] [--stop-rule text], or --clear.
@@ -11015,8 +10325,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Set cadence: <card> --every 1d [--budget 7d] [--stop-rule text], or --clear.
 
 Usage: anx work cadence
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -11036,8 +10344,6 @@ Inspect last observed, source activity and meaningful progress independently.
 
 Usage: anx work freshness <ref> (or --work-id <ref>)
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -11055,8 +10361,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Set goal: <card> --metric score --direction up [--target n] [--baseline n] [--label text] [--unit unit] [--series series:ref], or --clear.
 
 Usage: anx work goal
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -11087,8 +10391,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Record a run: <card> --run-id id --outcome acted|measured|no_op|infra_error --summary text [--metric k=v] [--candidate X --decision kept|reverted|rejected --score-before n --score-after n] [--ref ref] [--started-at RFC3339]. Prints original event id on replay.
 
 Usage: anx work receipt
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```

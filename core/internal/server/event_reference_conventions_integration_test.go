@@ -41,31 +41,18 @@ func TestEventReferenceConventionsRejectMissingRequiredRefs(t *testing.T) {
 	}`, http.StatusBadRequest)
 	assertEventErrorMessageContains(t, cardMovedMissingRefsResp, "event.refs must include")
 
-	humanAttentionRequestedResp := postJSONExpectStatus(t, h.baseURL+"/events", `{
-		"actor_id":"actor-1",
-		"event":{
-			"type":"human_attention_requested",
-			"thread_id":"thread-1",
-			"refs":[],
-			"summary":"status changed",
-			"payload":{"kind":"ask","title":"Need a decision","subject_ref":"card:card-1","requester_actor_id":"actor-1","response_proposals":["Approve"]},
-			"provenance":{"sources":["inferred"]}
-		}
-	}`, http.StatusBadRequest)
-	assertEventErrorMessageContains(t, humanAttentionRequestedResp, "event.refs must include")
-
-	humanAttentionRequestedTopicOnlyResp := postJSONExpectStatus(t, h.baseURL+"/events", `{
+	humanAttentionRequestedMissingKindResp := postJSONExpectStatus(t, h.baseURL+"/events", `{
 		"actor_id":"actor-1",
 		"event":{
 			"type":"human_attention_requested",
 			"thread_id":"thread-1",
 			"refs":["topic:thread-1"],
 			"summary":"status changed",
-			"payload":{"kind":"ask","title":"Need a decision","subject_ref":"card:card-1","requester_actor_id":"actor-1","response_proposals":["Approve"]},
+			"payload":{"title":"Need a decision","requester_actor_id":"actor-1"},
 			"provenance":{"sources":["inferred"]}
 		}
 	}`, http.StatusBadRequest)
-	assertEventErrorMessageContains(t, humanAttentionRequestedTopicOnlyResp, "thread:<id>")
+	assertEventErrorMessageContains(t, humanAttentionRequestedMissingKindResp, "event.payload.kind is required")
 
 	humanAttentionRespondedTopicOnlyResp := postJSONExpectStatus(t, h.baseURL+"/events", `{
 		"actor_id":"actor-1",

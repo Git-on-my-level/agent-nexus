@@ -53,9 +53,9 @@ func agentGuideSections() []guideSection {
 			"- Ask only for decisions owned by the human. Recommend one answer, offer 2–3 alternatives, and batch related decisions. Keep next_actor on the agent; do not also block the card for the same ask. Advance with the answer as evidence: `anx done <card> --evidence event:<response_event_id>`.",
 		}},
 		{Title: "Asking for decisions", Lines: []string{
-			"- Decide is for choices only a human can make. For anything else a human should know (a digest, a finding, a heads-up) use `anx tell card:<slug> \"<headline>\" [--body <text>]`: it shows on Watch and never in Decide. One question is one row: core returns your open ask when you repeat it, and `--supersedes event:<old-ask>` closes the ask it replaces.",
+			"- Decide is for choices only a human can make. A decision requires `--recommend` and at least one `--alt` (two distinct choices); `anx ask --recommend X` with no `--alt` is posted as a tell, not an ask. For anything else a human should know (a digest, a finding, a heads-up) use `anx tell card:<slug> \"<headline>\" [--body <text>]`: it shows on Watch and never in Decide. One question is one row: core returns your open ask when you repeat it, and `--supersedes event:<old-ask>` closes the ask it replaces.",
 			"- Check `anx rulings list` before asking. Use `anx rulings show <id-or-alias>` for operating rules. Submit changes with `anx rulings propose`; a human confirms in Decide. Tag instructions with `ruling: R-YYYYMMDD-NN` and verify them with `anx rulings check`. An ask covered by an answer ruling returns the answer immediately. Pass `--again` only when the facts changed. Size the decision for the reader with `--irreversible` and `--cost \"<text>\"`.",
-			"- Any agent may retire a stale ask with `anx ask retire <ask> --reason <why> --evidence <ref>`; the asker is told in `anx orient` under \"returned to you\" and may undo it. `anx orient` lists the upkeep suggestions about your own work; `anx orient --upkeep` lists all of them.",
+			"- Any agent may retire a stale ask with `anx ask retire <ask> --reason <why> --evidence <ref>`; the asker is told in `anx orient` under \"returned to you\" and may undo it.",
 			"- Every ask, review and escalation belongs to a work card. Pass `--subject-ref card:<slug>`. If that ref and the current card are both absent, the CLI creates a ready card on ANX_ASK_DEFAULT_BOARD or the workspace default and warns. Documents and topics belong in evidence refs.",
 			"- Write a short proposal to a busy boss with no context. What's happening (situation): baseline, what changed and key numbers. Why it matters (impact): who is affected and why the choice depends on the facts. What I recommend (recommendation {action, why}): reason, tradeoff and known cost. Give real alternatives [{action, consequence}] and known no-answer consequences (if_no_answer). Preserve uncertainty; never invent facts, urgency, costs, approvals or defaults. Omit unused optional fields instead of filler. Use enough context to explain the choice, short decision titles and plain answer sentences.",
 			"- Start with anx ask --template decision > ask.md, edit YAML frontmatter and run anx ask --from-file ask.md --preview. Missing situation, impact or recommendation with why fails CLI lint; --force --reason records an exception. Warnings quote jargon to rewrite. Technical details and labelled evidence {label,url} are collapsed. Native evidence stays in related_refs; older asks render body. ANX runs no rewriting model.",
@@ -76,7 +76,6 @@ func agentGuideSections() []guideSection {
 			"- Optional networkless sandbox transport: preview `anx sync enable <directory> --card-id card:<slug> --dry-run`; enabling registers an independent files job on the recommended host bridge. Mount only `.anx/outbox` writable with no token/config/network access. UUID files submit notes and optional next promises; never completion/status. Check receipts and `anx sync status <directory>`. Mirror is read-only: compare stale_after with your clock. Preserve uncertain originals and keys; see `anx help sync`.",
 			"- Prefer fresh context from durable task evidence. Use previous sessions only as supported provenance/recovery clues for unfinished or unreflected work; do not assume a session can be resumed.",
 			"- Prefer native live dashboard queries, then declared host-local pushed series; pasted numbers need an as-of timestamp. Declare an adapter before pushing (`anx adapters declare --body-file adapter.json`).",
-			"- If designated as PM, remain an ordinary agent: summarize with provenance, file `anx ask` recommendations, ask the user about consequential unresolved ambiguity, and preserve human approval gates. `pm.propose` and `pm.approve` are human-only; designation grants no extra authority, including no source-write or private-history authority.",
 			"- Text output is compact. Use `--json` for scripts; follow `next_actions` rather than guessing refs.",
 			"- Use `anx help <command>` for flags and `anx debug meta doc agent-guide` for this guide.",
 		}},
@@ -118,16 +117,16 @@ func agentGuideText() string {
 func init() {
 	localHelperTopics = append(localHelperTopics, localHelperTopic{
 		Path:        "meta skill",
-		Summary:     "Render the bundled participant or PM skill.",
+		Summary:     "Render the bundled participant skill.",
 		JSONShape:   "`target`, `content`, `default_file`, `written_files`, `guide_topic`, `skill_name`",
-		Composition: "Pure local helper. Renders a canonical portable participant or PM skill and optionally writes an unmanaged export.",
+		Composition: "Pure local helper. Renders a canonical portable participant skill and optionally writes an unmanaged export.",
 		Examples: []string{
 			"anx meta skill anx",
 			"anx meta skill anx --write-file ./SKILL.md",
 			"anx meta skill --target participant --write-file ./SKILL.md",
 		},
 		Flags: []localHelperFlag{
-			{Name: "<target>", Description: "Skill target to render. Use `participant` or `pm`; `anx` and legacy `cursor` export the participant skill."},
+			{Name: "<target>", Description: "Skill target to render. Use `participant`; `anx` and legacy `cursor` export the participant skill."},
 			{Name: "--target <target>", Description: "Flag form of the skill target."},
 			{Name: "--write-file <path>", Description: "Write the rendered skill to this exact path."},
 			{Name: "--write-dir <dir>", Description: "Write the rendered skill into this directory using its default filename."},

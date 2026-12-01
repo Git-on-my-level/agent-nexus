@@ -7,7 +7,7 @@ import (
 )
 
 func TestHumanSessionHelpOffline(t *testing.T) {
-	for _, topic := range []string{"host exclude", "host include", "pm decisions create", "pm decisions answer", "pm decisions dispatch", "pm actions reconcile", "pm actions acknowledge", "secret list", "secret create", "cards purge", "artifacts purge", "auth invites list", "notifications settings set", "debug derived rebuild"} {
+	for _, topic := range []string{"host exclude", "host include", "secret list", "secret create", "cards purge", "artifacts purge", "auth invites list", "notifications settings set", "debug derived rebuild"} {
 		t.Run(topic, func(t *testing.T) {
 			args := append([]string{"--json", "help"}, strings.Fields(topic)...)
 			payload := assertEnvelopeOK(t, runCLIForTest(t, t.TempDir(), nil, nil, args))

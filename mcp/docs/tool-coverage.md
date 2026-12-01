@@ -2,7 +2,7 @@
 
 Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_policy.yaml`.
 
-- Command count: 289
+- Command count: 270
 - Contract version: 0.6.0
 - OpenAPI version: 3.1.0
 
@@ -15,15 +15,14 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | agent | 11 |
 | agents | 4 |
 | artifacts | 10 |
-| ask | 4 |
+| ask | 6 |
 | asks | 4 |
-| attention | 8 |
-| auth | 22 |
+| attention | 2 |
+| auth | 23 |
 | boards | 13 |
 | bridge | 8 |
 | brief | 2 |
 | cards | 14 |
-| curation | 5 |
 | deliveries | 3 |
 | derived | 1 |
 | docs | 20 |
@@ -41,11 +40,10 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | orient | 1 |
 | overview | 2 |
 | plan | 2 |
-| pm | 10 |
 | ref-edges | 1 |
 | refs | 1 |
 | report | 2 |
-| rulings | 8 |
+| rulings | 7 |
 | runs | 3 |
 | secret | 6 |
 | series | 4 |
@@ -63,13 +61,13 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 
 | Classification | Commands |
 | --- | --- |
-| exposed_read | 92 |
-| exposed_write | 73 |
-| gated_admin | 30 |
-| gated_sensitive | 13 |
+| exposed_read | 82 |
+| exposed_write | 67 |
+| gated_admin | 32 |
+| gated_sensitive | 11 |
 | unsupported_bootstrap_auth | 9 |
-| unsupported_interactive | 14 |
-| unsupported_other | 26 |
+| unsupported_interactive | 12 |
+| unsupported_other | 25 |
 | unsupported_shell_shaped | 26 |
 | unsupported_streaming | 6 |
 
@@ -77,11 +75,11 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 
 | Surface | Commands | Rule |
 | --- | --- | --- |
-| standalone default | 165 | exposed_read + exposed_write + adapted |
-| hosted default | 64 | explicit read-only private-app allowlist |
+| standalone default | 149 | exposed_read + exposed_write + adapted |
+| hosted default | 59 | explicit read-only private-app allowlist |
 | gated | 43 | requires explicit admin/sensitive policy scope |
 | adapted | 0 | provider compatibility adapters |
-| unsupported | 81 | not represented as direct MCP tools in v1 |
+| unsupported | 78 | not represented as direct MCP tools in v1 |
 
 ## Command Inventory
 
@@ -124,17 +122,13 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | asks.delivery | asks | POST | /asks/{ask_id}/delivery | unsupported_other | Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification |
 | asks.get | asks | GET | /asks/{ask_id} | unsupported_other | Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification |
 | asks.presentation.get | ask | GET | /asks/{ask_id}/presentation | exposed_read | Scoped point read of ask presentation and concurrency token. |
+| asks.resolve | ask | POST | /asks/{ask_id}/resolve | gated_admin | answers under a ruling require a live grant |
 | asks.retire | ask | POST | /asks/{ask_id}/retire | exposed_write | Current curator authorization, resource visibility, atomic withdrawal or fenced undo, and replay. |
 | asks.revise | ask | POST | /asks/{ask_id}/revise | exposed_write | Strict presentation allowlist, current curator authorization, concurrency and atomic replay. |
 | asks.stream | asks | GET | /stream/asks/{ask_id} | unsupported_streaming | SSE stream needs a bounded read adapter before MCP exposure |
 | asks.subscribe | asks | POST | /asks/{ask_id}/subscriptions | unsupported_other | Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification |
-| attention.agent.get | attention | GET | /attention/agent | exposed_read | Read the workspace's human-designated attention agent. |
-| attention.agent.set | attention | PUT | /attention/agent | unsupported_interactive | Only a human may designate the workspace attention agent. |
+| asks.triage | ask | POST | /asks/{ask_id}/triage | gated_admin | ask triage requires a live grant |
 | attention.changes | attention | GET | /attention/changes | exposed_read | Bounded principal-scoped dashboard changes without advancing visit markers. |
-| attention.feedback.create | attention | POST | /attention/feedback | unsupported_interactive | Attention feedback records human judgment and requires a human principal. |
-| attention.feedback.list | attention | GET | /attention/feedback | exposed_read | Workspace feedback available to agents under canonical resource visibility. |
-| attention.items | attention | GET | /attention/items | exposed_read | Bounded recipient-scoped attention placements and mandatory human asks. |
-| attention.place | attention | POST | /attention/placements | exposed_write | Reversible attention placement with a reason and optional replay key. |
 | attention.visits | attention | POST | /attention/visits | exposed_write | Advance only the authenticated agent's own dashboard visit marker. |
 | auth.access-requests.approve | auth | POST | /auth/access-requests/{request_id}/approve | unsupported_interactive | human-only privileged grant approval requires human judgment |
 | auth.access-requests.deny | auth | POST | /auth/access-requests/{request_id}/deny | unsupported_interactive | human-only privileged grant denial requires human judgment |
@@ -146,6 +140,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | auth.admins.revoke | auth | POST | /auth/admins/{principal_id}/revoke | gated_admin | withdrawing auth-admin requires a human principal |
 | auth.audit.list | auth | GET | /auth/audit | gated_admin | auth audit inventory is administrative |
 | auth.bootstrap.status | auth | GET | /auth/bootstrap/status | unsupported_bootstrap_auth | bootstrap status is part of registration ceremony |
+| auth.grants.set | auth | PUT | /auth/principals/{principal_id}/grants | gated_admin | only a human can change agent permissions |
 | auth.invites.create | auth | POST | /auth/invites | gated_admin | invite issuance is administrative |
 | auth.invites.list | auth | GET | /auth/invites | gated_admin | invite inventory is administrative |
 | auth.invites.revoke | auth | POST | /auth/invites/{invite_id}/revoke | gated_admin | invite revocation is administrative |
@@ -196,11 +191,6 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | cards.revisions.list | cards | GET | /cards/{card_id}/revisions | exposed_read | card revision inventory read |
 | cards.timeline | cards | GET | /cards/{card_id}/timeline | exposed_read | bounded card timeline projection |
 | cards.trash | cards | POST | /cards/{card_id}/trash | exposed_write | ordinary reversible card lifecycle write |
-| curation.candidates | curation | GET | /curation/candidates | exposed_read | Bounded curation candidates a PM reviews before proposing; read only. |
-| curation.metrics | curation | GET | /curation/metrics | exposed_read | Counts only; no titles or refs. |
-| curation.propose | curation | POST | /curation/proposals | exposed_write | Agent-only curation resolution applies or dismisses quiet suggestions and records a receipt; never creates human attention. |
-| curation.run | curation | POST | /curation/run | gated_admin | Workspace-wide formula pass that core also runs on its own schedule. |
-| curation.ungroup | curation | POST | /curation/ungroup | exposed_write | Authenticated agent or human reverses delivery grouping without answering or withdrawing asks. |
 | deliveries.claim | deliveries | POST | /deliveries/claim | unsupported_other | Delivery claims belong to the owning adapter's runtime, not an MCP tool call |
 | deliveries.list | deliveries | GET | /deliveries | exposed_read | The caller's own queued notifications and wake deliveries, bounded by limit. |
 | deliveries.receipt | deliveries | POST | /deliveries/{delivery_id}/receipt | unsupported_other | Delivery receipts belong to the owning adapter's runtime, not an MCP tool call |
@@ -295,21 +285,10 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | overview.get | overview | GET | /overview | exposed_read | Executive Overview projection shared with the web UI and CLI. |
 | plan.set | plan | PUT | /cards/{card_id}/plan | exposed_write | Replace a local initiative plan with a card concurrency token; no upstream source writes. |
 | plan.show | plan | GET | /cards/{card_id}/plan | exposed_read | Read a principal-scoped initiative plan and computed state. |
-| pm.actions.acknowledge | pm | POST | /pm/actions/{action_id}/acknowledge | exposed_write | Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority. |
-| pm.actions.get | pm | GET | /pm/actions/{action_id} | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
-| pm.actions.list | pm | GET | /pm/actions | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
-| pm.actions.reconcile | pm | POST | /pm/actions/{action_id}/reconcile | exposed_write | Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority. |
-| pm.context | pm | GET | /pm/context | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
-| pm.decisions.answer | pm | POST | /pm/decisions/{decision_id}/answer | gated_sensitive | Human approval or consequential source handoff; explicit exposure never bypasses core authorization. |
-| pm.decisions.create | pm | POST | /pm/decisions | exposed_write | Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority. |
-| pm.decisions.dispatch | pm | POST | /pm/decisions/{decision_id}/dispatch | gated_sensitive | Human approval or consequential source handoff; explicit exposure never bypasses core authorization. |
-| pm.decisions.get | pm | GET | /pm/decisions/{decision_id} | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
-| pm.decisions.list | pm | GET | /pm/decisions | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
 | ref_edges.list | ref-edges | GET | /ref-edges | exposed_read | reference edge inventory read |
 | refs.resolve | refs | POST | /refs/resolve | exposed_read | Read-only batch ref previews; core preserves unknown refs and enforces per-resource visibility. |
 | report.preview | report | POST | /reports/preview | exposed_read | bounded live materialization of an unsaved report without persistence |
 | report.render | report | GET | /docs/{document_id}/report | exposed_read | authorized live dashboard projection read |
-| rulings.applied | rulings | POST | /rulings/{ruling_id}/applied | unsupported_other | Bookkeeping the CLI does for an ask it settled against a ruling before filing; not an agent action. |
 | rulings.confirm | rulings | POST | /rulings/{ruling_id}/confirm | unsupported_other | Humans confirm in Decide; an agent uses the CLI confirm command, citing an ask that lists each ruling's content digest and that a human answered Confirm all. |
 | rulings.create | rulings | POST | /rulings | unsupported_other | Human-only: a standing ruling answers later asks in the human's name, so an agent tool must not create one. |
 | rulings.list | rulings | GET | /rulings | exposed_read | One bounded page of standing rulings, scoped to rulings whose source ask the caller can read; an agent checks it before asking. |
