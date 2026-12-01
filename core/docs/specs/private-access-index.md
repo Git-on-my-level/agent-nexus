@@ -25,7 +25,7 @@ The existing GET path uses the selected ledger in
 can walk indexed graph inputs directly. The released compact ledger hashes
 exact atoms using SQLite's ASCII case fold. Structural and prose edges are
 independent of that ledger. Both paths enforce visibility before limiting,
-aggregating or returning rows. The main graph inputs are:
+aggregating or returning rows. The main graph inputs follow.
 
 - Structural links in `resourceaccess.StructuralOwnershipEdges` include backing
   threads, board-to-card, parent threads, events, artifacts, document and card
@@ -115,7 +115,7 @@ Reads keep the same public entry points. Point and batch candidates seek
 closure membership, and typed and arbitrary-text guards seek shadow
 spellings. While scanning, check an unverified source's payload, current
 parents and typed references against pending spellings in the same snapshot.
-A direct hit can deny immediately. A direct miss alone cannot grant access:
+A direct hit can deny immediately. A direct miss needs further proof because
 an unscanned intermediate reference may become restricted and introduce a
 new spelling. Already-scanned rows can also need another round. Retain the
 old exact policy as the read fence during migration. After retiring it,
@@ -129,25 +129,36 @@ and latency testing before shipping.
 
 ## Equivalence boundary
 
-The matrix compares visibility of stored rows through the existing scoped
-relation entry points, including private projections and recipient-scoped
-rows. This measures authorization independently of lifecycle filters and
-route-specific roles, tokens, resource existence or stream cursor behavior.
-The canonical and indexed policies can differ on legacy state. Such a
-difference must be investigated before either can be retired.
+The matrix uses `WithRequestAccessScope` through the same scoped repository read
+handle as ordinary GETs. For each relation in `privateShadowRelations`, it
+enumerates physical rows in keyset pages and compares scoped row presence
+against the shadow. The list includes all ownership source and filter tables,
+the PM store when present, work/evidence, inbox and series rows, and selected
+policy-filtered projections. Search postings, audit roles, route-specific
+guards, field redaction and stream cursor behavior are outside the row matrix.
+The fixtures also exercise the canonical graph scope. A separate comparison
+checks every selected-ledger closure label, including synthetic and non-live
+vertices. Investigate any difference before retiring either policy.
 
 `AccessScope` distinguishes the actor by root-owner equality and for direct
 recipient rows such as attention placements and dashboard pins. Exercise
 each distinct workspace actor ID, including agent actor IDs, retained text
-owners and recipient IDs, plus anonymous and a synthetic unrelated actor.
-Agent IDs and usernames that resolve to the same actor have the same row
-authority. Auth-admin status bypasses the placement recipient test while
-preserving ordinary ownership checks. Exercise both admin states. A nonempty
-actor equal to `PMActorID` ignores conditional roots in the internal scope
-API while still checking unconditional roots and recipient rules. HTTP
-authentication does not populate that field. All unequal PM selections are
-equivalent. Also exercise the trusted no-scope context. Synthetic combinations
-exercise the policy boundary even when no current credential can select them.
+owners on either side and recipient IDs, plus anonymous and a synthetic
+unrelated actor. Agent IDs and usernames that resolve to the same actor have
+the same row authority. Auth-admin status bypasses the placement recipient
+test while preserving ordinary ownership checks. A nonempty actor equal to
+`PMActorID` ignores conditional roots in the internal scope API while still
+checking unconditional roots and recipient rules. HTTP authentication leaves
+that field empty. All unequal PM selections are equivalent.
+
+The harness expands both admin states and both applicable PM states, plus
+the trusted no-scope context. Within each admin and PM state, two nonempty
+actors share a representative when neither has a distinct comparison result
+against an owner, placement recipient or dashboard pin. PM-self disregards
+the owner comparison and auth-admin disregards placement recipients. Any
+mismatch is emitted for every member. The report maps each enumerated scope
+to the representative that ran. The ungrouped switch evaluates each scope
+independently.
 
 ## Migration and rollback
 
@@ -171,3 +182,56 @@ exercise the policy boundary even when no current credential can select them.
    reference lookups, projections and purge. Reclaim free pages through the
    bounded incremental vacuum introduced by #595
    (`core/internal/storage/incremental_vacuum.go`).
+
+## Running the prototype
+
+From `core/`, run the opt-in test on a stationary, checkpointed SQLite copy.
+The path and its resolved target must be under `/tmp`. Snapshots at migrations 157 and 163
+were exercised. The main database opens with
+`mode=ro&immutable=1`, so the harness can read a chmod 444 copy and leave its
+journal and shared-memory files alone. It attaches a fresh writable
+`shadow.sqlite` in the output directory printed by the test.
+
+```bash
+ANX_PRIVATE_ACCESS_SOURCE=/tmp/workspace-copy.sqlite GOPROXY=off GOSUMDB=off \
+  timeout 1200s go test ./internal/primitives -run '^TestPrivateAccessShadow$' \
+  -count=1 -v -timeout 19m
+```
+
+Change `ANX_PRIVATE_ACCESS_SOURCE` for a different snapshot. For a large copy,
+use `timeout 3600s` and `-timeout 59m`. Set
+`ANX_PRIVATE_ACCESS_UNGROUPED=1` to evaluate every enumerated scope directly.
+For the fixture tests, leave the source variable unset and run
+`timeout 120s go test ./internal/primitives -run '^TestPrivateAccessShadow(Rebuild|RejectsUnsafeSource)$' -count=1 -timeout 110s`.
+
+The output directory under `/tmp` contains the shadow database and these
+reports.
+
+- `size.tsv` lists B-tree bytes by table including its indexes. The test logs
+  total shadow bytes from page count and page size, and the old access
+  B-tree total including retained access-owned provenance tables.
+- `principals.tsv` maps scopes to their evaluated representatives.
+- `counts.tsv` lists stored rows, decisions over all enumerated scopes,
+  decisions directly evaluated, and mismatches per kind and in total.
+- `mismatches.tsv` records every row decision difference with its principal.
+  Boolean values indicate row visibility. Compound physical keys are JSON arrays.
+- `closure-diff.tsv` records owner labels present on only one side.
+
+The builder reads the canonical source fields, durable tombstones and
+persisted business rows used as access inputs, including published evidence
+lookup keys. The existing admission graph, raw edges, exact indexes,
+identities, mentions and owner labels are excluded from the build. The
+unknown-series marker is a durable access input shared by both readers.
+A missing historical contribution can change a matrix result. Even a clean
+result only establishes parity for authorities, spellings and records in that
+snapshot. Retain the historical input needed to prove future privacy changes.
+
+Existing normalized references and structural edges allow indexed lookups in
+production for reaching known private targets. A future point decision
+seeks the closure by `(kind,id)` and examines that vertex's restriction labels.
+The offline builder walks the small closure plus one read of the source
+fields per spelling frontier. The matrix holds 512 row keys at a time and
+streams counts and mismatches. Running time scales with payload bytes, the
+number of spelling rounds, and the number of stored rows and scope classes.
+Deep chains can require additional passes. Benchmark the larger snapshots
+before relying on the one-hour target.
