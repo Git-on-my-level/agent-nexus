@@ -71,6 +71,9 @@ func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace,
 		return nil, fmt.Errorf("resolve sqlite database path: %w", err)
 	}
 
+	if err := initializeWorkspaceDatabase(ctx, databasePath); err != nil {
+		return nil, err
+	}
 	db, err := openScopeDatabase(sqliteDSNWithJournalLimit(databasePath, maintenanceConfig.journalSizeLimit), processLock)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database: %w", err)
