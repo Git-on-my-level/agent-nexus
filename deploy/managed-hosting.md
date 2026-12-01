@@ -106,6 +106,15 @@ The generated env file sets:
 For source-run or launchd deployments, use the same values from
 `config/env.production` when configuring the process.
 
+### Upgrading to a core with storage compression
+
+Verify a pre-upgrade backup before starting the new core. This release is
+forward-only once it has opened the workspace. Migration 164 rewrites SQLite
+triggers to use functions registered by this release, including in `read-only`
+and `off` modes. For rollback, restore the verified pre-upgrade backup or run
+a decoder-capable core. Never rerun the previous image against the upgraded
+workspace. See the [storage compression reference](../core/docs/storage-compression.md).
+
 ## Reverse proxy edge limits
 
 Core always enforces request-size limits and in-process route-class throttles.

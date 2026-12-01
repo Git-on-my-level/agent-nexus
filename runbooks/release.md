@@ -5,6 +5,13 @@ This runbook describes the repository-level release and verification process for
 Control-plane SaaS operations and release gates live in the private
 `agent-nexus-saas/controlplane` repo.
 
+The release that introduces migration 164 is forward-only once it has opened
+a workspace. The migration rewrites SQLite triggers to call functions the
+release registers in every compression mode. For rollback, restore a verified
+pre-upgrade backup or run a decoder-capable core. Never rerun the previous
+image against an upgraded workspace. See the
+[storage compression reference](../core/docs/storage-compression.md).
+
 ## Pre-release checks
 
 Run from repo root:

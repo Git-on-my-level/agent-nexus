@@ -31,14 +31,14 @@ func PrepareLocalRewrite(ctx context.Context, path, hash string) (*LocalRewrite,
 		return nil, bytesRead, mismatch, err
 	}
 	rewrite := &LocalRewrite{path: path, temp: temp, source: source, info: info, Before: info.Size(), After: after}
-	bytesRead += after // Validation reads the packed file once.
 	stream, _, err := OpenLocalFile(ctx, temp, "")
 	if err != nil {
 		rewrite.Close()
 		return nil, bytesRead, false, err
 	}
 	digest := newSHA256Hasher()
-	_, err = io.Copy(digest, contextReader{ctx, stream})
+	decoded, err := io.Copy(digest, contextReader{ctx, stream})
+	bytesRead += decoded
 	stream.Close()
 	if err != nil || sha256HexDigest(digest) != hash {
 		rewrite.Close()

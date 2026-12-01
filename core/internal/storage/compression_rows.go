@@ -351,7 +351,12 @@ func (t compressionTable) quarantine(ctx context.Context, db *sql.DB, previous a
 	return true, nil
 }
 
+// StorageCompressionStatus returns an empty slice when migration 164 is absent.
 func StorageCompressionStatus(ctx context.Context, db *sql.DB) ([]CompressionProgress, error) {
+	installed, err := sqliteTableExists(ctx, db, "storage_compression_state")
+	if err != nil || !installed {
+		return nil, err
+	}
 	var status []CompressionProgress
 	for _, table := range compressionTables {
 		progress := CompressionProgress{Class: table.table}

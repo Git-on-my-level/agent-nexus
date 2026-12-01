@@ -11,6 +11,11 @@ Local blob replacement uses the SQLite writer lock shared with collection.
 The first release installs the decoders with `read-only` as its default.
 Packed writes and backfill require explicit `on` until decoder-capable
 restore tooling is deployed and verified.
+This release is forward-only once it has opened a workspace. Migration 164
+rewrites triggers to call functions registered by decoder-capable core builds,
+even when writes stay raw. Recover by restoring a verified pre-upgrade backup
+or running a decoder-capable core. Never rerun the previous image against an
+upgraded workspace.
 
 New workspace databases start in incremental auto-vacuum mode. The WAL
 watchdog drains a bounded page budget and defers reclaim when snapshots

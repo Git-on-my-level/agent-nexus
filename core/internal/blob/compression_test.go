@@ -238,3 +238,44 @@ func TestLocalCompressionFirstReadFallbackChecksRawHash(t *testing.T) {
 		t.Fatalf("truncated full read error = %v", err)
 	}
 }
+
+func TestLocalCompressionEmptyFrameStreamChecksAddress(t *testing.T) {
+	encoder, err := zstd.NewWriter(nil, zstd.WithZeroFrames(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer encoder.Close()
+	frame := encoder.EncodeAll(nil, []byte(storagecodec.BlobMagic))
+	path := filepath.Join(t.TempDir(), "empty-frame")
+	if err := os.WriteFile(path, frame, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, payload := range [][]byte{nil, frame} {
+		stream, size, err := OpenLocalFile(context.Background(), path, blobContentHash(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(stream)
+		stream.Close()
+		if err != nil || size != int64(len(payload)) || !bytes.Equal(got, payload) {
+			t.Fatalf("expected %d bytes, got %d with size %d, %v", len(payload), len(got), size, err)
+		}
+	}
+}
+
+func TestLocalCompressionRewriteBudgetCountsDecodedBytes(t *testing.T) {
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
+	data := bytes.Repeat([]byte("compressible data"), 1024)
+	path := filepath.Join(t.TempDir(), "legacy")
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rewrite, read, mismatch, err := PrepareLocalRewrite(context.Background(), path, blobContentHash(data))
+	if err != nil || mismatch || rewrite == nil {
+		t.Fatalf("prepare blob rewrite = %v, mismatch=%t, %v", rewrite, mismatch, err)
+	}
+	defer rewrite.Close()
+	if want := int64(len(storagecodec.BlobMagic) + 2*len(data)); read != want {
+		t.Fatalf("charged %d bytes, want %d", read, want)
+	}
+}

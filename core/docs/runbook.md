@@ -152,11 +152,14 @@ values with backfill paused. `off` has the same behavior. Deploy and verify
 decoder-capable restore tooling before enabling `on`, which starts packed
 writes and background backfill.
 
-**Roll forward only once any packed value exists.** Use a decoder-capable
-core for the workspace and its backups. Changing the mode back to
-`read-only` or `off` leaves existing packed values in place. The
-[storage compression reference](storage-compression.md) covers formats,
-progress, and the offline command.
+**This release is forward-only once it has opened a workspace.** Migration
+164 rewrites triggers to call functions this release registers in every mode,
+including `read-only` and `off`. For rollback, restore a verified pre-upgrade
+backup or run a decoder-capable core. Never rerun the previous image against
+an upgraded workspace. Changing the mode to `read-only` or `off` leaves
+existing packed values in place. See the
+[storage compression reference](storage-compression.md) for formats, progress,
+and the offline command.
 
 ### Browser links (`ANX_WEB_BASE_URL`)
 

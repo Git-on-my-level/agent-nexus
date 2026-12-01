@@ -11,6 +11,13 @@ filesystem in bounded `PRAGMA incremental_vacuum(N)` slices. An existing
 `auto_vacuum=NONE` file does not shrink on its own; it must be compacted once
 with this procedure.
 
+Use a decoder-capable core after migration 164. The workspace is forward-only
+as soon as that release opens it, even in `read-only` or `off` mode, because
+the rewritten triggers call functions registered by that release. For
+rollback, restore a verified pre-upgrade backup or run a decoder-capable core.
+Never rerun the previous image against an upgraded workspace. See the
+[storage compression reference](../core/docs/storage-compression.md).
+
 ## Admission ledger cleanup
 
 Open the workspace with a core that includes migration 163 and keep it running

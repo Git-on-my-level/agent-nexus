@@ -53,8 +53,8 @@ row is processed on its own. Artifact edge and document-history rebuilds
 are suppressed for equal decoded manifests. Small epoch triggers can still
 advance as part of the write.
 
-Local enumeration uses bounded directory reads and counts bytes read toward
-each tick's budget, including reads of files it leaves in place. An unfinished
+Local enumeration uses bounded directory reads and counts source bytes and
+decoded validation bytes toward each tick's budget. An unfinished
 scan can revisit file names after a restart. A marker-only probe skips packed
 files and ambiguous legacy files that start with the marker. The worker
 verifies both the source address and the decoded replacement before
@@ -64,7 +64,12 @@ renames the file over it. A hardlinked backup keeps the old inode.
 
 ## Operations
 
-Use a decoder-capable core when restoring a backup with packed values.
+**This release is forward-only once it has opened a workspace.** Migration
+164 rewrites triggers to call functions this release registers, even with
+`read-only` or `off`. For rollback, restore a verified pre-upgrade backup or
+run a decoder-capable core. Never rerun the previous image against an upgraded
+workspace. Backups taken after migration 164 also require a decoder-capable
+core.
 The OSS backup and restore scripts copy the SQLite and file bytes and
 verify physical bundle checksums. Both `anx-sqlite-compact` and
 `anx-access-reclaim` copy stored SQLite values and verify the result.
@@ -91,12 +96,15 @@ A representation rewrite preserves logical payload bytes. `off` and
 
 Re-enabling `on` resumes unfinished classes. A class marked complete stays
 complete across restarts and mode changes, including when using the offline
-command. Raw values written after that class finished remain raw.
+command. Blob progress is tied to the configured absolute root. Changing that
+root starts a new blob pass. Raw values written after a pass finished remain
+raw.
 
-Status reads the small progress table and checks a bounded primary-key
+`--status` reports `storage compression not installed` before migration 164.
+Afterward, it reads the small progress table and checks a bounded primary-key
 window for remaining rows. A capped value is a lower bound. While online,
 look for `storage compression` log entries with class, rows visited,
 rewrites and before/after bytes. Mismatched local blob addresses are skipped
 and logged for operator review. A row the backfill cannot verify is left
 intact, with its class and key logged, and the cursor advances. Reads and
-authorization triggers still fail on corrupt packed data.'
+authorization triggers still fail on corrupt packed data.
