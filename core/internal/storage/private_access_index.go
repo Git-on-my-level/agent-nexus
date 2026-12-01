@@ -133,7 +133,10 @@ END`,
 DELETE FROM ra_private_prose_prefixes WHERE atom IN (`+prefixes("OLD")+`) AND spellings=1;
 UPDATE ra_private_prose_prefixes SET spellings=spellings-1 WHERE atom IN (`+prefixes("OLD")+`) AND spellings>1;
 END`)
-	triggers = append(triggers, `CREATE TRIGGER ra_private_scan_generation AFTER INSERT ON ra_private_pending_scan BEGIN
+	triggers = append(triggers, `CREATE TRIGGER ra_private_mode_epoch AFTER UPDATE OF mode ON ra_private_control
+WHEN OLD.mode IS NOT NEW.mode BEGIN
+UPDATE resource_access_epoch SET version=version+1 WHERE singleton=1;
+END`, `CREATE TRIGGER ra_private_scan_generation AFTER INSERT ON ra_private_pending_scan BEGIN
 UPDATE ra_private_control SET generation=generation+1 WHERE singleton=1;
 END`)
 	triggers = append(triggers, privateAccessQueueTriggers()...)
