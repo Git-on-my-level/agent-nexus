@@ -7,9 +7,11 @@ import (
 	"database/sql"
 )
 
-func sqliteTableExists(ctx context.Context, tx *sql.Tx, name string) (bool, error) {
+func sqliteTableExists(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, name string) (bool, error) {
 	var n int
-	err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
 	if err != nil {
 		return false, err
 	}

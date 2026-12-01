@@ -66,7 +66,7 @@ func checkAdmissionSecurityParity(t *testing.T, db *sql.DB, stage string) {
 					constraint += " OR o.owner<>?"
 					args = append(args, scope.ActorID)
 				}
-				from := ` FROM resource_access_admission_owners o WHERE o.ledger=CASE WHEN ` + resourceaccess.CompactReaderSQL + ` THEN 2 WHEN NOT (` + resourceaccess.CompactReaderSQL + `) THEN 1 ELSE -1 END AND (` + constraint + `)`
+				from := ` FROM resource_access_admission_owners o WHERE o.ledger=CASE WHEN ` + resourceaccess.CompactReaderSQL + ` THEN 2 ELSE -1 END AND (` + constraint + `)`
 				indexed := `SELECT DISTINCT json_array(kind,id)` + from + ` ORDER BY kind,id`
 				if query == `SELECT DISTINCT json_array(ref,CAST(typed AS TEXT)) FROM _anx_denied_atoms ORDER BY 1` {
 					indexed = `WITH denied AS (SELECT o.kind,o.id` + from + `) SELECT DISTINCT json_array(s.ref,CAST(s.is_ref AS TEXT)) FROM denied d JOIN resource_access_admission_spellings s ON s.kind=d.kind AND s.id=d.id ORDER BY 1`

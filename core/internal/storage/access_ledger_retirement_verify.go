@@ -96,9 +96,6 @@ func verifyRetiredAccessLedger(ctx context.Context, tx *sql.Tx) error {
 		"access_mention_edge_delete",
 		"admission_key_insert",
 		"admission_key_delete",
-		"admission_exact_insert",
-		"admission_exact_update",
-		"admission_exact_delete",
 		"admission_compact_insert",
 		"admission_compact_update",
 		"admission_compact_delete",
@@ -114,12 +111,40 @@ func verifyRetiredAccessLedger(ctx context.Context, tx *sql.Tx) error {
 			return fmt.Errorf("retired access trigger missing: %s", trigger)
 		}
 	}
+	if err := verifyLegacyAdmissionWriters(ctx, tx); err != nil {
+		return err
+	}
 	var reader, stable, forceLegacy int
 	if err := tx.QueryRowContext(ctx, `SELECT reader,stable,force_legacy FROM resource_access_compact_control WHERE singleton=1`).Scan(&reader, &stable, &forceLegacy); err != nil {
 		return err
 	}
 	if reader != 1 || stable != 1 || forceLegacy != 0 {
 		return fmt.Errorf("compact access is not the only reader: reader=%d stable=%d force_legacy=%d", reader, stable, forceLegacy)
+	}
+	return nil
+}
+
+// Migration 163 removes the exact writers when it records its version.
+// Earlier schemas still need all three to pass the 150 postcondition.
+func verifyLegacyAdmissionWriters(ctx context.Context, tx *sql.Tx) error {
+	fenced, err := sqliteTableExists(ctx, tx, "scope_schema_migrations")
+	if err != nil {
+		return err
+	}
+	ledger := "schema_migrations"
+	if fenced {
+		ledger = "scope_schema_migrations"
+	}
+	var retired bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+ledger+` WHERE version=?)`, admissionLedger1Version).Scan(&retired); err != nil || retired {
+		return err
+	}
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('admission_exact_insert','admission_exact_update','admission_exact_delete')`).Scan(&count); err != nil {
+		return err
+	}
+	if count != 3 {
+		return errors.New("exact admission writers are missing before retirement")
 	}
 	return nil
 }

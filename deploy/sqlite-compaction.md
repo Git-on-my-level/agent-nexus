@@ -11,6 +11,29 @@ filesystem in bounded `PRAGMA incremental_vacuum(N)` slices. An existing
 `auto_vacuum=NONE` file does not shrink on its own; it must be compacted once
 with this procedure.
 
+## Admission ledger cleanup
+
+Open the workspace with a core that includes migration 163 and keep it running
+until the admission ledger cleanup finishes. Migration 163 switches the
+admission writers at startup. A background job then removes duplicate links
+and graph edges that account for roughly half the admission graph's packed
+footprint in workspaces dominated by those edges.
+
+Monitor `background_loop=admission_ledger1_retirement` in the core logs. Its
+`rows` field shows the work committed in each reporting interval. After the
+workspace has opened on this release, confirm completion with a read-only
+SQLite connection to `state.sqlite`. The following query must return `0`.
+
+```sql
+SELECT count(*) FROM sqlite_schema
+WHERE type = 'table' AND name = 'resource_access_admission_ledger1_retirement';
+```
+
+Then recheck `anx-sqlite-compact` free-space preflight and follow the offline
+procedure below. The job returns emptied pages to SQLite's freelist and lowers
+the live-page requirement for the copy. Compaction packs partially filled
+pages as well.
+
 ## Preconditions
 
 - A verified deployment backup exists outside the active volume, and its

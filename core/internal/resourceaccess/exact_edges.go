@@ -10,9 +10,8 @@ import "strings"
 const CompactReaderSQL = `(SELECT reader IN (0,1,2) FROM main.resource_access_compact_control WHERE singleton=1)`
 
 // Ledger names the historical exact-edge ledger selection. The legacy ledger is
-// retired, so every value now probes the compact ledger. The type is retained
-// because admission owners and reachability still carry independent ledger
-// values (1 and 2) derived from the same compact rows.
+// retired, so only the compact ledger supplies exact edges. The legacy
+// selection remains useful for comparisons with the structural-only walk.
 type Ledger int
 
 const (

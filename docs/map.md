@@ -59,7 +59,7 @@ Where things live. Generated; never hand-edited.
 | contracts/visualreport                     | 6     | Queries define bounded, read-only live report queries.                                                                                                                                                                                                                |
 | contracts/visualreport/cmd/conformance     | 1     | conformance runs the production validator over the browser's shared corpus.                                                                                                                                                                                           |
 | core/cmd/anx-access-reclaim                | 2     | anx-access-reclaim rewrites a stopped workspace's state.sqlite offline to reclaim space through the verified compact-access cutover.                                                                                                                                  |
-| core/cmd/anx-core                          | 10    | anx-core runs the Agent Nexus core service                                                                                                                                                                                                                            |
+| core/cmd/anx-core                          | 11    | anx-core runs the Agent Nexus core service                                                                                                                                                                                                                            |
 | core/cmd/anx-idle-fixture                  | 1     | anx-idle-fixture creates or settles marked synthetic data only.                                                                                                                                                                                                       |
 | core/cmd/anx-observe                       | 1     | anx-observe is an operator-owned, read-only source/JIT diagnostic runner.                                                                                                                                                                                             |
 | core/cmd/anx-sqlite-compact                | 2     | anx-sqlite-compact writes a verified, compacted copy of a stopped workspace database.                                                                                                                                                                                 |
@@ -102,7 +102,7 @@ Where things live. Generated; never hand-edited.
 | core/internal/sidecar                      | 2     | Package sidecar hosts privileged in-process services inside anx-core                                                                                                                                                                                                  |
 | core/internal/sqliteutil                   | 2     | Package sqliteutil opens the bounded maintenance transactions used by background rebuild programs                                                                                                                                                                     |
 | core/internal/sqltext                      | 1     | Package sqltext provides deterministic projection keys shared by SQL and Go.                                                                                                                                                                                          |
-| core/internal/storage                      | 115   | Package storage owns core's SQLite persistence                                                                                                                                                                                                                        |
+| core/internal/storage                      | 119   | Package storage owns core's SQLite persistence                                                                                                                                                                                                                        |
 | core/internal/testsql                      | 1     | Package testsql instruments real SQLite reads in integration tests.                                                                                                                                                                                                   |
 | core/internal/testutil/perfguard           | 5     | Package perfguard contains synthetic data and SQL instrumentation for scale integration tests.                                                                                                                                                                        |
 | core/internal/textdiff                     | 1     | Package textdiff renders bounded line diffs.                                                                                                                                                                                                                          |
@@ -201,7 +201,7 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 2838  | web-ui/src/lib/devWorkspaceFixtures.js                                             |
 | 2426  | core/cmd/contract-gen/main.go                                                      |
 | 2276  | core/internal/server/handler.go                                                    |
-| 2253  | web-ui/scripts/qa-visual.mjs                                                       |
+| 2254  | web-ui/scripts/qa-visual.mjs                                                       |
 | 2078  | web-ui/src/routes/o/[organization]/w/[workspace]/docs/[documentId]/+page.svelte    |
 | 1946  | cli/dogfood/pi/run.mjs                                                             |
 | 1893  | web-ui/scripts/seed-core-from-mock.mjs                                             |
@@ -211,7 +211,7 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 1527  | web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/[workId]/+page.svelte |
 | 1505  | web-ui/src/lib/anxCoreClient.js                                                    |
 | 1378  | web-ui/src/routes/o/[organization]/w/[workspace]/access/+page.svelte               |
-| 1347  | web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/+page.svelte          |
+| 1351  | web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/+page.svelte          |
 | 1321  | web-ui/src/lib/components/DiscussionDrawer.svelte                                  |
 | 1320  | web-ui/src/lib/components/work/SwimlaneBoard.svelte                                |
 | 1319  | web-ui/src/lib/components/CommandPalette.svelte                                    |
@@ -219,8 +219,8 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 1271  | web-ui/src/lib/inboxResponseQueue.js                                               |
 | 1251  | web-ui/src/lib/server/authSession.js                                               |
 | 1238  | core/internal/storage/migrations.go                                                |
-| 1227  | core/internal/primitives/brief.go                                                  |
-| 1221  | web-ui/src/lib/mutationOutbox.js                                                   |
+| 1228  | web-ui/src/lib/mutationOutbox.js                                                   |
+| 1198  | core/internal/primitives/brief.go                                                  |
 | 1191  | core/internal/primitives/derived_store.go                                          |
 | 1176  | core/internal/auth/hosts.go                                                        |
 | 1074  | web-ui/src/lib/visualReportCharts.js                                               |

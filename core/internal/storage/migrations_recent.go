@@ -190,6 +190,7 @@ var recentMigrations = []migration{
 		`CREATE INDEX IF NOT EXISTS idx_agents_live_grants ON agents(id) WHERE revoked_at IS NULL AND
 			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
 	}},
+	{Version: admissionLedger1Version, AfterApply: prepareAdmissionLedger1Retirement, Verify: verifyAdmissionLedger1Retired},
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

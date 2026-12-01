@@ -176,7 +176,7 @@ func TestAdmissionLinkIndexesArePartialAndUsed(t *testing.T) {
 	}{
 		{`DELETE FROM resource_access_admission_links WHERE origin='document_comment' AND parent_kind='event' AND parent_id='x'`, "idx_access_admission_parent"},
 		{`DELETE FROM resource_access_admission_links WHERE origin='comment' AND child_kind='document' AND child_id='x'`, "idx_access_admission_child"},
-		{`DELETE FROM resource_access_admission_links WHERE origin IN ('exact','compact','external','ref','project') AND via_id=1`, "idx_access_admission_via"},
+		{`DELETE FROM resource_access_admission_links WHERE origin IN ('exact','compact','external','ref','project') AND origin IN ('compact','external','ref','project') AND ledger<>1 AND via_id=1`, "idx_access_admission_via"},
 	} {
 		rows, err := ws.DB().QueryContext(ctx, "EXPLAIN QUERY PLAN "+tc.query)
 		if err != nil {
@@ -591,15 +591,12 @@ func TestMigration150RebuildsStaleAdmissionLedgers(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `DELETE FROM resource_access_admission_links WHERE origin IN ('exact','compact')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Close(); err != nil {
+	defer w.Close()
+	m := migration{Version: 150, ApplyChunk: retireLegacyAccessLedgerChunk, BetweenChunks: checkpointMigrationWAL, Verify: verifyRetiredAccessLedger}
+	if err := applyMigration(ctx, db, m); err != nil {
 		t.Fatal(err)
 	}
-	ws, err := InitializeWorkspace(ctx, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ws.Close()
-	tx, err := ws.DB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}

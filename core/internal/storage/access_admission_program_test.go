@@ -66,8 +66,8 @@ func TestAdmissionUpdateProgramsFollowChangedColumns(t *testing.T) {
 			scopeMust(t, execAdmissionTestSQL(w.DB(), `UPDATE threads SET body_json='{"pm_actor_id":"other"}' WHERE id='program-thread'`))
 			var owners int
 			scopeMust(t, w.DB().QueryRow(`SELECT count(*) FROM resource_access_admission_owners WHERE kind='card' AND id='program-card' AND owner='other'`).Scan(&owners))
-			if owners != 3 {
-				t.Fatalf("ownership transfer did not reach all three ledgers: %d", owners)
+			if owners != 2 {
+				t.Fatalf("ownership transfer did not reach both surviving ledgers: %d", owners)
 			}
 		})
 	}
@@ -131,7 +131,7 @@ func TestAdmissionUpdateProgramsRetainRowIDAliases(t *testing.T) {
 	countLinks := func(atom string) int {
 		t.Helper()
 		var n int
-		scopeMust(t, w.DB().QueryRow(`SELECT count(*) FROM resource_access_admission_links l WHERE l.origin='exact' AND l.origin_id=CAST(? AS TEXT) AND l.via_id IN (SELECT key_id FROM resource_access_admission_keys WHERE atom=unhex(anx_resource_atom_key(CAST(? AS BLOB))))`, edge, atom).Scan(&n))
+		scopeMust(t, w.DB().QueryRow(`SELECT count(*) FROM resource_access_admission_links l WHERE l.origin='compact' AND l.origin_id=CAST(? AS TEXT) AND l.via_id IN (SELECT key_id FROM resource_access_admission_keys WHERE atom=unhex(anx_resource_atom_key(CAST(? AS BLOB))))`, edge, atom).Scan(&n))
 		return n
 	}
 	oldBefore, newBefore := countLinks("thread:rowid-secret"), countLinks("thread:rowid-other")
@@ -144,15 +144,15 @@ func TestAdmissionUpdateProgramsRetainRowIDAliases(t *testing.T) {
 	scopeMust(t, execAdmissionProgramSQL(w.DB(), `UPDATE resource_access_compact_edges SET target_key=unhex(anx_resource_atom_key(CAST('thread:rowid-other' AS BLOB))) WHERE edge_id=?`, edge))
 	oldAfter, newAfter := countLinks("thread:rowid-secret"), countLinks("thread:rowid-other")
 	if oldAfter != 0 {
-		t.Fatalf("stale exact links remain on the old atom: %d", oldAfter)
+		t.Fatalf("stale compact links remain on the old atom: %d", oldAfter)
 	}
 	if newAfter == 0 {
-		t.Fatal("exact links did not move to the new atom")
+		t.Fatal("compact links did not move to the new atom")
 	}
 	var total int
-	scopeMust(t, w.DB().QueryRow(`SELECT count(*) FROM resource_access_admission_links WHERE origin='exact' AND origin_id=CAST(? AS TEXT)`, edge).Scan(&total))
+	scopeMust(t, w.DB().QueryRow(`SELECT count(*) FROM resource_access_admission_links WHERE origin='compact' AND origin_id=CAST(? AS TEXT)`, edge).Scan(&total))
 	if total != newAfter {
-		t.Fatalf("exact links did not move cleanly: total=%d new=%d", total, newAfter)
+		t.Fatalf("compact links did not move cleanly: total=%d new=%d", total, newAfter)
 	}
 	// Also cover a body spelled as NEW.rowid while the statement uses its
 	// declared INTEGER PRIMARY KEY name. This needs schema alias discovery.

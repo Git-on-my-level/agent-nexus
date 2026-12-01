@@ -24,10 +24,8 @@ func admissionLedgerCTE(scope AccessScope) string {
 	return `_anx_admission_ledger(ledger,active) AS MATERIALIZED (SELECT ` + admissionLedgerSQL + `,(` + active + `))`
 }
 
-// admissionLedgerSQL selects the usable admission ledger; below 1 fails closed.
-// Migration 150 makes resource_access_compact_edges a required table, so the
-// selection no longer probes sqlite_schema on every statement.
-const admissionLedgerSQL = `CASE WHEN ` + resourceaccess.CompactReaderSQL + ` THEN 2 WHEN NOT (` + resourceaccess.CompactReaderSQL + `) THEN 1 ELSE -1 END`
+// When compact data is unavailable, use only the structural ownership ledger.
+const admissionLedgerSQL = `CASE WHEN ` + resourceaccess.CompactReaderSQL + ` THEN 2 ELSE -1 END`
 
 // Candidate admission seeks the persisted root set, then current root owners.
 // A guarded request-local proof retains the unchanged warm membership budget.

@@ -25,7 +25,7 @@ func TestAdmissionWriteSeeksChangedOrigin(t *testing.T) {
 	}
 	// Many independent origins share one public dependency. Changing an
 	// unrelated source must neither scan nor rewrite those contributions.
-	if _, err := ws.DB().Exec(`INSERT INTO resource_access_admission_links(origin,origin_id,via_id,parent_kind,parent_id,child_kind,child_id,ledger) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10000) SELECT 'exact',CAST(100000+i AS TEXT),0,'card','unrelated-parent','card','unrelated-child',1 FROM n`); err != nil {
+	if _, err := ws.DB().Exec(`INSERT INTO resource_access_admission_links(origin,origin_id,via_id,parent_kind,parent_id,child_kind,child_id,ledger) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10000) SELECT 'compact',CAST(100000+i AS TEXT),0,'card','unrelated-parent','card','unrelated-child',2 FROM n`); err != nil {
 		t.Fatal(err)
 	}
 	db, capture, err := perfguard.Open("file:" + ws.Layout().DatabasePath)
@@ -45,7 +45,7 @@ func TestAdmissionWriteSeeksChangedOrigin(t *testing.T) {
 		t.Fatalf("unrelated origin population inflated one write above 50,000 VM: %d", work.VMSteps)
 	}
 	var contributions int
-	if err := db.QueryRow(`SELECT contributions FROM resource_access_admission_graph WHERE child_kind='card' AND child_id='unrelated-child' AND ledger=1 AND parent_kind='card' AND parent_id='unrelated-parent'`).Scan(&contributions); err != nil || contributions != 10000 {
+	if err := db.QueryRow(`SELECT contributions FROM resource_access_admission_graph WHERE child_kind='card' AND child_id='unrelated-child' AND ledger=2 AND parent_kind='card' AND parent_id='unrelated-parent'`).Scan(&contributions); err != nil || contributions != 10000 {
 		t.Fatalf("unrelated contribution count=%d err=%v", contributions, err)
 	}
 }

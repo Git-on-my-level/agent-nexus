@@ -117,7 +117,7 @@ func assertCanonicalAdmissionScaleParity(t *testing.T, db *sql.DB) {
 			constraint += " OR r.owner<>?"
 			args = []any{scope.ActorID}
 		}
-		got := read(db.QueryContext(ctx, `SELECT DISTINCT r.kind,r.id FROM resource_access_admission_owners r WHERE r.ledger=CASE WHEN `+resourceaccess.CompactReaderSQL+` THEN 2 WHEN NOT (`+resourceaccess.CompactReaderSQL+`) THEN 1 ELSE -1 END AND (`+constraint+`)`, args...))
+		got := read(db.QueryContext(ctx, `SELECT DISTINCT r.kind,r.id FROM resource_access_admission_owners r WHERE r.ledger=CASE WHEN `+resourceaccess.CompactReaderSQL+` THEN 2 ELSE -1 END AND (`+constraint+`)`, args...))
 		if !reflect.DeepEqual(got, want) {
 			for key := range want {
 				if !got[key] {
