@@ -304,13 +304,9 @@
                 id={`grant-${grant.id}-help`}
                 class="mt-0.5 block text-micro text-fg-muted"
               >
-                {grant.description}
-                {#if grant.risk === "high"}
-                  <span class="block text-warn-text"
-                    >It can hand permissions, this one included, to other
-                    agents.</span
-                  >
-                {/if}
+                <span class:text-warn-text={grant.risk === "high"}
+                  >{grant.description}</span
+                >
                 {#if blocked}<span class="block">{blocked}</span>{/if}
               </span>
             </span>

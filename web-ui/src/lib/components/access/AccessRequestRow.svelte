@@ -82,7 +82,8 @@
           >{" "}<span class="font-medium">{host}</span>{/if}
       </p>
       {#if askedAt}
-        <span class="text-micro text-fg-muted"
+        <span
+          class="text-micro text-fg-muted {confirming ? '' : 'max-sm:hidden'}"
           >asked <Time value={askedAt} {now} /></span
         >
       {/if}
@@ -216,10 +217,14 @@
           disabled={Boolean(busy)}
           onclick={() => startConfirm("deny")}>Deny…</Button
         >
-        {#if expiresIn}
-          <span class="ml-auto text-micro text-fg-muted"
-            >expires in {expiresIn}</span
-          >
+        {#if expiresIn || askedAt}
+          <span class="ml-auto text-right text-micro text-fg-muted">
+            {#if askedAt}<span class="block sm:hidden"
+                >asked <Time value={askedAt} {now} /></span
+              >{/if}
+            {#if expiresIn}<span class="block">expires in {expiresIn}</span
+              >{/if}
+          </span>
         {/if}
       </div>
     {/if}
@@ -231,6 +236,11 @@
     display: flex;
     gap: 0.75rem;
     padding: 1rem;
+  }
+  @media (max-width: 639px) {
+    .request-row {
+      padding-block: 0.75rem;
+    }
   }
   .request-confirm {
     padding: 0.75rem;

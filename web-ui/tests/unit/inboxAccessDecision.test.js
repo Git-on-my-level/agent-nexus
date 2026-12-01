@@ -53,7 +53,9 @@ describe("describeGrantAuthority", () => {
     });
     expect(copy).toContain("fleet on build-runner");
     expect(copy).toContain("approve and revoke machines");
-    expect(copy).toContain("grant permissions to other agents");
+    expect(copy).toContain(
+      "give other agents permissions, including Manage agent access",
+    );
     expect(copy).toContain(
       "Principal and human invitation revocation still require a person",
     );

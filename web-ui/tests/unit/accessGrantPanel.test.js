@@ -120,7 +120,11 @@ describe("agent access panel", () => {
     // Every permission carries its plain-language effect and risk.
     const admin = dialog.querySelector('[data-grant-option="access.admin"]');
     expect(admin.textContent).toContain("Highest risk");
-    expect(admin.textContent).toContain("grant permissions to other agents");
+    const adminCopy = admin.textContent.replace(/\s+/g, " ");
+    expect(adminCopy).toContain(
+      "give other agents permissions, including Manage agent access.",
+    );
+    expect(adminCopy.match(/other agents/g)).toHaveLength(1);
     expect(
       dialog.querySelector('[data-grant-option="asks.triage"]').textContent,
     ).toContain("Moderate risk");

@@ -39,7 +39,7 @@
 </script>
 
 <li
-  class="flex gap-3 p-4"
+  class="flex gap-3 p-4 max-sm:py-3"
   data-host-enrollment={enrollment.id}
   aria-label={`Enrollment request from ${enrollment.requested_slug}`}
 >
