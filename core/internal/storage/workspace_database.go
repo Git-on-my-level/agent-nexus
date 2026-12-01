@@ -55,7 +55,7 @@ func initializeWorkspaceDatabaseWithLink(ctx context.Context, path string, link 
 	if linkErr == nil || errors.Is(linkErr, os.ErrExist) {
 		return nil
 	}
-	// Some filesystems refuse hardlinks. Keep the same creation mode and
+	// Some filesystems refuse hardlinks. Keep the same creation mode (0644 before umask, as SQLite itself creates it) and
 	// reserve the destination exclusively before initializing it in place.
 	if err := createEmptyWorkspaceDatabase(path); err != nil {
 		if errors.Is(err, os.ErrExist) {
@@ -67,7 +67,7 @@ func initializeWorkspaceDatabaseWithLink(ctx context.Context, path string, link 
 }
 
 func createEmptyWorkspaceDatabase(path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o666)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o644)
 	if err != nil {
 		return err
 	}
