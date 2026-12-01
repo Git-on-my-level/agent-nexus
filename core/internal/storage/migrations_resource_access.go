@@ -109,7 +109,16 @@ func installCompleteResourceAccess(ctx context.Context, tx *sql.Tx) error {
 // These ownership edges are separate from navigational ref_edges: replacing a
 // record's top-level refs must never discard payload-derived authorization.
 func installResourceAccessEdges(ctx context.Context, tx *sql.Tx) error {
-	return installResourceAccessSourceEdges(ctx, tx, resourceaccess.OwnershipSources)
+	if err := installResourceAccessSourceEdges(ctx, tx, resourceaccess.OwnershipSources); err != nil {
+		return err
+	}
+	// An earlier repair can replay after migration 164 and reset both the
+	// edge ledger and the event writer. Restore the alias index in that transaction.
+	grouped, err := sqliteTableExists(ctx, tx, eventAliasGroup)
+	if err != nil || !grouped {
+		return err
+	}
+	return installEventAliasIndex(ctx, tx)
 }
 
 func installResourceAccessSourceEdges(ctx context.Context, tx *sql.Tx, sources []resourceaccess.OwnershipSource) error {

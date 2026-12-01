@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,11 +31,17 @@ func TestAdmissionRebuildPreservesEventAliasAccess(t *testing.T) {
 		aliasFixtureTime, aliasFixtureTime, aliasFixtureTime)
 	// The two members reach the denied root only through the shared alias.
 	exec(`INSERT INTO ` + eventAliasAttach + ` VALUES
-		('grouped-first','shared-group','{"aliases":["private-ticket"]}'),
-		('grouped-second','shared-group','{"aliases":["private-ticket"]}')`)
+		('grouped-first','shared-group','{"aliases":["private-ticket","public-ticket"]}'),
+		('grouped-second','shared-group','{"aliases":["private-ticket","public-ticket"]}')`)
 
 	check := func() {
 		t.Helper()
+		var aliases string
+		scopeMust(t, db.QueryRowContext(ctx, `SELECT COALESCE(group_concat(target_ref ORDER BY target_ref),'')
+			FROM resource_access_edges WHERE source_kind=? AND source_id='shared-group'`, eventAliasKind).Scan(&aliases))
+		if aliases != "private-ticket,public-ticket" {
+			t.Fatalf("shared group edges = %q, want private-ticket,public-ticket", aliases)
+		}
 		var links string
 		scopeMust(t, db.QueryRowContext(ctx, `SELECT COALESCE(group_concat(json_array(origin_id,via_id,parent_kind,parent_id,child_kind,child_id,ledger) ORDER BY child_id),'')
 			FROM resource_access_admission_links WHERE origin='event_alias'`).Scan(&links))
@@ -68,6 +75,44 @@ func TestAdmissionRebuildPreservesEventAliasAccess(t *testing.T) {
 	scopeMust(t, applyMigrations(ctx, db))
 	scopeMust(t, applyMigrations(ctx, db)) // Verify the rebuilt schema on the next open.
 	check()
+
+	exec(`DELETE FROM resource_access_edges WHERE source_kind=? AND target_ref='private-ticket'`, eventAliasKind)
+	if err := applyMigrations(ctx, db); err == nil || !strings.Contains(err.Error(), "recorded migration 164: event alias group edges missing") {
+		t.Fatalf("migration verification with one missing group edge: %v", err)
+	}
+	exec(`DELETE FROM resource_access_edges WHERE source_kind=?`, eventAliasKind)
+	exec(`DELETE FROM schema_migrations WHERE version=?`, eventAliasIndexVersion)
+	scopeMust(t, applyMigrations(ctx, db))
+	check()
+
+	exec(`DELETE FROM schema_migrations WHERE version=57`)
+	scopeMust(t, applyMigrations(ctx, db)) // The earlier repair clears all raw edges.
+	scopeMust(t, applyMigrations(ctx, db))
+	check()
+}
+
+func TestEventAliasMigrationVerifySchema(t *testing.T) {
+	ctx := context.Background()
+	db := mainHistoryDatabase(t, t.TempDir(), eventAliasIndexVersion)
+	defer db.Close()
+	for _, object := range []struct{ kind, name string }{
+		{"TABLE", eventAliasGroup},
+		{"TABLE", eventAliasMember},
+		{"VIEW", eventAliasAttach},
+		{"TRIGGER", "access_event_alias_attach_insert"},
+		{"TRIGGER", "access_events_insert"},
+	} {
+		t.Run(object.name, func(t *testing.T) {
+			tx, err := db.BeginTx(ctx, nil)
+			scopeMust(t, err)
+			defer tx.Rollback()
+			_, err = tx.ExecContext(ctx, "DROP "+object.kind+" "+object.name)
+			scopeMust(t, err)
+			if err := verifyEventAliasIndex(ctx, tx); err == nil || !strings.Contains(err.Error(), object.name) {
+				t.Fatalf("migration verification after dropping %s: %v", object.name, err)
+			}
+		})
+	}
 }
 
 func TestEventAliasMigrationReplay(t *testing.T) {
@@ -367,6 +412,57 @@ func TestMigration164PreservesEventAliasAccess(t *testing.T) {
 	insertEvent("live-event", "public-card", "flat", "work_snapshot", public)
 	if got := edgeCount("live-event"); got >= oldCount {
 		t.Fatalf("flat writer stored %d edges, historical wrapped writer stored %d", got, edgeCount("history-root"))
+	}
+	exec(`UPDATE events SET payload_json=json_set(payload_json,'$.detail',?,'$.marker','obsolete-atom') WHERE id='live-event'`,
+		strings.Repeat("long direct atom ", 20))
+	edgeRows := func(sourceKind, sourceID string) string {
+		t.Helper()
+		var rows string
+		scopeMust(t, db.QueryRow(`SELECT COALESCE(group_concat(json_array(rowid,target_ref) ORDER BY rowid),'')
+			FROM resource_access_edges WHERE source_kind=? AND source_id=?`, sourceKind, sourceID).Scan(&rows))
+		return rows
+	}
+	groupID := func() string {
+		t.Helper()
+		var id string
+		scopeMust(t, db.QueryRow(`SELECT group_id FROM `+eventAliasMember+` WHERE event_id='live-event'`).Scan(&id))
+		return id
+	}
+	epoch := func() int64 {
+		t.Helper()
+		var version int64
+		scopeMust(t, db.QueryRow(`SELECT version FROM resource_access_epoch WHERE singleton=1`).Scan(&version))
+		return version
+	}
+	group, version := groupID(), epoch()
+	directRows, groupRows := edgeRows("event", "live-event"), edgeRows(eventAliasKind, group)
+	exec(`UPDATE events SET payload_json=payload_json,refs_json=refs_json,trash_reason=trash_reason WHERE id='live-event'`)
+	if epoch() != version || groupID() != group || edgeRows("event", "live-event") != directRows || edgeRows(eventAliasKind, group) != groupRows {
+		t.Fatal("identical update changed the epoch, membership, or edge rowids")
+	}
+
+	stableRows := func() string {
+		t.Helper()
+		var rows string
+		scopeMust(t, db.QueryRow(`SELECT group_concat(rowid ORDER BY rowid) FROM resource_access_edges
+			WHERE source_kind='event' AND source_id='live-event' AND (target_ref='card:public-card' OR ref_external=1)`).Scan(&rows))
+		return rows
+	}
+	retained := stableRows()
+	exec(`UPDATE events SET payload_json=json_set(payload_json,'$.source_refs[0].identifier_aliases[1]','unpublished-alias','$.marker','replacement-atom') WHERE id='live-event'`)
+	if groupID() == group || epoch() <= version {
+		t.Fatal("changed payload did not replace the group membership and advance the epoch")
+	}
+	if got := stableRows(); got != retained {
+		t.Fatalf("changed payload replaced unchanged inline or long edge rowids: %s -> %s", retained, got)
+	}
+	if got := edgeRows("event", "live-event"); strings.Contains(got, "obsolete-atom") ||
+		!strings.Contains(got, "replacement-atom") || !strings.Contains(got, "unpublished-alias") {
+		t.Fatalf("changed payload left incorrect direct edges: %s", got)
+	}
+	if got := edgeRows(eventAliasKind, groupID()); strings.Contains(got, "tracker:10") ||
+		!strings.Contains(got, "item-10") || edgeRows(eventAliasKind, group) != groupRows {
+		t.Fatalf("changed payload left incorrect group edges: %s", got)
 	}
 	exec(`UPDATE events SET trash_reason='item-10' WHERE id='live-event'`)
 	var count int
