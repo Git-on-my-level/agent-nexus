@@ -35,12 +35,19 @@ func newCompressionJob(ctx context.Context, db *sql.DB, blobRoot string, logf fu
 		}
 	}
 	if blobRoot != "" {
-		done, err := compressionClassDone(ctx, db, blobCompressionClass)
+		root, err := filepath.Abs(blobRoot)
+		if err != nil {
+			return nil, err
+		}
+		var done bool
+		err = db.QueryRowContext(ctx, `SELECT EXISTS(
+			SELECT 1 FROM storage_compression_state WHERE class=? AND cursor=? AND done=1)`,
+			blobCompressionClass, []byte(root)).Scan(&done)
 		if err != nil {
 			return nil, err
 		}
 		if !done {
-			job.blobs = &blobScan{root: filepath.Clean(blobRoot)}
+			job.blobs = &blobScan{root: root}
 		}
 	}
 	return job, nil
@@ -115,10 +122,16 @@ func (j *compressionJob) saveBlobProgress(ctx context.Context) error {
 		return err
 	}
 	defer cleanup()
-	_, err = tx.ExecContext(ctx, `INSERT INTO storage_compression_state(class,done,visited,rewritten,bytes_before,bytes_after)
-		VALUES(?,?,?,?,?,?) ON CONFLICT(class) DO UPDATE SET done=max(done,excluded.done),visited=visited+excluded.visited,
+	// The local blob class uses cursor for its root. Discard progress from a
+	// different store (or from before root tracking) in the same transaction.
+	root := []byte(j.blobs.root)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM storage_compression_state WHERE class=? AND cursor IS NOT ?`, blobCompressionClass, root); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO storage_compression_state(class,cursor,done,visited,rewritten,bytes_before,bytes_after)
+		VALUES(?,?,?,?,?,?,?) ON CONFLICT(class) DO UPDATE SET done=max(done,excluded.done),visited=visited+excluded.visited,
 		rewritten=rewritten+excluded.rewritten,bytes_before=bytes_before+excluded.bytes_before,bytes_after=bytes_after+excluded.bytes_after`,
-		blobCompressionClass, p.Done, p.Visited, p.Rewritten, p.BytesBefore, p.BytesAfter)
+		blobCompressionClass, root, p.Done, p.Visited, p.Rewritten, p.BytesBefore, p.BytesAfter)
 	if err != nil {
 		return err
 	}

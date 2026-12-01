@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -181,11 +182,54 @@ func TestStorageCompressionCannotResurrectCollectedBlob(t *testing.T) {
 	}
 }
 
+// Exported from the v0.13.85 checkout's migrated database with:
+//
+//	SELECT type,name,sql FROM sqlite_schema WHERE type IN ('trigger','view')
+//	AND (instr(lower(sql),'content_refs_json')
+//	  OR instr(lower(sql),'resource_access_atom_bodies')
+//	  OR instr(lower(sql),'anx_resource_atom_body')) ORDER BY rowid
+func installReleasedCompressionSchema(t *testing.T, db *sql.DB) {
+	t.Helper()
+	data, err := os.ReadFile("testdata/compression_schema_v0.13.85.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Objects []struct{ Type, Name, SQL string }
+	}
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	for _, object := range fixture.Objects {
+		if _, err := db.Exec("DROP " + object.Type + " " + object.Name); err != nil {
+			t.Fatalf("drop replayed %s: %v", object.Name, err)
+		}
+	}
+	for _, object := range fixture.Objects {
+		if _, err := db.Exec(object.SQL); err != nil {
+			t.Fatalf("install released %s: %v", object.Name, err)
+		}
+	}
+}
+
 func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
 	db := mainHistoryDatabase(t, t.TempDir(), compressionVersion-1)
 	defer db.Close()
+	installReleasedCompressionSchema(t, db)
+	verify := func() error {
+		t.Helper()
+		tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		return verifyStorageCompression(ctx, tx)
+	}
+	if err := verify(); err == nil {
+		t.Fatal("released schema should contain raw readers")
+	}
 	manifest := resourceaccess.ReferenceManifest(`["document:private","$` + strings.Repeat("long prose ", 200) + `"]`)
 	insert := `INSERT INTO artifacts(id,kind,created_at,created_by,content_type,content_hash,content_refs_json)
 		VALUES(?,'doc','2026-01-01','owner','text/plain','fixture',?)`
@@ -201,17 +245,33 @@ func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
 	if err := db.QueryRowContext(ctx, edgeQuery, "legacy").Scan(&originalEdge); err != nil {
 		t.Fatal(err)
 	}
+	artifactEdges := func() string {
+		t.Helper()
+		var snapshot string
+		if err := db.QueryRowContext(ctx, `SELECT json_group_array(json_array(edge_id,source_id,target_ref,ref_external) ORDER BY edge_id)
+			FROM resource_access_edges WHERE source_kind='artifact'`).Scan(&snapshot); err != nil {
+			t.Fatal(err)
+		}
+		return snapshot
+	}
+	originalEdges := artifactEdges()
 	// Use the same schema-only upgrade as the offline tool.
 	if err := configureOfflineCompression(ctx, db); err != nil {
 		t.Fatal(err)
+	}
+	if err := verify(); err != nil {
+		t.Fatal(err)
+	}
+	if got := artifactEdges(); got != originalEdges {
+		t.Fatalf("migration changed artifact ownership edges: %s -> %s", originalEdges, got)
 	}
 	compressed, err := compressRows(ctx, db, compressionTables[1])
 	if err != nil || compressed.Rewritten != 1 {
 		t.Fatalf("manifest rewrite = %+v, %v", compressed, err)
 	}
 	var edge int64
-	if err := db.QueryRowContext(ctx, edgeQuery, "legacy").Scan(&edge); err != nil || edge != originalEdge {
-		t.Fatalf("encoding-only update rebuilt the edge: %d -> %d, %v", originalEdge, edge, err)
+	if got := artifactEdges(); got != originalEdges {
+		t.Fatalf("encoding-only update changed artifact ownership edges: %s -> %s", originalEdges, got)
 	}
 	for _, tc := range []struct {
 		name, mode, manifestType string
@@ -251,34 +311,58 @@ func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
 	}
 }
 
-func TestStorageCompressionHonorsCompletedBlobPass(t *testing.T) {
+func TestStorageCompressionBlobCompletionTracksRoot(t *testing.T) {
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
 	db, _ := compressionFixture(t)
 	defer db.Close()
 	for _, class := range []string{"artifacts", "resource_access_atom_bodies", "local_blobs"} {
-		if _, err := db.ExecContext(ctx, `INSERT INTO storage_compression_state(class,done) VALUES(?,1)`, class); err != nil {
+		if _, err := db.ExecContext(ctx, `INSERT INTO storage_compression_state(class,done,visited) VALUES(?,1,10)`, class); err != nil {
 			t.Fatal(err)
 		}
 	}
-	root := t.TempDir()
-	data := bytes.Repeat([]byte("new raw blob after completion"), 100)
-	path := filepath.Join(root, fmt.Sprintf("%x", sha256.Sum256(data)))
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	job, err := newCompressionJob(ctx, db, root, t.Logf)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer job.close()
-	for done := false; !done; {
-		var err error
-		done, err = job.step(ctx)
+	runPass := func(root string) {
+		t.Helper()
+		job, err := newCompressionJob(ctx, db, root, t.Logf)
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer job.close()
+		if done, err := job.step(ctx); err != nil || !done {
+			t.Fatalf("blob pass finished = %t, %v", done, err)
+		}
 	}
+	root := t.TempDir()
+	missing := filepath.Join(root, "missing")
+	runPass(missing)
+	var savedRoot []byte
+	var done bool
+	var visited int
+	progressQuery := `SELECT cursor,done,visited FROM storage_compression_state WHERE class=?`
+	if err := db.QueryRowContext(ctx, progressQuery, blobCompressionClass).Scan(&savedRoot, &done, &visited); err != nil ||
+		string(savedRoot) != missing || !done || visited != 0 {
+		t.Fatalf("missing root progress: root=%q done=%t visited=%d, %v", savedRoot, done, visited, err)
+	}
+	writeRaw := func(data []byte) string {
+		t.Helper()
+		path := filepath.Join(root, fmt.Sprintf("%x", sha256.Sum256(data)))
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	first := writeRaw(bytes.Repeat([]byte("legacy raw blob"), 100))
+	runPass(root)
+	if got, err := os.ReadFile(first); err != nil || !bytes.HasPrefix(got, []byte(storagecodec.BlobMagic)) {
+		t.Fatalf("new root's blob was not packed: %d bytes, %v", len(got), err)
+	}
+	if err := db.QueryRowContext(ctx, progressQuery, blobCompressionClass).Scan(&savedRoot, &done, &visited); err != nil ||
+		string(savedRoot) != root || !done || visited != 1 {
+		t.Fatalf("new root progress: root=%q done=%t visited=%d, %v", savedRoot, done, visited, err)
+	}
+	data := bytes.Repeat([]byte("new raw blob after completion"), 100)
+	path := writeRaw(data)
+	runPass(root)
 	got, err := os.ReadFile(path)
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("completed blob pass rewrote a new raw blob: %d bytes, %v", len(got), err)
@@ -336,7 +420,11 @@ func TestOfflineStorageCompressionRequiresAndRecordsMigrations(t *testing.T) {
 			ctx := context.Background()
 			db := mainHistoryDatabase(t, t.TempDir(), version)
 			defer db.Close()
-			err := configureOfflineCompression(ctx, db)
+			progress, err := StorageCompressionStatus(ctx, db)
+			if err != nil || len(progress) != 0 {
+				t.Fatalf("status before migration 164 = %v, %v", progress, err)
+			}
+			err = configureOfflineCompression(ctx, db)
 			if version < compressionVersion-1 {
 				if err == nil {
 					t.Fatal("offline compression accepted an older migration ledger")

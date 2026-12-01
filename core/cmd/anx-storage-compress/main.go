@@ -39,6 +39,10 @@ func run() int {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
+		if len(progress) == 0 {
+			fmt.Println("storage compression not installed")
+			return 0
+		}
 		for _, p := range progress {
 			fmt.Printf("class=%s done=%t visited=%d rewritten=%d bytes_before=%d bytes_after=%d", p.Class, p.Done, p.Visited, p.Rewritten, p.BytesBefore, p.BytesAfter)
 			if p.Class != "local_blobs" {

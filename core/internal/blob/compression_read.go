@@ -83,7 +83,7 @@ func OpenLocalFile(ctx context.Context, path, hash string) (io.ReadCloser, int64
 			var first [1]byte
 			var n int
 			n, err = decoder.Read(first[:])
-			if err == nil || (size == 0 && errors.Is(err, io.EOF)) {
+			if err == nil || (size == 0 && errors.Is(err, io.EOF) && (hash == "" || hash == blobContentHash(nil))) {
 				r := &decodedFile{reader: decoder, payload: io.MultiReader(bytes.NewReader(first[:n]), decoder), file: file, address: hash}
 				if hash != "" {
 					r.digest = newSHA256Hasher()
