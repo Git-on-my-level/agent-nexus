@@ -46,7 +46,7 @@
   class:agent-row--selected={selected}
   aria-current={selected ? "true" : undefined}
   data-directory-agent={entry.handle}
-  data-agent-status={status}
+  data-agent-state={status}
 >
   <span class="agent-row__dot agent-dot--{status}" aria-hidden="true"></span>
   <div class="agent-row__name">
