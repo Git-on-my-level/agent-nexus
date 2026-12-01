@@ -90,9 +90,9 @@ const HOSTS = [
     ],
   },
   {
-    slug: "m4-air",
+    slug: "studio-air",
     os: "owner",
-    hostname: "m4-air.local",
+    hostname: "studio-air.local",
     adapters: ["claude", "codex"],
     active: 4,
     idle: 45,
