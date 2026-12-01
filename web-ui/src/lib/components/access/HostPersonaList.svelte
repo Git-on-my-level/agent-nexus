@@ -15,6 +15,7 @@
     now = Date.now(),
     canRestore = false,
     restoring = "",
+    selectedId = "",
     onopen = () => {},
     onrestore = () => {},
   } = $props();
@@ -39,6 +40,7 @@
       {now}
       {canRestore}
       restoring={restoring === entry.id}
+      selected={selectedId === entry.id}
       {onopen}
       {onrestore}
     />

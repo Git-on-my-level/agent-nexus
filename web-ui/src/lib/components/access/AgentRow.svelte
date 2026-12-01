@@ -15,6 +15,7 @@
     now = Date.now(),
     canRestore = false,
     restoring = false,
+    selected = false,
     onopen = () => {},
     onrestore = () => {},
   } = $props();
@@ -42,6 +43,8 @@
 <li
   class="agent-row"
   class:agent-row--muted={entry.archived}
+  class:agent-row--selected={selected}
+  aria-current={selected ? "true" : undefined}
   data-directory-agent={entry.handle}
   data-agent-status={status}
 >
@@ -128,6 +131,13 @@
   }
   .agent-row:hover {
     background: var(--panel-hover);
+  }
+  /* The agent whose panel is open stays marked behind the sheet. */
+  .agent-row--selected,
+  .agent-row--selected:hover {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--accent) 45%, transparent);
   }
   .agent-row--muted .agent-row__name {
     opacity: 0.75;

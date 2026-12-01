@@ -484,6 +484,7 @@
           canRestore={isHumanPrincipal}
           restoring={restoringId}
           {restoreError}
+          selectedId={panelAgentId}
           grantsIncomplete={!access.principalsComplete}
           onopen={(entry) => (panelAgentId = entry.id)}
           onrestore={restoreFromRow}

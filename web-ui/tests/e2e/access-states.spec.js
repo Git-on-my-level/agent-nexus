@@ -513,10 +513,10 @@ for (const viewport of AUDIT_VIEWPORTS) {
       api.hold = {};
       const main = page.getByRole("main");
       await expect(main.locator('[data-host="workstation-a"]')).toBeVisible();
-      // Agents appear under their host with the roster's state, humans by
+      // Agents appear in the directory with the roster's state, humans by
       // name, the legacy agent on its own; ids stay behind copy buttons.
       await expect(
-        main.locator('[data-host-agent="codex.workstation-a"]'),
+        main.locator('[data-directory-agent="codex.workstation-a"]'),
       ).toContainText("Working");
       await expect(main.getByText("riley@example.com")).toBeVisible();
       await expect(main.getByText("Standalone agents")).toBeVisible();

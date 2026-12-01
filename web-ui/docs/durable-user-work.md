@@ -636,12 +636,17 @@ This is a conservative syntactic guard, not arbitrary JavaScript dataflow proof.
 ### Online-only permission changes
 
 `auth.grants.set` left the outbox on purpose. A permission change typed into a
-stale or offline tab must never replay later, so the Access grant control keeps
-its unsaved selection as a device-only draft (`grants:<principal-id>`) and
-sends one online `PUT /auth/principals/{id}/grants` carrying
-`expected_grants`, the grants the page read. Core refuses a stale read with
-409 `grants_conflict` and changes nothing; the page re-reads and keeps the
-reader's selection with a visible error. The allowlist marks the call
+stale or offline tab must never replay later, so the Access grant panel
+(`AgentPermissions.svelte`) keeps its unsaved selection as a device-only draft
+(`grants:<principal-id>`; closing the panel or reloading restores it and says
+so) and sends one online `PUT /auth/principals/{id}/grants` carrying
+`expected_grants`, the grants the panel showed. Core refuses a stale read with
+409 `grants_conflict` and changes nothing; the panel re-reads, replays the
+reader's additions and removals on top of the grants core now holds (so the
+next save cannot quietly undo the other change) and says what the other person
+changed. A send with no answer keeps its `request_key`, re-reads, and either
+finds the change landed or offers a retry under the same key, which core
+replays rather than applying twice. The allowlist marks the call
 `online-only`. Rows an older build queued under `auth.grants.set` are never
 sent: they turn into attention rows telling the reader to redo the change.
 
@@ -655,7 +660,9 @@ attempt, refuses sending on storage failure, and retains text on uncertain
 failure. Confirmation clears only matching local and persisted text, preserving
 newer edits; identity changes and unmount fence late confirmation. No automatic
 retry or new outbox adapter is enabled for this endpoint. The direct `patchHost`
-call remains in the allowlist.
+call remains in the allowlist, now under `lib/accessPageData.svelte.js`, where
+the Access page's reads and writes moved unchanged when the page was split; a
+restored exclusion draft opens its host row so the text is in view.
 
 `PATCH /hosts/{host_id}` has no `request_key` or optimistic base in
 `HostPatchRequest`. It replaces exclusions and invalidates sessions; retrying a

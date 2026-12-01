@@ -30,6 +30,7 @@
     canRestore = false,
     restoring = "",
     restoreError = "",
+    selectedId = "",
     grantsIncomplete = false,
     onopen = () => {},
     onrestore = () => {},
@@ -68,6 +69,10 @@
     [filters.tab, filters.query, filters.hostId, filters.permission].join("\n"),
   );
 
+  function set(key, value) {
+    filters = { ...filters, [key]: value };
+  }
+
   function clearFilters() {
     filters = { ...filters, query: "", hostId: "", permission: "" };
   }
@@ -88,7 +93,8 @@
       <Icon name="search" class="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
       <span class="sr-only">Search agents</span>
       <input
-        bind:value={filters.query}
+        value={filters.query}
+        oninput={(event) => set("query", event.currentTarget.value)}
         type="search"
         class="min-w-0 flex-1 bg-transparent text-meta text-fg placeholder:text-fg-subtle focus:outline-none"
         placeholder="Search by agent, host or permission"
@@ -99,7 +105,8 @@
       />
     </label>
     <select
-      bind:value={filters.hostId}
+      value={filters.hostId}
+      onchange={(event) => set("hostId", event.currentTarget.value)}
       class="directory-select"
       aria-label="Filter by host"
       data-directory-host
@@ -110,7 +117,8 @@
       {/each}
     </select>
     <select
-      bind:value={filters.permission}
+      value={filters.permission}
+      onchange={(event) => set("permission", event.currentTarget.value)}
       class="directory-select"
       aria-label="Filter by permission"
       data-directory-permission
@@ -169,6 +177,7 @@
             {now}
             {canRestore}
             {restoring}
+            {selectedId}
             {onopen}
             {onrestore}
           />

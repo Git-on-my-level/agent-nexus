@@ -102,10 +102,12 @@
     return ids.map((id) => grantInfo(id).label).join(", ");
   }
 
-  function describeChange(change) {
+  /** "gave X; removed Y", as a saved summary or as what someone else did. */
+  function describeChange(change, who = "") {
     const parts = [];
     if (change.added.length) parts.push(`gave ${labels(change.added)}`);
     if (change.removed.length) parts.push(`removed ${labels(change.removed)}`);
+    if (who) return `${who} ${parts.join(" and ")}`;
     return `Saved for ${name}: ${parts.join("; ")}.`;
   }
 
@@ -152,10 +154,23 @@
         attempt = null;
         const latest = cause?.body?.error?.details?.current_grants;
         if (Array.isArray(latest)) override = orderedGrants(latest);
-        status = "conflict";
-        message = `Someone changed ${name}’s permissions while you were editing, so nothing was saved. The list now shows what it holds and keeps your selection. Check the changes and save again.`;
         await onsaved();
-        if (entry.grants !== null) override = null;
+        const base = orderedGrants(override ?? entry.grants ?? expected);
+        if (entry.grants !== null && same(entry.grants, base)) override = null;
+        // Keep the reader's change, replayed on top of what core now holds,
+        // rather than a selection that would quietly undo the other change.
+        const rebased = orderedGrants([
+          ...base.filter((id) => !change.removed.includes(id)),
+          ...change.added,
+        ]);
+        draft = same(rebased, base) ? null : rebased;
+        const theirs = grantDiff(expected, base);
+        status = "conflict";
+        message = `Someone changed ${name}’s permissions while you were editing${
+          theirs.added.length || theirs.removed.length
+            ? ` (${describeChange(theirs, "they")})`
+            : ""
+        }, so nothing was saved. Your change is kept on top of theirs; check it and save again.`;
         return;
       }
       if (code) {

@@ -234,8 +234,25 @@ describe("agent access panel", () => {
       document.querySelector('[data-save-state="conflict"]').textContent,
     ).toContain("Someone changed grok-bot-pm’s permissions");
     expect(onsaved).toHaveBeenCalled();
-    // The selection is kept; the change list is now against what core holds.
+    // The reader's change is replayed on top of what core now holds, so the
+    // other person's grant is not quietly undone by the next save.
+    expect(
+      document.querySelector('[data-save-state="conflict"]').textContent,
+    ).toContain("they gave Answer asks under a ruling");
     expect(box("asks.triage").checked).toBe(true);
+    expect(box("asks.answer_under_ruling").checked).toBe(true);
+    expect(
+      document.querySelector('[data-diff-added="asks.triage"]'),
+    ).not.toBeNull();
+    expect(document.querySelector("[data-diff-removed]")).toBeNull();
+    await fireEvent.click(saveButton());
+    await waitFor(() =>
+      expect(coreClientMock.setPrincipalGrants).toHaveBeenCalledTimes(2),
+    );
+    expect(coreClientMock.setPrincipalGrants.mock.calls[1][1]).toMatchObject({
+      grants: ["asks.triage", "asks.answer_under_ruling"],
+      expected_grants: ["asks.answer_under_ruling"],
+    });
   });
 
   it("retries an unconfirmed save with the same request key", async () => {
