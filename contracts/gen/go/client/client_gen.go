@@ -444,7 +444,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"asks.presentation.get", "asks.resolve", "asks.retire", "asks.revise", "asks.triage"},
+		Adjacent:  []string{"asks.lint", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.revise", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.delivery",
@@ -471,6 +471,85 @@ var CommandRegistry = []CommandSpec{
 		Adjacent:   []string{"asks.delivery", "asks.stream", "asks.subscribe"},
 	},
 	{
+		CommandID: "asks.lint",
+		CLIPath:   "ask lint",
+		Group:     "ask",
+		Method:    "POST",
+		Path:      "/ask-lint",
+		InputMode: "json-body",
+		Stability: "beta",
+		Concepts:  []string{"inbox"},
+		Adjacent:  []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.revise", "asks.triage"},
+	},
+	{
+		CommandID:  "asks.policy.confirm",
+		CLIPath:    "policy confirm",
+		Group:      "policy",
+		Method:     "POST",
+		Path:       "/ask-policy/{version}/confirm",
+		PathParams: []string{"version"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox"},
+		Adjacent:   []string{"asks.policy.edit", "asks.policy.history", "asks.policy.propose", "asks.policy.reject", "asks.policy.show"},
+	},
+	{
+		CommandID: "asks.policy.edit",
+		CLIPath:   "policy edit",
+		Group:     "policy",
+		Method:    "PUT",
+		Path:      "/ask-policy",
+		InputMode: "json-body",
+		Stability: "beta",
+		Concepts:  []string{"inbox"},
+		Adjacent:  []string{"asks.policy.confirm", "asks.policy.history", "asks.policy.propose", "asks.policy.reject", "asks.policy.show"},
+	},
+	{
+		CommandID: "asks.policy.history",
+		CLIPath:   "policy history",
+		Group:     "policy",
+		Method:    "GET",
+		Path:      "/ask-policy/versions",
+		InputMode: "none",
+		Stability: "beta",
+		Concepts:  []string{"inbox"},
+		Adjacent:  []string{"asks.policy.confirm", "asks.policy.edit", "asks.policy.propose", "asks.policy.reject", "asks.policy.show"},
+	},
+	{
+		CommandID: "asks.policy.propose",
+		CLIPath:   "policy propose",
+		Group:     "policy",
+		Method:    "POST",
+		Path:      "/ask-policy/propose",
+		InputMode: "json-body",
+		Stability: "beta",
+		Concepts:  []string{"inbox"},
+		Adjacent:  []string{"asks.policy.confirm", "asks.policy.edit", "asks.policy.history", "asks.policy.reject", "asks.policy.show"},
+	},
+	{
+		CommandID:  "asks.policy.reject",
+		CLIPath:    "policy reject",
+		Group:      "policy",
+		Method:     "POST",
+		Path:       "/ask-policy/{version}/reject",
+		PathParams: []string{"version"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox"},
+		Adjacent:   []string{"asks.policy.confirm", "asks.policy.edit", "asks.policy.history", "asks.policy.propose", "asks.policy.show"},
+	},
+	{
+		CommandID: "asks.policy.show",
+		CLIPath:   "policy show",
+		Group:     "policy",
+		Method:    "GET",
+		Path:      "/ask-policy",
+		InputMode: "none",
+		Stability: "beta",
+		Concepts:  []string{"inbox"},
+		Adjacent:  []string{"asks.policy.confirm", "asks.policy.edit", "asks.policy.history", "asks.policy.propose", "asks.policy.reject"},
+	},
+	{
 		CommandID:  "asks.presentation.get",
 		CLIPath:    "ask presentation",
 		Group:      "ask",
@@ -480,7 +559,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "read"},
-		Adjacent:   []string{"asks.batch.create", "asks.resolve", "asks.retire", "asks.revise", "asks.triage"},
+		Adjacent:   []string{"asks.batch.create", "asks.lint", "asks.resolve", "asks.retire", "asks.revise", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.resolve",
@@ -492,7 +571,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"asks"},
-		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.retire", "asks.revise", "asks.triage"},
+		Adjacent:   []string{"asks.batch.create", "asks.lint", "asks.presentation.get", "asks.retire", "asks.revise", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.retire",
@@ -504,7 +583,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.revise", "asks.triage"},
+		Adjacent:   []string{"asks.batch.create", "asks.lint", "asks.presentation.get", "asks.resolve", "asks.revise", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.revise",
@@ -516,7 +595,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.triage"},
+		Adjacent:   []string{"asks.batch.create", "asks.lint", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.stream",
@@ -552,7 +631,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"asks"},
-		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.revise"},
+		Adjacent:   []string{"asks.batch.create", "asks.lint", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.revise"},
 	},
 	{
 		CommandID: "attention.changes",
@@ -2679,7 +2758,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:   []string{"rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.test", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.create",
@@ -2690,7 +2769,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"rulings.confirm", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.test", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.list",
@@ -2701,7 +2780,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "read"},
-		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.test", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.projection",
@@ -2712,7 +2791,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "query",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "read"},
-		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.revoke", "rulings.test", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.propose",
@@ -2723,7 +2802,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.projection", "rulings.revoke", "rulings.test", "rulings.withdraw"},
 	},
 	{
 		CommandID:  "rulings.revoke",
@@ -2735,7 +2814,19 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.withdraw"},
+		Adjacent:   []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.test", "rulings.withdraw"},
+	},
+	{
+		CommandID:  "rulings.test",
+		CLIPath:    "rulings test",
+		Group:      "rulings",
+		Method:     "POST",
+		Path:       "/rulings/{ruling_id}/matcher/test",
+		PathParams: []string{"ruling_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox"},
+		Adjacent:   []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.withdraw",
@@ -2746,7 +2837,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.test"},
 	},
 	{
 		CommandID:  "runs.get",
@@ -3738,6 +3829,34 @@ func (c *Client) AsksGet(ctx context.Context, pathParams map[string]string, opts
 	return c.Invoke(ctx, "asks.get", pathParams, opts)
 }
 
+func (c *Client) AsksLint(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.lint", nil, opts)
+}
+
+func (c *Client) AsksPolicyConfirm(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.policy.confirm", pathParams, opts)
+}
+
+func (c *Client) AsksPolicyEdit(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.policy.edit", nil, opts)
+}
+
+func (c *Client) AsksPolicyHistory(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.policy.history", nil, opts)
+}
+
+func (c *Client) AsksPolicyPropose(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.policy.propose", nil, opts)
+}
+
+func (c *Client) AsksPolicyReject(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.policy.reject", pathParams, opts)
+}
+
+func (c *Client) AsksPolicyShow(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.policy.show", nil, opts)
+}
+
 func (c *Client) AsksPresentationGet(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "asks.presentation.get", pathParams, opts)
 }
@@ -4348,6 +4467,10 @@ func (c *Client) RulingsPropose(ctx context.Context, opts RequestOptions) (*http
 
 func (c *Client) RulingsRevoke(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "rulings.revoke", pathParams, opts)
+}
+
+func (c *Client) RulingsTest(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "rulings.test", pathParams, opts)
 }
 
 func (c *Client) RulingsWithdraw(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {

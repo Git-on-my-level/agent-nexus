@@ -4,33 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `272`
-
-## `access.index.set-mode`
-
-- CLI path: `access index set-mode`
-- HTTP: `PUT /auth/access/index`
-- Stability: `beta`
-- Surface: `utility`
-- Input mode: `flags`
-- Why: Switch the authorization reader or enable comparison for rollout.
-- Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `invalid_json`, `index_not_ready`
-- Output: Returns `PrivateAccessIndexStatus`.
-- Agent notes: Use a human bearer session. Set compare after closure seeding. Check all readiness flags before selecting on.
-
-## `access.index.status`
-
-- CLI path: `access index status`
-- HTTP: `GET /auth/access/index`
-- Stability: `beta`
-- Surface: `utility`
-- Input mode: `none`
-- Why: Check scan readiness and reader parity for a workspace.
-- Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `human_required`
-- Output: Returns `PrivateAccessIndexStatus`.
-- Agent notes: Use a human bearer session. Compare counters reset when core restarts.
+- Commands: `278`
 
 ## `actors.create`
 
@@ -455,8 +429,8 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Let an agent file N related asks that a human answers in one pass.
 - Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `conflict`, `quota_exceeded`, `review_link_required`
-- Output: Returns `{ batch_id, events }`.
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `conflict`, `quota_exceeded`, `review_link_required`, `ask_lint_failed`
+- Output: Returns `{ batch_id, events, ask_lint }`.
 - Agent notes: Cost is bounded by the batch size (hard cap 10). Each ask passes the same validation as POST /events for human_attention_requested, including requester identity, title rules, markdown hygiene and reference conventions. A review link in shared context covers all members.
 
 ## `asks.delivery`
@@ -484,6 +458,97 @@ Generated from `contracts/anx-openapi.yaml`.
 - Error codes: `not_found`, `auth_required`
 - Output: Returns AskOutcome.
 - Agent notes: Current resource access applies on every read.
+
+## `asks.lint`
+
+- CLI path: `ask lint`
+- HTTP: `POST /ask-lint`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Check an ask without filing it.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskLintEnvelope.
+- Agent notes: Returns findings without filing or recording a match.
+
+## `asks.policy.confirm`
+
+- CLI path: `policy confirm`
+- HTTP: `POST /ask-policy/{version}/confirm`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Confirm a proposed ask policy.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyVersion.
+- Agent notes: Relaxing proposals require direct human confirmation.
+
+## `asks.policy.edit`
+
+- CLI path: `policy edit`
+- HTTP: `PUT /ask-policy`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Replace the workspace ask policy as a human.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyVersion.
+- Agent notes: Use the current active version as base_version.
+
+## `asks.policy.history`
+
+- CLI path: `policy history`
+- HTTP: `GET /ask-policy/versions`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `none`
+- Why: Read ask policy version history.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyHistory.
+- Agent notes: Pass next_before to continue paging.
+
+## `asks.policy.propose`
+
+- CLI path: `policy propose`
+- HTTP: `POST /ask-policy/propose`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Propose a policy merge patch for human review.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyVersion.
+- Agent notes: Include readable event evidence and reuse the key on retry.
+
+## `asks.policy.reject`
+
+- CLI path: `policy reject`
+- HTTP: `POST /ask-policy/{version}/reject`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Reject a proposed ask policy.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyVersion.
+- Agent notes: A human can reject a pending proposal.
+
+## `asks.policy.show`
+
+- CLI path: `policy show`
+- HTTP: `GET /ask-policy`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `none`
+- Why: Read the workspace ask policy.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyResponse.
+- Agent notes: Version zero uses the built-in policy.
 
 ## `asks.presentation.get`
 
@@ -1729,8 +1794,8 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Append an event that links first-class resources and evidence through typed refs.
 - Concepts: `events`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `busy`
-- Output: Returns `{ event }`.
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `busy`
+- Output: Returns `{ event, ask_lint? }` or a filing redirect.
 
 ## `events.get`
 
@@ -2751,6 +2816,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Error codes: `auth_required`, `invalid_token`, `human_required`, `not_found`
 - Output: Returns `{ ruling }`.
 - Agent notes: Human principals only.
+
+## `rulings.test`
+
+- CLI path: `rulings test`
+- HTTP: `POST /rulings/{ruling_id}/matcher/test`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Test a ruling matcher without recording a use.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns RulingMatcherTestResult.
+- Agent notes: Uses the caller’s visibility and requester identity.
 
 ## `rulings.withdraw`
 

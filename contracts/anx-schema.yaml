@@ -908,6 +908,9 @@ reference_conventions:
           description: "{irreversible, cost}: the requester's claim about what the decision risks. irreversible is a boolean; cost is free text of at most 80 characters. Shown as badges; never a sort key."
         supersedes:
           description: "event:<ask-id> of the requester's own open ask this one replaces. Core withdraws that ask when this one is stored, so the human sees one row."
+        facets: {type: object, description: "Optional matcher facets, up to 8 slug keys with string values of at most 80 characters."}
+        lint_waivers: {type: list<object>, description: "Per-rule {code, reason} waiver requests. Reasons are 10 to 500 characters."}
+        why_different: {type: string, description: "Explain changed facts in 20 to 500 characters when filing again."}
         again:
           description: "true files the ask even though the requester has the same question open or a standing ruling covers it, because the facts changed."
       one_question_one_row: >
@@ -937,6 +940,7 @@ reference_conventions:
       refs_must_include: ["inbox:<inbox_item_id>"]
       payload_must_include: ["inbox_item_id", "kind", "response_text", "outcome", "responding_actor_id"]
       optional_payload:
+        skip_reason: {type: string, description: "Optional human feedback on a skip, up to 500 characters."}
         basis: {type: string, description: "Absent for a human answer, default at the deadline, or ruling:<id> for a delegated answer."}
         decided_for: {type: string, description: "Human actor for whom the answer was recorded."}
 

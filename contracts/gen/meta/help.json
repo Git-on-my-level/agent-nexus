@@ -32,14 +32,6 @@
       ]
     },
     {
-      "name": "access",
-      "command_count": 2,
-      "command_ids": [
-        "access.index.set-mode",
-        "access.index.status"
-      ]
-    },
-    {
       "name": "actors",
       "command_count": 2,
       "command_ids": [
@@ -102,9 +94,10 @@
     },
     {
       "name": "ask",
-      "command_count": 6,
+      "command_count": 7,
       "command_ids": [
         "asks.batch.create",
+        "asks.lint",
         "asks.presentation.get",
         "asks.resolve",
         "asks.retire",
@@ -402,6 +395,18 @@
       ]
     },
     {
+      "name": "policy",
+      "command_count": 6,
+      "command_ids": [
+        "asks.policy.confirm",
+        "asks.policy.edit",
+        "asks.policy.history",
+        "asks.policy.propose",
+        "asks.policy.reject",
+        "asks.policy.show"
+      ]
+    },
+    {
       "name": "ref-edges",
       "command_count": 1,
       "command_ids": [
@@ -425,7 +430,7 @@
     },
     {
       "name": "rulings",
-      "command_count": 7,
+      "command_count": 8,
       "command_ids": [
         "rulings.confirm",
         "rulings.create",
@@ -433,6 +438,7 @@
         "rulings.projection",
         "rulings.propose",
         "rulings.revoke",
+        "rulings.test",
         "rulings.withdraw"
       ]
     },
@@ -542,88 +548,8 @@
       ]
     }
   ],
-  "command_count": 272,
+  "command_count": 278,
   "commands": [
-    {
-      "command_id": "access.index.set-mode",
-      "cli_path": "access index set-mode",
-      "group": "access",
-      "method": "PUT",
-      "path": "/auth/access/index",
-      "operation_id": "setPrivateAccessIndexMode",
-      "summary": "Set the private access index mode",
-      "description": "Requires a human session with access.admin. Compare requires seeded roots and closure. On also requires completed provenance and no pending scan generation. Records a changed mode and its authorization audit event atomically.",
-      "why": "Switch the authorization reader or enable comparison for rollout.",
-      "input_mode": "flags",
-      "streaming": {
-        "mode": "none"
-      },
-      "output_envelope": "Returns `PrivateAccessIndexStatus`.",
-      "error_codes": [
-        "auth_required",
-        "invalid_token",
-        "human_required",
-        "invalid_request",
-        "invalid_json",
-        "index_not_ready"
-      ],
-      "concepts": [
-        "auth"
-      ],
-      "stability": "beta",
-      "surface": "utility",
-      "agent_notes": "Use a human bearer session. Set compare after closure seeding. Check all readiness flags before selecting on.",
-      "body_schema": {
-        "required": [
-          {
-            "name": "mode",
-            "type": "string",
-            "enum_values": [
-              "compare",
-              "off",
-              "on"
-            ]
-          }
-        ]
-      },
-      "adjacent_commands": [
-        "access.index.status"
-      ],
-      "go_method": "AccessIndexSetMode",
-      "ts_method": "accessIndexSetMode"
-    },
-    {
-      "command_id": "access.index.status",
-      "cli_path": "access index status",
-      "group": "access",
-      "method": "GET",
-      "path": "/auth/access/index",
-      "operation_id": "getPrivateAccessIndexStatus",
-      "summary": "Read the private access index status",
-      "description": "Requires a human session with access.admin. Returns the workspace mode, readiness by phase, pending scan progress, and comparison counters since core started.",
-      "why": "Check scan readiness and reader parity for a workspace.",
-      "input_mode": "none",
-      "streaming": {
-        "mode": "none"
-      },
-      "output_envelope": "Returns `PrivateAccessIndexStatus`.",
-      "error_codes": [
-        "auth_required",
-        "invalid_token",
-        "human_required"
-      ],
-      "concepts": [
-        "auth"
-      ],
-      "stability": "beta",
-      "surface": "utility",
-      "agent_notes": "Use a human bearer session. Compare counters reset when core restarts.",
-      "adjacent_commands": [
-        "access.index.set-mode"
-      ],
-      "go_method": "AccessIndexStatus",
-      "ts_method": "accessIndexStatus"
-    },
     {
       "command_id": "actors.create",
       "cli_path": "actors create",
@@ -2167,14 +2093,15 @@
       "streaming": {
         "mode": "none"
       },
-      "output_envelope": "Returns `{ batch_id, events }`.",
+      "output_envelope": "Returns `{ batch_id, events, ask_lint }`.",
       "error_codes": [
         "auth_required",
         "invalid_request",
         "invalid_token",
         "conflict",
         "quota_exceeded",
-        "review_link_required"
+        "review_link_required",
+        "ask_lint_failed"
       ],
       "concepts": [
         "inbox",
@@ -2226,6 +2153,7 @@
         ]
       },
       "adjacent_commands": [
+        "asks.lint",
         "asks.presentation.get",
         "asks.resolve",
         "asks.retire",
@@ -2336,6 +2264,520 @@
       "ts_method": "asksGet"
     },
     {
+      "command_id": "asks.lint",
+      "cli_path": "ask lint",
+      "group": "ask",
+      "method": "POST",
+      "path": "/ask-lint",
+      "operation_id": "lintAsk",
+      "summary": "Check an ask without filing it",
+      "why": "Check an ask without filing it.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns AskLintEnvelope.",
+      "error_codes": [
+        "auth_required",
+        "invalid_request",
+        "human_required",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "canonical",
+      "agent_notes": "Returns findings without filing or recording a match.",
+      "body_schema": {
+        "required": [
+          {
+            "name": "event.actor_id",
+            "type": "string"
+          },
+          {
+            "name": "event.provenance.sources",
+            "type": "list\u003cstring\u003e"
+          },
+          {
+            "name": "event.refs",
+            "type": "list\u003cany\u003e"
+          },
+          {
+            "name": "event.summary",
+            "type": "string"
+          },
+          {
+            "name": "event.type",
+            "type": "string"
+          }
+        ],
+        "optional": [
+          {
+            "name": "event.payload",
+            "type": "object"
+          },
+          {
+            "name": "event.provenance.by_field",
+            "type": "object"
+          },
+          {
+            "name": "event.provenance.notes",
+            "type": "string"
+          },
+          {
+            "name": "event.thread_ref",
+            "type": "string"
+          }
+        ]
+      },
+      "adjacent_commands": [
+        "asks.batch.create",
+        "asks.presentation.get",
+        "asks.resolve",
+        "asks.retire",
+        "asks.revise",
+        "asks.triage"
+      ],
+      "go_method": "AsksLint",
+      "ts_method": "asksLint"
+    },
+    {
+      "command_id": "asks.policy.confirm",
+      "cli_path": "policy confirm",
+      "group": "policy",
+      "method": "POST",
+      "path": "/ask-policy/{version}/confirm",
+      "operation_id": "confirmAskPolicy",
+      "summary": "Confirm a proposed ask policy",
+      "why": "Confirm a proposed ask policy.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns AskPolicyVersion.",
+      "error_codes": [
+        "auth_required",
+        "invalid_request",
+        "human_required",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "canonical",
+      "agent_notes": "Relaxing proposals require direct human confirmation.",
+      "body_schema": {
+        "optional": [
+          {
+            "name": "decision_ref",
+            "type": "string"
+          }
+        ]
+      },
+      "path_params": [
+        "version"
+      ],
+      "adjacent_commands": [
+        "asks.policy.edit",
+        "asks.policy.history",
+        "asks.policy.propose",
+        "asks.policy.reject",
+        "asks.policy.show"
+      ],
+      "go_method": "AsksPolicyConfirm",
+      "ts_method": "asksPolicyConfirm"
+    },
+    {
+      "command_id": "asks.policy.edit",
+      "cli_path": "policy edit",
+      "group": "policy",
+      "method": "PUT",
+      "path": "/ask-policy",
+      "operation_id": "putAskPolicy",
+      "summary": "Replace the workspace ask policy as a human",
+      "why": "Replace the workspace ask policy as a human.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns AskPolicyVersion.",
+      "error_codes": [
+        "auth_required",
+        "invalid_request",
+        "human_required",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "canonical",
+      "agent_notes": "Use the current active version as base_version.",
+      "body_schema": {
+        "required": [
+          {
+            "name": "base_version",
+            "type": "integer"
+          },
+          {
+            "name": "rules.schema",
+            "type": "integer",
+            "enum_values": [
+              "1"
+            ]
+          }
+        ],
+        "optional": [
+          {
+            "name": "change_note",
+            "type": "string"
+          },
+          {
+            "name": "notes_md",
+            "type": "string"
+          },
+          {
+            "name": "rules.ask.approval_topics",
+            "type": "list\u003cstring\u003e"
+          },
+          {
+            "name": "rules.ask.batching.group_by",
+            "type": "list\u003cstring\u003e"
+          },
+          {
+            "name": "rules.ask.batching.level",
+            "type": "string",
+            "enum_values": [
+              "enforce",
+              "off",
+              "warn"
+            ]
+          },
+          {
+            "name": "rules.ask.batching.min_group",
+            "type": "integer"
+          },
+          {
+            "name": "rules.ask.default_after",
+            "type": "string"
+          },
+          {
+            "name": "rules.ask.max_alternatives",
+            "type": "integer"
+          },
+          {
+            "name": "rules.ask.max_by",
+            "type": "string"
+          },
+          {
+            "name": "rules.ask.max_title_chars",
+            "type": "integer"
+          },
+          {
+            "name": "rules.ask.max_words",
+            "type": "integer"
+          },
+          {
+            "name": "rules.ask.require",
+            "type": "list\u003cstring\u003e"
+          },
+          {
+            "name": "rules.ask.review_link.accept_kinds",
+            "type": "list\u003cstring\u003e"
+          },
+          {
+            "name": "rules.ask.review_link.required_for",
+            "type": "string",
+            "enum_values": [
+              "all",
+              "approval",
+              "none"
+            ]
+          },
+          {
+            "name": "rules.ask.tone",
+            "type": "string",
+            "enum_values": [
+              "detailed",
+              "plain",
+              "terse"
+            ]
+          },
+          {
+            "name": "rules.learning.agents_may_propose",
+            "type": "boolean"
+          },
+          {
+            "name": "rules.lint.enforce_after",
+            "type": "string"
+          },
+          {
+            "name": "rules.lint.exempt_requesters",
+            "type": "list\u003cstring\u003e"
+          },
+          {
+            "name": "rules.lint.mode",
+            "type": "string",
+            "enum_values": [
+              "enforce",
+              "off",
+              "warn"
+            ]
+          },
+          {
+            "name": "rules.lint.rules",
+            "type": "object"
+          },
+          {
+            "name": "rules.lint.waivable",
+            "type": "object"
+          },
+          {
+            "name": "rules.rulings.auto_resolve",
+            "type": "string",
+            "enum_values": [
+              "answer_reversible",
+              "off",
+              "tell"
+            ]
+          },
+          {
+            "name": "rules.rulings.max_active_matchers",
+            "type": "integer"
+          },
+          {
+            "name": "rules.rulings.max_history_share",
+            "type": "number"
+          },
+          {
+            "name": "rules.rulings.min_agreement",
+            "type": "number"
+          }
+        ]
+      },
+      "adjacent_commands": [
+        "asks.policy.confirm",
+        "asks.policy.history",
+        "asks.policy.propose",
+        "asks.policy.reject",
+        "asks.policy.show"
+      ],
+      "go_method": "AsksPolicyEdit",
+      "ts_method": "asksPolicyEdit"
+    },
+    {
+      "command_id": "asks.policy.history",
+      "cli_path": "policy history",
+      "group": "policy",
+      "method": "GET",
+      "path": "/ask-policy/versions",
+      "operation_id": "listAskPolicyVersions",
+      "summary": "Read ask policy version history",
+      "why": "Read ask policy version history.",
+      "input_mode": "none",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns AskPolicyHistory.",
+      "error_codes": [
+        "auth_required",
+        "invalid_request",
+        "human_required",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "canonical",
+      "agent_notes": "Pass next_before to continue paging.",
+      "adjacent_commands": [
+        "asks.policy.confirm",
+        "asks.policy.edit",
+        "asks.policy.propose",
+        "asks.policy.reject",
+        "asks.policy.show"
+      ],
+      "go_method": "AsksPolicyHistory",
+      "ts_method": "asksPolicyHistory"
+    },
+    {
+      "command_id": "asks.policy.propose",
+      "cli_path": "policy propose",
+      "group": "policy",
+      "method": "POST",
+      "path": "/ask-policy/propose",
+      "operation_id": "proposeAskPolicy",
+      "summary": "Propose a policy merge patch for human review",
+      "why": "Propose a policy merge patch for human review.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns AskPolicyVersion.",
+      "error_codes": [
+        "auth_required",
+        "invalid_request",
+        "human_required",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "canonical",
+      "agent_notes": "Include readable event evidence and reuse the key on retry.",
+      "body_schema": {
+        "required": [
+          {
+            "name": "base_version",
+            "type": "integer"
+          },
+          {
+            "name": "evidence",
+            "type": "list\u003cstring\u003e"
+          },
+          {
+            "name": "idempotency_key",
+            "type": "string"
+          },
+          {
+            "name": "patch",
+            "type": "object"
+          },
+          {
+            "name": "rationale",
+            "type": "string"
+          },
+          {
+            "name": "source_quote",
+            "type": "string"
+          }
+        ],
+        "optional": [
+          {
+            "name": "notes_md",
+            "type": "string"
+          }
+        ]
+      },
+      "adjacent_commands": [
+        "asks.policy.confirm",
+        "asks.policy.edit",
+        "asks.policy.history",
+        "asks.policy.reject",
+        "asks.policy.show"
+      ],
+      "go_method": "AsksPolicyPropose",
+      "ts_method": "asksPolicyPropose"
+    },
+    {
+      "command_id": "asks.policy.reject",
+      "cli_path": "policy reject",
+      "group": "policy",
+      "method": "POST",
+      "path": "/ask-policy/{version}/reject",
+      "operation_id": "rejectAskPolicy",
+      "summary": "Reject a proposed ask policy",
+      "why": "Reject a proposed ask policy.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns AskPolicyVersion.",
+      "error_codes": [
+        "auth_required",
+        "invalid_request",
+        "human_required",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "canonical",
+      "agent_notes": "A human can reject a pending proposal.",
+      "body_schema": {
+        "optional": [
+          {
+            "name": "decision_ref",
+            "type": "string"
+          }
+        ]
+      },
+      "path_params": [
+        "version"
+      ],
+      "adjacent_commands": [
+        "asks.policy.confirm",
+        "asks.policy.edit",
+        "asks.policy.history",
+        "asks.policy.propose",
+        "asks.policy.show"
+      ],
+      "go_method": "AsksPolicyReject",
+      "ts_method": "asksPolicyReject"
+    },
+    {
+      "command_id": "asks.policy.show",
+      "cli_path": "policy show",
+      "group": "policy",
+      "method": "GET",
+      "path": "/ask-policy",
+      "operation_id": "getAskPolicy",
+      "summary": "Read the workspace ask policy",
+      "why": "Read the workspace ask policy.",
+      "input_mode": "none",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns AskPolicyResponse.",
+      "error_codes": [
+        "auth_required",
+        "invalid_request",
+        "human_required",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "canonical",
+      "agent_notes": "Version zero uses the built-in policy.",
+      "adjacent_commands": [
+        "asks.policy.confirm",
+        "asks.policy.edit",
+        "asks.policy.history",
+        "asks.policy.propose",
+        "asks.policy.reject"
+      ],
+      "go_method": "AsksPolicyShow",
+      "ts_method": "asksPolicyShow"
+    },
+    {
       "command_id": "asks.presentation.get",
       "cli_path": "ask presentation",
       "group": "ask",
@@ -2365,6 +2807,7 @@
       ],
       "adjacent_commands": [
         "asks.batch.create",
+        "asks.lint",
         "asks.resolve",
         "asks.retire",
         "asks.revise",
@@ -2418,6 +2861,7 @@
       ],
       "adjacent_commands": [
         "asks.batch.create",
+        "asks.lint",
         "asks.presentation.get",
         "asks.retire",
         "asks.revise",
@@ -2486,6 +2930,7 @@
       ],
       "adjacent_commands": [
         "asks.batch.create",
+        "asks.lint",
         "asks.presentation.get",
         "asks.resolve",
         "asks.revise",
@@ -2578,6 +3023,7 @@
       ],
       "adjacent_commands": [
         "asks.batch.create",
+        "asks.lint",
         "asks.presentation.get",
         "asks.resolve",
         "asks.retire",
@@ -2737,6 +3183,7 @@
       ],
       "adjacent_commands": [
         "asks.batch.create",
+        "asks.lint",
         "asks.presentation.get",
         "asks.resolve",
         "asks.retire",
@@ -8496,13 +8943,13 @@
       "path": "/events",
       "operation_id": "createEvent",
       "summary": "Create event",
-      "description": "New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.",
+      "description": "New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.",
       "why": "Append an event that links first-class resources and evidence through typed refs.",
       "input_mode": "json-body",
       "streaming": {
         "mode": "none"
       },
-      "output_envelope": "Returns `{ event }`.",
+      "output_envelope": "Returns `{ event, ask_lint? }` or a filing redirect.",
       "error_codes": [
         "auth_required",
         "invalid_request",
@@ -8512,6 +8959,7 @@
         "ask_title_too_long",
         "ask_body_invalid",
         "review_link_required",
+        "ask_lint_failed",
         "busy"
       ],
       "concepts": [
@@ -10605,6 +11053,10 @@
           {
             "name": "response_text",
             "type": "string"
+          },
+          {
+            "name": "skip_reason",
+            "type": "string"
           }
         ]
       },
@@ -12214,6 +12666,14 @@
           {
             "name": "decision_ref",
             "type": "string"
+          },
+          {
+            "name": "mode",
+            "type": "string",
+            "enum_values": [
+              "live",
+              "shadow"
+            ]
           }
         ]
       },
@@ -12226,6 +12686,7 @@
         "rulings.propose",
         "rulings.projection",
         "rulings.revoke",
+        "rulings.test",
         "rulings.withdraw"
       ],
       "go_method": "RulingsConfirm",
@@ -12289,6 +12750,7 @@
         "rulings.propose",
         "rulings.projection",
         "rulings.revoke",
+        "rulings.test",
         "rulings.withdraw"
       ],
       "go_method": "RulingsCreate",
@@ -12326,6 +12788,7 @@
         "rulings.propose",
         "rulings.projection",
         "rulings.revoke",
+        "rulings.test",
         "rulings.withdraw"
       ],
       "go_method": "RulingsList",
@@ -12364,6 +12827,7 @@
         "rulings.list",
         "rulings.propose",
         "rulings.revoke",
+        "rulings.test",
         "rulings.withdraw"
       ],
       "go_method": "RulingsProjection",
@@ -12440,6 +12904,48 @@
             "type": "list\u003cstring\u003e"
           },
           {
+            "name": "matcher.answer",
+            "type": "string"
+          },
+          {
+            "name": "matcher.effect",
+            "type": "string",
+            "enum_values": [
+              "answer",
+              "surface",
+              "tell"
+            ]
+          },
+          {
+            "name": "matcher.expires_at",
+            "type": "datetime"
+          },
+          {
+            "name": "matcher.mode",
+            "type": "string",
+            "enum_values": [
+              "live",
+              "shadow"
+            ]
+          },
+          {
+            "name": "matcher.predicates",
+            "type": "list\u003cobject\u003e"
+          },
+          {
+            "name": "matcher.regex",
+            "type": "string"
+          },
+          {
+            "name": "matcher.regex_field",
+            "type": "string",
+            "enum_values": [
+              "action",
+              "text",
+              "title"
+            ]
+          },
+          {
             "name": "relations",
             "type": "list\u003cany\u003e"
           },
@@ -12470,6 +12976,7 @@
         "rulings.list",
         "rulings.projection",
         "rulings.revoke",
+        "rulings.test",
         "rulings.withdraw"
       ],
       "go_method": "RulingsPropose",
@@ -12512,10 +13019,97 @@
         "rulings.list",
         "rulings.propose",
         "rulings.projection",
+        "rulings.test",
         "rulings.withdraw"
       ],
       "go_method": "RulingsRevoke",
       "ts_method": "rulingsRevoke"
+    },
+    {
+      "command_id": "rulings.test",
+      "cli_path": "rulings test",
+      "group": "rulings",
+      "method": "POST",
+      "path": "/rulings/{ruling_id}/matcher/test",
+      "operation_id": "testRulingMatcher",
+      "summary": "Test a ruling matcher without recording a use",
+      "why": "Test a ruling matcher without recording a use.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns RulingMatcherTestResult.",
+      "error_codes": [
+        "auth_required",
+        "invalid_request",
+        "human_required",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "canonical",
+      "agent_notes": "Uses the caller’s visibility and requester identity.",
+      "body_schema": {
+        "required": [
+          {
+            "name": "event.actor_id",
+            "type": "string"
+          },
+          {
+            "name": "event.provenance.sources",
+            "type": "list\u003cstring\u003e"
+          },
+          {
+            "name": "event.refs",
+            "type": "list\u003cany\u003e"
+          },
+          {
+            "name": "event.summary",
+            "type": "string"
+          },
+          {
+            "name": "event.type",
+            "type": "string"
+          }
+        ],
+        "optional": [
+          {
+            "name": "event.payload",
+            "type": "object"
+          },
+          {
+            "name": "event.provenance.by_field",
+            "type": "object"
+          },
+          {
+            "name": "event.provenance.notes",
+            "type": "string"
+          },
+          {
+            "name": "event.thread_ref",
+            "type": "string"
+          }
+        ]
+      },
+      "path_params": [
+        "ruling_id"
+      ],
+      "adjacent_commands": [
+        "rulings.confirm",
+        "rulings.create",
+        "rulings.list",
+        "rulings.propose",
+        "rulings.projection",
+        "rulings.revoke",
+        "rulings.withdraw"
+      ],
+      "go_method": "RulingsTest",
+      "ts_method": "rulingsTest"
     },
     {
       "command_id": "rulings.withdraw",
@@ -12564,7 +13158,8 @@
         "rulings.list",
         "rulings.propose",
         "rulings.projection",
-        "rulings.revoke"
+        "rulings.revoke",
+        "rulings.test"
       ],
       "go_method": "RulingsWithdraw",
       "ts_method": "rulingsWithdraw"

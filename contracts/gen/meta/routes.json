@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "route_count": 252,
+  "route_count": 258,
   "routes": [
     {
       "method": "GET",
@@ -169,6 +169,41 @@
     },
     {
       "method": "POST",
+      "path": "/ask-lint",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "GET",
+      "path": "/ask-policy",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "PUT",
+      "path": "/ask-policy",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/ask-policy/propose",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "GET",
+      "path": "/ask-policy/versions",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/ask-policy/{version}/confirm",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/ask-policy/{version}/reject",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
       "path": "/asks/batch",
       "access_class": "workspace_business_surface"
     },
@@ -240,16 +275,6 @@
     {
       "method": "POST",
       "path": "/auth/access-requests/{request_id}/deny",
-      "access_class": "authenticated_principal_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/auth/access/index",
-      "access_class": "authenticated_principal_surface"
-    },
-    {
-      "method": "PUT",
-      "path": "/auth/access/index",
       "access_class": "authenticated_principal_surface"
     },
     {
@@ -940,6 +965,11 @@
     {
       "method": "POST",
       "path": "/rulings/{ruling_id}/confirm",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/rulings/{ruling_id}/matcher/test",
       "access_class": "workspace_business_surface"
     },
     {
