@@ -3993,9 +3993,9 @@
     "../storage/workspace.go:InitializeWorkspace": "bb820aaa155ad55a7e09cf1cf8711c994a8ad6887c9649b26c7cfb960065d175",
     "../storage/workspace.go:sqliteDSN": "c3e917ba87cb37932431794588c86fa0fdb61cbeef90735c959f8393c816a3cf",
     "../storage/workspace.go:sqliteDSNWithJournalLimit": "5af78a08f72a3ae4b4573c0dad9795a1099c9d059a483d6fb89d98f6356d80a7",
-    "../storage/workspace_database.go:createEmptyWorkspaceDatabase": "123e7a7e6d9db6becd9ccd62a0e0b2ceba48b949b9cac34d9cb438357636588e",
+    "../storage/workspace_database.go:createEmptyWorkspaceDatabase": "7139700dddd2c5f027b1b515dbed544357628e603fd8eb77f848bc4a27ae9ac6",
     "../storage/workspace_database.go:initializeWorkspaceDatabase": "8254510ae31ef80726e509cc3dbfb8a3a9f4fef5b4507f50f4fed239e02c0486",
-    "../storage/workspace_database.go:initializeWorkspaceDatabaseWithLink": "7d38555d394ca2a05c138d38a1a94cc64f64e88bea0a0e049448f69e34bad7ad",
+    "../storage/workspace_database.go:initializeWorkspaceDatabaseWithLink": "1e10e96594a9204c28c452d71f3fe5d644522bd7215942e160cbc38f8aa547f8",
     "../storage/workspace_database.go:initializeWorkspaceHeader": "0f33395cf4faffc9ed15108047fae3fd8ca7c1404f2a2174452d7e1d2648d824",
     "../testsql/counter.go:*connector:Connect": "6c0bcceccbaad39f0a9b8405b6635e57ec5bc0ef689e3fe03e0e7dc7fde23c9e",
     "../testsql/counter.go:*countedConn:BeginTx": "cb2ce52282f9b02d66c33095801ca4f34ebb9a22db9195f3b14df5fb4bc4aea1",
@@ -4040,17 +4040,12 @@
     "../testutil/perfguard/work.go:installWorkTrace": "20693ec50f01e251d446fa1734baa1fc77f77140ad874d577bd8ebc14484e3a4"
   },
   "external_key_publications": {
-    "work_evidence_record": [
-      "evidence_json"
-    ],
+    "work_evidence_record": ["evidence_json"],
     "work_metadata": [
       "metadata_json.source",
       "metadata_json.source_refs.*",
       "metadata_json._anx_source_evidence_refs.*"
     ],
-    "work_observation": [
-      "body_json.facts",
-      "body_json.evidence.*"
-    ]
+    "work_observation": ["body_json.facts", "body_json.evidence.*"]
   }
 }
