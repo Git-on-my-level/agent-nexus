@@ -58,6 +58,10 @@ func run() int {
 		return 1
 	}
 	if result.Mode != storagecodec.On {
+		if !storagecodec.StorageCompressionPhase2 {
+			fmt.Printf("compression=%s no changes (offline packing ships in phase 2)\n", result.Mode)
+			return 0
+		}
 		fmt.Printf("compression=%s no changes\n", result.Mode)
 		return 0
 	}

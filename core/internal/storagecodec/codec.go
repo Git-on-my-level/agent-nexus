@@ -4,12 +4,17 @@ package storagecodec
 import (
 	"bytes"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"sync"
 
 	"github.com/klauspost/compress/zstd"
 )
+
+// StorageCompressionPhase2 enables migration 164 and all packing paths.
+// Keep the decoders and SQLite function registration independent of it.
+const StorageCompressionPhase2 = false
 
 const (
 	RowMagic      = "ANXZ1\x00"
@@ -27,7 +32,10 @@ const (
 	ReadOnly Mode = "read-only"
 )
 
-func Environment() (Mode, error) {
+var logPackingDisabled sync.Once
+
+// RequestedMode returns the configured mode before release-specific gates.
+func RequestedMode() (Mode, error) {
 	switch mode := Mode(strings.TrimSpace(os.Getenv("ANX_STORAGE_COMPRESSION"))); mode {
 	case "", ReadOnly:
 		return ReadOnly, nil
@@ -36,6 +44,17 @@ func Environment() (Mode, error) {
 	default:
 		return "", fmt.Errorf("ANX_STORAGE_COMPRESSION must be on, off, or read-only")
 	}
+}
+
+func Environment() (Mode, error) {
+	mode, err := RequestedMode()
+	if !StorageCompressionPhase2 && mode == On {
+		logPackingDisabled.Do(func() {
+			log.Print("ANX_STORAGE_COMPRESSION=on: storage packing is disabled in this release; using read-only mode")
+		})
+		return ReadOnly, nil
+	}
+	return mode, err
 }
 
 var rowEncoder = sync.OnceValues(func() (*zstd.Encoder, error) {
@@ -53,7 +72,7 @@ func SavesEnough(before, after int64) bool {
 // A magic-prefixed atom can be kept raw while writes are disabled because its
 // digest distinguishes it from encoded data. Manifest TEXT is self-identifying.
 func PackRow(raw []byte, mode Mode) ([]byte, error) {
-	if mode != On || len(raw) > MaxRowBytes {
+	if !StorageCompressionPhase2 || mode != On || len(raw) > MaxRowBytes {
 		return nil, nil
 	}
 	collision := bytes.HasPrefix(raw, []byte(RowMagic))

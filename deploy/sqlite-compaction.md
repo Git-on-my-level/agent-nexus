@@ -11,11 +11,10 @@ filesystem in bounded `PRAGMA incremental_vacuum(N)` slices. An existing
 `auto_vacuum=NONE` file does not shrink on its own; it must be compacted once
 with this procedure.
 
-Use a decoder-capable core after migration 164. The workspace is forward-only
-as soon as that release opens it, even in `read-only` or `off` mode, because
-the rewritten triggers call functions registered by that release. For
-rollback, restore a verified pre-upgrade backup or run a decoder-capable core.
-Never rerun the previous image against an upgraded workspace. See the
+Phase 1 can roll back to v0.13.86 on workspaces that have only used those
+releases. Once Phase 2 applies migration 164, use Phase 1 or newer to open
+the workspace. Returning to v0.13.86 then requires a verified backup from
+before migration 164. See the
 [storage compression reference](../core/docs/storage-compression.md).
 
 ## Admission ledger cleanup
@@ -216,9 +215,10 @@ workspace traffic.
 See the [core runbook](../core/docs/runbook.md#sqlite-incremental-vacuum) for the
 thresholds and time bounds.
 
-Storage compression can free additional pages at the existing page size.
+Phase 2 storage compression can free additional pages at the existing page size.
 `ANX_STORAGE_COMPRESSION=on anx-storage-compress --workspace <directory> --vacuum` rewrites eligible
-values and drains the freelist in mode 2. `anx-sqlite-compact` also repacks
+values and drains the freelist in mode 2. Phase 1 supports `--status` for that
+command and keeps packing disabled. `anx-sqlite-compact` also repacks
 unused space inside live pages and can convert existing mode-0 databases.
 Both compaction tools preserve encoded values byte for byte. A SQLite
 backup and restore retains the database's auto-vacuum setting.

@@ -108,12 +108,15 @@ For source-run or launchd deployments, use the same values from
 
 ### Upgrading to a core with storage compression
 
-Verify a pre-upgrade backup before starting the new core. This release is
-forward-only once it has opened the workspace. Migration 164 rewrites SQLite
-triggers to use functions registered by this release, including in `read-only`
-and `off` modes. For rollback, restore the verified pre-upgrade backup or run
-a decoder-capable core. Never rerun the previous image against the upgraded
-workspace. See the [storage compression reference](../core/docs/storage-compression.md).
+Phase 1 ships the readers and incremental vacuum changes. It keeps schema
+version 163 and writes raw values, so a workspace that has only used Phase 1
+and earlier releases can roll back directly to v0.13.86.
+
+Verify a pre-upgrade backup before Phase 2. Migration 164 rewrites SQLite
+triggers to use functions registered since Phase 1 in every compression mode.
+After migration 164, Phase 1 is the rollback target for the live workspace.
+Returning to v0.13.86 requires a verified pre-migration backup. See the
+[storage compression reference](../core/docs/storage-compression.md).
 
 ## Reverse proxy edge limits
 

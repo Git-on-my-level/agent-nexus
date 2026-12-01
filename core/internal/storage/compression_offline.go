@@ -44,10 +44,14 @@ func ReadStorageCompressionStatus(ctx context.Context, workspaceRoot string) ([]
 // serving lease and an exclusive SQLite connection. It installs and records
 // only the compression migration, after verifying the preceding ledger entry.
 func CompressStorageOffline(ctx context.Context, workspaceRoot, blobRoot string, vacuum bool) (OfflineCompressionResult, error) {
-	mode, err := storagecodec.Environment()
+	mode, err := storagecodec.RequestedMode()
 	result := OfflineCompressionResult{Mode: mode}
 	if err != nil || mode != storagecodec.On {
 		return result, err
+	}
+	if !storagecodec.StorageCompressionPhase2 {
+		result.Mode = storagecodec.ReadOnly
+		return result, errors.New("offline storage packing ships in phase 2 and is disabled in this release")
 	}
 	layout := NewLayout(workspaceRoot)
 	path, err := filepath.Abs(layout.DatabasePath)

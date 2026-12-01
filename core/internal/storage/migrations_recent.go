@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"agent-nexus-core/internal/storagecodec"
 )
 
 // recentMigrations continue the migrations list; migrations.go is at its size
 // cap, so new versions are appended here in order.
-var recentMigrations = []migration{
+var recentMigrations = append([]migration{
 	// Indexed derived positions keep background polls independent of history.
 	{Version: 120, AfterApply: installIdleMaintenancePositions},
 	{Version: 121, AfterApply: installWorkTracking},
@@ -191,7 +193,13 @@ var recentMigrations = []migration{
 			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
 	}},
 	{Version: admissionLedger1Version, AfterApply: prepareAdmissionLedger1Retirement, Verify: verifyAdmissionLedger1Retired},
-	storageCompressionMigration,
+}, compressionMigrations()...)
+
+func compressionMigrations() []migration {
+	if storagecodec.StorageCompressionPhase2 {
+		return []migration{storageCompressionMigration}
+	}
+	return nil
 }
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {

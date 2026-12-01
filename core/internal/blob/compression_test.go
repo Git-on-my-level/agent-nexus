@@ -38,6 +38,7 @@ func TestLocalCompressionReadPathsAndModes(t *testing.T) {
 			}{
 				{"packed-data", "on", bytes.Repeat([]byte("sample"), 200), false, true},
 				{"packed-stream", "on", bytes.Repeat([]byte("input stream"), 40000), true, true},
+				{"on", "on", bytes.Repeat([]byte("unchanged in phase one"), 1024), false, storagecodec.StorageCompressionPhase2},
 				{"threshold", "on", bytes.Repeat([]byte("q"), 511), false, false},
 				{"no-gain", "on", random, true, false},
 				{"magic-collision", "on", []byte(storagecodec.BlobMagic + "legacy"), true, true},
@@ -46,6 +47,9 @@ func TestLocalCompressionReadPathsAndModes(t *testing.T) {
 				{"default-raw", "", bytes.Repeat([]byte("default"), 1024), false, false},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
+					if tc.packed && !storagecodec.StorageCompressionPhase2 {
+						t.Skip("local blob packing ships in phase 2")
+					}
 					t.Setenv("ANX_STORAGE_COMPRESSION", tc.mode)
 					hash := fmt.Sprintf("%x", sha256.Sum256(tc.data))
 					var staged StagedWrite
@@ -68,7 +72,7 @@ func TestLocalCompressionReadPathsAndModes(t *testing.T) {
 						t.Fatal(err)
 					}
 					onDisk, err := os.ReadFile(locate(hash))
-					if err != nil || bytes.HasPrefix(onDisk, []byte(storagecodec.BlobMagic)) != tc.packed {
+					if err != nil || (tc.packed && !bytes.HasPrefix(onDisk, []byte(storagecodec.BlobMagic))) || (!tc.packed && !bytes.Equal(onDisk, tc.data)) {
 						t.Fatalf("stored %d bytes with error %v", len(onDisk), err)
 					}
 					for _, mode := range []string{"off", "read-only", "on"} {
@@ -93,6 +97,9 @@ func TestLocalCompressionLegacyCollisionAndHardlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkLocalBlobReaders(t, backend, hash, data)
+	if !storagecodec.StorageCompressionPhase2 {
+		t.Skip("local blob rewrites ship in phase 2")
+	}
 	rewrite, read, mismatch, err := PrepareLocalRewrite(ctx, path, hash)
 	if err != nil || mismatch || rewrite != nil || read != int64(len(storagecodec.BlobMagic)) {
 		t.Fatalf("probe legacy collision = %v, bytes read %d, %t, %v", rewrite, read, mismatch, err)
@@ -152,23 +159,14 @@ func checkLocalBlobReaders(t *testing.T, backend Backend, hash string, want []by
 
 func TestLocalCompressionRejectsValidFrameAtWrongAddress(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	root := t.TempDir()
 	backend := NewFilesystemBackend(root)
 	data := bytes.Repeat([]byte("payload"), 1024)
-	hash := fmt.Sprintf("%x", sha256.Sum256(data))
-	staged, err := backend.Write(ctx, hash, data)
-	if err != nil {
+	frame := makePackedBlobFixture(t, data)
+	if err := os.WriteFile(filepath.Join(root, blobContentHash(data)), frame, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	defer staged.Cleanup()
-	if err := staged.Promote(); err != nil {
-		t.Fatal(err)
-	}
-	frame, err := os.ReadFile(filepath.Join(root, hash))
-	if err != nil || !bytes.HasPrefix(frame, []byte(storagecodec.BlobMagic)) {
-		t.Fatalf("packed file: %v", err)
-	}
+	checkLocalBlobReaders(t, backend, blobContentHash(data), data)
 	wrongHash := fmt.Sprintf("%x", sha256.Sum256([]byte("wrong payload")))
 	if err := os.WriteFile(filepath.Join(root, wrongHash), frame, 0o644); err != nil {
 		t.Fatal(err)
@@ -190,24 +188,12 @@ func TestLocalCompressionRejectsValidFrameAtWrongAddress(t *testing.T) {
 
 func TestLocalCompressionFirstReadFallbackChecksRawHash(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	root := t.TempDir()
 	backend := NewFilesystemBackend(root)
 	data := bytes.Repeat([]byte("payload"), 1024)
 	hash := blobContentHash(data)
-	staged, err := backend.Write(ctx, hash, data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer staged.Cleanup()
-	if err := staged.Promote(); err != nil {
-		t.Fatal(err)
-	}
 	path := filepath.Join(root, hash)
-	frame, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	frame := makePackedBlobFixture(t, data)
 	// Keep the frame header and remove the first block, so header inspection
 	// succeeds but the decoder fails on its first read.
 	var header zstd.Header
@@ -239,13 +225,18 @@ func TestLocalCompressionFirstReadFallbackChecksRawHash(t *testing.T) {
 	}
 }
 
-func TestLocalCompressionEmptyFrameStreamChecksAddress(t *testing.T) {
-	encoder, err := zstd.NewWriter(nil, zstd.WithZeroFrames(true))
+func makePackedBlobFixture(t *testing.T, data []byte) []byte {
+	t.Helper()
+	encoder, err := zstd.NewWriter(nil, zstd.WithSingleSegment(true), zstd.WithZeroFrames(true))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer encoder.Close()
-	frame := encoder.EncodeAll(nil, []byte(storagecodec.BlobMagic))
+	return encoder.EncodeAll(data, []byte(storagecodec.BlobMagic))
+}
+
+func TestLocalCompressionEmptyFrameStreamChecksAddress(t *testing.T) {
+	frame := makePackedBlobFixture(t, nil)
 	path := filepath.Join(t.TempDir(), "empty-frame")
 	if err := os.WriteFile(path, frame, 0o644); err != nil {
 		t.Fatal(err)
@@ -264,6 +255,9 @@ func TestLocalCompressionEmptyFrameStreamChecksAddress(t *testing.T) {
 }
 
 func TestLocalCompressionRewriteBudgetCountsDecodedBytes(t *testing.T) {
+	if !storagecodec.StorageCompressionPhase2 {
+		t.Skip("local blob rewrites ship in phase 2")
+	}
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	data := bytes.Repeat([]byte("compressible data"), 1024)
 	path := filepath.Join(t.TempDir(), "legacy")

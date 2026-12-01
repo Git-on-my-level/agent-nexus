@@ -146,20 +146,21 @@ database, see [per-workspace SQLite compaction](../../deploy/sqlite-compaction.m
 
 ### Workspace storage compression
 
-This release defaults to `ANX_STORAGE_COMPRESSION=read-only`. Core installs
-all decoders and migration 164, reads both storage formats, and writes raw
-values with backfill paused. `off` has the same behavior. Deploy and verify
-decoder-capable restore tooling before enabling `on`, which starts packed
-writes and background backfill.
+Phase 1 ships readers for both storage formats and keeps the v0.13.86 schema
+through migration 163. It writes raw values, treats `ANX_STORAGE_COMPRESSION=on`
+as `read-only`, and disables backfill and offline packing. The offline tool
+supports `--status`. Workspaces that have only used Phase 1 and earlier releases
+can roll back directly to v0.13.86, including new incremental auto-vacuum
+databases and databases the watchdog has vacuumed.
 
-**This release is forward-only once it has opened a workspace.** Migration
-164 rewrites triggers to call functions this release registers in every mode,
-including `read-only` and `off`. For rollback, restore a verified pre-upgrade
-backup or run a decoder-capable core. Never rerun the previous image against
-an upgraded workspace. Changing the mode to `read-only` or `off` leaves
-existing packed values in place. See the
+Phase 2 runs migration 164 in every compression mode. The `on` mode then
+enables packed writes and background backfill. Verify a pre-upgrade backup
+and decoder-capable restore tooling before that rollout. Once migration 164
+runs, Phase 2 is forward-only relative to v0.13.86. A Phase 1 binary can serve
+the migrated schema and read packed values. To return to v0.13.86, restore a
+backup from before migration 164. See the
 [storage compression reference](storage-compression.md) for formats, progress,
-and the offline command.
+and offline operation.
 
 ### Browser links (`ANX_WEB_BASE_URL`)
 

@@ -83,9 +83,10 @@ func init() {
 	})
 }
 
-// ManifestColumnSQL decodes the one ownership input stored in either format.
+// ManifestColumnSQL builds ownership programs. Phase 1 retains the released
+// trigger SQL while runtime queries use ManifestSQL directly.
 func ManifestColumnSQL(prefix, column string) string {
-	if strings.EqualFold(column, "content_refs_json") {
+	if storagecodec.StorageCompressionPhase2 && strings.EqualFold(column, "content_refs_json") {
 		return ManifestSQL(prefix + column)
 	}
 	return prefix + column

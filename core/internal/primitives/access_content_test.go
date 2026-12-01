@@ -56,8 +56,8 @@ func TestResourceAccessBlobContentAndDocumentSearch(t *testing.T) {
 	for _, artifact := range []map[string]any{a, pair, attachment} {
 		path := filepath.Join(ws.Layout().ArtifactContentDir, anyStringValue(artifact["content_hash"]))
 		stored, err := os.ReadFile(path)
-		if err != nil || !strings.HasPrefix(string(stored), storagecodec.BlobMagic) {
-			t.Fatalf("fixture blob was not compressed: %v", err)
+		if err != nil || strings.HasPrefix(string(stored), storagecodec.BlobMagic) != storagecodec.StorageCompressionPhase2 {
+			t.Fatalf("fixture blob encoding did not match the storage phase: %v", err)
 		}
 	}
 	for _, actor := range []string{"stranger", "unauthorized-agent", "owner"} {

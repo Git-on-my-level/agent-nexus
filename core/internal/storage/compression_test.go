@@ -20,6 +20,13 @@ import (
 	"agent-nexus-core/internal/storagecodec"
 )
 
+func requireStorageCompressionPhase2(t *testing.T) {
+	t.Helper()
+	if !storagecodec.StorageCompressionPhase2 {
+		t.Skip("storage packing and migration 164 ship in phase 2")
+	}
+}
+
 func compressionFixture(t *testing.T) (*sql.DB, string) {
 	t.Helper()
 	path := NewLayout(t.TempDir()).DatabasePath
@@ -40,6 +47,7 @@ func compressionFixture(t *testing.T) (*sql.DB, string) {
 }
 
 func TestStorageCompressionResumesAndYieldsToWriter(t *testing.T) {
+	requireStorageCompressionPhase2(t)
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -99,8 +107,6 @@ func TestStorageCompressionResumesAndYieldsToWriter(t *testing.T) {
 }
 
 func TestStorageCompressionAtomMixedAndMagicCollision(t *testing.T) {
-	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
-	ctx := context.Background()
 	db, _ := compressionFixture(t)
 	defer db.Close()
 	payloads := []string{strings.Repeat("a leading legacy TEXT", 100), strings.Repeat("legacy BLOB", 100), storagecodec.RowMagic + "legacy collision"}
@@ -126,14 +132,19 @@ func TestStorageCompressionAtomMixedAndMagicCollision(t *testing.T) {
 		}
 	}
 	checkBodies(false)
-	result, err := compressRows(ctx, db, compressionTables[0])
-	if err != nil || !result.Done || result.Rewritten != 3 {
-		t.Fatalf("rewrite %+v: %v", result, err)
-	}
-	checkBodies(true)
+	t.Run("backfill", func(t *testing.T) {
+		requireStorageCompressionPhase2(t)
+		t.Setenv("ANX_STORAGE_COMPRESSION", "on")
+		result, err := compressRows(context.Background(), db, compressionTables[0])
+		if err != nil || !result.Done || result.Rewritten != 3 {
+			t.Fatalf("rewrite %+v: %v", result, err)
+		}
+		checkBodies(true)
+	})
 }
 
 func TestStorageCompressionCannotResurrectCollectedBlob(t *testing.T) {
+	requireStorageCompressionPhase2(t)
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
 	db, _ := compressionFixture(t)
@@ -213,6 +224,7 @@ func installReleasedCompressionSchema(t *testing.T, db *sql.DB) {
 }
 
 func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
+	requireStorageCompressionPhase2(t)
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
 	db := mainHistoryDatabase(t, t.TempDir(), compressionVersion-1)
@@ -312,6 +324,7 @@ func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
 }
 
 func TestStorageCompressionBlobCompletionTracksRoot(t *testing.T) {
+	requireStorageCompressionPhase2(t)
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
 	db, _ := compressionFixture(t)
@@ -370,6 +383,7 @@ func TestStorageCompressionBlobCompletionTracksRoot(t *testing.T) {
 }
 
 func TestStorageCompressionBlobBudgetCountsUnchangedFiles(t *testing.T) {
+	requireStorageCompressionPhase2(t)
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
 	db, _ := compressionFixture(t)
@@ -390,6 +404,7 @@ func TestStorageCompressionBlobBudgetCountsUnchangedFiles(t *testing.T) {
 }
 
 func TestStorageCompressionMigrationRejectsUnrewrittenReaders(t *testing.T) {
+	requireStorageCompressionPhase2(t)
 	for _, tc := range []struct{ name, query string }{
 		{"raw_manifest", `CREATE VIEW raw_manifest AS SELECT json_valid( a."CONTENT_REFS_JSON" ) FROM artifacts a`},
 		{"raw_atom", `CREATE VIEW raw_atom AS SELECT a.atom_key, a.[BODY] FROM "resource_access_atom_bodies" a`},
@@ -415,6 +430,7 @@ func TestStorageCompressionMigrationRejectsUnrewrittenReaders(t *testing.T) {
 }
 
 func TestOfflineStorageCompressionRequiresAndRecordsMigrations(t *testing.T) {
+	requireStorageCompressionPhase2(t)
 	for _, version := range []int{compressionVersion - 2, compressionVersion - 1} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			ctx := context.Background()
@@ -443,6 +459,7 @@ func TestOfflineStorageCompressionRequiresAndRecordsMigrations(t *testing.T) {
 }
 
 func TestStorageCompressionQuarantinesBadRows(t *testing.T) {
+	requireStorageCompressionPhase2(t)
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
 	db, _ := compressionFixture(t)
@@ -469,6 +486,7 @@ func TestStorageCompressionQuarantinesBadRows(t *testing.T) {
 }
 
 func TestStorageCompressionQuarantinesPostWriteMismatch(t *testing.T) {
+	requireStorageCompressionPhase2(t)
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
 	db, _ := compressionFixture(t)

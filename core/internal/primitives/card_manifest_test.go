@@ -57,7 +57,7 @@ func (f cardManifestFixture) edges(t *testing.T) map[string]bool {
 	// Long prose is stored once and the edge keeps a sentinel. Resolve it so
 	// these assertions still see the original atom, including the prose body
 	// and its $anx-ref-text$ candidate.
-	rows, err := f.ws.DB().QueryContext(CanonicalMaintenanceContext(f.ctx), `SELECT `+resourceaccess.StoredAtomBodySQL("target_ref", "ref_external")+` FROM resource_access_edges WHERE source_kind='artifact' AND source_id=?`, f.artifactID)
+	rows, err := f.ws.DB().QueryContext(CanonicalMaintenanceContext(f.ctx), `SELECT `+resourceaccess.StoredAtomBodySQL("target_ref", "ref_external", true)+` FROM resource_access_edges WHERE source_kind='artifact' AND source_id=?`, f.artifactID)
 	if err != nil {
 		t.Fatal(err)
 	}

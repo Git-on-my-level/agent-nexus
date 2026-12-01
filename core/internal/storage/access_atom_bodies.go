@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"agent-nexus-core/internal/resourceaccess"
+	"agent-nexus-core/internal/storagecodec"
 )
 
 // Migration 156 stores each distinct long authorization atom once. The edge
@@ -111,7 +112,7 @@ func reinstallIdentityAtomTrigger(ctx context.Context, tx *sql.Tx) error {
 	if err != nil || !exists {
 		return err
 	}
-	match := resourceaccess.ProvedTextReferenceMatchSQL("e.target_ref", "(NEW.kind||':'||NEW.ref)")
+	match := resourceaccess.ProvedTextReferenceMatchSQL("e.target_ref", "(NEW.kind||':'||NEW.ref)", storagecodec.StorageCompressionPhase2)
 	for _, q := range []string{
 		`DROP TRIGGER IF EXISTS access_identity_insert`,
 		`CREATE TRIGGER access_identity_insert AFTER INSERT ON resource_access_identities BEGIN
@@ -188,7 +189,11 @@ func externalAtomTriggerStatements() []string {
 	// Fire only for sentinel-shaped text. The body proof stays in the body so
 	// ordinary edge inserts do not query resource_access_atom_bodies.
 	promoteWhen := `length(NEW.target_ref)=` + strconv.Itoa(resourceaccess.AtomBodyRefLen()) + ` AND substr(NEW.target_ref,1,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)) + `)='` + resourceaccess.AtomBodyPrefix + `' AND NEW.ref_external=0`
-	promote := `INSERT INTO resource_access_edges(source_kind, source_id, target_ref, ref_external) SELECT NEW.source_kind, NEW.source_id, NEW.target_ref, 1 WHERE EXISTS(SELECT 1 FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `)) AND anx_resource_atom_key(` + resourceaccess.AtomBodySQL("body", "atom_key") + `)=lower(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `))) ON CONFLICT(source_kind, source_id, target_ref) DO NOTHING;`
+	proofBody := "body"
+	if storagecodec.StorageCompressionPhase2 {
+		proofBody = resourceaccess.AtomBodySQL("body", "atom_key")
+	}
+	promote := `INSERT INTO resource_access_edges(source_kind, source_id, target_ref, ref_external) SELECT NEW.source_kind, NEW.source_id, NEW.target_ref, 1 WHERE EXISTS(SELECT 1 FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `)) AND anx_resource_atom_key(` + proofBody + `)=lower(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `))) ON CONFLICT(source_kind, source_id, target_ref) DO NOTHING;`
 	return []string{
 		`DROP TRIGGER IF EXISTS access_atom_externalize_insert`,
 		`DROP TRIGGER IF EXISTS access_atom_promote_sentinel`,

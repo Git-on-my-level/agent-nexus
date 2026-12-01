@@ -76,8 +76,8 @@ func TestSQLiteMaintenanceConfigDefaults(t *testing.T) {
 	if config.incrementalVacuum.minFreelistPercent != 10 {
 		t.Fatalf("incremental min freelist percent = %d", config.incrementalVacuum.minFreelistPercent)
 	}
-	if config.incrementalVacuum.pages != 2048 {
-		t.Fatalf("incremental pages = %d", config.incrementalVacuum.pages)
+	if config.incrementalVacuum.pages != 512 || !config.incrementalVacuum.adaptive {
+		t.Fatalf("incremental vacuum: pages=%d adaptive=%t", config.incrementalVacuum.pages, config.incrementalVacuum.adaptive)
 	}
 	if config.incrementalVacuum.busyTimeout != 250*time.Millisecond {
 		t.Fatalf("incremental busy timeout = %v", config.incrementalVacuum.busyTimeout)
@@ -127,7 +127,7 @@ func TestSQLiteMaintenanceConfigOverrides(t *testing.T) {
 	if !config.incrementalVacuum.enabled ||
 		config.incrementalVacuum.minFreelistBytes != 123456 ||
 		config.incrementalVacuum.minFreelistPercent != 25 ||
-		config.incrementalVacuum.pages != 512 ||
+		config.incrementalVacuum.pages != 512 || config.incrementalVacuum.adaptive ||
 		config.incrementalVacuum.busyTimeout != 50*time.Millisecond {
 		t.Fatalf("unexpected incremental vacuum config: %#v", config.incrementalVacuum)
 	}

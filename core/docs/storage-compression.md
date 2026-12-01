@@ -1,10 +1,26 @@
 # Workspace storage compression
 
-This release defaults to `ANX_STORAGE_COMPRESSION=read-only`. It installs
-the decoders and migration 164, writes raw values, and leaves backfill paused.
-`off` has the same behavior. Explicitly setting `on` enables packed writes and
-the background pass. A later release can change the default after
-decoder-capable restore tooling has been deployed and verified.
+## Rollout and rollback
+
+**Phase 1** ships the SQL functions and Go readers for both storage formats.
+It uses the v0.13.86 schema through migration 163 and writes raw values in
+every mode. Core treats `ANX_STORAGE_COMPRESSION=on` as `read-only` and logs
+that packing is disabled. The online backfill is paused. The offline
+`anx-storage-compress` command refuses packing and accepts `--status`.
+
+Phase 1 can roll back directly to v0.13.86 for workspaces that have only used
+those releases. New databases start in SQLite incremental auto-vacuum mode.
+Existing databases retain their mode, and the watchdog reclaims a bounded
+batch of pages on databases already in incremental mode. v0.13.86 can open
+and write to a database in either mode after Phase 1 has run.
+
+**Phase 2** flips the build-time `StorageCompressionPhase2` switch. It applies
+migration 164 in every compression mode and enables packing and backfill
+with `ANX_STORAGE_COMPRESSION=on`. The default remains `read-only`.
+Phase 2 is forward-only relative to v0.13.86 as soon as migration 164 runs.
+A rollback to Phase 1 can serve the migrated workspace and read packed
+values. The migration and packed data stay in place, so returning from there
+to v0.13.86 requires restoring a verified backup from before migration 164.
 
 ## Formats and readers
 
@@ -62,13 +78,10 @@ publication. It fsyncs a temporary file, takes the SQLite writer lock
 also used by GC, checks that the original inode is still present, and
 renames the file over it. A hardlinked backup keeps the old inode.
 
-## Operations
+## Phase 2 operations
 
-**This release is forward-only once it has opened a workspace.** Migration
-164 rewrites triggers to call functions this release registers, even with
-`read-only` or `off`. For rollback, restore a verified pre-upgrade backup or
-run a decoder-capable core. Never rerun the previous image against an upgraded
-workspace. Backups taken after migration 164 also require a decoder-capable
+Verify a pre-upgrade backup and decoder-capable restore tooling before
+enabling Phase 2. Backups taken after migration 164 require a decoder-capable
 core.
 The OSS backup and restore scripts copy the SQLite and file bytes and
 verify physical bundle checksums. Both `anx-sqlite-compact` and

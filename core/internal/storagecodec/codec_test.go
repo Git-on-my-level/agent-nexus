@@ -24,6 +24,9 @@ func TestRowCompressionFormatsAndModes(t *testing.T) {
 		{"read-only", repeated, ReadOnly, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.packs && !StorageCompressionPhase2 {
+				t.Skip("row packing ships in phase 2")
+			}
 			packed, err := PackRow(tc.body, tc.mode)
 			if err != nil || (packed != nil) != tc.packs {
 				t.Fatalf("PackRow = %d bytes, %v", len(packed), err)
@@ -49,5 +52,18 @@ func TestCompressionDefaultsToReadOnly(t *testing.T) {
 	mode, err := Environment()
 	if err != nil || mode != ReadOnly {
 		t.Fatalf("default mode = %q, %v", mode, err)
+	}
+}
+
+func TestPhase1ForcesReadOnly(t *testing.T) {
+	if StorageCompressionPhase2 {
+		t.Skip("phase 1 write guard")
+	}
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
+	if mode, err := Environment(); err != nil || mode != ReadOnly {
+		t.Fatalf("effective mode = %q, %v", mode, err)
+	}
+	if packed, err := PackRow(bytes.Repeat([]byte("compressible"), 100), On); err != nil || packed != nil {
+		t.Fatalf("direct PackRow with On = %d bytes, %v", len(packed), err)
 	}
 }

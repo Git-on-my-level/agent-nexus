@@ -22,6 +22,7 @@ import (
 	"agent-nexus-core/internal/observation"
 	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/storage"
+	"agent-nexus-core/internal/storagecodec"
 )
 
 type accessInventory struct {
@@ -365,6 +366,9 @@ func TestResourceAccessStorageInventory(t *testing.T) {
 		for col, policy := range fields {
 			if !validStorageClassification(policy) {
 				t.Errorf("classify %s.%s", table, col)
+			}
+			if !storagecodec.StorageCompressionPhase2 && table == "storage_compression_state" {
+				continue
 			}
 			wantColumns[table] = append(wantColumns[table], col)
 		}

@@ -109,7 +109,7 @@ func installDocumentAccessHistory(ctx context.Context, tx *sql.Tx) error {
 		// Owned artifacts reject lifecycle writes, and indexing a NULL content
 		// manifest or adding a trash reason only adds targets. Rebuild when a
 		// direct write could remove one.
-		`CREATE TRIGGER access_document_history_artifact_update AFTER UPDATE OF id,refs_json,metadata_json,content_refs_json,trash_reason ON artifacts WHEN (OLD.id IS NOT NEW.id OR OLD.refs_json IS NOT NEW.refs_json OR OLD.metadata_json IS NOT NEW.metadata_json OR (OLD.content_refs_json IS NOT NULL AND ` + manifestChangedSQL + `) OR (OLD.trash_reason IS NOT NULL AND OLD.trash_reason IS NOT NEW.trash_reason)) AND EXISTS(SELECT 1 FROM document_revisions WHERE artifact_id IN (OLD.id,NEW.id)) BEGIN ` +
+		`CREATE TRIGGER access_document_history_artifact_update AFTER UPDATE OF id,refs_json,metadata_json,content_refs_json,trash_reason ON artifacts WHEN (OLD.id IS NOT NEW.id OR OLD.refs_json IS NOT NEW.refs_json OR OLD.metadata_json IS NOT NEW.metadata_json OR (OLD.content_refs_json IS NOT NULL AND ` + resourceaccess.ManifestColumnSQL("OLD.", "content_refs_json") + ` IS NOT ` + resourceaccess.ManifestColumnSQL("NEW.", "content_refs_json") + `) OR (OLD.trash_reason IS NOT NULL AND OLD.trash_reason IS NOT NEW.trash_reason)) AND EXISTS(SELECT 1 FROM document_revisions WHERE artifact_id IN (OLD.id,NEW.id)) BEGIN ` +
 			rebuild("SELECT document_id FROM document_revisions WHERE artifact_id IN (OLD.id,NEW.id)") + ` END`,
 		`CREATE TRIGGER access_document_history_document_delete AFTER DELETE ON documents BEGIN ` + removeOrphanSet("OLD.id") + ` END`,
 	}
