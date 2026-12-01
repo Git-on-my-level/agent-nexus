@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -43,20 +44,41 @@ jobs:
       - name: Reject hand-written copies of shared schema enums
         run: node scripts/check-enum-conformance.mjs --copies-only
 
+  new-route-warning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Fetch comparison refs
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if [ -n "${GITHUB_BASE_REF:-}" ]; then
+            git fetch --no-tags origin "$GITHUB_BASE_REF"
+          fi
+
+      - name: Warn about new HTTP routes
+        run: python3 scripts/check-new-routes-vs-base.py
+
   changes:
     runs-on: ubuntu-latest
     outputs:
       release_only: ${{ steps.release.outputs.release_only }}
-      automation: ${{ steps.filter.outputs.automation }}
-      go_shared: ${{ steps.filter.outputs.go_shared }}
-      node_shared: ${{ steps.filter.outputs.node_shared }}
-      contracts: ${{ steps.filter.outputs.contracts }}
-      core: ${{ steps.filter.outputs.core }}
-      cli: ${{ steps.filter.outputs.cli }}
-      mcp: ${{ steps.filter.outputs.mcp }}
-      web_ui: ${{ steps.filter.outputs.web_ui }}
-      auth_e2e_smoke: ${{ steps.filter.outputs.auth_e2e_smoke }}
-      platform_constraints: ${{ steps.filter.outputs.platform_constraints }}
+      # A dispatch can target a head with no meaningful path diff. Run all suites.
+      automation: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.automation }}
+      go_shared: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.go_shared }}
+      node_shared: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.node_shared }}
+      contracts: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.contracts }}
+      core: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.core }}
+      cli: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.cli }}
+      mcp: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.mcp }}
+      web_ui: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.web_ui }}
+      auth_e2e_smoke: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.auth_e2e_smoke }}
+      platform_constraints: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.platform_constraints }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
@@ -73,13 +95,14 @@ jobs:
           fi
 
       - name: Detect changes
-        if: steps.release.outputs.release_only != 'true'
+        if: github.event_name != 'workflow_dispatch' && steps.release.outputs.release_only != 'true'
         id: filter
         uses: dorny/paths-filter@v4.0.1
         with:
           filters: |
             automation:
               - '.github/**'
+              - 'scripts/check-new-routes-vs-base.py'
               - 'scripts/ci-*.py'
               - 'scripts/ci-*.mjs'
               - 'scripts/release-patch.sh'
@@ -159,6 +182,7 @@ jobs:
           node --test scripts/tests/ci-automation.test.mjs
           python3 -m unittest discover -s scripts/tests -p "test_performance_shards.py"
           python3 -m unittest discover -s scripts/tests -p "test_ci_velocity.py"
+          python3 -m unittest discover -s scripts/tests -p "test_new_routes_vs_base.py"
           python3 -m unittest discover -s scripts/tests -p "test_tracking_cadence_migration.py"
           python3 scripts/tests/test_release_preflight.py
 
@@ -519,7 +543,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: changes
-    if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.changes.outputs.auth_e2e_smoke == 'true'
+    if: (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.auth_e2e_smoke == 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
@@ -558,6 +582,7 @@ jobs:
     needs:
       - oss-boundary-check
       - enum-copies-check
+      - new-route-warning
       - changes
       - workflow-checks
       - contracts-check
