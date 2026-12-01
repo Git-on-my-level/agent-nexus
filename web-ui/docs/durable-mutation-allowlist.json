@@ -1,4 +1,24 @@
 {
+  "lib/accessPageData.svelte.js": {
+    "classification": "stage-2",
+    "reason": "TODO: the Access page's writes moved here from its route unchanged. Host exclusion text is drafted, but unkeyed host patches and approval/enrollment/invite/principal writes still need atomic replay and private-result audits. Persona archive/restore are idempotent one-click state toggles with no drafted text.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "approveAccessRequest": 1,
+      "approveHostEnrollment": 1,
+      "archiveHostAgent": 1,
+      "createHostEnrollmentToken": 1,
+      "createInvite": 1,
+      "denyAccessRequest": 1,
+      "denyHostEnrollment": 1,
+      "patchHost": 1,
+      "restoreHostAgent": 1,
+      "revokeHost": 1,
+      "revokeHostEnrollmentToken": 1,
+      "revokeInvite": 1,
+      "revokePrincipal": 1
+    }
+  },
   "lib/anxCoreClient.js": {
     "classification": "transport",
     "reason": "Generated SDK adapter, default detached browser fetch and direct upload/read transport; entrypoints counted, not safe-retry exemptions.",
@@ -22,7 +42,7 @@
   },
   "lib/components/access/AgentPermissions.svelte": {
     "classification": "online-only",
-    "reason": "Deliberately online-only: an authority change must never replay later from a device outbox. The unsaved selection is a device-only durable draft; the write is a compare-and-set on expected_grants (409 grants_conflict on a stale read) and failures keep the selection with a visible error.",
+    "reason": "Deliberately online-only: an authority change must never replay later from a device outbox. The unsaved selection in the grant panel is a device-only durable draft; the write is a compare-and-set on expected_grants (409 grants_conflict on a stale read), a retry of the same change reuses its request key, and failures keep the selection with a visible error.",
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
       "setPrincipalGrants": 1
@@ -176,26 +196,6 @@
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
       "createActor": 2
-    }
-  },
-  "routes/o/[organization]/w/[workspace]/access/+page.svelte": {
-    "classification": "stage-2",
-    "reason": "TODO: host exclusion text is drafted, but unkeyed host patches and approval/enrollment/invite/principal writes still need atomic replay and private-result audits. Persona archive/restore are idempotent one-click state toggles with no drafted text.",
-    "followup": "durable-user-work.md#stage-2-handoff",
-    "references": {
-      "approveAccessRequest": 1,
-      "approveHostEnrollment": 1,
-      "archiveHostAgent": 1,
-      "createHostEnrollmentToken": 1,
-      "createInvite": 1,
-      "denyAccessRequest": 1,
-      "denyHostEnrollment": 1,
-      "patchHost": 1,
-      "restoreHostAgent": 1,
-      "revokeHost": 1,
-      "revokeHostEnrollmentToken": 1,
-      "revokeInvite": 2,
-      "revokePrincipal": 1
     }
   },
   "routes/o/[organization]/w/[workspace]/agents/[agentId]/+page.svelte": {

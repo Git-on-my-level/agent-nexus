@@ -113,6 +113,18 @@ export const ICONS = {
     d: "M3 7.5 7.5 3m0 0 4.5 4.5M7.5 3v13.5m13.5 0L16.5 21m0 0-4.5-4.5m4.5 4.5V7.5",
     stroke: true,
   },
+  search: {
+    d: "M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z",
+    stroke: true,
+  },
+  shield: {
+    d: "M12 3 4.5 6v5.25c0 4.5 3.1 8.4 7.5 9.75 4.4-1.35 7.5-5.25 7.5-9.75V6L12 3Z",
+    stroke: true,
+  },
+  chevronRight: {
+    d: "M9 5l7 7-7 7",
+    stroke: true,
+  },
 };
 
 /**
