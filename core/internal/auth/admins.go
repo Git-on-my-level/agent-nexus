@@ -175,7 +175,10 @@ func ApplyAuthAdminTx(ctx context.Context, tx Transaction, target string, grant 
 	var kind, metadata string
 	var out AuthAdmin
 	var revoked sql.NullString
-	err := tx.QueryRowContext(ctx, `SELECT id,actor_id,username,`+principalKindExpr("a")+`,COALESCE(json_extract(metadata_json,'$.auth_admin'),0),revoked_at,metadata_json FROM agents a WHERE id=? OR username=? ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END LIMIT 1`, strings.TrimSpace(target), strings.TrimSpace(target), strings.TrimSpace(target)).Scan(&out.PrincipalID, &out.ActorID, &out.Username, &kind, &out.AuthAdmin, &revoked, &metadata)
+	var archived bool
+	err := tx.QueryRowContext(ctx, `SELECT id,actor_id,username,`+principalKindExpr("a")+`,COALESCE(json_extract(metadata_json,'$.auth_admin'),0),revoked_at,metadata_json,
+		EXISTS(SELECT 1 FROM host_agents ha WHERE ha.agent_id=a.id AND ha.archived_at IS NOT NULL)
+		FROM agents a WHERE id=? OR username=? ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END LIMIT 1`, strings.TrimSpace(target), strings.TrimSpace(target), strings.TrimSpace(target)).Scan(&out.PrincipalID, &out.ActorID, &out.Username, &kind, &out.AuthAdmin, &revoked, &metadata, &archived)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, ErrAgentNotFound
 	}
@@ -187,6 +190,16 @@ func ApplyAuthAdminTx(ctx context.Context, tx Transaction, target string, grant 
 	}
 	if err := authAdminHostScope(ctx, tx, &out); err != nil {
 		return out, err
+	}
+	// Granting follows the same rules as a grant write; revoking stays open so
+	// an adapter or archived agent that already holds the grant can lose it.
+	if grant && !out.AuthAdmin {
+		if archived {
+			return out, ErrAgentArchived
+		}
+		if out.HostID != "" && KnownAdapterNames[out.AgentName] {
+			return out, ErrAdapterAdminRefused
+		}
 	}
 	if out.AuthAdmin != grant {
 		grants := slices.DeleteFunc(principalGrants(metadata, out.AuthAdmin, kind), func(value string) bool { return value == GrantAccessAdmin })

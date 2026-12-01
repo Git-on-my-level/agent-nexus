@@ -126,9 +126,10 @@
             >
           {/if}
         </div>
-        {#if kind !== "adapter" && !agent.revoked_at}
+        {#if !agent.revoked_at}
           <AgentPermissions
             {principal}
+            adapter={kind === "adapter"}
             canEdit={canEditGrants}
             onchanged={ongrantschanged}
           />

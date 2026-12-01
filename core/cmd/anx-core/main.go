@@ -673,7 +673,7 @@ func main() {
 		LinkBase:      publicWebUIWorkspaceURL,
 		DigestHourUTC: envInt("ANX_DIGEST_HOUR_UTC", delivery.DefaultDigestHourUTC),
 		CanRead:       server.NewEscalationReadCheck(primitiveStore),
-		ExpireAsks:    primitiveStore.ExpireDueAsks,
+		ExpireAsks:    primitiveStore.ExpireDueAsksAndAccessRequests,
 	}
 	go escalator.Run(maintenanceCtx)
 	// The lease clock records each expired work lease once and wakes the

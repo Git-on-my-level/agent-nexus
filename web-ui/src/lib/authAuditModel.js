@@ -4,6 +4,8 @@
  * copy affordance; they are never the sentence.
  */
 
+import { grantLabels } from "$lib/authAdminModel.js";
+
 function text(value) {
   return String(value ?? "").trim();
 }
@@ -88,6 +90,29 @@ export function describeAuthAuditEvent(event, options = {}) {
         ? `${host} now excludes ${names.join(", ")}`
         : `${host} excludes no names`;
     }
+    case "agent_grants_changed": {
+      const label = (ids) =>
+        (Array.isArray(ids) ? ids : [])
+          .map((id) => grantLabels[id] ?? id)
+          .join(", ") || "none";
+      const why =
+        {
+          archived: " when it was archived",
+          inactive_archive: " when it was archived after going unused",
+          restored: " when it was restored",
+          unarchived: " when it was used again",
+        }[text(meta.reason)] ?? "";
+      const by = meta.access_request_id ? " by approving its request" : "";
+      return `${text(meta.reason) ? "Permissions" : `${actor} changed permissions`} for ${subject}${why}${by}: ${label(meta.previous_grants)} → ${label(meta.grants)}`;
+    }
+    case "access_request_submitted":
+      return `${subject} asked for ${(meta.grants ?? []).map((id) => grantLabels[id] ?? id).join(", ") || "a permission"}`;
+    case "access_request_approved":
+      return `${actor} approved ${subject}'s access request`;
+    case "access_request_denied":
+      return `${actor} denied ${subject}'s access request${meta.reason ? `: ${text(meta.reason)}` : ""}`;
+    case "access_request_expired":
+      return `${subject}'s access request expired unanswered`;
     case "auth_admin_granted":
       return `${actor} granted administration to ${subject}`;
     case "auth_admin_revoked":

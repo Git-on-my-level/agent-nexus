@@ -78,6 +78,13 @@ func renderOrientText(brief map[string]any, identity string) string {
 		b.WriteString(line + "\n")
 	}
 	b.WriteString(orientReturned(brief))
+	if open := asSlice(brief["open_asks"]); len(open) > 0 {
+		suffix := ""
+		if asBool(asMap(brief["truncated"])["open_asks"]) {
+			suffix = "+ (more than listed)"
+		}
+		fmt.Fprintf(&b, "open asks for humans:  %d%s\n", len(open), suffix)
+	}
 	waiting := asSlice(brief["your_asks"])
 	if len(waiting) == 0 {
 		b.WriteString("waiting on human:  none\n")

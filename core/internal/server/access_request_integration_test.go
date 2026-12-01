@@ -71,7 +71,8 @@ func TestAccessRequestHumanDecisionAndReplay(t *testing.T) {
 			if fmt.Sprint(item["allowed_response_outcomes"]) != "[approved rejected]" {
 				t.Fatalf("unsafe outcomes: %#v", item)
 			}
-			if item["access_request_id"] != id || item["requested_grant"] != "auth-admin" {
+			// The auth-admin alias is stored and reported as access.admin.
+			if item["access_request_id"] != id || item["requested_grant"] != "access.admin" || fmt.Sprint(item["requested_grants"]) != "[access.admin]" {
 				t.Fatalf("correlation: %#v", item)
 			}
 		}

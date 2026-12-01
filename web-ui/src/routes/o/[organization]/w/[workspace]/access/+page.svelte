@@ -413,7 +413,7 @@
     }
   }
 
-  async function decideAccessRequest(request, action) {
+  async function decideAccessRequest(request, action, reason = "") {
     // The rows are gated already; this is the second lock on the authority.
     if (!isHumanPrincipal) return;
     requestBusy = { ...requestBusy, [request.id]: action };
@@ -423,7 +423,7 @@
         if (action === "approve") {
           await coreClient.approveAccessRequest(request.id);
         } else {
-          await coreClient.denyAccessRequest(request.id);
+          await coreClient.denyAccessRequest(request.id, { reason });
         }
         accessRequests = accessRequests.filter(
           (entry) => entry.id !== request.id,
@@ -431,7 +431,7 @@
         publishPending();
         enrollmentNotice =
           action === "approve"
-            ? `${requestName(request)} can now administer access, and is listed under Administrators.`
+            ? `${requestName(request)} now has the permissions it asked for.`
             : `Denied ${requestName(request)}. Its access is unchanged.`;
       } catch (error) {
         requestErrors = {
@@ -845,7 +845,7 @@
                 busy={requestBusy[request.id] ?? ""}
                 error={requestErrors[request.id] ?? ""}
                 onapprove={(entry) => decideAccessRequest(entry, "approve")}
-                ondeny={(entry) => decideAccessRequest(entry, "deny")}
+                ondeny={(e, why) => decideAccessRequest(e, "deny", why)}
               />
             {/each}
             {#each visiblePending as enrollment (enrollment.id)}

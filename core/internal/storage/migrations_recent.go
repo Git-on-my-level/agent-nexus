@@ -193,7 +193,7 @@ var recentMigrations = append([]migration{
 			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
 	}},
 	{Version: admissionLedger1Version, AfterApply: prepareAdmissionLedger1Retirement, Verify: verifyAdmissionLedger1Retired},
-}, compressionMigrations()...)
+}, append(compressionMigrations(), accessRequestsMigration)...)
 
 func compressionMigrations() []migration {
 	if storagecodec.StorageCompressionPhase2 {
@@ -201,6 +201,34 @@ func compressionMigrations() []migration {
 	}
 	return nil
 }
+
+// Access requests name several grants, expire, carry a denial reason and
+// can be asked again after a decision. Rebuilding drops UNIQUE(principal,
+// grant), which made a denied request permanent. auth-admin rows become
+// access.admin; legacy pending rows expire 14 days after they were made.
+// Version 165: 164 is storage compression on main (#595).
+var accessRequestsMigration = migration{Version: 165, Statements: []string{
+	`CREATE TABLE access_requests_v165 (
+            id TEXT PRIMARY KEY, principal_id TEXT NOT NULL REFERENCES agents(id),
+            actor_id TEXT NOT NULL, username TEXT NOT NULL, grants_json TEXT NOT NULL,
+            reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+            created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+            decided_at TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '', decision_reason TEXT NOT NULL DEFAULT '',
+            request_event_id TEXT NOT NULL UNIQUE REFERENCES events(id), inbox_item_id TEXT NOT NULL UNIQUE,
+            CHECK(status IN ('pending','approved','denied','expired'))
+        )`,
+	`INSERT INTO access_requests_v165(id,principal_id,actor_id,username,grants_json,reason,status,created_at,expires_at,decided_at,decided_by,request_event_id,inbox_item_id)
+		 SELECT id,principal_id,actor_id,username,
+		  CASE grant_name WHEN 'auth-admin' THEN '["access.admin"]' ELSE json_array(grant_name) END,
+		  reason,status,created_at,
+		  COALESCE(strftime('%Y-%m-%dT%H:%M:%SZ',created_at,'+14 days'),strftime('%Y-%m-%dT%H:%M:%SZ','now','+14 days')),
+		  decided_at,decided_by,request_event_id,inbox_item_id)
+		 FROM access_requests`,
+	`DROP TABLE access_requests`,
+	`ALTER TABLE access_requests_v165 RENAME TO access_requests`,
+	`CREATE INDEX access_requests_pending ON access_requests(status,expires_at)`,
+	`CREATE INDEX access_requests_principal ON access_requests(principal_id,status)`,
+}}
 
 func installAgentHandoffColumns(ctx context.Context, tx *sql.Tx) error {
 	for _, column := range []struct {

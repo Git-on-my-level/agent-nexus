@@ -2255,7 +2255,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/access-requests/{request_id}/approve",
     "operation_id": "approveAccessRequest",
     "summary": "Approve an access request",
-    "description": "Human only. Atomically grants auth-admin using the existing grant semantics and records an approved Inbox response. Same decision retries are idempotent; opposite decisions conflict. Revoked requesters cannot be approved.",
+    "description": "Human only. Atomically adds the requested grants to the agent's current grants (never removes one) through the same validation and agent_grants_changed audit as auth.grants.set, records access_request_approved, and records an approved Inbox response. Same decision retries are idempotent and never reapply a grant revoked since; opposite decisions conflict. Revoked or archived requesters cannot be approved, and an expired request returns 409 access_request_expired.",
     "why": "Request and review explicit workspace authority.",
     "input_mode": "none",
     "streaming": {
@@ -2315,9 +2315,21 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/access-requests/{request_id}/deny",
     "operation_id": "denyAccessRequest",
     "summary": "Deny an access request",
-    "description": "Human only. Records a denied request and rejected Inbox response without granting authority. Same decision retries are idempotent; opposite decisions conflict.",
+    "description": "Human only. Records a denied request, an optional reason the requesting agent can read, access_request_denied in the auth audit log, and a rejected Inbox response, without granting authority. Same decision retries are idempotent; opposite decisions conflict. The agent may ask again afterwards.",
     "why": "Request and review explicit workspace authority.",
-    "input_mode": "none",
+    "input_mode": "flags",
+    "http_input_mode": "json-body",
+    "cli_input": {
+      "mode": "flags",
+      "body_optional": true,
+      "flags": [
+        {
+          "name": "reason",
+          "body_path": "reason",
+          "description": "Why the request was denied; the requesting agent sees it."
+        }
+      ]
+    },
     "streaming": {
       "mode": "none"
     },
@@ -2329,7 +2341,8 @@ export const commandRegistry: CommandSpec[] = [
       "human_required",
       "invalid_request",
       "not_found",
-      "conflict"
+      "conflict",
+      "access_request_expired"
     ],
     "concepts": [
       "auth"
@@ -2337,6 +2350,14 @@ export const commandRegistry: CommandSpec[] = [
     "stability": "beta",
     "surface": "utility",
     "agent_notes": "Agents request their own grant. Humans alone decide requests and read the Access queue.",
+    "body_schema": {
+      "optional": [
+        {
+          "name": "reason",
+          "type": "string"
+        }
+      ]
+    },
     "path_params": [
       "request_id"
     ],
@@ -2375,7 +2396,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/access-requests",
     "operation_id": "listAccessRequests",
     "summary": "List pending access requests",
-    "description": "Human only. Lists pending requests in creation order, including requester identity, grant, reason and Inbox correlation.",
+    "description": "Human only. Lists unexpired pending requests in creation order, including requester identity, host, requested grants, reason, expiry and Inbox correlation. A pending request expires 14 days after it was made and then stops being listed or counted.",
     "why": "Request and review explicit workspace authority.",
     "input_mode": "none",
     "streaming": {
@@ -2431,8 +2452,8 @@ export const commandRegistry: CommandSpec[] = [
     "method": "POST",
     "path": "/auth/access-requests",
     "operation_id": "createAccessRequest",
-    "summary": "Request a named grant",
-    "description": "Agent only. Requests auth-admin for the authenticated principal, with a nonempty reason. Idempotent per principal and grant for the lifetime of the request; retries return the original request without changing its reason or decision. Creates a review Inbox item.",
+    "summary": "Request one or more named grants",
+    "description": "Agent only. Requests grants for the authenticated principal, with a nonempty reason. Send `grants` (one to three of access.admin, asks.triage, asks.answer_under_ruling) or the older single `grant`; auth-admin is an alias of access.admin. asks.* grants are only for host agents, and adapter names (claude, codex, cursor, omp, generic) cannot request access.admin (400 adapter_admin_refused). Grants the agent already holds are dropped; if none remain the request fails with 409 already_granted. While a pending request already covers the remaining grants, retries return it unchanged (same id, original reason). After a denial, an expiry, or a later revoke the agent may ask again. Pending requests expire after 14 days. Creates a review Inbox item and records access_request_submitted in the auth audit log.",
     "why": "Request and review explicit workspace authority.",
     "input_mode": "flags",
     "http_input_mode": "json-body",
@@ -2441,15 +2462,15 @@ export const commandRegistry: CommandSpec[] = [
       "flags": [
         {
           "name": "grant",
-          "body_path": "grant",
+          "body_path": "grants",
           "required": true,
-          "description": "Named grant; currently auth-admin."
+          "description": "Grant to request; repeat for several: access.admin, asks.triage or asks.answer_under_ruling (auth-admin is accepted for access.admin)."
         },
         {
           "name": "reason",
           "body_path": "reason",
           "required": true,
-          "description": "Why this agent needs the grant."
+          "description": "Why this agent needs the grants."
         }
       ]
     },
@@ -2463,6 +2484,8 @@ export const commandRegistry: CommandSpec[] = [
       "agent_required",
       "human_required",
       "invalid_request",
+      "adapter_admin_refused",
+      "already_granted",
       "not_found",
       "conflict"
     ],
@@ -2471,19 +2494,28 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "stability": "beta",
     "surface": "utility",
-    "agent_notes": "Agents request their own grant and await access-request:\u003cid\u003e on the existing ask stream. Humans alone decide requests and read the Access queue. Another agent cannot read the request.",
+    "agent_notes": "Agents request their own grants and await access-request:\u003cid\u003e on the existing ask stream (approved exits 0, denied 9, expired 12). Humans alone decide requests and read the Access queue. Another agent cannot read the request.",
     "body_schema": {
       "required": [
+        {
+          "name": "reason",
+          "type": "string"
+        }
+      ],
+      "optional": [
         {
           "name": "grant",
           "type": "string",
           "enum_values": [
+            "access.admin",
+            "asks.answer_under_ruling",
+            "asks.triage",
             "auth-admin"
           ]
         },
         {
-          "name": "reason",
-          "type": "string"
+          "name": "grants",
+          "type": "list\u003cany\u003e"
         }
       ]
     },
@@ -2579,7 +2611,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/admins/{principal_id}/grant",
     "operation_id": "grantAuthAdmin",
     "summary": "Grant agent auth-admin grants",
-    "description": "Human only. Grant or revoke fleet administration on an active agent principal. Agents may decide enrollments, manage enrollment tokens, revoke other hosts, and read inventory/audit; principal and human invite revocation remain human-only. Idempotent, audited when changed, and effective on its next request even with an existing access token.",
+    "description": "Human only. Grant or revoke fleet administration on an active agent principal. Agents may decide enrollments, manage enrollment tokens, revoke other hosts, and read inventory/audit; principal and human invite revocation remain human-only. Idempotent, audited when changed, and effective on its next request even with an existing access token. Adapter names on a host (claude, codex, cursor, omp, generic) cannot be granted (400 adapter_admin_refused) and an archived agent cannot be granted (409 agent_archived); revoking stays allowed for both.",
     "why": "Manage explicit workspace administration authority for agents.",
     "input_mode": "none",
     "streaming": {
@@ -2591,6 +2623,8 @@ export const commandRegistry: CommandSpec[] = [
       "invalid_token",
       "human_required",
       "invalid_request",
+      "adapter_admin_refused",
+      "agent_archived",
       "not_found"
     ],
     "concepts": [
@@ -2846,19 +2880,22 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/principals/{principal_id}/grants",
     "operation_id": "setPrincipalGrants",
     "summary": "Set an agent's permissions",
-    "description": "A human replaces the explicit grants for a live agent. Replaying a request key returns the original result.",
+    "description": "A human replaces the explicit grants for a live agent and the change is audited as agent_grants_changed with the previous and new grants. Send `expected_grants` (the grants you last read) to make the write conditional: when they differ from the current grants core changes nothing and returns 409 grants_conflict with `error.details.current_grants`. Omitting it keeps the older unconditional replace. Replaying a request key returns the original result. access.admin cannot be added to an adapter name on a host (claude, codex, cursor, omp, generic): 400 adapter_admin_refused; an adapter that already holds it keeps it until a person removes it. An archived agent's grants can be removed but not added (409 agent_archived). asks.* grants need a host agent.",
     "why": "Change which structural actions an agent is allowed to take.",
     "input_mode": "json-body",
     "streaming": {
       "mode": "none"
     },
-    "output_envelope": "Returns the agent principal ID and its grants.",
+    "output_envelope": "Returns the agent principal ID, its grants and the grants it held before.",
     "error_codes": [
       "auth_required",
       "human_required",
       "invalid_request",
+      "adapter_admin_refused",
+      "agent_archived",
       "not_found",
-      "conflict"
+      "conflict",
+      "grants_conflict"
     ],
     "concepts": [
       "auth"
@@ -2875,6 +2912,12 @@ export const commandRegistry: CommandSpec[] = [
         {
           "name": "request_key",
           "type": "string"
+        }
+      ],
+      "optional": [
+        {
+          "name": "expected_grants",
+          "type": "list\u003cstring\u003e"
         }
       ]
     },
@@ -3512,7 +3555,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/token",
     "operation_id": "issueAuthToken",
     "summary": "Exchange host assertion or refresh auth tokens",
-    "description": "grant_type=host_assertion requires host_id, key_id, agent_name, signed_at, signature. Sign UTF-8 bytes of `anx-host-agent-token|\u003chost_id\u003e|\u003ckey_id\u003e|\u003cagent_name\u003e|\u003csigned_at\u003e` with the host Ed25519 key and send base64 signature. signed_at is RFC3339 UTC, within 5 minutes of server time. Core atomically records a hash of message and signature; replay fails. The name is lowercase `[a-z][a-z0-9-]*` (1–32 characters). Discovered adapters use claude, codex, cursor, omp, or generic; other names are explicit personas. The returned agent handle is `\u003cagent_name\u003e.\u003chost_slug\u003e`. Missing agents are created lazily with stable actor ID. Excluded names, manually archived names (agent_archived; a human restores them on the Access page), revoked agents, and revoked hosts receive no token; a manually archived name is never silently re-created. A name the inactivity sweep archived (archived_reason inactive) is only hidden: this assertion unarchives it for the same principal, records one `host_agent_unarchived` audit event with reason reused, and mints normally. When a call creates a new persona, the response sets `registered: true` and lists up to five active names on the same host that share its stem (trailing `-rN`, `-vN` or `-N` removed) in `similar_names`. Host grants return only a short-lived agent access token, no refresh token. Existing grants apply only to their existing eligible principals; agent-key assertion cannot mint derived agents. grant_type=workspace_human_grant and workspace_managed_agent_grant exchange a signed grant from the configured trusted issuer; send issue_refresh_token=false to receive an access token without a refresh token. Grant exchanges are rate limited per caller address (each attempt reserves a request before signature work; grants that verify and are unused return it) and per principal and grant type for grants that verify (issuer and subject for humans; issuer, workspace, organization and slot for managed agents); replays never spend the principal budget. Both return 429 with Retry-After. SQLite writer contention returns a recoverable 503 busy error with Retry-After; retry signed requests with a fresh proof.",
+    "description": "grant_type=host_assertion requires host_id, key_id, agent_name, signed_at, signature. Sign UTF-8 bytes of `anx-host-agent-token|\u003chost_id\u003e|\u003ckey_id\u003e|\u003cagent_name\u003e|\u003csigned_at\u003e` with the host Ed25519 key and send base64 signature. signed_at is RFC3339 UTC, within 5 minutes of server time. Core atomically records a hash of message and signature; replay fails. The name is lowercase `[a-z][a-z0-9-]*` (1–32 characters). Discovered adapters use claude, codex, cursor, omp, or generic; other names are explicit personas. The returned agent handle is `\u003cagent_name\u003e.\u003chost_slug\u003e`. Missing agents are created lazily with stable actor ID. Excluded names, manually archived names (agent_archived; a human restores them on the Access page), revoked agents, and revoked hosts receive no token; a manually archived name is never silently re-created. A name the inactivity sweep archived (archived_reason inactive) is only hidden: this assertion unarchives it for the same principal, records one `host_agent_unarchived` audit event with reason reused, clears any grant the principal still held, and mints normally. When a call creates a new persona, the response sets `registered: true` and lists up to five active names on the same host that share its stem (trailing `-rN`, `-vN` or `-N` removed) in `similar_names`. Host grants return only a short-lived agent access token, no refresh token. Existing grants apply only to their existing eligible principals; agent-key assertion cannot mint derived agents. grant_type=workspace_human_grant and workspace_managed_agent_grant exchange a signed grant from the configured trusted issuer; send issue_refresh_token=false to receive an access token without a refresh token. Grant exchanges are rate limited per caller address (each attempt reserves a request before signature work; grants that verify and are unused return it) and per principal and grant type for grants that verify (issuer and subject for humans; issuer, workspace, organization and slot for managed agents); replays never spend the principal budget. Both return 429 with Retry-After. SQLite writer contention returns a recoverable 503 busy error with Retry-After; retry signed requests with a fresh proof.",
     "why": "Assertion or refresh-token exchange for bearer access.",
     "input_mode": "json-body",
     "streaming": {
@@ -8724,7 +8767,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/hosts/{host_id}/agents/{agent_name}/archive",
     "operation_id": "archiveHostAgent",
     "summary": "Archive a persona on a host",
-    "description": "Human auth-admin bearer only; agents (including granted auth-admin agents) receive forbidden. Archive is not revoke and not delete: the actor, its history and attribution stay, and a manual archive keeps the name reserved on the host. A revoked principal returns agent_revoked. In one transaction core stamps archived_at (archived_reason manual), revokes every outstanding access token and refresh session for that principal, and records one `host_agent_archived` audit event. While archived, the bearer authenticator rejects the principal (agent_archived), host_assertion for a manually archived name returns agent_archived instead of minting or re-creating it, bridge check-ins naming the actor are refused like exclusions, and wake routing skips it. Archiving a persona the inactivity sweep archived makes the archive manual (same archived_at, one `host_agent_archived` audit event), so its name becomes reserved. Otherwise idempotent: archiving a manually archived persona returns the host unchanged.",
+    "description": "Human auth-admin bearer only; agents (including granted auth-admin agents) receive forbidden. Archive is not revoke and not delete: the actor, its history and attribution stay, and a manual archive keeps the name reserved on the host. A revoked principal returns agent_revoked. In one transaction core stamps archived_at (archived_reason manual), revokes every outstanding access token and refresh session for that principal, clears its explicit grants (one `agent_grants_changed` event when it held any), and records one `host_agent_archived` audit event. While archived, the bearer authenticator rejects the principal (agent_archived), host_assertion for a manually archived name returns agent_archived instead of minting or re-creating it, bridge check-ins naming the actor are refused like exclusions, and wake routing skips it. Archiving a persona the inactivity sweep archived makes the archive manual (same archived_at, one `host_agent_archived` audit event), so its name becomes reserved. Otherwise idempotent: archiving a manually archived persona returns the host unchanged.",
     "why": "Hide and disable an unused persona while keeping its history and reserving its name.",
     "input_mode": "none",
     "streaming": {
@@ -8781,7 +8824,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/hosts/{host_id}/agents/{agent_name}/restore",
     "operation_id": "restoreHostAgent",
     "summary": "Restore an archived persona",
-    "description": "Human auth-admin bearer only. A revoked principal returns agent_revoked. Clears archived_at, sets restored_at (the inactivity sweep counts a restore as use) and records one `host_agent_restored` audit event. Tokens revoked by the archive stay revoked; the next host_assertion for the name mints a fresh token for the same actor. Idempotent for a persona that is not archived.",
+    "description": "Human auth-admin bearer only. A revoked principal returns agent_revoked. Clears archived_at, sets restored_at (the inactivity sweep counts a restore as use) and records one `host_agent_restored` audit event. Restore never restores grants; any grant still on the principal is cleared and a person grants again. Tokens revoked by the archive stay revoked; the next host_assertion for the name mints a fresh token for the same actor. Idempotent for a persona that is not archived.",
     "why": "Re-enable an archived persona name on its host.",
     "input_mode": "none",
     "streaming": {
@@ -9431,7 +9474,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/hosts/{host_id}",
     "operation_id": "getHost",
     "summary": "Get host and derived agents",
-    "description": "Any authenticated workspace principal. Returns excluded names and derived agents, including adopted principals, even when revoked.",
+    "description": "Any authenticated workspace principal. Returns excluded names and derived agents, including adopted principals, even when revoked. Each agent's `grants` and `last_used_at` are returned only to human or auth-admin readers.",
     "why": "Inspect one machine and its agents.",
     "input_mode": "none",
     "streaming": {
@@ -9483,7 +9526,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/hosts",
     "operation_id": "listHosts",
     "summary": "List workspace hosts",
-    "description": "Any authenticated workspace principal. Includes revoked hosts for audit, never public keys or secrets beyond the host key ID.",
+    "description": "Any authenticated workspace principal. Includes revoked hosts for audit, never public keys or secrets beyond the host key ID. Each agent's `grants` and `last_used_at` are returned only to human or auth-admin readers.",
     "why": "Inspect enrolled machines.",
     "input_mode": "none",
     "streaming": {

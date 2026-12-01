@@ -44,7 +44,7 @@ func TestAskRevisionAuthorizationAndIntegrity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = env.authStore.SetGrants(ctx, triagerPrincipal.AgentID, []string{auth.GrantAskTriage}, "triage-grant", "triage-grant", humanPrincipal); err != nil {
+	if _, err = env.authStore.SetGrants(ctx, triagerPrincipal.AgentID, []string{auth.GrantAskTriage}, nil, "triage-grant", "triage-grant", humanPrincipal); err != nil {
 		t.Fatal(err)
 	}
 	work, err := store.CreateWork(ctx, requester.ActorID, "", map[string]any{"title": "Revision subject", "phase": "in_progress"})

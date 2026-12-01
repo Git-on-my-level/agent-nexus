@@ -595,10 +595,10 @@ Generated from `contracts/anx-openapi.yaml`.
 - HTTP: `POST /auth/access-requests/{request_id}/deny`
 - Stability: `beta`
 - Surface: `utility`
-- Input mode: `none`
+- Input mode: `flags`
 - Why: Request and review explicit workspace authority.
 - Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `agent_required`, `human_required`, `invalid_request`, `not_found`, `conflict`
+- Error codes: `auth_required`, `invalid_token`, `agent_required`, `human_required`, `invalid_request`, `not_found`, `conflict`, `access_request_expired`
 - Output: Returns `AccessRequestResponse`.
 - Agent notes: Agents request their own grant. Humans alone decide requests and read the Access queue.
 
@@ -624,9 +624,9 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `flags`
 - Why: Request and review explicit workspace authority.
 - Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `agent_required`, `human_required`, `invalid_request`, `not_found`, `conflict`
+- Error codes: `auth_required`, `invalid_token`, `agent_required`, `human_required`, `invalid_request`, `adapter_admin_refused`, `already_granted`, `not_found`, `conflict`
 - Output: Returns `AccessRequestResponse`.
-- Agent notes: Agents request their own grant and await access-request:<id> on the existing ask stream. Humans alone decide requests and read the Access queue. Another agent cannot read the request.
+- Agent notes: Agents request their own grants and await access-request:<id> on the existing ask stream (approved exits 0, denied 9, expired 12). Humans alone decide requests and read the Access queue. Another agent cannot read the request.
 
 ## `auth.access-requests.summary`
 
@@ -650,7 +650,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `none`
 - Why: Manage explicit workspace administration authority for agents.
 - Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `not_found`
+- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `adapter_admin_refused`, `agent_archived`, `not_found`
 - Output: Returns `AuthAdminResponse`.
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
 
@@ -712,8 +712,8 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Change which structural actions an agent is allowed to take.
 - Concepts: `auth`
-- Error codes: `auth_required`, `human_required`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns the agent principal ID and its grants.
+- Error codes: `auth_required`, `human_required`, `invalid_request`, `adapter_admin_refused`, `agent_archived`, `not_found`, `conflict`, `grants_conflict`
+- Output: Returns the agent principal ID, its grants and the grants it held before.
 - Agent notes: Only a human can change agent permissions.
 
 ## `auth.invites.create`
