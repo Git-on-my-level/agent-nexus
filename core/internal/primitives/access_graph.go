@@ -84,6 +84,8 @@ func buildOwnershipTemplate(name string, owner bool, ledger resourceaccess.Ledge
 	children[resourceaccess.DocumentHistoryKind] = []string{"SELECT 'document' child_kind,d.id child_id"}
 	// A shared alias group is reached by the exact same atom as each of its
 	// events. Traverse only this internal membership origin's structural graph.
+	// Without this arm, pre-164 walks stop at the group and can expose member
+	// events. Restore the direct event edges before downgrading those readers.
 	parents = append(parents, resourceaccess.EventAliasGroupKind)
 	children[resourceaccess.EventAliasGroupKind] = []string{
 		"SELECT 'event' child_kind,m.child_id FROM main.resource_access_admission_graph m INDEXED BY idx_access_admission_graph_parent WHERE m.parent_kind='" + resourceaccess.EventAliasGroupKind + "' AND m.parent_id=d.id AND m.ledger=0 AND m.child_kind='event'",

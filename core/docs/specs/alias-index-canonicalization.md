@@ -60,13 +60,13 @@ restrict E through A. Current and future matching keys, owner changes,
 purges and tombstones follow the same rules. Removing the publisher
 afterward leaves the historical membership and spelling intact.
 
-| Reader | Effect of the representation change |
-| --- | --- |
-| Admission keys and owners | `storage/access_admission.go` matches compact atom digests to native/derived and published keys in both insertion orders. The group remains an ordinary exact-edge source and observes the same publication exclusions as an event. Membership inserts/deletes maintain a ledger-0 admission link. Graph, reachability and owner triggers propagate through it. Register no new spelling for the group ID. |
+| Reader                                 | Effect of the representation change                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admission keys and owners              | `storage/access_admission.go` matches compact atom digests to native/derived and published keys in both insertion orders. The group remains an ordinary exact-edge source and observes the same publication exclusions as an event. Membership inserts/deletes maintain a ledger-0 admission link. Graph, reachability and owner triggers propagate through it. Register no new spelling for the group ID.                   |
 | Canonical graph and scoped event reads | `primitives/access_graph.go` and `resourceaccess/exact_edges.go` still probe compact target digests. The canonical walk follows group-to-event memberships using ledger-0 links under the existing indexed graph parent lookup. Point event loads, event ref batches, and bounded stream pages use that visibility or the equivalent materialized admission state. The existing event ancestry and payload read still apply. |
-| Mentions and candidate guards | `storage/access_mentions.go` resolves candidate text/identity pairs, including identities inserted later. Preserve all event atoms the mention matcher could use. Candidate validation in `primitives/access_admission.go` and `access_exact_values.go` still parses original request bytes and checks the existing spelling/owner indexes. Group IDs never become spellings. |
-| Receipt checks and historical wakeups | `primitives/receipt_stream.go` reads direct exact/mention edges for wakeup rows, and the receipt triggers invalidate when a wakeup becomes referenced. Wakeup sources stay unchanged. Event-to-wakeup ancestry still starts from the same denied event. Keep wakeup-looking aliases and let the original exact matches and historical keys handle ambiguous bare IDs. |
-| Tombstones and future identities | Existing tombstones and historical wakeup keys retain former ownership. Exact keys inserted after an event also see the group atoms through the same digest index. The group remains independent of mutation or removal of its original card/evidence publisher. |
+| Mentions and candidate guards          | `storage/access_mentions.go` resolves candidate text/identity pairs, including identities inserted later. Preserve all event atoms the mention matcher could use. Candidate validation in `primitives/access_admission.go` and `access_exact_values.go` still parses original request bytes and checks the existing spelling/owner indexes. Group IDs never become spellings.                                                |
+| Receipt checks and historical wakeups  | `primitives/receipt_stream.go` reads direct exact/mention edges for wakeup rows, and the receipt triggers invalidate when a wakeup becomes referenced. Wakeup sources stay unchanged. Event-to-wakeup ancestry still starts from the same denied event. Keep wakeup-looking aliases and let the original exact matches and historical keys handle ambiguous bare IDs.                                                        |
+| Tombstones and future identities       | Existing tombstones and historical wakeup keys retain former ownership. Exact keys inserted after an event also see the group atoms through the same digest index. The group remains independent of mutation or removal of its original card/evidence publisher.                                                                                                                                                             |
 
 Accepted fast-path scope is indexed seeks by group and existing digest keys.
 A point check uses the existing admission-owner lookup. The canonical
@@ -105,9 +105,14 @@ that their compact keys are present before removing the memberships in the
 same transaction. Keep the group-aware reader active until there are zero
 memberships. Only then drop the shared schema, remove migration 164 from
 the ledger and update the existing scope-ledger digest where applicable.
-A pre-164 binary on a database that still uses the ordinary migration
-ledger does not reject an unknown version, so rolling back the binary
-requires the restoration step first.
+On an ordinary workspace, the pre-164 loader accepts the unknown migration
+version. Its denial walk can reach a shared group through the compact ledger,
+then stop at the group. **Rolling back the binary before restoring direct
+event edges can expose member events to unauthorized readers.** The existing
+scope-ledger fence rejects unknown versions on workspaces that already use it.
+
+Replaying migration 116 rebuilds `event_alias` admission links from stored
+memberships. The raw and compact alias group edges survive that rebuild.
 
 Measure on a disposable copy with the same starting migration state.
 Record page count, freelist, page size, and `dbstat` bytes for the access
@@ -134,12 +139,21 @@ A trial on a 3,338-event copy took 2m6s for migration 164 and 418 rebuild
 batches. The longest batch took 2.08s. It produced 245 shared groups and
 25,465 group memberships.
 
-| Metric | Before | After |
-| --- | ---: | ---: |
-| Direct event edges | 393,847 | 317,452 |
-| Access B-tree bytes | 1,133,887,488 | 1,059,627,008 |
-| Allocated pages at 4,096 bytes | 311,953 | 312,659 |
-| Free pages at 4,096 bytes | 0 | 18,832 |
+| Metric                         |        Before |         After |
+| ------------------------------ | ------------: | ------------: |
+| Direct event edges             |       393,847 |       317,452 |
+| Access B-tree bytes            | 1,133,887,488 | 1,059,627,008 |
+| Allocated pages at 4,096 bytes |       311,953 |       312,659 |
+| Free pages at 4,096 bytes      |             0 |        18,832 |
+
+### Open review findings
+
+- Finding 4 covers write cost. An event write extracts candidate groups and
+  subtracts shared atoms from the full reference set. Replacing memberships can
+  repeat reachability maintenance even when an event keeps the same groups.
+- Finding 8 covers backfill progress. A page that consistently exceeds the
+  10-second maintenance deadline rolls back each time. The cursor stays on the
+  same page while the existing event edges serve reads.
 
 ## Later source manifests
 

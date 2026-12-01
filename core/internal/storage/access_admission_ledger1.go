@@ -16,6 +16,20 @@ const (
 // Migration 163 switches the serving schema in a single transaction. The
 // retirement worker owns all data work, including the historical link repair.
 func prepareAdmissionLedger1Retirement(ctx context.Context, tx *sql.Tx) error {
+	if err := retireAdmissionLedger1EdgeWriters(ctx, tx); err != nil {
+		return err
+	}
+	if err := installAdmissionLedger1Guards(ctx, tx); err != nil {
+		return err
+	}
+	// A rerun (an upgrade replaying migrations) restarts the idempotent worker.
+	_, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+admissionLedger1State+`; CREATE TABLE `+admissionLedger1State+`(
+		phase INTEGER NOT NULL,k1,k2,k3,k4,k5,k6,k7,k8
+	); INSERT INTO `+admissionLedger1State+`(phase) VALUES(0)`)
+	return err
+}
+
+func retireAdmissionLedger1EdgeWriters(ctx context.Context, tx *sql.Tx) error {
 	// Keep the legacy migration definitions intact. Replace only the relevant
 	// installed programs, preserving update guards and unrelated link origins.
 	// The key-delete predicate still matches the existing partial via index.
@@ -54,14 +68,7 @@ func prepareAdmissionLedger1Retirement(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 
-	if err := installAdmissionLedger1Guards(ctx, tx); err != nil {
-		return err
-	}
-	// A rerun (an upgrade replaying migrations) restarts the idempotent worker.
-	_, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+admissionLedger1State+`; CREATE TABLE `+admissionLedger1State+`(
-		phase INTEGER NOT NULL,k1,k2,k3,k4,k5,k6,k7,k8
-	); INSERT INTO `+admissionLedger1State+`(phase) VALUES(0)`)
-	return err
+	return nil
 }
 
 // Keep every live cascade installed. Exclude retired rows from root handoffs,

@@ -17,6 +17,24 @@ import (
 func installAccessAdmission(ctx context.Context, tx *sql.Tx) error {
 	// Historical schema-repair migrations can be replayed while their derived
 	// admission tables remain. Rebuild only these derivable indexes atomically.
+	legacyEdges, err := sqliteTableExists(ctx, tx, "resource_access_exact_edges")
+	if err != nil {
+		return err
+	}
+	var retiredLedger1 bool
+	if !legacyEdges {
+		compactOnly, err := accessMigrationRecorded(ctx, tx, 150)
+		if err != nil {
+			return err
+		}
+		if !compactOnly {
+			return fmt.Errorf("authorization admission: exact ledger missing before migration 150")
+		}
+		retiredLedger1, err = accessMigrationRecorded(ctx, tx, admissionLedger1Version)
+		if err != nil {
+			return err
+		}
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type='trigger' AND name GLOB 'admission_*'`)
 	if err != nil {
 		return err
@@ -64,8 +82,6 @@ func installAccessAdmission(ctx context.Context, tx *sql.Tx) error {
 		// Older workspaces install this empty capability after migrations.
 		`CREATE TABLE IF NOT EXISTS resource_access_compact_edges(edge_id INTEGER PRIMARY KEY,target_key BLOB NOT NULL CHECK(typeof(target_key)='blob' AND length(target_key)=32))`,
 		`CREATE INDEX IF NOT EXISTS idx_access_compact_target ON resource_access_compact_edges(target_key)`,
-		`CREATE TABLE resource_access_admission_compact_atoms(edge_id INTEGER PRIMARY KEY,target_key BLOB NOT NULL)`,
-		`CREATE INDEX idx_admission_compact_atom ON resource_access_admission_compact_atoms(target_key)`,
 		`CREATE TABLE resource_access_admission_links(origin TEXT NOT NULL,origin_id TEXT NOT NULL,via_id INTEGER NOT NULL DEFAULT 0,parent_kind TEXT NOT NULL,parent_id TEXT NOT NULL,child_kind TEXT NOT NULL,child_id TEXT NOT NULL,ledger INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(origin,origin_id,via_id,parent_kind,parent_id,child_kind,child_id,ledger)) WITHOUT ROWID`,
 		// Only the four comment/document cleanup triggers read the child/parent
 		// indexes, and only key deletion reads the via index. Partial indexes keep
@@ -98,16 +114,33 @@ func installAccessAdmission(ctx context.Context, tx *sql.Tx) error {
 	refOrigin := func(p string) string {
 		return `CASE WHEN ` + p + `id IS NULL THEN 'tuple:'||json_array(` + p + `source_type,` + p + `source_id,` + p + `target_type,` + p + `target_id,` + p + `edge_type) ELSE 'id:'||` + p + `id END`
 	}
-	keyLinks := links + `SELECT 'exact',e.edge_id,NEW.key_id,NEW.kind,NEW.id,e.source_kind,e.source_id,1 FROM resource_access_exact_edges e WHERE e.target_key=lower(hex(NEW.atom)) AND (NEW.published=0 OR e.source_kind NOT IN ` + publication + `); ` +
-		links + `SELECT 'compact',e.rowid,NEW.key_id,NEW.kind,NEW.id,e.source_kind,e.source_id,2 FROM resource_access_admission_compact_atoms c JOIN resource_access_edges e ON e.rowid=c.edge_id WHERE c.target_key=NEW.atom AND (NEW.published=0 OR e.source_kind NOT IN ` + publication + `); ` +
-		links + `SELECT 'external',e.rowid,NEW.key_id,NEW.kind,NEW.id,e.source_kind,e.source_id,0 FROM resource_access_external_edges e WHERE NEW.published=1 AND e.target_key=lower(hex(NEW.atom)); ` +
-		links + `SELECT 'ref',` + refOrigin("e.") + `,NEW.key_id,NEW.kind,NEW.id,e.source_type,e.source_id,0 FROM ref_edges e INDEXED BY idx_ref_edges_access_cover WHERE NEW.navigation=1 AND e.target_type=NEW.kind AND e.target_id=NEW.ref COLLATE NOCASE AND e.edge_type='ref'; ` +
-		links + `SELECT 'project',m.card_id,NEW.key_id,NEW.kind,NEW.id,'card',m.card_id,0 FROM work_metadata m WHERE NEW.kind='topic' AND NEW.navigation=1 AND ` + resourceaccess.ReferenceSQL(`json_extract(m.metadata_json,'$.project_ref')`) + `=('topic:'||NEW.ref) COLLATE NOCASE;`
-	if err := exec(`CREATE TRIGGER admission_key_insert AFTER INSERT ON resource_access_admission_keys BEGIN ` + keyLinks + ` END`); err != nil {
-		return err
-	}
-	if err := exec(`CREATE TRIGGER admission_key_delete AFTER DELETE ON resource_access_admission_keys BEGIN DELETE FROM resource_access_admission_links WHERE origin IN ('exact','compact','external','ref','project') AND via_id=OLD.key_id; END`); err != nil {
-		return err
+	if legacyEdges {
+		if err := exec(`CREATE TABLE resource_access_admission_compact_atoms(edge_id INTEGER PRIMARY KEY,target_key BLOB NOT NULL);
+			CREATE INDEX idx_admission_compact_atom ON resource_access_admission_compact_atoms(target_key)`); err != nil {
+			return err
+		}
+		keyLinks := links + `SELECT 'exact',e.edge_id,NEW.key_id,NEW.kind,NEW.id,e.source_kind,e.source_id,1 FROM resource_access_exact_edges e WHERE e.target_key=lower(hex(NEW.atom)) AND (NEW.published=0 OR e.source_kind NOT IN ` + publication + `); ` +
+			links + `SELECT 'compact',e.rowid,NEW.key_id,NEW.kind,NEW.id,e.source_kind,e.source_id,2 FROM resource_access_admission_compact_atoms c JOIN resource_access_edges e ON e.rowid=c.edge_id WHERE c.target_key=NEW.atom AND (NEW.published=0 OR e.source_kind NOT IN ` + publication + `); ` +
+			links + `SELECT 'external',e.rowid,NEW.key_id,NEW.kind,NEW.id,e.source_kind,e.source_id,0 FROM resource_access_external_edges e WHERE NEW.published=1 AND e.target_key=lower(hex(NEW.atom)); ` +
+			links + `SELECT 'ref',` + refOrigin("e.") + `,NEW.key_id,NEW.kind,NEW.id,e.source_type,e.source_id,0 FROM ref_edges e INDEXED BY idx_ref_edges_access_cover WHERE NEW.navigation=1 AND e.target_type=NEW.kind AND e.target_id=NEW.ref COLLATE NOCASE AND e.edge_type='ref'; ` +
+			links + `SELECT 'project',m.card_id,NEW.key_id,NEW.kind,NEW.id,'card',m.card_id,0 FROM work_metadata m WHERE NEW.kind='topic' AND NEW.navigation=1 AND ` + resourceaccess.ReferenceSQL(`json_extract(m.metadata_json,'$.project_ref')`) + `=('topic:'||NEW.ref) COLLATE NOCASE;`
+		if err := exec(`CREATE TRIGGER admission_key_insert AFTER INSERT ON resource_access_admission_keys BEGIN ` + keyLinks + ` END`); err != nil {
+			return err
+		}
+		if err := exec(`CREATE TRIGGER admission_key_delete AFTER DELETE ON resource_access_admission_keys BEGIN DELETE FROM resource_access_admission_links WHERE origin IN ('exact','compact','external','ref','project') AND via_id=OLD.key_id; END`); err != nil {
+			return err
+		}
+	} else {
+		// Migration 150 retired the exact ledger and compact mirror. Replay
+		// against the surviving compact edges using the post-150 writers.
+		if err := reinstallAdmissionLedgerTriggers(ctx, tx); err != nil {
+			return err
+		}
+		if retiredLedger1 {
+			if err := retireAdmissionLedger1EdgeWriters(ctx, tx); err != nil {
+				return err
+			}
+		}
 	}
 	// Install one origin-scoped replacement trigger family and backfill through
 	// precisely the same SELECT. All helpers receive only schema-owned SQL.
@@ -225,40 +258,42 @@ func installAccessAdmission(ctx context.Context, tx *sql.Tx) error {
 	if err := install("mention", "resource_access_mentions", "edge_id", mentionInsert, `DELETE FROM resource_access_admission_links WHERE origin='mention' AND origin_id=CAST(OLD.edge_id AS TEXT) AND via_id=OLD.identity_id;`); err != nil {
 		return err
 	}
-	// Exact ledgers stay independently selectable. A cutover or force-legacy
-	// switch changes which indexed edges admission traverses in that statement.
-	for _, compact := range []bool{false, true} {
-		name, table, id, source, key, ledger := "exact", "resource_access_exact_edges", "edge_id", "", "unhex("+"$target_key)", "1"
-		if compact {
-			name, table, source, key, ledger = "compact", "resource_access_admission_compact_atoms", ` JOIN resource_access_edges e ON e.rowid=$edge_id `, "$target_key", "2"
-		}
-		insert := func(p, f string) string {
-			replace := func(s string) string { return strings.ReplaceAll(s, "$", p) }
-			kind, resourceID := p+"source_kind", p+"source_id"
+	if legacyEdges {
+		// Exact ledgers stay independently selectable. A cutover or force-legacy
+		// switch changes which indexed edges admission traverses in that statement.
+		for _, compact := range []bool{false, true} {
+			name, table, id, source, key, ledger := "exact", "resource_access_exact_edges", "edge_id", "", "unhex("+"$target_key)", "1"
 			if compact {
-				kind, resourceID = "e.source_kind", "e.source_id"
+				name, table, source, key, ledger = "compact", "resource_access_admission_compact_atoms", ` JOIN resource_access_edges e ON e.rowid=$edge_id `, "$target_key", "2"
 			}
-			// FROM must have a left side for the compact ledger's canonical join.
-			return links + `SELECT '` + name + `',` + p + id + `,k.key_id,k.kind,k.id,` + kind + `,` + resourceID + `,` + ledger + ` FROM ` + f + `(SELECT 1)` + replace(source) + ` JOIN resource_access_admission_keys k ON k.atom=` + replace(key) + ` WHERE k.published=0 OR ` + kind + ` NOT IN ` + publication + `;`
+			insert := func(p, f string) string {
+				replace := func(s string) string { return strings.ReplaceAll(s, "$", p) }
+				kind, resourceID := p+"source_kind", p+"source_id"
+				if compact {
+					kind, resourceID = "e.source_kind", "e.source_id"
+				}
+				// FROM must have a left side for the compact ledger's canonical join.
+				return links + `SELECT '` + name + `',` + p + id + `,k.key_id,k.kind,k.id,` + kind + `,` + resourceID + `,` + ledger + ` FROM ` + f + `(SELECT 1)` + replace(source) + ` JOIN resource_access_admission_keys k ON k.atom=` + replace(key) + ` WHERE k.published=0 OR ` + kind + ` NOT IN ` + publication + `;`
+			}
+			if err := install(name, table, id, insert, ""); err != nil {
+				return err
+			}
 		}
-		if err := install(name, table, id, insert, ""); err != nil {
+		// The optional compact capability can be removed independently. Canonical
+		// writes consult only our required atom index, never the optional table.
+		if err := installAdmissionCompactSync(ctx, tx); err != nil {
 			return err
 		}
-	}
-	// The optional compact capability can be removed independently. Canonical
-	// writes consult only our required atom index, never the optional table.
-	if err := installAdmissionCompactSync(ctx, tx); err != nil {
-		return err
-	}
-	// Raw source moves need not update the independently imported compact key.
-	compactSource := links + `SELECT 'compact',NEW.rowid,k.key_id,k.kind,k.id,NEW.source_kind,NEW.source_id,2 FROM resource_access_admission_compact_atoms c JOIN resource_access_admission_keys k ON k.atom=c.target_key WHERE c.edge_id=NEW.rowid AND (k.published=0 OR NEW.source_kind NOT IN ` + publication + `);`
-	for _, q := range []string{
-		`CREATE TRIGGER admission_compact_source_insert AFTER INSERT ON resource_access_edges BEGIN DELETE FROM resource_access_admission_links WHERE origin='compact' AND origin_id=CAST(NEW.rowid AS TEXT); ` + compactSource + ` END`,
-		`CREATE TRIGGER admission_compact_source_update AFTER UPDATE OF rowid,source_kind,source_id ON resource_access_edges BEGIN DELETE FROM resource_access_admission_links WHERE origin='compact' AND origin_id=CAST(OLD.rowid AS TEXT); ` + compactSource + ` END`,
-		`CREATE TRIGGER admission_compact_source_delete AFTER DELETE ON resource_access_edges BEGIN DELETE FROM resource_access_admission_links WHERE origin='compact' AND origin_id=CAST(OLD.rowid AS TEXT); END`,
-	} {
-		if err := exec(q); err != nil {
-			return err
+		// Raw source moves need not update the independently imported compact key.
+		compactSource := links + `SELECT 'compact',NEW.rowid,k.key_id,k.kind,k.id,NEW.source_kind,NEW.source_id,2 FROM resource_access_admission_compact_atoms c JOIN resource_access_admission_keys k ON k.atom=c.target_key WHERE c.edge_id=NEW.rowid AND (k.published=0 OR NEW.source_kind NOT IN ` + publication + `);`
+		for _, q := range []string{
+			`CREATE TRIGGER admission_compact_source_insert AFTER INSERT ON resource_access_edges BEGIN DELETE FROM resource_access_admission_links WHERE origin='compact' AND origin_id=CAST(NEW.rowid AS TEXT); ` + compactSource + ` END`,
+			`CREATE TRIGGER admission_compact_source_update AFTER UPDATE OF rowid,source_kind,source_id ON resource_access_edges BEGIN DELETE FROM resource_access_admission_links WHERE origin='compact' AND origin_id=CAST(OLD.rowid AS TEXT); ` + compactSource + ` END`,
+			`CREATE TRIGGER admission_compact_source_delete AFTER DELETE ON resource_access_edges BEGIN DELETE FROM resource_access_admission_links WHERE origin='compact' AND origin_id=CAST(OLD.rowid AS TEXT); END`,
+		} {
+			if err := exec(q); err != nil {
+				return err
+			}
 		}
 	}
 	refInsert := func(p, f string) string {
@@ -326,14 +361,42 @@ func installAccessAdmission(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
+	// Group atoms remain in the raw and compact ledgers, while the links
+	// from groups to events must be restored from their stored memberships.
+	grouped, err := sqliteTableExists(ctx, tx, eventAliasMember)
+	if err != nil {
+		return err
+	}
+	if grouped {
+		if err := exec(links + `SELECT 'event_alias',event_id,0,'` + eventAliasKind + `',group_id,'event',event_id,0 FROM ` + eventAliasMember + ` WHERE true`); err != nil {
+			return err
+		}
+	}
 	// The canonical vertex backfill writes links before the graph's triggers
 	// exist. The graph is then counted from those links in one set-based pass,
 	// instead of paying a graph upsert for every link row. Spellings read the
 	// finished graph, so they must stay after it.
-	for _, install := range []func(context.Context, *sql.Tx) error{installAccessAdmissionRootCounts, installAccessAdmissionRoots, installAdmissionCanonicalVertices, installAccessAdmissionGraph, installAccessAdmissionSpellings, installAccessAdmissionReach, installAccessAdmissionOwners, installHistoricalWakeupAdmission, installWorkLifecycle, restrictAdmissionEvidenceWrites, restrictAdmissionUpdates} {
+	for _, install := range []func(context.Context, *sql.Tx) error{installAccessAdmissionRootCounts, installAccessAdmissionRoots, installAdmissionCanonicalVertices, installAccessAdmissionGraph, installAccessAdmissionSpellings, installAccessAdmissionReach, installAccessAdmissionOwners, installHistoricalWakeupAdmission} {
 		if err := install(ctx, tx); err != nil {
 			return err
 		}
+	}
+	if err := installWorkLifecycle(ctx, tx, retiredLedger1); err != nil {
+		return err
+	}
+	if err := restrictAdmissionEvidenceWrites(ctx, tx); err != nil {
+		return err
+	}
+	if err := restrictAdmissionUpdates(ctx, tx); err != nil {
+		return err
+	}
+	if !legacyEdges {
+		if err := restrictAdmissionUpdatePrograms(ctx, tx); err != nil {
+			return err
+		}
+	}
+	if retiredLedger1 {
+		return installAdmissionLedger1Guards(ctx, tx)
 	}
 	return nil
 }

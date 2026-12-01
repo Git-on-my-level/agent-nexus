@@ -14,6 +14,62 @@ import (
 
 const aliasFixtureTime = "2026-10-05T10:00:00Z"
 
+func TestAdmissionRebuildPreservesEventAliasAccess(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	db := mainHistoryDatabase(t, root, eventAliasIndexVersion)
+	defer db.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		_, err := db.ExecContext(ctx, q, args...)
+		scopeMust(t, err)
+	}
+	exec(`INSERT INTO resource_access_tombstones(kind,id,ref,owner) VALUES('document','private-ticket','private-ticket','owner')`)
+	exec(`INSERT INTO events(id,type,ts,actor_id) VALUES
+		('grouped-first','message_posted',?,'owner'),('grouped-second','message_posted',?,'owner'),('public-event','message_posted',?,'owner')`,
+		aliasFixtureTime, aliasFixtureTime, aliasFixtureTime)
+	// The two members reach the denied root only through the shared alias.
+	exec(`INSERT INTO ` + eventAliasAttach + ` VALUES
+		('grouped-first','shared-group','{"aliases":["private-ticket"]}'),
+		('grouped-second','shared-group','{"aliases":["private-ticket"]}')`)
+
+	check := func() {
+		t.Helper()
+		var links string
+		scopeMust(t, db.QueryRowContext(ctx, `SELECT COALESCE(group_concat(json_array(origin_id,via_id,parent_kind,parent_id,child_kind,child_id,ledger) ORDER BY child_id),'')
+			FROM resource_access_admission_links WHERE origin='event_alias'`).Scan(&links))
+		want := `["grouped-first",0,"` + eventAliasKind + `","shared-group","event","grouped-first",0],` +
+			`["grouped-second",0,"` + eventAliasKind + `","shared-group","event","grouped-second",0]`
+		if links != want {
+			t.Fatalf("event_alias links = %s, want %s", links, want)
+		}
+		store := primitives.NewTestStore(db, root)
+		refs := []string{"event:grouped-first", "event:grouped-second", "event:public-event"}
+		for _, actor := range []string{"owner", "stranger"} {
+			scope := primitives.AccessScope{ActorID: actor}
+			page, err := store.GetEventsByRefs(primitives.WithAccessScope(ctx, scope), refs)
+			scopeMust(t, err)
+			point, closeRead, err := store.BeginOverviewRead(primitives.WithInventoryAdmission(primitives.WithRequestAccessScope(ctx, scope)))
+			scopeMust(t, err)
+			for _, id := range []string{"grouped-first", "grouped-second", "public-event"} {
+				want := actor == "owner" || id == "public-event"
+				if got := store.CanAccessResource(point, "event", id); got != want {
+					t.Errorf("%s point access to %s = %t, want %t", actor, id, got, want)
+				}
+				if got := page["event:"+id] != nil; got != want {
+					t.Errorf("%s batch access to %s = %t, want %t", actor, id, got, want)
+				}
+			}
+			closeRead()
+		}
+	}
+	check()
+	exec(`DELETE FROM schema_migrations WHERE version=116`)
+	scopeMust(t, applyMigrations(ctx, db))
+	scopeMust(t, applyMigrations(ctx, db)) // Verify the rebuilt schema on the next open.
+	check()
+}
+
 func TestEventAliasMigrationReplay(t *testing.T) {
 	ctx := context.Background()
 	db := mainHistoryDatabase(t, t.TempDir(), eventAliasIndexVersion-1)

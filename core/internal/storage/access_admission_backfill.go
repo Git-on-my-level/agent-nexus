@@ -71,7 +71,7 @@ func accessAdmissionMigrationChunk(ctx context.Context, tx *sql.Tx) (bool, error
 		return true, nil
 	}
 	// The batch is exactly the distinct roots after the cursor through its last
-	// root. Its seed rows are the same (ledger, root) memberships as before.
+	// root. A repair replay after migration 163 must not seed retired ledger 1.
 	upperKind, upperID := kinds[len(kinds)-1], ids[len(ids)-1]
 	bounds := `(kind,id)<=(?,?)`
 	seedArgs := []any{upperKind, upperID}
@@ -79,7 +79,8 @@ func accessAdmissionMigrationChunk(ctx context.Context, tx *sql.Tx) (bool, error
 		bounds = `(kind,id)>(?,?) AND (kind,id)<=(?,?)`
 		seedArgs = []any{lastKind, lastID, upperKind, upperID}
 	}
-	seed := `SELECT l.value,r.kind,r.id,r.kind,r.id FROM (SELECT kind,id FROM resource_access_admission_roots WHERE ` + bounds + ` GROUP BY kind,id) r CROSS JOIN json_each('[-1,1,2]') l`
+	seed := `SELECT l.value,r.kind,r.id,r.kind,r.id FROM (SELECT kind,id FROM resource_access_admission_roots WHERE ` + bounds + ` GROUP BY kind,id) r
+		CROSS JOIN json_each('[-1,1,2]') l WHERE l.value<>1 OR EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='admission_exact_insert')`
 	if _, err := tx.ExecContext(ctx, `INSERT INTO resource_access_admission_reach `+admissionReachWalk(seed)+`SELECT * FROM reach WHERE true ON CONFLICT DO NOTHING`, seedArgs...); err != nil {
 		return false, err
 	}

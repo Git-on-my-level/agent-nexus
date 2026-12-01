@@ -127,16 +127,8 @@ func verifyRetiredAccessLedger(ctx context.Context, tx *sql.Tx) error {
 // Migration 163 removes the exact writers when it records its version.
 // Earlier schemas still need all three to pass the 150 postcondition.
 func verifyLegacyAdmissionWriters(ctx context.Context, tx *sql.Tx) error {
-	fenced, err := sqliteTableExists(ctx, tx, "scope_schema_migrations")
-	if err != nil {
-		return err
-	}
-	ledger := "schema_migrations"
-	if fenced {
-		ledger = "scope_schema_migrations"
-	}
-	var retired bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+ledger+` WHERE version=?)`, admissionLedger1Version).Scan(&retired); err != nil || retired {
+	retired, err := accessMigrationRecorded(ctx, tx, admissionLedger1Version)
+	if err != nil || retired {
 		return err
 	}
 	var count int
@@ -147,6 +139,20 @@ func verifyLegacyAdmissionWriters(ctx context.Context, tx *sql.Tx) error {
 		return errors.New("exact admission writers are missing before retirement")
 	}
 	return nil
+}
+
+func accessMigrationRecorded(ctx context.Context, tx *sql.Tx, version int) (bool, error) {
+	fenced, err := sqliteTableExists(ctx, tx, "scope_schema_migrations")
+	if err != nil {
+		return false, err
+	}
+	ledger := "schema_migrations"
+	if fenced {
+		ledger = "scope_schema_migrations"
+	}
+	var recorded bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+ledger+` WHERE version=?)`, version).Scan(&recorded)
+	return recorded, err
 }
 
 // checkpointMigrationWAL bounds migration WAL growth. Migration 150 commits
