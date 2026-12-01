@@ -48,6 +48,12 @@ func AskTitleKey(title string) string {
 	return b.String()
 }
 
+const exactAskPeerSQL = `SELECT a.ask_id,a.title,a.state,COALESCE(a.response_event_id,'') response_id,
+	COALESCE(json_extract(e.payload_json,'$.payload.outcome'),'') outcome
+	FROM (SELECT ask_id,title,state,response_event_id FROM brief_asks WHERE requester=? AND state IN ('open','answered','rejected')
+	AND kind='ask' AND recipient=? AND subject_ref=? AND batch_id='' ORDER BY CASE state WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT ?) a
+	LEFT JOIN events e ON e.id=a.response_event_id`
+
 // existingDuplicateAskTx returns the newest open or decided ask by the same
 // requester, for the same recipient, about the same card, whose title reads
 // the same. An open row wins over a decided one. The card is part of the key
@@ -63,17 +69,17 @@ func existingDuplicateAskTx(ctx context.Context, tx *accessTx, requester, recipi
 	if key == "" || strings.TrimSpace(requester) == "" {
 		return nil, nil
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT ask_id,title,state,COALESCE(response_event_id,'') FROM brief_asks WHERE requester=? AND state IN ('open','answered','rejected') AND kind='ask' AND recipient=? AND subject_ref=? AND batch_id='' ORDER BY CASE state WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT ?`, requester, recipient, subject, askDuplicateScan)
+	rows, err := tx.QueryContext(ctx, exactAskPeerSQL, requester, recipient, subject, askDuplicateScan)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, other, state, responseID string
-		if err := rows.Scan(&id, &other, &state, &responseID); err != nil {
+		var id, other, state, responseID, outcome string
+		if err := rows.Scan(&id, &other, &state, &responseID, &outcome); err != nil {
 			return nil, err
 		}
-		if !slices.Contains(exclude, id) && AskTitleKey(other) == key {
+		if outcome != "skipped" && !slices.Contains(exclude, id) && AskTitleKey(other) == key {
 			return &DuplicateAskError{AskID: id, State: state, ResponseEventID: responseID}, rows.Err()
 		}
 	}
