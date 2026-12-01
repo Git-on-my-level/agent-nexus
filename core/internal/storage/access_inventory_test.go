@@ -279,6 +279,9 @@ func TestResourceAccessStorageInventory(t *testing.T) {
 	if err = ws.InitializeCompactAccessShadow(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if err = ws.InitializePrivateAccessIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
 	columns := liveAccessColumns(t, ws.DB())
 	// Review the union of transitional and committed storage columns.
 	for done := false; !done; {

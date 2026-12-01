@@ -109,6 +109,26 @@ VALUES('historic-shape','requested','unread','agent','target','public-wakeup-thr
 			}
 		}
 	}
+	// The old edge ledger retained these sources after their canonical
+	// contributor rows disappeared.
+	exec(`INSERT INTO resource_access_series_refs VALUES('compacted','{}','thread:late-private')`)
+	exec(`INSERT INTO resource_access_edges(source_kind,source_id,target_ref)
+VALUES('document_history','removed-revision-document','thread:late-private'),
+('brief_progress','plan-facts/removed-projection','thread:late-private')`)
+	if err := ws.InitializePrivateAccessIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for done := false; !done; {
+		done, err = ws.MaintainPrivateAccessProvenanceBatch(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var atoms int
+	if err := ws.DB().QueryRowContext(ctx, `SELECT count(*) FROM ra_private_provenance_atoms
+WHERE source_kind IN ('series','document_history','brief_progress')`).Scan(&atoms); err != nil || atoms != 3 {
+		t.Fatalf("preserved historical atoms=%d: %v", atoms, err)
+	}
 	path := ws.Layout().DatabasePath
 	if err := ws.Close(); err != nil {
 		t.Fatal(err)

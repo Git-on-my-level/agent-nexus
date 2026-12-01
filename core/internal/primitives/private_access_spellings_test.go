@@ -110,7 +110,7 @@ func privateShadowAddSpellings(ctx context.Context, tx *sql.Tx, vertex denialTar
 	// Prose matching requires an identity from a live or retained row.
 	identityQueries := []string{
 		`SELECT alias_handle FROM resource_handle_aliases WHERE resource_type=?1 AND resource_id=?2`,
-		`SELECT ref FROM resource_access_tombstones WHERE kind=?1 AND id=?2`,
+		`SELECT ref FROM ` + privateShadowTombstones(ctx, tx) + ` WHERE kind=?1 AND id=?2`,
 	}
 	if source, ok := privateShadowIdentitySources[kind]; ok {
 		identityQueries = append(identityQueries, `SELECT `+source.ID+` FROM `+source.Table+` WHERE `+source.ID+`=?2`)
@@ -125,6 +125,31 @@ func privateShadowAddSpellings(ctx context.Context, tx *sql.Tx, vertex denialTar
 	if kind == "document_revision" || kind == "card_revision" {
 		parent := strings.TrimSuffix(kind, "_revision")
 		identityQueries = append(identityQueries, `SELECT COALESCE(NULLIF(p.handle,''),p.id)||'-r'||r.revision_number FROM `+parent+`s p JOIN `+kind+`s r ON r.`+parent+`_id=p.id WHERE r.revision_id=?2`)
+	}
+	if kind == "wakeup" {
+		hasHistory, err := privateShadowHasTable(ctx, tx, "ra_private_provenance_wakeups")
+		if err != nil {
+			return err
+		}
+		if hasHistory {
+			refs, err := tx.QueryContext(ctx, `SELECT ref FROM ra_private_provenance_wakeups WHERE id=? AND navigation=1`, id)
+			if err != nil {
+				return err
+			}
+			defer refs.Close()
+			for refs.Next() {
+				var ref string
+				if err := refs.Scan(&ref); err != nil {
+					return err
+				}
+				if err := name(ref); err != nil {
+					return err
+				}
+			}
+			if err := refs.Err(); err != nil {
+				return err
+			}
+		}
 	}
 	identities := map[string]bool{}
 	rows, err := tx.QueryContext(ctx, strings.Join(identityQueries, " UNION "), kind, id)
@@ -163,7 +188,7 @@ func privateShadowAddSpellings(ctx context.Context, tx *sql.Tx, vertex denialTar
 		}
 	}
 
-	published := `SELECT ref FROM resource_access_tombstones
+	published := `SELECT ref FROM ` + privateShadowTombstones(ctx, tx) + `
 WHERE kind=?1 AND id=?2 AND (kind='external_key' OR ref LIKE 'http://%' OR ref LIKE 'https://%')
 UNION SELECT json_extract(metadata_json,'$.source.url') FROM work_metadata
 WHERE ?1='card' AND card_id=?2 AND authority<>'nexus'`

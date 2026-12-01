@@ -162,7 +162,7 @@ func privateShadowScan(ctx context.Context, db *sql.DB, matcher *privateShadowMa
 			return fmt.Errorf("scan %s (%s): %w", source.table, source.kind, err)
 		}
 	}
-	return nil
+	return privateShadowScanProvenance(ctx, db, matcher)
 }
 
 func privateShadowScanSource(ctx context.Context, db *sql.DB, source privateShadowSource, matcher *privateShadowMatcher) error {

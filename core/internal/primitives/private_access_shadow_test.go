@@ -110,11 +110,12 @@ func buildPrivateShadow(ctx context.Context, db *sql.DB, outputDir string) (priv
 	if _, err := db.ExecContext(ctx, privateShadowSchema); err != nil {
 		return result, err
 	}
+	tombstones := privateShadowTombstones(ctx, db)
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO shadow.ra_private_roots
 SELECT 'thread',id,0,json_extract(body_json,'$.pm_actor_id') FROM threads
 WHERE COALESCE(json_extract(body_json,'$.pm_actor_id'),'')<>''
-UNION SELECT kind,id,0,owner FROM resource_access_tombstones
+UNION SELECT kind,id,0,owner FROM `+tombstones+`
 UNION SELECT 'artifact',id,1,'' FROM artifacts WHERE content_refs_json IS NULL;`); err != nil {
 		return result, err
 	}
@@ -236,7 +237,5 @@ func privateShadowLink(ctx context.Context, q privateShadowQuery, target denialT
 
 // The optional PM store initializes separately from the canonical workspace.
 func privateShadowHasPM(ctx context.Context, db *sql.DB) (bool, error) {
-	var exists bool
-	err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='pm_records')").Scan(&exists)
-	return exists, err
+	return privateShadowHasTable(ctx, db, "pm_records")
 }
