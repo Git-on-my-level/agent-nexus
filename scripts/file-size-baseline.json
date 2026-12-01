@@ -20,7 +20,7 @@
   "mcp/executor/executor.go": 892,
   "web-ui/scripts/game-dev-studio-seed-data.mjs": 1016,
   "web-ui/scripts/qa-capture.mjs": 926,
-  "web-ui/scripts/qa-visual.mjs": 2253,
+  "web-ui/scripts/qa-visual.mjs": 2254,
   "web-ui/scripts/seed-core-from-mock.mjs": 1893,
   "web-ui/src/lib/anxCoreClient.js": 1505,
   "web-ui/src/lib/components/CommandPalette.svelte": 1319,
@@ -34,7 +34,7 @@
   "web-ui/src/lib/devWorkspaceFixtures.js": 2838,
   "web-ui/src/lib/inboxResponseQueue.js": 1271,
   "web-ui/src/lib/localWorkStore.js": 805,
-  "web-ui/src/lib/mutationOutbox.js": 1221,
+  "web-ui/src/lib/mutationOutbox.js": 1228,
   "web-ui/src/lib/server/authSession.js": 1251,
   "web-ui/src/lib/visualReportCharts.js": 1074,
   "web-ui/src/lib/visualReports.js": 887,
@@ -44,6 +44,6 @@
   "web-ui/src/routes/o/[organization]/w/[workspace]/agents/[agentId]/+page.svelte": 933,
   "web-ui/src/routes/o/[organization]/w/[workspace]/docs/+page.svelte": 1039,
   "web-ui/src/routes/o/[organization]/w/[workspace]/docs/[documentId]/+page.svelte": 2078,
-  "web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/+page.svelte": 1347,
+  "web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/+page.svelte": 1351,
   "web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/[workId]/+page.svelte": 1527
 }
