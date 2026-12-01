@@ -1,6 +1,6 @@
 # Agent Nexus HTTP API Contract (v0.3.0)
 
-This document defines the **concrete HTTP/JSON surface** used for integration between **anx-core** and clients (including **the web UI** and agents).
+Ask policy routes, dry runs, structured filing findings, and matchable ruling receipts are described in [Workspace ask policy](../../docs/ask-policy.md). This document defines the **concrete HTTP/JSON surface** used for integration between **anx-core** and clients (including **the web UI** and agents).
 
 The schema of objects is defined by `../contracts/anx-schema.yaml`.
 

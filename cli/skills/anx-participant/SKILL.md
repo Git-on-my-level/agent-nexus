@@ -43,3 +43,5 @@ Check `anx orient` for your grants. Each names a queue.
 - `access.admin` allows host enrollment and access administration.
 - `asks.triage` allows `anx ask triage <ask> --topic <slug>` on a readable open ask’s topic, priority or note. Use `anx ask revise` for copy. Preserve options and audience.
 - `asks.answer_under_ruling` allows `anx ask resolve <ask> --under ruling:<id> --answer "<proposal>"` for a readable active ruling and an exact choice on a reversible ask.
+
+Read the workspace-authored ask policy in `anx orient` before drafting. Use `anx ask lint --from-file ask.md` for the workspace check. Fix findings before filing when possible. When refiling for changed facts, use `--again --why-different` with the specific difference. Review recent skip reasons as feedback and consult any ruling named in the findings.
