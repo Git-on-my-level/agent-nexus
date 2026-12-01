@@ -207,4 +207,29 @@ describe("HostRoster", () => {
     await fireEvent.click(getByText("Archived (1)"));
     expect(container.querySelector("[data-persona-restore]")).toBeNull();
   });
+
+  it("offers Permissions for an agent missing from the principals page", async () => {
+    // listPrincipals returns one newest-first page; on a host with many
+    // personas an older agent is absent from it. Its grants come from the
+    // host response, and Save targets the agent's own id.
+    const older = agent("grok-bot-pm", {
+      last_used_at: ago(60 * 1000),
+      grants: ["asks.answer_under_ruling"],
+    });
+    const { container, getByText } = render(HostRoster, {
+      hosts: [host([older])],
+      principals: [],
+      now: NOW,
+      canEditGrants: true,
+    });
+    const row = container.querySelector(
+      '[data-host-agent="grok-bot-pm.studio"]',
+    );
+    expect(row?.querySelector("details summary")?.textContent).toBe(
+      "Permissions",
+    );
+    expect(getByText("Save permissions")).toBeTruthy();
+    const boxes = [...row.querySelectorAll('input[type="checkbox"]')];
+    expect(boxes.filter((box) => box.checked)).toHaveLength(1);
+  });
 });

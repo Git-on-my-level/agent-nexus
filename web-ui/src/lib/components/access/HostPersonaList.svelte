@@ -49,6 +49,21 @@
     idleOpen ? [...groups.shown, ...groups.idle] : groups.shown,
   );
 
+  /**
+   * The principal whose grants this row edits. `principals` is one newest-first
+   * page, so on a host with many personas an older agent is absent from it. The
+   * host response carries every agent's grants, so fall back to that rather
+   * than hiding Permissions.
+   */
+  function permissionsPrincipal(agent, list) {
+    return (
+      list.find((entry) => entry.agent_id === agent.id) ?? {
+        agent_id: agent.id,
+        grants: agent.grants ?? [],
+      }
+    );
+  }
+
   function stateLabel(agent) {
     if (agent.revoked_at) return "revoked";
     if (excluded.includes(agent.name)) return "excluded";
@@ -73,9 +88,7 @@
   <ul>
     {#each rows as agent (agent.id)}
       {@const kind = personaKind(agent, host)}
-      {@const principal = principals.find(
-        (entry) => entry.agent_id === agent.id,
-      )}
+      {@const principal = permissionsPrincipal(agent, principals)}
       <li
         class="border-t border-line-subtle px-4 py-1.5 first:border-t-0 {agent.revoked_at
           ? 'opacity-60'
@@ -113,7 +126,7 @@
             >
           {/if}
         </div>
-        {#if principal && kind !== "adapter" && !agent.revoked_at}
+        {#if kind !== "adapter" && !agent.revoked_at}
           <AgentPermissions
             {principal}
             canEdit={canEditGrants}
