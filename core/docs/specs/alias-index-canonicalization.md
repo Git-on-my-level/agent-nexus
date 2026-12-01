@@ -37,14 +37,15 @@ A later event can share a group after proving its publication independently.
 
 Only short, ordinary strings with one exact legacy atom qualify. Preserve
 typed or embedded references, prose candidates, encoded JSON, ambiguous
-legacy values and URLs that might be internal. A conservative URL exclusion
-can keep every HTTP(S) spelling in the first implementation. Require the
+legacy values and URLs that might be internal. The first implementation
+keeps every HTTP(S) spelling. Require the
 identical spelling on a `source_refs` entry with the same complete tuple
 published by the same card. The extractor recognizes top-level and patch
 source refs in the event payload of the stored envelope, plus the flat
 legacy shape. Unknown shapes and unverified publishers keep their original
-atoms. Groups require at least two eligible spellings. Keep an atom on the event if another field
-contributes it, including references, trash reason, extensions or a
+atoms. Groups require at least two eligible spellings. Keep an atom on the
+event if another field contributes it, including references, trash reason,
+extensions or a
 nonqualifying alias occurrence. A failed proof leaves the old representation.
 
 ## Authorization
@@ -61,8 +62,8 @@ afterward leaves the historical membership and spelling intact.
 
 | Reader | Effect of the representation change |
 | --- | --- |
-| Admission keys and owners | `storage/access_admission.go` matches compact atom digests to native/derived and published keys in both insertion orders. The group remains an ordinary exact-edge source and observes the same publication exclusions as an event. Membership inserts/deletes maintain a ledger-0 admission link; graph, reachability and owner triggers propagate through it. Register no new spelling for the group ID. |
-| Canonical graph and scoped event reads | `primitives/access_graph.go` and `resourceaccess/exact_edges.go` still probe compact target digests. The canonical walk follows group-to-event memberships using ledger-0 links under the existing indexed graph parent lookup. Point event loads, event ref batches, and bounded stream pages use that visibility or the equivalent materialized admission state; event ancestry and the payload read stay intact. |
+| Admission keys and owners | `storage/access_admission.go` matches compact atom digests to native/derived and published keys in both insertion orders. The group remains an ordinary exact-edge source and observes the same publication exclusions as an event. Membership inserts/deletes maintain a ledger-0 admission link. Graph, reachability and owner triggers propagate through it. Register no new spelling for the group ID. |
+| Canonical graph and scoped event reads | `primitives/access_graph.go` and `resourceaccess/exact_edges.go` still probe compact target digests. The canonical walk follows group-to-event memberships using ledger-0 links under the existing indexed graph parent lookup. Point event loads, event ref batches, and bounded stream pages use that visibility or the equivalent materialized admission state. The existing event ancestry and payload read still apply. |
 | Mentions and candidate guards | `storage/access_mentions.go` resolves candidate text/identity pairs, including identities inserted later. Preserve all event atoms the mention matcher could use. Candidate validation in `primitives/access_admission.go` and `access_exact_values.go` still parses original request bytes and checks the existing spelling/owner indexes. Group IDs never become spellings. |
 | Receipt checks and historical wakeups | `primitives/receipt_stream.go` reads direct exact/mention edges for wakeup rows, and the receipt triggers invalidate when a wakeup becomes referenced. Wakeup sources stay unchanged. Event-to-wakeup ancestry still starts from the same denied event. Keep wakeup-looking aliases and let the original exact matches and historical keys handle ambiguous bare IDs. |
 | Tombstones and future identities | Existing tombstones and historical wakeup keys retain former ownership. Exact keys inserted after an event also see the group atoms through the same digest index. The group remains independent of mutation or removal of its original card/evidence publisher. |
@@ -96,8 +97,9 @@ key could have incomplete legacy contributions. Report bounded progress
 without logging payloads or spellings.
 
 For rollback, use a follow-up migration or maintenance mode on a binary
-that still understands the shared representation. Disable the backfill and restore the legacy writer while retaining
-membership cleanup for lifecycle updates and deletes. In bounded pages,
+that still understands the shared representation. Disable the backfill and
+restore the legacy writer while retaining membership cleanup for lifecycle
+updates and deletes. In bounded pages,
 copy each group's stored target atoms back to its member events and verify
 that their compact keys are present before removing the memberships in the
 same transaction. Keep the group-aware reader active until there are zero
@@ -115,7 +117,29 @@ for representative chunk sizes. Estimate savings from removed per-event
 edges and related compact/admission rows minus shared graph and membership
 storage. Inspect the spread of reuse and eligible spellings across event
 shapes. Page count describes allocated space, while freelist and live
-B-tree bytes show space available for reuse.
+B-tree bytes show space available for reuse. Run the opt-in measurement
+from the repository root with a disposable SQLite copy:
+
+```sh
+cd core
+ANX_ALIAS_INDEX_COPY=/tmp/anx-alias-copies/anx.sqlite GOPROXY=off timeout 900s \
+  go test ./internal/storage -run '^TestMeasureEventAliasIndex$' -count=1 -v -timeout 13m
+```
+
+The helper modifies the copy in place. For audit copies older than migration
+163, it applies prerequisite schema changes before the baseline and leaves the
+independent ledger-1 cleanup job idle throughout both measurements.
+
+A trial on a 3,338-event copy took 2m6s for migration 164 and 418 rebuild
+batches. The longest batch took 2.08s. It produced 245 shared groups and
+25,465 group memberships.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Direct event edges | 393,847 | 317,452 |
+| Access B-tree bytes | 1,133,887,488 | 1,059,627,008 |
+| Allocated pages at 4,096 bytes | 311,953 | 312,659 |
+| Free pages at 4,096 bytes | 0 | 18,832 |
 
 ## Later source manifests
 
