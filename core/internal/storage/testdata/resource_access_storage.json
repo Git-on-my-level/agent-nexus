@@ -1255,6 +1255,24 @@
       "singleton": "internal:authorization",
       "version": "internal:authorization"
     },
+    "resource_access_event_alias_attach": {
+      "definition": "internal:authorization",
+      "event_id": "internal:authorization",
+      "group_id": "internal:authorization"
+    },
+    "resource_access_event_alias_backfill": {
+      "after_id": "internal:authorization",
+      "singleton": "internal:authorization",
+      "upper_id": "internal:authorization"
+    },
+    "resource_access_event_alias_groups": {
+      "definition": "internal:authorization",
+      "id": "internal:authorization"
+    },
+    "resource_access_event_alias_members": {
+      "event_id": "internal:authorization",
+      "group_id": "internal:authorization"
+    },
     "resource_access_external_edges": {
       "source_id": "scope:edge-endpoints",
       "source_kind": "scope:edge-endpoints",
@@ -1706,7 +1724,7 @@
     "../../cmd/anx-core/healthcheck_cli.go:runHealthcheckCLI": "ce30e599f95e46de0156bd8c7bc4d70277a60baf0987a2e160220c3f29c42f80",
     "../../cmd/anx-core/main.go:main": "f4737992006ffa571a180ae935c75544c8424a80e78e1a67e9c76554b7462180",
     "../../cmd/anx-core/persona_sweep.go:startPersonaArchiveSweep": "22e972d7046866f608a8ada15d324319b655716d6eb49677db13d9766c0ca132",
-    "../../cmd/anx-core/storage_maintenance.go:runStorageMaintenance": "7d2f5042ec97deb8bf7c2d2139531bdcf7944151453a532fc133dc1a93f03680",
+    "../../cmd/anx-core/storage_maintenance.go:runStorageMaintenance": "f02b1393539bcad27095108701773f94f4f9bb16cb4d20cb942eb7d658e14663",
     "../../cmd/anx-idle-fixture/main.go:main": "9dcf93756e1de13aa3aad26eb2e72d70569da926c9c94d1ce3a5905c1aeeddf7",
     "../../cmd/anx-idle-fixture/main.go:settle": "5f7740c99108cb2ad8414c9fa58a78d7c3b3a6310bf1450b7b280d83be23a25e",
     "../../cmd/anx-observe/main.go:load": "07b08a12c195d92fa958af2c0f460af0ca25a9acd678f9db3ce624675b73407f",
@@ -2929,6 +2947,10 @@
     "../resourceaccess/database.go:*Tx:Rollback": "a84d34ccf99f5f3b740eaf08d54f83ca5ca1df4bf333eeef6cddc1e3507cade4",
     "../resourceaccess/database.go:ReadQuery": "6473044fc64daeebe4e9c46d0103a0139729e7e65c2de5aa5b8fede3b1d3ad79",
     "../resourceaccess/database.go:readOnDB": "587aaf349c448a43c1f35314dc751f9f885498dca758e226e1292ad95ac61a91",
+    "../resourceaccess/event_aliases.go:eventAliasGroups": "80babaac0a85fb3605588648b346c257c9efafad5648efe19b8077ffd9ec8459",
+    "../resourceaccess/event_aliases.go:init": "5b3a27b83ca765437f84b9c659cf327088e9c4b72f8b16e961fdde7f60984a6b",
+    "../resourceaccess/event_aliases.go:type:eventAliasDefinition": "1d93c678844688548ae0c1a03c1c7cab2bd964bf1ab93db4aab93c9faa328ab5",
+    "../resourceaccess/event_aliases.go:type:eventAliasGroup": "6efb61ea1e62a8f1bbabcc6063e835a1ed78fe139555906b50881cf4c32ca60a",
     "../resourceaccess/maintenance.go:*DB:BeginMaintenanceChunk": "95c0fa4a91844db3f5b776364694005cb12bac22dd3008333a3f3a779aeb1034",
     "../resourceaccess/pm_index.go:InstallPMAccess": "3bb5464852aacd7e8a220e848d19255ced96bcdd5d53abc2946582823e9a6642",
     "../resourceaccess/pm_index.go:PMRefEdgeStatements": "67f770775c63c84fb6e404c2f5c7c9d3c793e2aaa39ba9a640bcb3f4898c0bdf",
@@ -3725,6 +3747,11 @@
     "../storage/document_fts_positions.go:installDocumentFTSPositions": "73afc06c6a0d9646b0b0e5b35805bf1e9be1b083aa4df567452ebedc29ac6bfc",
     "../storage/document_search.go:documentSearchSchema": "e75d2bf4bc976ee9c56bbbf58d46d9ab5d2c970ec2c686f31280baaf0f4bc264",
     "../storage/document_search.go:installDocumentSearch": "59d18555304db1a3427ab7434ece361296993b22bdf56383b8924cb7bd956db0",
+    "../storage/event_alias_index.go:eventAliasAttachSQL": "37b39853aef3afac509a64170541127327d9059bc24c0bf3c9d2e8b8ff1e58d6",
+    "../storage/event_alias_index.go:installEventAliasIndex": "15acb72d8b8418b58bd1e72db4152a02acbf5167dfd9913244a11903fdf05483",
+    "../storage/event_alias_maintenance.go:RebuildEventAliasBatch": "2a1915f14ab843472feee244db7a2f9be90e8d0af90ffb50e1033694f78cd84a",
+    "../storage/event_alias_maintenance.go:RunEventAliasMaintenance": "2f2b81045a6cd36deaa9d2d86306583deb7cb79ae6cbfed330dca1f157165466",
+    "../storage/event_alias_maintenance.go:eventAliasPage": "25aac1fde6a668036d9b77b2968d45929a112b04534b1d4f8c8f3da743c1b09a",
     "../storage/event_stream.go:indexBoundedEventStreamReads": "7f9a37b118d152e0762d5704c3dded5b9a9397e3597911f792568e926638518c",
     "../storage/evidence_index.go:applyMigration65EvidenceIndex": "e4bb6d285505af13d6d4b8be58137cb4272e1794e6d611e25dd791d2d0cf8bdb",
     "../storage/evidence_index.go:installExternalKeyReferenceEdges": "c3c9b2d93298de4cb8fe93e5147f4684f610c627af17e67d07eefc5ebe7d3557",
@@ -3810,8 +3837,8 @@
     "../storage/migrations_legacy_schema.go:applyMigration24HomeGroupCursors": "824c64ef200984913f98bef4927bbf67d8b38edb199e7175d6b098662bf7bf74",
     "../storage/migrations_legacy_schema.go:applyMigration9LegacyStatusCleanup": "172a9e3cbfaa1d21271d1a68af37534e2755bd991502956bd7aa4160c7149cf6",
     "../storage/migrations_recent.go:installAgentHandoffColumns": "0635f254302b42b007f156f48472881905d073db92407d33da15fb4c8e66c6f7",
-    "../storage/migrations_recent.go:recentMigrations": "7b6fbec66a8d315d24a460cbe458bb837658ed286d02dcae3483785960256c4b",
-    "../storage/migrations_resource_access.go:accessSourceInsert": "2f462d750bf81888f5759bafbd9a6be1b9404cedd1af3b83cb3fdc90e7c723c0",
+    "../storage/migrations_recent.go:recentMigrations": "26042f17b136514516159fea9f9face241d3c5d247e45116aeacf9a0368911f6",
+    "../storage/migrations_resource_access.go:accessSourceInsertPrefix": "3a585abe5001bfa2da225bc963592b3a73d24acb6bbb23a46f69563ce8ff515e",
     "../storage/migrations_resource_access.go:installCompleteResourceAccess": "1e311d078576d5f1402ca716a8552622b3452a73bfa2613ba9ee365ef2477425",
     "../storage/migrations_resource_access.go:installResourceAccess": "8fe1eb78cb6239f7a42a284af85ba7b8b04758e25014bc34fc4bffdc156d7de8",
     "../storage/migrations_resource_access.go:installResourceAccessEdges": "ab8b33a19d16566b21d1208e25454a69a0789a06d225c14490a6b1c0c2792cbf",

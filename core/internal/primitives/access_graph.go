@@ -82,6 +82,13 @@ func buildOwnershipTemplate(name string, owner bool, ledger resourceaccess.Ledge
 	// above, exactly as the per-revision edges it replaces did.
 	parents = append(parents, resourceaccess.DocumentHistoryKind)
 	children[resourceaccess.DocumentHistoryKind] = []string{"SELECT 'document' child_kind,d.id child_id"}
+	// A shared alias group is reached by the exact same atom as each of its
+	// events. Traverse only this internal membership origin's structural graph.
+	parents = append(parents, resourceaccess.EventAliasGroupKind)
+	children[resourceaccess.EventAliasGroupKind] = []string{
+		"SELECT 'event' child_kind,m.child_id FROM main.resource_access_admission_graph m INDEXED BY idx_access_admission_graph_parent WHERE m.parent_kind='" + resourceaccess.EventAliasGroupKind + "' AND m.parent_id=d.id AND m.ledger=0 AND m.child_kind='event'",
+	}
+
 	// Dispatch structural probes once per vertex kind instead of running a
 	// separate recursive UNION arm for every possible parent/child pairing.
 	// Each collection remains an indexed lookup of this vertex's children.

@@ -121,26 +121,32 @@ func installResourceAccessSourceEdges(ctx context.Context, tx *sql.Tx, sources [
 // manifest trigger use the same column classification as the install path.
 func accessSourceInsert(source resourceaccess.OwnershipSource, columns []string) func(prefix, from string) string {
 	return func(prefix, from string) string {
-		var parts []string
-		for _, column := range columns {
-			value := prefix + column
-			// Imported inbox parents can use handles/aliases. Preserve the
-			// typed spelling checked by the former per-item HTTP guard.
-			if source.Table == "derived_inbox_items" {
-				kind := map[string]string{"thread_id": "thread", "source_card_id": "card", "source_event_id": "event"}[column]
-				if kind != "" {
-					// Keep raw atoms too: legacy scalar IDs can themselves be
-					// encoded JSON or contain references to another kind.
-					parts = append(parts, `SELECT '`+source.Kind+`',`+prefix+source.ID+`,j.value FROM `+from+`json_each(`+resourceaccess.ReferenceSQLAtoms(value, false)+`) j WHERE j.value<>''`)
-					value = "('" + kind + ":'||" + value + ")"
-				}
-			}
-			parts = append(parts, `SELECT '`+source.Kind+`',`+prefix+source.ID+`,j.value FROM `+from+`json_each(`+resourceaccess.ReferenceSQLAtoms(value, strings.HasSuffix(column, "_json"))+`) j WHERE j.value<>''`)
-		}
 		// An outer UPSERT can override a trigger's legacy OR IGNORE policy.
-		// An explicit conflict target remains safe for duplicate JSON atoms.
-		return `INSERT INTO resource_access_edges(source_kind,source_id,target_ref) ` + strings.Join(parts, ` UNION `) + ` ON CONFLICT(source_kind,source_id,target_ref) DO NOTHING;`
+		return accessSourceInsertPrefix + accessSourceSelect(source, columns, prefix, from) + accessSourceInsertSuffix
 	}
+}
+
+const accessSourceInsertPrefix = `INSERT INTO resource_access_edges(source_kind,source_id,target_ref) `
+const accessSourceInsertSuffix = ` ON CONFLICT(source_kind,source_id,target_ref) DO NOTHING;`
+
+func accessSourceSelect(source resourceaccess.OwnershipSource, columns []string, prefix, from string) string {
+	var parts []string
+	for _, column := range columns {
+		value := prefix + column
+		// Imported inbox parents can use handles/aliases. Preserve the
+		// typed spelling checked by the former per-item HTTP guard.
+		if source.Table == "derived_inbox_items" {
+			kind := map[string]string{"thread_id": "thread", "source_card_id": "card", "source_event_id": "event"}[column]
+			if kind != "" {
+				// Keep raw atoms too: legacy scalar IDs can themselves be
+				// encoded JSON or contain references to another kind.
+				parts = append(parts, `SELECT '`+source.Kind+`',`+prefix+source.ID+`,j.value FROM `+from+`json_each(`+resourceaccess.ReferenceSQLAtoms(value, false)+`) j WHERE j.value<>''`)
+				value = "('" + kind + ":'||" + value + ")"
+			}
+		}
+		parts = append(parts, `SELECT '`+source.Kind+`',`+prefix+source.ID+`,j.value FROM `+from+`json_each(`+resourceaccess.ReferenceSQLAtoms(value, strings.HasSuffix(column, "_json"))+`) j WHERE j.value<>''`)
+	}
+	return strings.Join(parts, ` UNION `)
 }
 
 // Existing main migrations retain their historical backfill. Feature upgrades

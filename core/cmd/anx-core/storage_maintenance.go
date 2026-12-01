@@ -19,8 +19,17 @@ func runStorageMaintenance(ctx context.Context, db *sql.DB) {
 			fmt.Fprintln(os.Stderr, "admission ledger 1 maintenance: retrying bounded batch")
 		})
 	}()
+	loopstats.Register("event_alias_backfill")
+	aliasDone := make(chan struct{})
+	go func() {
+		defer close(aliasDone)
+		storage.RunEventAliasMaintenance(ctx, db, func() {
+			fmt.Fprintln(os.Stderr, "event alias maintenance: retrying bounded batch")
+		})
+	}()
 	storage.RunReplayReceiptMaintenance(ctx, db, func(error) {
 		fmt.Fprintln(os.Stderr, "replay receipt maintenance: retrying bounded batch")
 	})
 	<-retirementDone
+	<-aliasDone
 }

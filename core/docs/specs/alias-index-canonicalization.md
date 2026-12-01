@@ -40,8 +40,10 @@ typed or embedded references, prose candidates, encoded JSON, ambiguous
 legacy values and URLs that might be internal. A conservative URL exclusion
 can keep every HTTP(S) spelling in the first implementation. Require the
 identical spelling on a `source_refs` entry with the same complete tuple
-published by the same card. Unknown event shapes or unverified publishers
-keep their original atoms. Keep an atom on the event if another field
+published by the same card. The extractor recognizes top-level and patch
+source refs in the event payload of the stored envelope, plus the flat
+legacy shape. Unknown shapes and unverified publishers keep their original
+atoms. Groups require at least two eligible spellings. Keep an atom on the event if another field
 contributes it, including references, trash reason, extensions or a
 nonqualifying alias occurrence. A failed proof leaves the old representation.
 
@@ -60,7 +62,7 @@ afterward leaves the historical membership and spelling intact.
 | Reader | Effect of the representation change |
 | --- | --- |
 | Admission keys and owners | `storage/access_admission.go` matches compact atom digests to native/derived and published keys in both insertion orders. The group remains an ordinary exact-edge source and observes the same publication exclusions as an event. Membership inserts/deletes maintain a ledger-0 admission link; graph, reachability and owner triggers propagate through it. Register no new spelling for the group ID. |
-| Canonical graph and scoped event reads | `primitives/access_graph.go` and `resourceaccess/exact_edges.go` still probe compact target digests. Add an indexed group-to-events structural arm to the canonical walk. Point event loads, event ref batches, and bounded stream pages use that visibility or the equivalent materialized admission state; event ancestry and the payload read stay intact. |
+| Canonical graph and scoped event reads | `primitives/access_graph.go` and `resourceaccess/exact_edges.go` still probe compact target digests. The canonical walk follows group-to-event memberships using ledger-0 links under the existing indexed graph parent lookup. Point event loads, event ref batches, and bounded stream pages use that visibility or the equivalent materialized admission state; event ancestry and the payload read stay intact. |
 | Mentions and candidate guards | `storage/access_mentions.go` resolves candidate text/identity pairs, including identities inserted later. Preserve all event atoms the mention matcher could use. Candidate validation in `primitives/access_admission.go` and `access_exact_values.go` still parses original request bytes and checks the existing spelling/owner indexes. Group IDs never become spellings. |
 | Receipt checks and historical wakeups | `primitives/receipt_stream.go` reads direct exact/mention edges for wakeup rows, and the receipt triggers invalidate when a wakeup becomes referenced. Wakeup sources stay unchanged. Event-to-wakeup ancestry still starts from the same denied event. Keep wakeup-looking aliases and let the original exact matches and historical keys handle ambiguous bare IDs. |
 | Tombstones and future identities | Existing tombstones and historical wakeup keys retain former ownership. Exact keys inserted after an event also see the group atoms through the same digest index. The group remains independent of mutation or removal of its original card/evidence publisher. |
@@ -88,14 +90,22 @@ commits readers use the old edges; after it commits they see the replacement
 and the same dependencies. A failed or interrupted page rolls back.
 This per-event fence is the readiness condition. Serving can continue
 during the rebuild because each committed representation is complete.
-Report bounded progress without logging payloads or spellings.
+The batch processes up to eight event IDs. A historical group is skipped
+if any original compact edge is missing or an existing historical wakeup
+key could have incomplete legacy contributions. Report bounded progress
+without logging payloads or spellings.
 
 For rollback, use a follow-up migration or maintenance mode on a binary
-that still understands the shared representation. Restore full direct
-atoms and verify them before atomically removing each event's memberships.
-Keep the graph reader active until the last page and restore the legacy
-writer before reverting the binary. Do not downgrade a populated database
-directly to a build that lacks the group traversal or SQLite extractor.
+that still understands the shared representation. Disable the backfill and restore the legacy writer while retaining
+membership cleanup for lifecycle updates and deletes. In bounded pages,
+copy each group's stored target atoms back to its member events and verify
+that their compact keys are present before removing the memberships in the
+same transaction. Keep the group-aware reader active until there are zero
+memberships. Only then drop the shared schema, remove migration 164 from
+the ledger and update the existing scope-ledger digest where applicable.
+A pre-164 binary on a database that still uses the ordinary migration
+ledger does not reject an unknown version, so rolling back the binary
+requires the restoration step first.
 
 Measure on a disposable copy with the same starting migration state.
 Record page count, freelist, page size, and `dbstat` bytes for the access
