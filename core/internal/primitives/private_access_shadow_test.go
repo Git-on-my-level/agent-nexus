@@ -42,11 +42,14 @@ CREATE TABLE shadow.ra_private_matches(
 `
 
 func openPrivateShadowSource(path string) (*sql.DB, error) {
-	resolved, err := filepath.EvalSymlinks(path)
+	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
 	}
-	resolved, err = filepath.Abs(resolved)
+	if !strings.HasPrefix(absolute, "/tmp/") {
+		return nil, fmt.Errorf("source path must be under /tmp")
+	}
+	resolved, err := filepath.EvalSymlinks(absolute)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +96,15 @@ type privateShadowBuild struct {
 func buildPrivateShadow(ctx context.Context, db *sql.DB, outputDir string) (privateShadowBuild, error) {
 	timer := time.Now()
 	var result privateShadowBuild
-	if _, err := db.ExecContext(ctx, `ATTACH ? AS shadow`, privateShadowURI(filepath.Join(outputDir, "shadow.sqlite"), "mode=rwc")); err != nil {
+	path := filepath.Join(outputDir, "shadow.sqlite")
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		return result, err
+	}
+	if err := file.Close(); err != nil {
+		return result, err
+	}
+	if _, err := db.ExecContext(ctx, `ATTACH ? AS shadow`, privateShadowURI(path, "mode=rw")); err != nil {
 		return result, err
 	}
 	if _, err := db.ExecContext(ctx, privateShadowSchema); err != nil {
@@ -221,4 +232,11 @@ func privateShadowLink(ctx context.Context, q privateShadowQuery, target denialT
 	_, err := q.ExecContext(ctx, privateShadowInsertMatch+`SELECT child.*,?,? FROM (`+from+`) child WHERE true ON CONFLICT DO NOTHING`,
 		append([]any{target.kind, target.id}, args...)...)
 	return err
+}
+
+// The optional PM store initializes separately from the canonical workspace.
+func privateShadowHasPM(ctx context.Context, db *sql.DB) (bool, error) {
+	var exists bool
+	err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='pm_records')").Scan(&exists)
+	return exists, err
 }

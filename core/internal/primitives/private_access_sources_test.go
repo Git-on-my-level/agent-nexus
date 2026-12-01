@@ -14,13 +14,19 @@ import (
 const privateShadowChunk = 256
 
 type privateShadowMatcher struct {
-	exact, published, mentions map[string][]denialTarget
+	exact, published map[string][]denialTarget
+	mentions         map[string][]privateShadowMention
+}
+
+type privateShadowMention struct {
+	ref    string
+	target denialTarget
 }
 
 func newPrivateShadowMatcher() *privateShadowMatcher {
 	return &privateShadowMatcher{
 		exact: make(map[string][]denialTarget), published: make(map[string][]denialTarget),
-		mentions: make(map[string][]denialTarget),
+		mentions: make(map[string][]privateShadowMention),
 	}
 }
 
@@ -33,7 +39,8 @@ func (m *privateShadowMatcher) add(mode, spelling string, vertex denialTarget) {
 		key := resourceaccess.AtomKey(spelling)
 		m.published[key] = append(m.published[key], vertex)
 	case "mention":
-		m.mentions[spelling] = append(m.mentions[spelling], vertex)
+		key := resourceaccess.ReferenceMentionBucket(spelling)
+		m.mentions[key] = append(m.mentions[key], privateShadowMention{spelling, vertex})
 	}
 }
 
@@ -50,11 +57,11 @@ func (m *privateShadowMatcher) match(found map[denialTarget]bool, sourceKind, at
 		for _, vertex := range m.exact[key] {
 			found[vertex] = true
 		}
-		if strings.HasPrefix(atom, "$anx-ref-text$") {
-			for ref, targets := range m.mentions {
-				if resourceaccess.TextHasReference(atom, ref) {
-					for _, vertex := range targets {
-						found[vertex] = true
+		if len(m.mentions) != 0 && strings.HasPrefix(atom, "$anx-ref-text$") {
+			for _, bucket := range resourceaccess.ReferenceMentionBuckets(atom) {
+				for _, mention := range m.mentions[bucket] {
+					if !found[mention.target] && resourceaccess.TextHasReference(atom, mention.ref) {
+						found[mention.target] = true
 					}
 				}
 			}
@@ -69,11 +76,18 @@ func (m *privateShadowMatcher) match(found map[denialTarget]bool, sourceKind, at
 	}
 }
 
+type privateShadowField struct {
+	value      string
+	structured bool
+	extracted  bool
+	external   bool
+}
+
 type privateShadowSource struct {
 	table, where, kind, id string
-	atoms                  []string
-	hasExternal            bool
+	fields                 []privateShadowField
 	historyID              string
+	manifestIndex          int
 }
 
 func privateShadowSources() []privateShadowSource {
@@ -81,22 +95,25 @@ func privateShadowSources() []privateShadowSource {
 	inventory := append([]resourceaccess.OwnershipSource{}, resourceaccess.OwnershipSources...)
 	inventory = append(inventory, resourceaccess.FilterOwnershipSources()...)
 	for _, source := range inventory {
-		s := privateShadowSource{table: source.Table, kind: source.Kind, id: "r." + source.ID}
+		s := privateShadowSource{table: source.Table, kind: source.Kind, id: "r." + source.ID, manifestIndex: -1}
 		for _, column := range source.Columns {
 			value := "r." + column
 			if column == "content_refs_json" {
 				value = resourceaccess.ManifestSQL(value)
+				s.manifestIndex = len(s.fields)
 			}
-			s.atoms = append(s.atoms, resourceaccess.ReferenceSQLAtoms(value, strings.HasSuffix(column, "_json")))
+			s.fields = append(s.fields, privateShadowField{value: value, structured: strings.HasSuffix(column, "_json")})
 			if source.Kind == "inbox" {
 				kind := map[string]string{"thread_id": "thread", "source_card_id": "card", "source_event_id": "event"}[column]
 				if kind != "" {
-					s.atoms = append(s.atoms, resourceaccess.ReferenceSQLAtoms("('"+kind+":'||"+value+")", false))
+					s.fields = append(s.fields, privateShadowField{value: "('" + kind + ":'||" + value + ")"})
 				}
 			}
 		}
-		if _, s.hasExternal = resourceaccess.ExternalKeyPublications[source.Kind]; s.hasExternal {
-			s.atoms = append(s.atoms, resourceaccess.ExternalKeyReferenceExpression(source, source.Columns, "r."))
+		if _, publishes := resourceaccess.ExternalKeyPublications[source.Kind]; publishes {
+			s.fields = append(s.fields, privateShadowField{
+				value: resourceaccess.ExternalKeyReferenceExpression(source, source.Columns, "r."), extracted: true, external: true,
+			})
 		}
 		switch s.kind {
 		case "document_revision":
@@ -108,13 +125,13 @@ func privateShadowSources() []privateShadowSource {
 	}
 
 	sources = append(sources,
-		privateShadowSource{table: "pm_records", kind: "pm", id: "r.id", atoms: []string{
-			resourceaccess.ReferenceSQLAtoms("r.body", true),
-			`(SELECT json_group_array(CAST(j.atom AS TEXT)) FROM json_tree(CASE WHEN json_valid(CAST(r.body AS TEXT)) THEN CAST(r.body AS TEXT) ELSE 'null' END) j WHERE j.atom IS NOT NULL)`,
+		privateShadowSource{table: "pm_records", kind: "pm", id: "r.id", fields: []privateShadowField{
+			{value: "r.body", structured: true},
+			{value: `(SELECT json_group_array(CAST(j.atom AS TEXT)) FROM json_tree(CASE WHEN json_valid(CAST(r.body AS TEXT)) THEN CAST(r.body AS TEXT) ELSE 'null' END) j WHERE j.atom IS NOT NULL)`, extracted: true},
 		}},
 		privateShadowSource{table: "events", kind: "brief_loop", id: `'loop-facts/'||substr(json_extract(r.payload_json,'$.subject_ref'),6)`,
-			where: `r.type='run_recorded' AND substr(json_extract(r.payload_json,'$.subject_ref'),1,5)='card:' AND EXISTS(SELECT 1 FROM cards WHERE id=substr(json_extract(r.payload_json,'$.subject_ref'),6))`,
-			atoms: []string{`json_array('event:'||r.id)`}},
+			where:  `r.type='run_recorded' AND substr(json_extract(r.payload_json,'$.subject_ref'),1,5)='card:' AND EXISTS(SELECT 1 FROM cards WHERE id=substr(json_extract(r.payload_json,'$.subject_ref'),6))`,
+			fields: []privateShadowField{{value: `json_array('event:'||r.id)`, extracted: true}}},
 	)
 	// Retained contributor provenance can survive these business rows.
 	// The oracle reports decisions that depend on unavailable history.
@@ -123,8 +140,8 @@ func privateShadowSources() []privateShadowSource {
 		if table == "series_points" {
 			state = "state"
 		}
-		sources = append(sources, privateShadowSource{table: table, kind: "series", id: "json_array(r.series,r.labels)", atoms: []string{
-			resourceaccess.ReferenceSQLAtoms("json_array(json(r.labels),r."+state+")", true),
+		sources = append(sources, privateShadowSource{table: table, kind: "series", id: "json_array(r.series,r.labels)", fields: []privateShadowField{
+			{value: "json_array(json(r.labels),r." + state + ")", structured: true},
 		}})
 	}
 	return sources
@@ -132,6 +149,15 @@ func privateShadowSources() []privateShadowSource {
 
 func privateShadowScan(ctx context.Context, db *sql.DB, matcher *privateShadowMatcher) error {
 	for _, source := range privateShadowSources() {
+		if source.table == "pm_records" {
+			exists, err := privateShadowHasPM(ctx, db)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				continue
+			}
+		}
 		if err := privateShadowScanSource(ctx, db, source, matcher); err != nil {
 			return fmt.Errorf("scan %s (%s): %w", source.table, source.kind, err)
 		}
@@ -145,9 +171,8 @@ func privateShadowScanSource(ctx context.Context, db *sql.DB, source privateShad
 		history = "NULL"
 	}
 	columns := []string{"r.rowid", "CAST(" + source.id + " AS TEXT)", history}
-	columns = append(columns, source.atoms...)
-	if source.kind == "artifact" {
-		columns = append(columns, resourceaccess.ManifestSQL("r.content_refs_json"))
+	for _, field := range source.fields {
+		columns = append(columns, "CAST("+field.value+" AS BLOB)")
 	}
 	base := "SELECT " + strings.Join(columns, ",") + " FROM main." + source.table + " r"
 	var after sql.NullInt64
@@ -186,21 +211,18 @@ func privateShadowScanChunk(ctx context.Context, db *sql.DB, source privateShado
 	}
 	defer rows.Close()
 	var id string
-	var history, manifest sql.NullString
-	fields := make([]string, len(source.atoms))
+	var history sql.NullString
+	fields := make([]sql.NullString, len(source.fields))
 	dest := []any{after, &id, &history}
 	for i := range fields {
 		dest = append(dest, &fields[i])
-	}
-	if source.kind == "artifact" {
-		dest = append(dest, &manifest)
 	}
 	count := 0
 	for rows.Next() {
 		if err := rows.Scan(dest...); err != nil {
 			return count, err
 		}
-		if err := privateShadowMatchRow(ctx, tx, source, matcher, id, history, manifest, fields); err != nil {
+		if err := privateShadowMatchRow(ctx, tx, source, matcher, id, history, fields); err != nil {
 			return count, err
 		}
 		count++
@@ -214,33 +236,36 @@ func privateShadowScanChunk(ctx context.Context, db *sql.DB, source privateShado
 	return count, tx.Commit()
 }
 
-func privateShadowMatchRow(ctx context.Context, tx *sql.Tx, source privateShadowSource, matcher *privateShadowMatcher, id string, history, manifest sql.NullString, fields []string) error {
+func privateShadowMatchRow(ctx context.Context, tx *sql.Tx, source privateShadowSource, matcher *privateShadowMatcher, id string, history sql.NullString, fields []sql.NullString) error {
 	found := map[denialTarget]bool{}
-	match := func(encoded string, external bool) error {
+	for i, field := range source.fields {
+		value := fields[i].String
 		var atoms []string
-		if err := json.Unmarshal([]byte(encoded), &atoms); err != nil {
-			return err
+		switch {
+		case field.external && len(matcher.published) == 0:
+			continue
+		case field.extracted:
+			if err := json.Unmarshal([]byte(value), &atoms); err != nil {
+				return err
+			}
+		case field.structured:
+			atoms = resourceaccess.StructuredReferenceAtoms(value)
+		default:
+			atoms = resourceaccess.ReferenceAtoms(value)
 		}
 		for _, atom := range atoms {
-			matcher.match(found, source.kind, atom, external)
-		}
-		return nil
-	}
-	for i, field := range fields {
-		if err := match(field, source.hasExternal && i == len(fields)-1); err != nil {
-			return err
+			matcher.match(found, source.kind, atom, field.external)
 		}
 	}
-	if source.kind == "artifact" && !history.Valid && manifest.Valid {
-		restored, err := privateShadowRestoreManifest(ctx, tx, id, manifest.String)
+	if source.kind == "artifact" && !history.Valid && fields[source.manifestIndex].Valid {
+		restored, err := privateShadowRestoreManifest(ctx, tx, id, fields[source.manifestIndex].String)
 		if err != nil {
 			return err
 		}
+		// The artifact writer extracts atoms from the manifest array too.
 		if restored != "" {
-			// The artifact writer extracts atoms from the manifest array too.
-			secondPass := resourceaccess.ContentReferenceAtomsJSON(restored, "structured")
-			if err := match(string(secondPass), false); err != nil {
-				return err
+			for _, atom := range resourceaccess.StructuredReferenceAtoms(restored) {
+				matcher.match(found, source.kind, atom, false)
 			}
 		}
 	}

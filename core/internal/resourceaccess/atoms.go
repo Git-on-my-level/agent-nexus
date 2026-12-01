@@ -89,6 +89,10 @@ var exactModernReference = regexp.MustCompile(`(?i)^(thread|board|card|topic|doc
 
 func ReferenceAtoms(value string) []string { return referenceAtoms(value, false) }
 
+// StructuredReferenceAtoms extracts atoms from a JSON storage field without
+// treating the serialization of a container as a bare resource ID.
+func StructuredReferenceAtoms(value string) []string { return referenceAtoms(value, true) }
+
 // Structured values contribute their string atoms, never the serialization of
 // a container. Scalar fields separately retain even JSON-shaped legacy IDs.
 func referenceAtoms(value string, structured bool) []string {
