@@ -190,6 +190,11 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 			askToTell(body, payload, subject, "ruling:"+ruling.ID)
 		}
 	}
+	if body["type"] == "human_attention_requested" {
+		if err := prepareAskReviewLinks(ctx, payload); err != nil {
+			return nil, nil, err
+		}
+	}
 	asMapValue(body["payload"])["subject_ref"] = subject
 	body["id"] = prepared.Body["id"]
 	prepared, err = prepareEventForInsert(actor, body)

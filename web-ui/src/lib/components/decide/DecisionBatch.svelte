@@ -7,6 +7,9 @@
    * unanswered stay open: the submit is partial and core keeps the item with
    * only those. Older batch payloads use the card's shared proposals.
    */
+  import { safeSourceHref } from "$lib/work/presentation.js";
+  import { effectiveReviewLinks, needsReview } from "$lib/reviewLinks.js";
+  import ReviewLinks from "./ReviewLinks.svelte";
   import AskPresentation from "./AskPresentation.svelte";
   import { durableDraft } from "$lib/actions/durableDraft.js";
   import { refreshBrief } from "$lib/briefStore.js";
@@ -32,6 +35,9 @@
   let batch = $derived(decision.batch);
   let questions = $derived(batch.questions ? batch.members : []);
   let context = $derived(batch.context);
+  const contextLinks = $derived(
+    effectiveReviewLinks(context, organizationSlug, workspaceSlug),
+  );
 
   /** Chosen proposal indexes and own words, per ask ref. */
   let choices = $state({});
@@ -103,6 +109,7 @@
     data-decision-batch-questions
     aria-label="{questions.length} questions"
   >
+    <ReviewLinks links={contextLinks} />
     {#if context}
       <div
         class="space-y-2 rounded-md border border-line-subtle bg-bg-soft px-3 py-2 text-meta text-fg [overflow-wrap:anywhere]"
@@ -125,12 +132,16 @@
               <ul class="mt-1 list-disc pl-4">
                 {#each context.evidence as link (link.url)}
                   <li>
-                    <a
-                      class="ui-prose-link"
-                      href={link.url}
-                      rel="noopener noreferrer"
-                      target="_blank">{link.label || link.url}</a
-                    >
+                    {#if safeSourceHref(link.url)}
+                      <a
+                        class="ui-prose-link"
+                        href={safeSourceHref(link.url)}
+                        rel="noopener noreferrer"
+                        target="_blank">{link.label || link.url}</a
+                      >
+                    {:else}
+                      {link.label || link.url}
+                    {/if}
                   </li>
                 {/each}
               </ul>
@@ -151,10 +162,18 @@
                   >(pick any)</span
                 >{/if}</legend
             >
+            <ReviewLinks
+              links={effectiveReviewLinks(
+                member,
+                organizationSlug,
+                workspaceSlug,
+              )}
+              missing={contextLinks.length === 0 && needsReview(member)}
+            />
             {#if member.note}<p class="text-meta text-fg-muted">
                 {member.note}
               </p>{/if}
-            {#if member.situation || member.impact || member.recommendation?.why || member.alternatives?.length || member.details}
+            {#if member.situation || member.impact || member.recommendation?.why || member.alternatives?.length || member.details || member.body || member.evidence?.length}
               <details data-decision-batch-member>
                 <summary class="text-micro text-fg-muted"
                   >More about this</summary
@@ -243,6 +262,7 @@
       >
       <span class="text-micro">One answer closes all of them.</span>
     </div>
+    <ReviewLinks links={contextLinks} />
     {#if batch.members.length}
       <ul class="mt-1 list-disc pl-4" data-decision-batch-members>
         {#each batch.members as member, index (member.ref || index)}
@@ -256,6 +276,14 @@
                 {workspaceSlug}
               />
             </details>
+            <ReviewLinks
+              links={effectiveReviewLinks(
+                member,
+                organizationSlug,
+                workspaceSlug,
+              )}
+              missing={contextLinks.length === 0 && needsReview(member)}
+            />
           </li>
         {/each}
       </ul>

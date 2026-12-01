@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"agent-nexus-reviewlinks"
 )
 
-var keys = []string{"situation", "impact", "recommendation", "alternatives", "if_no_answer", "details", "evidence", "stakes", "presentation_revision", "presentation_rewrite"}
+var keys = []string{"situation", "impact", "recommendation", "alternatives", "if_no_answer", "details", "evidence", "review_links", "stakes", "presentation_revision", "presentation_rewrite"}
 
 // Copy projects only presentation fields from an already-authorized event.
 func Copy(dst, src map[string]any) {
@@ -22,6 +24,9 @@ func Copy(dst, src map[string]any) {
 // Validate checks optional new fields while accepting legacy payloads and
 // preserving unknown fields for forward compatibility.
 func Validate(payload map[string]any) error {
+	if err := ValidateReviewLinks(payload); err != nil {
+		return err
+	}
 	for _, key := range []string{"situation", "impact", "if_no_answer", "details"} {
 		if v, ok := payload[key]; ok {
 			max := 4000
@@ -87,6 +92,38 @@ func Validate(payload map[string]any) error {
 	}
 	return nil
 }
+
+// ValidateReviewLinks checks the two authoring fields without inspecting prose.
+func ValidateReviewLinks(payload map[string]any) error {
+	if raw, present := payload["review_links"]; present {
+		if err := reviewlinks.ValidateLinks(raw); err != nil {
+			return err
+		}
+	}
+	if raw, present := payload["review_links_waived"]; present {
+		reason, _ := raw.(string)
+		if !reviewlinks.ValidWaiver(reason) {
+			return fmt.Errorf("review_links_waived must be a reason of at least 10 characters")
+		}
+	}
+	return nil
+}
+
+// ProjectReviewLinks adds a response field to an authorized ask or batch
+// context using only its already-hydrated structured data.
+func ProjectReviewLinks(item map[string]any) {
+	item["review_links"] = reviewlinks.Objects(reviewlinks.Effective(item))
+}
+
+// Project copies and maps the presentation fields for a brief decision.
+func Project(dst, src map[string]any) {
+	Copy(dst, src)
+	if refs, ok := src["related_refs"]; ok && refs != nil {
+		dst["related_refs"] = refs
+	}
+	ProjectReviewLinks(dst)
+}
+
 func text(v any, name string, max int, required bool) error {
 	s, ok := v.(string)
 	if !ok || (required && strings.TrimSpace(s) == "") || utf8.RuneCountInString(s) > max {

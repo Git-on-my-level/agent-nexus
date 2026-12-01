@@ -691,6 +691,12 @@ def fast_tests(changed, base=None):
         run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=ROOT / "contracts/visualreport", slot="tests")
         run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=ROOT / "contracts/markdownhygiene", slot="tests")
         run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=ROOT / "contracts/askbatchreply", slot="tests")
+        reviewlinks = ROOT / "contracts/reviewlinks"
+        unformatted = subprocess.check_output(["gofmt", "-l", "."], cwd=reviewlinks).decode()
+        if unformatted:
+            raise RuntimeError("gofmt required in contracts/reviewlinks:\n" + unformatted)
+        run("go", "vet", "./...", cwd=reviewlinks)
+        run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=reviewlinks, slot="tests")
         run("node", "scripts/check-visual-report-conformance.mjs")
         run("node", "scripts/check-enum-conformance.mjs")
 

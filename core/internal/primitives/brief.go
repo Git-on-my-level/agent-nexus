@@ -332,7 +332,7 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 			"age_seconds": int64(b.now.Sub(a.CreatedAt) / time.Second), "decide_by": nil, "overdue_for_seconds": nil,
 			"blocks": a.blocksJSON(subjects), "blocks_count": a.BlocksCount, "proposals": briefProposals(payload),
 		}
-		askpresentation.Copy(item, payload)
+		askpresentation.Project(item, payload)
 		if rewrite, ok := item["presentation_rewrite"].(map[string]any); ok {
 			b.actors[anyStringValue(rewrite["actor_id"])] = true
 		}

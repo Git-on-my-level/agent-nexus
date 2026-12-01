@@ -73,6 +73,15 @@ export function normalizeAskPresentation(raw, includeRewrite = true) {
           }
         : null,
     body: String(raw.body ?? ""),
+    ...(Array.isArray(raw.review_links)
+      ? { review_links: raw.review_links }
+      : {}),
+    ...(Array.isArray(raw.related_refs)
+      ? { related_refs: raw.related_refs }
+      : {}),
+    ...(Array.isArray(raw.related_cards)
+      ? { related_cards: raw.related_cards }
+      : {}),
     situation: text(raw.situation),
     impact: text(raw.impact),
     recommendation:

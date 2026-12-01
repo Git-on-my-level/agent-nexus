@@ -1,0 +1,38 @@
+[
+  {
+    "title": "Re-check: approve the screen-author gate on both purchase changes?",
+    "kind": "ask",
+    "situation": "The receipt and renewal screens now use the same gate. Compare PR #41 and PR #42.",
+    "impact": "Both purchase flows depend on the gate working consistently.",
+    "recommendation": {"action": "Approve both changes", "why": "The gate passes the same checks on both screens."},
+    "details": "The checks cover confirmation and renewal.",
+    "evidence": [
+      {"label": "Receipt gate PR", "url": "https://github.com/example/checkout/pull/41"},
+      {"label": "Renewal gate PR", "url": "https://github.com/example/checkout/pull/42"}
+    ]
+  },
+  {
+    "title": "Ship example/client#13?",
+    "body": "Check the build at https://client-preview.netlify.app/build/13."
+  },
+  {
+    "title": "Review PR #17 before we ship?",
+    "details": "The repository is https://github.com/example/client."
+  },
+  {
+    "title": "Approve the screenshot?",
+    "review_links": [{"label": "Sign-in screenshot", "url": "https://example.org/login.png"}],
+    "evidence": [{"label": "Duplicate image", "url": "https://EXAMPLE.org:443/login.png/"}]
+  },
+  {
+    "title": "Review the new runbook?",
+    "related_refs": ["url:https://docs.example.org/runbook"]
+  },
+  {
+    "title": "Approve PR #91?",
+    "situation": "The only identifier in the report is client#91."
+  },
+  {
+    "title": "Should support read batch-job records?"
+  }
+]

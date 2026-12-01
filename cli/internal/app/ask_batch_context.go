@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"agent-nexus-askbatchreply"
+	"agent-nexus-reviewlinks"
 
 	"agent-nexus-cli/internal/workspaceconfig"
 )
@@ -16,11 +17,12 @@ import (
 // needs only its question, recommendation and alternatives, and this block is
 // linted once instead of every ask's situation and impact.
 type askBatchContext struct {
-	Title     string            `json:"title"`
-	Situation string            `json:"situation"`
-	Impact    string            `json:"impact"`
-	Details   string            `json:"details"`
-	Evidence  []askEvidenceLink `json:"evidence"`
+	Title       string            `json:"title"`
+	Situation   string            `json:"situation"`
+	Impact      string            `json:"impact"`
+	Details     string            `json:"details"`
+	Evidence    []askEvidenceLink `json:"evidence"`
+	ReviewLinks []map[string]any  `json:"review_links"`
 }
 
 func decodeAskBatchContext(raw any) (*askBatchContext, error) {
@@ -33,9 +35,9 @@ func decodeAskBatchContext(raw any) (*askBatchContext, error) {
 	}
 	for key := range object {
 		switch key {
-		case "title", "situation", "impact", "details", "evidence":
+		case "title", "situation", "impact", "details", "evidence", "review_links":
 		default:
-			return nil, fmt.Errorf("context.%s is not a context field; use title, situation, impact, details or evidence", key)
+			return nil, fmt.Errorf("context.%s is not a context field; use title, situation, impact, details, evidence or review_links", key)
 		}
 	}
 	encoded, err := json.Marshal(object)
@@ -83,7 +85,12 @@ func (c *askBatchContext) lint(forges []workspaceconfig.Forge) (warnings, errors
 		warnings = append(warnings, "Context situation exceeds 250 words; focus on the baseline, what changed and the key numbers")
 	}
 	warnings = append(warnings, askJargonWarnings([]askLintField{{"context situation", c.Situation}, {"context impact", c.Impact}})...)
-	authoringWarnings, authoringErrors := lintAskAuthoring(c.Details, nil, c.Evidence, forges)
+	if raw := c.ReviewLinks; raw != nil {
+		if err := reviewlinks.ValidateLinks(raw); err != nil {
+			hard = append(hard, err.Error())
+		}
+	}
+	authoringWarnings, authoringErrors := lintAskAuthoringWithReview(c.Details, nil, c.Evidence, forges, c.derivedReviewLinks(), false)
 	if evidenceShapeInvalid(c.Evidence) {
 		hard = append(hard, authoringErrors...)
 	} else {
@@ -102,7 +109,19 @@ func (c *askBatchContext) payload() map[string]any {
 	if len(c.Evidence) > 0 {
 		out["evidence"] = c.Evidence
 	}
+	if len(c.ReviewLinks) > 0 {
+		out["review_links"] = c.ReviewLinks
+	}
 	return out
+}
+
+func (c *askBatchContext) derivedReviewLinks() []reviewlinks.Link {
+	if c == nil {
+		return nil
+	}
+	payload := c.payload()
+	payload["evidence"] = askEvidenceObjects(c.Evidence)
+	return reviewlinks.Derive(payload, nil)
 }
 
 // askBatchPreview renders the batch the way a chat transport shows

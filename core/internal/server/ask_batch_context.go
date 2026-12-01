@@ -11,6 +11,7 @@ import (
 
 	"agent-nexus-core/internal/askpresentation"
 	"agent-nexus-core/internal/primitives"
+	"agent-nexus-reviewlinks"
 )
 
 const (
@@ -43,6 +44,8 @@ func normalizeAskBatchContext(raw any) (map[string]any, error) {
 			if text = strings.TrimSpace(text); text != "" {
 				out[key] = text
 			}
+		case "review_links":
+			out[key] = value
 		case "evidence":
 			links, err := normalizeAskBatchEvidence(value)
 			if err != nil {
@@ -52,7 +55,7 @@ func normalizeAskBatchContext(raw any) (map[string]any, error) {
 				out[key] = links
 			}
 		default:
-			return nil, fmt.Errorf("context.%s is not a context field; use title, situation, impact, details or evidence", key)
+			return nil, fmt.Errorf("context.%s is not a context field; use title, situation, impact, details, evidence or review_links", key)
 		}
 	}
 	if anyString(out["situation"]) == "" {
@@ -64,13 +67,16 @@ func normalizeAskBatchContext(raw any) (map[string]any, error) {
 	}
 	// The same bounds as the per-ask situation, impact and details.
 	bounded := map[string]any{}
-	for _, key := range []string{"situation", "impact", "details"} {
+	for _, key := range []string{"situation", "impact", "details", "review_links"} {
 		if value, ok := out[key]; ok {
 			bounded[key] = value
 		}
 	}
 	if err := askpresentation.Validate(bounded); err != nil {
 		return nil, fmt.Errorf("context: %w", err)
+	}
+	if links := reviewlinks.Derive(out, nil); len(links) > 0 {
+		out["review_links"] = reviewlinks.Objects(links)
 	}
 	return out, nil
 }

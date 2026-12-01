@@ -133,14 +133,21 @@ func (s *Store) AppendTaskAttentionEventBatch(ctx context.Context, actor, reques
 		}
 	}
 	stored := make([]map[string]any, 0, len(bodies))
+	var warnings []map[string]any
 	for _, body := range bodies {
 		storedBody, _, err := s.appendTaskAttentionEventTx(ctx, tx, actor, body)
 		if err != nil {
 			return nil, false, err
 		}
 		stored = append(stored, storedBody)
+		if warning := AskReviewLinkWarning(ctx, storedBody); warning != nil {
+			warnings = append(warnings, warning)
+		}
 	}
 	response := map[string]any{"batch_id": batchID, "events": stored}
+	if len(warnings) > 0 {
+		response["warnings"] = warnings
+	}
 	if requestKey != "" {
 		encoded, err := json.Marshal(response)
 		if err != nil {

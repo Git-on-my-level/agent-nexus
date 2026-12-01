@@ -207,6 +207,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 			writeError(w, 503, "primitives_unavailable", "task attention store is not configured")
 			return
 		}
+		r = withAskRequester(r)
 		stored, err = store.AppendTaskAttentionEvent(r.Context(), actorID, req.Event)
 	} else if atomicEvent {
 		store, ok := opts.primitiveStore.(interface {
@@ -263,7 +264,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		if writeEventAppendContentionError(w, r, err) {
 			return
 		}
-		if writePrimitiveQuotaViolationError(w, err) {
+		if writeAskReviewLinkError(w, err) || writePrimitiveQuotaViolationError(w, err) {
 			return
 		}
 		if errors.Is(err, primitives.ErrHumanAttentionAlreadyResponded) {
@@ -290,7 +291,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 					// A retry also retries closing the ask this one replaced.
 					withdrawSupersededAsk(r.Context(), opts, actorID, existing)
 				}
-				response := eventCreateResponse(typeValue, existing)
+				response := eventCreateResponse(r.Context(), typeValue, existing)
 				status, payload, replayErr := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(response))
 				if writeIdempotencyError(w, replayErr) {
 					return
@@ -330,7 +331,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		return
 	}
 
-	response := eventCreateResponse(typeValue, stored)
+	response := eventCreateResponse(r.Context(), typeValue, stored)
 	status, payload, err := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(response))
 	if writeIdempotencyError(w, err) {
 		return
@@ -345,8 +346,11 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	writeJSON(w, status, payload)
 }
 
-func eventCreateResponse(requestType string, stored map[string]any) map[string]any {
+func eventCreateResponse(ctx context.Context, requestType string, stored map[string]any) map[string]any {
 	response := map[string]any{"event": stored}
+	if warning := primitives.AskReviewLinkWarning(ctx, stored); warning != nil {
+		response["warnings"] = []map[string]any{warning}
+	}
 	if requestType == humanAttentionRequestedEventType && stored["type"] == "message_posted" {
 		response["redirected"] = "tell"
 	}

@@ -23,6 +23,7 @@ function normalizeContext(raw) {
     situation: text(raw.situation),
     impact: text(raw.impact),
     details: text(raw.details),
+    review_links: raw.review_links,
     evidence: (Array.isArray(raw.evidence) ? raw.evidence : [])
       .filter((link) => link && text(link.url))
       .map((link) => ({ label: text(link.label), url: text(link.url) })),

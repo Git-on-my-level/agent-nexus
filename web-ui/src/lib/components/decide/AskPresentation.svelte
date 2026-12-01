@@ -1,4 +1,5 @@
 <script>
+  import LinkedAskText from "./LinkedAskText.svelte";
   import { safeSourceHref } from "$lib/work/presentation.js";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
   let {
@@ -52,29 +53,29 @@
   {#if shown.situation}
     <h4 class="font-semibold">What's happening</h4>
     {#each shown.situation.split(/\n\s*\n/) as paragraph}
-      <p>{paragraph}</p>
+      <p><LinkedAskText text={paragraph} /></p>
     {/each}
   {/if}
   {#if shown.impact}
     <h4 class="font-semibold">Why it matters</h4>
     {#each shown.impact.split(/\n\s*\n/) as paragraph}
-      <p>{paragraph}</p>
+      <p><LinkedAskText text={paragraph} /></p>
     {/each}
   {/if}
   {#if shown.recommendation}
     <h4 class="font-semibold">What I recommend</h4>
-    <p>{shown.recommendation.action}</p>
-    <p>{shown.recommendation.why}</p>{/if}
+    <p><LinkedAskText text={shown.recommendation.action} /></p>
+    <p><LinkedAskText text={shown.recommendation.why} /></p>{/if}
   {#if shown.alternatives?.length}
     <h4 class="font-semibold">Alternatives</h4>
   {/if}
   {#each shown.alternatives ?? [] as alternative}<p>
-      {alternative.action}
-      {alternative.consequence}
+      <LinkedAskText text={alternative.action} />
+      <LinkedAskText text={alternative.consequence} />
     </p>{/each}
   {#if shown.if_no_answer}
     <h4 class="font-semibold">If no answer</h4>
-    <p>{shown.if_no_answer}</p>
+    <p><LinkedAskText text={shown.if_no_answer} /></p>
   {/if}
   {#if shown.details || (hasProposalCopy && shown.body) || shown.evidence?.length}
     <details>

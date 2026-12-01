@@ -42,8 +42,29 @@ export const ICONS = {
     d: "M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z",
     stroke: true,
   },
+  pullRequest: {
+    d: "M6 8v8m12 0v-4a5 5 0 0 0-5-5h-1m0 0 3-3m-3 3 3 3M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm0 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm12 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+    stroke: true,
+  },
+  preview: {
+    d: "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Zm12.5 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z",
+    stroke: true,
+  },
+  image: {
+    d: "M4 5h16v14H4Zm0 10 4-4 4 4 3-3 5 5M15 9h.01",
+    stroke: true,
+  },
   link: {
     d: "M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244",
+    stroke: true,
+  },
+  // A rounded card with a header rule, used for initiative/card review chips.
+  card: {
+    d: "M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM3 9h18",
+    stroke: true,
+  },
+  docs: {
+    d: "M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8m-5-5l5 5m-5-5v5h5M9 13h6M9 17h4",
     stroke: true,
   },
   pencil: {

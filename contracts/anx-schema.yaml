@@ -500,6 +500,7 @@ resources:
       thread_id: { type: string, required: false, description: "Backing thread id for topic timeline and events." }
       document_refs: { type: "list<typed_ref>", required: true }
       board_refs: { type: "list<typed_ref>", required: true }
+      review_links: {type: "list<object>", required: false, description: "Stored review links followed by structured evidence, deduplicated by normalized URL."}
       related_refs: { type: "list<typed_ref>", required: true }
       created_at: { type: datetime, required: true }
       created_by: { type: string, required: true }
@@ -878,6 +879,12 @@ reference_conventions:
           type: list<object>
           description: "At most 5 {action, consequence} objects; action at most 240 characters, consequence at most 4000. Both required."
         if_no_answer: {type: string, description: "Prose for the reader; at most 4000 characters."}
+        review_links:
+          type: list<object>
+          description: "At most 8 {label, url, kind} entries. Label is 1 to 120 characters. URL is HTTP(S) without credentials or a same-origin /o/ path. Optional kind is pr, preview, screenshot, card, doc or link and is inferred when omitted. Core fills available slots from evidence, text and typed refs on creation."
+        review_links_waived:
+          type: string
+          description: "An explicit reason of at least 10 characters to file a review ask without a link."
         topic: {type: string, description: "Optional slug grouping asks on Decide."}
         default: {type: string, description: "Verbatim proposed answer to record at the deadline when stakes are reversible."}
         details: {type: string, description: "Technical Markdown, collapsed with evidence; at most 32000 characters."}
@@ -911,6 +918,13 @@ reference_conventions:
         at most 80 Unicode characters (hard maximum 160). The CLI requires situation,
         impact and recommendation with why on new asks; --force --reason records an
         explicit override. These additive fields remain optional at the API boundary.
+        If a human has to look at something to decide (PR, preview, screenshot, doc, card),
+        attach it as review_links. For human-attention requests, including ask, review
+        and escalate, core checks the title and recommended action for a request to inspect
+        reviewable work. When an agent files such a request without a review link, core
+        returns a review_link_required warning by default. ANX_ASK_REVIEW_LINKS=enforce
+        returns HTTP 422, and off accepts it silently. Authenticated humans, valid
+        review_links_waived reasons and shared batch context links exempt the request.
         Technical detail belongs in details and evidence, collapsed by readers.
         Legacy asks without structured fields render from body, without migration.
 

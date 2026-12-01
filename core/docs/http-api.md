@@ -172,6 +172,31 @@ Drift from the live router is gated in CI: `core` runs `TestExactRegisterRoutesC
 - **SSE**: `GET /stream/events`, `GET /stream/inbox`, and `GET /stream/agent-notification-receipts` use `text/event-stream`; see OpenAPI `x-anx-input-mode` / streaming metadata.
   - Inbox emits at most 200 authorized, lifecycle-visible items per poll. An `inbox_page` event reports `partial: true` and a `resume_cursor` until the sweep completes with `partial: false`. Its event ID can be sent as `Last-Event-ID` after reconnect. Merge repeated items by ID and qualify counts during a partial sweep. Every poll refreshes authorization; lifecycle eligibility is indexed and maintained atomically with canonical writes.
 
+## Review links on asks
+
+If a human has to look at something to decide (a PR, preview, screenshot, doc
+or card), attach it as `review_links`. `POST /events` for
+`human_attention_requested` and `POST /asks/batch` accept up to eight
+`{label, url, kind}` entries per ask. Labels are 1–120 characters. Use an
+HTTP(S) URL without credentials or a same-origin path starting with `/o/`.
+Core infers omitted kinds and fills available slots from evidence, URLs and
+unambiguous GitHub pull-request references in the ask, and typed URL refs.
+A link in a filed batch's shared context covers its members.
+
+Agent-filed asks that request approval or review of a reviewable item are
+checked for an effective link. The default is `ANX_ASK_REVIEW_LINKS=warn`:
+core accepts the ask and returns a `warnings` entry with code
+`review_link_required`. Set `enforce` to return HTTP 422 instead, or `off`
+to accept silently. File an intentional exception with `review_links_waived`,
+a reason of at least ten characters. Authenticated human requesters are
+exempt. Derivation and field validation run in all modes. After a week of
+clean warnings in production, the default will flip to `enforce`.
+
+Inbox list/detail and brief decision reads expose stored links followed by
+labelled evidence, deduplicated by normalized URL. This works for evidence on
+legacy asks and uses already-hydrated data. Decide can also link old prose
+and readable card refs without altering the original event.
+
 ## Answer identity and saved retries
 
 `POST /inbox/{inbox_id}/respond` binds a single answer to the original
