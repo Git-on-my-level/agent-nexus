@@ -35,7 +35,7 @@ func StoredAtomKeySQL(ref, external string) string {
 // target text. External rows load the shared body.
 func StoredAtomBodySQL(ref, external string) string {
 	return "CASE WHEN " + external + "=1 AND " + sentinelShapeSQL(ref) +
-		" THEN (SELECT body FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(" + ref + "," + strconv.Itoa(len(AtomBodyPrefix)+1) +
+		" THEN (SELECT " + AtomBodySQL("body", "atom_key") + " FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(" + ref + "," + strconv.Itoa(len(AtomBodyPrefix)+1) +
 		"))) ELSE CAST(" + ref + " AS BLOB) END"
 }
 
@@ -52,7 +52,7 @@ func StoredTextReferenceMatchSQL(ref, external, target string) string {
 // sentinel by the body that proves it instead of by the flag column.
 func ProvedAtomBodySQL(ref string) string {
 	return "CASE WHEN " + provedSentinelSQL(ref) +
-		" THEN (SELECT body FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(" + ref + "," + strconv.Itoa(len(AtomBodyPrefix)+1) +
+		" THEN (SELECT " + AtomBodySQL("body", "atom_key") + " FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(" + ref + "," + strconv.Itoa(len(AtomBodyPrefix)+1) +
 		"))) ELSE CAST(" + ref + " AS BLOB) END"
 }
 
@@ -65,7 +65,7 @@ func ProvedTextReferenceMatchSQL(ref, target string) string {
 
 func provedSentinelSQL(ref string) string {
 	start := strconv.Itoa(len(AtomBodyPrefix) + 1)
-	return sentinelShapeSQL(ref) + " AND EXISTS(SELECT 1 FROM resource_access_atom_bodies b WHERE b.atom_key=unhex(substr(" + ref + "," + start + ")) AND anx_resource_atom_key(b.body)=lower(substr(" + ref + "," + start + ")))"
+	return sentinelShapeSQL(ref) + " AND EXISTS(SELECT 1 FROM resource_access_atom_bodies b WHERE b.atom_key=unhex(substr(" + ref + "," + start + ")) AND anx_resource_atom_key(" + AtomBodySQL("b.body", "b.atom_key") + ")=lower(substr(" + ref + "," + start + ")))"
 }
 
 func textMatchSQL(bodyExpr, missing, target string) string {

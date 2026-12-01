@@ -1,5 +1,18 @@
 # Architectural decisions
 
+## 2026-12-01 — Marked compression for workspace storage
+
+Store eligible authorization atom bodies, artifact reference manifests and
+local blobs as marked zstd. The historical formats remain readable, and
+content addresses continue to hash original bytes. Authorization triggers
+read decoded values and skip reindexing a representation-only rewrite.
+SQLite backfill progress commits with each bounded primary-key batch.
+Local blob replacement uses the SQLite writer lock shared with collection.
+
+New workspace databases start in incremental auto-vacuum mode. The WAL
+watchdog drains a bounded page budget and defers reclaim when snapshots
+pin the WAL. Existing databases retain their configured mode.
+
 ## 2026-11-27 — Operating rulings in Decide (end-state §2.4)
 
 Extend the workspace-local standing-ruling primitive with operating rulings.

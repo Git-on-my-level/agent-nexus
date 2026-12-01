@@ -102,12 +102,12 @@ func existingSourceColumns(ctx context.Context, tx *sql.Tx, source resourceacces
 func artifactManifestUpdateTriggerSQL(clear, insert string, hasCardRevisions, hasDocumentRevisions bool) string {
 	prune := "0"
 	if hasCardRevisions {
-		prune = `NEW.id IS OLD.id AND NEW.refs_json IS OLD.refs_json AND NEW.metadata_json IS OLD.metadata_json AND NEW.trash_reason IS OLD.trash_reason AND NEW.content_hash IS OLD.content_hash AND OLD.content_refs_json IS NOT NULL AND NEW.content_refs_json IS NOT NULL AND NEW.content_refs_json = anx_resource_without_prose(CAST(OLD.content_refs_json AS BLOB)) AND EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=OLD.id AND cr.content_hash=NEW.content_hash)`
+		prune = `NEW.id IS OLD.id AND NEW.refs_json IS OLD.refs_json AND NEW.metadata_json IS OLD.metadata_json AND NEW.trash_reason IS OLD.trash_reason AND NEW.content_hash IS OLD.content_hash AND OLD.content_refs_json IS NOT NULL AND NEW.content_refs_json IS NOT NULL AND ` + resourceaccess.ManifestSQL("NEW.content_refs_json") + ` = anx_resource_without_prose(CAST(` + resourceaccess.ManifestSQL("OLD.content_refs_json") + ` AS BLOB)) AND EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=OLD.id AND cr.content_hash=NEW.content_hash)`
 		if hasDocumentRevisions {
 			prune += ` AND NOT EXISTS(SELECT 1 FROM document_revisions dr WHERE dr.artifact_id=OLD.id)`
 		}
 	}
-	return `CREATE TRIGGER IF NOT EXISTS access_artifacts_update AFTER UPDATE OF id,refs_json,metadata_json,content_refs_json,trash_reason ON artifacts WHEN NOT (` + prune + `) BEGIN ` + clear + insert + ` END`
+	return `CREATE TRIGGER IF NOT EXISTS access_artifacts_update AFTER UPDATE OF id,refs_json,metadata_json,content_refs_json,trash_reason ON artifacts WHEN NOT (` + artifactManifestEncodingOnly + `) AND NOT (` + prune + `) BEGIN ` + clear + insert + ` END`
 }
 
 // MaintainCardManifestBatch prunes one bounded batch of card revision
@@ -154,7 +154,7 @@ func (w *Workspace) maintainCardManifestChunk(ctx context.Context, limit int, bu
 // cursor still advances past it, so one bad row cannot wedge the job.
 func pruneCardManifestsUntil(ctx context.Context, tx *sql.Tx, cursor string, limit int, stop func() bool) (bool, error) {
 	limit = max(1, limit)
-	rows, err := tx.QueryContext(ctx, `SELECT cr.artifact_id, cr.revision_id, cr.content_hash, a.content_hash, a.content_refs_json
+	rows, err := tx.QueryContext(ctx, `SELECT cr.artifact_id, cr.revision_id, cr.content_hash, a.content_hash, `+resourceaccess.ManifestSQL("a.content_refs_json")+`
 		  FROM card_revisions cr JOIN artifacts a ON a.id=cr.artifact_id
 		 WHERE cr.artifact_id>? AND a.content_refs_json IS NOT NULL
 		   AND NOT EXISTS(SELECT 1 FROM document_revisions dr WHERE dr.artifact_id=cr.artifact_id)
@@ -240,7 +240,7 @@ func pruneCardManifestsUntil(ctx context.Context, tx *sql.Tx, cursor string, lim
 		if filtered == w.manifest {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE artifacts SET content_refs_json=? WHERE id=? AND content_hash=? AND content_refs_json=?`, filtered, w.artifactID, w.artifactHash.String, w.manifest); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE artifacts SET content_refs_json=? WHERE id=? AND content_hash=? AND `+resourceaccess.ManifestSQL("content_refs_json")+`=?`, resourceaccess.ReferenceManifest(filtered), w.artifactID, w.artifactHash.String, w.manifest); err != nil {
 			return false, err
 		}
 		pruned++

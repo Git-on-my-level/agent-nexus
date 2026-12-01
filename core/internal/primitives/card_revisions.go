@@ -186,8 +186,8 @@ func (s *Store) insertCardRevisionTx(ctx context.Context, tx *accessTx, actorID,
 	// trigger recognizes this exact prune and leaves those edges untouched.
 	if pruned := resourceaccess.WithoutProse(string(manifest)); pruned != string(manifest) {
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE artifacts SET content_refs_json=? WHERE id=? AND content_hash=? AND content_refs_json=?`,
-			pruned, revision.ArtifactID, revision.ContentHash, string(manifest)); err != nil {
+			`UPDATE artifacts SET content_refs_json=? WHERE id=? AND content_hash=? AND `+resourceaccess.ManifestSQL("content_refs_json")+`=?`,
+			resourceaccess.ReferenceManifest(pruned), revision.ArtifactID, revision.ContentHash, string(manifest)); err != nil {
 			return fmt.Errorf("prune card artifact manifest: %w", err)
 		}
 	}

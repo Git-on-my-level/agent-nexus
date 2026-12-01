@@ -188,7 +188,7 @@ func externalAtomTriggerStatements() []string {
 	// Fire only for sentinel-shaped text. The body proof stays in the body so
 	// ordinary edge inserts do not query resource_access_atom_bodies.
 	promoteWhen := `length(NEW.target_ref)=` + strconv.Itoa(resourceaccess.AtomBodyRefLen()) + ` AND substr(NEW.target_ref,1,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)) + `)='` + resourceaccess.AtomBodyPrefix + `' AND NEW.ref_external=0`
-	promote := `INSERT INTO resource_access_edges(source_kind, source_id, target_ref, ref_external) SELECT NEW.source_kind, NEW.source_id, NEW.target_ref, 1 WHERE EXISTS(SELECT 1 FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `)) AND anx_resource_atom_key(body)=lower(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `))) ON CONFLICT(source_kind, source_id, target_ref) DO NOTHING;`
+	promote := `INSERT INTO resource_access_edges(source_kind, source_id, target_ref, ref_external) SELECT NEW.source_kind, NEW.source_id, NEW.target_ref, 1 WHERE EXISTS(SELECT 1 FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `)) AND anx_resource_atom_key(` + resourceaccess.AtomBodySQL("body", "atom_key") + `)=lower(substr(NEW.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `))) ON CONFLICT(source_kind, source_id, target_ref) DO NOTHING;`
 	return []string{
 		`DROP TRIGGER IF EXISTS access_atom_externalize_insert`,
 		`DROP TRIGGER IF EXISTS access_atom_promote_sentinel`,
@@ -251,7 +251,7 @@ func verifyExternalizedAccessAtoms(ctx context.Context, tx *sql.Tx) error {
 		{"long inline atom", `SELECT EXISTS(SELECT 1 FROM resource_access_edges WHERE ` + resourceaccess.LongInlineAtomSQL("target_ref", "ref_external") + `)`},
 		{"external body", `SELECT EXISTS(SELECT 1 FROM resource_access_edges e INDEXED BY idx_access_edges_external_ref WHERE e.ref_external=1 AND NOT EXISTS(
 			SELECT 1 FROM resource_access_atom_bodies b WHERE b.atom_key=unhex(substr(e.target_ref,` + start + `))
-			AND anx_resource_atom_key(b.body)=lower(substr(e.target_ref,` + start + `))))`},
+			AND anx_resource_atom_key(` + resourceaccess.AtomBodySQL("b.body", "b.atom_key") + `)=lower(substr(e.target_ref,` + start + `))))`},
 		{"compact key", `SELECT EXISTS(SELECT 1 FROM resource_access_edges e INDEXED BY idx_access_edges_external_ref
 			JOIN resource_access_compact_edges c ON c.edge_id=e.rowid
 			WHERE e.ref_external=1 AND c.target_key!=unhex(substr(e.target_ref,` + start + `)))`},

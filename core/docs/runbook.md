@@ -79,8 +79,9 @@ verified file reclamation and rollback.
 | Enable bounded online incremental vacuum                                                                                                                                          | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM`           | `true`                                                                     |
 | Minimum freelist bytes before incremental vacuum                                                                                                                                  | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_BYTES` | `67108864` (64 MiB)                                               |
 | Minimum freelist share of page count before incremental vacuum                                                                                                                    | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT` | `10`                                                              |
-| Pages reclaimed per incremental-vacuum tick                                                                                                                                       | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_PAGES`     | `2048` (8 MiB at 4 KiB pages; maximum `65536`)                             |
+| Pages reclaimed per incremental-vacuum tick                                                                                                                                       | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_PAGES`     | `4096` adaptive (16 MiB at 4 KiB pages, maximum `65536`)                      |
 | Connection-local busy timeout for incremental vacuum                                                                                                                              | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_BUSY_TIMEOUT` | `250ms`                                                                 |
+| Pack eligible atom bodies, artifact manifests and local blobs | n/a | `ANX_STORAGE_COMPRESSION` | `on` |
 
 ### SQLite WAL watchdog
 
@@ -123,28 +124,31 @@ hydrate related records while holding an outer cursor; do not set
 
 ### SQLite incremental vacuum
 
-The same watchdog tick can reclaim free pages online, but only on databases
-built with `auto_vacuum=INCREMENTAL` (the offline compaction helper produces
-that format). On an `auto_vacuum=NONE` database it is a no-op. When
-`freelist_count * page_size` is at least the absolute threshold **and**
-`freelist_count` is at least the configured percentage of `page_count`, the
-worker runs `PRAGMA incremental_vacuum(N)` with a short connection-local busy
-timeout. It reclaims at most `N` pages per tick, so writers are not held for a
-long transaction. A busy tick logs a maintenance failure and is retried on the
-next interval; it does not hold writers or retain partial work.
+New workspaces initialize SQLite with `auto_vacuum=INCREMENTAL` before
+creating any tables. The watchdog reclaims pages in mode 2 once the freelist
+meets both thresholds (64 MiB and 10% by default). A busy, pinned or
+oversized WAL defers the work. Each attempt drains the pragma within a
+one-second deadline and caps its busy wait at 250 ms.
 
-`ANX_SQLITE_INCREMENTAL_VACUUM=false` disables the worker and ignores its
-tuning values. It runs on the WAL watchdog tick, so
-`ANX_SQLITE_WAL_WATCHDOG=false` also disables it and ignores these values. The
-thresholds and page budget are
-`ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_BYTES` (default 64 MiB),
-`ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT` (default 10),
-`ANX_SQLITE_INCREMENTAL_VACUUM_PAGES` (default 2048, maximum 65536) and
-`ANX_SQLITE_INCREMENTAL_VACUUM_BUSY_TIMEOUT` (default 250 ms). Reclaimed pages
-are logged as `stage=incremental_vacuum pages_reclaimed=...`. This online path
-does not replace the offline compaction needed to convert an existing
-`auto_vacuum=NONE` file; see
-[per-workspace SQLite compaction](../../deploy/sqlite-compaction.md).
+The default budget is 4,096 pages per tick. It doubles at 25% free pages and
+quadruples at 50%. Setting `ANX_SQLITE_INCREMENTAL_VACUUM_PAGES` chooses a fixed
+budget up to 65,536 pages. The other knobs are
+`ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_BYTES`,
+`ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT` and
+`ANX_SQLITE_INCREMENTAL_VACUUM_BUSY_TIMEOUT`. The watchdog logs
+`stage=incremental_vacuum pages_reclaimed=...` on progress. Either
+`ANX_SQLITE_INCREMENTAL_VACUUM=false` or
+`ANX_SQLITE_WAL_WATCHDOG=false` disables online reclaim. To convert a mode-0
+database, see [per-workspace SQLite compaction](../../deploy/sqlite-compaction.md).
+
+### Workspace storage compression
+
+`ANX_STORAGE_COMPRESSION=on` (default) enables packed writes and a background
+pass over legacy data. `off` and `read-only` both leave the decoders enabled and
+pause the pass. Legacy and encoded values can coexist. Use the same or a newer
+core to open compressed workspaces and their backups. The
+[storage compression reference](storage-compression.md) covers formats, read
+paths, progress, and the offline command.
 
 ### Browser links (`ANX_WEB_BASE_URL`)
 
