@@ -136,3 +136,19 @@ class NewRoutesTest(unittest.TestCase):
         result = self.check_routes(GITHUB_EVENT_NAME='pull_request', GITHUB_BASE_REF='target')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('GET /widgets', result.stdout)
+
+    def test_pull_request_prefers_target_over_origin_main(self):
+        # origin/main already has the route; the PR target does not. Comparing
+        # against main would stay silent, so the warning must use the target.
+        self.write_routes()
+        common = self.commit()
+        self.git('branch', 'target', common)
+        self.write_routes(route('GET', '/widgets'))
+        self.git('update-ref', 'refs/remotes/origin/main', self.commit())
+        self.git('switch', '--quiet', '-c', 'feature', 'target')
+        self.write_routes(route('GET', '/widgets'))
+        self.commit()
+
+        result = self.check_routes(GITHUB_EVENT_NAME='pull_request', GITHUB_BASE_REF='target')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('GET /widgets', result.stdout)

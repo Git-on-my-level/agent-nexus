@@ -53,6 +53,14 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Fetch comparison refs
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if [ -n "${GITHUB_BASE_REF:-}" ]; then
+            git fetch --no-tags origin "$GITHUB_BASE_REF"
+          fi
+
       - name: Warn about new HTTP routes
         run: python3 scripts/check-new-routes-vs-base.py
 

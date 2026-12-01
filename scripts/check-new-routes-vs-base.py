@@ -32,17 +32,19 @@ def base_commit():
                 return base
         return resolve_commit('HEAD^')
 
+    # Prefer the PR/merge-group target, even when origin/main is also present.
+    base_ref = os.environ.get('GITHUB_BASE_REF')
+    if event in {'pull_request', 'merge_group'} and base_ref:
+        for prefix in ('refs/remotes/origin/', 'refs/heads/', ''):
+            base = resolve_commit(prefix + base_ref)
+            if base:
+                merge_base = git('merge-base', 'HEAD', base, check=False).decode().strip()
+                return merge_base or base
+
     for ref in ('refs/remotes/origin/main', 'refs/heads/main'):
         base = resolve_commit(ref)
         if base:
             return base
-
-    base_ref = os.environ.get('GITHUB_BASE_REF')
-    if event == 'pull_request' and base_ref:
-        for prefix in ('refs/remotes/origin/', 'refs/heads/'):
-            base = resolve_commit(prefix + base_ref)
-            if base:
-                return git('merge-base', 'HEAD', base).decode().strip()
 
     raise ValueError('could not resolve the base branch for the route inventory comparison')
 
