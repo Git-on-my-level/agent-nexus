@@ -237,10 +237,17 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	if err != nil {
 		var duplicate *primitives.DuplicateAskError
 		if errors.As(err, &duplicate) {
-			// Redirect, never reject: the caller gets the ask it already has open.
+			// Redirect, never reject: the caller gets the ask it already has
+			// open, or the answer if that question was already decided.
 			existing, loadErr := opts.primitiveStore.GetEvent(r.Context(), duplicate.AskID)
 			if loadErr == nil {
-				writeJSON(w, http.StatusOK, hygiene.attach(map[string]any{"event": existing, "deduplicated": true}))
+				body := map[string]any{"event": existing, "deduplicated": true}
+				if duplicate.ResponseEventID != "" {
+					if response, responseErr := opts.primitiveStore.GetEvent(r.Context(), duplicate.ResponseEventID); responseErr == nil {
+						body["response"] = response
+					}
+				}
+				writeJSON(w, http.StatusOK, hygiene.attach(body))
 				return
 			}
 			err = loadErr
@@ -283,7 +290,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 					// A retry also retries closing the ask this one replaced.
 					withdrawSupersededAsk(r.Context(), opts, actorID, existing)
 				}
-				response := map[string]any{"event": existing}
+				response := eventCreateResponse(typeValue, existing)
 				status, payload, replayErr := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(response))
 				if writeIdempotencyError(w, replayErr) {
 					return
@@ -323,7 +330,8 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		return
 	}
 
-	status, payload, err := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(map[string]any{"event": stored}))
+	response := eventCreateResponse(typeValue, stored)
+	status, payload, err := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(response))
 	if writeIdempotencyError(w, err) {
 		return
 	}
@@ -335,6 +343,14 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		return
 	}
 	writeJSON(w, status, payload)
+}
+
+func eventCreateResponse(requestType string, stored map[string]any) map[string]any {
+	response := map[string]any{"event": stored}
+	if requestType == humanAttentionRequestedEventType && stored["type"] == "message_posted" {
+		response["redirected"] = "tell"
+	}
+	return response
 }
 
 func isGenericAppendProtectedEventType(eventType string) bool {

@@ -205,6 +205,11 @@
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
   {
+    "method": "PUT",
+    "path": "/auth/principals/{principal_id}/grants",
+    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
+  },
+  {
     "method": "POST",
     "path": "/auth/principals/{principal_id}/revoke",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
@@ -471,31 +476,6 @@
   },
   {
     "method": "POST",
-    "path": "/pm/actions/{action_id}/acknowledge",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/reconcile",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/answer",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/dispatch",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
     "path": "/runs",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
@@ -620,42 +600,14 @@
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
   {
-    "method": "POST",
-    "path": "/curation/proposals",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/curation/run",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/curation/ungroup",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
     "method": "PUT",
     "path": "/workspace/dashboard/pins",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review.",
     "body": {
-      "document_refs": ["{document_ref}"]
+      "document_refs": [
+        "{document_ref}"
+      ]
     }
-  },
-  {
-    "method": "PUT",
-    "path": "/attention/agent",
-    "reason": "Principal-scoped mutation; canonical events and replay commit atomically. Visits always use the authenticated principal."
-  },
-  {
-    "method": "POST",
-    "path": "/attention/feedback",
-    "reason": "Principal-scoped mutation; canonical events and replay commit atomically. Visits always use the authenticated principal."
-  },
-  {
-    "method": "POST",
-    "path": "/attention/placements",
-    "reason": "Principal-scoped mutation; canonical events and replay commit atomically. Visits always use the authenticated principal."
   },
   {
     "method": "POST",
@@ -684,6 +636,16 @@
   },
   {
     "method": "POST",
+    "path": "/asks/{ask_id}/resolve",
+    "reason": "Transactional stale withdrawal or exact-retirement undo: indexed ask, subject, authority and claim reads; bounded evidence, audit, requester notification and replay receipt."
+  },
+  {
+    "method": "POST",
+    "path": "/asks/{ask_id}/triage",
+    "reason": "Transactional stale withdrawal or exact-retirement undo: indexed ask, subject, authority and claim reads; bounded evidence, audit, requester notification and replay receipt."
+  },
+  {
+    "method": "POST",
     "path": "/work/{card_ref}/move",
     "reason": "Atomic replay-safe hierarchy mutation; bounded advisory reads covered by work-tree scale tests."
   },
@@ -701,11 +663,6 @@
     "method": "POST",
     "path": "/rulings/{ruling_id}/revoke",
     "reason": "Human-only write: one ruling primary-key read joined to its scoped source ask, one primary-key update."
-  },
-  {
-    "method": "POST",
-    "path": "/rulings/{ruling_id}/applied",
-    "reason": "One ruling primary-key read joined to its scoped source ask, one primary-key counter update."
   },
   {
     "method": "POST",

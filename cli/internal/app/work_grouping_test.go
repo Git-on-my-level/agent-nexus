@@ -56,42 +56,49 @@ func TestGroupingHookKeepsOwnLoopPromises(t *testing.T) {
 	}
 }
 
-func TestGroupingAskAutoSubjectRetainsCoreHome(t *testing.T) {
+func TestAskWithoutSubjectLeavesHomesToCore(t *testing.T) {
+	var createdWork bool
+	var postedEvent map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.URL.Path == "/agents/agent-1":
-			fmt.Fprint(w, `{"agent":{"id":"agent-1","actor_id":"actor-1","handle":"worker.host"},"open_asks":[]}`)
+			fmt.Fprint(w, `{"agent":{"id":"agent-1","actor_id":"actor-1","handle":"worker.host","current_card_ref":""},"open_asks":[]}`)
 		case r.URL.Path == "/work" && r.Method == "POST":
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			createdWork = true
+			http.Error(w, "CLI must not auto-create a subject", http.StatusBadRequest)
+		case r.URL.Path == "/events" && r.Method == "POST":
+			if err := json.NewDecoder(r.Body).Decode(&postedEvent); err != nil {
 				t.Error(err)
 			}
-			if body["create_surface"] != "ask.auto_create" {
-				t.Errorf("surface=%v", body["create_surface"])
-			}
-			fmt.Fprint(w, `{"work":{"ref":"card:new-subject","board_ref":"board:tasks"},"likely_home":[{"ref":"card:launch","reasons":["title_family"]}],"next_actions":[{"argv":["anx","work","group","card:new-subject","--under","card:launch"]}]}`)
-		case strings.HasPrefix(r.URL.Path, "/cards/"):
-			fmt.Fprint(w, `{"card":{"id":"new-subject","ref":"card:new-subject","thread_id":"thread-2"}}`)
-		case r.URL.Path == "/events" && r.Method == "POST":
-			fmt.Fprint(w, `{"event":{"id":"ask-1","type":"human_attention_requested"}}`)
+			fmt.Fprint(w, `{"event":{"id":"ask-1","type":"human_attention_requested","payload":{"subject_ref":"card:standing-asks"}}}`)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer server.Close()
 	a, out := dailyTestApp(t, server.URL)
-	if exit := a.Run([]string{"--json", "--as", "worker", "ask", "Ship it?", "--body", "Context", "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Yes", "--by", "1d"}); exit != 0 {
+	if exit := a.Run([]string{"--json", "--as", "worker", "ask", "Ship it?", "--body", "The team needs a launch decision.", "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Yes", "--by", "1d"}); exit != 0 {
 		t.Fatalf("exit=%d %s", exit, out.String())
 	}
-	doc := dailyJSON(t, out)
-	homes := asSlice(asMap(doc["result"])["likely_home"])
-	if len(homes) != 1 || asMap(homes[0])["ref"] != "card:launch" {
-		t.Fatalf("lost core homes: %v", doc)
+	if createdWork {
+		t.Fatal("CLI auto-created a subject card")
 	}
-	actions, _ := json.Marshal(doc["next_actions"])
-	if !strings.Contains(string(actions), `"--under","card:launch"`) {
-		t.Fatalf("lost group action: %s", actions)
+	event := asMap(postedEvent["event"])
+	if _, ok := event["thread_id"]; ok {
+		t.Fatalf("expected omitted thread_id, got %#v", event)
+	}
+	if anyString(asMap(event["payload"])["subject_ref"]) != "" {
+		t.Fatalf("expected omitted subject, got %#v", event)
+	}
+	doc := dailyJSON(t, out)
+	result := asMap(doc["result"])
+	subject := result["subject_ref"]
+	if subject == nil {
+		subject = asMap(result["body"])["subject_ref"]
+	}
+	if subject != "card:standing-asks" {
+		t.Fatalf("lost core standing subject: %v", doc)
 	}
 }
 

@@ -99,8 +99,8 @@ func TestSkillsAppRunAcceptsEverySyncFlagForm(t *testing.T) {
 		flag string
 		want string
 	}{
-		{name: "pm", flag: "--pm", want: "pm_enabled=true"},
-		{name: "no pm", flag: "--no-pm", want: "pm_enabled=false"},
+		{name: "retired pm", flag: "--pm", want: "pm_enabled=false"},
+		{name: "retired no pm", flag: "--no-pm", want: "pm_enabled=false"},
 		{name: "auto sync", flag: "--auto-sync", want: "auto_sync=true"},
 		{name: "no auto sync", flag: "--no-auto-sync", want: "auto_sync=false"},
 	}
@@ -137,8 +137,6 @@ func TestSkillsSyncHonorsExplicitFalseBooleanValues(t *testing.T) {
 		wantPM       bool
 		wantAutoSync bool
 	}{
-		{name: "pm false", flag: "--pm=false", wantPM: false, wantAutoSync: true},
-		{name: "no pm false", flag: "--no-pm=false", wantPM: true, wantAutoSync: true},
 		{name: "auto sync false", flag: "--auto-sync=false", wantPM: false, wantAutoSync: false},
 		{name: "no auto sync false", flag: "--no-auto-sync=false", wantPM: false, wantAutoSync: true},
 	}

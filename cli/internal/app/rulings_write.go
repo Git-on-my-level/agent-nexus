@@ -235,8 +235,14 @@ func checkRulingWriteNames(snapshot rulingCollection, req rulingProposal, select
 		if homes := snapshot.collisions[name]; len(homes) > 0 {
 			return errnorm.New(errnorm.KindRemote, "conflict", rulingNameCollisionWarning(name, homes).Message)
 		}
-		if row := snapshot.names[name]; row != nil && row["kind"] != "operating" {
-			return errnorm.New(errnorm.KindRemote, "conflict", "ruling name "+name+" belongs to an existing answer ruling")
+		if row := snapshot.names[name]; row != nil {
+			existingID := firstNonEmpty(anyString(row["ruling_id"]), anyString(row["id"]))
+			if existingID != "" && existingID != req.ID {
+				if row["kind"] != "operating" {
+					return errnorm.New(errnorm.KindRemote, "conflict", "ruling name "+name+" belongs to an existing answer ruling")
+				}
+				return errnorm.New(errnorm.KindRemote, "conflict", "ruling name "+name+" already belongs to "+existingID)
+			}
 		}
 		if home := snapshot.namespaces[name]; home != "" && home != selected {
 			return errnorm.New(errnorm.KindRemote, "conflict", "ruling name "+name+" is already pinned in "+home)

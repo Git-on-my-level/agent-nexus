@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"errors"
 	"strings"
 	"testing"
 
@@ -28,72 +27,6 @@ func TestRenderErrorTextModeIncludesHintLine(t *testing.T) {
 	}
 	if !strings.Contains(out, "detail.hint=") || !strings.Contains(out, "if_board_updated_at") {
 		t.Fatalf("expected hint line with token name, got %q", out)
-	}
-}
-
-func TestRenderErrorPMConflictUsesRevisionHint(t *testing.T) {
-	t.Parallel()
-
-	var stderr bytes.Buffer
-	a := &App{Stderr: &stderr}
-	err := errnorm.FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"PM revision or state conflict"}}`))
-	exit := a.renderError(machineCommandIdentity{Command: "pm decisions answer", CommandID: "pm.decisions.answer"}, false, err)
-	if exit != 4 {
-		t.Fatalf("expected exit 4, got %d", exit)
-	}
-	out := stderr.String()
-	if !strings.Contains(out, "detail.hint=") || !strings.Contains(out, "pm decisions get") || !strings.Contains(out, "status") {
-		t.Fatalf("expected PM status-check hint, got %q", out)
-	}
-	if strings.Contains(out, "if_updated_at") || strings.Contains(out, "retry using its current") {
-		t.Fatalf("PM 409 still offered a revision retry: %q", out)
-	}
-}
-
-func TestRenderErrorPMStaleApprovalHint(t *testing.T) {
-	t.Parallel()
-
-	var stderr bytes.Buffer
-	a := &App{Stderr: &stderr}
-	err := errnorm.FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"target is not current","details":{"reason":"revision_changed"}}}`))
-	exit := a.renderError(machineCommandIdentity{Command: "pm decisions answer", CommandID: "pm.decisions.answer"}, false, err)
-	if exit != 4 {
-		t.Fatalf("expected exit 4, got %d", exit)
-	}
-	out := stderr.String()
-	if !strings.Contains(out, "detail.hint=") || !strings.Contains(out, "task changed after this proposal") || !strings.Contains(out, "pm decisions answer <id> --from-file -") {
-		t.Fatalf("expected stale-approve hint, got %q", out)
-	}
-	if strings.Contains(out, "--decline") {
-		t.Fatalf("hint still names a nonexistent --decline flag: %q", out)
-	}
-}
-
-func TestPMDecisionsAnswerStaleHintUsesRealFlagSet(t *testing.T) {
-	t.Parallel()
-	for _, reason := range []string{"revision_changed", "already_at_target", "work_missing", ""} {
-		body := `{"error":{"code":"source_revision_changed","message":"x","details":{"reason":"` + reason + `"}}}`
-		err := errnorm.FromHTTPFailure(409, []byte(body))
-		errnorm.EnrichForCommand(err, "pm.decisions.answer")
-		var found bool
-		for _, cmd := range backtickCommands(err.Hint) {
-			if !strings.Contains(cmd, "pm decisions answer") {
-				continue
-			}
-			found = true
-			args := tokenizeHintCommand(cmd)
-			_, parseErr := parseWorkCommand(args)
-			if parseErr == nil {
-				continue
-			}
-			var typed *errnorm.Error
-			if errors.As(parseErr, &typed) && typed.Code == "invalid_flags" {
-				t.Fatalf("reason %q hint command %q uses unknown flags: %v", reason, cmd, parseErr)
-			}
-		}
-		if !found {
-			t.Fatalf("reason %q hint had no pm decisions answer command: %q", reason, err.Hint)
-		}
 	}
 }
 

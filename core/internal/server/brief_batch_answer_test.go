@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
@@ -20,7 +19,6 @@ func TestBriefBatchAnswerClosesEveryMember(t *testing.T) {
 	t.Parallel()
 	requireIntegrationTest(t)
 	testBriefFiledBatchAnswer(t)
-	testBriefCurationBatchAnswer(t)
 }
 
 func testBriefFiledBatchAnswer(t *testing.T) {
@@ -251,100 +249,6 @@ func TestBriefFiledBatchAnswerAfterOldestWithdrawn(t *testing.T) {
 	})
 	if state := askState(t, env.workspace.DB(), anchor); state != "withdrawn" {
 		t.Fatalf("oldest member state = %s, want withdrawn", state)
-	}
-}
-
-func testBriefCurationBatchAnswer(t *testing.T) {
-	t.Helper()
-	f := newCurationFixture(t, "batchanswer")
-	subject, _ := f.trackerCard("Shared subject", "batch-answer-subject")
-	blocked, _ := f.trackerCard("Blocked work", "batch-answer-blocked")
-	post := func(title string, blocks []any) string {
-		t.Helper()
-		refs := []string{"thread:" + f.thread, subject}
-		payload := map[string]any{
-			"kind": "ask", "title": title, "subject_ref": subject,
-			"requester_actor_id": f.agent.ActorID, "response_proposals": []any{"Ship it", "Wait"},
-			"delivery": "none",
-		}
-		if len(blocks) > 0 {
-			payload["blocks"] = blocks
-			for _, block := range blocks {
-				refs = append(refs, fmt.Sprint(block))
-			}
-		}
-		out := f.call(http.MethodPost, "/events", f.agent.AccessToken, map[string]any{
-			"actor_id": f.agent.ActorID,
-			"event": map[string]any{
-				"type": "human_attention_requested", "thread_id": f.thread, "refs": refs, "summary": title,
-				"payload":    payload,
-				"provenance": map[string]any{"sources": []any{"inferred"}},
-			},
-		}, http.StatusCreated)
-		return anyString(out["event"].(map[string]any)["id"])
-	}
-	first := post("Curation one", []any{blocked})
-	second := post("Curation two", nil)
-	batches := candidatesByAction(f.candidates(f.human.AccessToken), "batch")
-	if len(batches) != 1 {
-		t.Fatalf("want one batch candidate: %#v", batches)
-	}
-	created := f.call(http.MethodPost, "/curation/proposals", f.agent.AccessToken, map[string]any{
-		"action": "batch", "targets": batches[0]["targets"], "rationale": "Same subject; decide together.",
-	}, http.StatusCreated)
-	proposal := created["proposal"].(map[string]any)
-	key := anyString(proposal["key"])
-	f.respond(f.thread, anyString(proposal["event_id"]), "Batch", "answered")
-
-	decisions := f.briefDecisions(f.human.AccessToken)
-	decision := map[string]any{}
-	for _, d := range decisions {
-		if d["batch"] != nil {
-			decision = d
-		}
-	}
-	wantID := primitives.CurationBatchInboxItemID(key)
-	if anyString(decision["inbox_item_id"]) != wantID {
-		t.Fatalf("curation respond id = %#v, want %s in %#v", decision["inbox_item_id"], wantID, decisions)
-	}
-	members, _ := decision["batch"].(map[string]any)["members"].([]any)
-	if len(members) != 2 {
-		t.Fatalf("members: %#v", decision["batch"])
-	}
-	sawBlock := false
-	for _, raw := range members {
-		member, _ := raw.(map[string]any)
-		if anyString(member["inbox_item_id"]) == "" || anyString(member["inbox_item_id"]) == wantID {
-			t.Fatalf("member id %#v", member)
-		}
-		if anyString(member["subject_ref"]) != subject {
-			t.Fatalf("subject_ref = %#v", member["subject_ref"])
-		}
-		for _, block := range anySlice(member["blocks"]) {
-			if anyString(asMap(block)["ref"]) == blocked {
-				sawBlock = true
-			}
-		}
-	}
-	if !sawBlock {
-		t.Fatalf("member blocks missing %s: %#v", blocked, members)
-	}
-
-	body := map[string]any{
-		"idempotency_key": "curation-batch-answer",
-		"response_text":   "Ship it",
-		"outcome":         "answered",
-		"notify_mode":     "none",
-	}
-	answerAndReplayBatch(t, f.env.server.URL, f.human.AccessToken, f.env.workspace.DB(), wantID, []string{first, second}, body)
-	left := 0
-	for _, d := range f.briefDecisions(f.human.AccessToken) {
-		if strings.HasPrefix(anyString(d["title"]), "Curation ") {
-			left++
-		}
-	}
-	if left != 0 {
-		t.Fatalf("answered curation members still open")
 	}
 }
 

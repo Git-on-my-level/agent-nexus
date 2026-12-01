@@ -88,11 +88,6 @@ const ALLOWED = [
     reason: "open, unblocked columns",
   },
   {
-    file: "core/internal/decide/decisions.go",
-    contains: 'case "backlog", "ready", "in_progress", "blocked", "review":',
-    reason: "columns that are not done",
-  },
-  {
     file: "core/internal/server/work_handlers.go",
     contains: '"cancelled", "unknown"}',
     reason: "work phases, a superset of board columns",

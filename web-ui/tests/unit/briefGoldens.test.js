@@ -48,7 +48,6 @@ const watchProps = {
   hrefFor: (ref) => `/i/${ref}`,
   decideHref: (row) => `/decide?initiative=${row.ref}`,
   fyi: brief.fyi,
-  upkeep: brief.upkeep,
 };
 
 /** Visible text, one line per block-ish element, whitespace collapsed. */
@@ -70,13 +69,6 @@ function textOf(root) {
 afterEach(cleanup);
 
 describe("brief.v1 fixture renders Decide and Watch (I7)", () => {
-  it("keeps agent suggestions empty in the shared human brief", () => {
-    expect(fixture.principal.kind).toBe("human");
-    expect(fixture.curation_suggestions).toEqual([]);
-    expect(fixture.truncated.curation_suggestions).toBe(false);
-    expect(BRIEF_COMPUTED_FIELDS.has("curation_suggestions")).toBe(true);
-  });
-
   it("carries default promises and principal-owned digest fields in the shared contract", () => {
     expect(BRIEF_COMPUTED_FIELDS.has("daily_digest")).toBe(true);
     for (const field of ["ref", "title", "reason"]) {

@@ -422,7 +422,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"asks.presentation.get", "asks.retire", "asks.revise"},
+		Adjacent:  []string{"asks.presentation.get", "asks.resolve", "asks.retire", "asks.revise", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.delivery",
@@ -458,7 +458,19 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "read"},
-		Adjacent:   []string{"asks.batch.create", "asks.retire", "asks.revise"},
+		Adjacent:   []string{"asks.batch.create", "asks.resolve", "asks.retire", "asks.revise", "asks.triage"},
+	},
+	{
+		CommandID:  "asks.resolve",
+		CLIPath:    "ask resolve",
+		Group:      "ask",
+		Method:     "POST",
+		Path:       "/asks/{ask_id}/resolve",
+		PathParams: []string{"ask_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"asks"},
+		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.retire", "asks.revise", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.retire",
@@ -470,7 +482,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.revise"},
+		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.revise", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.revise",
@@ -482,7 +494,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.retire"},
+		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.triage"},
 	},
 	{
 		CommandID:  "asks.stream",
@@ -509,26 +521,16 @@ var CommandRegistry = []CommandSpec{
 		Adjacent:   []string{"asks.delivery", "asks.get", "asks.stream"},
 	},
 	{
-		CommandID: "attention.agent.get",
-		CLIPath:   "attention agent get",
-		Group:     "attention",
-		Method:    "GET",
-		Path:      "/attention/agent",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.set", "attention.changes", "attention.feedback.create", "attention.feedback.list", "attention.items", "attention.place", "attention.visits"},
-	},
-	{
-		CommandID: "attention.agent.set",
-		CLIPath:   "attention agent set",
-		Group:     "attention",
-		Method:    "PUT",
-		Path:      "/attention/agent",
-		InputMode: "json-body",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.changes", "attention.feedback.create", "attention.feedback.list", "attention.items", "attention.place", "attention.visits"},
+		CommandID:  "asks.triage",
+		CLIPath:    "ask triage",
+		Group:      "ask",
+		Method:     "POST",
+		Path:       "/asks/{ask_id}/triage",
+		PathParams: []string{"ask_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"asks"},
+		Adjacent:   []string{"asks.batch.create", "asks.presentation.get", "asks.resolve", "asks.retire", "asks.revise"},
 	},
 	{
 		CommandID: "attention.changes",
@@ -539,51 +541,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.feedback.create", "attention.feedback.list", "attention.items", "attention.place", "attention.visits"},
-	},
-	{
-		CommandID: "attention.feedback.create",
-		CLIPath:   "attention feedback create",
-		Group:     "attention",
-		Method:    "POST",
-		Path:      "/attention/feedback",
-		InputMode: "json-body",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.changes", "attention.feedback.list", "attention.items", "attention.place", "attention.visits"},
-	},
-	{
-		CommandID: "attention.feedback.list",
-		CLIPath:   "attention feedback list",
-		Group:     "attention",
-		Method:    "GET",
-		Path:      "/attention/feedback",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.changes", "attention.feedback.create", "attention.items", "attention.place", "attention.visits"},
-	},
-	{
-		CommandID: "attention.items",
-		CLIPath:   "attention items",
-		Group:     "attention",
-		Method:    "GET",
-		Path:      "/attention/items",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.changes", "attention.feedback.create", "attention.feedback.list", "attention.place", "attention.visits"},
-	},
-	{
-		CommandID: "attention.place",
-		CLIPath:   "attention place",
-		Group:     "attention",
-		Method:    "POST",
-		Path:      "/attention/placements",
-		InputMode: "json-body",
-		Stability: "beta",
-		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.changes", "attention.feedback.create", "attention.feedback.list", "attention.items", "attention.visits"},
+		Adjacent:  []string{"attention.visits"},
 	},
 	{
 		CommandID: "attention.visits",
@@ -594,7 +552,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"attention", "cards"},
-		Adjacent:  []string{"attention.agent.get", "attention.agent.set", "attention.changes", "attention.feedback.create", "attention.feedback.list", "attention.items", "attention.place"},
+		Adjacent:  []string{"attention.changes"},
 	},
 	{
 		CommandID:  "auth.access-requests.approve",
@@ -606,7 +564,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"auth"},
-		Adjacent:   []string{"auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:   []string{"auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID:  "auth.access-requests.deny",
@@ -618,7 +576,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"auth"},
-		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.access-requests.list",
@@ -629,7 +587,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"auth"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.access-requests.request",
@@ -640,7 +598,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "flags",
 		Stability: "beta",
 		Concepts:  []string{"auth"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.access-requests.summary",
@@ -651,7 +609,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"auth"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID:  "auth.admins.grant",
@@ -663,7 +621,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"auth"},
-		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.admins.list",
@@ -674,7 +632,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"auth"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID:  "auth.admins.revoke",
@@ -686,7 +644,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"auth"},
-		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.audit.list",
@@ -697,7 +655,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"auth", "audit"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.bootstrap.status",
@@ -708,7 +666,19 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"auth"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+	},
+	{
+		CommandID:  "auth.grants.set",
+		CLIPath:    "auth grants set",
+		Group:      "auth",
+		Method:     "PUT",
+		Path:       "/auth/principals/{principal_id}/grants",
+		PathParams: []string{"principal_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"auth"},
+		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.invites.create",
@@ -719,7 +689,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"auth"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.invites.list",
@@ -730,7 +700,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"auth"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID:  "auth.invites.revoke",
@@ -742,7 +712,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"auth"},
-		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.passkey.dev.login",
@@ -753,7 +723,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"auth", "passkeys"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.passkey.dev.register",
@@ -764,7 +734,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"auth", "passkeys"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.passkey.login.options",
@@ -775,7 +745,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"auth", "passkeys"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.passkey.login.verify",
@@ -786,7 +756,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"auth", "passkeys"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.passkey.register.options",
@@ -797,7 +767,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"auth", "passkeys"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.passkey.register.verify",
@@ -808,7 +778,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"auth", "passkeys"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.principals.list", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.principals.list", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID: "auth.principals.list",
@@ -819,7 +789,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"auth"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.revoke", "auth.token"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.revoke", "auth.token"},
 	},
 	{
 		CommandID:  "auth.principals.revoke",
@@ -831,7 +801,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"auth"},
-		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.token"},
+		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.token"},
 	},
 	{
 		CommandID: "auth.token",
@@ -842,7 +812,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"auth"},
-		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke"},
+		Adjacent:  []string{"auth.access-requests.approve", "auth.access-requests.deny", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke"},
 	},
 	{
 		CommandID:  "boards.archive",
@@ -1328,61 +1298,6 @@ var CommandRegistry = []CommandSpec{
 		Stability:  "beta",
 		Concepts:   []string{"cards", "write"},
 		Adjacent:   []string{"cards.archive", "cards.create", "cards.get", "cards.revisions.list", "cards.list", "cards.move", "cards.patch", "cards.purge", "cards.restore", "cards.revisions.create", "cards.revisions.diff", "cards.revisions.get", "cards.timeline"},
-	},
-	{
-		CommandID: "curation.candidates",
-		CLIPath:   "curation candidates",
-		Group:     "curation",
-		Method:    "GET",
-		Path:      "/curation/candidates",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"inbox"},
-		Adjacent:  []string{"curation.metrics", "curation.propose", "curation.run", "curation.ungroup"},
-	},
-	{
-		CommandID: "curation.metrics",
-		CLIPath:   "curation metrics",
-		Group:     "curation",
-		Method:    "GET",
-		Path:      "/curation/metrics",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"inbox"},
-		Adjacent:  []string{"curation.candidates", "curation.propose", "curation.run", "curation.ungroup"},
-	},
-	{
-		CommandID: "curation.propose",
-		CLIPath:   "curation propose",
-		Group:     "curation",
-		Method:    "POST",
-		Path:      "/curation/proposals",
-		InputMode: "json-body",
-		Stability: "beta",
-		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"curation.candidates", "curation.metrics", "curation.run", "curation.ungroup"},
-	},
-	{
-		CommandID: "curation.run",
-		CLIPath:   "curation run",
-		Group:     "curation",
-		Method:    "POST",
-		Path:      "/curation/run",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"curation.candidates", "curation.metrics", "curation.propose", "curation.ungroup"},
-	},
-	{
-		CommandID: "curation.ungroup",
-		CLIPath:   "curation ungroup",
-		Group:     "curation",
-		Method:    "POST",
-		Path:      "/curation/ungroup",
-		InputMode: "json-body",
-		Stability: "beta",
-		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"curation.candidates", "curation.metrics", "curation.propose", "curation.run"},
 	},
 	{
 		CommandID: "deliveries.claim",
@@ -2690,122 +2605,6 @@ var CommandRegistry = []CommandSpec{
 		Adjacent:   []string{"plan.set"},
 	},
 	{
-		CommandID:  "pm.actions.acknowledge",
-		CLIPath:    "pm actions acknowledge",
-		Group:      "pm",
-		Method:     "POST",
-		Path:       "/pm/actions/{action_id}/acknowledge",
-		PathParams: []string{"action_id"},
-		InputMode:  "json-body",
-		Stability:  "beta",
-		Concepts:   []string{"cards", "evidence"},
-		Adjacent:   []string{"pm.actions.get", "pm.actions.list", "pm.actions.reconcile", "pm.context", "pm.decisions.answer", "pm.decisions.create", "pm.decisions.dispatch", "pm.decisions.get", "pm.decisions.list"},
-	},
-	{
-		CommandID:  "pm.actions.get",
-		CLIPath:    "pm actions get",
-		Group:      "pm",
-		Method:     "GET",
-		Path:       "/pm/actions/{action_id}",
-		PathParams: []string{"action_id"},
-		InputMode:  "none",
-		Stability:  "beta",
-		Concepts:   []string{"cards", "evidence"},
-		Adjacent:   []string{"pm.actions.acknowledge", "pm.actions.list", "pm.actions.reconcile", "pm.context", "pm.decisions.answer", "pm.decisions.create", "pm.decisions.dispatch", "pm.decisions.get", "pm.decisions.list"},
-	},
-	{
-		CommandID: "pm.actions.list",
-		CLIPath:   "pm actions list",
-		Group:     "pm",
-		Method:    "GET",
-		Path:      "/pm/actions",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"cards", "evidence"},
-		Adjacent:  []string{"pm.actions.acknowledge", "pm.actions.get", "pm.actions.reconcile", "pm.context", "pm.decisions.answer", "pm.decisions.create", "pm.decisions.dispatch", "pm.decisions.get", "pm.decisions.list"},
-	},
-	{
-		CommandID:  "pm.actions.reconcile",
-		CLIPath:    "pm actions reconcile",
-		Group:      "pm",
-		Method:     "POST",
-		Path:       "/pm/actions/{action_id}/reconcile",
-		PathParams: []string{"action_id"},
-		InputMode:  "json-body",
-		Stability:  "beta",
-		Concepts:   []string{"cards", "evidence"},
-		Adjacent:   []string{"pm.actions.acknowledge", "pm.actions.get", "pm.actions.list", "pm.context", "pm.decisions.answer", "pm.decisions.create", "pm.decisions.dispatch", "pm.decisions.get", "pm.decisions.list"},
-	},
-	{
-		CommandID: "pm.context",
-		CLIPath:   "pm context",
-		Group:     "pm",
-		Method:    "GET",
-		Path:      "/pm/context",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"cards", "evidence"},
-		Adjacent:  []string{"pm card", "pm propose"},
-	},
-	{
-		CommandID:  "pm.decisions.answer",
-		CLIPath:    "pm decisions answer",
-		Group:      "pm",
-		Method:     "POST",
-		Path:       "/pm/decisions/{decision_id}/answer",
-		PathParams: []string{"decision_id"},
-		InputMode:  "json-body",
-		Stability:  "beta",
-		Concepts:   []string{"cards", "evidence"},
-		Adjacent:   []string{"pm.actions.acknowledge", "pm.actions.get", "pm.actions.list", "pm.actions.reconcile", "pm.context", "pm.decisions.create", "pm.decisions.dispatch", "pm.decisions.get", "pm.decisions.list"},
-	},
-	{
-		CommandID: "pm.decisions.create",
-		CLIPath:   "pm decisions create",
-		Group:     "pm",
-		Method:    "POST",
-		Path:      "/pm/decisions",
-		InputMode: "json-body",
-		Stability: "beta",
-		Concepts:  []string{"cards", "evidence"},
-		Adjacent:  []string{"pm.actions.acknowledge", "pm.actions.get", "pm.actions.list", "pm.actions.reconcile", "pm.context", "pm.decisions.answer", "pm.decisions.dispatch", "pm.decisions.get", "pm.decisions.list"},
-	},
-	{
-		CommandID:  "pm.decisions.dispatch",
-		CLIPath:    "pm decisions dispatch",
-		Group:      "pm",
-		Method:     "POST",
-		Path:       "/pm/decisions/{decision_id}/dispatch",
-		PathParams: []string{"decision_id"},
-		InputMode:  "json-body",
-		Stability:  "beta",
-		Concepts:   []string{"cards", "evidence"},
-		Adjacent:   []string{"pm.actions.acknowledge", "pm.actions.get", "pm.actions.list", "pm.actions.reconcile", "pm.context", "pm.decisions.answer", "pm.decisions.create", "pm.decisions.get", "pm.decisions.list"},
-	},
-	{
-		CommandID:  "pm.decisions.get",
-		CLIPath:    "pm decisions get",
-		Group:      "pm",
-		Method:     "GET",
-		Path:       "/pm/decisions/{decision_id}",
-		PathParams: []string{"decision_id"},
-		InputMode:  "none",
-		Stability:  "beta",
-		Concepts:   []string{"cards", "evidence"},
-		Adjacent:   []string{"pm.actions.acknowledge", "pm.actions.get", "pm.actions.list", "pm.actions.reconcile", "pm.context", "pm.decisions.answer", "pm.decisions.create", "pm.decisions.dispatch", "pm.decisions.list"},
-	},
-	{
-		CommandID: "pm.decisions.list",
-		CLIPath:   "pm decisions list",
-		Group:     "pm",
-		Method:    "GET",
-		Path:      "/pm/decisions",
-		InputMode: "none",
-		Stability: "beta",
-		Concepts:  []string{"cards", "evidence"},
-		Adjacent:  []string{"pm.actions.acknowledge", "pm.actions.get", "pm.actions.list", "pm.actions.reconcile", "pm.context", "pm.decisions.answer", "pm.decisions.create", "pm.decisions.dispatch", "pm.decisions.get"},
-	},
-	{
 		CommandID: "ref_edges.list",
 		CLIPath:   "ref-edges list",
 		Group:     "ref-edges",
@@ -2849,18 +2648,6 @@ var CommandRegistry = []CommandSpec{
 		Adjacent:   []string{"report.preview"},
 	},
 	{
-		CommandID:  "rulings.applied",
-		CLIPath:    "rulings applied",
-		Group:      "rulings",
-		Method:     "POST",
-		Path:       "/rulings/{ruling_id}/applied",
-		PathParams: []string{"ruling_id"},
-		InputMode:  "none",
-		Stability:  "beta",
-		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
-	},
-	{
 		CommandID:  "rulings.confirm",
 		CLIPath:    "rulings confirm",
 		Group:      "rulings",
@@ -2870,7 +2657,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"rulings.applied", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:   []string{"rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.create",
@@ -2881,7 +2668,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"rulings.applied", "rulings.confirm", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.list",
@@ -2892,7 +2679,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "read"},
-		Adjacent:  []string{"rulings.applied", "rulings.confirm", "rulings.create", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.propose", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.projection",
@@ -2903,7 +2690,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "query",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "read"},
-		Adjacent:  []string{"rulings.applied", "rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.propose",
@@ -2914,7 +2701,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"rulings.applied", "rulings.confirm", "rulings.create", "rulings.list", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.projection", "rulings.revoke", "rulings.withdraw"},
 	},
 	{
 		CommandID:  "rulings.revoke",
@@ -2926,7 +2713,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"rulings.applied", "rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.withdraw"},
+		Adjacent:   []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.withdraw"},
 	},
 	{
 		CommandID: "rulings.withdraw",
@@ -2937,7 +2724,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"rulings.applied", "rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke"},
+		Adjacent:  []string{"rulings.confirm", "rulings.create", "rulings.list", "rulings.propose", "rulings.projection", "rulings.revoke"},
 	},
 	{
 		CommandID:  "runs.get",
@@ -3925,6 +3712,10 @@ func (c *Client) AsksPresentationGet(ctx context.Context, pathParams map[string]
 	return c.Invoke(ctx, "asks.presentation.get", pathParams, opts)
 }
 
+func (c *Client) AsksResolve(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.resolve", pathParams, opts)
+}
+
 func (c *Client) AsksRetire(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "asks.retire", pathParams, opts)
 }
@@ -3941,32 +3732,12 @@ func (c *Client) AsksSubscribe(ctx context.Context, pathParams map[string]string
 	return c.Invoke(ctx, "asks.subscribe", pathParams, opts)
 }
 
-func (c *Client) AttentionAgentGet(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.agent.get", nil, opts)
-}
-
-func (c *Client) AttentionAgentSet(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.agent.set", nil, opts)
+func (c *Client) AsksTriage(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.triage", pathParams, opts)
 }
 
 func (c *Client) AttentionChanges(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "attention.changes", nil, opts)
-}
-
-func (c *Client) AttentionFeedbackCreate(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.feedback.create", nil, opts)
-}
-
-func (c *Client) AttentionFeedbackList(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.feedback.list", nil, opts)
-}
-
-func (c *Client) AttentionItems(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.items", nil, opts)
-}
-
-func (c *Client) AttentionPlace(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "attention.place", nil, opts)
 }
 
 func (c *Client) AttentionVisits(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
@@ -4011,6 +3782,10 @@ func (c *Client) AuthAuditList(ctx context.Context, opts RequestOptions) (*http.
 
 func (c *Client) AuthBootstrapStatus(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "auth.bootstrap.status", nil, opts)
+}
+
+func (c *Client) AuthGrantsSet(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "auth.grants.set", pathParams, opts)
 }
 
 func (c *Client) AuthInvitesCreate(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
@@ -4179,26 +3954,6 @@ func (c *Client) CardsTimeline(ctx context.Context, pathParams map[string]string
 
 func (c *Client) CardsTrash(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "cards.trash", pathParams, opts)
-}
-
-func (c *Client) CurationCandidates(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "curation.candidates", nil, opts)
-}
-
-func (c *Client) CurationMetrics(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "curation.metrics", nil, opts)
-}
-
-func (c *Client) CurationPropose(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "curation.propose", nil, opts)
-}
-
-func (c *Client) CurationRun(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "curation.run", nil, opts)
-}
-
-func (c *Client) CurationUngroup(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "curation.ungroup", nil, opts)
 }
 
 func (c *Client) DeliveriesClaim(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
@@ -4525,46 +4280,6 @@ func (c *Client) PlanShow(ctx context.Context, pathParams map[string]string, opt
 	return c.Invoke(ctx, "plan.show", pathParams, opts)
 }
 
-func (c *Client) PmActionsAcknowledge(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "pm.actions.acknowledge", pathParams, opts)
-}
-
-func (c *Client) PmActionsGet(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "pm.actions.get", pathParams, opts)
-}
-
-func (c *Client) PmActionsList(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "pm.actions.list", nil, opts)
-}
-
-func (c *Client) PmActionsReconcile(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "pm.actions.reconcile", pathParams, opts)
-}
-
-func (c *Client) PmContext(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "pm.context", nil, opts)
-}
-
-func (c *Client) PmDecisionsAnswer(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "pm.decisions.answer", pathParams, opts)
-}
-
-func (c *Client) PmDecisionsCreate(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "pm.decisions.create", nil, opts)
-}
-
-func (c *Client) PmDecisionsDispatch(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "pm.decisions.dispatch", pathParams, opts)
-}
-
-func (c *Client) PmDecisionsGet(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "pm.decisions.get", pathParams, opts)
-}
-
-func (c *Client) PmDecisionsList(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "pm.decisions.list", nil, opts)
-}
-
 func (c *Client) RefEdgesList(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "ref_edges.list", nil, opts)
 }
@@ -4579,10 +4294,6 @@ func (c *Client) ReportPreview(ctx context.Context, opts RequestOptions) (*http.
 
 func (c *Client) ReportRender(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "report.render", pathParams, opts)
-}
-
-func (c *Client) RulingsApplied(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "rulings.applied", pathParams, opts)
 }
 
 func (c *Client) RulingsConfirm(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {

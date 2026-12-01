@@ -18,6 +18,13 @@ const (
 	idxBriefAsksBatch     = "idx_brief_asks_batch"
 )
 
+const (
+	// Overfetch a fixed window before ranking reader-visible open blockers.
+	briefDecisionCandidates = 4 * briefAskCandidates
+	briefDecisionBudget     = briefDecisionCandidates + briefAskCandidates
+	briefDecisionTieOrder   = `a.blocks_count DESC,` + briefPrioritySQL + `,a.created_at,a.ask_id`
+)
+
 var (
 	// ErrBriefDecisionNotFound is an unknown ask, or one that is not a
 	// decision for this reader.
@@ -28,9 +35,41 @@ var (
 	ErrBriefDecisionCursor = errors.New("brief decision cursor")
 )
 
+// decisions lists open asks addressed to the reader and includes unaddressed
+// asks for human readers. An ask must have a backing thread so it can be answered.
+func (b *briefBuild) decisions() ([]map[string]any, bool, error) {
+	id, prefixed := b.readerIDs()
+	addressed := `(a.recipient IN (?,?)`
+	if b.reader.human() {
+		addressed += ` OR a.recipient=''`
+	}
+	addressed += `) AND a.requester NOT IN (?,?)`
+	// Default clocks move former undated asks into the dated cohort, where
+	// backfilled deadlines can tie. Apply the indexed tiebreakers before
+	// limiting candidates, then rank by visible open blockers during render.
+	dated, err := b.queryAsks(`a.state='open' AND a.decide_by IS NOT NULL AND `+addressed+` ORDER BY a.decide_by,`+briefDecisionTieOrder+` LIMIT ?`, id, prefixed, id, prefixed, briefDecisionCandidates)
+	if err != nil {
+		return nil, false, err
+	}
+	undatedLimit := min(briefDecisionCandidates, briefDecisionBudget-len(dated))
+	undated, err := b.queryAsks(`a.state='open' AND a.decide_by IS NULL AND `+addressed+` ORDER BY `+briefDecisionTieOrder+` LIMIT ?`, id, prefixed, id, prefixed, undatedLimit)
+	if err != nil {
+		return nil, false, err
+	}
+	items, metas, truncated, err := b.renderAsks(append(dated, undated...), len(dated) == briefDecisionCandidates || len(undated) == undatedLimit)
+	if err != nil {
+		return nil, false, err
+	}
+	items, err = b.collapseBatches(items, metas)
+	return items, truncated, err
+}
+
 // BriefDecision is one ask rendered with the brief.v1 decision shape, including
 // an open ask the brief cap left out. A batch member returns the group.
 func (s *Store) BriefDecision(ctx context.Context, reader BriefReader, now time.Time, rawID string) (map[string]any, error) {
+	if id, ok := operatingRulingDecisionID(rawID); ok {
+		return lookupOperatingRulingDecision(s, ctx, now, id)
+	}
 	b := newBriefBuild(s, ctx, reader, now)
 	row, err := b.lookupDecisionAsk(rawID)
 	if err != nil {
@@ -437,4 +476,41 @@ func decisionItemMatches(item map[string]any, raw string) bool {
 		}
 	}
 	return false
+}
+
+// operatingRulingDecisionID accepts the typed ref or the bare date ID.
+func operatingRulingDecisionID(raw string) (string, bool) {
+	id := strings.TrimPrefix(strings.TrimSpace(raw), "ruling:")
+	return id, ValidOperatingRulingID(id)
+}
+
+func lookupOperatingRulingDecision(s *Store, ctx context.Context, now time.Time, id string) (map[string]any, error) {
+	rulings, err := s.readOperatingRulings(ctx, `WHERE ruling_id=? LIMIT 1`, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(rulings) == 0 {
+		return nil, ErrBriefDecisionNotFound
+	}
+	return operatingRulingBriefDecision(rulings[0], now), nil
+}
+
+// operatingRulingBriefDecision is the brief.v1 decision shape used both for
+// an open proposal and for a confirmed, revoked or superseded ruling, so the
+// Decide permalink can render the record instead of "no longer open".
+func operatingRulingBriefDecision(r OperatingRuling, now time.Time) map[string]any {
+	created, _ := time.Parse(time.RFC3339Nano, r.CreatedAt)
+	author := stripActor(r.CreatedBy)
+	item := map[string]any{
+		"ref": "ruling:" + r.RulingID, "inbox_item_id": "ruling:" + r.RulingID, "kind": "ruling_proposal",
+		"title": r.Title, "body": r.Body, "subject": map[string]any{"ref": "ruling:" + r.RulingID},
+		"requested_by": map[string]any{"id": author, "display": author},
+		"created_at":   r.CreatedAt, "age_seconds": int64(now.Sub(created) / time.Second),
+		"decide_by": nil, "overdue_for_seconds": nil, "blocks": []map[string]any{}, "blocks_count": 0,
+		"proposals": []string{}, "ruling_proposal": r.JSON(),
+	}
+	if r.Status == "proposed" {
+		item["proposals"] = []string{"Confirm ruling"}
+	}
+	return item
 }

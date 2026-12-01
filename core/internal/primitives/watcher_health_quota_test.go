@@ -32,7 +32,7 @@ func TestWatcherQuotaEnabledPlacementAndRecoveryDoNotDeadlock(t *testing.T) {
 	case <-bounded.Done():
 		t.Fatal("quota-enabled alarm transaction deadlocked")
 	}
-	if got := attentionAll(t, s, ctx, "placer", "agent", "digest"); len(got) != 1 {
+	if got := watcherNotices(t, s, ctx, "placer", false); len(got) != 1 {
 		t.Fatal("quota-enabled digest missing", got)
 	}
 }

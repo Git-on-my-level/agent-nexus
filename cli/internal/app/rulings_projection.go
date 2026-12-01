@@ -264,7 +264,7 @@ func (c rulingCollection) claimRulingNames(ruling map[string]any, id, base strin
 	return nil
 }
 
-func (a *App) loadRulingProjection(ctx context.Context, cfg config.Resolved, dir string, ttl time.Duration, force, liveLegacy bool) (rulingProjection, bool, error) {
+func (a *App) loadRulingProjection(ctx context.Context, cfg config.Resolved, dir string, ttl time.Duration, force, _ bool) (rulingProjection, bool, error) {
 	workspace, principal, err := a.rulingCacheIdentity(cfg)
 	if err != nil {
 		return rulingProjection{}, false, err
@@ -278,49 +278,17 @@ func (a *App) loadRulingProjection(ctx context.Context, cfg config.Resolved, dir
 	}
 	hasCache := cacheErr == nil && !cached.FetchedAt.After(start)
 	if hasCache && cached.Revision != rulingRevisionLegacy && !force && start.Sub(cached.FetchedAt) < ttl {
-		if !liveLegacy {
-			return cached, false, nil
-		}
-		authCfg, err := a.cfgWithResolvedAuthToken(ctx, cfg)
-		if err == nil {
-			var legacy []map[string]any
-			legacy, err = a.fetchLegacyRulings(ctx, authCfg)
-			if err == nil {
-				rows := make([]map[string]any, 0, len(cached.Rulings)+len(legacy))
-				for _, row := range cached.Rulings {
-					if row["kind"] == "operating" {
-						rows = append(rows, row)
-					}
-				}
-				cached.Rulings = append(rows, legacy...)
-				return cached, false, nil
-			}
-		}
-		if canUseStaleRulings(err) {
-			return cached, true, nil
-		}
-		return rulingProjection{}, false, err
+		return cached, false, nil
 	}
-	var legacyCache *rulingProjection
-	if hasCache && cached.Revision == rulingRevisionLegacy && !force && start.Sub(cached.FetchedAt) < min(ttl, rulingLegacyPageTTL) {
-		legacyCache = &cached
-	}
-	projection, err := a.fetchRulingProjection(ctx, cfg, legacyCache)
+	projection, err := a.fetchRulingProjection(ctx, cfg)
 	if err != nil {
-		if hasCache && cached.Revision != rulingRevisionLegacy && !force && canUseStaleRulings(err) {
+		if hasCache && !force && canUseStaleRulings(err) {
 			return cached, true, nil
 		}
 		return rulingProjection{}, false, err
-	}
-	if !projection.FetchedAt.IsZero() {
-		// A fresh 404 reused the legacy rows. Keep their original expiry.
-		return projection, false, nil
 	}
 	projection.BaseURL, projection.Principal, projection.FetchedAt = base, principal, start
 	if skipReadCacheWrites(ctx) {
-		return projection, false, nil
-	}
-	if projection.Revision == rulingRevisionLegacy && hasCache && cached.Revision != rulingRevisionLegacy {
 		return projection, false, nil
 	}
 	if err := saveRulingProjection(path, projection); err != nil {
@@ -422,50 +390,18 @@ func saveRulingProjection(path string, fresh rulingProjection) error {
 	return os.Rename(file.Name(), path)
 }
 
-func (a *App) fetchRulingProjection(ctx context.Context, cfg config.Resolved, legacyCache *rulingProjection) (rulingProjection, error) {
+func (a *App) fetchRulingProjection(ctx context.Context, cfg config.Resolved) (rulingProjection, error) {
 	authCfg, err := a.cfgWithResolvedAuthToken(ctx, cfg)
 	if err != nil {
 		return rulingProjection{}, err
 	}
-	// Retry once if a mutation or access change crossed the pagination window.
 	for attempt := 0; attempt < 2; attempt++ {
 		p, changed, err := a.fetchOperatingRulingPages(ctx, authCfg)
-		if err != nil {
+		if err != nil || !changed {
 			return p, err
 		}
-		if changed {
-			continue
-		}
-		if p.Revision == rulingRevisionLegacy && legacyCache != nil {
-			return *legacyCache, nil
-		}
-		legacy, err := a.fetchLegacyRulings(ctx, authCfg)
-		p.Rulings = append(p.Rulings, legacy...)
-		return p, err
 	}
 	return rulingProjection{}, errnorm.Network("request_failed", "rulings changed during refresh; retry the read")
-}
-
-func (a *App) fetchLegacyRulings(ctx context.Context, cfg config.Resolved) ([]map[string]any, error) {
-	// The history page is capped independently. Fetch the live page too so
-	// newer revocations cannot crowd out active answers.
-	seen := map[string]bool{}
-	var rows []map[string]any
-	for _, path := range []string{"/rulings?include_revoked=true", "/rulings"} {
-		legacy, err := a.invokeRawJSON(ctx, cfg, "rulings list", http.MethodGet, path, nil)
-		if err != nil {
-			return nil, err
-		}
-		for _, raw := range asSlice(commandResultBody(legacy)["rulings"]) {
-			row := asMap(raw)
-			ref := firstNonEmpty(anyString(row["ref"]), anyString(row["id"]))
-			if !seen[ref] {
-				seen[ref] = true
-				rows = append(rows, row)
-			}
-		}
-	}
-	return rows, nil
 }
 
 func (a *App) fetchOperatingRulingPages(ctx context.Context, cfg config.Resolved) (rulingProjection, bool, error) {
@@ -474,15 +410,14 @@ func (a *App) fetchOperatingRulingPages(ctx context.Context, cfg config.Resolved
 	var bytesRead int
 	seen := map[string]bool{}
 	for page := 0; page < 10000; page++ {
-		path := "/rulings/projection"
+		path := "/rulings"
 		if cursor != "" {
 			path += "?after=" + url.QueryEscape(cursor)
 		}
 		res, err := a.invokeRawJSON(ctx, cfg, "rulings pull", http.MethodGet, path, nil)
 		if err != nil {
 			if cursor == "" && intValue(asMap(errnorm.Normalize(err).Details)["status"]) == http.StatusNotFound {
-				p.Revision = rulingRevisionLegacy
-				return p, false, nil
+				return p, false, errnorm.Usage("rulings_index_unavailable", "the workspace does not serve an operating ruling projection")
 			}
 			return p, false, err
 		}

@@ -57,8 +57,6 @@ func writeAuthorizedInboxResponseReplay(w http.ResponseWriter, r *http.Request, 
 		denyPMNotFound(w, "inbox item")
 		return
 	}
-	// The answer is already durable. Finish a curation action that did not
-	// land with it, then return the original response.
 	writeJSON(w, http.StatusCreated, replay)
 }
 

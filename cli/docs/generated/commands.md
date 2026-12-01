@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `289`
+- Commands: `270`
 
 ## `actors.create`
 
@@ -472,6 +472,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns AskPresentationState.
 - Agent notes: Read presentation_revision before revising. Preserve request_key across retries.
 
+## `asks.resolve`
+
+- CLI path: `ask resolve`
+- HTTP: `POST /asks/{ask_id}/resolve`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Answer an ask under a ruling.
+- Concepts: `asks`
+- Error codes: `auth_required`, `grant_required`, `invalid_request`, `not_found`, `conflict`
+- Output: Returns the updated ask metadata or the answer event.
+- Agent notes: Core checks the grant and current ask in the write transaction.
+
 ## `asks.retire`
 
 - CLI path: `ask retire`
@@ -524,31 +537,18 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns subscription or receipt.
 - Agent notes: Requester-only subscription; webhook secrets are returned once and encrypted at rest. Labels must not contain secrets.
 
-## `attention.agent.get`
+## `asks.triage`
 
-- CLI path: `attention agent get`
-- HTTP: `GET /attention/agent`
+- CLI path: `ask triage`
+- HTTP: `POST /asks/{ask_id}/triage`
 - Stability: `beta`
-- Surface: `projection`
-- Input mode: `none`
-- Why: Read the designated workspace attention agent
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
-
-## `attention.agent.set`
-
-- CLI path: `attention agent set`
-- HTTP: `PUT /attention/agent`
-- Stability: `beta`
-- Surface: `projection`
+- Surface: `canonical`
 - Input mode: `json-body`
-- Why: Set or clear the designated attention agent as a human
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
+- Why: Triage an ask.
+- Concepts: `asks`
+- Error codes: `auth_required`, `grant_required`, `invalid_request`, `not_found`, `conflict`
+- Output: Returns the updated ask metadata or the answer event.
+- Agent notes: Core checks the grant and current ask in the write transaction.
 
 ## `attention.changes`
 
@@ -558,58 +558,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - Surface: `projection`
 - Input mode: `none`
 - Why: Read dashboard changes without moving its visit marker
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
-
-## `attention.feedback.create`
-
-- CLI path: `attention feedback create`
-- HTTP: `POST /attention/feedback`
-- Stability: `beta`
-- Surface: `projection`
-- Input mode: `json-body`
-- Why: Record human feedback against a displayed attention item
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
-
-## `attention.feedback.list`
-
-- CLI path: `attention feedback list`
-- HTTP: `GET /attention/feedback`
-- Stability: `beta`
-- Surface: `projection`
-- Input mode: `none`
-- Why: Read human attention feedback; any human may read it, and workspace agents read all workspace feedback
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
-
-## `attention.items`
-
-- CLI path: `attention items`
-- HTTP: `GET /attention/items`
-- Stability: `beta`
-- Surface: `projection`
-- Input mode: `none`
-- Why: Read effective attention placements and mandatory human asks
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
-
-## `attention.place`
-
-- CLI path: `attention place`
-- HTTP: `POST /attention/placements`
-- Stability: `beta`
-- Surface: `projection`
-- Input mode: `json-body`
-- Why: Place a subject on a principal attention surface
 - Concepts: `attention`, `cards`
 - Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
 - Output: Returns workspace-local attention records.
@@ -754,6 +702,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Why: Report whether first-human passkey bootstrap registration is still available; hosts cannot bootstrap.
 - Concepts: `auth`
 - Output: Returns `{ bootstrap_registration_available, dev_passkey_bypass_available? }`, where the dev bypass field reflects the effective local-only passkey bypass capability.
+
+## `auth.grants.set`
+
+- CLI path: `auth grants set`
+- HTTP: `PUT /auth/principals/{principal_id}/grants`
+- Stability: `beta`
+- Surface: `utility`
+- Input mode: `json-body`
+- Why: Change which structural actions an agent is allowed to take.
+- Concepts: `auth`
+- Error codes: `auth_required`, `human_required`, `invalid_request`, `not_found`, `conflict`
+- Output: Returns the agent principal ID and its grants.
+- Agent notes: Only a human can change agent permissions.
 
 ## `auth.invites.create`
 
@@ -1380,71 +1341,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `cards`, `write`
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Output: Returns `{ board, card }`.
-
-## `curation.candidates`
-
-- CLI path: `curation candidates`
-- HTTP: `GET /curation/candidates`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Let a PM review the same candidates the formula would propose, with judgment.
-- Concepts: `inbox`
-- Error codes: `auth_required`, `invalid_token`, `forbidden`
-- Output: Returns `{ candidates, limitations }`.
-- Agent notes: Read only. Review suggestions; use `curation propose` with resolution apply or dismiss and a rationale.
-
-## `curation.metrics`
-
-- CLI path: `curation metrics`
-- HTTP: `GET /curation/metrics`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Watch whether asks, decisions and promises are getting better.
-- Concepts: `inbox`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `forbidden`
-- Output: Returns `{ metrics }`.
-- Agent notes: Counts only; no titles or refs.
-
-## `curation.propose`
-
-- CLI path: `curation propose`
-- HTTP: `POST /curation/proposals`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Let a PM post a curation proposal with its rationale.
-- Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `forbidden`, `not_found`, `conflict`
-- Output: Returns `{ proposal, can_apply }` with `status` created, existing, accepted or dismissed.
-- Agent notes: Only authenticated agents may apply or dismiss suggestions. Formula passes only suggest.
-
-## `curation.run`
-
-- CLI path: `curation run`
-- HTTP: `POST /curation/run`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Run the no-PM formula fallback now.
-- Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_token`, `forbidden`
-- Output: Returns `{ proposals, skipped }`.
-- Agent notes: Quiet suggestions only; an agent must explicitly apply or dismiss them.
-
-## `curation.ungroup`
-
-- CLI path: `curation ungroup`
-- HTTP: `POST /curation/ungroup`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Undo a delivery grouping.
-- Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `forbidden`
-- Output: Returns `{ ungrouped }`.
-- Agent notes: Authenticated humans or agents. Returns whether any grouping was removed.
 
 ## `deliveries.claim`
 
@@ -2701,136 +2597,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns the current principal-scoped read projection.
 - Agent notes: Read plan_state for effective status, progress, shape, critical path and health. An unset plan returns null plan and plan_state.
 
-## `pm.actions.acknowledge`
-
-- CLI path: `pm actions acknowledge`
-- HTTP: `POST /pm/actions/{action_id}/acknowledge`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Acknowledge a failed, unresolvable, or undeliverable action.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMAction`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.actions.get`
-
-- CLI path: `pm actions get`
-- HTTP: `GET /pm/actions/{action_id}`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Read an action and its receipts.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMAction`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.actions.list`
-
-- CLI path: `pm actions list`
-- HTTP: `GET /pm/actions`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: List action receipts and attempts.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMActionListResponse`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.actions.reconcile`
-
-- CLI path: `pm actions reconcile`
-- HTTP: `POST /pm/actions/{action_id}/reconcile`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Read back an action outcome without resending.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMAction`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.context`
-
-- CLI path: `pm context`
-- HTTP: `GET /pm/context`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Read bounded authorized PM context.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMContextResponse`.
-- Agent notes: Direct reads use ordinary principal visibility; acting as PM grants no private access.
-
-## `pm.decisions.answer`
-
-- CLI path: `pm decisions answer`
-- HTTP: `POST /pm/decisions/{decision_id}/answer`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Answer and authorize a scoped decision.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMDecision`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.decisions.create`
-
-- CLI path: `pm decisions create`
-- HTTP: `POST /pm/decisions`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Propose a scoped PM decision.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `human_proposal_pending`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMDecision`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.decisions.dispatch`
-
-- CLI path: `pm decisions dispatch`
-- HTTP: `POST /pm/decisions/{decision_id}/dispatch`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Hand off an authorized source action.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMAction`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.decisions.get`
-
-- CLI path: `pm decisions get`
-- HTTP: `GET /pm/decisions/{decision_id}`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Read a PM decision.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMDecision`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.decisions.list`
-
-- CLI path: `pm decisions list`
-- HTTP: `GET /pm/decisions`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: List durable PM decisions.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMDecisionListResponse`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
 ## `ref_edges.list`
 
 - CLI path: `ref-edges list`
@@ -2882,19 +2648,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns `{ document_ref, revision_ref, observed_at, panels }`; every panel includes resolved live/authored provenance and authored review metadata.
 - Agent notes: Both text and structured version 1 visual reports are supported. Authored review metadata is returned for every static panel. Reading a pinned report checks deadlines and durably deduplicates author-only inbox reminders per panel and revision. Each live or series-bound panel is independently materialized with status ok, stale or unavailable, observation time, data and an explicit truncated flag. Never infer zero work from an unavailable or truncated panel. Native work, event and decision candidates are bounded to 200 per request scope, with truncated marking additional candidates. Archived boards and their work are excluded. Private PM events remain private.
 
-## `rulings.applied`
-
-- CLI path: `rulings applied`
-- HTTP: `POST /rulings/{ruling_id}/applied`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Keep a ruling's use count true when a client applied it.
-- Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_token`, `not_found`
-- Output: Returns `{ recorded }`.
-- Agent notes: Any authenticated member who can read the ruling. anx ask calls it for you.
-
 ## `rulings.confirm`
 
 - CLI path: `rulings confirm`
@@ -2932,7 +2685,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `inbox`, `read`
 - Error codes: `auth_required`, `invalid_token`
 - Output: Returns `{ rulings }`.
-- Agent notes: Any authenticated member. One indexed page; pass include_revoked=true for history.
+- Agent notes: Any authenticated member. Follow next_cursor to continue the indexed list.
 
 ## `rulings.projection`
 

@@ -11,6 +11,7 @@ import (
 
 	"agent-nexus-cli/internal/errnorm"
 	"agent-nexus-cli/skills"
+	"fmt"
 )
 
 func skillTestDir(t *testing.T) string {
@@ -287,29 +288,16 @@ func TestManagedSkillsOfflineUsageAndClassifications(t *testing.T) {
 	}
 }
 
-func TestManagedSkillsPMAndExports(t *testing.T) {
+func TestManagedSkillsPMRoleIsRetired(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(skillTestDir(t), "pm")
 	code, payload := skillCommand(t, "skills", "configure", "--path", dir, "--role", "pm")
-	if code != 0 {
+	if code == 0 {
+		t.Fatalf("pm role should be rejected: %v", payload)
+	}
+	errObj, _ := payload["error"].(map[string]any)
+	if errObj == nil || !strings.Contains(fmt.Sprint(errObj["message"]), "unknown skill role") {
 		t.Fatalf("pm configure=%v", payload)
-	}
-	pm, err := skills.Get("pm")
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertSkillState(t, dir, pm, "current")
-	code, payload = skillCommand(t, "debug", "meta", "skill", "pm")
-	if code != 0 {
-		t.Fatalf("pm export=%v", payload)
-	}
-	result := payload["result"].(map[string]any)
-	if result["content"] != pm.Content || result["content_sha256"] != pm.SHA256 || result["skill_version"] != pm.Version {
-		t.Fatalf("export mismatch: %v", result)
-	}
-	participant := participantFixture(t)
-	if renderOpinionatedANXSkillMarkdown() != participant.Content || agentGuideSkillName != participant.Name || agentGuideSkillVersion != participant.Version {
-		t.Fatal("legacy export and catalog differ")
 	}
 }
 

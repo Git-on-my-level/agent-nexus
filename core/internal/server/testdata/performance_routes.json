@@ -744,62 +744,6 @@
   },
   {
     "method": "GET",
-    "path": "/pm/actions",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/actions/{action_id}",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 404,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/context",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 403,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "query": "work_ref={card_ref}&limit=1",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions/{decision_id}",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 404,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
     "path": "/readyz",
     "max_queries": 100,
     "max_rows": 1024,
@@ -1348,7 +1292,9 @@
     "method": "POST",
     "path": "/refs/resolve",
     "body": {
-      "refs": ["{card_ref}"]
+      "refs": [
+        "{card_ref}"
+      ]
     },
     "max_queries": 100,
     "max_rows": 1024,
@@ -1421,7 +1367,9 @@
     "must_contain": "SyntheticScaleSecret",
     "reason": "Credential read with an audit write; both authenticated principals may reveal under the existing independent policy. Actual encrypted fixture exercises decryption and audit SQL.",
     "body": {
-      "names": ["scale-secret"]
+      "names": [
+        "scale-secret"
+      ]
     },
     "latency_ms": 500,
     "max_vm_steps": 50000
@@ -1473,32 +1421,12 @@
     "authorized_as": "agent"
   },
   {
-    "method": "GET",
-    "path": "/curation/candidates",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Bounded formula review: one indexed page of 200 open asks, 200 open initiatives and one 200-ref resolution. Quiet suggestions add two queries: 51 open-ledger rows via idx_curation_proposals_open_page, then at most 50 scoped event/thread primary-key lookups. No refill after filtering.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/curation/metrics",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Window fold over the (type, ts) index, capped at 2000 asks and 5000 notes; counts only.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
     "method": "POST",
     "path": "/hosts/bridge-status",
     "body": {
-      "host_ids": ["{host_id}"]
+      "host_ids": [
+        "{host_id}"
+      ]
     },
     "latency_ms": 500,
     "max_queries": 100,
@@ -1534,17 +1462,6 @@
   },
   {
     "method": "GET",
-    "path": "/attention/agent",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Indexed principal-local bounded attention read; includes authentication and scoped canonical event visibility.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
     "path": "/attention/changes",
     "max_queries": 100,
     "max_rows": 1024,
@@ -1554,28 +1471,6 @@
     "latency_ms": 500,
     "max_vm_steps": 50000,
     "query": "scope_ref=builtin:initiatives"
-  },
-  {
-    "method": "GET",
-    "path": "/attention/feedback",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Indexed principal-local bounded attention read; includes authentication and scoped canonical event visibility.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/attention/items",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Indexed principal-local bounded attention read; includes authentication and scoped canonical event visibility.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
   },
   {
     "method": "GET",
@@ -1643,7 +1538,7 @@
     "max_rows": 1024,
     "authorized_status": 200,
     "unauthorized_status": 200,
-    "reason": "One page of at most 200 standing rulings, newest first through idx_standing_rulings_recent, joined to the reader's scoped events relation by primary key so a ruling made from an ask the reader cannot see is withheld. No refill after filtering.",
+    "reason": "One indexed date ID page of at most 100 rulings, with scoped hydration and exact source event checks. No refill after filtering.",
     "latency_ms": 500,
     "max_vm_steps": 50000
   },

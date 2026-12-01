@@ -269,7 +269,5 @@ bridge; it never installs a service. A sandbox needs only the writable outbox an
 no credentials or network. Notes and optional next promises only; mirror timestamps
 must be checked by readers. See [File transport](docs/file-transport.md).
 
-Attention placement and feedback: `anx help attention` documents `anx attention
-place`, `anx attention agent get|set`, and `anx attention feedback list`. See
-[attention records](../docs/attention.md) for principal refs, pagination, replay
-keys, and the guarantee that an open human ask remains in Decide.
+Use `anx attention changes --scope-ref builtin:initiatives` to read updates since
+your last visit. See [dashboard visits](../docs/attention.md).

@@ -17,8 +17,8 @@ type skillsFlagDefinition struct {
 var skillsFlagDefinitions = map[string][]skillsFlagDefinition{
 	"sync": {
 		{name: "dry-run", kind: preflightFlagBool, description: "Inspect without writes."},
-		{name: "pm", kind: preflightFlagBool, description: "Enable and remember optional PM skill delivery."},
-		{name: "no-pm", kind: preflightFlagBool, description: "Disable and remember optional PM skill delivery."},
+		{name: "pm", kind: preflightFlagBool, description: "Deprecated. The participant skill includes permission guidance."},
+		{name: "no-pm", kind: preflightFlagBool, description: "Deprecated. The participant skill includes permission guidance."},
 		{name: "auto-sync", kind: preflightFlagBool, description: "Enable detached automatic refresh."},
 		{name: "no-auto-sync", kind: preflightFlagBool, description: "Disable detached automatic refresh."},
 		{name: "home", kind: preflightFlagString, valueUsage: "<dir>", description: "Use an alternate home directory."},
@@ -26,21 +26,21 @@ var skillsFlagDefinitions = map[string][]skillsFlagDefinition{
 	},
 	"adopt": {
 		{name: "expected-digest", kind: preflightFlagString, valueUsage: "<digest>", description: "Confirm the digest shown by the read-only plan."},
-		{name: "role", kind: preflightFlagString, valueUsage: "<role>", description: "participant or pm; defaults to participant."},
+		{name: "role", kind: preflightFlagString, valueUsage: "<role>", description: "participant."},
 	},
 	"configure": {
 		{name: "path", kind: preflightFlagString, valueUsage: "<skill-directory>", description: "Explicit destination; no harness discovery."},
-		{name: "role", kind: preflightFlagString, valueUsage: "<role>", description: "participant or pm; PM supplements participant."},
+		{name: "role", kind: preflightFlagString, valueUsage: "<role>", description: "participant"},
 		{name: "dry-run", kind: preflightFlagBool, description: "Inspect without writing."},
 	},
 	"status": {
 		{name: "path", kind: preflightFlagString, valueUsage: "<skill-directory>", description: "Inspect one explicit local copy."},
-		{name: "role", kind: preflightFlagString, valueUsage: "<role>", description: "Required with --path; participant or pm."},
+		{name: "role", kind: preflightFlagString, valueUsage: "<role>", description: "Required with --path; participant."},
 		{name: "home", kind: preflightFlagString, valueUsage: "<dir>", description: "Use an alternate home directory."},
 	},
 	"verify": {
 		{name: "path", kind: preflightFlagString, valueUsage: "<skill-directory>", description: "Explicit destination; no harness discovery."},
-		{name: "role", kind: preflightFlagString, valueUsage: "<role>", description: "participant or pm."},
+		{name: "role", kind: preflightFlagString, valueUsage: "<role>", description: "participant."},
 	},
 }
 

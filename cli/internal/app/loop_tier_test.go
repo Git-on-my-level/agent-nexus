@@ -519,10 +519,13 @@ func TestLoopTierCommandsAreStable(t *testing.T) {
 
 var _ = bytes.Buffer{}
 
-func TestOrientShowsQuietCurationActions(t *testing.T) {
-	b := map[string]any{"principal": map[string]any{"kind": "agent"}, "curation_suggestions": []any{map[string]any{"key": "k", "action": "batch", "title": "Group delivery", "apply_argv": []any{"anx", "api", "createCurationProposal", "--json-body", `{"resolution":"apply"}`}, "dismiss_argv": []any{"anx", "api", "createCurationProposal", "--json-body", `{"resolution":"dismiss"}`}}}}
+func TestOrientOmitsRetiredCurationActions(t *testing.T) {
+	b := map[string]any{"principal": map[string]any{"kind": "agent"}, "curation_suggestions": []any{map[string]any{"key": "k", "action": "batch", "title": "Group delivery", "apply_argv": []any{"anx", "api", "createCurationProposal", "--json-body", `{"resolution":"apply"}`}}}}
 	text := renderOrientText(b, "worker")
-	if !strings.Contains(text, "suggestion: k batch") || !strings.Contains(text, `next anx api createCurationProposal --json-body '{"resolution":"apply"}'`) || !strings.Contains(text, "waiting on human:  none") {
+	if strings.Contains(text, "suggestion:") || strings.Contains(text, "createCurationProposal") || strings.Contains(text, "curation") {
+		t.Fatalf("orient still renders retired curation: %s", text)
+	}
+	if !strings.Contains(text, "waiting on human:  none") || !strings.Contains(text, "you: worker") {
 		t.Fatal(text)
 	}
 }

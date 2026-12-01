@@ -6,6 +6,7 @@ const KNOWN_REF_PREFIXES = new Set([
   "topic",
   "url",
   "inbox",
+  "ruling",
   "document",
   "document_revision",
   "board",

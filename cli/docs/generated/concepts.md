@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Concepts: `37`
+- Concepts: `38`
 
 ## `actors`
 
@@ -57,17 +57,18 @@ Generated from `contracts/anx-openapi.yaml`.
   - `artifacts.trash`
   - `artifacts.unarchive`
 
+## `asks`
+
+- Commands: `2`
+- Command IDs:
+  - `asks.resolve`
+  - `asks.triage`
+
 ## `attention`
 
-- Commands: `8`
+- Commands: `2`
 - Command IDs:
-  - `attention.agent.get`
-  - `attention.agent.set`
   - `attention.changes`
-  - `attention.feedback.create`
-  - `attention.feedback.list`
-  - `attention.items`
-  - `attention.place`
   - `attention.visits`
 
 ## `audit`
@@ -78,7 +79,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `auth`
 
-- Commands: `38`
+- Commands: `39`
 - Command IDs:
   - `actors.create`
   - `actors.list`
@@ -93,6 +94,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `auth.admins.revoke`
   - `auth.audit.list`
   - `auth.bootstrap.status`
+  - `auth.grants.set`
   - `auth.invites.create`
   - `auth.invites.list`
   - `auth.invites.revoke`
@@ -141,17 +143,11 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `cards`
 
-- Commands: `74`
+- Commands: `58`
 - Command IDs:
   - `agents.get`
   - `agents.me.presence`
-  - `attention.agent.get`
-  - `attention.agent.set`
   - `attention.changes`
-  - `attention.feedback.create`
-  - `attention.feedback.list`
-  - `attention.items`
-  - `attention.place`
   - `attention.visits`
   - `boards.cards.batch_add`
   - `boards.cards.get`
@@ -179,16 +175,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `overview.get`
   - `plan.set`
   - `plan.show`
-  - `pm.actions.acknowledge`
-  - `pm.actions.get`
-  - `pm.actions.list`
-  - `pm.actions.reconcile`
-  - `pm.context`
-  - `pm.decisions.answer`
-  - `pm.decisions.create`
-  - `pm.decisions.dispatch`
-  - `pm.decisions.get`
-  - `pm.decisions.list`
   - `report.preview`
   - `report.render`
   - `runs.list`
@@ -306,18 +292,8 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `evidence`
 
-- Commands: `29`
+- Commands: `19`
 - Command IDs:
-  - `pm.actions.acknowledge`
-  - `pm.actions.get`
-  - `pm.actions.list`
-  - `pm.actions.reconcile`
-  - `pm.context`
-  - `pm.decisions.answer`
-  - `pm.decisions.create`
-  - `pm.decisions.dispatch`
-  - `pm.decisions.get`
-  - `pm.decisions.list`
   - `report.preview`
   - `report.render`
   - `sessions.get`
@@ -395,7 +371,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `41`
+- Commands: `35`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.asks.list`
@@ -414,11 +390,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `brief.decisions.get`
   - `brief.decisions.list`
   - `brief.get`
-  - `curation.candidates`
-  - `curation.metrics`
-  - `curation.propose`
-  - `curation.run`
-  - `curation.ungroup`
   - `deliveries.claim`
   - `deliveries.list`
   - `deliveries.receipt`
@@ -429,7 +400,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `inbox.summary`
   - `notifications.settings.get`
   - `notifications.settings.set`
-  - `rulings.applied`
   - `rulings.confirm`
   - `rulings.create`
   - `rulings.list`
@@ -627,7 +597,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `write`
 
-- Commands: `77`
+- Commands: `73`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.subscribe`
@@ -661,9 +631,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `cards.restore`
   - `cards.revisions.create`
   - `cards.trash`
-  - `curation.propose`
-  - `curation.run`
-  - `curation.ungroup`
   - `docs.archive`
   - `docs.comments.create`
   - `docs.comments.delete`
@@ -691,7 +658,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `lease.release`
   - `lease.renew`
   - `plan.set`
-  - `rulings.applied`
   - `rulings.confirm`
   - `rulings.create`
   - `rulings.propose`

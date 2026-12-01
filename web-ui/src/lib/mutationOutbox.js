@@ -47,7 +47,6 @@ import {
   expiredReplayError,
   intentFingerprint,
   freshRequest,
-  autoApplyStageKey,
   randomUUID,
 } from "$lib/replayPolicy.js";
 import {
@@ -108,30 +107,13 @@ async function send(entry, lease = null) {
         case "archive":
           result = await client.archiveCard(item.id, item.body);
           break;
-        case "dispatch":
-          result = await client.dispatchPmDecision(item.id, item.body);
-          break;
-        case "reconcile":
-          result = await client.reconcilePmAction(item.id, item.body);
-          break;
-        case "acknowledge":
-          result = await client.acknowledgePmAction(item.id, item.body);
-          break;
         default:
           throw Object.assign(new Error("Unknown inbox control"), {
             status: 400,
           });
       }
-      if (
-        item.action === "read"
-          ? !result.ok
-          : item.action === "archive"
-            ? !result.card?.id
-            : result.id !== item.id && item.action !== "dispatch"
-      )
+      if (item.action === "read" ? !result.ok : !result.card?.id)
         throw new Error("Inbox control receipt is incomplete.");
-      if (item.action === "dispatch" && !result.id)
-        throw new Error("Delivery admission receipt is incomplete.");
       if (entry.epoch !== localWorkEpoch(entry.scope))
         throw new Error("The submitting identity is no longer active.");
       if (item.action === "archive" && item.ref)
@@ -233,16 +215,26 @@ async function send(entry, lease = null) {
     return persist(entry, lease);
   });
   if (standing !== undefined) return standing;
-  if (entry.operation === "curation.ungroup") {
-    const result = await client.ungroupCurationBatch(entry.request.body);
-    if (typeof result?.ungrouped !== "boolean")
-      throw new Error("Ungroup receipt is incomplete.");
+  if (entry.operation === "auth.grants.set") {
+    const result = await client.setPrincipalGrants(
+      entry.request.id,
+      entry.request.body,
+    );
+    if (
+      result?.principal_id !== entry.request.id ||
+      !Array.isArray(result.grants)
+    )
+      throw new Error("Permission receipt is incomplete.");
     return result;
   }
-  if (entry.operation === "pm.decisions.create") {
-    const decision = await client.createPmDecision(entry.request.body);
-    if (!decision.id) throw new Error("Proposal receipt is incomplete.");
-    return { decision };
+  if (entry.operation === "asks.reopen") {
+    const result = await client.asksRetire(
+      entry.request.id,
+      entry.request.body,
+    );
+    if (result?.status !== "open")
+      throw new Error("Reopen receipt is incomplete.");
+    return result;
   }
   if (entry.operation === "cards.patch") {
     const result = await client.updateBoardCard(
@@ -347,79 +339,6 @@ async function send(entry, lease = null) {
   }
   if (entry.operation === "events.create")
     return client.createEvent(entry.request);
-  if (entry.operation === "pm.decision.answer") {
-    const decision =
-      entry.receipt?.decision ||
-      (await client.answerPmDecision(
-        entry.request.decision_id,
-        entry.request.answer,
-      ));
-    if (!decision.id) throw new Error("Decision receipt is incomplete.");
-    entry.receipt = { ...entry.receipt, decision };
-    await persist(entry, lease);
-    commitInboxView(entry.scope, { decision });
-    if (!entry.request.autoApply) return { decision };
-    if (!active(entry))
-      throw new Error("The submitting identity is no longer active.");
-    // Persist each stage's original key and base before sending. A replayed
-    // dispatch receipt describes admission, so read the current action once to
-    // capture the separate read-back base; never refresh an already saved base.
-    if (!entry.request.autoDispatch) {
-      const base = await client.getPmAction(decision.action_id);
-      if (
-        base.id !== decision.action_id ||
-        !Number.isInteger(base.revision) ||
-        !Number.isInteger(decision.revision)
-      )
-        throw new Error("Delivery base is incomplete.");
-      if (!active(entry))
-        throw new Error("The submitting identity is no longer active.");
-      entry.request.autoDispatch = {
-        request_key: await autoApplyStageKey(entry, "autoDispatch"),
-        if_revision: decision.revision,
-        if_action_revision: base.revision,
-      };
-      await persist(entry, lease);
-    }
-    let action = entry.receipt.dispatchedAction;
-    if (!action) {
-      action = await client.dispatchPmDecision(
-        decision.id,
-        entry.request.autoDispatch,
-      );
-      if (action.id !== decision.action_id)
-        throw new Error("Action receipt is incomplete.");
-      entry.receipt = { ...entry.receipt, dispatchedAction: action };
-      await persist(entry, lease);
-    }
-    if (action.status !== "failed") {
-      if (!active(entry))
-        throw new Error("The submitting identity is no longer active.");
-      if (!entry.request.autoReconcile) {
-        const base = await client.getPmAction(action.id);
-        if (base.id !== action.id || !Number.isInteger(base.revision))
-          throw new Error("Read-back base is incomplete.");
-        if (!active(entry))
-          throw new Error("The submitting identity is no longer active.");
-        entry.request.autoReconcile = {
-          request_key: await autoApplyStageKey(entry, "autoReconcile"),
-          if_revision: base.revision,
-        };
-        await persist(entry, lease);
-      }
-      action =
-        entry.receipt.reconciledAction ||
-        (await client.reconcilePmAction(
-          action.id,
-          entry.request.autoReconcile,
-        ));
-      if (action.id !== decision.action_id)
-        throw new Error("Read-back receipt is incomplete.");
-      entry.receipt = { ...entry.receipt, reconciledAction: action };
-      await persist(entry, lease);
-    }
-    return { decision, action };
-  }
   throw Object.assign(new Error("Unknown saved operation"), { status: 400 });
 }
 
@@ -429,9 +348,6 @@ async function send(entry, lease = null) {
  */
 function confirm(entry, result = null, confirmedAt = null) {
   forgetSend(entry.key);
-  const decision = result?.decision || entry.receipt?.decision;
-  if (entry.operation === "pm.decision.answer" && decision)
-    commitInboxView(entry.scope, { decision });
   mutationOutbox.update((rows) =>
     rows.filter((row) => row.key !== entry.key || row.scope !== entry.scope),
   );
@@ -654,34 +570,6 @@ export async function enqueueAttachment({ file, refs, target, href }) {
   }
 }
 
-export function enqueuePmDecisionAnswer({
-  decisionId,
-  revision,
-  approve,
-  text,
-  autoApply = false,
-  ...options
-}) {
-  const key = randomUUID();
-  const actor_id = JSON.parse(get(localWorkScope))[3];
-  return enqueueLocalMutation({
-    ...options,
-    key,
-    operation: "pm.decision.answer",
-    request: {
-      decision_id: decisionId,
-      autoApply,
-      ...(autoApply
-        ? {
-            autoDispatchKey: randomUUID(),
-            autoReconcileKey: randomUUID(),
-          }
-        : {}),
-      answer: { request_key: key, actor_id, revision, approve, text },
-    },
-  });
-}
-
 export const DASHBOARD_PINS_TARGET = "workspace:dashboard-pins";
 
 // Same-tab edits made in one millisecond still keep the order they were made.
@@ -703,16 +591,6 @@ export function enqueueDashboardPin({ op, ref, ...options }) {
     target: DASHBOARD_PINS_TARGET,
     operation: PINS_OPERATION,
     request: { op, ref, order: lastPinOrder, request_key: key },
-  });
-}
-
-/** Undo an accepted batch; ungrouping by key is idempotent, so replay-safe. */
-export function enqueueCurationUngroup({ key: batchKey, ...options }) {
-  return enqueueLocalMutation({
-    ...options,
-    key: randomUUID(),
-    operation: "curation.ungroup",
-    request: { body: { key: batchKey } },
   });
 }
 

@@ -354,7 +354,7 @@ func TestContentPromotionFailureCommitsNothing(t *testing.T) {
 		t.Fatalf("card batch depends on the blob store: %v", err)
 	}
 	ask := func() map[string]any {
-		return map[string]any{"type": "human_attention_requested", "thread_id": topic.Topic["thread_id"], "refs": []string{fmt.Sprint(topic.Topic["ref"])}, "payload": map[string]any{"subject_ref": topic.Topic["ref"], "title": "ask", "requester_actor_id": "writer"}}
+		return map[string]any{"type": "human_attention_requested", "thread_id": topic.Topic["thread_id"], "refs": []string{fmt.Sprint(topic.Topic["ref"])}, "payload": map[string]any{"subject_ref": topic.Topic["ref"], "title": "ask", "requester_actor_id": "writer", "response_proposals": []string{"Proceed", "Wait"}}}
 	}
 	if _, err := s.AppendTaskAttentionEvent(ctx, "writer", ask()); err != nil {
 		t.Fatalf("ask depends on the blob store: %v", err)

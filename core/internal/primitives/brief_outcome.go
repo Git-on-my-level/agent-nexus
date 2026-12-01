@@ -64,20 +64,18 @@ func (b *briefBuild) outcomeSections(result map[string]any) error {
 	b.fillPrincipals(fyi, "author")
 	b.fillPrincipals(returned, "returned_by")
 	b.fillPrincipals(openAsks, "requested_by")
-	result["open_asks"] = openAsks
-	result["fyi"], result["returned_to_you"] = fyi, returned
-	if suggestions, ok := result["curation_suggestions"].([]map[string]any); ok {
-		if err = b.markSuggestionOwnership(suggestions); err != nil {
-			return err
-		}
-	}
-	upkeep, err := b.upkeep()
+	lapsed, err := b.lapsedAsks()
 	if err != nil {
 		return err
 	}
-	if upkeep != nil {
-		result["upkeep"] = upkeep
+	decided, err := b.decidedForYou()
+	if err != nil {
+		return err
 	}
+	result["decided_for_you"] = decided
+	result["lapsed_asks"] = lapsed
+	result["open_asks"] = openAsks
+	result["fyi"], result["returned_to_you"] = fyi, returned
 	return nil
 }
 
@@ -108,7 +106,7 @@ func (b *briefBuild) fyi() ([]map[string]any, error) {
 		if b.reader.Visible != nil && !b.reader.Visible(thread, private) {
 			continue
 		}
-		key := stripActor(author) + "\x00" + cardID + "\x00" + AskTitlePattern(firstNonEmpty(title, excerpt))
+		key := stripActor(author) + "\x00" + cardID + "\x00" + AskTitleKey(firstNonEmpty(title, excerpt))
 		if prior, ok := seen[key]; ok {
 			prior["repeats"] = prior["repeats"].(int) + 1
 			continue
@@ -151,7 +149,7 @@ func (b *briefBuild) returnedToYou() ([]map[string]any, error) {
 		if t, e := time.Parse(time.RFC3339Nano, at); e == nil {
 			item["returned_at"] = t.UTC().Format(time.RFC3339)
 		}
-		if kind == AskRetiredEventType {
+		if kind == AskRetiredEventType || (kind == "human_attention_withdrawn" && by == "system" && reason == askLapseReason) {
 			item["undo_argv"] = []string{"anx", "ask", "retire", "event:" + ask, "--undo"}
 		}
 		out = append(out, item)
@@ -182,4 +180,46 @@ func (b *briefBuild) openAsks() ([]map[string]any, error) {
 		out = append(out, item)
 	}
 	return out, nil
+}
+
+// lapsedAsks reads the current human's visible lapses within the decision
+// history window. The partial resolution-time index drives a bounded page.
+func (b *briefBuild) lapsedAsks() ([]map[string]any, error) {
+	out := []map[string]any{}
+	if !b.reader.human() {
+		return out, nil
+	}
+	id, prefixed := b.readerIDs()
+	since := b.now.Add(-briefAnsweredWindow).Format(time.RFC3339)
+	rows, err := b.s.db.QueryContext(b.groupingContext(), `WITH candidates AS (
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_lapse
+			WHERE state='withdrawn' AND responder='system' AND recipient=? AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+		UNION
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_lapse
+			WHERE state='withdrawn' AND responder='system' AND recipient=? AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+		UNION
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_lapse
+			WHERE state='withdrawn' AND responder='system' AND recipient='' AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+	)
+	SELECT a.ask_id,a.title,r.id
+		FROM candidates c CROSS JOIN brief_asks a ON a.ask_id=c.ask_id
+		CROSS JOIN events e ON e.id=a.ask_id CROSS JOIN events r ON r.id=a.response_event_id
+		WHERE r.type='human_attention_withdrawn' AND json_extract(r.payload_json,'$.payload.reason')='expired'
+		AND COALESCE(e.trashed_at,'')='' AND COALESCE(r.trashed_at,'')=''
+		ORDER BY a.answered_at DESC,a.ask_id LIMIT ?`, id, since, BriefSectionLimit, prefixed, since, BriefSectionLimit, since, BriefSectionLimit, BriefSectionLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ask, title, withdrawal string
+		if err = rows.Scan(&ask, &title, &withdrawal); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{"event_ref": "event:" + ask, "title": title, "if_retirement": "event:" + withdrawal})
+	}
+	return out, rows.Err()
 }

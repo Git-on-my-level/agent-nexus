@@ -61,7 +61,7 @@ var configForgeSubcommandSpec = subcommandSpec{
 
 var authSubcommandSpec = subcommandSpec{
 	command: "auth",
-	valid:   []string{"whoami", "invites", "bootstrap", "principals", "audit", "admins", "access-requests"},
+	valid:   []string{"whoami", "invites", "bootstrap", "principals", "audit", "admins", "grants", "access-requests"},
 	examples: []string{
 		"anx auth whoami",
 		"anx auth invites list",

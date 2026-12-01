@@ -26,7 +26,7 @@ func TestWatcherPrivateCardCannotEscalateToUnrelatedHuman(t *testing.T) {
 	if n := watcherCount(t, s, "human_attention_requested"); n != 0 {
 		t.Fatal("private stop ask leaked", n)
 	}
-	if got := attentionAll(t, s, ctx, "human", "human", "decide"); len(got) != 0 {
+	if got := watcherNotices(t, s, ctx, "human", true); len(got) != 0 {
 		t.Fatal(got)
 	}
 	// All bookkeeping columns inherit the subject card's visibility.
@@ -36,32 +36,6 @@ func TestWatcherPrivateCardCannotEscalateToUnrelatedHuman(t *testing.T) {
 		if err != nil || (n == 1) != (actor == "placer") {
 			t.Fatal(actor, n, err)
 		}
-	}
-}
-
-func TestWatcherRecoveryPreservesOtherPlacersAndRestoresDefaults(t *testing.T) {
-	s, ctx := attentionFixture(t)
-	now := time.Now().UTC()
-	id := watcherLoopFixture(t, s, ctx, now)
-	watcherStep(t, s, ctx, now.Add(6*time.Minute))
-	// The card had no new actor activity, so fallback is the human.
-	if _, err := s.PlaceAttention(ctx, "preferred", AttentionPlacement{SubjectRef: "card:" + id, For: "actor:human", To: "watch", Reason: "Keep watching", RequestKey: "other"}); err != nil {
-		t.Fatal(err)
-	}
-	watcherReceipt(t, s, ctx, id, now.Add(7*time.Minute), "measured", false)
-	watcherStep(t, s, ctx, now.Add(7*time.Minute))
-	got := attentionAll(t, s, ctx, "human", "human", "watch")
-	if len(got) != 1 || got[0].PlacedBy != "actor:preferred" {
-		t.Fatal("unrelated placement lost", got)
-	}
-	// A second loop with no other placer returns to the ordinary Watch default.
-	id2 := watcherLoopFixture(t, s, ctx, now)
-	watcherStep(t, s, ctx, now.Add(6*time.Minute))
-	watcherReceipt(t, s, ctx, id2, now.Add(7*time.Minute), "measured", false)
-	watcherStep(t, s, ctx, now.Add(7*time.Minute))
-	got = attentionAll(t, s, ctx, "human", "human", "watch")
-	if len(got) != 2 {
-		t.Fatal("default Watch item suppressed", got)
 	}
 }
 
@@ -101,12 +75,12 @@ func TestWatcherPrivateLatestReceiptWithholdsHumanJudgment(t *testing.T) {
 	if n := watcherCount(t, s, "human_attention_requested"); n != 0 {
 		t.Fatal("private receipt generated a human ask", n)
 	}
-	if got := attentionAll(t, s, ctx, "human", "human", "decide"); len(got) != 0 {
+	if got := watcherNotices(t, s, ctx, "human", true); len(got) != 0 {
 		t.Fatal("filtered prefix invented health", got)
 	}
 }
 
-func TestWatcherPlacementRetainsReceiptPrivacyAfterRevocation(t *testing.T) {
+func TestWatcherTellRetainsReceiptPrivacyAfterRevocation(t *testing.T) {
 	s, ctx := attentionFixture(t)
 	now := time.Now().UTC()
 	id := watcherLoopFixture(t, s, ctx, now)
@@ -125,14 +99,14 @@ func TestWatcherPlacementRetainsReceiptPrivacyAfterRevocation(t *testing.T) {
 	}
 	watcherStep(t, s, ctx, now.Add(time.Minute))
 	watcherStep(t, s, ctx, now.Add(3*time.Minute))
-	if got := attentionAll(t, s, ctx, "placer", "agent", "digest"); len(got) != 1 {
+	if got := watcherNotices(t, s, ctx, "placer", false); len(got) != 1 {
 		t.Fatal("missing placement", got)
 	}
 	if _, err = s.PatchThread(ctx, "placer", workString(board["thread_id"]), map[string]any{"pm_actor_id": "preferred"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	// No clock tick is needed to stop exposing the formerly readable allegation.
-	if got := attentionAll(t, s, ctx, "placer", "agent", "digest"); len(got) != 0 {
+	if got := watcherNotices(t, s, ctx, "placer", false); len(got) != 0 {
 		t.Fatal("revoked receipt leaked via placement", got)
 	}
 }
@@ -159,7 +133,7 @@ func TestWatcherPrivateOldEffectDoesNotHidePublicMissedRuns(t *testing.T) {
 	watcherReceipt(t, s, ctx, id, now, "measured", false)
 	// No recent activity from the assignee; only the old effect is private.
 	watcherStep(t, s, ctx, now.Add(2*time.Hour))
-	if got := attentionAll(t, s, ctx, "human", "human", "decide"); len(got) != 1 {
+	if got := watcherNotices(t, s, ctx, "human", true); len(got) != 1 {
 		t.Fatal("public missed runs suppressed by an irrelevant private effect", got)
 	}
 }

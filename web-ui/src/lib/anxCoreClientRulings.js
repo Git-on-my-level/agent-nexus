@@ -5,6 +5,11 @@
  * as every other method.
  */
 export const rulingCommands = (q, b, pb, pathParams) => [
+  [
+    "setPrincipalGrants",
+    "auth.grants.set",
+    (id, payload) => pb(pathParams({ principal_id: id }), payload),
+  ],
   ["rulingsList", "rulings.list", (filters) => ({ options: q(filters) })],
   [
     "rulingsProjection",

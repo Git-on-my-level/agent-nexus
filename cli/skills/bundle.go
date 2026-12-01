@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-//go:embed anx-participant/SKILL.md anx-pm/SKILL.md catalog.json participant.json pm.json
+//go:embed anx-participant/SKILL.md catalog.json participant.json
 var Files embed.FS
 
 type Skill struct {
@@ -56,5 +56,5 @@ func Get(role string) (Skill, error) {
 		skill.Content = string(content)
 		return skill, nil
 	}
-	return Skill{}, fmt.Errorf("unknown skill role %q; use participant or pm", role)
+	return Skill{}, fmt.Errorf("unknown skill role %q; use participant", role)
 }

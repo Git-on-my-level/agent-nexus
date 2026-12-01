@@ -161,7 +161,7 @@ func TestPerformanceAskCompatibilityBoardLookupBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	publish := func(actor string) error {
-		_, e := s.AppendTaskAttentionEvent(ctx, actor, map[string]any{"type": "human_attention_requested", "thread_id": topic.Topic["thread_id"], "refs": []string{fmt.Sprint(topic.Topic["ref"])}, "payload": map[string]any{"subject_ref": topic.Topic["ref"], "title": "Legacy ask", "requester_actor_id": actor}})
+		_, e := s.AppendTaskAttentionEvent(ctx, actor, map[string]any{"type": "human_attention_requested", "thread_id": topic.Topic["thread_id"], "refs": []string{fmt.Sprint(topic.Topic["ref"])}, "payload": map[string]any{"subject_ref": topic.Topic["ref"], "title": "Legacy ask", "requester_actor_id": actor, "response_proposals": []string{"Proceed", "Wait"}}})
 		return e
 	}
 	for _, size := range []int{0, 4096} {

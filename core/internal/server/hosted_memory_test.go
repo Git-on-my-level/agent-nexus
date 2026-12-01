@@ -23,7 +23,6 @@ import (
 	"agent-nexus-core/internal/actors"
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/commandcenter"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/heartbeat"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/runtimememory"
@@ -34,22 +33,18 @@ import (
 
 // Synthetic, opt-in load companion to TestPerformanceResidentMemory. Uses real
 // HTTP SSE transport, maintenance implementations, signed heartbeat publisher,
-// durable wake lifecycle and PM turns. No external service or model is called.
+// durable wake lifecycle. No external service or model is called.
 func startHostedMemoryMix(t *testing.T, w *storage.Workspace, ps *primitives.Store, contract *schema.Contract) (http.Handler, func()) {
 	t.Helper()
 	db := w.DB()
 	as := auth.NewStore(db)
 	seedMachinePrincipalForLockoutTest(t, context.Background(), db, "memory-pm", "memory-pm-actor", "memory.pm", "memory-pm-token")
-	rt, err := newOnboardedDecideRuntime(t, db, ps, as, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	maintainer := NewProjectionMaintainer(ProjectionMaintainerConfig{PrimitiveStore: ps, Contract: contract, Mode: ProjectionModeBackground, PollInterval: 5 * time.Second, DirtyBatchSize: 50, SystemActorID: actors.SystemActorID})
-	h := NewHandler("hosted-memory", WithPrimitiveStore(ps), WithAuthStore(as), WithActorRegistry(actors.NewStore(db)), WithSchemaContract(contract), WithHealthCheck(w.Ping), WithDecideRuntime(rt), WithProjectionMaintainer(maintainer), WithSeriesStore(&series.Store{DB: db, Auth: as}), WithRunStore(commandcenter.NewStore(db, commandcenter.SQLIdentities{DB: db})))
+	h := NewHandler("hosted-memory", WithPrimitiveStore(ps), WithAuthStore(as), WithActorRegistry(actors.NewStore(db)), WithSchemaContract(contract), WithHealthCheck(w.Ping), WithProjectionMaintainer(maintainer), WithSeriesStore(&series.Store{DB: db, Auth: as}), WithRunStore(commandcenter.NewStore(db, commandcenter.SQLIdentities{DB: db})))
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	launch := func(fn func(context.Context)) { wg.Add(1); go func() { defer wg.Done(); fn(ctx) }() }
-	agent := decide.Principal{WorkspaceID: "ws_main", ActorID: "memory-pm-actor"}
+	const actorID = "memory-pm-actor"
 	launch(maintainer.Run)
 	var retries atomic.Int64
 	retry := func(err error) {
@@ -98,14 +93,14 @@ func startHostedMemoryMix(t *testing.T, w *storage.Workspace, ps *primitives.Sto
 					return err
 				}
 				id := fmt.Sprintf("memory-wake-%d", i)
-				_, err = ps.UpsertAgentWakeup(c, primitives.AgentWakeup{WakeupID: id, ThreadID: "scale-thread-1", TargetActorID: agent.ActorID, TargetHandle: "memory.pm", Status: primitives.AgentWakeupStatusRequested, TriggerEventID: anyString(event["id"]), TriggerText: "synthetic wake", Refs: []string{"card:scale-card-1"}})
+				_, err = ps.UpsertAgentWakeup(c, primitives.AgentWakeup{WakeupID: id, ThreadID: "scale-thread-1", TargetActorID: actorID, TargetHandle: "memory.pm", Status: primitives.AgentWakeupStatusRequested, TriggerEventID: anyString(event["id"]), TriggerText: "synthetic wake", Refs: []string{"card:scale-card-1"}})
 				if err != nil {
 					return err
 				}
-				if _, err = ps.ClaimAgentWakeup(c, id, agent.ActorID, "synthetic-bridge"); err != nil {
+				if _, err = ps.ClaimAgentWakeup(c, id, actorID, "synthetic-bridge"); err != nil {
 					return err
 				}
-				if _, err = ps.CompleteAgentWakeup(c, id, agent.ActorID, "synthetic-bridge"); err != nil {
+				if _, err = ps.CompleteAgentWakeup(c, id, actorID, "synthetic-bridge"); err != nil {
 					return err
 				}
 				wakes.Add(1)

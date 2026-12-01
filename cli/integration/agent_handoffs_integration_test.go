@@ -167,7 +167,7 @@ if [ -f %s ]; then exec sleep 5; fi
 	}
 	work := recipient.runCLIExpectOK(t, "receiver", map[string]any{"title": "Unrelated answer", "source": map[string]any{"authority": "nexus"}}, "work", "create", "--from-file", "-")
 	ask := recipient.runCLIExpectOK(t, "receiver", nil, "ask", "Proceed?", "--subject-ref", mustStringPath(t, work.Payload, "result.work.ref"),
-		"--situation", "A launch decision is waiting.", "--impact", "The team needs a decision.", "--why", "This is the quickest safe approach.", "--recommend", "Proceed", "--on-answer", answerScript)
+		"--situation", "A launch decision is waiting.", "--impact", "The team needs a decision.", "--why", "This is the quickest safe approach.", "--recommend", "Proceed", "--alt", "Wait", "--on-answer", answerScript)
 	startBridge("after-interruption")
 	recipient.runCLIExpectOK(t, "operator", map[string]any{"inbox_item_id": findAskInboxID(t, recipient, mustStringPath(t, ask.Payload, "result.ask_id")), "response_text": "Proceed", "outcome": "answered"}, "debug", "inbox", "respond", "--from-file", "-")
 	waitUntil("interrupted handoff blocked an unrelated answer wake", func() bool {

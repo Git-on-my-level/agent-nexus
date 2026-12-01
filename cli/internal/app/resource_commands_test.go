@@ -657,10 +657,9 @@ func TestHumanAskCommandResolvesThreadIDFromCardSubjectRef(t *testing.T) {
 	})
 	assertEnvelopeOK(t, raw)
 
-	// The two GET /events reads look for a repeated question and a recorded
-	// ruling; GET /rulings names standing rulings that may already answer it.
-	// The trailing GET /brief is the best-effort ask_no_deadline count.
-	if len(seen) != 6 || seen[0] != "GET /cards/card:launch" || seen[1] != "GET /events" || seen[2] != "GET /events" || seen[3] != "GET /rulings" || seen[4] != "POST /events" || seen[5] != "GET /brief" {
+	// Core now matches repeats and rulings on the write path, so the CLI only
+	// grounds the card subject before posting the ask.
+	if len(seen) != 2 || seen[0] != "GET /cards/card:launch" || seen[1] != "POST /events" {
 		t.Fatalf("expected card lookup before event create, got %#v", seen)
 	}
 	event, _ := captured["event"].(map[string]any)

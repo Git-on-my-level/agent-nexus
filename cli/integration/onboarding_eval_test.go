@@ -38,18 +38,23 @@ func TestNaiveAgentLeavesAReadableWorkspace(t *testing.T) {
 		t.Fatalf("Watch has no note excerpt: %s", brief.Stdout)
 	}
 
-	// A chat ruling lands on the card and the next asker hears about it.
+	// A chat ruling is recorded as a note and shows on Watch. Filing an ask
+	// no longer emits ask_prior_ruling; the decision is already on the card.
 	ruling := "Roll out overnight"
 	h.runCLIExpectOK(t, "worker", nil, "note", ref, ruling, "--decided-by", "Dana")
+	waitForInitiativeNote(t, h, ref)
+	if brief := h.runCLIExpectOK(t, "operator", nil, "orient"); !strings.Contains(brief.Stdout, ruling) {
+		t.Fatalf("Watch has no chat ruling: %s", brief.Stdout)
+	}
 
 	ask := []string{"ask", "Ship the rollout to everyone?", "--subject-ref", ref,
 		"--situation", "Half the fleet runs the new build with no errors in a day, which is what changed since last week.",
 		"--impact", "The other half keeps the slower build until someone chooses, and the choice rests on that one clean day.",
-		"--recommend", "Ship it", "--why", "One clean day and a one-line rollback", "--by", "2d", "--delivery", "await"}
+		"--recommend", "Ship it", "--alt", "Wait", "--why", "One clean day and a one-line rollback", "--by", "2d", "--delivery", "await"}
 	first := h.runCLIExpectOK(t, "worker", nil, ask...)
 	askID := mustStringPath(t, first.Payload, "result.ask_id")
-	if !strings.Contains(first.Stdout, "ask_prior_ruling") || !strings.Contains(first.Stdout, ruling) {
-		t.Fatalf("asker was not told about the recorded ruling: %s", first.Stdout)
+	if askID == "" {
+		t.Fatalf("ask id missing: %s", first.Stdout)
 	}
 
 	// A retry after a timeout files nothing new.

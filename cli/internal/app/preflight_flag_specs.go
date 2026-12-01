@@ -134,10 +134,15 @@ func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 			"severity": {kind: preflightFlagString}, "actor-id": {kind: preflightFlagString},
 			"dry-run": {kind: preflightFlagBool},
 			"by":      {kind: preflightFlagString}, "blocks": {kind: preflightFlagString}, "priority": {kind: preflightFlagString},
+			"topic": {kind: preflightFlagString}, "default": {kind: preflightFlagString},
 		}})
 	}
 	// Lowest precedence: lifecycle verbs derived from the resource registry.
 	// `manualPreflightFlagSpecs` and `localHelperTopics` may still override.
+	addLayer(map[string]map[string]preflightFlagSpec{
+		"ask resolve": {"under": {kind: preflightFlagString}, "answer": {kind: preflightFlagString}},
+		"ask triage":  {"topic": {kind: preflightFlagString}, "priority": {kind: preflightFlagString}, "note": {kind: preflightFlagString}},
+	})
 	addLayer(derivedLifecyclePreflightSpecs())
 	addLayer(resourceRuntimePreflightSpecs())
 	for _, topic := range localHelperTopics {

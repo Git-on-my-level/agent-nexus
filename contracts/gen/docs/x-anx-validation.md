@@ -4,9 +4,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `289`
+- Command operations: `270`
 - Baseline-allowed required-field gaps: `120`
-- Missing recommended examples: `238`
+- Missing recommended examples: `219`
 
 ## Baseline gap counts
 
@@ -177,17 +177,13 @@ Generated from `contracts/anx-openapi.yaml`.
 - `asks.delivery` `POST /asks/{ask_id}/delivery`
 - `asks.get` `GET /asks/{ask_id}`
 - `asks.presentation.get` `GET /asks/{ask_id}/presentation`
+- `asks.resolve` `POST /asks/{ask_id}/resolve`
 - `asks.retire` `POST /asks/{ask_id}/retire`
 - `asks.revise` `POST /asks/{ask_id}/revise`
 - `asks.stream` `GET /stream/asks/{ask_id}`
 - `asks.subscribe` `POST /asks/{ask_id}/subscriptions`
-- `attention.agent.get` `GET /attention/agent`
-- `attention.agent.set` `PUT /attention/agent`
+- `asks.triage` `POST /asks/{ask_id}/triage`
 - `attention.changes` `GET /attention/changes`
-- `attention.feedback.create` `POST /attention/feedback`
-- `attention.feedback.list` `GET /attention/feedback`
-- `attention.items` `GET /attention/items`
-- `attention.place` `POST /attention/placements`
 - `attention.visits` `POST /attention/visits`
 - `auth.access-requests.approve` `POST /auth/access-requests/{request_id}/approve`
 - `auth.access-requests.deny` `POST /auth/access-requests/{request_id}/deny`
@@ -199,6 +195,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - `auth.admins.revoke` `POST /auth/admins/{principal_id}/revoke`
 - `auth.audit.list` `GET /auth/audit`
 - `auth.bootstrap.status` `GET /auth/bootstrap/status`
+- `auth.grants.set` `PUT /auth/principals/{principal_id}/grants`
 - `auth.invites.create` `POST /auth/invites`
 - `auth.invites.list` `GET /auth/invites`
 - `auth.invites.revoke` `POST /auth/invites/{invite_id}/revoke`
@@ -241,11 +238,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - `cards.revisions.list` `GET /cards/{card_id}/revisions`
 - `cards.timeline` `GET /cards/{card_id}/timeline`
 - `cards.trash` `POST /cards/{card_id}/trash`
-- `curation.candidates` `GET /curation/candidates`
-- `curation.metrics` `GET /curation/metrics`
-- `curation.propose` `POST /curation/proposals`
-- `curation.run` `POST /curation/run`
-- `curation.ungroup` `POST /curation/ungroup`
 - `deliveries.list` `GET /deliveries`
 - `derived.rebuild` `POST /derived/rebuild`
 - `docs.lifecycle_many` `POST /docs/lifecycle`
@@ -302,21 +294,10 @@ Generated from `contracts/anx-openapi.yaml`.
 - `overview.get` `GET /overview`
 - `plan.set` `PUT /cards/{card_id}/plan`
 - `plan.show` `GET /cards/{card_id}/plan`
-- `pm.actions.acknowledge` `POST /pm/actions/{action_id}/acknowledge`
-- `pm.actions.get` `GET /pm/actions/{action_id}`
-- `pm.actions.list` `GET /pm/actions`
-- `pm.actions.reconcile` `POST /pm/actions/{action_id}/reconcile`
-- `pm.context` `GET /pm/context`
-- `pm.decisions.answer` `POST /pm/decisions/{decision_id}/answer`
-- `pm.decisions.create` `POST /pm/decisions`
-- `pm.decisions.dispatch` `POST /pm/decisions/{decision_id}/dispatch`
-- `pm.decisions.get` `GET /pm/decisions/{decision_id}`
-- `pm.decisions.list` `GET /pm/decisions`
 - `ref_edges.list` `GET /ref-edges`
 - `refs.resolve` `POST /refs/resolve`
 - `report.preview` `POST /reports/preview`
 - `report.render` `GET /docs/{document_id}/report`
-- `rulings.applied` `POST /rulings/{ruling_id}/applied`
 - `rulings.confirm` `POST /rulings/{ruling_id}/confirm`
 - `rulings.create` `POST /rulings`
 - `rulings.list` `GET /rulings`

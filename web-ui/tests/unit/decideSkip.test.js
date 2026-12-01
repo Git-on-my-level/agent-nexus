@@ -102,7 +102,7 @@ describe("which decisions can be skipped", () => {
     expect(canSkip(agentAsk)).toBe(true);
     expect(canSkip(humanReview)).toBe(true);
     expect(canSkip({ ...agentAsk, batch: { count: 3 } })).toBe(true);
-    expect(canSkip({ ...agentAsk, kind: "pm_proposal" })).toBe(true);
+    expect(canSkip({ ...agentAsk, kind: "pm_proposal" })).toBe(false);
     for (const other of [
       { ...agentAsk, inboxItemId: "" },
       { ...agentAsk, kind: "access" },

@@ -41,11 +41,10 @@ var runtimeGeneratedTopics = []runtimeHelpTopic{
 	{Path: "rulings", Description: "Read and propose standing rulings; check ruling citations"},
 	{Path: "tell", Description: "Tell a human something that wants no answer; it shows on Watch, never in Decide"},
 	{Path: "work", Description: "Query commitments, evidence, freshness and refresh state"},
-	{Path: "pm", Description: "Read and operate durable PM conversations, decisions and action receipts"},
 	{Path: "auth", Description: "Inspect the enrolled host and derived-agent identity"},
 	{Path: "topics", Description: "Discuss and coordinate around a topic, project, incident, or decision"},
 	{Path: "boards", Description: "Track active work with boards, columns, and cards"},
-	{Path: "attention", Description: "Place updates and read human feedback"},
+	{Path: "attention", Description: "Record dashboard visits and read changes"},
 	{Path: "overview", Description: "Read the executive Overview projection shown in the web UI"},
 	{Path: "workspace", Description: "Summarize workspace boards and counts for first-run orientation"},
 	{Path: "docs", Description: "Create and revise durable context and institutional knowledge"},
@@ -1073,7 +1072,7 @@ Loop (stable):
   plan show|set|step <card>  Read or change an initiative's plan (remote_coordination_write)
   series push <name> <value>  Push one live data point (remote_coordination_write)
 
-Setup: anx integrations list; anx help enroll|tokens|secrets|adapters|pm|bridge; anx doctor; anx install skill --path ./SKILL.md
+Setup: anx integrations list; anx help enroll|tokens|secrets|adapters|bridge; anx doctor; anx install skill --path ./SKILL.md
 Scripts: anx api <operationId|command-id> [--param k=v] [--json-body <json>]
 Help: anx help onboarding; anx help <command>; anx help --all
 Global flags: --json, --base-url, --workspace, --as, --timeout`) + "\n"
@@ -1111,7 +1110,6 @@ Core Commands:
   provenance    Walk refs/provenance links as a deterministic graph
   secret        Manage workspace secrets for agent credential injection
   work          Query commitments, context, freshness, refresh and capabilities
-  pm            Query PM context, decisions, conversations and action receipts
   workspace     Summarize workspace boards and counts for first-run orientation
   report        Validate and publish visual report documents
   move          Move cards and topics between configured workspaces
@@ -1421,7 +1419,7 @@ Core commands:
 Tip: derived commands are operational helpers, not the source of truth.`) + "\n", true
 	}
 	switch topic {
-	case "attention", "attention place", "attention items", "attention changes", "attention visits", "attention agent", "attention agent get", "attention agent set", "attention feedback", "attention feedback list", "attention feedback create":
+	case "attention", "attention changes", "attention visits":
 		return "Generated Help: " + topic + "\n\n" + attentionHelp, true
 	}
 	if topic == "overview" {
@@ -2128,9 +2126,7 @@ func runtimeSupportedCommandIDs() map[string]struct{} {
 
 func runtimeGeneratedHelpSpecs() []subcommandSpec {
 	specs := []subcommandSpec{
-		{command: "attention", valid: []string{"place", "items", "visits", "changes"}},
-		{command: "attention agent", valid: []string{"get", "set"}},
-		{command: "attention feedback", valid: []string{"list", "create"}},
+		{command: "attention", valid: []string{"visits", "changes"}},
 		integrationsSpec,
 		{command: "series", valid: []string{"list", "show", "query", "push"}},
 		{command: "adapters", valid: []string{"declare", "list", "revoke", "delete", "token"}},

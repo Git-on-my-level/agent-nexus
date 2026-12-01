@@ -58,7 +58,10 @@ type OperatingRuling struct {
 	CreatedBy, CreatedAt, DecidedBy, DecidedAt, Status, SupersededBy, RevokedBy, RevokedAt string
 	// An agent confirms only on an ask a human answered; DecisionRef names
 	// it and DecidedFor the human. DecidedBy stays the confirming agent.
-	DecisionRef, DecidedFor string
+	DecisionRef, DecidedFor               string
+	MatchKind, MatchTitle, MatchRequester string
+	Uses                                  int
+	LastUsedAt                            string
 }
 
 // OperatingRulingDecision is the answered ask an agent cites to confirm. It
@@ -82,11 +85,15 @@ func (r OperatingRuling) ContentDigest() string {
 const MaxOperatingRulingAliases = 64
 
 func (r OperatingRuling) JSON() map[string]any {
-	out := StandingRuling{ID: r.RulingID, Kind: "operating", Question: r.Title, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, RevokedBy: r.RevokedBy, RevokedAt: r.RevokedAt}.JSON()
+	out := StandingRuling{ID: r.RulingID, Kind: "operating", Question: r.Title, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, RevokedBy: r.RevokedBy, RevokedAt: r.RevokedAt, Uses: r.Uses, LastUsedAt: r.LastUsedAt}.JSON()
 	out["ruling_id"], out["scope"], out["topic"], out["body"] = r.RulingID, r.Scope, r.Topic, r.Body
 	out["source_quote"], out["aliases"], out["relations"] = r.SourceQuote, r.Aliases, r.Relations
 	out["status"], out["active"] = r.Status, r.Status == "active"
 	out["content_digest"] = r.ContentDigest()
+	if r.MatchTitle != "" {
+		out["match"] = map[string]any{"kind": r.MatchKind, "title": r.MatchTitle, "requester": r.MatchRequester}
+		out["answer"] = r.Body
+	}
 	// The cited event may be private to readers of this ruling, so only the
 	// fact of a recorded decision is public; the reference stays in storage.
 	if r.DecisionRef != "" {
@@ -104,12 +111,12 @@ func (r OperatingRuling) JSON() map[string]any {
 	return out
 }
 
-const operatingRulingColumns = `ruling_id,ruling_title,aliases_json,scope,topic,body,source_quote,source,status_hint,superseded_by_hint,relations_json,created_by,created_at,decided_by,decided_at,status,superseded_by,revoked_by,COALESCE(revoked_at,''),decision_ref,decided_for`
+const operatingRulingColumns = `ruling_id,ruling_title,aliases_json,scope,topic,body,source_quote,source,status_hint,superseded_by_hint,relations_json,created_by,created_at,decided_by,decided_at,status,superseded_by,revoked_by,COALESCE(revoked_at,''),decision_ref,decided_for,kind,title_key,requester,uses,COALESCE(last_used_at,'')`
 
 func scanOperatingRuling(row interface{ Scan(...any) error }) (OperatingRuling, error) {
 	var r OperatingRuling
 	var aliases, relations string
-	err := row.Scan(&r.RulingID, &r.Title, &aliases, &r.Scope, &r.Topic, &r.Body, &r.SourceQuote, &r.Source, &r.StatusHint, &r.SupersededByHint, &relations, &r.CreatedBy, &r.CreatedAt, &r.DecidedBy, &r.DecidedAt, &r.Status, &r.SupersededBy, &r.RevokedBy, &r.RevokedAt, &r.DecisionRef, &r.DecidedFor)
+	err := row.Scan(&r.RulingID, &r.Title, &aliases, &r.Scope, &r.Topic, &r.Body, &r.SourceQuote, &r.Source, &r.StatusHint, &r.SupersededByHint, &relations, &r.CreatedBy, &r.CreatedAt, &r.DecidedBy, &r.DecidedAt, &r.Status, &r.SupersededBy, &r.RevokedBy, &r.RevokedAt, &r.DecisionRef, &r.DecidedFor, &r.MatchKind, &r.MatchTitle, &r.MatchRequester, &r.Uses, &r.LastUsedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -306,7 +313,7 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 	if _, err := tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {
 		return OperatingRuling{}, err
 	}
-	r, err := scanOperatingRuling(tx.QueryRowContext(ctx, "SELECT "+operatingRulingColumns+" FROM standing_rulings WHERE ruling_id=?", id))
+	r, err := scanOperatingRuling(tx.QueryRowContext(ctx, "SELECT "+operatingRulingColumns+" FROM standing_rulings WHERE ruling_id=? AND (source_ask_id='' OR EXISTS(SELECT 1 FROM events e WHERE e.id=source_ask_id))", id))
 	if err != nil {
 		return r, err
 	}
@@ -373,7 +380,7 @@ func (s *Store) RevokeOperatingRuling(ctx context.Context, actor, id string, now
 			return err
 		}
 		var err error
-		r, err = scanOperatingRuling(tx.QueryRowContext(ctx, "SELECT "+operatingRulingColumns+" FROM standing_rulings WHERE ruling_id=?", id))
+		r, err = scanOperatingRuling(tx.QueryRowContext(ctx, "SELECT "+operatingRulingColumns+" FROM standing_rulings WHERE ruling_id=? AND (source_ask_id='' OR EXISTS(SELECT 1 FROM events e WHERE e.id=source_ask_id))", id))
 		if err != nil || r.Status == "revoked" {
 			return err
 		}

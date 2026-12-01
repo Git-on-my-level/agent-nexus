@@ -8,31 +8,11 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"agent-nexus-cli/internal/registry"
 )
 
 func workHelpText(topic string) (string, bool) {
-	if topic == "pm card" {
-		return "Usage: anx pm card <card-ref>\nRead any visible card in full under the requesting reader.", true
-	}
-	if topic == "pm propose" {
-		return "Usage: anx pm propose <card-ref> (--status <backlog|ready|in_progress|blocked|review|done> | --note <text>) --why <reason> [--evidence <ref> ...]\nProposes for human approval in Inbox. done requires evidence. Identity comes from the authenticated principal.", true
-	}
-	if topic == "pm context" {
-		meta, _ := registry.LoadEmbedded()
-		var adjacent []string
-		if cmd, found := commandByCLIPath(meta.Commands, mapRuntimePathToRegistryPath(topic)); found {
-			for _, item := range cmd.Adjacent {
-				adjacent = append(adjacent, runtimePathFromRegistryPath(commandIDToCLIPath(item)))
-			}
-		}
-		if len(adjacent) == 0 {
-			adjacent = []string{"pm card", "pm propose"}
-		}
-		return fmt.Sprintf("Usage: anx pm context\n\nOpen a card with `anx pm card <card-ref>`. `anx pm propose` is human-only; agents file recommendations with `anx ask`.\n\nAdjacent commands: `%s`\n\nLegacy filters: `--work-ref`, `--query`, `--limit`, `--cursor`. Pass `next_cursor` unchanged as `--cursor`; cursors are bound to the workspace, principal and record kind. Context limits are 1..50.\n\nUse `--json` for one machine-readable envelope.\n", strings.Join(adjacent, "`, `")), true
-	}
 
 	if isInternalWorkCommand(topic) {
 		return "", false
@@ -92,11 +72,6 @@ func workHelpText(topic string) (string, bool) {
 			fmt.Fprintf(&b, "  anx %-24s %s\n", name, workCommands[name].summary)
 		}
 	}
-	if strings.HasPrefix(topic, "pm") {
-		b.WriteString("\nPM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.\n")
-	} else {
-		b.WriteString("\nLists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.\n")
-	}
 	b.WriteString("\nUse --json for one machine-readable envelope.\n")
 	return b.String(), true
 }
@@ -146,63 +121,6 @@ func formatWorkCommandText(name string, body any) string {
 			lines = append(lines, "next_cursor: "+cursor)
 		}
 		return strings.Join(lines, "\n")
-	}
-	if name == "pm context" {
-		rows, _ := root["items"].([]any)
-		lines := []string{fmt.Sprintf("context: %d", len(rows))}
-		for _, row := range rows {
-			item := asMap(row)
-			line := firstNonEmpty(anyString(item["id"]), anyString(item["ref"]), "item")
-			if workRef := anyString(item["work_ref"]); workRef != "" {
-				line += "  " + workRef
-			}
-			if status := anyString(item["status"]); status != "" {
-				line += "  status=" + status
-			}
-			if title := firstNonEmpty(anyString(item["title"]), anyString(item["instruction"]), anyString(item["text"])); title != "" {
-				line += "  " + strings.Join(strings.Fields(title), " ")
-			}
-			lines = append(lines, line)
-		}
-		if limitations, ok := root["limitations"].([]any); ok && len(limitations) > 0 {
-			encoded, _ := json.Marshal(limitations)
-			lines = append(lines, "limitations: "+string(encoded))
-		}
-		return strings.Join(appendPaginationLines(lines, root), "\n")
-	}
-	if name == "pm decisions list" || name == "pm actions list" {
-		rows, _ := root["items"].([]any)
-		lines := []string{fmt.Sprintf("%s: %d", strings.TrimPrefix(strings.TrimSuffix(name, " list"), "pm "), len(rows))}
-		for _, row := range rows {
-			item := asMap(row)
-			line := fmt.Sprintf("%s  %s  status=%s", anyString(item["id"]), anyString(item["work_ref"]), firstNonEmpty(anyString(item["status"]), "unknown"))
-			if name == "pm decisions list" {
-				if flag := decisionOperatorFlags(item); flag != "" {
-					line += "  " + strings.ReplaceAll(flag, "\n", "  ")
-				}
-			}
-			if title := firstNonEmpty(anyString(item["title"]), anyString(item["instruction"])); title != "" {
-				line += "  " + strings.Join(strings.Fields(title), " ")
-			}
-			if name == "pm actions list" {
-				receipt := asMap(item["receipt"])
-				line += fmt.Sprintf(" verified=%t", receipt["independently_verified"] == true)
-			}
-			lines = append(lines, line)
-		}
-		return strings.Join(appendPaginationLines(lines, root), "\n")
-	}
-	if name == "pm decisions get" {
-		return formatPMDecisionGetText(root)
-	}
-	if name == "pm decisions dispatch" {
-		return formatPMDispatchText(root, time.Time{}, "")
-	}
-	if name == "pm actions acknowledge" {
-		return formatPMActionAcknowledgeText(root)
-	}
-	if name == "pm actions reconcile" {
-		return formatPMActionReconcileText(root)
 	}
 	if name == "work get" || name == "work create" || name == "work patch" {
 		work := asMap(root["work"])

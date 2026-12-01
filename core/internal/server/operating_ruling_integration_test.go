@@ -90,11 +90,19 @@ func TestOperatingRulingDecideAndProjection(t *testing.T) {
 	if !reflect.DeepEqual(made, replay) {
 		t.Fatalf("proposal replay changed: %v %v", made, replay)
 	}
-	for _, path := range []string{"/rulings", "/rulings?include_revoked=true"} {
-		for _, row := range read(path, human.AccessToken)["rulings"].([]any) {
-			if row.(map[string]any)["kind"] == "operating" {
-				t.Fatalf("%s returned an operating proposal: %v", path, row)
-			}
+	// The unified projection includes the proposal throughout its lifecycle.
+	projection := read("/rulings", human.AccessToken)
+	proposals := projection["rulings"].([]any)
+	if len(proposals) != 1 {
+		t.Fatalf("expected one ruling proposal: %v", projection)
+	}
+	proposal := proposals[0].(map[string]any)
+	if proposal["id"] != first || proposal["kind"] != "operating" || proposal["status"] != "proposed" || proposal["active"] != false {
+		t.Fatalf("incorrect proposed ruling: %v", proposal)
+	}
+	for _, path := range []string{"/rulings/projection", "/rulings?include_revoked=true"} {
+		if got := read(path, human.AccessToken); !reflect.DeepEqual(projection, got) {
+			t.Fatalf("%s returned a different projection: %v", path, got)
 		}
 	}
 	status, reused := propose(second, "new-rule")
@@ -121,10 +129,10 @@ func TestOperatingRulingDecideAndProjection(t *testing.T) {
 	}
 	status, pending := propose(second, "new-second", map[string]string{"kind": "supersedes", "ruling_id": first})
 	hostStatus(t, status, 201, pending)
-	before := read("/rulings/projection", agent.AccessToken)
+	before := read("/rulings", agent.AccessToken)
 	status, accepted := confirm(second, "accept-second", human.AccessToken)
 	hostStatus(t, status, 200, accepted)
-	after := read("/rulings/projection", agent.AccessToken)
+	after := read("/rulings", agent.AccessToken)
 	if before["source_revision"] == after["source_revision"] {
 		t.Fatal("confirmation did not invalidate the revision")
 	}

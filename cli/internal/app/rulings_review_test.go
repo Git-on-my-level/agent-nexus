@@ -151,10 +151,10 @@ func TestRulingsConfirmationRequiresRecordedDecision(t *testing.T) {
 	}
 }
 
-func TestRulingsProjectionRetriesLegacy404(t *testing.T) {
+func TestRulingsListRecoversAfterIndexUnavailable(t *testing.T) {
 	var reads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/rulings/projection" {
+		if r.URL.Path == "/rulings" {
 			if reads.Add(1) == 1 {
 				http.NotFound(w, r)
 				return
@@ -166,8 +166,9 @@ func TestRulingsProjectionRetriesLegacy404(t *testing.T) {
 	}))
 	defer server.Close()
 	home, root := t.TempDir(), t.TempDir()
-	if code, _, _ := runRulingCLI(t, home, root, server.URL, nil, "rulings", "list"); code != 0 {
-		t.Fatalf("legacy list failed with %d", code)
+	code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "list")
+	if code != 2 || !strings.Contains(stderr, "rulings_index_unavailable") {
+		t.Fatalf("first list should fail closed on a missing index: %d %q", code, stderr)
 	}
 	code, stdout, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "show", "R-20261127-01")
 	if code != 0 || reads.Load() != 2 || !strings.Contains(stdout, "New projection") {
@@ -192,7 +193,7 @@ func testRulingWorkspaceNames(t *testing.T, secondaryScope string) {
 			switch r.URL.Path {
 			case "/auth/token":
 				_, _ = fmt.Fprint(w, `{"tokens":{"access_token":"secondary-token","expires_in":300}}`)
-			case "/rulings/projection":
+			case "/rulings":
 				_, _ = fmt.Fprintf(w, `{"source_revision":"fixture","rulings":[{"ruling_id":%q,"aliases":["R17"],"kind":"operating","scope":%q,"active":true,"status":"active","question":%q}]}`, id, scope, title)
 			case "/rulings/propose":
 				writes.Add(1)
@@ -319,7 +320,7 @@ func TestRulingsWithdrawAndConfirmRequests(t *testing.T) {
 	var writes []sent
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.URL.Path == "/rulings/projection":
+		case r.URL.Path == "/rulings":
 			_, _ = fmt.Fprint(w, `{"source_revision":"rev-7","rulings":[{"ruling_id":"R-20261128-02","kind":"operating","scope":"workspace","status":"proposed","question":"Merged"}]}`)
 		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/rulings/"):
 			var body map[string]any

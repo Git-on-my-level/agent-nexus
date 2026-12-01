@@ -203,40 +203,8 @@
   },
   {
     "method": "GET",
-    "path": "/attention/agent",
-    "policy": "independent",
-    "reason": "Workspace-local principal setting; humans alone designate the attention agent."
-  },
-  {
-    "method": "PUT",
-    "path": "/attention/agent",
-    "policy": "independent",
-    "reason": "Workspace-local principal setting; humans alone designate the attention agent."
-  },
-  {
-    "method": "GET",
     "path": "/attention/changes",
     "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/attention/feedback",
-    "policy": "collection"
-  },
-  {
-    "method": "POST",
-    "path": "/attention/feedback",
-    "policy": "reference-write"
-  },
-  {
-    "method": "GET",
-    "path": "/attention/items",
-    "policy": "collection"
-  },
-  {
-    "method": "POST",
-    "path": "/attention/placements",
-    "policy": "reference-write"
   },
   {
     "method": "POST",
@@ -415,6 +383,12 @@
   {
     "method": "GET",
     "path": "/auth/principals",
+    "policy": "independent",
+    "reason": "Deployment, identity, credentials or telemetry service; no canonical board/card record ownership."
+  },
+  {
+    "method": "PUT",
+    "path": "/auth/principals/{principal_id}/grants",
     "policy": "independent",
     "reason": "Deployment, identity, credentials or telemetry service; no canonical board/card record ownership."
   },
@@ -616,31 +590,6 @@
     "method": "POST",
     "path": "/cards/{card_id}/trash",
     "policy": "record"
-  },
-  {
-    "method": "GET",
-    "path": "/curation/candidates",
-    "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/curation/metrics",
-    "policy": "collection"
-  },
-  {
-    "method": "POST",
-    "path": "/curation/proposals",
-    "policy": "reference-write"
-  },
-  {
-    "method": "POST",
-    "path": "/curation/run",
-    "policy": "maintenance"
-  },
-  {
-    "method": "POST",
-    "path": "/curation/ungroup",
-    "policy": "reference-write"
   },
   {
     "method": "GET",
@@ -964,56 +913,6 @@
     "method": "GET",
     "path": "/overview/changes",
     "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/actions",
-    "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/actions/{action_id}",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/acknowledge",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/reconcile",
-    "policy": "record"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/context",
-    "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions",
-    "policy": "collection"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions",
-    "policy": "reference-write"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions/{decision_id}",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/answer",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/dispatch",
-    "policy": "record"
   },
   {
     "method": "GET",
@@ -1351,6 +1250,16 @@
     "policy": "reference-write"
   },
   {
+    "method": "POST",
+    "path": "/asks/{ask_id}/resolve",
+    "policy": "reference-write"
+  },
+  {
+    "method": "POST",
+    "path": "/asks/{ask_id}/triage",
+    "policy": "reference-write"
+  },
+  {
     "method": "GET",
     "path": "/work/tree",
     "policy": "collection"
@@ -1384,11 +1293,6 @@
   {
     "method": "POST",
     "path": "/rulings/{ruling_id}/revoke",
-    "policy": "reference-write"
-  },
-  {
-    "method": "POST",
-    "path": "/rulings/{ruling_id}/applied",
     "policy": "reference-write"
   },
   {

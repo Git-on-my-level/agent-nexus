@@ -33,6 +33,7 @@ function clientFor(records = {}) {
     getBoard: vi.fn((id) => answer("getBoard", id)),
     getThread: vi.fn((id) => answer("getThread", id)),
     getInboxItem: vi.fn((id) => answer("getInboxItem", id)),
+    getBriefDecision: vi.fn((id) => answer("getBriefDecision", id)),
     getEvent: vi.fn((id) => answer("getEvent", id)),
     getAgent: vi.fn((id) => answer("getAgent", id)),
     getArtifact: vi.fn((id) => answer("getArtifact", id)),
@@ -66,6 +67,11 @@ describe("parseRouteRef", () => {
     expect(
       parseRouteRef("inbox:human_attention:thread-1:none:evt-1"),
     ).toMatchObject({ ok: true, kind: "inbox" });
+    expect(parseRouteRef("ruling:R-20261130-02")).toMatchObject({
+      ok: true,
+      kind: "ruling",
+      value: "R-20261130-02",
+    });
   });
 
   it("rejects malformed refs and unknown prefixes", () => {
@@ -343,6 +349,36 @@ describe("resolveRefRoute", () => {
     const result = await resolveRefRoute(id, client);
     expect(result.path).toBe(`/decide/${encodeURIComponent(id)}`);
     expect(client.getInboxItem).toHaveBeenCalledWith(id);
+  });
+
+  it("opens a ruling as its Decide permalink", async () => {
+    const ref = "ruling:R-20261130-02";
+    const client = clientFor({
+      getBriefDecision: {
+        [ref]: {
+          decision: { ref, inbox_item_id: ref, kind: "ruling_proposal" },
+        },
+      },
+    });
+    const result = await resolveRefRoute(ref, client);
+    expect(result).toMatchObject({
+      status: "redirect",
+      path: `/decide/${encodeURIComponent(ref)}`,
+    });
+    expect(client.getBriefDecision).toHaveBeenCalledWith(ref);
+  });
+
+  it("treats a missing ruling as not found", async () => {
+    const client = clientFor();
+    await expect(
+      resolveRefRoute("ruling:R-20261130-02", client),
+    ).resolves.toMatchObject({
+      status: "not_found",
+      ref: "ruling:R-20261130-02",
+    });
+    expect(client.getBriefDecision).toHaveBeenCalledWith(
+      "ruling:R-20261130-02",
+    );
   });
 
   it("opens an ask (event ref from `anx ask`) as its decision", async () => {

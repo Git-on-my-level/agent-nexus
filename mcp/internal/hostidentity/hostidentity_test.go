@@ -33,11 +33,12 @@ func TestResolveUsesHostTokenAndExplicitAgent(t *testing.T) {
 }
 
 func TestResolveRequiresAsAndAbsoluteConfigDir(t *testing.T) {
-	_, err := Resolve(context.Background(), Options{ConfigDir: "/tmp/anx"}, Environment{})
+	env := Environment{Getenv: func(string) string { return "" }}
+	_, err := Resolve(context.Background(), Options{ConfigDir: "/tmp/anx"}, env)
 	if err == nil || !strings.Contains(err.Error(), "--as") {
 		t.Fatalf("expected --as guidance, got %v", err)
 	}
-	_, err = Resolve(context.Background(), Options{As: "codex", ConfigDir: "relative"}, Environment{})
+	_, err = Resolve(context.Background(), Options{As: "codex", ConfigDir: "relative"}, env)
 	if err == nil || !strings.Contains(err.Error(), "absolute") {
 		t.Fatalf("expected absolute config directory error, got %v", err)
 	}

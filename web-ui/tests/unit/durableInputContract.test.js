@@ -45,7 +45,6 @@ it("migrated UI mutation surfaces cannot bypass their outbox sender", () => {
           "respondInboxItem",
           "createEvent",
           "answerPmDecision",
-          "ungroupCurationBatch",
           "createPmDecision",
           "createArtifactAttachment",
           "createWork",
@@ -207,7 +206,7 @@ it("task moves checkpoint full drafts and have no legacy direct sender", () => {
     });
     expect(count).toBe(1);
   }
-  expect(readFileSync(`${root}/lib/taskBoardMove.js`, "utf8")).not.toMatch(
+  expect(readFileSync(`${root}/lib/taskMoveWork.js`, "utf8")).not.toMatch(
     /(?:moveBoardCard|createPmDecision|applyTaskPhaseMove)/,
   );
 });

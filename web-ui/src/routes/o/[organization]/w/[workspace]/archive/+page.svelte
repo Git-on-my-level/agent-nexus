@@ -8,7 +8,7 @@
   import WorkspacePageHeader from "$lib/components/layout/WorkspacePageHeader.svelte";
   import Skeleton from "$lib/components/state/Skeleton.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
-  import { listAllPages } from "$lib/inboxSources.js";
+  import { listAllPages } from "$lib/listAllPages.js";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
 
   let groups = $state(null);

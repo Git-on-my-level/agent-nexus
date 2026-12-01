@@ -16,6 +16,9 @@
   let {
     hosts = [],
     canManage = false,
+    principals = [],
+    canEditGrants = false,
+    ongrantschanged = async () => {},
     canArchive = false,
     workspaceHref = (path) => path,
     now = Date.now(),
@@ -141,6 +144,9 @@
       <HostCard
         {host}
         agents={host.agents ?? []}
+        {principals}
+        {canEditGrants}
+        {ongrantschanged}
         {canManage}
         {canArchive}
         showIdle={filter === "idle"}

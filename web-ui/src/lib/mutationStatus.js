@@ -134,8 +134,7 @@ export function mutationFailure(error, subject = "response") {
 /** Which copy a saved operation's failure uses. */
 export function failureSubject(operation = "") {
   if (operation === "artifacts.attachments.create") return "file";
-  if (["cards.move", "work.move", "pm.decisions.create"].includes(operation))
-    return "move";
+  if (["cards.move", "work.move"].includes(operation)) return "move";
   const named = {
     "cards.patch": "assignment",
     "inbox.controls": "inbox action",

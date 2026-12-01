@@ -121,6 +121,10 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 	if (args[0] == "ask" || args[0] == "review" || args[0] == "escalate") && hasAskTemplate(args[1:]) {
 		return args[0], validateAskTemplate(args[1:])
 	}
+	if args[0] == "ask" && len(args) > 1 && (args[1] == "resolve" || args[1] == "triage") {
+		_, _, err := parseAskGrant(args[1], args[2:])
+		return "ask " + args[1], err
+	}
 	if args[0] == "ask" && len(args) > 1 && args[1] == "retire" {
 		_, err := parseAskRetirement(args[2:])
 		return "ask retire", err
@@ -232,15 +236,6 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		_, _, err := parseRefResolve(args)
 		return "refs resolve", err
 	}
-	if len(args) >= 2 && args[0] == "pm" {
-		if args[1] == "propose" {
-			_, err := parsePMProposal(args[2:])
-			return "pm propose", err
-		}
-		if args[1] == "card" {
-			return "pm card", validatePMCardArgs(args[2:])
-		}
-	}
 	if isWorkCommandRoot(args[0]) && !isReportLocalCommand(args) {
 		if topic := strings.Join(args, " "); isWorkCommandGroup(topic) {
 			return topic, nil
@@ -301,6 +296,8 @@ func preflightKnownCommandShape(args []string) error {
 		}
 		if len(args) >= 3 {
 			switch authSubcommandSpec.normalize(args[1]) {
+			case "grants":
+				return preflightSubcommand(args[2:], authGrantsSubcommands)
 			case "invites":
 				return preflightSubcommand(args[2:], authInvitesSubcommandSpec)
 			case "bootstrap":

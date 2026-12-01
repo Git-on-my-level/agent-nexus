@@ -23,6 +23,9 @@
     host,
     agents = [],
     canManage = false,
+    principals = [],
+    canEditGrants = false,
+    ongrantschanged = async () => {},
     canArchive = false,
     showIdle = false,
     query = "",
@@ -215,6 +218,9 @@
     <HostPersonaList
       {host}
       agents={agents.filter((agent) => !agent.archived_at)}
+      {principals}
+      {canEditGrants}
+      {ongrantschanged}
       {excluded}
       canArchive={canArchive && !revoked}
       {showIdle}

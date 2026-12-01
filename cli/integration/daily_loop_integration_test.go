@@ -55,7 +55,7 @@ func TestDailyLoopAgainstCore(t *testing.T) {
 		t.Fatalf("note result: %s", noted.Stdout)
 	}
 	waitForInitiativeNote(t, h, ref)
-	blocked := h.runCLIExpectOK(t, "worker", nil, "work", "block", "Need operator answer", "--ask", "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Proceed")
+	blocked := h.runCLIExpectOK(t, "worker", nil, "work", "block", "Need operator answer", "--ask", "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Proceed", "--alt", "Wait")
 	askID := mustStringPath(t, blocked.Payload, "result.ask_id")
 	timed := h.runCLI(t, "worker", nil, "await", askID, "--timeout", "150ms")
 	if timed.ExitCode != 8 {
@@ -79,11 +79,11 @@ func TestDailyLoopAgainstCore(t *testing.T) {
 		t.Fatal("ask id missing")
 	}
 	reviewFile := filepath.Join(t.TempDir(), "review.md")
-	if err := os.WriteFile(reviewFile, []byte(fmt.Sprintf("---\ntitle: Review result\nsubject_ref: %s\nsituation: A launch decision is waiting.\nimpact: The team cannot finish until we choose.\nrecommendation: {action: Proceed, why: This is the quickest safe approach.}\nrecommended_response: Approve\n---\nInspect the result.\n", ref)), 0o600); err != nil {
+	if err := os.WriteFile(reviewFile, []byte(fmt.Sprintf("---\ntitle: Review result\nsubject_ref: %s\nsituation: A launch decision is waiting.\nimpact: The team cannot finish until we choose.\nrecommendation: {action: Proceed, why: This is the quickest safe approach.}\nrecommended_response: Approve\nalternatives:\n  - {action: Wait, consequence: The launch stays blocked.}\n---\nInspect the result.\n", ref)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	h.runCLIExpectOK(t, "worker", nil, "review", "--from-file", reviewFile)
-	escalated := h.runCLIExpectOK(t, "worker", nil, "escalate", "Urgent decision", "--subject-ref", ref, "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Proceed")
+	escalated := h.runCLIExpectOK(t, "worker", nil, "escalate", "Urgent decision", "--subject-ref", ref, "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Proceed", "--alt", "Wait")
 	escalateID := mustStringPath(t, escalated.Payload, "result.ask_id")
 	h.runCLIExpectOK(t, "operator", map[string]any{"inbox_item_id": findAskInboxID(t, h, escalateID), "response_text": "No, wait", "outcome": "rejected"}, "debug", "inbox", "respond", "--from-file", "-")
 	rejected := h.runCLI(t, "worker", nil, "await", escalateID, "--timeout", "1s")

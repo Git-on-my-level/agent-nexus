@@ -59,15 +59,15 @@ func TestWatcherLoopEscalatesFallsBackAndRecovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	watcherStep(t, s, ctx, now.Add(3*time.Minute))
-	if got := attentionAll(t, s, ctx, "placer", "agent", "digest"); len(got) != 0 {
+	if got := watcherNotices(t, s, ctx, "placer", false); len(got) != 0 {
 		t.Fatal("early alarm", got)
 	}
 	watcherStep(t, s, ctx, now.Add(4*time.Minute))
-	if got := attentionAll(t, s, ctx, "placer", "agent", "digest"); len(got) != 1 {
+	if got := watcherNotices(t, s, ctx, "placer", false); len(got) != 1 {
 		t.Fatal("missing agent digest", got)
 	}
 	watcherStep(t, s, ctx, now.Add(6*time.Minute))
-	if got := attentionAll(t, s, ctx, "placer", "agent", "decide"); len(got) != 1 {
+	if got := watcherNotices(t, s, ctx, "placer", false); len(got) != 2 {
 		t.Fatal("missing decide escalation", got)
 	}
 	if n := watcherCount(t, s, "human_attention_requested"); n != 0 {
@@ -75,23 +75,9 @@ func TestWatcherLoopEscalatesFallsBackAndRecovers(t *testing.T) {
 	}
 	// The owner stops using the workspace. The human gets one recovery ask.
 	watcherStep(t, s, ctx, now.Add(2*time.Hour))
-	got := attentionAll(t, s, ctx, "human", "human", "decide")
+	got := watcherNotices(t, s, ctx, "human", true)
 	if len(got) != 1 || got[0].Title != "Restore reliable loop runs?" {
 		t.Fatal("human decide skipped recovery ask", got)
-	}
-	if got := attentionAll(t, s, ctx, "placer", "agent", "decide"); len(got) != 0 {
-		t.Fatal("old placement survived", got)
-	}
-	agent := "agent:preferred-id"
-	if err := s.SetAttentionAgent(ctx, "human", &agent); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.PlaceAttention(ctx, "preferred", AttentionPlacement{SubjectRef: "card:" + id, For: "actor:human", To: "routine", Reason: "Nothing to decide"}); err != nil {
-		t.Fatal(err)
-	}
-	got = attentionAll(t, s, ctx, "human", "human", "decide")
-	if len(got) != 1 || got[0].Title != "Restore reliable loop runs?" {
-		t.Fatal("attention agent demoted the recovery ask", got)
 	}
 	watcherStep(t, s, ctx, now.Add(2*time.Hour))
 	if n := watcherCount(t, s, "human_attention_requested"); n != 1 {
@@ -99,7 +85,7 @@ func TestWatcherLoopEscalatesFallsBackAndRecovers(t *testing.T) {
 	}
 	watcherReceipt(t, s, ctx, id, now.Add(2*time.Hour+time.Minute), "measured", false)
 	watcherStep(t, s, ctx, now.Add(2*time.Hour+time.Minute))
-	if got := attentionAll(t, s, ctx, "human", "human", "decide"); len(got) != 0 {
+	if got := watcherNotices(t, s, ctx, "human", true); len(got) != 0 {
 		t.Fatal("recovery left alarm", got)
 	}
 }
@@ -114,16 +100,13 @@ func TestWatcherHumanOwnedLoopDecideOpensRecoveryAsk(t *testing.T) {
 	if n := watcherCount(t, s, "human_attention_requested"); n != 0 {
 		t.Fatal("digest opened an ask", n)
 	}
-	if got := attentionAll(t, s, ctx, "human", "human", "digest"); len(got) != 1 {
+	if got := watcherNotices(t, s, ctx, "human", false); len(got) != 1 {
 		t.Fatal("missing human digest", got)
 	}
 	watcherStep(t, s, ctx, now.Add(6*time.Minute))
-	got := attentionAll(t, s, ctx, "human", "human", "decide")
+	got := watcherNotices(t, s, ctx, "human", true)
 	if len(got) != 1 || got[0].Title != "Restore reliable loop runs?" {
 		t.Fatal("human decide skipped recovery ask", got)
-	}
-	if got := attentionAll(t, s, ctx, "human", "human", "digest"); len(got) != 0 {
-		t.Fatal("decide ask left a card placement", got)
 	}
 }
 func TestWatcherStopRuleAsksOnceAndClearsOnReceipt(t *testing.T) {
@@ -270,4 +253,37 @@ func TestWatcherOneFailedCardDoesNotBlockOtherAlarms(t *testing.T) {
 	if err = s.db.QueryRowContext(ctx, `SELECT level FROM watcher_health WHERE card_id=?`, good).Scan(&level); err != nil || level != "decide" {
 		t.Fatal("unrelated alarm starved", level, err)
 	}
+}
+
+type watcherNotice struct{ Title string }
+
+func watcherNotices(t *testing.T, s *Store, ctx context.Context, actor string, asks bool) []watcherNotice {
+	t.Helper()
+	query := `SELECT COALESCE(json_extract(e.payload_json,'$.summary'),'') FROM events e
+		WHERE e.type='message_posted' AND e.actor_id='system'
+		AND json_extract(e.payload_json,'$.payload.source')='watcher_health'
+		AND json_extract(e.payload_json,'$.payload.recipient_actor_id')=?`
+	if asks {
+		query = `SELECT json_extract(e.payload_json,'$.payload.title') FROM events e
+			WHERE e.type='human_attention_requested' AND e.actor_id='system'
+			AND json_extract(e.payload_json,'$.payload.recipient_actor_id')=?
+			AND NOT EXISTS(SELECT 1 FROM human_attention_request_resolutions r WHERE r.request_event_id=e.id)`
+	}
+	rows, err := s.db.QueryContext(WithRequestAccessScope(ctx, AccessScope{ActorID: actor}), query, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []watcherNotice
+	for rows.Next() {
+		var notice watcherNotice
+		if err := rows.Scan(&notice.Title); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, notice)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

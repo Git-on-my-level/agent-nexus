@@ -47,7 +47,7 @@ func TestRulingsEquivalentWorkspaceBaseFetchedOnce(t *testing.T) {
 		switch r.URL.Path {
 		case "/auth/token":
 			t.Error("selected workspace was opened a second time with host credentials")
-		case "/rulings/projection":
+		case "/rulings":
 			projectionReads.Add(1)
 			_, _ = fmt.Fprint(w, `{"source_revision":"fixture","rulings":[{"ruling_id":"R-20261127-01","kind":"operating","scope":"account","active":true,"question":"One workspace"}]}`)
 		default:
@@ -66,7 +66,7 @@ func TestRulingsEquivalentWorkspaceBaseFetchedOnce(t *testing.T) {
 
 func TestRulingsPullRequiresOperatingProjection(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/rulings/projection" {
+		if r.URL.Path == "/rulings" {
 			http.NotFound(w, r)
 			return
 		}
@@ -79,40 +79,12 @@ func TestRulingsPullRequiresOperatingProjection(t *testing.T) {
 	}
 }
 
-func TestRulingsLegacyPagesReuseShortCacheAndProbeProjection(t *testing.T) {
-	var projectionReads, legacyReads atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/rulings/projection" {
-			projectionReads.Add(1)
-			http.NotFound(w, r)
-			return
-		}
-		legacyReads.Add(1)
-		_, _ = fmt.Fprint(w, `{"rulings":[{"ref":"ruling:answer-one","kind":"answer","active":true,"question":"Legacy answer"}]}`)
-	}))
-	defer srv.Close()
-	home, root := t.TempDir(), t.TempDir()
-	for range 2 {
-		code, out, _ := runRulingCLI(t, home, root, srv.URL, nil, "rulings", "list")
-		if code != 0 || !strings.Contains(out, "Legacy answer") {
-			t.Fatalf("legacy list: %d %q", code, out)
-		}
-	}
-	if projectionReads.Load() != 2 || legacyReads.Load() != 2 {
-		t.Fatalf("wanted one probe per read and shared legacy pages, got %d and %d", projectionReads.Load(), legacyReads.Load())
-	}
-	code, _, stderr := runRulingCLI(t, home, root, srv.URL, map[string]string{"ANX_RULINGS_TTL": "0s"}, "rulings", "list")
-	if code != 0 || projectionReads.Load() != 3 || legacyReads.Load() != 4 {
-		t.Fatalf("zero TTL failed to refresh old pages: %d %q", code, stderr)
-	}
-}
-
-func TestRulingsLegacyAliasConflictIsIsolated(t *testing.T) {
+func TestRulingsOperatingAliasConflictIsIsolated(t *testing.T) {
 	var collision atomic.Bool
 	var writes atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/rulings/projection":
+		case "/rulings":
 			aliases := "[]"
 			if collision.Load() {
 				aliases = `["ruling_old123"]`
@@ -120,8 +92,9 @@ func TestRulingsLegacyAliasConflictIsIsolated(t *testing.T) {
 			_, _ = fmt.Fprintf(w, `{"source_revision":"fixture","rulings":[{"ruling_id":"R-20261127-01","aliases":%s,"kind":"operating","scope":"workspace","active":true,"question":"Operating rule"}]}`, aliases)
 		case "/rulings/propose":
 			writes.Add(1)
+			_, _ = fmt.Fprint(w, `{"ruling":{"ruling_id":"R-20261127-02","kind":"operating","scope":"workspace","active":true,"question":"Independent"}}`)
 		default:
-			_, _ = fmt.Fprint(w, `{"rulings":[{"ref":"ruling:ruling_old123","kind":"answer","question":"Legacy answer"}]}`)
+			http.NotFound(w, r)
 		}
 	}))
 	defer srv.Close()
@@ -129,18 +102,22 @@ func TestRulingsLegacyAliasConflictIsIsolated(t *testing.T) {
 	body := writeRulingReviewFile(t, root, "body.md", "Independent")
 	propose := []string{"rulings", "propose", "--id-date", "R-20261127-02", "--scope", "workspace", "--topic", "test", "--body-file", body, "--quote", "Independent", "--alias", "ruling_old123"}
 	code, _, stderr := runRulingCLI(t, home, root, srv.URL, nil, propose...)
-	if code != 4 || !strings.Contains(stderr, "existing answer ruling") || writes.Load() != 0 {
-		t.Fatalf("legacy name not reserved: %d %q", code, stderr)
+	if code != 0 || writes.Load() != 1 {
+		t.Fatalf("unused alias should be proposable: %d %q writes=%d", code, stderr, writes.Load())
 	}
 	collision.Store(true)
 	env := map[string]string{"ANX_RULINGS_TTL": "0s"}
-	code, out, stderr := runRulingCLI(t, home, root, srv.URL, env, "rulings", "list")
-	if code != 0 || !strings.Contains(out, "Operating rule") || !strings.Contains(stderr, "ruling_name_collision") {
-		t.Fatalf("existing collision broke list or disappeared: %d %q %q", code, out, stderr)
+	code, _, stderr = runRulingCLI(t, home, root, srv.URL, env, propose...)
+	if code != 4 || writes.Load() != 1 || !strings.Contains(stderr, "ruling_old123") {
+		t.Fatalf("operating alias was not reserved: %d %q writes=%d", code, stderr, writes.Load())
 	}
-	code, _, stderr = runRulingCLI(t, home, root, srv.URL, env, "rulings", "show", "ruling_old123")
-	if code != 4 || !strings.Contains(stderr, "ruling_old123") {
-		t.Fatalf("ambiguous name resolved: %d %q", code, stderr)
+	code, out, stderr := runRulingCLI(t, home, root, srv.URL, env, "rulings", "list")
+	if code != 0 || !strings.Contains(out, "Operating rule") {
+		t.Fatalf("existing alias broke list: %d %q %q", code, out, stderr)
+	}
+	code, out, _ = runRulingCLI(t, home, root, srv.URL, env, "rulings", "show", "ruling_old123")
+	if code != 0 || !strings.Contains(out, "Operating rule") {
+		t.Fatalf("operating alias should resolve: %d %q", code, out)
 	}
 	code, out, _ = runRulingCLI(t, home, root, srv.URL, env, "rulings", "show", "R-20261127-01")
 	if code != 0 || !strings.Contains(out, "Operating rule") {
@@ -154,7 +131,7 @@ func TestRulingsReproposeAfterTerminalStatus(t *testing.T) {
 			reqs := make(chan rulingWrite, 1)
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
-				case "/rulings/projection":
+				case "/rulings":
 					_, _ = fmt.Fprintf(w, `{"source_revision":"fixture","rulings":[{"ruling_id":"R-20261127-01","kind":"operating","scope":"workspace","topic":"test","body":"Routing","source_quote":"Quote","question":"Routing","status":%q}]}`, status)
 				case "/rulings/propose":
 					var proposal rulingWrite

@@ -29,7 +29,7 @@ func TestAskSubjectBoardPrivateDefaultAndReplacement(t *testing.T) {
 	}
 	publish := func() string {
 		t.Helper()
-		ask, err := s.AppendTaskAttentionEvent(scope, "writer", map[string]any{"type": "human_attention_requested", "thread_id": topic.Topic["thread_id"], "refs": []string{anyStringValue(topic.Topic["ref"])}, "payload": map[string]any{"subject_ref": topic.Topic["ref"], "title": "Legacy topic question", "requester_actor_id": "writer", "again": true}})
+		ask, err := s.AppendTaskAttentionEvent(scope, "writer", map[string]any{"type": "human_attention_requested", "thread_id": topic.Topic["thread_id"], "refs": []string{anyStringValue(topic.Topic["ref"])}, "payload": map[string]any{"subject_ref": topic.Topic["ref"], "title": "Legacy topic question", "requester_actor_id": "writer", "again": true, "response_proposals": []string{"Proceed", "Wait"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +74,7 @@ func TestAskSubjectBoardAllocationRollsBackAndSerializes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	board, err := ensureAskSubjectBoardTx(ctx, tx, "rollback-writer")
+	board, err := standingAskBoardTx(ctx, tx, "rollback-writer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestAskSubjectBoardAllocationRollsBackAndSerializes(t *testing.T) {
 				return
 			}
 			defer tx.Rollback()
-			board, err := ensureAskSubjectBoardTx(ctx, tx, "concurrent-writer")
+			board, err := standingAskBoardTx(ctx, tx, "concurrent-writer")
 			if err == nil {
 				err = tx.Commit()
 			}
@@ -130,17 +130,17 @@ func TestAskSubjectBoardAllocationRollsBackAndSerializes(t *testing.T) {
 	}
 }
 
-func TestAskCardTitleDerivationAndLegacyRead(t *testing.T) {
+func TestAskStandingCardAndLegacyRead(t *testing.T) {
 	s, ws, card, _ := askDeliveryFixture(t)
 	ctx := context.Background()
 	detail := strings.Repeat("Context and consequences. ", 30)
-	event := map[string]any{"type": "human_attention_requested", "thread_id": card["thread_id"], "summary": detail, "refs": []string{"thread:" + anyStringValue(card["thread_id"])}, "payload": map[string]any{"subject_ref": "thread:" + anyStringValue(card["thread_id"]), "title": "Accept the change?", "body": detail, "requester_actor_id": "requester"}}
+	event := map[string]any{"type": "human_attention_requested", "thread_id": card["thread_id"], "summary": detail, "refs": []string{"thread:" + anyStringValue(card["thread_id"])}, "payload": map[string]any{"subject_ref": "thread:" + anyStringValue(card["thread_id"]), "title": "Accept the change?", "body": detail, "requester_actor_id": "requester", "response_proposals": []string{"Proceed", "Wait"}}}
 	ask, err := s.AppendTaskAttentionEvent(ctx, "requester", event)
 	if err != nil {
 		t.Fatal(err)
 	}
 	work, err := s.GetWork(ctx, anyStringValue(asMapValue(ask["payload"])["subject_ref"]))
-	if err != nil || work["title"] != "Accept the change?" {
+	if err != nil || work["title"] != "Asks" {
 		t.Fatalf("card title: %#v %v", work, err)
 	}
 	var revisionID string
@@ -162,7 +162,7 @@ func TestAskCardTitleDerivationAndLegacyRead(t *testing.T) {
 	}
 }
 
-func TestAskBatchCompatibilityCardBlobSurvivesCommit(t *testing.T) {
+func TestAskBatchStandingCardBlobSurvivesCommit(t *testing.T) {
 	s, ws, card, _ := askDeliveryFixture(t)
 	ctx := context.Background()
 	threadRef := "thread:" + anyStringValue(card["thread_id"])

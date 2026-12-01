@@ -332,22 +332,20 @@ func TestForgeURLMatching(t *testing.T) {
 		t.Fatal(n, ok)
 	}
 }
-func TestAskCreatesSubjectAndKeepsCommandLocal(t *testing.T) {
-	var gotEvent, gotWork map[string]any
+func TestAskUsesCoreStandingSubjectAndKeepsCommandLocal(t *testing.T) {
+	var gotEvent map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/agents/agent-1":
 			fmt.Fprint(w, `{"agent":{"id":"agent-1","current_card_ref":""}}`)
 		case "/work":
-			json.NewDecoder(r.Body).Decode(&gotWork)
-			fmt.Fprint(w, `{"work":{"ref":"card:new-ask"}}`)
-		case "/cards/card:new-ask":
-			fmt.Fprint(w, `{"card":{"id":"new-ask","thread_id":"thread-new"}}`)
+			t.Error("CLI attempted to create a subject")
+			http.Error(w, "unexpected request", http.StatusBadRequest)
 		case "/events":
 			json.NewDecoder(r.Body).Decode(&gotEvent)
 			ev := asMap(gotEvent["event"])
-			json.NewEncoder(w).Encode(map[string]any{"event": map[string]any{"id": ev["id"], "ref": "event:ask-ref"}})
+			json.NewEncoder(w).Encode(map[string]any{"event": map[string]any{"id": ev["id"], "ref": "event:ask-ref", "thread_id": "standing-thread", "payload": map[string]any{"subject_ref": "card:standing-asks"}}})
 		default:
 			if strings.HasSuffix(r.URL.Path, "/subscriptions") {
 				fmt.Fprint(w, `{"id":"subscription"}`)
@@ -361,11 +359,17 @@ func TestAskCreatesSubjectAndKeepsCommandLocal(t *testing.T) {
 	if code := a.Run([]string{"--json", "--as", "worker", "ask", "Proceed?", "--body", "The team needs a launch decision.", "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Proceed", "--on-answer", "private-local-command"}); code != 0 {
 		t.Fatalf("exit%d %s", code, out.String())
 	}
-	if gotWork["phase"] != "ready" || asMap(asMap(gotEvent["event"])["payload"])["subject_ref"] != "card:new-ask" {
-		t.Fatalf("subject %#v %#v", gotWork, gotEvent)
+	payload := asMap(asMap(gotEvent["event"])["payload"])
+	if payload["subject_ref"] != "" || payload["body"] != "The team needs a launch decision." {
+		t.Fatalf("submitted ask %#v", payload)
 	}
-	if gotWork["title"] != "Proceed?" || gotWork["summary"] != "The team needs a launch decision." || asMap(asMap(gotEvent["event"])["payload"])["body"] != "The team needs a launch decision." {
-		t.Fatalf("short card title and Markdown body: %#v %#v", gotWork, gotEvent)
+	result := asMap(dailyJSON(t, out)["result"])
+	subject := result["subject_ref"]
+	if subject == nil {
+		subject = asMap(result["body"])["subject_ref"]
+	}
+	if subject != "card:standing-asks" {
+		t.Fatalf("returned subject %#v", result)
 	}
 	raw, _ := json.Marshal(gotEvent)
 	if strings.Contains(string(raw), "private-local-command") {
@@ -450,22 +454,19 @@ func TestAskBridgeRecoversSubscriptionAndAcknowledgement(t *testing.T) {
 // the forge host is registered for the workspace with `anx config forge add`,
 // then passes without --force (issue #387 acceptance).
 func TestAskForgeEvidenceViaWorkspaceConfig(t *testing.T) {
-	var gotWork map[string]any
+	var gotEvent map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/agents/agent-1":
 			fmt.Fprint(w, `{"agent":{"id":"agent-1","current_card_ref":""}}`)
 		case "/work":
-			json.NewDecoder(r.Body).Decode(&gotWork)
-			fmt.Fprint(w, `{"work":{"ref":"card:new-ask"}}`)
-		case "/cards/card:new-ask":
-			fmt.Fprint(w, `{"card":{"id":"new-ask","thread_id":"thread-new"}}`)
+			t.Error("CLI attempted to create a subject")
+			http.Error(w, "unexpected request", http.StatusBadRequest)
 		case "/events":
-			var body map[string]any
-			json.NewDecoder(r.Body).Decode(&body)
-			ev := asMap(body["event"])
-			json.NewEncoder(w).Encode(map[string]any{"event": map[string]any{"id": ev["id"], "ref": "event:ask-ref"}})
+			json.NewDecoder(r.Body).Decode(&gotEvent)
+			ev := asMap(gotEvent["event"])
+			json.NewEncoder(w).Encode(map[string]any{"event": map[string]any{"id": ev["id"], "ref": "event:ask-ref", "payload": map[string]any{"subject_ref": "card:standing-asks"}}})
 		default:
 			if strings.HasSuffix(r.URL.Path, "/subscriptions") {
 				fmt.Fprint(w, `{"id":"subscription"}`)
@@ -511,8 +512,8 @@ func TestAskForgeEvidenceViaWorkspaceConfig(t *testing.T) {
 	if code := newApp(accepted).Run(askArgs(accepted)); code != 0 {
 		t.Fatalf("registered forge still rejected: %s", accepted.String())
 	}
-	if gotWork["phase"] != "ready" {
-		t.Fatalf("ask did not reach the server: %v", gotWork)
+	if asMap(gotEvent["event"])["id"] == nil {
+		t.Fatalf("ask did not reach the server: %v", gotEvent)
 	}
 	listing := &bytes.Buffer{}
 	if code := newApp(listing).Run([]string{"--json", "--as", "worker", "config", "forge", "list", server.URL}); code != 0 {

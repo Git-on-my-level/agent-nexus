@@ -867,8 +867,7 @@ reference_conventions:
       payload_must_include: ["subtype"]
 
     human_attention_requested:
-      refs_must_include: ["thread:<thread_id>"]
-      payload_must_include: ["kind", "title", "subject_ref", "requester_actor_id", "response_proposals"]
+      payload_must_include: ["kind", "title", "requester_actor_id"]
       optional_payload:
         situation: {type: string, description: "Plain words: the baseline, what changed and the key numbers; at most 4000 characters."}
         impact: {type: string, description: "Who or what is affected: users, money, risk or time; at most 4000 characters."}
@@ -878,13 +877,14 @@ reference_conventions:
         alternatives:
           type: list<object>
           description: "At most 5 {action, consequence} objects; action at most 240 characters, consequence at most 4000. Both required."
-        if_no_answer: {type: string, description: "Default or blocked work and by when; at most 4000 characters. by remains the machine-readable decision deadline."}
+        if_no_answer: {type: string, description: "Prose for the reader; at most 4000 characters."}
+        topic: {type: string, description: "Optional slug grouping asks on Decide."}
+        default: {type: string, description: "Verbatim proposed answer to record at the deadline when stakes are reversible."}
         details: {type: string, description: "Technical Markdown, collapsed with evidence; at most 32000 characters."}
         by:
           description: >
             The requester's deadline for the human (review_by grammar, resolved from the
-            request event ts). Core derives decide_by and overdue_for from it. It is not a
-            promise by the agent.
+            request event ts). Ordinary asks without a deadline have a seven-day clock.
         blocks:
           description: >
             Typed refs (at most 20) this decision blocks. A blocks ref that reaches a
@@ -917,6 +917,9 @@ reference_conventions:
     human_attention_responded:
       refs_must_include: ["inbox:<inbox_item_id>"]
       payload_must_include: ["inbox_item_id", "kind", "response_text", "outcome", "responding_actor_id"]
+      optional_payload:
+        basis: {type: string, description: "Absent for a human answer, default at the deadline, or ruling:<id> for a delegated answer."}
+        decided_for: {type: string, description: "Human actor for whom the answer was recorded."}
 
     human_attention_withdrawn:
       refs_must_include: ["event:<request_event_id>"]
@@ -1517,43 +1520,9 @@ work_summary:
     - Inbox related_cards is a bounded batch of readable card previews, never an authority grant. Work search uses the same summary as work lists; document-only search contains no cards.
     - Inbox stream identity uses canonical summary inputs, creation and oldest-ask timestamps. Elapsed age, oldest_age, rolling digest windows and timer-only health changes never change event IDs; underlying plan, progress, ownership, due, movement, source and attention changes do.
 
-curation:
-  description: >
-    Quiet agent work, stored as curation_suggested events with payload.curation.
-    Agents apply or dismiss through POST /curation/proposals with resolution and rationale;
-    receipts are curation_receipt events. No curation path creates human attention, an inbox
-    item or a notification. Formula passes are bounded fallbacks; ANX runs no models.
-  payload:
-    curation:
-      action: { type: string, enum: [withdraw, merge, batch], required: true }
-      targets: { type: array, items: ref, required: true, description: "withdraw: [event:<ask id>]; merge: [duplicate card ref, kept card ref]; batch: 2-10 member ask event refs." }
-      key: { type: string, required: true, description: Stable key over action and sorted targets; one open proposal per key, none after dismissal. }
-      source: { type: string, enum: [formula, pm], required: true }
-      rationale: { type: string, required: true }
-  rules:
-    - Withdraw as moot reuses possibly_moot. Only sources observed as terminal count; one unknown or unresolved source means no proposal; sources are counted, never named.
-    - An agent may withdraw a moot ask through the scoped curation action; its receipt names the agent and the original request.
-    - Restricted asks and initiatives are never formula candidates, so a proposal never names a private ref or title.
-    - Merge duplicates compares at most 200 open initiatives by title token similarity or shared non-context refs (default threshold 0.8). Applying folds the duplicate into the kept card, preserving refs and asks; undo uses work unfold.
-    - Batch groups open, unbatched asks by subject, else thread, in groups of 2 to 10. An agent records the grouping server side (curation_batch_members); brief.v1 decisions then collapse the open members into one decision with a batch field, and undo removes the grouping. Answering that decision answers every still-open member.
-    - A reader sees a suggestion only when it can read every target. Agent brief.v1 lists curation_suggestions separately from decisions; humans read them quietly through the curation API.
-    - Accepted keys may start a fresh quiet generation when an undo makes their action a candidate again. Open keys dedupe; dismissed keys remain suppressed.
-    - Each pass reads at most 200 open asks, 200 open initiatives and 200 resolved refs.
-  applied_trail:
-    payload_must_include: ["curation_applied"]
-    fields:
-      proposal_event_id: { type: string, required: true }
-      action: { type: string, required: true }
-      targets: { type: array, items: ref, required: true }
-      rationale: { type: string, required: true, description: Agent reason for applying or dismissing the suggestion. }
-      applied_by: { type: string, required: true }
-      result: { type: string, enum: [applied, dismissed, failed, skipped], required: true }
-      undo: { type: object, required: false, description: Enough prior state to reverse the action (for merge the duplicate's prior phase). }
-  metrics:
-    window: Default 30 days, at most 90. Reads at most 2000 asks and 5000 notes; truncated marks a larger window.
-    s17: Weighted median hours from human_attention_requested to human_attention_responded; weight is 1 + count of payload.blocks refs. Curation proposals excluded.
-    s18: Of answered asks, share whose response_text equals response_proposals[0] and share with outcome needs_context; of asks, share withdrawn with a moot or overtaken reason 24h or more after filing.
-    s20: Per card thread, a note with next.at opens a promise; a later note without evidence that changes next.at moves it; a reset (note with evidence, a step status change, a linked step moving, or an observation) after the note meets it. A plan edit does not. Open promises past due are unmet with slip to now.
+grants:
+  values: [access.admin, asks.triage, asks.answer_under_ruling]
+  description: A human sets permissions for an agent name on a host. People hold all grants implicitly. The legacy auth_admin flag means access.admin.
 
 promises:
   description: >
@@ -1596,9 +1565,9 @@ brief:
       location: Top-level CLI envelope field, separate from result; omitted by other commands.
       fields: [alias, base_url, source, other_aliases]
       description: Locally resolved workspace identity, selection source and other configured aliases. Adds no core read.
-  sections: [decisions, initiatives, daily_digest, your_asks, answered_for_you, curation_suggestions]
+  sections: [decisions, initiatives, daily_digest, your_asks, answered_for_you]
   section_limit: 50
-  decision_kinds: [ask, review, access, host, pm_proposal, ruling_proposal]
+  decision_kinds: [ask, review, access, host, ruling_proposal]
   initiative_outcome: Goal annotation label or metric, otherwise first summary line, trimmed to 280 Unicode code points.
   initiative_proposed: Computed boolean; true exactly for backlog placement, independent of promise health. No new phase or column.
   initiative_owner: Nullable first canonical assignee ref, matching work list, including implicit creator and assigned fallback responsibility; never inferred from the promise author. Unowned and fallback work is routed to daily_digest.
