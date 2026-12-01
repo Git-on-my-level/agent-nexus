@@ -78,7 +78,10 @@ func (w *Workspace) InitializePrivateAccessIndex(ctx context.Context) error {
 		if version != privateAccessReleaseAVersion {
 			return fmt.Errorf("unsupported private access migration %d", version)
 		}
-		return nil
+		if err := installPrivateAccessIndex(ctx, tx); err != nil {
+			return err
+		}
+		return tx.Commit()
 	}
 	finish := reportMigrationProgress(ctx, privateAccessReleaseAVersion)
 	defer finish()
@@ -86,6 +89,9 @@ func (w *Workspace) InitializePrivateAccessIndex(ctx context.Context) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO ra_private_migration(version) VALUES(?)`, privateAccessReleaseAVersion); err != nil {
+		return err
+	}
+	if err := installPrivateAccessIndex(ctx, tx); err != nil {
 		return err
 	}
 	return tx.Commit()
