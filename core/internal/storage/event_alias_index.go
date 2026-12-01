@@ -21,35 +21,37 @@ const (
 
 // Install only empty schema and the upper watermark at startup. Historical
 // events keep their serving edges until the background job replaces them.
+// Replaying the migration preserves any active backfill position.
 func installEventAliasIndex(ctx context.Context, tx *sql.Tx) error {
 	statements := []string{
-		`CREATE TABLE ` + eventAliasGroup + `(id TEXT PRIMARY KEY,definition TEXT NOT NULL) WITHOUT ROWID`,
-		`CREATE TABLE ` + eventAliasMember + `(event_id TEXT NOT NULL,group_id TEXT NOT NULL,PRIMARY KEY(event_id,group_id)) WITHOUT ROWID`,
-		`CREATE INDEX idx_access_event_alias_members_group ON ` + eventAliasMember + `(group_id,event_id)`,
-		`CREATE TABLE ` + eventAliasState + `(singleton INTEGER PRIMARY KEY CHECK(singleton=1),after_id,upper_id TEXT NOT NULL)`,
-		`INSERT INTO ` + eventAliasState + `(singleton,upper_id) SELECT 1,id FROM events WHERE id IS NOT NULL ORDER BY id DESC LIMIT 1`,
-		`CREATE TRIGGER access_event_alias_group_insert AFTER INSERT ON ` + eventAliasGroup + ` BEGIN
+		`CREATE TABLE IF NOT EXISTS ` + eventAliasGroup + `(id TEXT PRIMARY KEY,definition TEXT NOT NULL) WITHOUT ROWID`,
+		`CREATE TABLE IF NOT EXISTS ` + eventAliasMember + `(event_id TEXT NOT NULL,group_id TEXT NOT NULL,PRIMARY KEY(event_id,group_id)) WITHOUT ROWID`,
+		`CREATE INDEX IF NOT EXISTS idx_access_event_alias_members_group ON ` + eventAliasMember + `(group_id,event_id)`,
+		`CREATE TABLE IF NOT EXISTS ` + eventAliasState + `(singleton INTEGER PRIMARY KEY CHECK(singleton=1),after_id,upper_id TEXT NOT NULL)`,
+		`INSERT INTO ` + eventAliasState + `(singleton,upper_id) SELECT 1,id FROM events WHERE id IS NOT NULL ORDER BY id DESC LIMIT 1
+			ON CONFLICT(singleton) DO NOTHING`,
+		`CREATE TRIGGER IF NOT EXISTS access_event_alias_group_insert AFTER INSERT ON ` + eventAliasGroup + ` BEGIN
 			` + accessSourceInsertPrefix + `SELECT '` + eventAliasKind + `',NEW.id,value FROM json_each(NEW.definition,'$.aliases') WHERE true` + accessSourceInsertSuffix + `
 		END`,
-		`CREATE VIEW ` + eventAliasAttach + `(event_id,group_id,definition) AS SELECT m.event_id,g.id,g.definition FROM ` + eventAliasMember + ` m JOIN ` + eventAliasGroup + ` g ON g.id=m.group_id`,
-		`CREATE TRIGGER access_event_alias_attach_insert INSTEAD OF INSERT ON ` + eventAliasAttach + ` BEGIN
+		`CREATE VIEW IF NOT EXISTS ` + eventAliasAttach + `(event_id,group_id,definition) AS SELECT m.event_id,g.id,g.definition FROM ` + eventAliasMember + ` m JOIN ` + eventAliasGroup + ` g ON g.id=m.group_id`,
+		`CREATE TRIGGER IF NOT EXISTS access_event_alias_attach_insert INSTEAD OF INSERT ON ` + eventAliasAttach + ` BEGIN
 			INSERT INTO ` + eventAliasGroup + ` VALUES(NEW.group_id,NEW.definition) ON CONFLICT(id) DO NOTHING;
 			SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM ` + eventAliasGroup + ` WHERE id=NEW.group_id AND definition=NEW.definition)
 				THEN RAISE(ABORT,'event alias group definition mismatch') END;
 			INSERT INTO ` + eventAliasMember + ` VALUES(NEW.event_id,NEW.group_id) ON CONFLICT DO NOTHING;
 		END`,
-		`CREATE TRIGGER access_event_alias_member_insert AFTER INSERT ON ` + eventAliasMember + ` BEGIN
+		`CREATE TRIGGER IF NOT EXISTS access_event_alias_member_insert AFTER INSERT ON ` + eventAliasMember + ` BEGIN
 			INSERT INTO resource_access_admission_links(origin,origin_id,via_id,parent_kind,parent_id,child_kind,child_id,ledger)
 				VALUES('event_alias',NEW.event_id,0,'` + eventAliasKind + `',NEW.group_id,'event',NEW.event_id,0);
 		END`,
-		`CREATE TRIGGER access_event_alias_member_delete AFTER DELETE ON ` + eventAliasMember + ` BEGIN
+		`CREATE TRIGGER IF NOT EXISTS access_event_alias_member_delete AFTER DELETE ON ` + eventAliasMember + ` BEGIN
 			DELETE FROM resource_access_admission_links WHERE origin='event_alias' AND origin_id=OLD.event_id
 				AND via_id=0 AND parent_kind='` + eventAliasKind + `' AND parent_id=OLD.group_id
 				AND child_kind='event' AND child_id=OLD.event_id AND ledger=0;
 			DELETE FROM ` + eventAliasGroup + ` WHERE id=OLD.group_id
 				AND NOT EXISTS(SELECT 1 FROM ` + eventAliasMember + ` WHERE group_id=OLD.group_id);
 		END`,
-		`CREATE TRIGGER access_event_alias_group_delete AFTER DELETE ON ` + eventAliasGroup + ` BEGIN
+		`CREATE TRIGGER IF NOT EXISTS access_event_alias_group_delete AFTER DELETE ON ` + eventAliasGroup + ` BEGIN
 			DELETE FROM resource_access_edges WHERE source_kind='` + eventAliasKind + `' AND source_id=OLD.id;
 		END`,
 	}
@@ -60,7 +62,7 @@ func installEventAliasIndex(ctx context.Context, tx *sql.Tx) error {
 		accessSourceSelect(source, source.Columns, "NEW.", "") + ` EXCEPT SELECT 'event',NEW.id,target_ref FROM (` +
 		eventAliasAtomsSQL("NEW.id") + ") WHERE true" + accessSourceInsertSuffix
 	for _, op := range []string{"insert", "update", "delete"} {
-		statements = append(statements, `DROP TRIGGER access_events_`+op)
+		statements = append(statements, `DROP TRIGGER IF EXISTS access_events_`+op)
 	}
 	statements = append(statements,
 		`CREATE TRIGGER access_events_insert AFTER INSERT ON events BEGIN `+insert+` END`,
@@ -76,7 +78,7 @@ func installEventAliasIndex(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	for _, op := range []string{"INSERT", "DELETE"} {
-		if _, err := tx.ExecContext(ctx, `CREATE TRIGGER receipt_access_event_alias_member_`+strings.ToLower(op)+` AFTER `+op+` ON `+eventAliasMember+`
+		if _, err := tx.ExecContext(ctx, `CREATE TRIGGER IF NOT EXISTS receipt_access_event_alias_member_`+strings.ToLower(op)+` AFTER `+op+` ON `+eventAliasMember+`
 			BEGIN UPDATE receipt_access_epoch SET version=version+1 WHERE singleton=1; END`); err != nil {
 			return err
 		}

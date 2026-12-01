@@ -3,6 +3,7 @@ package storage
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -12,6 +13,53 @@ import (
 )
 
 const aliasFixtureTime = "2026-10-05T10:00:00Z"
+
+func TestEventAliasMigrationReplay(t *testing.T) {
+	ctx := context.Background()
+	db := mainHistoryDatabase(t, t.TempDir(), eventAliasIndexVersion-1)
+	defer db.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		_, err := db.ExecContext(ctx, q, args...)
+		scopeMust(t, err)
+	}
+	exec(`INSERT INTO events(id,type,ts,actor_id) VALUES('historical-event','message_posted',?,'owner')`, aliasFixtureTime)
+	scopeMust(t, applyMigrations(ctx, db))
+	definition := `{"aliases":["historical-ticket"]}`
+	exec(`INSERT INTO `+eventAliasAttach+` VALUES('historical-event','group',?)`, definition)
+	exec(`UPDATE ` + eventAliasState + ` SET after_id='historical-event' WHERE singleton=1`)
+	exec(`INSERT INTO events(id,type,ts,actor_id) VALUES('later-event','message_posted',?,'owner')`, aliasFixtureTime)
+
+	replay := func() {
+		t.Helper()
+		exec(`DELETE FROM schema_migrations WHERE version=?`, eventAliasIndexVersion)
+		scopeMust(t, applyMigrations(ctx, db))
+		var got string
+		scopeMust(t, db.QueryRowContext(ctx, `SELECT definition FROM `+eventAliasAttach+
+			` WHERE event_id='historical-event' AND group_id='group'`).Scan(&got))
+		if got != definition {
+			t.Fatalf("replay changed group definition to %q", got)
+		}
+	}
+	replay()
+	var after sql.NullString
+	var upper string
+	scopeMust(t, db.QueryRowContext(ctx, `SELECT after_id,upper_id FROM `+eventAliasState+` WHERE singleton=1`).Scan(&after, &upper))
+	if !after.Valid || after.String != "historical-event" || upper != "historical-event" {
+		t.Fatalf("active backfill after=%v upper=%q, want both historical-event", after, upper)
+	}
+
+	done, visited, err := RebuildEventAliasBatch(ctx, db)
+	scopeMust(t, err)
+	if !done || visited != 0 {
+		t.Fatalf("backfill done=%t visited=%d, want true and 0", done, visited)
+	}
+	replay()
+	scopeMust(t, db.QueryRowContext(ctx, `SELECT after_id,upper_id FROM `+eventAliasState+` WHERE singleton=1`).Scan(&after, &upper))
+	if after.Valid || upper != "later-event" {
+		t.Fatalf("recreated backfill after=%v upper=%q, want NULL and later-event", after, upper)
+	}
+}
 
 func TestMigration164PreservesEventAliasAccess(t *testing.T) {
 	ctx := context.Background()

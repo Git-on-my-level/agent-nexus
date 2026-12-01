@@ -3748,7 +3748,7 @@
     "../storage/document_search.go:documentSearchSchema": "e75d2bf4bc976ee9c56bbbf58d46d9ab5d2c970ec2c686f31280baaf0f4bc264",
     "../storage/document_search.go:installDocumentSearch": "59d18555304db1a3427ab7434ece361296993b22bdf56383b8924cb7bd956db0",
     "../storage/event_alias_index.go:eventAliasAttachSQL": "37b39853aef3afac509a64170541127327d9059bc24c0bf3c9d2e8b8ff1e58d6",
-    "../storage/event_alias_index.go:installEventAliasIndex": "15acb72d8b8418b58bd1e72db4152a02acbf5167dfd9913244a11903fdf05483",
+    "../storage/event_alias_index.go:installEventAliasIndex": "d06b9bada43ba3e4b8b8f3995004e53952a5d15ca6e3def06bfcfdb2b36892ea",
     "../storage/event_alias_maintenance.go:RebuildEventAliasBatch": "2a1915f14ab843472feee244db7a2f9be90e8d0af90ffb50e1033694f78cd84a",
     "../storage/event_alias_maintenance.go:RunEventAliasMaintenance": "2f2b81045a6cd36deaa9d2d86306583deb7cb79ae6cbfed330dca1f157165466",
     "../storage/event_alias_maintenance.go:eventAliasPage": "25aac1fde6a668036d9b77b2968d45929a112b04534b1d4f8c8f3da743c1b09a",
