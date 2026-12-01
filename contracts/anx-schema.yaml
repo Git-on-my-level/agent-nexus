@@ -919,8 +919,12 @@ reference_conventions:
         impact and recommendation with why on new asks; --force --reason records an
         explicit override. These additive fields remain optional at the API boundary.
         If a human has to look at something to decide (PR, preview, screenshot, doc, card),
-        attach it as review_links. Core rejects agent-filed review asks without a link unless
-        review_links_waived explains why. A shared batch context link covers its members.
+        attach it as review_links. For human-attention requests, including ask, review
+        and escalate, core checks the title and recommended action for a request to inspect
+        reviewable work. When an agent files such a request without a review link, core
+        returns a review_link_required warning by default. ANX_ASK_REVIEW_LINKS=enforce
+        returns HTTP 422, and off accepts it silently. Authenticated humans, valid
+        review_links_waived reasons and shared batch context links exempt the request.
         Technical detail belongs in details and evidence, collapsed by readers.
         Legacy asks without structured fields render from body, without migration.
 

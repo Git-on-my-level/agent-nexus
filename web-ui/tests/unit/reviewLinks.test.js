@@ -34,6 +34,16 @@ it("backfills the shared anonymized fixtures", () => {
   ]);
 });
 
+it.each([
+  ["review", "Review the mockup?", true],
+  ["escalate", "Approve the build?", true],
+  [" REVIEW ", "Review the mockup?", true],
+  ["review", "Review last week's costs?", false],
+  ["escalate", "Who owns this incident?", false],
+])("classifies %s with title %s", (kind, title, expected) => {
+  expect(needsReview({ kind, title })).toBe(expected);
+});
+
 it("honors server links and resolves legacy workspace cards without guessing a repository", () => {
   expect(
     effectiveReviewLinks({

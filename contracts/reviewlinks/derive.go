@@ -25,12 +25,11 @@ func hasReviewPhrase(text string) bool {
 	return false
 }
 
-// NeedsReview classifies the question and recommended action. Callers account
-// for the authenticated requester, waiver and inherited batch context.
+// NeedsReview classifies a human-attention request by its question and
+// recommended action. Callers account for the authenticated requester, waiver
+// and inherited batch context.
 func NeedsReview(payload map[string]any) bool {
-	kind := strings.TrimSpace(str(payload["kind"]))
-	return (kind == "" || kind == "ask") &&
-		(hasReviewPhrase(str(payload["title"])) || hasReviewPhrase(str(object(payload["recommendation"])["action"])))
+	return hasReviewPhrase(str(payload["title"])) || hasReviewPhrase(str(object(payload["recommendation"])["action"]))
 }
 
 type CardURL func(ref string) string

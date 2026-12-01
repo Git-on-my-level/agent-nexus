@@ -25,9 +25,9 @@ func parseAskReviewLinks(frontmatter []map[string]any, flags []string) ([]map[st
 	return links, violations
 }
 
-func askReviewPayload(kind, title, body, subject string, refs []string, presentation askPresentation, evidence []askEvidenceLink) map[string]any {
+func askReviewPayload(title, body, subject string, refs []string, presentation askPresentation, evidence []askEvidenceLink) map[string]any {
 	payload := map[string]any{
-		"kind": kind, "title": title, "body": body, "subject_ref": subject,
+		"title": title, "body": body, "subject_ref": subject,
 		"related_refs": refs, "review_links": presentation.ReviewLinks,
 		"situation": presentation.Situation, "impact": presentation.Impact, "details": presentation.Details,
 		"evidence": askEvidenceObjects(evidence),

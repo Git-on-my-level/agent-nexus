@@ -53,6 +53,7 @@ type askBatchEntry struct {
 	requesterLabel string              `json:"-"`
 	overrideReason string              `json:"-"`
 	lintWarnings   []string            `json:"-"`
+	missingReview  bool                `json:"-"`
 }
 
 // runAskBatch files 2..10 related asks as one atomic batch through
@@ -195,6 +196,14 @@ func (a *App) runAskBatch(ctx context.Context, args []string, cfg config.Resolve
 			data["preview"] = askBatchPreview(entries, batchContext)
 		}
 		result.Warnings = append(append(result.Warnings, contextWarnings...), askBatchWarnings(entries)...)
+		for index, entry := range entries {
+			if entry.missingReview {
+				result.Warnings = append(result.Warnings, output.Warning{
+					Code:    reviewlinks.RequiredCode,
+					Message: fmt.Sprintf("asks[%d]: %s", index, reviewlinks.RequiredMessage),
+				})
+			}
+		}
 		return result, nil
 	}
 
@@ -394,7 +403,7 @@ func (a *App) prepareAskBatchEntry(
 			hard = append(hard, err.Error())
 		}
 	}
-	candidate := askReviewPayload("ask", entry.Title, entry.Body, entry.SubjectRef, entry.Refs, entry.askPresentation, entry.Evidence)
+	candidate := askReviewPayload(entry.Title, entry.Body, entry.SubjectRef, entry.Refs, entry.askPresentation, entry.Evidence)
 	links := append(reviewlinks.Derive(candidate, nil), entry.sharedLinks...)
 	missingReview := reviewlinks.NeedsReview(candidate) && len(links) == 0
 	waiver, err := askReviewWaiver(entry.ReviewLinksWaived, reasonFlag.value, false, forceFlag.value, missingReview)
@@ -409,13 +418,11 @@ func (a *App) prepareAskBatchEntry(
 	if len(hard) > 0 || evidenceShapeInvalid(entry.Evidence) {
 		return errnorm.WithDetails(errnorm.Usage("invalid_request", fmt.Sprintf("asks[%d]: %s", index, strings.Join(lintErrors, "; "))), map[string]any{"violations": lintErrors, "forceable": false})
 	}
-	if missingReview && waiver == "" {
-		return errnorm.Usage(reviewlinks.RequiredCode, reviewlinks.RequiredMessage)
-	}
 	if len(lintErrors) > 0 && !forceFlag.value {
 		return errnorm.WithDetails(errnorm.Usage("ask_authoring", fmt.Sprintf("asks[%d]: %s; or use --force --reason <explanation>", index, strings.Join(lintErrors, "; "))), map[string]any{"violations": lintErrors, "forceable": true})
 	}
 	entry.lintWarnings = warnings
+	entry.missingReview = missingReview && waiver == ""
 
 	if entry.SubjectRef == "" {
 		return errnorm.Usage("invalid_request", fmt.Sprintf("asks[%d].subject_ref is required; ask batch always names its subject", index))

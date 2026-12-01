@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -96,27 +96,48 @@ func TestReviewLinksHTTP(t *testing.T) {
 		}
 	}
 
-	t.Setenv("ANX_ASK_REVIEW_LINKS", "")
-	defaultWarned := file(agent, "Approve the unlinked screen?", nil, 201)
-	defaultWarnings, _ := defaultWarned["warnings"].([]any)
-	if len(defaultWarnings) != 1 || defaultWarnings[0].(map[string]any)["code"] != reviewlinks.RequiredCode {
-		t.Fatalf("default mode warnings = %v", defaultWarned["warnings"])
+	checkWarnings := func(response map[string]any, events ...any) {
+		t.Helper()
+		warnings, _ := response["warnings"].([]any)
+		if len(warnings) != len(events) {
+			t.Fatalf("warnings = %v, want %d warnings", warnings, len(events))
+		}
+		for i, raw := range warnings {
+			warning := raw.(map[string]any)
+			if warning["code"] != reviewlinks.RequiredCode || warning["ask_ref"] != events[i].(map[string]any)["ref"] {
+				t.Fatalf("unexpected review warning: %v", warning)
+			}
+		}
 	}
 
+	t.Setenv("ANX_ASK_REVIEW_LINKS", "")
+	review := map[string]any{"kind": "review"}
+	defaultWarned := file(agent, "Approve the unlinked screen?", review, 201)
+	checkWarnings(defaultWarned, defaultWarned["event"])
+
 	t.Setenv("ANX_ASK_REVIEW_LINKS", "enforce")
-	missing := file(agent, "Approve PR #10?", nil, 422)
+	missing := file(agent, "Approve PR #10?", review, 422)
 	if err := missing["error"].(map[string]any); err["code"] != reviewlinks.RequiredCode || err["message"] != reviewlinks.RequiredMessage {
 		t.Fatalf("missing link error: %v", err)
 	}
+	file(agent, "Approve PR #10?", map[string]any{"kind": "custom"}, 422)
 	file(agent, "Approve PR #11?", map[string]any{"review_links_waived": "Too short"}, 400)
 	file(agent, "Approve PR #11?", map[string]any{"review_links_waived": "The reviewer already has the restricted link."}, 201)
 	file(human, "Approve the preview?", nil, 201)
 
 	const pull = "https://github.com/example/checkout/pull/12"
-	created := file(agent, "Approve PR #12?", map[string]any{"situation": "Read " + pull + "."}, 201)
-	checkLinks(created["event"].(map[string]any)["payload"].(map[string]any), pull)
+	const derivedTitle = "Approve PR #12?"
+	derived := file(agent, derivedTitle, map[string]any{"situation": "Read " + pull + "."}, 201)["event"].(map[string]any)
+	checkLinks(derived["payload"].(map[string]any), pull)
+	const preview = "https://example.org/checkout-preview"
+	const explicitTitle = "Review the checkout preview?"
+	explicit := file(agent, explicitTitle, map[string]any{"review_links": []map[string]any{
+		{"label": "Checkout preview", "url": preview, "kind": "preview"},
+	}}, 201)["event"].(map[string]any)
+	checkLinks(explicit["payload"].(map[string]any), preview)
 
-	members := []map[string]any{event(agent, "Review the build?", nil), event(agent, "Approve the screenshot?", nil)}
+	escalation := map[string]any{"kind": "escalate"}
+	members := []map[string]any{event(agent, "Review the build?", escalation), event(agent, "Approve the screenshot?", escalation)}
 	call(http.MethodPost, "/asks/batch", agent, map[string]any{"asks": members}, 422)
 	batch := call(http.MethodPost, "/asks/batch", agent, map[string]any{
 		"asks": members,
@@ -128,15 +149,14 @@ func TestReviewLinksHTTP(t *testing.T) {
 	checkLinks(member["batch_context"].(map[string]any), "https://example.org/preview")
 
 	t.Setenv("ANX_ASK_REVIEW_LINKS", "warn")
+	warnedBatch := call(http.MethodPost, "/asks/batch", agent, map[string]any{"asks": members}, 201)
+	checkWarnings(warnedBatch, warnedBatch["events"].([]any)...)
 	request := map[string]any{"request_key": "missing-doc", "event": event(agent, "Approve the draft doc?", nil)}
 	warned := call(http.MethodPost, "/events", agent, request, 201)
-	warnings := warned["warnings"].([]any)
-	if len(warnings) != 1 || warnings[0].(map[string]any)["code"] != reviewlinks.RequiredCode {
-		t.Fatalf("warnings = %v", warnings)
-	}
+	checkWarnings(warned, warned["event"])
 	t.Setenv("ANX_ASK_REVIEW_LINKS", "off")
 	replayed := call(http.MethodPost, "/events", agent, request, 201)
-	if fmt.Sprint(replayed["warnings"]) != fmt.Sprint(warnings) {
+	if !reflect.DeepEqual(replayed["warnings"], warned["warnings"]) {
 		t.Fatalf("retry lost the original warnings: %v", replayed)
 	}
 	silent := file(agent, "Review the unavailable mockup?", nil, 201)
@@ -157,17 +177,35 @@ func TestReviewLinksHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := call(http.MethodGet, "/inbox", human, nil, 200)["items"].([]any)
-	var inboxID string
+	byTitle := make(map[string]map[string]any, len(rows))
 	for _, raw := range rows {
 		item := raw.(map[string]any)
-		if item["title"] == "Review the older preview?" {
-			inboxID = anyString(item["id"])
-			checkLinks(item, legacyPR)
+		byTitle[anyString(item["title"])] = item
+	}
+	for title, stored := range map[string]map[string]any{derivedTitle: derived, explicitTitle: explicit} {
+		inboxItem := byTitle[title]
+		inboxID := anyString(inboxItem["id"])
+		if inboxID == "" {
+			t.Fatalf("ask %q missing from inbox", title)
+		}
+		askRef := url.PathEscape(anyString(stored["ref"]))
+		want := stored["payload"].(map[string]any)["review_links"]
+		lookup := call(http.MethodGet, "/brief/decisions/"+url.PathEscape(inboxID), human, nil, 200)
+		state := call(http.MethodGet, "/asks/"+askRef+"/presentation", human, nil, 200)
+		for path, item := range map[string]map[string]any{
+			"/inbox": inboxItem, "/brief/decisions": lookup["decision"].(map[string]any), "/asks/.../presentation": state,
+		} {
+			if !reflect.DeepEqual(item["review_links"], want) {
+				t.Errorf("%s for %q returned review_links %v, want %v", path, title, item["review_links"], want)
+			}
 		}
 	}
+	legacyItem := byTitle["Review the older preview?"]
+	inboxID := anyString(legacyItem["id"])
 	if inboxID == "" {
 		t.Fatal("legacy ask missing from inbox")
 	}
+	checkLinks(legacyItem, legacyPR)
 	detail := call(http.MethodGet, "/inbox/"+url.PathEscape(inboxID), human, nil, 200)
 	checkLinks(detail["item"].(map[string]any), legacyPR)
 	lookup := call(http.MethodGet, "/brief/decisions/"+url.PathEscape(inboxID), human, nil, 200)

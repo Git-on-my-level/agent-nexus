@@ -123,9 +123,11 @@ We will keep the current queue and capacity, and continue checking that every re
 If a human has to look at something to decide (a PR, preview, screenshot, doc
 or card), attach it with `--review-link 'Label=URL'` or YAML
 `review_links: [{label: Change, url: "https://github.com/example/checkout/pull/123", kind: pr}]`.
-Repeat the flag for up to eight links. The kind is optional. Review asks without
-a link are rejected. Use `--no-review-link --reason "…"` with a reason of at
-least 10 characters, or give that reason as `review_links_waived` in the file.
+Repeat the flag for up to eight links. The kind is optional. Core warns by
+default when an agent files a review ask without a link. A server configured
+with `ANX_ASK_REVIEW_LINKS=enforce` returns HTTP 422. Use
+`--no-review-link --reason "…"` with a reason of at least 10 characters, or give
+that reason as `review_links_waived` in the file.
 The same minimum applies when `--force --reason` supplies a review-link waiver.
 Put supporting sources in `evidence` and typed document, card or topic refs in
 `refs`. Decide shows the review links above the question's context and keeps

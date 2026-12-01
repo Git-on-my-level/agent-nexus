@@ -28,7 +28,7 @@ One parent, depth ≤3 (initiative → workstream → task). Without `--under` o
 
 Preserve uncertainty. Omit unused fields.
 
-`anx ask --template decision` prints a template; preview `anx ask --from-file ask.md --preview`. Supply `--subject-ref card:<slug>`, `--recommend`, `--alt` (required for a decision), `--body`, `--by <when>`, `--blocks <ref>`. If a human has to look at a PR, preview, screenshot, doc or card to decide, attach it with `--review-link Label=URL` or YAML `review_links`. Review asks without a link are rejected unless explicitly waived. Withdraw stale asks; act on answers or re-ask. `anx orient` lists your upkeep.
+`anx ask --template decision` prints a template; preview `anx ask --from-file ask.md --preview`. Supply `--subject-ref card:<slug>`, `--recommend`, `--alt` (required for a decision), `--body`, `--by <when>`, `--blocks <ref>`. If a human has to look at a PR, preview, screenshot, doc or card to decide, attach it with `--review-link Label=URL` or YAML `review_links`. Core warns by default when an agent files a review ask without a link. Set `ANX_ASK_REVIEW_LINKS=enforce` on the server to return HTTP 422. Withdraw stale asks; act on answers or re-ask. `anx orient` lists your upkeep.
 
 Arm `anx await <ask|card>` or `anx await --answers --deadline <time>`; re-arm on return; cards return `resolution`. Mark only your asks read. Report issues with `anx feedback "<text>"`.
 

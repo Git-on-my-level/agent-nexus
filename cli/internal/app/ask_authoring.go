@@ -83,7 +83,8 @@ evidence: []
 # Omit unused optional fields; do not add filler.
 # Keep the title near 80 characters. Answer buttons must stand alone.
 # Attach anything the reader must inspect under review_links: [{label, url, kind}].
-# A review ask is rejected without a link. Set review_links_waived to a reason of at least 10 characters if needed.
+# Core warns by default. A server with ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422.
+# Set review_links_waived to a reason of at least 10 characters if needed.
 # Put technical Markdown and supporting evidence in the collapsed details.
 # When asked for a draft from supplied context, use only that context without
 # research or preparation narration. Tools may only write a requested draft file

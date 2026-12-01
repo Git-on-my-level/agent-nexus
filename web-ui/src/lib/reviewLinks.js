@@ -105,8 +105,9 @@ function inferKind(url, label) {
 }
 
 export function needsReview(ask) {
+  const kind = text(ask?.kind).toLowerCase();
   if (
-    (text(ask?.kind) && ask.kind !== "ask") ||
+    !["", "ask", "review", "escalate"].includes(kind) ||
     ask?.requestedBy?.kind === "human" ||
     ask?.requester_kind === "human"
   )
