@@ -20,6 +20,14 @@
       "transport:requestJSON": 2
     }
   },
+  "lib/components/access/AgentPermissions.svelte": {
+    "classification": "online-only",
+    "reason": "Deliberately online-only: an authority change must never replay later from a device outbox. The unsaved selection is a device-only durable draft; the write is a compare-and-set on expected_grants (409 grants_conflict on a stale read) and failures keep the selection with a visible error.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "setPrincipalGrants": 1
+    }
+  },
   "lib/components/onboarding/WorkspaceTour.svelte": {
     "classification": "stage-2",
     "reason": "TODO: enrollment token creation and cleanup need private-result and original-receipt design.",
@@ -112,8 +120,7 @@
       "unfoldWork": 1,
       "setCardPlan": 1,
       "moveWork": 1,
-      "asksRetire": 1,
-      "setPrincipalGrants": 1
+      "asksRetire": 1
     }
   },
   "lib/refRoute.js": {

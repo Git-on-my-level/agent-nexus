@@ -208,6 +208,14 @@ func TestWorkspaceExecutorRepresentativeCommandGroups(t *testing.T) {
 			wantBodyField: map[string]any{"grant": "auth-admin", "reason": "Maintain workspace authentication"},
 		},
 		{
+			name:          "self scoped multi-grant access request",
+			commandID:     "auth.access-requests.request",
+			arguments:     map[string]any{"body": map[string]any{"grants": []any{"asks.triage", "asks.answer_under_ruling"}, "reason": "Triage the backlog"}},
+			wantMethod:    http.MethodPost,
+			wantPath:      "/auth/access-requests",
+			wantBodyField: map[string]any{"reason": "Triage the backlog"},
+		},
+		{
 			name:          "cards write",
 			commandID:     "cards.create",
 			arguments:     map[string]any{"body": map[string]any{"board_id": "board-1", "card": map[string]any{"title": "Do it"}}},

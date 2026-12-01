@@ -28,6 +28,7 @@ import {
   claimSend,
   forgetSend,
   isKnownOperation,
+  attentionFailure,
   requestRetry,
   retryInLock,
   retryRequested,
@@ -215,18 +216,6 @@ async function send(entry, lease = null) {
     return persist(entry, lease);
   });
   if (standing !== undefined) return standing;
-  if (entry.operation === "auth.grants.set") {
-    const result = await client.setPrincipalGrants(
-      entry.request.id,
-      entry.request.body,
-    );
-    if (
-      result?.principal_id !== entry.request.id ||
-      !Array.isArray(result.grants)
-    )
-      throw new Error("Permission receipt is incomplete.");
-    return result;
-  }
   if (entry.operation === "asks.reopen") {
     const result = await client.asksRetire(
       entry.request.id,
@@ -962,9 +951,13 @@ export async function recoverMutations() {
         .filter((entry) => active(entry) && visible(entry))
         .sort((a, b) => a.createdAt - b.createdAt);
       for (const entry of entries) {
-        if (replayExpired(entry.createdAt) && !entry.failure?.expired) {
+        const failure = attentionFailure(
+          entry,
+          replayExpired(entry.createdAt) && expiredReplayError(),
+        );
+        if (failure) {
           entry.state = "attention";
-          entry.failure = mutationFailure(expiredReplayError());
+          entry.failure = failure;
           volatile.set(entry.key, entry);
           try {
             await persist(entry);

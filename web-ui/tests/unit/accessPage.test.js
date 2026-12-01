@@ -435,7 +435,7 @@ describe("access page", () => {
       requests: [ACCESS_REQUEST],
     });
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-    expect(await screen.findByText(/asks to administer access/)).toBeTruthy();
+    expect(await screen.findByText(/wants Manage agent access/)).toBeTruthy();
     expect(screen.getByText(/ship the release/)).toBeTruthy();
 
     // The section also holds an enrolling machine; act on the request row.
@@ -448,7 +448,7 @@ describe("access page", () => {
     expect(coreClientMock.approveAccessRequest).not.toHaveBeenCalled();
     const confirm = row.querySelector("[data-access-request-confirm]");
     const copy = confirm.textContent.replace(/\s+/g, " ");
-    expect(copy).toContain("decide host enrollments, manage enrollment tokens");
+    expect(copy).toContain("approve and revoke machines");
     expect(copy).toContain(
       "Principal and human invitation revocation still require a person",
     );
@@ -457,8 +457,8 @@ describe("access page", () => {
     expect(copy).not.toContain("shared key on");
     coreClientMock.listAccessRequests.mockResolvedValue({ requests: [] });
     await fireEvent.click(
-      [...confirm.querySelectorAll("button")].find(
-        (button) => button.textContent.trim() === "Grant administration",
+      [...confirm.querySelectorAll("button")].find((button) =>
+        button.textContent.trim().startsWith("Grant to"),
       ),
     );
     await waitFor(() =>
@@ -480,16 +480,27 @@ describe("access page", () => {
       requests: [ACCESS_REQUEST],
     });
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-    await screen.findByText(/asks to administer access/);
+    await screen.findByText(/wants Manage agent access/);
     const row = document.querySelector('[data-access-request="areq_1"]');
     coreClientMock.listAccessRequests.mockResolvedValue({ requests: [] });
     await fireEvent.click(
       [...row.querySelectorAll("button")].find(
-        (button) => button.textContent.trim() === "Deny",
+        (button) => button.textContent.trim() === "Deny…",
+      ),
+    );
+    const form = row.querySelector("[data-access-request-deny]");
+    await fireEvent.input(form.querySelector("input"), {
+      target: { value: "Use the release bot" },
+    });
+    await fireEvent.click(
+      [...form.querySelectorAll("button")].find(
+        (button) => button.textContent.trim() === "Deny request",
       ),
     );
     await waitFor(() =>
-      expect(coreClientMock.denyAccessRequest).toHaveBeenCalledWith("areq_1"),
+      expect(coreClientMock.denyAccessRequest).toHaveBeenCalledWith("areq_1", {
+        reason: "Use the release bot",
+      }),
     );
     expect(coreClientMock.approveAccessRequest).not.toHaveBeenCalled();
     expect(await screen.findByText(/Its access is unchanged/)).toBeTruthy();
@@ -548,7 +559,7 @@ describe("access page", () => {
         requests: [ACCESS_REQUEST],
       });
       render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-      await screen.findByText(/asks to administer access/);
+      await screen.findByText(/wants Manage agent access/);
       const row = document.querySelector('[data-access-request="areq_1"]');
 
       // Put a poll in flight that still carries the undecided row, then
@@ -564,11 +575,19 @@ describe("access page", () => {
 
       await fireEvent.click(
         [...row.querySelectorAll("button")].find(
-          (button) => button.textContent.trim() === "Deny",
+          (button) => button.textContent.trim() === "Deny…",
+        ),
+      );
+      await fireEvent.click(
+        [...row.querySelectorAll("button")].find(
+          (button) => button.textContent.trim() === "Deny request",
         ),
       );
       await waitFor(() =>
-        expect(coreClientMock.denyAccessRequest).toHaveBeenCalledWith("areq_1"),
+        expect(coreClientMock.denyAccessRequest).toHaveBeenCalledWith(
+          "areq_1",
+          { reason: "" },
+        ),
       );
       releaseStalePoll();
       // The decided row must not come back with its controls live.
@@ -591,7 +610,7 @@ describe("access page", () => {
       requests: [ACCESS_REQUEST],
     });
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-    expect(await screen.findByText(/asks to administer access/)).toBeTruthy();
+    expect(await screen.findByText(/wants Manage agent access/)).toBeTruthy();
     expect(screen.getByText(/ship the release/)).toBeTruthy();
     await waitFor(() => expect(get(pendingAccessCount).count).toBe(2));
 
@@ -614,7 +633,7 @@ describe("access page", () => {
     );
     expect(document.querySelector("[data-access-request]")).toBeNull();
     expect(screen.queryByText(/ship the release/)).toBeNull();
-    expect(screen.queryByText(/asks to administer access/)).toBeNull();
+    expect(screen.queryByText(/wants Manage agent access/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Approve…" })).toBeTruthy();
     // The enrollment this reader may still decide is the only Approve left.
     expect(screen.getAllByRole("button", { name: "Approve…" })).toHaveLength(1);
@@ -642,7 +661,7 @@ describe("access page", () => {
       active_human_principal_count: 1,
     });
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-    expect(await screen.findByText(/asks to administer access/)).toBeTruthy();
+    expect(await screen.findByText(/wants Manage agent access/)).toBeTruthy();
     // The people list shows this principal once.
     await waitFor(() =>
       expect(screen.getAllByText("someone@example.com").length).toBe(1),
@@ -684,7 +703,7 @@ describe("access page", () => {
       new Error("the grant could not be recorded"),
     );
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-    await screen.findByText(/asks to administer access/);
+    await screen.findByText(/wants Manage agent access/);
     const row = document.querySelector('[data-access-request="areq_1"]');
     await fireEvent.click(
       [...row.querySelectorAll("button")].find(
@@ -693,8 +712,8 @@ describe("access page", () => {
     );
     const adminReadsBefore = coreClientMock.listPrincipals.mock.calls.length;
     await fireEvent.click(
-      [...row.querySelectorAll("button")].find(
-        (button) => button.textContent.trim() === "Grant administration",
+      [...row.querySelectorAll("button")].find((button) =>
+        button.textContent.trim().startsWith("Grant to"),
       ),
     );
     expect(

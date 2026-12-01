@@ -54,11 +54,24 @@ func hostRoster(ctx context.Context, opts handlerOptions) (map[string]commandcen
 	return byID, nil
 }
 
-func hostWithRoster(host auth.Host, byID map[string]commandcenter.Summary) hostRosterView {
+// hostWithRoster attaches each agent's grants only for a human or auth-admin
+// reader, like rosterForReader does for last_used_at: who holds which grant
+// is a target list for anyone who can claim a name on that host. A request
+// with no cached principal (a host-signed PATCH) sees none.
+func hostWithRoster(ctx context.Context, host auth.Host, byID map[string]commandcenter.Summary) hostRosterView {
+	principal, _ := ctx.Value(principalContextKey{}).(*auth.Principal)
+	showGrants := isAuthAdminPrincipal(principal)
 	out := hostRosterView{Host: host, Agents: []commandcenter.Summary{}}
 	for _, child := range host.Agents {
 		if item, ok := byID[child.ID]; ok {
-			item.Grants = &child.Grants
+			item.Grants = nil
+			if showGrants {
+				grants := child.Grants
+				if grants == nil {
+					grants = []string{}
+				}
+				item.Grants = &grants
+			}
 			out.Agents = append(out.Agents, item)
 		}
 	}
@@ -458,7 +471,7 @@ func handleHostRoutes(w http.ResponseWriter, r *http.Request, opts handlerOption
 		}
 		views := make([]hostRosterView, 0, len(items))
 		for _, host := range items {
-			views = append(views, hostWithRoster(host, byID))
+			views = append(views, hostWithRoster(r.Context(), host, byID))
 		}
 		writeJSON(w, 200, map[string]any{"hosts": views})
 		return
@@ -523,7 +536,7 @@ func handleHostRoutes(w http.ResponseWriter, r *http.Request, opts handlerOption
 			hostError(w, r, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"host": hostWithRoster(h, byID)})
+		writeJSON(w, 200, map[string]any{"host": hostWithRoster(r.Context(), h, byID)})
 	case http.MethodPatch:
 		raw, ok := hostRawBody(w, r)
 		if !ok {
@@ -581,7 +594,7 @@ func handleHostRoutes(w http.ResponseWriter, r *http.Request, opts handlerOption
 			writeError(w, 503, "runs_unavailable", "agent roster is unavailable")
 			return
 		}
-		writeJSON(w, 200, map[string]any{"host": hostWithRoster(h, byID)})
+		writeJSON(w, 200, map[string]any{"host": hostWithRoster(r.Context(), h, byID)})
 	case http.MethodDelete:
 		admin, ok := hostAdmin(w, r, opts)
 		if !ok {
@@ -598,7 +611,7 @@ func handleHostRoutes(w http.ResponseWriter, r *http.Request, opts handlerOption
 			writeError(w, 503, "runs_unavailable", "agent roster is unavailable")
 			return
 		}
-		writeJSON(w, 200, map[string]any{"host": hostWithRoster(h, byID)})
+		writeJSON(w, 200, map[string]any{"host": hostWithRoster(r.Context(), h, byID)})
 	default:
 		writeError(w, 404, "not_found", "endpoint not found")
 	}

@@ -420,8 +420,9 @@ func SupportsIdempotencyKey(id, method string) bool {
 	if method == "GET" || method == "HEAD" {
 		return false
 	}
-	// Access requests are naturally idempotent per principal/grant, and the
-	// HTTP body accepts only grant and reason, never an injected request_key.
+	// A pending access request already covering the grants is returned on
+	// retry, and the HTTP body accepts only grant(s) and reason, never an
+	// injected request_key.
 	if id == "auth.access-requests.request" {
 		return false
 	}

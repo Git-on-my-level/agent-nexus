@@ -332,7 +332,7 @@ test("badges pending access on the account trigger and the Access item", async (
   await expect(page.locator("[data-pending-access-count]")).toHaveText("2");
   await expect(page.locator("[data-host-enrollment]")).toHaveCount(2);
   await expect(page.locator("[data-access-request]")).toHaveCount(1);
-  await expect(page.getByText(/asks to administer access/)).toBeVisible();
+  await expect(page.getByText(/wants Manage agent access/)).toBeVisible();
 
   // And on the Access item itself, once the menu is open.
   await page.getByRole("button", { name: /^Account menu/ }).click();
@@ -348,10 +348,9 @@ test("badges pending access on the account trigger and the Access item", async (
   );
   state.requests = [];
   state.pending = [];
-  await page
-    .locator('[data-access-request="areq_1"]')
-    .getByRole("button", { name: "Deny", exact: true })
-    .click();
+  const requestRow = page.locator('[data-access-request="areq_1"]');
+  await requestRow.getByRole("button", { name: "Deny…" }).click();
+  await requestRow.getByRole("button", { name: "Deny request" }).click();
   await expect(page.locator("[data-access-trigger-count]")).toHaveCount(0);
   await expect(page.locator("[data-pending-access]")).toHaveCount(0);
   await expect(

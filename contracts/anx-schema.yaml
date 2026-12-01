@@ -1489,17 +1489,22 @@ plan_health_inputs:
 # Compatibility: aliases is an exact-key alternate spelling of identifier_aliases.
 
 access_requests:
-  grants: [auth-admin]
-  statuses: [pending, approved, denied]
+  grants: [access.admin, asks.triage, asks.answer_under_ruling]
+  grant_aliases: {auth-admin: access.admin}
+  statuses: [pending, approved, denied, expired]
+  pending_ttl: 14d
   semantics:
-    - Agents request grants only for their authenticated principal with a reason.
-    - Requests are durable and idempotent per principal and grant; retries preserve the original reason and terminal decision.
-    - Only active humans approve or deny. Approval performs the existing auth-admin grant in the same transaction as the decision and Inbox response.
-    - Each request creates a review Inbox item. Its access_request_id, requested_grant and requester_principal_id correlate the structured request.
+    - Agents request grants only for their authenticated principal with a reason. One request may name several grants; asks.* grants are only for host agents and adapter names (claude, codex, cursor, omp, generic) cannot request access.admin.
+    - Grants the agent already holds are dropped from the request; a request that would add nothing fails with already_granted.
+    - While a pending request covers the remaining grants, a repeat returns it unchanged (same id, original reason). A denied, expired or approved request does not block a new one, so an agent can ask again after a denial or after a grant is revoked.
+    - A pending request expires 14 days after it was made. Expired requests stop being listed and counted, their Inbox item closes as lapsed, and the requester's await ends as expired.
+    - Only active humans approve or deny. Approval merges the requested grants into the agent's current grants (never removes one) through the same grant writer and audit as auth.grants.set, in the same transaction as the decision and Inbox response. Denial may carry a reason the agent can read.
+    - The auth audit log records access_request_submitted, access_request_approved, access_request_denied and access_request_expired, and approval also records agent_grants_changed with the request id.
+    - Each request creates a review Inbox item. Its access_request_id, requested_grant, requested_grants and requester_principal_id correlate the structured request.
     - The existing Inbox respond flow accepts approved or rejected for access requests; answered and acknowledged return 400 invalid_request without any response event or mutation.
     - Pending counts include requests and unexpired host enrollments awaiting completion (pending or approved).
     - Inbox correlation is server-owned in the persisted access-request row. Generic attention-event payload fields never authorize grants or choose their target.
-    - The requesting agent awaits access-request:<id> through the existing ask subscription and outcome stream. Approved exits 0 and denied exits 9. Another agent cannot read that request by typed ref, event id, or public event handle. The decision reuses the ask answer wake.
+    - The requesting agent awaits access-request:<id> through the existing ask subscription and outcome stream. Approved exits 0, denied exits 9 and expired exits 12. Another agent cannot read that request by typed ref, event id, or public event handle. The decision reuses the ask answer wake.
 
 visual_report_review:
   provenance_classes: [live, authored]
@@ -1537,6 +1542,10 @@ work_summary:
 grants:
   values: [access.admin, asks.triage, asks.answer_under_ruling]
   description: A human sets permissions for an agent name on a host. People hold all grants implicitly. The legacy auth_admin flag means access.admin.
+  rules:
+    - Any process holding a host's key can claim any of its agent names, so a grant on a host agent is trusted to that whole machine. access.admin is never added to an adapter name on a host (claude, codex, cursor, omp, generic); an adapter that already holds it keeps it until a person removes it.
+    - Archiving an agent, by a person or by the inactivity sweep, clears its grants. Restoring it, or a host assertion that reuses an inactive name, never restores them; a person grants again.
+    - Grant writes may carry the grants the writer last read; a mismatch changes nothing and returns grants_conflict with the current grants.
 
 promises:
   description: >
@@ -1591,7 +1600,7 @@ brief:
   initiative_order: "past_promise (longest past first), moving (soonest promise first), no_promise (oldest last evidence first), done (most recent first)."
   rules:
     - "Every count and ref is filtered by the reader's access; nothing reveals a withheld ref, title or value."
-    - "Reads are bounded: indexed lookups, at most section_limit rows per section, truncated flags when more exist."
+    - "List sections use bounded indexed lookups and read one row past their limit to detect truncation. FYI collapses repeated headlines from up to 40 candidate notes into at most 10 headlines. Its truncated flag is set when a distinct headline exceeds the display limit or a note remains beyond the candidate scan. No section counts a total."
     - "decide_by is derived from human_attention_requested payload.by; overdue_for is now minus decide_by when positive, 0 before, null without decide_by."
     - "followed_recommendation is true when the response text equals the first response proposal."
     - "For agent readers, an initiative carries yours: true when the calling agent is assigned to the card, participates in it, or authored its counted promise."

@@ -633,6 +633,18 @@ does not exempt a direct network sender. Run
 `pnpm -C web-ui exec vitest run tests/unit/durableInputContract.test.js`.
 This is a conservative syntactic guard, not arbitrary JavaScript dataflow proof.
 
+### Online-only permission changes
+
+`auth.grants.set` left the outbox on purpose. A permission change typed into a
+stale or offline tab must never replay later, so the Access grant control keeps
+its unsaved selection as a device-only draft (`grants:<principal-id>`) and
+sends one online `PUT /auth/principals/{id}/grants` carrying
+`expected_grants`, the grants the page read. Core refuses a stale read with
+409 `grants_conflict` and changes nothing; the page re-reads and keeps the
+reader's selection with a visible error. The allowlist marks the call
+`online-only`. Rows an older build queued under `auth.grants.set` are never
+sent: they turn into attention rows telling the reader to redo the change.
+
 ### Host exclusion draft recovery
 
 Access's host exclusion input checkpoints every keystroke under

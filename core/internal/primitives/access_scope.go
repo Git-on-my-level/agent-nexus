@@ -195,7 +195,7 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 	add("ask_delivery_attempts", "EXISTS (SELECT 1 FROM ask_deliveries d WHERE d.id=_row.delivery_id)")
 	add("ask_subject_close_queue", denied("card", "_row.card_id"))
 	add("ask_subjects", denied("event", "_row.ask_id")+" AND "+denied("card", "_row.card_id"))
-	add("access_requests", denied("event", "_row.request_event_id")+" AND "+cleanJSON("_row.reason"))
+	add("access_requests", denied("event", "_row.request_event_id")+" AND "+cleanJSON("_row.reason")+" AND "+cleanJSON("_row.decision_reason"))
 	add("human_attention_response_claims", denied("event", "_row.request_event_id")+" AND "+denied("event", "_row.response_event_id")+" AND "+cleanJSON("_row.response_json"))
 	// Batch claims carry their member ask ids inside response_json
 	// ($.answers[*].ask_ref, "event:<id>"), so the member probe walks the JSON

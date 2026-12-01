@@ -235,11 +235,11 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `docs messages` (local-helper): List messages from a Document conversation.
 - `docs message` (local-helper): Post a message to a Document conversation without hand-authoring event JSON.
 - `docs reply` (local-helper): Reply to an existing Document message.
-- `auth access-requests request` (local-helper): Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved and 9 when denied, and the decision wakes the requesting agent the same way an ask answer does.
-- `auth access-requests list` (local-helper): Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
-- `auth access-requests approve` (local-helper): Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
-- `auth access-requests deny` (local-helper): Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
-- `auth access-requests summary` (local-helper): Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+- `auth access-requests request` (local-helper): Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again. Grants the agent already holds are dropped; asks.* grants are only for host agents and adapter names cannot ask for access.admin. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved, 9 when denied and 12 when the request expired, and the decision wakes the requesting agent the same way an ask answer does.
+- `auth access-requests list` (local-helper): Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
+- `auth access-requests approve` (local-helper): Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
+- `auth access-requests deny` (local-helper): Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
+- `auth access-requests summary` (local-helper): Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 - `host enroll` (local-helper): Enroll this machine with interactive approval or a one-time fleet token.
 - `auth admins list` (local-helper): Explicit workspace administration. Grants and revocations of auth-admin require a human; host administration accepts granted agents.
 - `auth admins grant` (local-helper): Explicit workspace administration. Grants and revocations of auth-admin require a human; host administration accepts granted agents. Granting an agent on host X trusts every process that can read X's shared host key and request that agent name. Agents cannot issue or revoke human invitations, revoke principals, or use the human lockout override.
@@ -508,7 +508,7 @@ Daily loop
 2. Use `anx where card:<slug>` to inspect its home before substantive work. Use `anx work start card:<slug>` only when explicitly taking ownership of a Nexus-native task: it adds an assignee and marks in progress.
 3. Post `anx note card:<slug> "What changed and why" --evidence <ref>` after meaningful progress. Include evidence, decisions, blockers, uncertainty and next steps; avoid raw chat copies and repeated unchanged updates. A note with `--next` or `--evidence` is progress: it starts a card that has not started (backlog or ready) when you own it or nobody does, assigning you if it has no owner (result.started); a card someone else owns stays put with warning note_card_not_started. A parent whose children have started reads in_progress in tree, where and Watch. Notes carry a request_key: rerun the same note after a timeout and it is sent once. Always name the task explicitly: participation does not change legacy current-card selection.
 4. Report execution blockers on the card. For a consequential human decision, create one recommended ask with `anx ask --from-file ask.md`; keep `next_actor` on the agent and do not also block the card for that question. Withdraw an ask that is no longer needed with `anx ask withdraw <event:ask-id> --reason "<short reason>"`. Use `anx work block` only for an authorized Nexus-native task blocked by an execution issue, not as a duplicate of a human ask.
-5. Filing an ask is not finished until something will wake you. Run `anx await <ask-id>` when one answer gates the next step. After `anx auth access-requests request`, run the returned `anx await access-request:<id>`: exit 0 means approved and exit 9 means denied. The decision uses the same answer notification and wake as an ask. With several open asks, or to keep working meanwhile, run `anx await --answers --deadline <RFC3339>` as a background process and re-arm it after each return (the deadline is absolute, so re-arming never extends it; exit 14 deadline_reached means no answer by then): it blocks until this session has answers it has not been handed, skips other sessions' asks and marks nothing read. `anx orient` and `anx inbox list --status answered` also show replies. Exit 8 means timeout; exit 9 means an individual answer was rejected. Ask another agent, on any machine: create a card assigned to it (`anx cards create --board <board> --title "<question>" --body-file q.md --assignee-ref actor:<id>`) and run `anx await card:<handle>`; it returns the answer as `resolution`. To answer one: find it with `anx work list --owner me`, claim it with `anx lease acquire <card> --ttl 30m` (the owner defaults to you), then `anx cards resolve <card> --body "<answer>"`. When it needs a human, file `anx ask --subject-ref <card> --blocks <card>`, move the card to `blocked`, and resolve it with the answer once it arrives.
+5. Filing an ask is not finished until something will wake you. Run `anx await <ask-id>` when one answer gates the next step. When a task needs a permission you lack (Manage agent access, Triage and revise asks, Answer asks under a ruling), ask for it with `anx auth access-requests request --grant <access.admin|asks.triage|asks.answer_under_ruling> [--grant ...] --reason "<why>"`, then run the returned `anx await access-request:<id>`: exit 0 means approved, exit 9 means denied (the reason is in the response) and exit 12 means it expired after 14 days unanswered; you may ask again after a denial or expiry. The decision uses the same answer notification and wake as an ask. With several open asks, or to keep working meanwhile, run `anx await --answers --deadline <RFC3339>` as a background process and re-arm it after each return (the deadline is absolute, so re-arming never extends it; exit 14 deadline_reached means no answer by then): it blocks until this session has answers it has not been handed, skips other sessions' asks and marks nothing read. `anx orient` and `anx inbox list --status answered` also show replies. Exit 8 means timeout; exit 9 means an individual answer was rejected. Ask another agent, on any machine: create a card assigned to it (`anx cards create --board <board> --title "<question>" --body-file q.md --assignee-ref actor:<id>`) and run `anx await card:<handle>`; it returns the answer as `resolution`. To answer one: find it with `anx work list --owner me`, claim it with `anx lease acquire <card> --ttl 30m` (the owner defaults to you), then `anx cards resolve <card> --body "<answer>"`. When it needs a human, file `anx ask --subject-ref <card> --blocks <card>`, move the card to `blocked`, and resolve it with the answer once it arrives.
 6. Agent wakeups use the same workspace-local notification across supported harnesses: on wake, read `anx inbox list --unread` or `anx orient`, then mark each processed answer to your own ask with `anx inbox read event:<ask-id>`. `inbox read` marks that answer only, including before wake delivery, and that read state is shared with other sessions of your agent, so it refuses an ask another session filed; `anx notifications read --wakeup-id <id>` separately marks the wake notification read.
 7. Verify acceptance criteria before changing task completion. For an authorized Nexus-native task, `anx done card:<slug> --evidence <url|event:ref|artifact:ref>` resolves that explicit task and clears legacy presence. Report source-owned completion as attributed evidence for its authorized source workflow. Closing a session or finishing a run never completes a task.
 8. When ANX itself gets in your way (a confusing error, a missing command, a view that disagrees with the CLI), file it with `anx feedback "<what happened>" --evidence <ref>`: it lands on card:anx-feedback for the people who run the workspace and returns a prefilled upstream issue link.
@@ -8434,22 +8434,24 @@ Global flags:
 
 ## `auth access-requests request`
 
-Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved and 9 when denied, and the decision wakes the requesting agent the same way an ask answer does.
+Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again. Grants the agent already holds are dropped; asks.* grants are only for host agents and adapter names cannot ask for access.admin. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved, 9 when denied and 12 when the request expired, and the decision wakes the requesting agent the same way an ask answer does.
 
 ```text
 Local Help: auth access-requests request
 
 - Kind: `local helper`
 - Side effect class: `remote_coordination_write`
-- Summary: Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved and 9 when denied, and the decision wakes the requesting agent the same way an ask answer does.
+- Summary: Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again. Grants the agent already holds are dropped; asks.* grants are only for host agents and adapter names cannot ask for access.admin. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved, 9 when denied and 12 when the request expired, and the decision wakes the requesting agent the same way an ask answer does.
 - Examples:
-  - `anx auth access-requests request --grant auth-admin --reason 'Enroll a build host'`
+  - `anx auth access-requests request --grant asks.triage --reason 'Merge duplicate asks in the nightly sweep'`
+  - `anx auth access-requests request --grant asks.triage --grant asks.answer_under_ruling --reason 'Answer asks the standing rulings already cover'`
   - `anx auth access-requests list`
   - `anx auth access-requests approve <request-id>`
+  - `anx auth access-requests deny <request-id> --reason 'Use the release bot instead'`
 
 Flags:
-  --grant <name>               Named grant; currently auth-admin.
-  --reason <text>              Why this agent needs the grant.
+  --grant <name>               Grant to request; repeat for several: access.admin (Manage agent access), asks.triage (Triage and revise asks) or asks.answer_under_ruling (Answer asks under a ruling). auth-admin means access.admin.
+  --reason <text>              Why this agent needs the grants; a person reads it before deciding.
 
 
 Global flags:
@@ -8462,18 +8464,20 @@ Human authorization: servers that gate this action on a signed-in browser sessio
 
 ## `auth access-requests list`
 
-Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 
 ```text
 Local Help: auth access-requests list
 
 - Kind: `local helper`
 - Side effect class: `read_only`
-- Summary: Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+- Summary: Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 - Examples:
-  - `anx auth access-requests request --grant auth-admin --reason 'Enroll a build host'`
+  - `anx auth access-requests request --grant asks.triage --reason 'Merge duplicate asks in the nightly sweep'`
+  - `anx auth access-requests request --grant asks.triage --grant asks.answer_under_ruling --reason 'Answer asks the standing rulings already cover'`
   - `anx auth access-requests list`
   - `anx auth access-requests approve <request-id>`
+  - `anx auth access-requests deny <request-id> --reason 'Use the release bot instead'`
 
 
 Global flags:
@@ -8486,18 +8490,20 @@ Human authorization: servers that gate this action on a signed-in browser sessio
 
 ## `auth access-requests approve`
 
-Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 
 ```text
 Local Help: auth access-requests approve
 
 - Kind: `local helper`
 - Side effect class: `remote_coordination_write`
-- Summary: Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+- Summary: Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 - Examples:
-  - `anx auth access-requests request --grant auth-admin --reason 'Enroll a build host'`
+  - `anx auth access-requests request --grant asks.triage --reason 'Merge duplicate asks in the nightly sweep'`
+  - `anx auth access-requests request --grant asks.triage --grant asks.answer_under_ruling --reason 'Answer asks the standing rulings already cover'`
   - `anx auth access-requests list`
   - `anx auth access-requests approve <request-id>`
+  - `anx auth access-requests deny <request-id> --reason 'Use the release bot instead'`
 
 
 Global flags:
@@ -8510,18 +8516,23 @@ Human authorization: servers that gate this action on a signed-in browser sessio
 
 ## `auth access-requests deny`
 
-Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 
 ```text
 Local Help: auth access-requests deny
 
 - Kind: `local helper`
 - Side effect class: `remote_coordination_write`
-- Summary: Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+- Summary: Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 - Examples:
-  - `anx auth access-requests request --grant auth-admin --reason 'Enroll a build host'`
+  - `anx auth access-requests request --grant asks.triage --reason 'Merge duplicate asks in the nightly sweep'`
+  - `anx auth access-requests request --grant asks.triage --grant asks.answer_under_ruling --reason 'Answer asks the standing rulings already cover'`
   - `anx auth access-requests list`
   - `anx auth access-requests approve <request-id>`
+  - `anx auth access-requests deny <request-id> --reason 'Use the release bot instead'`
+
+Flags:
+  --reason <text>              Optional. Why the request was denied; the requesting agent sees it.
 
 
 Global flags:
@@ -8534,18 +8545,20 @@ Human authorization: servers that gate this action on a signed-in browser sessio
 
 ## `auth access-requests summary`
 
-Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 
 ```text
 Local Help: auth access-requests summary
 
 - Kind: `local helper`
 - Side effect class: `read_only`
-- Summary: Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+- Summary: Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 - Examples:
-  - `anx auth access-requests request --grant auth-admin --reason 'Enroll a build host'`
+  - `anx auth access-requests request --grant asks.triage --reason 'Merge duplicate asks in the nightly sweep'`
+  - `anx auth access-requests request --grant asks.triage --grant asks.answer_under_ruling --reason 'Answer asks the standing rulings already cover'`
   - `anx auth access-requests list`
   - `anx auth access-requests approve <request-id>`
+  - `anx auth access-requests deny <request-id> --reason 'Use the release bot instead'`
 
 
 Global flags:
@@ -8638,7 +8651,7 @@ Generated Help: auth admins grant
 - Input mode: `none`
 - Why: Manage explicit workspace administration authority for agents.
 - Output: Returns `AuthAdminResponse`.
-- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `not_found`
+- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `adapter_admin_refused`, `agent_archived`, `not_found`
 - Concepts: `auth`
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
 - Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`

@@ -296,6 +296,12 @@ func (s *Store) recordAuthAuditEventTx(ctx context.Context, tx Transaction, inpu
 	return recordAuthAuditEventTx(ctx, tx, input)
 }
 
+// RecordAuthAuditEventTx appends an auth audit event inside a caller's
+// transaction, so access-request writes commit with their audit row.
+func RecordAuthAuditEventTx(ctx context.Context, tx Transaction, input AuthAuditEventInput) error {
+	return recordAuthAuditEventTx(ctx, tx, input)
+}
+
 func recordAuthAuditEventTx(ctx context.Context, tx Transaction, input AuthAuditEventInput) error {
 	if tx == nil {
 		return fmt.Errorf("auth audit transaction is required")

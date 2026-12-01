@@ -68,9 +68,14 @@ export function pendingEnrollment(entry, now = Date.now()) {
   return Number.isFinite(expiresAt) ? expiresAt > now : false;
 }
 
-/** A request an agent made that nobody has decided yet. */
-function pendingRequest(entry) {
-  return String(entry?.status ?? "pending") === "pending";
+/**
+ * A request an agent made that nobody has decided yet and that has not
+ * expired. Older cores send no expiry; those requests count until decided.
+ */
+function pendingRequest(entry, now) {
+  if (String(entry?.status ?? "pending") !== "pending") return false;
+  const expiresAt = Date.parse(entry?.expires_at ?? "");
+  return Number.isFinite(expiresAt) ? expiresAt > now : true;
 }
 
 /**
@@ -81,7 +86,8 @@ function pendingRequest(entry) {
  */
 export function countPendingAccessItems(sources = {}, now = Date.now()) {
   return (
-    list(sources.accessRequests).filter(pendingRequest).length +
+    list(sources.accessRequests).filter((entry) => pendingRequest(entry, now))
+      .length +
     list(sources.enrollments).filter((entry) => pendingEnrollment(entry, now))
       .length
   );

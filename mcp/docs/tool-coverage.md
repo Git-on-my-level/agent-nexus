@@ -133,7 +133,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | auth.access-requests.approve | auth | POST | /auth/access-requests/{request_id}/approve | unsupported_interactive | human-only privileged grant approval requires human judgment |
 | auth.access-requests.deny | auth | POST | /auth/access-requests/{request_id}/deny | unsupported_interactive | human-only privileged grant denial requires human judgment |
 | auth.access-requests.list | auth | GET | /auth/access-requests | unsupported_interactive | human-only pending access inventory |
-| auth.access-requests.request | auth | POST | /auth/access-requests | exposed_write | self-scoped privileged grant request; approval remains human-only |
+| auth.access-requests.request | auth | POST | /auth/access-requests | exposed_write | self-scoped grant request (access.admin, asks.triage, asks.answer_under_ruling); approval remains human-only |
 | auth.access-requests.summary | auth | GET | /auth/access/summary | unsupported_interactive | human-only pending access inventory count |
 | auth.admins.grant | auth | POST | /auth/admins/{principal_id}/grant | gated_admin | delegating auth-admin requires a human principal |
 | auth.admins.list | auth | GET | /auth/admins | gated_admin | explicit agent grant inventory is administrative |

@@ -449,7 +449,7 @@ func handleRespondInboxBatch(
 	}
 	stored, replayed, err := appendBatch(r.Context(), actorID, batchID, effectiveItemID, req.IdempotencyKey, hash, members, responseFields)
 	if err != nil {
-		if writePrimitiveQuotaViolationError(w, err) {
+		if writePrimitiveQuotaViolationError(w, err) || writeGrantPolicyError(w, err) {
 			return
 		}
 		if errors.Is(err, primitives.ErrInvalidAccessDecision) || errors.Is(err, auth.ErrInvalidRequest) || errors.Is(err, auth.ErrAgentNotFound) {
