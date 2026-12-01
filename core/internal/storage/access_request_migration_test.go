@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestAccessRequestMigration164Replays(t *testing.T) {
+func TestAccessRequestMigration165Replays(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	db := mainHistoryDatabase(t, t.TempDir(), 163)
@@ -42,16 +42,16 @@ func TestAccessRequestMigration164Replays(t *testing.T) {
 			}
 		}
 		var count int
-		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE name='access_requests_v164'`).Scan(&count); err != nil || count != 0 {
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE name='access_requests_v165'`).Scan(&count); err != nil || count != 0 {
 			t.Fatalf("migration scratch table count = %d, err = %v", count, err)
 		}
 	}
 	for _, stage := range []string{"legacy", "replay"} {
 		t.Run(stage, func(t *testing.T) {
-			if _, err := db.ExecContext(ctx, `CREATE TABLE access_requests_v164(id TEXT PRIMARY KEY)`); err != nil {
+			if _, err := db.ExecContext(ctx, `CREATE TABLE access_requests_v165(id TEXT PRIMARY KEY)`); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version=164`); err != nil {
+			if _, err := db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version=165`); err != nil {
 				t.Fatal(err)
 			}
 			if err := applyMigrations(ctx, db); err != nil {
