@@ -585,7 +585,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `none`
 - Why: Request and review explicit workspace authority.
 - Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `agent_required`, `human_required`, `invalid_request`, `not_found`, `conflict`
+- Error codes: `auth_required`, `invalid_token`, `agent_revoked`, `human_required`, `invalid_json`, `invalid_request`, `request_too_large`, `not_found`, `conflict`, `access_request_expired`, `adapter_admin_refused`, `agent_archived`, `quota_exceeded`, `primitives_unavailable`
 - Output: Returns `AccessRequestResponse`.
 - Agent notes: Agents request their own grant. Humans alone decide requests and read the Access queue.
 
@@ -598,7 +598,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `flags`
 - Why: Request and review explicit workspace authority.
 - Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `agent_required`, `human_required`, `invalid_request`, `not_found`, `conflict`, `access_request_expired`
+- Error codes: `auth_required`, `invalid_token`, `agent_revoked`, `agent_archived`, `human_required`, `invalid_json`, `invalid_request`, `request_too_large`, `not_found`, `conflict`, `access_request_expired`, `quota_exceeded`, `primitives_unavailable`
 - Output: Returns `AccessRequestResponse`.
 - Agent notes: Agents request their own grant. Humans alone decide requests and read the Access queue.
 

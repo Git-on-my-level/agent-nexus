@@ -1600,7 +1600,7 @@ brief:
   initiative_order: "past_promise (longest past first), moving (soonest promise first), no_promise (oldest last evidence first), done (most recent first)."
   rules:
     - "Every count and ref is filtered by the reader's access; nothing reveals a withheld ref, title or value."
-    - "Reads are bounded: indexed lookups, at most section_limit rows per section, truncated flags when more exist. Each list section, including open_asks, fyi, decided_for_you and lapsed_asks, reads one row past its limit to set its flag; no section counts a total."
+    - "List sections use bounded indexed lookups and read one row past their limit to detect truncation. FYI collapses repeated headlines from up to 40 candidate notes into at most 10 headlines. Its truncated flag is set when a distinct headline exceeds the display limit or a note remains beyond the candidate scan. No section counts a total."
     - "decide_by is derived from human_attention_requested payload.by; overdue_for is now minus decide_by when positive, 0 before, null without decide_by."
     - "followed_recommendation is true when the response text equals the first response proposal."
     - "For agent readers, an initiative carries yours: true when the calling agent is assigned to the card, participates in it, or authored its counted promise."

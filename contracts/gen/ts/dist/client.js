@@ -2214,11 +2214,18 @@ export const commandRegistry = [
         "error_codes": [
             "auth_required",
             "invalid_token",
-            "agent_required",
+            "agent_revoked",
             "human_required",
+            "invalid_json",
             "invalid_request",
+            "request_too_large",
             "not_found",
-            "conflict"
+            "conflict",
+            "access_request_expired",
+            "adapter_admin_refused",
+            "agent_archived",
+            "quota_exceeded",
+            "primitives_unavailable"
         ],
         "concepts": [
             "auth"
@@ -2264,7 +2271,7 @@ export const commandRegistry = [
         "path": "/auth/access-requests/{request_id}/deny",
         "operation_id": "denyAccessRequest",
         "summary": "Deny an access request",
-        "description": "Human only. Records a denied request, an optional reason the requesting agent can read, access_request_denied in the auth audit log, and a rejected Inbox response, without granting authority. Same decision retries are idempotent; opposite decisions conflict. The agent may ask again afterwards.",
+        "description": "Human only. Records a denied request, an optional reason the requesting agent can read, access_request_denied in the auth audit log, and a rejected Inbox response, without granting authority. Same decision retries are idempotent; opposite decisions conflict. An expired request returns 409 access_request_expired. The agent may ask again afterwards.",
         "why": "Request and review explicit workspace authority.",
         "input_mode": "flags",
         "http_input_mode": "json-body",
@@ -2286,12 +2293,17 @@ export const commandRegistry = [
         "error_codes": [
             "auth_required",
             "invalid_token",
-            "agent_required",
+            "agent_revoked",
+            "agent_archived",
             "human_required",
+            "invalid_json",
             "invalid_request",
+            "request_too_large",
             "not_found",
             "conflict",
-            "access_request_expired"
+            "access_request_expired",
+            "quota_exceeded",
+            "primitives_unavailable"
         ],
         "concepts": [
             "auth"

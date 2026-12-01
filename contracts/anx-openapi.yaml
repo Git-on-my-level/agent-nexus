@@ -8198,7 +8198,7 @@ paths:
       x-anx-input-mode: none
       x-anx-streaming: {mode: none}
       x-anx-output-envelope: Returns `AccessRequestResponse`.
-      x-anx-error-codes: [auth_required, invalid_token, agent_required, human_required, invalid_request, not_found, conflict]
+      x-anx-error-codes: [auth_required, invalid_token, agent_revoked, human_required, invalid_json, invalid_request, request_too_large, not_found, conflict, access_request_expired, adapter_admin_refused, agent_archived, quota_exceeded, primitives_unavailable]
       x-anx-concepts: [auth]
       x-anx-stability: beta
       parameters: [{name: request_id, in: path, required: true, schema: {type: string}, description: Access request ID.}]
@@ -8209,12 +8209,14 @@ paths:
         '403': {$ref: '#/components/responses/ErrorResponse'}
         '404': {$ref: '#/components/responses/ErrorResponse'}
         '409': {$ref: '#/components/responses/ErrorResponse'}
+        '413': {$ref: '#/components/responses/ErrorResponse'}
+        '503': {$ref: '#/components/responses/ErrorResponse'}
 
   /auth/access-requests/{request_id}/deny:
     post:
       operationId: denyAccessRequest
       summary: Deny an access request
-      description: Human only. Records a denied request, an optional reason the requesting agent can read, access_request_denied in the auth audit log, and a rejected Inbox response, without granting authority. Same decision retries are idempotent; opposite decisions conflict. The agent may ask again afterwards.
+      description: Human only. Records a denied request, an optional reason the requesting agent can read, access_request_denied in the auth audit log, and a rejected Inbox response, without granting authority. Same decision retries are idempotent; opposite decisions conflict. An expired request returns 409 access_request_expired. The agent may ask again afterwards.
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.access-requests.deny
@@ -8229,7 +8231,7 @@ paths:
       x-anx-input-mode: json-body
       x-anx-streaming: {mode: none}
       x-anx-output-envelope: Returns `AccessRequestResponse`.
-      x-anx-error-codes: [auth_required, invalid_token, agent_required, human_required, invalid_request, not_found, conflict, access_request_expired]
+      x-anx-error-codes: [auth_required, invalid_token, agent_revoked, agent_archived, human_required, invalid_json, invalid_request, request_too_large, not_found, conflict, access_request_expired, quota_exceeded, primitives_unavailable]
       x-anx-concepts: [auth]
       x-anx-stability: beta
       parameters: [{name: request_id, in: path, required: true, schema: {type: string}, description: Access request ID.}]
@@ -8241,6 +8243,8 @@ paths:
         '403': {$ref: '#/components/responses/ErrorResponse'}
         '404': {$ref: '#/components/responses/ErrorResponse'}
         '409': {$ref: '#/components/responses/ErrorResponse'}
+        '413': {$ref: '#/components/responses/ErrorResponse'}
+        '503': {$ref: '#/components/responses/ErrorResponse'}
 
   /auth/access/summary:
     get:
@@ -9961,7 +9965,7 @@ components:
         principal_id: {type: string}
         actor_id: {type: string}
         username: {type: string}
-        grant: {type: string, enum: [access.admin, asks.triage, asks.answer_under_ruling], description: First requested grant, kept for older clients. Read grants.}
+        grant: {type: string, enum: [auth-admin, access.admin, asks.triage, asks.answer_under_ruling], description: 'Legacy field. Returns auth-admin when grants contains only access.admin. Otherwise returns the first requested grant. Read grants for canonical names.'}
         grants: {type: array, minItems: 1, items: {type: string, enum: [access.admin, asks.triage, asks.answer_under_ruling]}, description: Grants this request would add. Approval merges them into the agent's existing grants.}
         reason: {type: string}
         status: {type: string, enum: [pending, approved, denied, expired], description: A pending request past expires_at reads expired.}
@@ -14301,14 +14305,14 @@ components:
         truncated:
           type: object
           required: [decisions, initiatives, your_asks, answered_for_you]
-          description: True when a section holds its limit and more rows exist. open_asks, fyi, decided_for_you and lapsed_asks are also set by current cores; older cores omit them.
+          description: True when more rows exist beyond a section's limit. FYI also checks its candidate scan limit. open_asks, fyi, decided_for_you and lapsed_asks are also set by current cores; older cores omit them.
           properties:
             decisions: { type: boolean }
             initiatives: { type: boolean }
             your_asks: { type: boolean }
             answered_for_you: { type: boolean }
             open_asks: { type: boolean, description: More open asks exist than the 50 listed. }
-            fyi: { type: boolean, description: More fyi headlines exist in the window than the 10 listed. }
+            fyi: { type: boolean, description: True when a distinct headline exceeded the 10-item display limit or a note remains beyond the 40-note candidate scan. }
             decided_for_you: { type: boolean, description: More automatic answers exist in the window than the 50 listed. }
             lapsed_asks: { type: boolean, description: More lapsed asks exist in the window than the 50 listed. }
     BriefDecisionPage:

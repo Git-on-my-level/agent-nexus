@@ -77,6 +77,9 @@ func scanAccessRequest(row interface{ Scan(...any) error }, now time.Time) (Acce
 	}
 	if len(out.Grants) > 0 {
 		out.Grant = out.Grants[0]
+		if len(out.Grants) == 1 && out.Grant == auth.GrantAccessAdmin {
+			out.Grant = "auth-admin"
+		}
 	}
 	if out.Status == "pending" && accessRequestOverdue(out.ExpiresAt, now) {
 		out.Status = "expired"
@@ -217,6 +220,22 @@ func (s *Store) CreateAccessRequest(ctx context.Context, actor auth.Principal, r
 			}
 		}
 	}
+	// A competing insert may invalidate a deferred SQLite snapshot. Start a
+	// fresh transaction so the normal covering-request lookup sees the winner.
+	for attempt := 0; ; attempt++ {
+		request, err := s.createAccessRequest(ctx, actor, grants, reason)
+		if !sqliteBusyOrLocked(err) || attempt == 2 || s.db.InWriteTransaction(ctx) {
+			return request, err
+		}
+		select {
+		case <-ctx.Done():
+			return AccessRequest{}, ctx.Err()
+		case <-time.After(time.Duration(attempt+1) * 10 * time.Millisecond):
+		}
+	}
+}
+
+func (s *Store) createAccessRequest(ctx context.Context, actor auth.Principal, grants []string, reason string) (AccessRequest, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return AccessRequest{}, err
@@ -397,9 +416,14 @@ func (s *Store) expireAccessRequests(ctx context.Context, now time.Time, princip
 		s.quotaMu.Lock()
 		defer s.quotaMu.Unlock()
 	}
-	return s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
+	return s.db.WriteTransaction(ctx, func(ctx context.Context, _ *accessTx) error {
 		for _, id := range due {
-			if err := s.expireAccessRequestTx(ctx, tx, id, now); err != nil {
+			// Reload after acquiring the write transaction. The savepoint also
+			// rolls back the withdrawal event if the resolution claim is lost.
+			err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
+				return s.expireAccessRequestTx(ctx, tx, id, now)
+			})
+			if err != nil && !errors.Is(err, ErrHumanAttentionAlreadyResponded) {
 				return err
 			}
 		}
@@ -410,8 +434,10 @@ func (s *Store) expireAccessRequests(ctx context.Context, now time.Time, princip
 func (s *Store) expireAccessRequestTx(ctx context.Context, tx *accessTx, id string, now time.Time) error {
 	var request AccessRequest
 	var eventID, grants, status, expires, thread string
-	err := tx.QueryRowContext(ctx, `SELECT ar.principal_id,ar.actor_id,ar.grants_json,ar.status,ar.expires_at,ar.request_event_id,ar.inbox_item_id,COALESCE(e.thread_id,'')
-		FROM access_requests ar JOIN events e ON e.id=ar.request_event_id WHERE ar.id=?`, id).Scan(&request.PrincipalID, &request.ActorID, &grants, &status, &expires, &eventID, &request.InboxItemID, &thread)
+	var resolved, sourceExists bool
+	err := tx.QueryRowContext(ctx, `SELECT ar.principal_id,ar.actor_id,ar.grants_json,ar.status,ar.expires_at,ar.request_event_id,ar.inbox_item_id,COALESCE(e.thread_id,''),e.id IS NOT NULL,
+		EXISTS(SELECT 1 FROM human_attention_request_resolutions WHERE request_event_id=ar.request_event_id)
+		FROM access_requests ar LEFT JOIN events e ON e.id=ar.request_event_id WHERE ar.id=?`, id).Scan(&request.PrincipalID, &request.ActorID, &grants, &status, &expires, &eventID, &request.InboxItemID, &thread, &sourceExists, &resolved)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -421,11 +447,7 @@ func (s *Store) expireAccessRequestTx(ctx context.Context, tx *accessTx, id stri
 	if status != "pending" || !accessRequestOverdue(expires, now) {
 		return nil // decided since the page was read
 	}
-	var resolved bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM human_attention_request_resolutions WHERE request_event_id=?)`, eventID).Scan(&resolved); err != nil {
-		return err
-	}
-	if !resolved {
+	if sourceExists && !resolved {
 		ask := automaticAsk{id: eventID, inbox: request.InboxItemID, thread: thread, requester: request.ActorID, payload: map[string]any{}}
 		if _, err := s.resolveAutomaticAskTx(ctx, tx, ask, actors.SystemActorID, "", ""); err != nil {
 			return err

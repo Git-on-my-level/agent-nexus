@@ -104,16 +104,17 @@ func (b *briefBuild) fyi() ([]map[string]any, bool, error) {
 	since := b.now.Add(-briefFYIWindow).Format(time.RFC3339)
 	rows, err := b.s.db.QueryContext(b.ctx, `SELECT n.event_id,n.author,n.ts,n.title,n.excerpt,c.id,COALESCE(c.handle,''),c.title,COALESCE(c.thread_id,''),COALESCE((SELECT json_extract(t.body_json,'$.pm_actor_id') FROM threads t WHERE t.id=c.thread_id),'')
  FROM brief_notes n INDEXED BY idx_brief_notes_fyi JOIN events e ON e.id=n.event_id JOIN cards c ON c.id=n.card_id
- WHERE n.kind='fyi' AND n.ts>=? AND COALESCE(e.trashed_at,'')='' AND COALESCE(c.trashed_at,'')='' ORDER BY n.ts DESC LIMIT ?`, since, briefFYIScan)
+ WHERE n.kind='fyi' AND n.ts>=? AND COALESCE(e.trashed_at,'')='' AND COALESCE(c.trashed_at,'')='' ORDER BY n.ts DESC LIMIT ?`, since, briefFYIScan+1)
 	if err != nil {
 		return nil, false, err
 	}
 	defer rows.Close()
 	seen := map[string]map[string]any{}
-	// A full scan window may hold more headlines past it; a headline left out
-	// for the display limit certainly exists.
 	scanned, truncated := 0, false
 	for rows.Next() {
+		if scanned == briefFYIScan {
+			return out, true, nil
+		}
 		var event, author, ts, title, excerpt, cardID, handle, cardTitle, thread, private string
 		if err = rows.Scan(&event, &author, &ts, &title, &excerpt, &cardID, &handle, &cardTitle, &thread, &private); err != nil {
 			return nil, false, err
@@ -137,7 +138,7 @@ func (b *briefBuild) fyi() ([]map[string]any, bool, error) {
 		seen[key] = item
 		out = append(out, item)
 	}
-	return out, truncated || scanned == briefFYIScan, rows.Err()
+	return out, truncated, rows.Err()
 }
 
 // returnedToYou lists the reader's asks that someone else closed in the last

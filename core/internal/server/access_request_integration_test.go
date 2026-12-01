@@ -51,6 +51,9 @@ func TestAccessRequestHumanDecisionAndReplay(t *testing.T) {
 	if request["principal_id"] != agent.AgentID || request["status"] != "pending" {
 		t.Fatalf("wrong request: %#v", request)
 	}
+	if request["grant"] != "auth-admin" || fmt.Sprint(request["grants"]) != "[access.admin]" {
+		t.Fatalf("wrong legacy or canonical grant: %#v", request)
+	}
 	status, p = hostHTTP(t, "POST", base+"/auth/access-requests", agent.AccessToken, map[string]any{"grant": "auth-admin", "reason": "Different retry"})
 	hostStatus(t, status, 200, p)
 	if p["request"].(map[string]any)["id"] != id || p["request"].(map[string]any)["reason"] != request["reason"] {
@@ -71,8 +74,7 @@ func TestAccessRequestHumanDecisionAndReplay(t *testing.T) {
 			if fmt.Sprint(item["allowed_response_outcomes"]) != "[approved rejected]" {
 				t.Fatalf("unsafe outcomes: %#v", item)
 			}
-			// The auth-admin alias is stored and reported as access.admin.
-			if item["access_request_id"] != id || item["requested_grant"] != "access.admin" || fmt.Sprint(item["requested_grants"]) != "[access.admin]" {
+			if item["access_request_id"] != id || item["requested_grant"] != "auth-admin" || fmt.Sprint(item["requested_grants"]) != "[access.admin]" {
 				t.Fatalf("correlation: %#v", item)
 			}
 		}
