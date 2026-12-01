@@ -332,7 +332,7 @@ test("badges pending access on the account trigger and the Access item", async (
   await expect(page.locator("[data-pending-access-count]")).toHaveText("2");
   await expect(page.locator("[data-host-enrollment]")).toHaveCount(2);
   await expect(page.locator("[data-access-request]")).toHaveCount(1);
-  await expect(page.getByText(/asks to administer access/)).toBeVisible();
+  await expect(page.getByText(/wants Manage agent access/)).toBeVisible();
 
   // And on the Access item itself, once the menu is open.
   await page.getByRole("button", { name: /^Account menu/ }).click();

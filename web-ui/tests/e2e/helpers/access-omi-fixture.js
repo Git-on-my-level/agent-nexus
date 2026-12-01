@@ -75,9 +75,9 @@ const HOSTS = [
     ],
   },
   {
-    slug: "davids-macbook-pro-local",
-    os: "david",
-    hostname: "Davids-MacBook-Pro.local",
+    slug: "studio-laptop",
+    os: "owner",
+    hostname: "studio-laptop.local",
     adapters: ["claude", "codex", "cursor"],
     active: 22,
     idle: 150,
@@ -91,7 +91,7 @@ const HOSTS = [
   },
   {
     slug: "m4-air",
-    os: "david",
+    os: "owner",
     hostname: "m4-air.local",
     adapters: ["claude", "codex"],
     active: 4,
@@ -104,9 +104,9 @@ const HOSTS = [
     ],
   },
   {
-    slug: "davids-mac-mini-m4",
-    os: "david",
-    hostname: "Davids-Mac-mini.local",
+    slug: "studio-mini",
+    os: "owner",
+    hostname: "studio-mini.local",
     adapters: ["claude"],
     active: 3,
     idle: 40,
@@ -293,7 +293,7 @@ export function buildOmiAccessFixture({ now = Date.now() } = {}) {
       "areq-grok-bot-pm",
       "grok-bot-pm.grok-bot-vm-52282403",
       ["asks.triage"],
-      "I run the nightly backlog sweep for omi. I need to merge duplicate asks and fix their titles before David's morning review.",
+      "I run the nightly backlog sweep for omi. I need to merge duplicate asks and fix their titles before the morning review.",
       38 * MINUTE,
     ),
     request(
@@ -330,9 +330,9 @@ export function buildOmiAccessFixture({ now = Date.now() } = {}) {
 
   const humans = [
     {
-      agent_id: "agent-human-david",
-      actor_id: "actor-human-david",
-      username: "david@omi.example",
+      agent_id: "agent-human-owner",
+      actor_id: "actor-human-owner",
+      username: "owner@example.com",
       principal_kind: "human",
       auth_method: "passkey",
       created_at: ago(120 * DAY),
@@ -409,10 +409,10 @@ export function buildOmiAccessFixture({ now = Date.now() } = {}) {
       event_type,
       occurred_at: ago(age),
       actor_agent_id:
-        event_type === "agent_grants_changed" ? "agent-human-david" : agent?.id,
+        event_type === "agent_grants_changed" ? "agent-human-owner" : agent?.id,
       actor_actor_id:
         event_type === "agent_grants_changed"
-          ? "actor-human-david"
+          ? "actor-human-owner"
           : agent?.actor_id,
       subject_agent_id: agent?.id,
       subject_actor_id: agent?.actor_id,
@@ -461,9 +461,9 @@ export async function installOmiAccessApi(page, fixture) {
     json(route, 200, {
       authenticated: true,
       agent: {
-        agent_id: "agent-human-david",
-        actor_id: "actor-human-david",
-        username: "david@omi.example",
+        agent_id: "agent-human-owner",
+        actor_id: "actor-human-owner",
+        username: "owner@example.com",
         principal_kind: "human",
         auth_method: "passkey",
       },
