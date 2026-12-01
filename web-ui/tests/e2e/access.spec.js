@@ -348,10 +348,9 @@ test("badges pending access on the account trigger and the Access item", async (
   );
   state.requests = [];
   state.pending = [];
-  await page
-    .locator('[data-access-request="areq_1"]')
-    .getByRole("button", { name: "Deny", exact: true })
-    .click();
+  const requestRow = page.locator('[data-access-request="areq_1"]');
+  await requestRow.getByRole("button", { name: "Deny…" }).click();
+  await requestRow.getByRole("button", { name: "Deny request" }).click();
   await expect(page.locator("[data-access-trigger-count]")).toHaveCount(0);
   await expect(page.locator("[data-pending-access]")).toHaveCount(0);
   await expect(
