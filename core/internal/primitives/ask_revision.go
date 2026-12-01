@@ -5,13 +5,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 	"strings"
 	"unicode/utf8"
 
 	"agent-nexus-core/internal/askpresentation"
 	"agent-nexus-core/internal/auth"
+	"agent-nexus-reviewlinks"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 const AskRevisedEventType = "human_attention_revised"
@@ -155,7 +157,11 @@ func (s *Store) GetAskPresentation(ctx context.Context, ref string) (map[string]
 		return nil, ErrNotFound
 	}
 	states, err := s.AskPresentationStates(ctx, []map[string]any{ask})
-	return states[resolved.ID], err
+	state := states[resolved.ID]
+	if err == nil {
+		state["review_links"] = reviewlinks.Objects(reviewlinks.Effective(asMapValue(ask["payload"])))
+	}
+	return state, err
 }
 
 // ReviseAskPresentation leaves the original event byte-for-byte intact. Its

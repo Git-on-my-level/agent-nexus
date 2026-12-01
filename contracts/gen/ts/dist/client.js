@@ -1548,7 +1548,8 @@ export const commandRegistry = [
             "invalid_request",
             "invalid_token",
             "conflict",
-            "quota_exceeded"
+            "quota_exceeded",
+            "review_link_required"
         ],
         "concepts": [
             "inbox",
@@ -1556,7 +1557,7 @@ export const commandRegistry = [
         ],
         "stability": "beta",
         "surface": "canonical",
-        "agent_notes": "Cost is bounded by the batch size (hard cap 10). Each ask passes the same validation as POST /events for human_attention_requested, including requester identity, title rules, markdown hygiene and reference conventions.",
+        "agent_notes": "Cost is bounded by the batch size (hard cap 10). Each ask passes the same validation as POST /events for human_attention_requested, including requester identity, title rules, markdown hygiene and reference conventions. A review link in shared context covers all members.",
         "body_schema": {
             "required": [
                 {
@@ -1580,6 +1581,10 @@ export const commandRegistry = [
                 {
                     "name": "context.impact",
                     "type": "string"
+                },
+                {
+                    "name": "context.review_links",
+                    "type": "list\u003cany\u003e"
                 },
                 {
                     "name": "context.situation",
@@ -7811,7 +7816,7 @@ export const commandRegistry = [
         "path": "/events",
         "operation_id": "createEvent",
         "summary": "Create event",
-        "description": "New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.",
+        "description": "New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent review asks require a review link or an explicit waiver. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.",
         "why": "Append an event that links first-class resources and evidence through typed refs.",
         "input_mode": "json-body",
         "streaming": {
@@ -7826,6 +7831,7 @@ export const commandRegistry = [
             "ask_title_invalid",
             "ask_title_too_long",
             "ask_body_invalid",
+            "review_link_required",
             "busy"
         ],
         "concepts": [

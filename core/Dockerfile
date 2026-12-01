@@ -8,6 +8,7 @@ COPY tests/channels/go.mod ./tests/channels/go.mod
 COPY contracts/visualreport/go.mod ./contracts/visualreport/go.mod
 COPY contracts/gen/go/go.mod ./contracts/gen/go/go.mod
 COPY contracts/markdownhygiene/go.mod ./contracts/markdownhygiene/go.mod
+COPY contracts/reviewlinks/go.mod ./contracts/reviewlinks/go.mod
 RUN cd core && go mod download
 COPY contracts ./contracts
 COPY core ./core

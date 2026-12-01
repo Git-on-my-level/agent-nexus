@@ -4825,7 +4825,7 @@ paths:
     post:
       operationId: createEvent
       summary: Create event
-      description: New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
+      description: New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent review asks require a review link or an explicit waiver. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
       tags: [events]
       x-anx-surface: canonical
       x-anx-command-id: events.create
@@ -4834,7 +4834,7 @@ paths:
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
       x-anx-output-envelope: "Returns `{ event }`."
-      x-anx-error-codes: [auth_required, invalid_request, invalid_token, quota_exceeded, ask_title_invalid, ask_title_too_long, ask_body_invalid, busy]
+      x-anx-error-codes: [auth_required, invalid_request, invalid_token, quota_exceeded, ask_title_invalid, ask_title_too_long, ask_body_invalid, review_link_required, busy]
       x-anx-concepts: [events, write]
       x-anx-stability: beta
       requestBody:
@@ -4865,6 +4865,8 @@ paths:
         '400':
           $ref: '#/components/responses/ErrorResponse'
         '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
           $ref: '#/components/responses/ErrorResponse'
 
   /brief:
@@ -6543,11 +6545,11 @@ paths:
       x-anx-agent-notes: >
         Cost is bounded by the batch size (hard cap 10). Each ask passes the same validation as
         POST /events for human_attention_requested, including requester identity, title rules,
-        markdown hygiene and reference conventions.
+        markdown hygiene and reference conventions. A review link in shared context covers all members.
       x-anx-concepts: [inbox, write]
       x-anx-stability: beta
       x-anx-output-envelope: "Returns `{ batch_id, events }`."
-      x-anx-error-codes: [auth_required, invalid_request, invalid_token, conflict, quota_exceeded]
+      x-anx-error-codes: [auth_required, invalid_request, invalid_token, conflict, quota_exceeded, review_link_required]
       requestBody:
         required: true
         content:
@@ -6568,6 +6570,8 @@ paths:
         '403':
           $ref: '#/components/responses/ErrorResponse'
         '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
           $ref: '#/components/responses/ErrorResponse'
 
   /asks/{ask_id}/subscriptions:
@@ -8727,7 +8731,15 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JsonValue'
+                type: object
+                required: [item, generated_at]
+                properties:
+                  item:
+                    anyOf:
+                      - {$ref: '#/components/schemas/InboxItem'}
+                      - {$ref: '#/components/schemas/CompletedInboxItem'}
+                  generated_at: {type: string, format: date-time}
+                  projection_freshness: {$ref: '#/components/schemas/JsonValue'}
         '401':
           $ref: '#/components/responses/ErrorResponse'
         '404':
@@ -12129,6 +12141,7 @@ components:
       properties:
         ask_id: {type: string}
         presentation_revision: {type: integer, minimum: 0}
+        review_links: {$ref: '#/components/schemas/AskPresentation/properties/review_links'}
         presentation: {$ref: '#/components/schemas/RevisableAskPresentation'}
         presentation_rewrite: {$ref: '#/components/schemas/AskPresentationRevision'}
 
@@ -12144,6 +12157,15 @@ components:
       properties:
         action: {type: string, minLength: 1, maxLength: 240}
         consequence: {type: string, minLength: 1, maxLength: 4000}
+    AskReviewLink:
+      type: object
+      additionalProperties: false
+      required: [label, url]
+      properties:
+        label: {type: string, minLength: 1, maxLength: 120}
+        url: {type: string, description: HTTP(S) URL without credentials or a same-origin path starting with /o/.}
+        kind: {type: string, enum: [pr, preview, screenshot, card, doc, link], description: Inferred when omitted.}
+
     AskPresentation:
       type: object
       description: Additive fields on human_attention_requested payloads and their inbox/brief projections. Legacy asks render body. CLI requires situation, impact and recommendation with why; the API accepts older writers. Details and evidence are collapsed.
@@ -12155,6 +12177,11 @@ components:
         if_no_answer: {type: string, maxLength: 4000, description: Default or blocked work and by when.}
         details: {type: string, maxLength: 32000}
         stakes: {$ref: '#/components/schemas/AskStakes'}
+        review_links:
+          type: array
+          items: {$ref: '#/components/schemas/AskReviewLink'}
+          description: At most 8 when authored. Projections combine stored review links and structured evidence in that order, deduplicated by normalized URL.
+        review_links_waived: {type: string, minLength: 10, description: Reason for filing a review ask without a link.}
         evidence:
           type: array
           items:
@@ -12173,7 +12200,7 @@ components:
           required: [id, asks]
           properties:
             id: {type: string}
-            context: {$ref: '#/components/schemas/AskBatchContext'}
+            context: {$ref: '#/components/schemas/AskBatchContextView'}
             asks:
               type: array
               maxItems: 10
@@ -12225,6 +12252,7 @@ components:
         if_no_answer: {$ref: '#/components/schemas/AskPresentation/properties/if_no_answer'}
         details: {$ref: '#/components/schemas/AskPresentation/properties/details'}
         evidence: {$ref: '#/components/schemas/AskPresentation/properties/evidence'}
+        review_links: {$ref: '#/components/schemas/AskPresentation/properties/review_links'}
         related_refs:
           type: array
           items: { $ref: '#/components/schemas/TypedRef' }
@@ -13277,6 +13305,10 @@ components:
         situation: {type: string, minLength: 1, maxLength: 4000}
         impact: {type: string, maxLength: 4000}
         details: {type: string, maxLength: 32000}
+        review_links:
+          type: array
+          maxItems: 8
+          items: {$ref: '#/components/schemas/AskReviewLink'}
         evidence:
           type: array
           maxItems: 20
@@ -13286,6 +13318,17 @@ components:
             properties:
               label: {type: string, maxLength: 240}
               url: {type: string, minLength: 1, maxLength: 2000}
+
+    AskBatchContextView:
+      type: object
+      required: [situation]
+      properties:
+        title: {$ref: '#/components/schemas/AskBatchContext/properties/title'}
+        situation: {$ref: '#/components/schemas/AskBatchContext/properties/situation'}
+        impact: {$ref: '#/components/schemas/AskBatchContext/properties/impact'}
+        details: {$ref: '#/components/schemas/AskBatchContext/properties/details'}
+        evidence: {$ref: '#/components/schemas/AskBatchContext/properties/evidence'}
+        review_links: {$ref: '#/components/schemas/AskPresentation/properties/review_links'}
 
     AskBatchQuestionFields:
       type: object
@@ -13299,6 +13342,14 @@ components:
     CreateAskBatchResponse:
       type: object
       properties:
+        warnings:
+          type: array
+          items:
+            type: object
+            required: [code, message]
+            properties:
+              code: {type: string}
+              message: {type: string}
         batch_id: { type: string, description: Shared id recorded in every member's payload; the human inbox derives one item from it. }
         events:
           type: array
@@ -14066,6 +14117,14 @@ components:
     EventResponse:
       type: object
       properties:
+        warnings:
+          type: array
+          items:
+            type: object
+            required: [code, message]
+            properties:
+              code: {type: string}
+              message: {type: string}
         affected_event_ids:
           type: array
           maxItems: 2001
@@ -14417,6 +14476,8 @@ components:
         if_no_answer: {$ref: '#/components/schemas/AskPresentation/properties/if_no_answer'}
         details: {$ref: '#/components/schemas/AskPresentation/properties/details'}
         evidence: {$ref: '#/components/schemas/AskPresentation/properties/evidence'}
+        review_links: {$ref: '#/components/schemas/AskPresentation/properties/review_links'}
+        related_refs: {type: array, items: {$ref: '#/components/schemas/TypedRef'}}
         stakes: { $ref: '#/components/schemas/AskStakes' }
         topic: {type: string, description: Grouping slug for Decide.}
         default: {type: string, description: Verbatim answer applied at the deadline for reversible asks.}
@@ -14438,7 +14499,7 @@ components:
           properties:
             key: { type: string }
             count: { type: integer, description: Open members listed here, including this decision. }
-            context: {$ref: '#/components/schemas/AskBatchContext'}
+            context: {$ref: '#/components/schemas/AskBatchContextView'}
             members:
               type: array
               maxItems: 10
@@ -14464,6 +14525,9 @@ components:
                   if_no_answer: {$ref: '#/components/schemas/AskPresentation/properties/if_no_answer'}
                   details: {$ref: '#/components/schemas/AskPresentation/properties/details'}
                   evidence: {$ref: '#/components/schemas/AskPresentation/properties/evidence'}
+                  review_links: {$ref: '#/components/schemas/AskPresentation/properties/review_links'}
+                  body: {type: string}
+                  related_refs: {type: array, items: {$ref: '#/components/schemas/TypedRef'}}
                   subject_ref: { type: string, description: "Subject of this member ask, when it has one." }
                   blocks:
                     type: array
@@ -14909,6 +14973,7 @@ components:
         if_no_answer: {$ref: '#/components/schemas/AskPresentation/properties/if_no_answer'}
         details: {$ref: '#/components/schemas/AskPresentation/properties/details'}
         evidence: {$ref: '#/components/schemas/AskPresentation/properties/evidence'}
+        review_links: {$ref: '#/components/schemas/AskPresentation/properties/review_links'}
         related_refs:
           type: array
           items: { $ref: '#/components/schemas/TypedRef' }
