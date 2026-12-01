@@ -63,6 +63,15 @@
     saving = status === "saving";
   });
 
+  /** The roster grants seen when `override` was kept; a newer read wins. */
+  let overrideFrom = $state("");
+  $effect(() => {
+    const seen = JSON.stringify(entry.grants);
+    if (override !== null && status !== "saving" && seen !== overrideFrom) {
+      override = null;
+    }
+  });
+
   function same(a = [], b = []) {
     return orderedGrants(a).join(",") === orderedGrants(b).join(",");
   }
@@ -155,8 +164,17 @@
         const latest = cause?.body?.error?.details?.current_grants;
         if (Array.isArray(latest)) override = orderedGrants(latest);
         await onsaved();
-        const base = orderedGrants(override ?? entry.grants ?? expected);
-        if (entry.grants !== null && same(entry.grants, base)) override = null;
+        // A re-read that moved past what this panel sent is the newest word;
+        // one that still shows the old grants failed, so the 409's own
+        // `current_grants` stands in until a read agrees.
+        const reread = entry.grants;
+        const base = orderedGrants(
+          reread !== null && !same(reread, expected)
+            ? reread
+            : (override ?? reread ?? expected),
+        );
+        override = reread !== null && same(reread, base) ? null : base;
+        overrideFrom = JSON.stringify(reread);
         // Keep the reader's change, replayed on top of what core now holds,
         // rather than a selection that would quietly undo the other change.
         const rebased = orderedGrants([
