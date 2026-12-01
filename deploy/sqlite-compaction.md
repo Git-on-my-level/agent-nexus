@@ -202,14 +202,15 @@ workspaces into one maintenance action.
 
 The watchdog reclaims free pages online on mode-2 databases, including newly
 created workspaces and compacted workspaces. The defaults require 64 MiB and
-10% free, a checkpoint with no pinned frames, and a WAL below the warning
-threshold. The default budget starts at 4,096 pages (16 MiB at 4 KiB pages) and
-rises as the free share increases. A busy tick yields to workspace traffic.
+10% free, a nonbusy checkpoint, a WAL at or below the warning threshold, and
+no pinned WAL on the prior watchdog sample. The adaptive budget starts at 512
+pages and grows after fast batches up to 4,096 pages. A busy tick yields to
+workspace traffic.
 See the [core runbook](../core/docs/runbook.md#sqlite-incremental-vacuum) for the
 thresholds and time bounds.
 
 Storage compression can free additional pages at the existing page size.
-`anx-storage-compress --workspace <directory> --vacuum` rewrites eligible
+`ANX_STORAGE_COMPRESSION=on anx-storage-compress --workspace <directory> --vacuum` rewrites eligible
 values and drains the freelist in mode 2. `anx-sqlite-compact` also repacks
 unused space inside live pages and can convert existing mode-0 databases.
 Both compaction tools preserve encoded values byte for byte. A SQLite

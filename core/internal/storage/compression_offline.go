@@ -41,9 +41,8 @@ func ReadStorageCompressionStatus(ctx context.Context, workspaceRoot string) ([]
 }
 
 // CompressStorageOffline shares the serving worker's rewrites and takes the
-// serving lease and an exclusive SQLite connection. Data format setup is
-// isolated from unrelated schema migrations, so older snapshots can measure
-// this change by itself. Opening the result in core still runs normal upgrades.
+// serving lease and an exclusive SQLite connection. It installs and records
+// only the compression migration, after verifying the preceding ledger entry.
 func CompressStorageOffline(ctx context.Context, workspaceRoot, blobRoot string, vacuum bool) (OfflineCompressionResult, error) {
 	mode, err := storagecodec.Environment()
 	result := OfflineCompressionResult{Mode: mode}
@@ -83,17 +82,17 @@ func CompressStorageOffline(ctx context.Context, workspaceRoot, blobRoot string,
 			return result, fmt.Errorf("stop core before offline storage compression: %w", err)
 		}
 	}
-	if err := requireLongAtomMigration(ctx, db); err != nil {
+	if err := configureOfflineCompression(ctx, db); err != nil {
 		return result, err
 	}
 	result.Classes, err = compressionSizes(ctx, db, blobRoot)
 	if err != nil {
 		return result, err
 	}
-	if err := configureOfflineCompression(ctx, db); err != nil {
+	job, err := newCompressionJob(ctx, db, blobRoot, log.Printf)
+	if err != nil {
 		return result, err
 	}
-	job := newCompressionJob(db, blobRoot, log.Printf)
 	defer job.close()
 	for {
 		done, err := job.step(ctx)
@@ -135,7 +134,7 @@ func CompressStorageOffline(ctx context.Context, workspaceRoot, blobRoot string,
 	return result, nil
 }
 
-func requireLongAtomMigration(ctx context.Context, db *sql.DB) error {
+func configureOfflineCompression(ctx context.Context, db *sql.DB) error {
 	ledger := "schema_migrations"
 	fenced, err := sqliteTableExists(ctx, db, "scope_schema_migrations")
 	if err != nil {
@@ -145,25 +144,13 @@ func requireLongAtomMigration(ctx context.Context, db *sql.DB) error {
 		ledger = "scope_schema_migrations"
 	}
 	var applied bool
-	if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM "+ledger+" WHERE version=156)").Scan(&applied); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM "+ledger+" WHERE version=?)", compressionVersion-1).Scan(&applied); err != nil {
 		return err
 	}
 	if !applied {
-		return errors.New("workspace must have completed access atom migration 156")
+		return fmt.Errorf("workspace must have completed migration %d", compressionVersion-1)
 	}
-	return nil
-}
-
-func configureOfflineCompression(ctx context.Context, db *sql.DB) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := installStorageCompression(ctx, tx); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return applyMigrationToLedger(ctx, db, storageCompressionMigration, ledger)
 }
 
 func drainOfflineFreelist(ctx context.Context, db *sql.DB) (int64, error) {

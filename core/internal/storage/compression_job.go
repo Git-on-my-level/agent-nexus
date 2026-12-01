@@ -17,17 +17,42 @@ import (
 type compressionJob struct {
 	db           *sql.DB
 	rowClass     int
+	tables       []compressionTable
 	blobs        *blobScan
 	blobProgress CompressionProgress
 	logf         func(string, ...any)
 }
 
-func newCompressionJob(db *sql.DB, blobRoot string, logf func(string, ...any)) *compressionJob {
+func newCompressionJob(ctx context.Context, db *sql.DB, blobRoot string, logf func(string, ...any)) (*compressionJob, error) {
 	job := &compressionJob{db: db, logf: logf}
-	if blobRoot != "" {
-		job.blobs = &blobScan{root: filepath.Clean(blobRoot)}
+	for _, table := range compressionTables {
+		done, err := compressionClassDone(ctx, db, table.table)
+		if err != nil {
+			return nil, err
+		}
+		if !done {
+			job.tables = append(job.tables, table)
+		}
 	}
-	return job
+	if blobRoot != "" {
+		done, err := compressionClassDone(ctx, db, blobCompressionClass)
+		if err != nil {
+			return nil, err
+		}
+		if !done {
+			job.blobs = &blobScan{root: filepath.Clean(blobRoot)}
+		}
+	}
+	return job, nil
+}
+
+func compressionClassDone(ctx context.Context, db *sql.DB, class string) (bool, error) {
+	var done bool
+	err := db.QueryRowContext(ctx, `SELECT done FROM storage_compression_state WHERE class=?`, class).Scan(&done)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return done, err
 }
 
 func (j *compressionJob) close() {
@@ -39,8 +64,8 @@ func (j *compressionJob) close() {
 func (j *compressionJob) step(ctx context.Context) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, compressionTickBudget)
 	defer cancel()
-	if j.rowClass < len(compressionTables) {
-		table := compressionTables[j.rowClass]
+	if j.rowClass < len(j.tables) {
+		table := j.tables[j.rowClass]
 		progress, err := compressRows(ctx, j.db, table)
 		if err != nil {
 			return false, err
@@ -91,7 +116,7 @@ func (j *compressionJob) saveBlobProgress(ctx context.Context) error {
 	}
 	defer cleanup()
 	_, err = tx.ExecContext(ctx, `INSERT INTO storage_compression_state(class,done,visited,rewritten,bytes_before,bytes_after)
-		VALUES(?,?,?,?,?,?) ON CONFLICT(class) DO UPDATE SET done=excluded.done,visited=visited+excluded.visited,
+		VALUES(?,?,?,?,?,?) ON CONFLICT(class) DO UPDATE SET done=max(done,excluded.done),visited=visited+excluded.visited,
 		rewritten=rewritten+excluded.rewritten,bytes_before=bytes_before+excluded.bytes_before,bytes_after=bytes_after+excluded.bytes_after`,
 		blobCompressionClass, p.Done, p.Visited, p.Rewritten, p.BytesBefore, p.BytesAfter)
 	if err != nil {
@@ -110,16 +135,27 @@ func (w *Workspace) RunStorageCompression(ctx context.Context, blobRoot string) 
 	if err != nil || mode != storagecodec.On {
 		return
 	}
-	job := newCompressionJob(w.db, blobRoot, log.Printf)
+	job, err := newCompressionJob(ctx, w.db, blobRoot, log.Printf)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("anx-core: read storage compression progress: %v", err)
+		}
+		return
+	}
 	defer job.close()
+	if len(job.tables) == 0 && job.blobs == nil {
+		return
+	}
 	delay := time.Second
+	var nextCheckpoint time.Time
+	var checkpoint walCheckpointResult
 	for compactMigrationWait(ctx, delay) {
 		delay = compressionPause
 		probeCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
-		ok, err := compressionWALGreen(probeCtx, w.db, w.layout.DatabasePath+"-wal")
+		ok, err := w.compressionWALGreen(probeCtx, &nextCheckpoint, &checkpoint)
 		cancel()
 		if err == nil && !ok {
-			delay = time.Second
+			delay = 2 * time.Second
 			continue
 		}
 		if err == nil {
@@ -129,39 +165,56 @@ func (w *Workspace) RunStorageCompression(ctx context.Context, blobRoot string) 
 				return
 			}
 		}
-		if err != nil && !compactMigrationRetryable(err) && !errors.Is(err, context.Canceled) {
-			log.Printf("anx-core: storage compression maintenance failed class_index=%d: %v", job.rowClass, err)
-			delay = time.Minute
+		if err != nil {
+			delay = 2 * time.Second
+			if !compactMigrationRetryable(err) && !errors.Is(err, context.Canceled) {
+				log.Printf("anx-core: storage compression maintenance failed class_index=%d: %v", job.rowClass, err)
+				delay = time.Minute
+			}
 		}
 	}
 }
 
-func compressionWALGreen(ctx context.Context, db *sql.DB, path string) (bool, error) {
-	stat, err := os.Stat(path)
+func (w *Workspace) compressionWALGreen(ctx context.Context, nextCheckpoint *time.Time, checkpoint *walCheckpointResult) (bool, error) {
+	warnBytes := defaultWALWarnBytes
+	if watchdog := w.walWatchdog; watchdog != nil {
+		warnBytes = watchdog.config.warnBytes
+		if watchdog.lastPinned.Load() {
+			return false, nil
+		}
+	}
+	stat, err := os.Stat(w.layout.DatabasePath + "-wal")
 	if errors.Is(err, os.ErrNotExist) || err == nil && stat.Size() == 0 {
 		return true, nil
 	}
-	if err != nil {
+	if err != nil || stat.Size() > warnBytes {
 		return false, err
 	}
-	// The WAL's allocated length may stay large after a reset. Measure active
-	// frames as well, but avoid repeatedly checkpointing a very large WAL.
-	if stat.Size() > defaultWALWarnBytes {
-		return false, nil
+	now := time.Now()
+	if !now.Before(*nextCheckpoint) {
+		result, err := compressionCheckpoint(ctx, w.db)
+		if err != nil {
+			return false, err
+		}
+		*checkpoint = result
+		*nextCheckpoint = now.Add(2 * time.Second)
 	}
+	return checkpoint.safeForMaintenance(stat.Size(), warnBytes), nil
+}
+
+func compressionCheckpoint(ctx context.Context, db *sql.DB) (walCheckpointResult, error) {
 	conn, err := db.Conn(ctx)
 	if err != nil {
-		return false, err
+		return walCheckpointResult{}, err
 	}
-	defer conn.Close()
+	probe := sqliteWALCheckpointExecutor{conn: conn}
+	defer probe.Close(ctx)
 	restore, err := sqliteutil.SetConnectionBusyTimeout(ctx, conn, 0)
 	if err != nil {
-		return false, err
+		return walCheckpointResult{}, err
 	}
 	defer restore()
-	probe := sqliteWALCheckpointExecutor{conn: conn}
-	p, err := probe.Passive(ctx)
-	return p.busy == 0 && p.logFrames == p.checkpointedFrames, err
+	return probe.Passive(ctx)
 }
 
 func localBlobCompressionStatus(ctx context.Context, db *sql.DB) (CompressionProgress, error) {

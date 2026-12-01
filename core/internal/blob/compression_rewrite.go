@@ -17,33 +17,34 @@ type LocalRewrite struct {
 	Before, After int64
 }
 
-func PrepareLocalRewrite(ctx context.Context, path, hash string) (*LocalRewrite, bool, error) {
+func PrepareLocalRewrite(ctx context.Context, path, hash string) (*LocalRewrite, int64, bool, error) {
 	source, info, err := openRegularBlob(path)
 	if errors.Is(err, ErrBlobNotFound) {
-		return nil, false, nil
+		return nil, 0, false, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, 0, false, err
 	}
-	temp, after, mismatch, err := preparePackedBlob(ctx, source, info.Size(), compressionTempPrefix, hash)
+	temp, after, bytesRead, mismatch, err := preparePackedBlob(ctx, source, info.Size(), compressionTempPrefix, hash)
 	if err != nil || temp == "" {
 		source.Close()
-		return nil, mismatch, err
+		return nil, bytesRead, mismatch, err
 	}
 	rewrite := &LocalRewrite{path: path, temp: temp, source: source, info: info, Before: info.Size(), After: after}
+	bytesRead += after // Validation reads the packed file once.
 	stream, _, err := OpenLocalFile(ctx, temp, "")
 	if err != nil {
 		rewrite.Close()
-		return nil, false, err
+		return nil, bytesRead, false, err
 	}
 	digest := newSHA256Hasher()
 	_, err = io.Copy(digest, contextReader{ctx, stream})
 	stream.Close()
 	if err != nil || sha256HexDigest(digest) != hash {
 		rewrite.Close()
-		return nil, err == nil, err
+		return nil, bytesRead, err == nil, err
 	}
-	return rewrite, false, nil
+	return rewrite, bytesRead, false, nil
 }
 
 // Publish must run under the workspace SQLite writer lock shared by GC and

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -12,6 +13,8 @@ import (
 	"testing"
 
 	"agent-nexus-core/internal/storagecodec"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 func TestLocalCompressionReadPathsAndModes(t *testing.T) {
@@ -40,6 +43,7 @@ func TestLocalCompressionReadPathsAndModes(t *testing.T) {
 				{"magic-collision", "on", []byte(storagecodec.BlobMagic + "legacy"), true, true},
 				{"off-raw", "off", bytes.Repeat([]byte("off"), 1024), false, false},
 				{"read-only-raw", "read-only", bytes.Repeat([]byte("ro"), 1024), true, false},
+				{"default-raw", "", bytes.Repeat([]byte("default"), 1024), false, false},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Setenv("ANX_STORAGE_COMPRESSION", tc.mode)
@@ -88,14 +92,24 @@ func TestLocalCompressionLegacyCollisionAndHardlink(t *testing.T) {
 	if err := os.WriteFile(path, data, 0o640); err != nil {
 		t.Fatal(err)
 	}
+	checkLocalBlobReaders(t, backend, hash, data)
+	rewrite, read, mismatch, err := PrepareLocalRewrite(ctx, path, hash)
+	if err != nil || mismatch || rewrite != nil || read != int64(len(storagecodec.BlobMagic)) {
+		t.Fatalf("probe legacy collision = %v, bytes read %d, %t, %v", rewrite, read, mismatch, err)
+	}
+	data = bytes.Repeat([]byte("legacy compressible payload"), 100)
+	hash = fmt.Sprintf("%x", sha256.Sum256(data))
+	path = filepath.Join(root, hash)
+	if err := os.WriteFile(path, data, 0o640); err != nil {
+		t.Fatal(err)
+	}
 	bundle := filepath.Join(t.TempDir(), hash)
 	if err := os.Link(path, bundle); err != nil {
 		t.Fatal(err)
 	}
-	checkLocalBlobReaders(t, backend, hash, data)
-	rewrite, mismatch, err := PrepareLocalRewrite(ctx, path, hash)
+	rewrite, _, mismatch, err = PrepareLocalRewrite(ctx, path, hash)
 	if err != nil || mismatch || rewrite == nil {
-		t.Fatalf("prepare legacy collision = %v, %v, %v", rewrite, mismatch, err)
+		t.Fatalf("prepare legacy blob = %v, %v, %v", rewrite, mismatch, err)
 	}
 	defer rewrite.Close()
 	if published, err := rewrite.Publish(); err != nil || !published {
@@ -133,5 +147,94 @@ func checkLocalBlobReaders(t *testing.T, backend Backend, hash string, want []by
 	}
 	if exists, err := backend.Exists(ctx, hash); err != nil || !exists {
 		t.Fatalf("Exists = %t, %v", exists, err)
+	}
+}
+
+func TestLocalCompressionRejectsValidFrameAtWrongAddress(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
+	root := t.TempDir()
+	backend := NewFilesystemBackend(root)
+	data := bytes.Repeat([]byte("payload"), 1024)
+	hash := fmt.Sprintf("%x", sha256.Sum256(data))
+	staged, err := backend.Write(ctx, hash, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer staged.Cleanup()
+	if err := staged.Promote(); err != nil {
+		t.Fatal(err)
+	}
+	frame, err := os.ReadFile(filepath.Join(root, hash))
+	if err != nil || !bytes.HasPrefix(frame, []byte(storagecodec.BlobMagic)) {
+		t.Fatalf("packed file: %v", err)
+	}
+	wrongHash := fmt.Sprintf("%x", sha256.Sum256([]byte("wrong payload")))
+	if err := os.WriteFile(filepath.Join(root, wrongHash), frame, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backend.Read(ctx, wrongHash); err == nil {
+		t.Fatal("Read accepted a valid frame under the wrong content hash")
+	}
+	rawHash := fmt.Sprintf("%x", sha256.Sum256(frame))
+	if err := os.WriteFile(filepath.Join(root, rawHash), frame, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := backend.Read(ctx, rawHash); err != nil || !bytes.Equal(got, frame) {
+		t.Fatalf("Read legacy raw file containing a valid frame = %x, %v", got, err)
+	}
+	if got, err := backend.Stat(ctx, rawHash); err != nil || got.Bytes != int64(len(data)) {
+		t.Fatalf("Stat did not use the frame's content size: %v, %v", got, err)
+	}
+}
+
+func TestLocalCompressionFirstReadFallbackChecksRawHash(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
+	root := t.TempDir()
+	backend := NewFilesystemBackend(root)
+	data := bytes.Repeat([]byte("payload"), 1024)
+	hash := blobContentHash(data)
+	staged, err := backend.Write(ctx, hash, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer staged.Cleanup()
+	if err := staged.Promote(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, hash)
+	frame, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep the frame header and remove the first block, so header inspection
+	// succeeds but the decoder fails on its first read.
+	var header zstd.Header
+	if err := header.Decode(frame[len(storagecodec.BlobMagic):]); err != nil {
+		t.Fatal(err)
+	}
+	truncated := frame[:len(storagecodec.BlobMagic)+header.HeaderSize]
+	rawHash := blobContentHash(truncated)
+	if err := os.WriteFile(filepath.Join(root, rawHash), truncated, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stream, size, err := backend.OpenReadStream(ctx, rawHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	got, err := io.ReadAll(stream)
+	if err != nil || size != int64(len(truncated)) || !bytes.Equal(got, truncated) {
+		t.Fatalf("legacy raw fallback = %x with size %d, %v", got, size, err)
+	}
+	if err := os.WriteFile(path, truncated, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := backend.OpenReadStream(ctx, hash); !errors.Is(err, ErrCorruptBlob) {
+		t.Fatalf("truncated stream error = %v", err)
+	}
+	if _, err := backend.Read(ctx, hash); !errors.Is(err, ErrCorruptBlob) {
+		t.Fatalf("truncated full read error = %v", err)
 	}
 }

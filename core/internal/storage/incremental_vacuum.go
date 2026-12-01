@@ -13,7 +13,8 @@ import (
 const (
 	defaultIncrementalVacuumMinFreelistBytes   int64 = 64 * 1024 * 1024
 	defaultIncrementalVacuumMinFreelistPercent       = 10
-	defaultIncrementalVacuumPages                    = 4096
+	defaultIncrementalVacuumPages                    = 512
+	maxAdaptiveVacuumPages                           = 4096
 	incrementalVacuumTickBudget                      = time.Second
 	maxIncrementalVacuumPages                        = 65536
 	defaultIncrementalVacuumBusyTimeout              = 250 * time.Millisecond
@@ -67,7 +68,7 @@ func (e *sqliteIncrementalVacuumExecutor) Reclaim(ctx context.Context, config in
 	var result incrementalVacuumResult
 	ctx, cancel := context.WithTimeout(ctx, incrementalVacuumTickBudget)
 	defer cancel()
-	restore, err := sqliteutil.SetConnectionBusyTimeout(ctx, e.conn, min(config.busyTimeout, defaultIncrementalVacuumBusyTimeout))
+	restore, err := sqliteutil.SetConnectionBusyTimeout(ctx, e.conn, config.busyTimeout)
 	if err != nil {
 		return result, err
 	}
@@ -82,7 +83,7 @@ func (e *sqliteIncrementalVacuumExecutor) Reclaim(ctx context.Context, config in
 		result.skipped = true
 		return result, nil
 	}
-	if err := vacuumPages(ctx, e.conn, config.pageBudget(before)); err != nil {
+	if err := vacuumPages(ctx, e.conn, config.pages); err != nil {
 		return result, err
 	}
 	after, err := readIncrementalVacuumStats(ctx, e.conn)
@@ -97,17 +98,15 @@ func (e *sqliteIncrementalVacuumExecutor) Reclaim(ctx context.Context, config in
 	return result, nil
 }
 
-func (c incrementalVacuumConfig) pageBudget(stats incrementalVacuumStats) int {
-	pages := c.pages
-	if c.adaptive {
-		switch freePercent := stats.freelistCount * 100 / stats.pageCount; {
-		case freePercent >= 50:
-			pages *= 4
-		case freePercent >= 25:
-			pages *= 2
-		}
+func nextVacuumPageBudget(pages int, reclaimed int64, elapsed time.Duration, err error) int {
+	switch {
+	case elapsed > incrementalVacuumTickBudget/2:
+		return max(1, pages/2)
+	case err == nil && reclaimed >= int64(pages) && elapsed < incrementalVacuumTickBudget/4:
+		return min(maxAdaptiveVacuumPages, pages*2)
+	default:
+		return pages
 	}
-	return min(pages, maxIncrementalVacuumPages)
 }
 
 func vacuumPages(ctx context.Context, conn *sql.Conn, pages int) error {

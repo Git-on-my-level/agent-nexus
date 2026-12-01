@@ -29,9 +29,9 @@ const (
 
 func Environment() (Mode, error) {
 	switch mode := Mode(strings.TrimSpace(os.Getenv("ANX_STORAGE_COMPRESSION"))); mode {
-	case "", On:
-		return On, nil
-	case Off, ReadOnly:
+	case "", ReadOnly:
+		return ReadOnly, nil
+	case On, Off:
 		return mode, nil
 	default:
 		return "", fmt.Errorf("ANX_STORAGE_COMPRESSION must be on, off, or read-only")
@@ -71,6 +71,8 @@ func PackRow(raw []byte, mode Mode) ([]byte, error) {
 	return nil, nil
 }
 
+// Raw manifests are JSON TEXT. Atom bodies can be raw BLOBs, so their
+// callers also use the atom digest to disambiguate a marker collision.
 func IsPackedRow(raw []byte, sqliteType string) bool {
 	return sqliteType == "blob" && bytes.HasPrefix(raw, []byte(RowMagic))
 }

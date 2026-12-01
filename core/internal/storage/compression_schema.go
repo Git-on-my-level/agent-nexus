@@ -11,6 +11,8 @@ import (
 
 const compressionVersion = 164
 
+var storageCompressionMigration = migration{Version: compressionVersion, AfterApply: installStorageCompression, Verify: verifyStorageCompression}
+
 var (
 	manifestChangedSQL = resourceaccess.ManifestSQL("OLD.content_refs_json") + " IS NOT " + resourceaccess.ManifestSQL("NEW.content_refs_json")
 	// A no-op UPDATE of refs_json can intentionally rebuild ownership (e.g.
@@ -110,7 +112,6 @@ func compressionSchemaSQL(name, program string) (string, error) {
 		if !ok {
 			return "", fmt.Errorf("cannot locate artifact access update trigger body")
 		}
-		head = strings.TrimSuffix(head, " AND NOT ("+artifactManifestEncodingOnly+")")
 		declaration, condition, hasWhen := strings.Cut(head, " WHEN ")
 		program = declaration + " WHEN NOT (" + artifactManifestEncodingOnly + ")"
 		if hasWhen {

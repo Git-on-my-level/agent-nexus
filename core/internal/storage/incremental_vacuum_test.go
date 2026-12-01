@@ -262,15 +262,17 @@ func TestWorkspaceDefaultIncrementalVacuumPreservesExistingNone(t *testing.T) {
 	}
 }
 
-func TestWALWatchdogSkipsVacuumForPinnedOrLargeWAL(t *testing.T) {
+func TestWALWatchdogVacuumGate(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		wal        int64
 		checkpoint walCheckpointResult
+		wantCalls  int
 	}{
-		{"pinned", 16 << 20, walCheckpointResult{logFrames: 80, checkpointedFrames: 30}},
-		{"large", defaultWALWarnBytes + 1, walCheckpointResult{logFrames: 80, checkpointedFrames: 80}},
-		{"busy", 16 << 20, walCheckpointResult{busy: 1}},
+		{"small tail", 16 << 20, walCheckpointResult{logFrames: 80, checkpointedFrames: 79}, 1},
+		{"pinned", defaultWALWarnBytes + 1, walCheckpointResult{logFrames: 80, checkpointedFrames: 30}, 0},
+		{"large", defaultWALWarnBytes + 1, walCheckpointResult{logFrames: 80, checkpointedFrames: 80}, 0},
+		{"busy", 16 << 20, walCheckpointResult{busy: 1}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vacuum := &fakeIncrementalVacuumExecutor{}
@@ -288,8 +290,8 @@ func TestWALWatchdogSkipsVacuumForPinnedOrLargeWAL(t *testing.T) {
 				logf:       t.Logf,
 			}
 			watchdog.tick(context.Background())
-			if vacuum.calls != 0 {
-				t.Fatalf("vacuum ran %d times", vacuum.calls)
+			if vacuum.calls != tc.wantCalls {
+				t.Fatalf("vacuum ran %d times, want %d", vacuum.calls, tc.wantCalls)
 			}
 		})
 	}
