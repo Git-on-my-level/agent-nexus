@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"agent-nexus-core/internal/resourceaccess"
@@ -22,14 +23,14 @@ const (
 )
 
 type compressionTable struct {
-	table, key, payload, decoded string
+	table, key, payload string
 }
 
 // The digest primary key is stable in the WITHOUT ROWID atom table. Artifacts
 // also use their declared primary key so VACUUM INTO cannot invalidate a cursor.
 var compressionTables = []compressionTable{
-	{"resource_access_atom_bodies", "atom_key", "body", resourceaccess.AtomBodySQL("body", "atom_key")},
-	{"artifacts", "id", "content_refs_json", resourceaccess.ManifestSQL("content_refs_json")},
+	{"resource_access_atom_bodies", "atom_key", "body"},
+	{"artifacts", "id", "content_refs_json"},
 }
 
 type CompressionProgress struct {
@@ -54,7 +55,7 @@ func readCompressionCursor(ctx context.Context, db *sql.DB, table compressionTab
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return cursor, err
 	}
-	if !cursor.initialized {
+	if !cursor.initialized && !cursor.done {
 		err = db.QueryRowContext(ctx, "SELECT max("+table.key+") FROM "+table.table).Scan(&cursor.ceiling)
 	}
 	return cursor, err
@@ -74,6 +75,7 @@ type compressionRow struct {
 	key         any
 	kind        string
 	raw, packed []byte
+	rejected    error
 }
 
 func (t compressionTable) plan(ctx context.Context, db *sql.DB, cursor compressionCursor) ([]compressionRow, bool, error) {
@@ -119,21 +121,18 @@ func (t compressionTable) plan(ctx context.Context, db *sql.DB, cursor compressi
 			continue
 		}
 		if storagecodec.IsPackedRow(row.raw, row.kind) {
-			if t.key != "atom_key" {
-				continue
-			}
-			key, _ := row.key.([]byte)
-			body, err := resourceaccess.DecodeAtomBody(row.raw, key, row.kind)
+			body, err := t.decode(row.raw, row.kind, row.key)
 			if err != nil {
-				return nil, false, err
+				row.rejected = err
+				break
 			}
 			if !bytes.Equal(body, row.raw) {
 				continue
 			}
 		}
-		row.packed, err = storagecodec.PackRow(row.raw, storagecodec.On)
-		if err != nil {
-			return nil, false, err
+		row.packed, row.rejected = storagecodec.PackRow(row.raw, storagecodec.On)
+		if row.rejected != nil {
+			break
 		}
 	}
 	done := len(batch) < compressionRowLimit && !capped
@@ -142,6 +141,10 @@ func (t compressionTable) plan(ctx context.Context, db *sql.DB, cursor compressi
 
 func compressRows(ctx context.Context, db *sql.DB, table compressionTable) (CompressionProgress, error) {
 	progress := CompressionProgress{Class: table.table}
+	mode, err := storagecodec.Environment()
+	if err != nil || mode != storagecodec.On {
+		return progress, err
+	}
 	cursor, err := readCompressionCursor(ctx, db, table)
 	if err != nil || cursor.done {
 		progress.Done = cursor.done
@@ -167,7 +170,9 @@ func compressRows(ctx context.Context, db *sql.DB, table compressionTable) (Comp
 	writeStarted := time.Now()
 	var key = cursor.key
 	var update, verify *sql.Stmt
-	for _, row := range batch {
+	var badRow *compressionRow
+	for i := range batch {
+		row := &batch[i]
 		if progress.Visited != 0 && time.Since(writeStarted) >= compressionWriteBudget {
 			done = false
 			break
@@ -175,9 +180,14 @@ func compressRows(ctx context.Context, db *sql.DB, table compressionTable) (Comp
 		if err := ctx.Err(); err != nil {
 			return progress, err
 		}
-		key = row.key
-		progress.Visited++
+		if row.rejected != nil {
+			badRow = row
+			done = false
+			break
+		}
 		if row.packed == nil {
+			key = row.key
+			progress.Visited++
 			continue
 		}
 		if update == nil {
@@ -188,10 +198,19 @@ func compressRows(ctx context.Context, db *sql.DB, table compressionTable) (Comp
 			defer update.Close()
 			defer verify.Close()
 		}
-		rewritten, err := rewriteCompressedRow(ctx, update, verify, row)
+		rewritten, err := table.rewriteRow(ctx, tx, update, verify, *row)
+		var rejected *compressionRowRejection
+		if errors.As(err, &rejected) {
+			row.rejected = rejected
+			badRow = row
+			done = false
+			break
+		}
 		if err != nil {
 			return progress, fmt.Errorf("rewrite storage compression for %s: %w", table.table, err)
 		}
+		key = row.key
+		progress.Visited++
 		if rewritten {
 			progress.Rewritten++
 			progress.BytesBefore += int64(len(row.raw))
@@ -208,6 +227,16 @@ func compressRows(ctx context.Context, db *sql.DB, table compressionTable) (Comp
 		return progress, err
 	}
 	progress.Done = done
+	if badRow != nil {
+		cleanup()
+		advanced, err := table.quarantine(ctx, db, key, *badRow)
+		if err != nil {
+			return progress, err
+		}
+		if advanced {
+			progress.Visited++
+		}
+	}
 	return progress, nil
 }
 
@@ -215,12 +244,12 @@ func (t compressionTable) prepareRewrite(ctx context.Context, tx *sql.Tx) (*sql.
 	where := " WHERE " + t.key + "=?"
 	// Compare the original bytes and storage class. A normal writer can
 	// replace or remove the row between planning and obtaining the lock.
-	q := "UPDATE " + t.table + " SET " + t.payload + "=?" + where + " AND typeof(" + t.payload + ")=? AND CAST(" + t.payload + " AS BLOB)=?"
+	q := "UPDATE " + t.table + " SET " + t.payload + "=?" + where + t.unchangedPayload()
 	update, err := tx.PrepareContext(ctx, q)
 	if err != nil {
 		return nil, nil, err
 	}
-	verify, err := tx.PrepareContext(ctx, "SELECT CAST("+t.decoded+" AS BLOB) FROM "+t.table+where)
+	verify, err := tx.PrepareContext(ctx, "SELECT typeof("+t.payload+"),CAST("+t.payload+" AS BLOB) FROM "+t.table+where)
 	if err != nil {
 		update.Close()
 		return nil, nil, err
@@ -228,7 +257,43 @@ func (t compressionTable) prepareRewrite(ctx context.Context, tx *sql.Tx) (*sql.
 	return update, verify, nil
 }
 
-func rewriteCompressedRow(ctx context.Context, update, verify *sql.Stmt, row compressionRow) (bool, error) {
+func (t compressionTable) unchangedPayload() string {
+	return " AND typeof(" + t.payload + ")=? AND CAST(" + t.payload + " AS BLOB)=?"
+}
+
+func (t compressionTable) decode(raw []byte, kind string, key any) ([]byte, error) {
+	if t.key == "atom_key" {
+		digest, _ := key.([]byte)
+		return resourceaccess.DecodeAtomBody(raw, digest, kind)
+	}
+	return storagecodec.DecodeRow(raw, kind)
+}
+
+type compressionRowRejection struct{ reason error }
+
+func (e *compressionRowRejection) Error() string { return e.reason.Error() }
+
+func (t compressionTable) rewriteRow(ctx context.Context, tx *sql.Tx, update, verify *sql.Stmt, row compressionRow) (bool, error) {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT compression_row"); err != nil {
+		return false, err
+	}
+	rewritten, err := t.updateAndVerifyRow(ctx, update, verify, row)
+	var rejected *compressionRowRejection
+	if err != nil {
+		if !errors.As(err, &rejected) {
+			return false, err
+		}
+		if _, rollbackErr := tx.ExecContext(ctx, "ROLLBACK TO compression_row"); rollbackErr != nil {
+			return false, rollbackErr
+		}
+	}
+	if _, releaseErr := tx.ExecContext(ctx, "RELEASE compression_row"); releaseErr != nil {
+		return false, releaseErr
+	}
+	return rewritten, err
+}
+
+func (t compressionTable) updateAndVerifyRow(ctx context.Context, update, verify *sql.Stmt, row compressionRow) (bool, error) {
 	result, err := update.ExecContext(ctx, row.packed, row.key, row.kind, row.raw)
 	if err != nil {
 		return false, err
@@ -237,13 +302,52 @@ func rewriteCompressedRow(ctx context.Context, update, verify *sql.Stmt, row com
 	if err != nil || n == 0 {
 		return false, err
 	}
-	var decoded []byte
-	if err := verify.QueryRowContext(ctx, row.key).Scan(&decoded); err != nil {
+	var kind string
+	var stored []byte
+	err = verify.QueryRowContext(ctx, row.key).Scan(&kind, &stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, &compressionRowRejection{errors.New("updated row is missing")}
+	}
+	if err != nil {
 		return false, err
 	}
-	if !bytes.Equal(decoded, row.raw) {
-		return false, errors.New("decoded bytes differ")
+	decoded, err := t.decode(stored, kind, row.key)
+	if err != nil {
+		return false, &compressionRowRejection{err}
 	}
+	if !bytes.Equal(decoded, row.raw) {
+		return false, &compressionRowRejection{errors.New("decoded bytes differ")}
+	}
+	return true, nil
+}
+
+func (t compressionTable) quarantine(ctx context.Context, db *sql.DB, previous any, row compressionRow) (bool, error) {
+	tx, cleanup, err := sqliteutil.BeginMaintenanceChunk(ctx, db)
+	if err != nil {
+		return false, err
+	}
+	defer cleanup()
+	// A concurrent writer may have repaired or removed the row. Only advance
+	// if both the cursor and the rejected row still match our snapshot.
+	q := `UPDATE storage_compression_state SET cursor=?,visited=visited+1
+		WHERE class=? AND cursor IS ? AND initialized=1 AND done=0 AND EXISTS(
+			SELECT 1 FROM ` + t.table + " WHERE " + t.key + "=?" + t.unchangedPayload() + ")"
+	result, err := tx.ExecContext(ctx, q, row.key, t.table, previous, row.key, row.kind, row.raw)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil || n == 0 {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	key := fmt.Sprintf("%q", row.key)
+	if digest, ok := row.key.([]byte); ok {
+		key = fmt.Sprintf("%x", digest)
+	}
+	log.Printf("anx-core: storage compression quarantined class=%s key=%s: %v", t.table, key, row.rejected)
 	return true, nil
 }
 

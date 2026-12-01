@@ -11,23 +11,73 @@ import (
 )
 
 func initializeWorkspaceDatabase(ctx context.Context, path string) error {
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+	return initializeWorkspaceDatabaseWithLink(ctx, path, os.Link)
+}
+
+func initializeWorkspaceDatabaseWithLink(ctx context.Context, path string, link func(string, string) error) error {
+	info, err := os.Stat(path)
+	if err == nil && info.Size() > 0 || err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".state-new-*")
+	dir := filepath.Dir(path)
+	// Serialize creation with another core while a fallback destination is
+	// visible with an empty header. Existing databases take no extra lock.
+	lease, err := acquireScopeProcessLock(filepath.Join(dir, ".scope-serving.lock"))
 	if err != nil {
 		return err
 	}
-	draft := file.Name()
-	defer os.Remove(draft)
-	if err := file.Close(); err != nil {
+	defer lease.Close()
+	info, err = os.Stat(path)
+	if err == nil {
+		if info.Size() == 0 {
+			return initializeWorkspaceHeader(ctx, path)
+		}
+		return nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 
-	// Initialize the header before WAL or any tables exist. Do this once,
-	// outside the serving DSN so newly opened pool connections do not take
-	// a write lock to reapply the pragma.
-	dsn := url.URL{Scheme: "file", Path: draft, RawQuery: "mode=rw&_pragma=auto_vacuum(INCREMENTAL)"}
+	draftDir, err := os.MkdirTemp(dir, ".state-new-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(draftDir)
+	draft := filepath.Join(draftDir, filepath.Base(path))
+	if err := createEmptyWorkspaceDatabase(draft); err != nil {
+		return err
+	}
+	if err := initializeWorkspaceHeader(ctx, draft); err != nil {
+		return err
+	}
+	// Publish without overwriting a database created by a concurrent opener.
+	linkErr := link(draft, path)
+	if linkErr == nil || errors.Is(linkErr, os.ErrExist) {
+		return nil
+	}
+	// Some filesystems refuse hardlinks. Keep the same creation mode and
+	// reserve the destination exclusively before initializing it in place.
+	if err := createEmptyWorkspaceDatabase(path); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return nil
+		}
+		return fmt.Errorf("publish initialized sqlite database: %w", errors.Join(linkErr, err))
+	}
+	return initializeWorkspaceHeader(ctx, path)
+}
+
+func createEmptyWorkspaceDatabase(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o666)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+func initializeWorkspaceHeader(ctx context.Context, path string) error {
+	// Set the mode before WAL or any tables exist. Keep this pragma out of
+	// the serving DSN so pooled connections never reapply it.
+	dsn := url.URL{Scheme: "file", Path: path, RawQuery: "mode=rw&_pragma=auto_vacuum(INCREMENTAL)"}
 	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
 		return err
@@ -35,11 +85,6 @@ func initializeWorkspaceDatabase(ctx context.Context, path string) error {
 	_, writeErr := db.ExecContext(ctx, "PRAGMA user_version=0")
 	if err := errors.Join(writeErr, db.Close()); err != nil {
 		return fmt.Errorf("initialize sqlite database header: %w", err)
-	}
-
-	// Publish without overwriting a database created by a concurrent opener.
-	if err := os.Link(draft, path); err != nil && !errors.Is(err, os.ErrExist) {
-		return fmt.Errorf("publish initialized sqlite database: %w", err)
 	}
 	return nil
 }

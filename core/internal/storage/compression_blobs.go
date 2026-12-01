@@ -100,10 +100,11 @@ func isHexName(name string, size int) bool {
 func (s *blobScan) tick(ctx context.Context, db *sql.DB) (CompressionProgress, int, error) {
 	p := CompressionProgress{Class: blobCompressionClass}
 	var skipped int
+	var bytesRead int64
 	s.examined = 0
-	// Every file is indivisible. Yield after 16 objects or 4 MiB of rewritten
+	// Every file is indivisible. Yield after 16 objects or 4 MiB of read
 	// input, whichever comes first. Compression and fsync run outside SQLite.
-	for p.Visited < 16 && p.BytesBefore < compressionByteLimit {
+	for p.Visited < 16 && bytesRead < compressionByteLimit {
 		if s.pending == "" {
 			path, done, err := s.next(ctx)
 			if errors.Is(err, os.ErrNotExist) && done {
@@ -116,10 +117,11 @@ func (s *blobScan) tick(ctx context.Context, db *sql.DB) (CompressionProgress, i
 			}
 			s.pending = path
 		}
-		before, after, mismatch, err := compressBlob(ctx, db, s.pending)
+		before, after, read, mismatch, err := compressBlob(ctx, db, s.pending)
 		if err != nil {
 			return p, skipped, err
 		}
+		bytesRead += read
 		s.pending = ""
 		p.Visited++
 		if mismatch {
@@ -134,14 +136,14 @@ func (s *blobScan) tick(ctx context.Context, db *sql.DB) (CompressionProgress, i
 	return p, skipped, nil
 }
 
-func compressBlob(ctx context.Context, db *sql.DB, path string) (before, after int64, mismatch bool, err error) {
-	rewrite, mismatch, err := blob.PrepareLocalRewrite(ctx, path, filepath.Base(path))
+func compressBlob(ctx context.Context, db *sql.DB, path string) (before, after, bytesRead int64, mismatch bool, err error) {
+	rewrite, bytesRead, mismatch, err := blob.PrepareLocalRewrite(ctx, path, filepath.Base(path))
 	if rewrite == nil {
-		return 0, 0, mismatch, err
+		return 0, 0, bytesRead, mismatch, err
 	}
 	defer rewrite.Close()
 	before, after, err = publishCompressedBlob(ctx, db, rewrite)
-	return before, after, false, err
+	return before, after, bytesRead, false, err
 }
 
 func publishCompressedBlob(ctx context.Context, db *sql.DB, rewrite *blob.LocalRewrite) (before, after int64, err error) {

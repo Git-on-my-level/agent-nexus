@@ -692,7 +692,7 @@ func TestWALWatchdogDisabledStartsNoWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	if ws.walWatchdogCancel != nil || ws.walWatchdogDone != nil {
+	if ws.walWatchdog != nil {
 		t.Fatal("disabled watchdog started a worker")
 	}
 }

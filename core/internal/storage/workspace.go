@@ -32,8 +32,7 @@ type Workspace struct {
 	askSubjectsBatch    adaptiveMaintenanceBatch
 	inboxLifecycleBatch adaptiveMaintenanceBatch
 	compactAccessBatch  adaptiveMaintenanceBatch
-	walWatchdogCancel   context.CancelFunc
-	walWatchdogDone     chan struct{}
+	walWatchdog         *walWatchdog
 	closeErr            error
 }
 
@@ -162,9 +161,9 @@ func (w *Workspace) Close() error {
 		return nil
 	}
 	w.closeOnce.Do(func() {
-		if w.walWatchdogCancel != nil {
-			w.walWatchdogCancel()
-			<-w.walWatchdogDone
+		if w.walWatchdog != nil {
+			w.walWatchdog.cancel()
+			<-w.walWatchdog.done
 		}
 		w.closeErr = w.db.Close()
 		if w.processLock != nil {

@@ -39,6 +39,7 @@ func compressionFixture(t *testing.T) (*sql.DB, string) {
 }
 
 func TestStorageCompressionResumesAndYieldsToWriter(t *testing.T) {
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	db, path := compressionFixture(t)
@@ -97,6 +98,7 @@ func TestStorageCompressionResumesAndYieldsToWriter(t *testing.T) {
 }
 
 func TestStorageCompressionAtomMixedAndMagicCollision(t *testing.T) {
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
 	db, _ := compressionFixture(t)
 	defer db.Close()
@@ -148,10 +150,10 @@ func TestStorageCompressionCannotResurrectCollectedBlob(t *testing.T) {
 	if err := os.WriteFile(wrong, body, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if rewrite, mismatch, err := blob.PrepareLocalRewrite(ctx, wrong, filepath.Base(wrong)); rewrite != nil || !mismatch || err != nil {
+	if rewrite, _, mismatch, err := blob.PrepareLocalRewrite(ctx, wrong, filepath.Base(wrong)); rewrite != nil || !mismatch || err != nil {
 		t.Fatalf("hash mismatch turned into a rewrite: %v, %t, %v", rewrite, mismatch, err)
 	}
-	rewrite, mismatch, err := blob.PrepareLocalRewrite(ctx, path, hash)
+	rewrite, _, mismatch, err := blob.PrepareLocalRewrite(ctx, path, hash)
 	if err != nil || mismatch || rewrite == nil {
 		t.Fatalf("prepare blob rewrite = %v, %t, %v", rewrite, mismatch, err)
 	}
@@ -180,8 +182,9 @@ func TestStorageCompressionCannotResurrectCollectedBlob(t *testing.T) {
 }
 
 func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
-	db := mainHistoryDatabase(t, t.TempDir(), 157)
+	db := mainHistoryDatabase(t, t.TempDir(), compressionVersion-1)
 	defer db.Close()
 	manifest := resourceaccess.ReferenceManifest(`["document:private","$` + strings.Repeat("long prose ", 200) + `"]`)
 	insert := `INSERT INTO artifacts(id,kind,created_at,created_by,content_type,content_hash,content_refs_json)
@@ -228,5 +231,162 @@ func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
 				t.Fatalf("backfilled manifest unreadable in %s mode: %v", tc.mode, err)
 			}
 		})
+	}
+}
+
+func TestStorageCompressionHonorsCompletedBlobPass(t *testing.T) {
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
+	ctx := context.Background()
+	db, _ := compressionFixture(t)
+	defer db.Close()
+	for _, class := range []string{"artifacts", "resource_access_atom_bodies", "local_blobs"} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO storage_compression_state(class,done) VALUES(?,1)`, class); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root := t.TempDir()
+	data := bytes.Repeat([]byte("new raw blob after completion"), 100)
+	path := filepath.Join(root, fmt.Sprintf("%x", sha256.Sum256(data)))
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	job, err := newCompressionJob(ctx, db, root, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer job.close()
+	for done := false; !done; {
+		var err error
+		done, err = job.step(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("completed blob pass rewrote a new raw blob: %d bytes, %v", len(got), err)
+	}
+}
+
+func TestStorageCompressionBlobBudgetCountsUnchangedFiles(t *testing.T) {
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
+	ctx := context.Background()
+	db, _ := compressionFixture(t)
+	defer db.Close()
+	root := t.TempDir()
+	data := bytes.Repeat([]byte("x"), compressionByteLimit)
+	for _, digit := range []string{"1", "2"} {
+		if err := os.WriteFile(filepath.Join(root, strings.Repeat(digit, 64)), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scan := &blobScan{root: root}
+	defer scan.close()
+	p, skipped, err := scan.tick(ctx, db)
+	if err != nil || p.Visited != 1 || skipped != 1 || p.Rewritten != 0 {
+		t.Fatalf("tick with hash mismatches = %+v, skipped %d, %v", p, skipped, err)
+	}
+}
+
+func TestStorageCompressionMigrationRejectsUnrewrittenReaders(t *testing.T) {
+	for _, tc := range []struct{ name, query string }{
+		{"raw_manifest", `CREATE VIEW raw_manifest AS SELECT json_valid( a."CONTENT_REFS_JSON" ) FROM artifacts a`},
+		{"raw_atom", `CREATE VIEW raw_atom AS SELECT a.atom_key, a.[BODY] FROM "resource_access_atom_bodies" a`},
+		{"raw_atom_all", `CREATE VIEW raw_atom_all AS SELECT a.* FROM resource_access_atom_bodies a`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			db := mainHistoryDatabase(t, t.TempDir(), compressionVersion-1)
+			defer db.Close()
+			if _, err := db.ExecContext(ctx, tc.query); err != nil {
+				t.Fatal(err)
+			}
+			err := applyMigration(ctx, db, storageCompressionMigration)
+			if err == nil || !strings.Contains(err.Error(), tc.name) {
+				t.Fatalf("migration accepted a raw reader or missed its name: %v", err)
+			}
+			var recorded bool
+			if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=?)`, compressionVersion).Scan(&recorded); err != nil || recorded {
+				t.Fatalf("unsafe migration recorded: %t, %v", recorded, err)
+			}
+		})
+	}
+}
+
+func TestOfflineStorageCompressionRequiresAndRecordsMigrations(t *testing.T) {
+	for _, version := range []int{compressionVersion - 2, compressionVersion - 1} {
+		t.Run(fmt.Sprint(version), func(t *testing.T) {
+			ctx := context.Background()
+			db := mainHistoryDatabase(t, t.TempDir(), version)
+			defer db.Close()
+			err := configureOfflineCompression(ctx, db)
+			if version < compressionVersion-1 {
+				if err == nil {
+					t.Fatal("offline compression accepted an older migration ledger")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var recorded bool
+			if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=?)`, compressionVersion).Scan(&recorded); err != nil || !recorded {
+				t.Fatalf("offline compression did not record migration: %t, %v", recorded, err)
+			}
+		})
+	}
+}
+
+func TestStorageCompressionQuarantinesBadRows(t *testing.T) {
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
+	ctx := context.Background()
+	db, _ := compressionFixture(t)
+	defer db.Close()
+	body := strings.Repeat("valid compressible payload ", 100)
+	badKey := bytes.Repeat([]byte{0}, sha256.Size)
+	badBody := []byte(storagecodec.RowMagic + "broken frame")
+	atomKey := resourceaccess.AtomKey(body)
+	if _, err := db.Exec(`INSERT INTO resource_access_atom_bodies VALUES(?,?),(unhex(?),?)`, badKey, badBody, atomKey, body); err != nil {
+		t.Fatal(err)
+	}
+	first, err := compressRows(ctx, db, compressionTables[0])
+	if err != nil || first.Visited != 1 || first.Rewritten != 0 {
+		t.Fatalf("quarantine batch = %+v, %v", first, err)
+	}
+	second, err := compressRows(ctx, db, compressionTables[0])
+	if err != nil || second.Rewritten != 1 || !second.Done {
+		t.Fatalf("batch after quarantine = %+v, %v", second, err)
+	}
+	var got []byte
+	if err := db.QueryRow(`SELECT body FROM resource_access_atom_bodies WHERE atom_key=?`, badKey).Scan(&got); err != nil || !bytes.Equal(got, badBody) {
+		t.Fatalf("bad row changed during quarantine: %x, %v", got, err)
+	}
+}
+
+func TestStorageCompressionQuarantinesPostWriteMismatch(t *testing.T) {
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
+	ctx := context.Background()
+	db, _ := compressionFixture(t)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	manifest := fmt.Sprintf(`["%s"]`, strings.Repeat("compressible manifest ", 100))
+	if _, err := db.Exec(`INSERT INTO artifacts VALUES('a',?),('b',?),('c',?)`, manifest, manifest, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER break_compressed_row AFTER UPDATE ON artifacts WHEN NEW.id='b'
+		BEGIN UPDATE artifacts SET content_refs_json='[]' WHERE id=NEW.id; END`); err != nil {
+		t.Fatal(err)
+	}
+	first, err := compressRows(ctx, db, compressionTables[1])
+	if err != nil || first.Visited != 2 || first.Rewritten != 1 || first.Done {
+		t.Fatalf("quarantine batch = %+v, %v", first, err)
+	}
+	var got string
+	if err := db.QueryRow(`SELECT content_refs_json FROM artifacts WHERE id='b'`).Scan(&got); err != nil || got != manifest {
+		t.Fatalf("failed rewrite was not rolled back: %d bytes, %v", len(got), err)
+	}
+	second, err := compressRows(ctx, db, compressionTables[1])
+	if err != nil || second.Visited != 1 || second.Rewritten != 1 || !second.Done {
+		t.Fatalf("batch after quarantine = %+v, %v", second, err)
 	}
 }

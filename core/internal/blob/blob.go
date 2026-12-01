@@ -8,6 +8,7 @@ import (
 
 var (
 	ErrBlobNotFound   = errors.New("blob not found")
+	ErrCorruptBlob    = errors.New("corrupt local blob")
 	ErrUploadTooLarge = errors.New("upload exceeds maximum allowed size")
 )
 

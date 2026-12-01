@@ -70,7 +70,7 @@ func (b *localBackend) finishStage(ctx context.Context, file *os.File, hash stri
 	defer file.Close()
 	if err == nil {
 		var packedPath string
-		packedPath, _, _, err = preparePackedBlob(ctx, file, size, b.tempPrefix, "")
+		packedPath, _, _, _, err = preparePackedBlob(ctx, file, size, b.tempPrefix, "")
 		if packedPath != "" {
 			_ = file.Close()
 			_ = os.Remove(rawPath)
@@ -95,12 +95,7 @@ func (b *localBackend) OpenReadStream(ctx context.Context, hash string) (io.Read
 }
 
 func (b *localBackend) Read(ctx context.Context, hash string) ([]byte, error) {
-	stream, _, err := b.OpenReadStream(ctx, hash)
-	if err != nil {
-		return nil, err
-	}
-	defer stream.Close()
-	return io.ReadAll(contextReader{ctx, stream})
+	return readLocalBlob(ctx, b.blobPath(hash), hash)
 }
 
 func (b *localBackend) Exists(_ context.Context, hash string) (bool, error) {
@@ -111,13 +106,17 @@ func (b *localBackend) Exists(_ context.Context, hash string) (bool, error) {
 	return err == nil && !info.IsDir(), err
 }
 
-func (b *localBackend) Stat(ctx context.Context, hash string) (Stat, error) {
+func (b *localBackend) Stat(_ context.Context, hash string) (Stat, error) {
 	file, info, err := openRegularBlob(b.blobPath(hash))
 	if err != nil {
 		return Stat{}, err
 	}
 	defer file.Close()
-	_, size, err := inspectBlob(ctx, file, info.Size(), hash)
+	marked, size, err := blobFrameSize(file, info.Size())
+	if marked {
+		// Malformed headers describe possible raw collisions. Reads verify them.
+		err = nil
+	}
 	return Stat{Bytes: size}, err
 }
 

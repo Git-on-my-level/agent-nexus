@@ -43,3 +43,11 @@ func TestRowCompressionFormatsAndModes(t *testing.T) {
 		t.Fatal("corrupt compressed BLOB decoded successfully")
 	}
 }
+
+func TestCompressionDefaultsToReadOnly(t *testing.T) {
+	t.Setenv("ANX_STORAGE_COMPRESSION", "")
+	mode, err := Environment()
+	if err != nil || mode != ReadOnly {
+		t.Fatalf("default mode = %q, %v", mode, err)
+	}
+}

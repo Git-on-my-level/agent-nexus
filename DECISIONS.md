@@ -8,6 +8,9 @@ content addresses continue to hash original bytes. Authorization triggers
 read decoded values and skip reindexing a representation-only rewrite.
 SQLite backfill progress commits with each bounded primary-key batch.
 Local blob replacement uses the SQLite writer lock shared with collection.
+The first release installs the decoders with `read-only` as its default.
+Packed writes and backfill require explicit `on` until decoder-capable
+restore tooling is deployed and verified.
 
 New workspace databases start in incremental auto-vacuum mode. The WAL
 watchdog drains a bounded page budget and defers reclaim when snapshots
