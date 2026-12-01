@@ -1330,5 +1330,45 @@
     "path": "/rulings/withdraw",
     "policy": "reference-write",
     "reason": "Proposer or human withdrawal of visible unconfirmed proposals with a durable request key."
+  },
+  {
+    "method": "POST",
+    "path": "/ask-lint",
+    "policy": "record"
+  },
+  {
+    "method": "GET",
+    "path": "/ask-policy",
+    "policy": "collection"
+  },
+  {
+    "method": "PUT",
+    "path": "/ask-policy",
+    "policy": "reference-write"
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/propose",
+    "policy": "reference-write"
+  },
+  {
+    "method": "GET",
+    "path": "/ask-policy/versions",
+    "policy": "collection"
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/{version}/confirm",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/{version}/reject",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/rulings/{ruling_id}/matcher/test",
+    "policy": "record"
   }
 ]

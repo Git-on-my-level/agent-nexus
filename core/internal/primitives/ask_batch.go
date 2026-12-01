@@ -314,6 +314,9 @@ func (s *Store) appendHumanAttentionBatchResponse(
 			}
 			return nil, false, ErrHumanAttentionAlreadyResponded
 		}
+		if err := recordAskSkipSignalTx(ctx, tx, pm.member.SourceEventID, payload, time.Now()); err != nil {
+			return nil, false, err
+		}
 		if err := s.applyAccessDecisionTx(ctx, tx, pm.member.SourceEventID, actorID, anyStringValue(payload["outcome"]), accessDecisionReason(payload), anyStringValue(pm.prepared.Body["ts"])); err != nil {
 			return nil, false, err
 		}

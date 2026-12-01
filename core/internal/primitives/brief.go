@@ -176,7 +176,7 @@ const briefAnswerableAskJoin = `JOIN threads brief_ask_thread ON brief_ask_threa
 
 const briefAskSelect = `SELECT ` + briefAskColumns + `,COALESCE(e.thread_id,''),COALESCE(json_extract(brief_ask_thread.body_json,'$.pm_actor_id'),''),e.payload_json,
 	COALESCE(a.answered_at,''),a.responder,COALESCE(json_extract(r.payload_json,'$.payload.response_text'),''),COALESCE(json_extract(r.payload_json,'$.payload.outcome'),'')
-	FROM brief_asks a JOIN events e ON e.id=a.ask_id ` + briefAnswerableAskJoin + ` LEFT JOIN events r ON r.id=a.response_event_id AND a.response_event_id<>''`
+	FROM brief_asks a CROSS JOIN events e ON e.id=a.ask_id ` + briefAnswerableAskJoin + ` LEFT JOIN events r ON r.id=a.response_event_id AND a.response_event_id<>''`
 
 // pmOwnerSQL keeps a PM-private thread out of a page or a count unless its
 // owner is this reader. It is applied before LIMIT so another owner's rows

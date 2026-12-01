@@ -14,6 +14,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/primitives"
@@ -31,6 +32,7 @@ type inboxRespondAnswer struct {
 	AskRef       string   `json:"ask_ref"`
 	ResponseText string   `json:"response_text"`
 	Outcome      string   `json:"outcome"`
+	SkipReason   string   `json:"skip_reason,omitempty"`
 	RelatedRefs  []string `json:"related_refs"`
 }
 
@@ -39,6 +41,7 @@ type inboxRespondRequest struct {
 	ActorID             string               `json:"actor_id"`
 	InboxItemID         string               `json:"inbox_item_id"`
 	ResponseText        string               `json:"response_text"`
+	SkipReason          string               `json:"skip_reason,omitempty"`
 	Outcome             string               `json:"outcome"`
 	RelatedRefs         []string             `json:"related_refs"`
 	NotifyMode          string               `json:"notify_mode"`
@@ -58,6 +61,7 @@ type inboxRespondRequestCore struct {
 	ActorID             string   `json:"actor_id"`
 	InboxItemID         string   `json:"inbox_item_id"`
 	ResponseText        string   `json:"response_text"`
+	SkipReason          string   `json:"skip_reason,omitempty"`
 	Outcome             string   `json:"outcome"`
 	RelatedRefs         []string `json:"related_refs"`
 	NotifyMode          string   `json:"notify_mode"`
@@ -72,6 +76,7 @@ func (r inboxRespondRequest) core() inboxRespondRequestCore {
 		InboxItemID:         r.InboxItemID,
 		ResponseText:        r.ResponseText,
 		Outcome:             r.Outcome,
+		SkipReason:          r.SkipReason,
 		RelatedRefs:         r.RelatedRefs,
 		NotifyMode:          r.NotifyMode,
 		NotifyTargetActorID: r.NotifyTargetActorID,
@@ -80,8 +85,12 @@ func (r inboxRespondRequest) core() inboxRespondRequestCore {
 }
 
 func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handlerOptions, pathInboxItemID string) {
-	if _, ok := requireHumanPrincipal(w, r, opts); !ok {
+	principal, ok := requireHumanPrincipal(w, r, opts)
+	if !ok {
 		return
+	}
+	if principal != nil {
+		r = r.WithContext(primitives.WithAskSkipHuman(r.Context(), *principal))
 	}
 	if opts.primitiveStore == nil {
 		writeError(w, http.StatusServiceUnavailable, "primitives_unavailable", "primitives store is not configured")
@@ -102,6 +111,9 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 		return
 	}
 
+	if !validateSkipReason(w, req.Outcome, req.SkipReason) {
+		return
+	}
 	actorID, ok := resolveWriteActorID(w, r, opts, req.ActorID)
 	if !ok {
 		return
@@ -349,6 +361,9 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 		},
 		"provenance": eventProvenance(),
 	}
+	if req.SkipReason != "" {
+		responseEvent["payload"].(map[string]any)["skip_reason"] = strings.TrimSpace(req.SkipReason)
+	}
 	if err := validateEventReferenceConventions(opts.contract, responseEvent, responseRefs); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
@@ -414,4 +429,12 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 	}
 	notifyProjectionMaintainer(opts)
 	writeJSON(w, http.StatusCreated, storedResponse)
+}
+
+func validateSkipReason(w http.ResponseWriter, outcome, reason string) bool {
+	if reason != "" && (outcome != "skipped" || utf8.RuneCountInString(reason) > 500) {
+		writeError(w, http.StatusBadRequest, "invalid_request", "skip_reason is only for skips and may contain at most 500 characters")
+		return false
+	}
+	return true
 }

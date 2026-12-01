@@ -609,9 +609,7 @@
     "path": "/workspace/dashboard/pins",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review.",
     "body": {
-      "document_refs": [
-        "{document_ref}"
-      ]
+      "document_refs": ["{document_ref}"]
     }
   },
   {
@@ -683,5 +681,25 @@
     "method": "POST",
     "path": "/rulings/withdraw",
     "reason": "Proposer or human withdrawal of visible unconfirmed proposals with a durable request key."
+  },
+  {
+    "method": "PUT",
+    "path": "/ask-policy",
+    "reason": "Human policy write or evidence-backed version transition."
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/propose",
+    "reason": "Human policy write or evidence-backed version transition."
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/{version}/confirm",
+    "reason": "Human policy write or evidence-backed version transition."
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/{version}/reject",
+    "reason": "Human policy write or evidence-backed version transition."
   }
 ]

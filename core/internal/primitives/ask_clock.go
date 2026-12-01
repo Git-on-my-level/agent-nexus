@@ -80,7 +80,7 @@ func (s *Store) ExpireDueAsks(ctx context.Context, now time.Time) error {
 				return err
 			}
 		}
-		return nil
+		return pruneAskPolicyFacts(ctx, tx, now)
 	})
 }
 

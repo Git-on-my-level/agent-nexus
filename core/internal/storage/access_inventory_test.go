@@ -55,6 +55,7 @@ func validStorageClassification(policy string) bool {
 		"opaque:credential",
 		"scope",
 		"scope:board-cache",
+		"scope:ask-policy",
 		"scope:dashboard-pins",
 		"scope:claim",
 		"scope:edge-endpoints",

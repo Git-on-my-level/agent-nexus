@@ -80,7 +80,7 @@ func (b *briefBuild) outcomeSections(result map[string]any) error {
 		truncated["open_asks"], truncated["fyi"] = openTruncated, fyiTruncated
 		truncated["decided_for_you"], truncated["lapsed_asks"] = decidedTruncated, lapsedTruncated
 	}
-	return nil
+	return b.askPolicySections(result)
 }
 
 // trimSection keeps limit rows of a limit+1 read and reports whether more existed.
@@ -184,7 +184,7 @@ func (b *briefBuild) returnedToYou() ([]map[string]any, error) {
 // openAsks lists other requesters' open asks an agent reader may see, oldest
 // deadline first: what a human is being asked right now. An agent doing
 // upkeep reads it to find a stale or duplicated question it can retire; its
-// own asks are your_asks. One page through idx_brief_asks_open_page, scoped
+// own asks are your_asks. One page through idx_brief_asks_upkeep_order, scoped
 // like every other ask read, so a withheld ask never appears.
 func (b *briefBuild) openAsks() ([]map[string]any, bool, error) {
 	out := []map[string]any{}
@@ -192,7 +192,7 @@ func (b *briefBuild) openAsks() ([]map[string]any, bool, error) {
 		return out, false, nil
 	}
 	id, prefixed := b.readerIDs()
-	rows, err := b.queryAsks(`a.state='open' AND a.kind IN ('ask','review') AND a.requester NOT IN (?,?) AND a.recipient NOT IN (?,?) ORDER BY a.decide_by,a.created_at LIMIT ?`, id, prefixed, id, prefixed, BriefSectionLimit+1)
+	rows, err := b.queryAsks(`a.state='open' AND a.kind IN ('ask','review') AND a.requester NOT IN (?,?) AND a.recipient NOT IN (?,?) ORDER BY a.decide_by,a.created_at,a.ask_id LIMIT ?`, id, prefixed, id, prefixed, BriefSectionLimit+1)
 	if err != nil {
 		return nil, false, err
 	}
