@@ -95,7 +95,7 @@
     "../primitives/board_summary_aggregate.go:*Store:readerHidesCards": "0cadb44731afb073de0964b1de9ce9287e4241c4c54d6cc83fbe68486b06ab74",
     "../primitives/board_summary_aggregate.go:*Store:subtractDeniedBoardCards": "8e332ac97087f2bc3402b4af7dbf8d6e62c9f759af48995f14cc0d5f6d10f40b",
     "../primitives/private_access_reader.go:*Store:beginPrivateAccessRead": "7968923b8f79c798cc1dfa48f99ea6310df26a82516e8a2a95cb3172a89d3a60",
-    "../primitives/private_access_reader.go:privateAccessValuesAllowed": "041a7fe29c98a1b38a7914f7e78a4824da9f95851f2be4faad2a679bd1a9b8df",
+    "../primitives/private_access_reader.go:privateAccessValuesAllowed": "f9b12b664474754d74563cd11f4cfca6b06669dd92cf0124d8d25c409d9863a6",
     "../primitives/watch_trends_admission.go:trendsAdmit": "ed7ec06af9841d5c9a27456630a90e0242c3b78db74974766b88bad2a963ea84",
     "../resourceaccess/atoms.go:StructuredReferenceAtoms": "e37fbfb456518464dd12e66d57d3f7372bcdb78f1001c3fe206c2f34bd82e496",
     "../resourceaccess/private_access_runtime.go:type:PrivateAccessCompareStatus": "4c53620a5a0a4d1c9265f35704f1eb181d5731b8b78704cff97ce0976dac5a91",

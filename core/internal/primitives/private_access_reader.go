@@ -2,6 +2,7 @@ package primitives
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 
 	"agent-nexus-core/internal/resourceaccess"
@@ -127,10 +128,32 @@ UNION ` + privateAccessPendingRows() + `)`
 }
 
 func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessScope, atoms string, candidate bool) (bool, error) {
+	if db, ok := q.(*sql.DB); candidate && ok {
+		// Mode selection and the multi-statement legacy walk must consume the
+		// same snapshot, including when a mode change races this request.
+		tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			return false, err
+		}
+		defer tx.Rollback()
+		allowed, err := privateAccessValuesAllowed(ctx, tx, scope, atoms, true)
+		if err != nil {
+			return false, err
+		}
+		return allowed, tx.Commit()
+	}
 	const atomInput = "(SELECT atoms FROM _anx_private_input)"
 	cte := "_anx_private_input(atoms) AS (VALUES(?))"
 	var legacy string
 	if candidate {
+		var mode string
+		if err := q.QueryRowContext(ctx, `SELECT mode FROM main.ra_private_control WHERE singleton=1`).Scan(&mode); err != nil {
+			return false, err
+		}
+		if mode == "off" {
+			denied, err := candidateValuesDenied(ctx, q, scope, atoms)
+			return !denied, err
+		}
 		cte += ", " + privateAccessSettingsCTE + ", " + admissionLedgerCTE(scope)
 		legacy = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS(SELECT 1 FROM json_each(" +
 			atomInput + ") j WHERE NOT (" + candidateCleanAtomSQL(scope, "j.value") + ")) END"
