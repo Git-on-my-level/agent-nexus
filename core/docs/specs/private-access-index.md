@@ -214,7 +214,9 @@ The independent offline builder uses canonical inputs and the retained
 provenance to check the result.
 
 The default `off` mode serves legacy decisions, including the original Go
-candidate walk for selector validation. `compare` serves legacy
+candidate walk for selector validation. Scoped reads select released SQL
+after a singleton mode lookup in the same SQLite snapshot. Pooled reads
+hold that snapshot until their result cursor closes. `compare` serves legacy
 decisions while counting ownership differences as soon as the closure seed
 finishes. Selector and composite comparisons start when the scan drains. `on` serves private ownership labels and selector
 spellings with the row-scoped pending fence. Recipient rules and the historical

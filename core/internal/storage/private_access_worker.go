@@ -16,12 +16,13 @@ const (
 // slice do not count as foreground work. A busy writer reservation yields too.
 func (w *Workspace) RunPrivateAccessMaintenance(ctx context.Context, onError func(error)) {
 	var observer *sql.Conn
-	if max := w.db.Stats().MaxOpenConnections; max == 0 || max > 2 {
-		observer, _ = w.db.Conn(ctx)
+	closeObserver := func() {
 		if observer != nil {
-			defer observer.Close()
+			_ = observer.Close()
+			observer = nil
 		}
 	}
+	defer closeObserver()
 	version := func() int64 {
 		if observer == nil {
 			return -1
@@ -34,7 +35,7 @@ func (w *Workspace) RunPrivateAccessMaintenance(ctx context.Context, onError fun
 	}
 	var worker privateAccessWorker
 	delay := time.Second
-	baseline := version()
+	var baseline int64
 	for compactMigrationWait(ctx, delay) {
 		now := time.Now()
 		current := version()
@@ -42,9 +43,16 @@ func (w *Workspace) RunPrivateAccessMaintenance(ctx context.Context, onError fun
 			worker.yieldUntil = now.Add(time.Second)
 		}
 		idle, err := worker.workSlice(ctx, w)
-		baseline = version()
+		// Keep one session only while there is work to interleave. Idle
+		// workspaces check their pending row from the ordinary pool.
+		if err == nil && !idle && observer == nil {
+			if max := w.db.Stats().MaxOpenConnections; max == 0 || max > 2 {
+				observer, _ = w.db.Conn(ctx)
+			}
+		}
 		switch {
 		case err == nil && idle:
+			closeObserver()
 			delay = time.Second
 		case err == nil && time.Now().Before(worker.yieldUntil):
 			delay = privateAccessWriterYield
@@ -54,11 +62,13 @@ func (w *Workspace) RunPrivateAccessMaintenance(ctx context.Context, onError fun
 			worker.yieldUntil = time.Now().Add(time.Second)
 			delay = privateAccessWriterYield
 		default:
+			closeObserver()
 			if ctx.Err() == nil && onError != nil {
 				onError(err)
 			}
 			delay = time.Minute
 		}
+		baseline = version()
 	}
 }
 

@@ -1,8 +1,11 @@
 package resourceaccess
 
 import (
+	"context"
+	"database/sql"
 	"database/sql/driver"
 	"maps"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,6 +20,29 @@ var privateAccessReleaseA bool
 func EnablePrivateAccessReleaseA() { privateAccessReleaseA = true }
 
 func PrivateAccessReleaseAEnabled() bool { return privateAccessReleaseA }
+
+const PrivateAccessModeSQL = `SELECT mode FROM main.ra_private_control WHERE singleton=1`
+
+type privateAccessOffReadKey struct{}
+
+func planRead(ctx context.Context, q QueryRower, query string, args []any) (context.Context, string, []any) {
+	scoped, bound := readOnDB(ctx, q, query, args)
+	if _, pooled := q.(*sql.DB); !pooled || len(args) != len(bound) || scoped == strings.TrimSpace(query) {
+		return ctx, scoped, bound
+	}
+	if p, ok := PolicyFrom(ctx); ok && p.PrivateAccessOffRead != nil {
+		off := func() string { return p.PrivateAccessOffRead(ctx, query) }
+		return context.WithValue(ctx, privateAccessOffReadKey{}, off), scoped, bound
+	}
+	return ctx, scoped, bound
+}
+
+// PrivateAccessOffRead returns the optional released SQL for a pooled read.
+// Storage must probe the mode and consume this SQL in the same snapshot.
+func PrivateAccessOffRead(ctx context.Context) func() string {
+	off, _ := ctx.Value(privateAccessOffReadKey{}).(func() string)
+	return off
+}
 
 type PrivateAccessCompareStatus struct {
 	Decisions        uint64            `json:"decisions"`

@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 func TestPrivateAccessWorkerInterleavesAndYieldsToWriter(t *testing.T) {
@@ -43,4 +44,40 @@ EXISTS(SELECT 1 FROM ra_private_provenance_atoms WHERE source_id='historical')`)
 		}
 	}
 	t.Fatal("provenance did not advance while the serving scan was pending")
+}
+
+func TestPrivateAccessWorkerReturnsObserverToIdlePool(t *testing.T) {
+	ws := scopeFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	if err := ws.InitializePrivateAccessIndex(ctx); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ws.RunPrivateAccessMaintenance(ctx, nil)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var ready bool
+		if err := ws.DB().QueryRowContext(ctx, `SELECT NOT EXISTS(SELECT 1 FROM ra_private_pending_scan)
+AND EXISTS(SELECT 1 FROM ra_private_migration WHERE phase=3)`).Scan(&ready); err != nil {
+			t.Fatal(err)
+		}
+		if ready && ws.DB().Stats().InUse == 0 {
+			return
+		}
+		select {
+		case <-ticker.C:
+		case <-ctx.Done():
+			t.Fatal("private access maintenance did not release its observer after draining")
+		}
+	}
 }

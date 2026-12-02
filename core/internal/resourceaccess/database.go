@@ -23,7 +23,11 @@ type Policy struct {
 	TransactionRead func(context.Context, QueryRower, string, []any) (string, []any)
 	Read            func(string) string
 	ReadOnDB        func(context.Context, QueryRower, string, []any) (string, []any)
-	Check           func(context.Context, QueryRower, any) error
+	// PrivateAccessOffRead rewrites the same statement and bindings for the
+	// released reader. The storage connector may use it after proving mode
+	// off inside the consuming read snapshot.
+	PrivateAccessOffRead func(context.Context, string) string
+	Check                func(context.Context, QueryRower, any) error
 }
 type policyKey struct{}
 
@@ -198,12 +202,12 @@ func NewDB(raw *sql.DB) *DB {
 }
 func (d *DB) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
 	handle := d.readHandle(ctx)
-	q, args = readOnDB(ctx, handle, q, args)
+	ctx, q, args = planRead(ctx, handle, q, args)
 	return handle.QueryContext(ctx, q, args...)
 }
 func (d *DB) QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row {
 	handle := d.readHandle(ctx)
-	q, args = readOnDB(ctx, handle, q, args)
+	ctx, q, args = planRead(ctx, handle, q, args)
 	return handle.QueryRowContext(ctx, q, args...)
 }
 

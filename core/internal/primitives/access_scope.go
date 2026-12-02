@@ -25,7 +25,7 @@ func WithAccessScope(ctx context.Context, scope AccessScope) context.Context {
 	// Rebinding either principal or selected PM starts a new policy boundary.
 	ctx = context.WithValue(ctx, denialRequestKey{}, struct{}{})
 	ctx = context.WithValue(ctx, publicRefCacheKey{}, struct{}{})
-	return resourceaccess.WithPolicy(ctx, resourceaccess.Policy{
+	policy := resourceaccess.Policy{
 		Read: func(q string) string { return scopeRead(ctx, q) },
 		ReadableValues: func(c context.Context, q resourceaccess.QueryRower, v any) (bool, error) {
 			err := requireAccessibleValues(c, q, v)
@@ -37,7 +37,17 @@ func WithAccessScope(ctx context.Context, scope AccessScope) context.Context {
 		Check: func(c context.Context, q resourceaccess.QueryRower, v any) error {
 			return requireAccessibleValues(c, q, v)
 		},
-	})
+	}
+	if privateAccessReader(ctx) {
+		policy.ReadOnDB = func(c context.Context, db resourceaccess.QueryRower, q string, args []any) (string, []any) {
+			return scopeRead(privateAccessReadContext(c, db), q), args
+		}
+		policy.TransactionRead = policy.ReadOnDB
+		policy.PrivateAccessOffRead = func(c context.Context, q string) string {
+			return scopeRead(withReleasedAccessReader(c), q)
+		}
+	}
+	return resourceaccess.WithPolicy(ctx, policy)
 }
 func accessScopeFrom(ctx context.Context) (AccessScope, bool) {
 	scope, ok := ctx.Value(accessScopeKey{}).(AccessScope)
@@ -394,8 +404,15 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			deniedGraph = ownershipClosure("_anx_fresh_denied", freshRoots, false) + ", _anx_denied(kind,id) AS MATERIALIZED (SELECT kind,id FROM _anx_fresh_denied UNION SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?) WHERE " + current + "=" + epoch + ")"
 		}
 	}
-	if private {
+	// Generated row predicates switch readers themselves. Their legacy arms
+	// never need private labels or pending rows. Only a caller that explicitly
+	// consumes the denial relations needs the SQL-level union of both readers.
+	combinedDenial := private && (query == "" || needed["_anx_denied"] || needed["_anx_resource_refs"] ||
+		needed["_anx_denied_refs"] || needed["_anx_denied_atoms"] || needed["_anx_denied_prose"])
+	if combinedDenial {
 		deniedGraph = privateAccessDeniedCTEs(scope, deniedGraph)
+	} else if private {
+		deniedGraph = privateAccessSettingsCTE + ", " + deniedGraph
 	}
 	// Most indexed resource reads only need denied (kind,id) rows. Unused ref
 	// and atom CTEs still duplicate the closure during SQLite preparation.
@@ -437,7 +454,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	}
 	refsFrom := "_anx_denied"
 	refSelect := "SELECT DISTINCT j.value FROM _anx_resource_refs r JOIN json_each(json_array(CASE WHEN r.kind='external_key' OR r.kind='card' AND (r.ref LIKE 'http://%' OR r.ref LIKE 'https://%') THEN r.ref ELSE r.kind||':'||r.ref END,CASE WHEN r.kind='document' THEN 'doc:'||r.ref END)) j WHERE j.value IS NOT NULL"
-	if private {
+	if combinedDenial {
 		refsFrom = "_anx_released_denied"
 		refSelect += " AND NOT (" + privateAccessOn + ") UNION SELECT p.ref FROM (" + privateAccessDeniedLabels(scope) + ")" +
 			" d CROSS JOIN main.ra_private_spellings p ON p.kind=d.kind AND p.id=d.id AND p.mode='selector' AND p.is_ref=1"

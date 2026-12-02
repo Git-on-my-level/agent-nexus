@@ -154,6 +154,10 @@ VALUES('alias','thread','late alias','target','later-private','2026-01-01T00:00:
 		if err := resourceaccess.NewDB(ws.DB()).QueryRowContext(owner, `SELECT count(*) FROM events`).Scan(&count); err != nil || count != 1 {
 			t.Fatalf("pending aggregation count=%d: %v", count, err)
 		}
+		var denied bool
+		if err := resourceaccess.NewDB(ws.DB()).QueryRowContext(owner, `SELECT EXISTS(SELECT 1 FROM _anx_denied WHERE kind='event' AND id='direct')`).Scan(&denied); err != nil || !denied {
+			t.Fatalf("explicit denial relation omitted the pending event: %t, %v", denied, err)
+		}
 		page, err := store.ListEventsPage(owner, EventListFilter{Limit: 1})
 		if err != nil || len(page.Events) != 1 || page.Events[0]["id"] != "public" || page.NextCursor != "" {
 			t.Fatalf("pending rows reached pagination: %+v, %v", page, err)

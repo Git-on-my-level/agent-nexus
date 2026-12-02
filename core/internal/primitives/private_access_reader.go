@@ -22,6 +22,21 @@ func privateAccessReader(ctx context.Context) bool {
 	return enabled
 }
 
+func withReleasedAccessReader(ctx context.Context) context.Context {
+	return context.WithValue(ctx, privateAccessReaderKey{}, false)
+}
+
+func privateAccessReadContext(ctx context.Context, q resourceaccess.QueryRower) context.Context {
+	if _, inTx := q.(*sql.Tx); inTx && privateAccessReader(ctx) {
+		// Probe in the same transaction as the consuming read.
+		var mode string
+		if q.QueryRowContext(ctx, resourceaccess.PrivateAccessModeSQL).Scan(&mode) == nil && mode == "off" {
+			return withReleasedAccessReader(ctx)
+		}
+	}
+	return ctx
+}
+
 const privateAccessSettingsCTE = `_anx_private_settings(mode,pending,seeded) AS MATERIALIZED (
 SELECT mode,p.singleton IS NOT NULL,COALESCE(p.phase>=2,1)
 FROM main.ra_private_control c LEFT JOIN main.ra_private_pending_scan p USING(singleton)
@@ -41,9 +56,13 @@ func choosePrivateAccessVertex(scope AccessScope, metric, kind, id, old string) 
 }
 
 func privateAccessDecision(kind, old, next, compare, ready string) string {
-	return `CASE WHEN ` + privateAccessOn + ` THEN (` + next + `)
-WHEN (SELECT mode FROM _anx_private_settings)='compare' AND ` + ready +
-		` THEN anx_private_access_compare(` + kind + `,(` + old + `),(` + compare + `)) ELSE (` + old + `) END`
+	// Keep a single copy of the legacy predicate. SQLite expands every CTE
+	// reference while preparing the statement, even inside a dead CASE arm.
+	// OFFSET prevents flattening the one-row subquery into both CASE arms.
+	return `CASE WHEN ` + privateAccessOn + ` THEN (` + next + `) ELSE (
+SELECT CASE WHEN (SELECT mode FROM _anx_private_settings)='compare' AND ` + ready +
+		` THEN anx_private_access_compare(` + kind + `,_anx_legacy.allowed,(` + compare + `)) ELSE _anx_legacy.allowed END
+FROM (SELECT (` + old + `) AS allowed LIMIT 1 OFFSET 0) _anx_legacy) END`
 }
 
 func privateAccessDuringScan(ready, pending string) string {
@@ -128,15 +147,15 @@ UNION ` + privateAccessPendingRows() + `)`
 }
 
 func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessScope, atoms string, candidate bool) (bool, error) {
-	if db, ok := q.(*sql.DB); candidate && ok {
-		// Mode selection and the multi-statement legacy walk must consume the
-		// same snapshot, including when a mode change races this request.
+	if db, ok := q.(*sql.DB); ok {
+		// Mode selection and legacy checks share this snapshot, including when
+		// a mode change races the selector.
 		tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 		if err != nil {
 			return false, err
 		}
 		defer tx.Rollback()
-		allowed, err := privateAccessValuesAllowed(ctx, tx, scope, atoms, true)
+		allowed, err := privateAccessValuesAllowed(ctx, tx, scope, atoms, candidate)
 		if err != nil {
 			return false, err
 		}
@@ -144,12 +163,14 @@ func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessS
 	}
 	const atomInput = "(SELECT atoms FROM _anx_private_input)"
 	cte := "_anx_private_input(atoms) AS (VALUES(?))"
-	var legacy string
-	if candidate {
-		var mode string
-		if err := q.QueryRowContext(ctx, `SELECT mode FROM main.ra_private_control WHERE singleton=1`).Scan(&mode); err != nil {
+	var mode string
+	if _, inTx := q.(*sql.Tx); candidate || inTx {
+		if err := q.QueryRowContext(ctx, resourceaccess.PrivateAccessModeSQL).Scan(&mode); err != nil {
 			return false, err
 		}
+	}
+	var legacy string
+	if candidate {
 		if mode == "off" {
 			denied, err := candidateValuesDenied(ctx, q, scope, atoms)
 			return !denied, err
@@ -158,6 +179,12 @@ func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessS
 		legacy = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS(SELECT 1 FROM json_each(" +
 			atomInput + ") j WHERE NOT (" + candidateCleanAtomSQL(scope, "j.value") + ")) END"
 	} else {
+		if mode == "off" {
+			var hasDeniedRoot bool
+			if err := q.QueryRowContext(ctx, "SELECT EXISTS ("+deniedRootSQL(scope)+")").Scan(&hasDeniedRoot); err != nil || !hasDeniedRoot {
+				return !hasDeniedRoot, err
+			}
+		}
 		var check string
 		if strings.Contains(atoms, `"$anx-ref-text$`) {
 			check = `SELECT EXISTS(SELECT 1 FROM json_each(` + atomInput + `) j CROSS JOIN _anx_denied_atoms d
@@ -166,12 +193,18 @@ WHERE j.value=d.ref COLLATE NOCASE OR (` + resourceaccess.TextReferenceCandidate
 		} else {
 			check = strings.ReplaceAll(exactValueCheckSQL(), "?", atomInput)
 		}
-		legacy = "CASE WHEN EXISTS (" + deniedRootSQL(scope) + ") THEN NOT (" + check + ") ELSE 1 END"
-		cte += ", " + accessReaderCTEs(scope, legacy, nil, false, false, true)
+		legacy = "NOT (" + check + ")"
+		if mode != "off" {
+			legacy = "CASE WHEN EXISTS (" + deniedRootSQL(scope) + ") THEN " + legacy + " ELSE 1 END"
+		}
+		cte += ", " + accessReaderCTEs(scope, legacy, nil, false, false, mode != "off")
 	}
 	var allowed bool
-	query := "WITH RECURSIVE " + cte + " SELECT " +
-		choosePrivateAccess("'selector'", legacy, privateAccessCleanAtoms(scope, atomInput))
+	decision := legacy
+	if mode != "off" {
+		decision = choosePrivateAccess("'selector'", legacy, privateAccessCleanAtoms(scope, atomInput))
+	}
+	query := "WITH RECURSIVE " + cte + " SELECT " + decision
 	err := q.QueryRowContext(ctx, query, atoms).Scan(&allowed)
 	return allowed, err
 }
