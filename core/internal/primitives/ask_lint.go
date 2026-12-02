@@ -37,44 +37,48 @@ func readAskLintPayload(payload map[string]any, now time.Time) (asklint.Ask, err
 	a := asklint.Ask{Title: get("title"), Body: get("body"), Details: get("details"), Topic: get("topic"),
 		Default: get("default"), WhyDifferent: get("why_different"), ReviewWaived: reviewlinks.ValidWaiver(get("review_links_waived")),
 		Again: payload["again"] == true, Irreversible: asMapValue(payload["stakes"])["irreversible"] == true}
-	if raw, exists := payload["why_different"]; exists {
-		text, ok := raw.(string)
-		if !ok || !a.Again || !validAskLintReason(text, 20) {
-			return a, workInvalid("why_different requires again and a reason of 20 to 500 characters")
-		}
-	}
-	if raw, exists := payload["facets"]; exists {
-		facets := asMapValue(raw)
-		if facets == nil || len(facets) > 8 {
-			return a, workInvalid("facets must be an object with at most eight slug keys")
-		}
-		for k, v := range facets {
-			text, ok := v.(string)
-			if !askpolicy.Slug.MatchString(k) || !ok || utf8.RuneCountInString(text) > 80 {
-				return a, workInvalid("facets require slug keys and string values up to 80 characters")
+	kind := get("kind")
+	strict := kind == "" || kind == "ask"
+	if strict {
+		if raw, exists := payload["why_different"]; exists {
+			text, ok := raw.(string)
+			if !ok || !a.Again || !validAskLintReason(text, 20) {
+				return a, workInvalid("why_different requires again and a reason of 20 to 500 characters")
 			}
 		}
-	}
-	if raw, exists := payload["lint_waivers"]; exists {
-		encoded, _ := json.Marshal(raw)
-		if raw == nil || json.Unmarshal(encoded, &a.Waivers) != nil || len(a.Waivers) > 16 {
-			return a, workInvalid("lint_waivers must contain up to 16 code and reason objects")
-		}
-		seen := map[string]bool{}
-		for _, w := range a.Waivers {
-			if !slices.Contains(askpolicy.Codes, w.Code) || seen[w.Code] || !validAskLintReason(w.Reason, 10) {
-				return a, workInvalid("lint waivers require distinct known codes and a reason of 10 to 500 characters")
+		if raw, exists := payload["facets"]; exists {
+			facets := asMapValue(raw)
+			if facets == nil || len(facets) > 8 {
+				return a, workInvalid("facets must be an object with at most eight slug keys")
 			}
-			seen[w.Code] = true
+			for k, v := range facets {
+				text, ok := v.(string)
+				if !askpolicy.Slug.MatchString(k) || !ok || utf8.RuneCountInString(text) > 80 {
+					return a, workInvalid("facets require slug keys and string values up to 80 characters")
+				}
+			}
+		}
+		if raw, exists := payload["lint_waivers"]; exists {
+			encoded, _ := json.Marshal(raw)
+			if raw == nil || json.Unmarshal(encoded, &a.Waivers) != nil || len(a.Waivers) > 16 {
+				return a, workInvalid("lint_waivers must contain up to 16 code and reason objects")
+			}
+			seen := map[string]bool{}
+			for _, w := range a.Waivers {
+				if !slices.Contains(askpolicy.Codes, w.Code) || seen[w.Code] || !validAskLintReason(w.Reason, 10) {
+					return a, workInvalid("lint waivers require distinct known codes and a reason of 10 to 500 characters")
+				}
+				seen[w.Code] = true
+			}
 		}
 	}
 	if raw := get("by"); raw != "" {
 		var ok bool
 		a.By, ok = plans.ParseWhen(raw, now)
-		if !ok {
+		if !ok && strict {
 			return a, workInvalid("by must be a date, timestamp or positive duration")
 		}
-		a.ExplicitBy = true
+		a.ExplicitBy = ok
 	}
 	rec := asMapValue(payload["recommendation"])
 	a.Recommendation = anyStringValue(rec["action"])
@@ -116,6 +120,7 @@ func applyLintPolicy(ctx context.Context, p AskPolicyVersion, a asklint.Ask, pay
 	level := askpolicy.Off
 	rule := p.Rules.Ask.ReviewLink.RequiredFor
 	if reviewEligible {
+		// Preserve the legacy AN-26 review-link check for agent-filed non-ask kinds.
 		if p.Version == 0 || !eligible {
 			level = askpolicy.Level(askReviewLinksMode())
 			a.ReviewRequired = reviewlinks.NeedsReview(payload)
@@ -147,7 +152,7 @@ type askLintPeer struct {
 // relation can report a redacted match, with no private id, title or ref.
 type askExactPeerLookup struct{ recipient string }
 
-func lintPeers(ctx context.Context, q askPolicyQuery, requester, subject, topic, key string, exact *askExactPeerLookup) ([]askLintPeer, error) {
+func lintPeers(ctx context.Context, q askPolicyQuery, requester, subject, topic, key, batchID string, exact *askExactPeerLookup) ([]askLintPeer, error) {
 	relation := "brief_asks"
 	extra := ", 1 AS visible"
 	if _, scoped := accessScopeFrom(ctx); scoped {
@@ -155,8 +160,8 @@ func lintPeers(ctx context.Context, q askPolicyQuery, requester, subject, topic,
 		extra = ", visible"
 	}
 	columns := "ask_id,title,topic,subject_ref,state,requester,kind" + extra
-	own := "SELECT " + columns + " FROM " + relation + " WHERE requester=? ORDER BY created_at DESC,ask_id LIMIT 64"
-	other := "SELECT " + columns + " FROM " + relation + " WHERE subject_ref=? AND state='open' ORDER BY created_at DESC,ask_id LIMIT 64"
+	own := "SELECT " + columns + " FROM " + relation + " WHERE requester=? AND (?='' OR batch_id<>?) ORDER BY created_at DESC,ask_id LIMIT 64"
+	other := "SELECT " + columns + " FROM " + relation + " WHERE subject_ref=? AND state='open' AND (?='' OR batch_id<>?) ORDER BY created_at DESC,ask_id LIMIT 64"
 	query := `WITH peers AS MATERIALIZED (SELECT * FROM (` + own + `) WHERE kind='ask' UNION ALL SELECT * FROM (` + other + `) WHERE kind='ask' AND requester<>?),
 		hidden AS (SELECT *,CASE WHEN NOT visible THEN (state='open' AND ?<>'' AND anx_ask_key_no_num(title)=?) ELSE 0 END AS same_key FROM peers)
 		SELECT CASE WHEN visible THEN ask_id ELSE '' END,CASE WHEN visible THEN title ELSE '' END,
@@ -164,7 +169,7 @@ func lintPeers(ctx context.Context, q askPolicyQuery, requester, subject, topic,
 			CASE WHEN visible THEN state ELSE '' END,CASE WHEN visible THEN requester ELSE '' END,
 			(same_key AND requester=? AND ((?<>'' AND subject_ref=?) OR (?<>'' AND topic=?))),
 			(same_key AND requester<>? AND ?<>'' AND subject_ref=?),0,'','' FROM hidden`
-	args := []any{requester, subject, requester, key, key, requester, subject, subject, topic, topic, requester, subject, subject}
+	args := []any{requester, batchID, batchID, subject, batchID, batchID, requester, key, key, requester, subject, subject, topic, topic, requester, subject, subject}
 	if exact != nil {
 		// The exact repeat window retains its existing subject, recipient and
 		// state filters independently of the normalized candidate windows.
@@ -190,6 +195,7 @@ func lintPeers(ctx context.Context, q askPolicyQuery, requester, subject, topic,
 func askLintPeerFacts(peers []askLintPeer, p AskPolicyVersion, a asklint.Ask, requester, subject string, exclude ...string) asklint.Facts {
 	var f asklint.Facts
 	key := asklint.AskKeyNoNum(a.Title)
+	titleKey := AskTitleKey(a.Title)
 	for _, peer := range peers {
 		if peer.Exact {
 			continue
@@ -211,7 +217,7 @@ func askLintPeerFacts(peers []askLintPeer, p AskPolicyVersion, a asklint.Ask, re
 			for _, field := range p.Rules.Ask.Batching.GroupBy {
 				switch field {
 				case "title_key":
-					group = group && key != "" && key == peerKey
+					group = group && titleKey != "" && titleKey == AskTitleKey(peer.Title)
 				case "topic":
 					group = group && sameTopic
 				case "subject":
@@ -279,7 +285,7 @@ func (s *Store) DryRunAsk(ctx context.Context, actor auth.Principal, event map[s
 	var facts asklint.Facts
 	if eligible, _ := askLintEligible(ctx, p, actor.ActorID, anyStringValue(payload["kind"])); eligible {
 		if p.Version > 0 && askLintEnvCap() != askpolicy.Off {
-			peers, err := lintPeers(ctx, s.db, actor.ActorID, subject, a.Topic, asklint.AskKeyNoNum(a.Title), nil)
+			peers, err := lintPeers(ctx, s.db, actor.ActorID, subject, a.Topic, asklint.AskKeyNoNum(a.Title), "", nil)
 			if err != nil {
 				return nil, err
 			}

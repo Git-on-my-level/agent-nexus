@@ -111,7 +111,7 @@ export function enqueuePolicyRestore(version, active, { href = "" } = {}) {
     operation: POLICY_EDIT,
     target: restoreTarget(version.version),
     request: { body },
-    href,
+    href: href ? `${href}#ask-policy-history` : href,
     title: `Restore version ${version.version}`,
     preview: preview(body),
   });

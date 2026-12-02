@@ -18,7 +18,9 @@
     enqueueRulingRevoke,
     revokeTarget,
   } from "$lib/standingRulings.js";
-  import { actsForYou } from "$lib/rulingMatcher.js";
+  import { askPolicy, loadAskPolicy } from "$lib/askPolicyWork.js";
+  import { readerScope } from "$lib/readerScope.js";
+  import { actsForYou, isShadow, liveAllowed } from "$lib/rulingMatcher.js";
 
   let { ruling, href, workspaceHref, crossWorkspace = false } = $props();
   let sending = $state(false);
@@ -33,30 +35,39 @@
   );
   let status = $derived(String(ruling?.status ?? "").trim());
   let open = $derived(!status || status === "proposed");
-  let canDecide = $derived(
-    !$authenticatedAgent || isHumanWorkspacePrincipal($authenticatedAgent),
-  );
+  let canDecide = $derived(isHumanWorkspacePrincipal($authenticatedAgent));
   let sourceRef = $derived(/^event:.+/.test(ruling.source ?? ""));
   let sourceUrl = $derived(safeSourceHref(ruling.source));
-  /** A matcher starts in shadow; turning it on is a second, later choice. */
   let matcher = $derived(
     ruling?.matcher && Array.isArray(ruling.matcher.predicates)
       ? ruling.matcher
       : null,
   );
+  let live = $derived(
+    liveAllowed(
+      matcher,
+      $askPolicy.scope === $readerScope ? $askPolicy.data?.active?.rules : null,
+    ),
+  );
   let statusCopy = $derived(
     status === "active"
-      ? "This ruling is in effect."
+      ? matcher && isShadow(matcher)
+        ? "This ruling is in shadow."
+        : "This ruling is in effect."
       : status === "revoked"
         ? "This ruling has been revoked."
         : status === "superseded"
           ? "This ruling was superseded."
           : status === "withdrawn"
             ? "This proposal was withdrawn."
-            : `This ruling is ${status}.`,
+            : "This ruling’s status is unavailable.",
   );
 
-  async function submit(confirm) {
+  $effect(() => {
+    if (open && matcher && canDecide && !crossWorkspace) void loadAskPolicy();
+  });
+
+  async function submit(confirm, mode = "") {
     if (!canDecide || sending || target) return;
     sending = true;
     saveError = "";
@@ -65,7 +76,7 @@
         id: ruling.ruling_id,
         question: ruling.question,
         href,
-        ...(confirm && matcher ? { mode: "shadow" } : {}),
+        mode,
       };
       await (confirm
         ? enqueueRulingConfirm(options)
@@ -146,11 +157,19 @@
       <button
         type="button"
         class="ui-btn-primary max-lg:min-h-11"
-        disabled={sending}
-        onclick={() => submit(true)}
+        disabled={sending || (matcher && !live.ok)}
+        onclick={() => submit(true, matcher ? "live" : "")}
       >
-        {matcher ? "Confirm in shadow" : "Confirm ruling"}
+        {matcher ? "Confirm" : "Confirm ruling"}
       </button>
+      {#if matcher}
+        <button
+          type="button"
+          class="ui-btn-secondary max-lg:min-h-11"
+          disabled={sending}
+          onclick={() => submit(true, "shadow")}>Confirm as shadow only</button
+        >
+      {/if}
       <button
         type="button"
         class="ui-btn-secondary max-lg:min-h-11"
@@ -162,8 +181,9 @@
     </div>
     {#if matcher}
       <p class="text-micro text-fg-muted" data-ruling-shadow-help>
-        Shadow records matching asks. Go live is available under Standing
-        rulings.
+        {#if !live.ok}{live.reason}
+        {/if}
+        Shadow records matches without applying the ruling.
       </p>
     {/if}
   {/if}

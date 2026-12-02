@@ -137,8 +137,12 @@ export const EFFECT_LABELS = {
   answer: "Answers for you",
 };
 
-export const effectLabel = (matcher) =>
-  EFFECT_LABELS[text(matcher?.effect) || "surface"] ?? text(matcher?.effect);
+export function effectLabel(matcher) {
+  const effect = text(matcher?.effect) || "surface";
+  return Object.hasOwn(EFFECT_LABELS, effect)
+    ? EFFECT_LABELS[effect]
+    : "Effect unavailable";
+}
 
 /** Shadow until a person turns it on. */
 export const isShadow = (matcher) => text(matcher?.mode || "shadow") !== "live";
@@ -153,10 +157,25 @@ export const actsForYou = (matcher) =>
  * answer_reversible, and a live answer unless it is answer_reversible.
  */
 export function liveAllowed(matcher, rules, now = Date.now()) {
-  if (Date.parse(matcher?.expires_at) <= now)
-    return { ok: false, reason: "This matcher has expired." };
-  const auto = text(rules?.rulings?.auto_resolve) || "off";
   const effect = text(matcher?.effect) || "surface";
+  if (!Object.hasOwn(EFFECT_LABELS, effect))
+    return { ok: false, reason: "This matcher’s effect is unavailable." };
+  const expiresAt = Date.parse(matcher?.expires_at);
+  if (expiresAt <= now)
+    return {
+      ok: false,
+      reason:
+        "This matcher has expired. Propose a new ruling with a fresh expiry.",
+    };
+  if (
+    (effect !== "surface" || matcher?.expires_at) &&
+    !Number.isFinite(expiresAt)
+  )
+    return {
+      ok: false,
+      reason: "This matcher needs a valid expiry to go live.",
+    };
+  const auto = text(rules?.rulings?.auto_resolve) || "off";
   if (effect === "tell" && auto === "off")
     return {
       ok: false,

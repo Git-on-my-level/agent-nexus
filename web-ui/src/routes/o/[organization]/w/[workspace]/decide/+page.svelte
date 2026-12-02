@@ -483,7 +483,7 @@
     {/snippet}
     {#snippet actions()}
       <a
-        class="text-meta text-fg-muted hover:text-fg max-lg:py-2"
+        class="inline-flex items-center text-meta text-fg-muted hover:text-fg max-lg:min-h-11"
         href={href("/decide/preferences")}>How I like to be asked</a
       >
     {/snippet}

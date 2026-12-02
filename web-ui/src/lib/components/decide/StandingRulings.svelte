@@ -116,9 +116,7 @@
   let rules = $derived(
     $askPolicy.scope === $readerScope ? $askPolicy.data?.active?.rules : null,
   );
-  let canDecide = $derived(
-    !$authenticatedAgent || isHumanWorkspacePrincipal($authenticatedAgent),
-  );
+  let canDecide = $derived(isHumanWorkspacePrincipal($authenticatedAgent));
   const hasMatcher = (ruling) => Array.isArray(ruling?.matcher?.predicates);
   /** Confirmed live, here or in another tab: read as live at once. */
   const wentLive = (ruling) =>
@@ -142,6 +140,7 @@
         question: ruling.question,
         href,
         mode: "live",
+        promote: true,
       });
     } catch {
       saveError =

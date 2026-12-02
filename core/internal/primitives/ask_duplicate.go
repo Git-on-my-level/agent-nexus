@@ -4,7 +4,8 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"unicode"
+
+	"agent-nexus-core/internal/asklint"
 )
 
 // askDuplicateScan bounds the open asks one requester's new ask is compared
@@ -32,20 +33,7 @@ func (e *DuplicateAskError) Error() string {
 // case, spacing, punctuation and invisible characters never make a repeat look
 // new.
 func AskTitleKey(title string) string {
-	var b strings.Builder
-	space := false
-	for _, r := range strings.ToLower(title) {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			if space && b.Len() > 0 {
-				b.WriteByte(' ')
-			}
-			space = false
-			b.WriteRune(r)
-			continue
-		}
-		space = true
-	}
-	return b.String()
+	return asklint.TitleKey(title)
 }
 
 const exactAskPeerSQL = `SELECT a.ask_id,a.title,a.state,COALESCE(a.response_event_id,'') response_id,

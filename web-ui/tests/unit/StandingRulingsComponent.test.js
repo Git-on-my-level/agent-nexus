@@ -23,6 +23,7 @@ vi.mock("$lib/inboxResponseQueue.js", () => ({
 }));
 vi.mock("$lib/briefStore.js", () => ({ refreshBrief: vi.fn(async () => {}) }));
 
+import { authenticatedAgent } from "$lib/authSession.js";
 import StandingRulings from "../../src/lib/components/decide/StandingRulings.svelte";
 import { revokeTarget } from "../../src/lib/standingRulings.js";
 
@@ -55,13 +56,17 @@ const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
 const toggle = (c) => c.querySelector("[data-standing-rulings-toggle]");
 
 beforeEach(() => {
+  authenticatedAgent.set({ principal_kind: "human" });
   core.rulingsList.mockReset().mockResolvedValue({ rulings });
   core.rulingsProjection.mockReset().mockResolvedValue({ rulings: [] });
   outbox.enqueueLocalMutation.mockReset().mockImplementation(async (e) => e);
   outbox.mutationOutbox.set([]);
   outbox.mutationConfirmations.set({});
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  authenticatedAgent.set(null);
+});
 
 describe("StandingRulings", () => {
   it("stays collapsed and reads nothing until opened", async () => {
@@ -83,6 +88,23 @@ describe("StandingRulings", () => {
       "Daily digest 2026-10-12: change any priorities? Not a decision · from guard used 1 time · made Oct 13 Revoke",
     );
   });
+
+  it.each([null, { principal_kind: "agent" }])(
+    "keeps the list readable without showing controls to %j",
+    async (principal) => {
+      authenticatedAgent.set(principal);
+      const { container } = render(StandingRulings);
+      await fireEvent.click(toggle(container));
+      await vi.waitFor(() =>
+        expect(
+          container.querySelectorAll("[data-standing-ruling]"),
+        ).toHaveLength(2),
+      );
+      expect(
+        container.querySelector("[data-standing-ruling-revoke]"),
+      ).toBeNull();
+    },
+  );
 
   it("revokes through the outbox and drops the row", async () => {
     const { container } = render(StandingRulings);

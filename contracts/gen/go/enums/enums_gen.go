@@ -46,6 +46,27 @@ func IsArtifactKind(value string) bool {
 	return false
 }
 
+// attention_request_kind values (open), in contract order.
+const (
+	AttentionRequestKindAsk          = "ask"
+	AttentionRequestKindApproval     = "approval"
+	AttentionRequestKindReview       = "review"
+	AttentionRequestKindEscalate     = "escalate"
+	AttentionRequestKindReportReview = "report_review"
+)
+
+// AttentionRequestKindValues lists every attention_request_kind value in contract order. Do not modify it.
+var AttentionRequestKindValues = []string{AttentionRequestKindAsk, AttentionRequestKindApproval, AttentionRequestKindReview, AttentionRequestKindEscalate, AttentionRequestKindReportReview}
+
+// IsAttentionRequestKind reports whether value is exactly a canonical attention_request_kind value.
+func IsAttentionRequestKind(value string) bool {
+	switch value {
+	case AttentionRequestKindAsk, AttentionRequestKindApproval, AttentionRequestKindReview, AttentionRequestKindEscalate, AttentionRequestKindReportReview:
+		return true
+	}
+	return false
+}
+
 // backing_scope values (strict), in contract order.
 const (
 	BackingScopeAll         = "all"

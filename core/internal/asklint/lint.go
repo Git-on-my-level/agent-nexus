@@ -102,6 +102,9 @@ func Lint(r askpolicy.Rules, a Ask, facts Facts, opts Options) Result {
 		}
 		switch f.Code {
 		case "recently_skipped":
+			if opts.Cap == askpolicy.Off {
+				return
+			}
 			f.Level, f.Severity = askpolicy.Warn, "info"
 		case reviewlinks.RequiredCode:
 			f.Level = opts.ReviewLevel
@@ -170,7 +173,7 @@ func Lint(r askpolicy.Rules, a Ask, facts Facts, opts Options) Result {
 	other := withRefs("duplicate_other_requester", "Another requester has an open ask like this.", facts.OtherRefs)
 	other.Severity = "info"
 	add(other, len(facts.OtherRefs) > 0 || facts.HiddenOther)
-	add(Finding{Code: "recently_skipped", Message: "A human skipped a similar ask in the last 14 days."}, facts.RecentlySkipped)
+	add(Finding{Code: "recently_skipped", Message: "A human recently skipped a similar ask."}, facts.RecentlySkipped)
 	for _, ruling := range facts.Rulings {
 		add(Finding{Code: "already_ruled", Message: "Standing ruling " + ruling.Ref + " matches: " + ruling.Title + ". Consult it or explain what changed.",
 			Ruling: ruling.Ref, Fix: map[string]any{"cite": ruling.Ref}}, true)

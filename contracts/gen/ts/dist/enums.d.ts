@@ -2,6 +2,8 @@
 export declare const AGENT_NOTIFICATION_STATUS_VALUES: readonly string[];
 /** artifact_kind values (strict), in contract order. */
 export declare const ARTIFACT_KIND_VALUES: readonly string[];
+/** attention_request_kind values (open), in contract order. */
+export declare const ATTENTION_REQUEST_KIND_VALUES: readonly string[];
 /** backing_scope values (strict), in contract order. */
 export declare const BACKING_SCOPE_VALUES: readonly string[];
 /** board_column_key values (strict), in contract order. */

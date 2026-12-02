@@ -14,10 +14,8 @@ import (
 	"agent-nexus-core/internal/askpresentation"
 )
 
-// withBriefDecisionPayload retains filing notes and any batch question and context.
+// withBriefDecisionPayload retains the batch question and context.
 func withBriefDecisionPayload(meta briefDecisionMeta, payload map[string]any) briefDecisionMeta {
-	meta.filing.whyDifferent, _ = payload["why_different"].(string)
-	meta.filing.waivers, _ = payload["lint_waivers"].([]any)
 	if meta.batchID == "" {
 		return meta
 	}

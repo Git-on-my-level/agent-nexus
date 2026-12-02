@@ -8,6 +8,7 @@
  * authoritative). `notesDiff` is a line diff of the prose notes.
  */
 
+import { policyDuration } from "$lib/askPolicy.js";
 import { formatUtcDay } from "$lib/time/format.js";
 
 const text = (value) => String(value ?? "").trim();
@@ -30,18 +31,16 @@ export function policyDay(date) {
 }
 
 function span(raw) {
-  const match = /^(\d+)(d|h|m)$/.exec(text(raw));
-  if (!match) return text(raw);
-  const n = Number(match[1]);
-  const unit = { d: "day", h: "hour", m: "minute" }[match[2]];
-  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+  const duration = policyDuration(raw);
+  if (!duration) return text(raw);
+  return andList(
+    duration.units.map(
+      ({ amount, label }) => `${amount} ${label}${amount === 1 ? "" : "s"}`,
+    ),
+  );
 }
 
-function seconds(raw) {
-  const match = /^(\d+)(d|h|m)$/.exec(text(raw));
-  if (!match) return 0;
-  return Number(match[1]) * { d: 86_400, h: 3_600, m: 60 }[match[2]];
-}
+const elapsed = (raw) => policyDuration(raw)?.nanoseconds ?? 0n;
 
 const REQUIRED = {
   topic: "a topic",
@@ -78,6 +77,15 @@ export const RULE_SUBJECTS = {
   already_ruled: "Asks a ruling already covers",
   batchable: "Asks that could be grouped",
 };
+
+const BATCH_FIELDS = {
+  title_key: "similar wording in the title",
+  topic: "the same topic",
+  subject: "the same subject",
+};
+
+const alwaysInformational = (code) =>
+  code === "recently_skipped" || code === "duplicate_other_requester";
 
 const LEVEL_VERBS = {
   enforce: "are sent back",
@@ -174,13 +182,17 @@ const RULES = [
     read: (r) => text(r?.ask?.default_after),
     say: (raw) =>
       raw ? `Without a deadline, agents suggest ${span(raw)}.` : null,
-    loosens: (a, b) => seconds(b) > seconds(a),
+    loosens: (a, b) => elapsed(b) > elapsed(a),
   },
   {
     key: "max_by",
     read: (r) => text(r?.ask?.max_by),
     say: (raw) => (raw ? `No deadline more than ${span(raw)} out.` : null),
-    loosens: (a, b) => raised(seconds(a), seconds(b)),
+    loosens: (a, b) => {
+      const before = elapsed(a);
+      const after = elapsed(b);
+      return before > 0n && (after === 0n || after > before);
+    },
   },
   {
     key: "tone",
@@ -194,6 +206,57 @@ const RULES = [
     say: (n) =>
       n ? `${n} or more related asks should come as one batch.` : null,
     loosens: raised,
+  },
+  {
+    key: "batching_group_by",
+    read: (r) => list(r?.ask?.batching?.group_by),
+    say: (fields) =>
+      fields.length
+        ? `Group asks by ${andList(fields.map((field) => BATCH_FIELDS[field] ?? field))}.`
+        : null,
+    loosens: (a, b) =>
+      a.length !== b.length || a.some((field, index) => field !== b[index]),
+  },
+  {
+    key: "batching_level",
+    read: (r) => text(r?.ask?.batching?.level),
+    say: (level) =>
+      ({
+        "": "Batch suggestions follow the general strictness setting.",
+        off: "Agents get no batch suggestions.",
+        warn: "Agents get a batch suggestion when asks could be grouped.",
+        enforce:
+          "Check for batches at the highest strictness. Suggestions still let asks through.",
+      })[level],
+    loosens: (a, b, before, after) =>
+      (a === "" && b === "off") ||
+      rank(b || after?.lint?.mode) < rank(a || before?.lint?.mode),
+  },
+  {
+    key: "waivable",
+    read: (r) =>
+      Object.keys(RULE_SUBJECTS).flatMap((code) => {
+        const value = r?.lint?.waivable?.[code];
+        return typeof value === "boolean" ? [[code, value]] : [];
+      }),
+    say: (waivers) =>
+      waivers.length
+        ? waivers
+            .map(
+              ([code, allowed]) =>
+                `${RULE_SUBJECTS[code]}: ${allowed ? "agents can waive this check" : "agents can’t waive this check"}.`,
+            )
+            .join(" ")
+        : null,
+    loosens: (a, b) => {
+      const remaining = new Map(b);
+      return a.some(
+        ([code, allowed]) =>
+          !allowed &&
+          !alwaysInformational(code) &&
+          remaining.get(code) !== false,
+      );
+    },
   },
   {
     key: "exempt_requesters",
@@ -230,6 +293,13 @@ const RULES = [
     loosens: (a, b) => b < a,
   },
   {
+    key: "max_active_matchers",
+    read: (r) => count(r?.rulings?.max_active_matchers ?? 200),
+    say: (n) =>
+      `At most ${n} ${n === 1 ? "ruling can" : "rulings can"} match asks at once.`,
+    loosens: (a, b) => b > a,
+  },
+  {
     key: "agents_may_propose",
     read: (r) => r?.learning?.agents_may_propose !== false,
     say: (yes) =>
@@ -242,7 +312,7 @@ const RULES = [
 
 function levelRules(rules) {
   return Object.entries(rules?.lint?.rules ?? {})
-    .filter(([code]) => RULE_SUBJECTS[code])
+    .filter(([code]) => RULE_SUBJECTS[code] && code !== "recently_skipped")
     .map(([code, level]) => ({
       key: `level:${code}`,
       code,
@@ -257,8 +327,13 @@ export function ruleSentences(rules) {
     const said = rule.say(rule.read(rules));
     if (said) rows.push({ key: rule.key, text: said });
   }
-  for (const { key, code, value } of levelRules(rules))
-    rows.push({ key, text: `${RULE_SUBJECTS[code]} ${LEVEL_VERBS[value]}.` });
+  for (const { key, code, value } of levelRules(rules)) {
+    const action =
+      alwaysInformational(code) && value !== "off"
+        ? "get a note"
+        : LEVEL_VERBS[value];
+    rows.push({ key, text: `${RULE_SUBJECTS[code]} ${action}.` });
+  }
   return rows;
 }
 
@@ -282,8 +357,9 @@ export function rulesDiff(before, after) {
     const rule = RULES.find((row) => row.key === key);
     const code = key.startsWith("level:") ? key.slice(6) : "";
     const loosens = rule
-      ? rule.loosens(rule.read(before), rule.read(after))
-      : levelFor(after, code) < levelFor(before, code);
+      ? rule.loosens(rule.read(before), rule.read(after), before, after)
+      : !alwaysInformational(code) &&
+        levelFor(after, code) < levelFor(before, code);
     rows.push({
       key,
       kind: !a ? "added" : !b ? "removed" : "changed",

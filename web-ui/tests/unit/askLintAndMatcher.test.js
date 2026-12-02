@@ -86,7 +86,7 @@ describe("policy findings on a filed ask", () => {
     expect(rows.map((row) => row.text)).toEqual([
       "No deadline was given.",
       "Looks like another open ask from the same filer.",
-      "You skipped a similar ask in the last 14 days.",
+      "You recently skipped a similar ask.",
     ]);
     expect(rows[0]).toMatchObject({
       note: "No deadline until the vendor replies.",
@@ -162,14 +162,29 @@ describe("a ruling's matcher read aloud", () => {
         off,
         Date.UTC(2026, 11, 1),
       ),
-    ).toMatchObject({ ok: false, reason: "This matcher has expired." });
+    ).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("has expired"),
+    });
+    const expires_at = "2027-01-01T00:00:00Z";
+    const now = Date.UTC(2026, 11, 1);
+    const tell = { rulings: { auto_resolve: "tell" } };
+    const answer = { rulings: { auto_resolve: "answer_reversible" } };
+    expect(liveAllowed({ effect: "tell", expires_at }, tell, now).ok).toBe(
+      true,
+    );
     expect(
-      liveAllowed({ effect: "tell" }, { rulings: { auto_resolve: "tell" } }).ok,
-    ).toBe(true);
-    expect(
-      liveAllowed({ effect: "answer" }, { rulings: { auto_resolve: "tell" } })
-        .reason,
+      liveAllowed({ effect: "answer", expires_at }, tell, now).reason,
     ).toMatch(/answer for you/);
+    for (const effect of ["tell", "answer"]) {
+      expect(liveAllowed({ effect }, answer, now).reason).toMatch(
+        /valid expiry/,
+      );
+      expect(liveAllowed({ effect, expires_at: "bad" }, answer, now).ok).toBe(
+        false,
+      );
+      expect(liveAllowed({ effect, expires_at }, answer, now).ok).toBe(true);
+    }
   });
 
   it("summarizes the frozen history preview", () => {

@@ -252,7 +252,7 @@ func matchPredicate(p Predicate, a View) bool {
 	case "subject.type":
 		value, _, _ = strings.Cut(a.Subject, ":")
 	case "title_key":
-		value = asklint.AskKeyNoNum(a.Title)
+		value = asklint.TitleKey(a.Title)
 	case "stakes.irreversible":
 		return a.Irreversible == p.Value
 	case "proposals":

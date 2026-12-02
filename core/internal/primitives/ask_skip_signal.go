@@ -39,25 +39,14 @@ func recordAskSkipSignalTx(ctx context.Context, tx *accessTx, id string, respons
 	return err
 }
 
-func (b *briefBuild) skippedSignals() ([]map[string]any, error) {
-	id, prefixed := b.readerIDs()
-	rows, err := b.s.db.QueryContext(b.ctx, `SELECT ask_id,title_key,topic,subject_ref,reason,skipped_at FROM ask_skip_signals
-		WHERE requester IN (?,?) AND skipped_at>=? ORDER BY skipped_at DESC,ask_id LIMIT 20`,
-		id, prefixed, b.now.AddDate(0, 0, -14).Format(time.RFC3339Nano))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []map[string]any{}
-	for rows.Next() {
-		var id, title, topic, subject, reason, at string
-		if err := rows.Scan(&id, &title, &topic, &subject, &reason, &at); err != nil {
-			return nil, err
-		}
-		out = append(out, map[string]any{"ask_ref": "event:" + id, "title_key": title, "topic": topic, "subject_ref": subject, "reason": reason, "skipped_at": at})
-	}
-	return out, rows.Err()
-}
+// The two reader aliases each admit at most 20 rows through the requester/time index.
+const briefSkipSignalsJSON = `(SELECT json_group_array(json_object('ask_ref','event:'||ask_id,'title_key',title_key,
+	'topic',topic,'subject_ref',subject_ref,'reason',reason,'skipped_at',skipped_at))
+	FROM (SELECT * FROM (
+		SELECT * FROM (SELECT * FROM ask_skip_signals WHERE requester=? AND skipped_at>=? ORDER BY skipped_at DESC,ask_id LIMIT 20)
+		UNION ALL
+		SELECT * FROM (SELECT * FROM ask_skip_signals WHERE requester=? AND skipped_at>=? ORDER BY skipped_at DESC,ask_id LIMIT 20)
+	) ORDER BY skipped_at DESC,ask_id LIMIT 20))`
 
 // Prune a bounded page during the existing ask clock maintenance.
 func pruneAskPolicyFacts(ctx context.Context, tx *accessTx, now time.Time) error {

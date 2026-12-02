@@ -1795,7 +1795,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Why: Append an event that links first-class resources and evidence through typed refs.
 - Concepts: `events`, `write`
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `busy`
-- Output: Returns `{ event, ask_lint? }` or a filing redirect.
+- Output: Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling.
 
 ## `events.get`
 

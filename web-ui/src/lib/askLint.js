@@ -81,7 +81,7 @@ const PLAIN = {
   too_many_alternatives: "Offers more options than you allow.",
   possible_duplicate: "Looks like another open ask from the same filer.",
   duplicate_other_requester: "Someone else has an open ask like this.",
-  recently_skipped: "You skipped a similar ask in the last 14 days.",
+  recently_skipped: "You recently skipped a similar ask.",
   already_ruled: "A standing ruling may already cover this.",
   batchable: "Could have been grouped with related asks.",
 };
@@ -96,7 +96,8 @@ export function findingText(finding) {
 }
 
 /** Information, not a warning: it never counts toward the chip. */
-export const isInfo = (finding) => finding?.severity === "info";
+export const isInfo = (finding) =>
+  finding?.code === "recently_skipped" || finding?.severity === "info";
 
 /**
  * The chip: "3 policy warnings", or "1 policy note" when every finding is

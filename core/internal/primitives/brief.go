@@ -238,27 +238,16 @@ func (b *briefBuild) readerIDs() (string, string) {
 	return id, "actor:" + id
 }
 
-func (b *briefBuild) yourAsks() ([]map[string]any, bool, error) {
-	id, prefixed := b.readerIDs()
-	rows, err := b.queryAsks(`a.requester IN (?,?) AND a.state='open' ORDER BY a.created_at DESC,a.ask_id LIMIT ?`, id, prefixed, briefAskCandidates)
-	if err != nil {
-		return nil, false, err
-	}
-	items, _, truncated, err := b.renderAsks(rows, len(rows) == briefAskCandidates)
-	return items, truncated, err
-}
-
 // briefDecisionMeta carries per-ask projection data alongside each rendered row.
 type briefDecisionMeta struct {
 	askID, thread, inboxKind, subject, batchID string
 	created                                    time.Time
 	question, context                          map[string]any // filed batch fields
-	filing                                     briefFilerNotes
 }
 
 // renderAsks returns the rendered items and, in the same order, the meta
 // collapse uses to address a whole batch with one inbox id.
-func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([]map[string]any, []briefDecisionMeta, bool, error) {
+func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated, ownAsk bool) ([]map[string]any, []briefDecisionMeta, bool, error) {
 	presentationAsks := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		var event map[string]any
@@ -313,7 +302,7 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 	if err != nil {
 		return nil, nil, false, err
 	}
-	topics, err := b.s.askTopics(b.ctx, asks)
+	details, err := b.askDetails(asks)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -347,9 +336,7 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 		if a.Priority != "" {
 			item["priority"] = a.Priority
 		}
-		if topic := topics[a.AskID]; topic != "" {
-			item["topic"] = topic
-		}
+		details[a.AskID].project(item, payload, ownAsk)
 		if choice := askDefault(payload); choice != "" {
 			item["default"] = choice
 		}

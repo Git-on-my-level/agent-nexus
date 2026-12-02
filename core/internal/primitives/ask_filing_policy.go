@@ -14,7 +14,8 @@ func (s *Store) prepareAskFilingTx(ctx context.Context, tx *accessTx, actor, sub
 	requester := firstNonEmpty(strings.TrimSpace(anyStringValue(payload["requester_actor_id"])), actor)
 	kind := strings.TrimSpace(anyStringValue(payload["kind"]))
 	excluded := []string{strings.TrimPrefix(strings.TrimSpace(anyStringValue(payload["supersedes"])), "event:"), id}
-	legacy := (kind == "" || kind == "ask") && !a.Again && strings.TrimSpace(anyStringValue(payload["batch_id"])) == ""
+	batchID := strings.TrimSpace(anyStringValue(payload["batch_id"]))
+	legacy := (kind == "" || kind == "ask") && !a.Again && batchID == ""
 	policy, signals, err := s.readAskPolicySnapshot(ctx, tx, newAskFilingLookup(requester, subject, a, now))
 	if err != nil {
 		return nil, nil, err
@@ -28,7 +29,7 @@ func (s *Store) prepareAskFilingTx(ctx context.Context, tx *accessTx, actor, sub
 		if legacy {
 			exact = &askExactPeerLookup{recipient: recipient}
 		}
-		peers, err := lintPeers(ctx, tx, requester, subject, a.Topic, asklint.AskKeyNoNum(a.Title), exact)
+		peers, err := lintPeers(ctx, tx, requester, subject, a.Topic, asklint.AskKeyNoNum(a.Title), batchID, exact)
 		if err != nil {
 			return nil, nil, err
 		}

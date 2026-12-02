@@ -209,14 +209,6 @@ type askMatcherCandidate struct {
 	PredicateJSON string `json:"predicates"`
 }
 
-func (s *Store) visibleAskMatchers(ctx context.Context, q queryRower) ([]matchedAskRuling, error) {
-	var raw string
-	if err := q.QueryRowContext(ctx, "SELECT "+scopedAskMatchersJSON).Scan(&raw); err != nil {
-		return nil, err
-	}
-	return s.decodeAskMatchers(raw)
-}
-
 func (s *Store) decodeAskMatchers(raw string) ([]matchedAskRuling, error) {
 	if raw == "[]" {
 		return nil, nil
@@ -299,23 +291,41 @@ func matcherAllowsEffect(policy AskPolicyVersion, effect string) bool {
 }
 
 func recordMatcherHitsTx(ctx context.Context, tx *accessTx, id string, hits []matchedAskRuling, payload map[string]any, now time.Time) error {
+	if len(hits) == 0 {
+		return nil
+	}
+	type matchLog struct {
+		RulingID string `json:"ruling_id"`
+		Effect   string `json:"effect"`
+	}
+	logs := make([]matchLog, 0, len(hits))
+	var usedIDs []string
 	for _, h := range hits {
-		effect := h.effect
-		used := payload["redirected_by_ruling"] == "ruling:"+h.ruling.RulingID
+		rulingID, effect := h.ruling.RulingID, h.effect
+		used := payload["redirected_by_ruling"] == "ruling:"+rulingID
 		if (effect == "tell" || effect == "answer") && !used {
 			effect = "surface"
 		}
-		_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO ruling_match_log(ask_id,ruling_id,effect_applied,at) VALUES(?,?,?,?)`, id, h.ruling.RulingID, effect, now.UTC().Format(time.RFC3339Nano))
-		if err != nil {
-			return err
-		}
+		logs = append(logs, matchLog{RulingID: rulingID, Effect: effect})
 		if used || effect == "surface" {
-			if err = recordStandingRulingUseTx(ctx, tx, h.ruling.RulingID, now); err != nil {
-				return err
-			}
+			usedIDs = append(usedIDs, rulingID)
 		}
 	}
-	return nil
+	// The active matcher cap bounds both arrays. Use one scoped write for
+	// each table while keeping the per-ruling logs and use counts atomic.
+	entries, _ := json.Marshal(logs)
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO ruling_match_log(ask_id,ruling_id,effect_applied,at)
+		SELECT ?,json_extract(value,'$.ruling_id'),json_extract(value,'$.effect'),? FROM json_each(?)`,
+		id, now.UTC().Format(time.RFC3339Nano), string(entries)); err != nil {
+		return err
+	}
+	if len(usedIDs) == 0 {
+		return nil
+	}
+	used, _ := json.Marshal(usedIDs)
+	_, err := tx.ExecContext(ctx, `UPDATE standing_rulings SET uses=uses+1,last_used_at=?
+		WHERE ruling_id IN (SELECT value FROM json_each(?))`, now.UTC().Format(time.RFC3339), string(used))
+	return err
 }
 
 func (s *Store) confirmRulingMatcher(ctx context.Context, tx *accessTx, r *OperatingRuling, actor string, decision OperatingRulingDecision, now time.Time) (bool, error) {
@@ -344,7 +354,7 @@ func (s *Store) confirmRulingMatcher(ctx context.Context, tx *accessTx, r *Opera
 		return false, err
 	}
 	if compiled.Expired(now) {
-		return false, workInvalid("this matcher has expired")
+		return false, workInvalid("this matcher has expired; propose a new ruling with a fresh expiry")
 	}
 	if decision.Mode != "" && decision.Mode != "shadow" && decision.Mode != "live" {
 		return false, workInvalid("mode must be shadow or live")
@@ -353,12 +363,12 @@ func (s *Store) confirmRulingMatcher(ctx context.Context, tx *accessTx, r *Opera
 	if err != nil {
 		return false, err
 	}
+	if (r.Status == "active" || r.Status == "proposed") && decision.Mode == "live" && !matcherAllowsEffect(p, r.Matcher.Effect) {
+		return false, workInvalid("the workspace ask policy does not permit this live effect")
+	}
 	if r.Status == "active" && decision.Mode == "live" {
-		if !matcherAllowsEffect(p, r.Matcher.Effect) {
-			return false, workInvalid("the workspace ask policy does not permit this live effect")
-		}
 		if r.Matcher.Mode != "live" {
-			_, err = tx.ExecContext(ctx, `UPDATE ruling_matchers SET mode='live',confirmed_by=?,confirmed_at=? WHERE ruling_id=?`, actor, now.UTC().Format(time.RFC3339Nano), r.RulingID)
+			_, err = tx.ExecContext(ctx, `UPDATE ruling_matchers SET mode='live',active=1,confirmed_by=?,confirmed_at=? WHERE ruling_id=?`, actor, now.UTC().Format(time.RFC3339Nano), r.RulingID)
 			r.Matcher.Mode = "live"
 			return true, err
 		}
@@ -366,9 +376,6 @@ func (s *Store) confirmRulingMatcher(ctx context.Context, tx *accessTx, r *Opera
 	}
 	if r.Status != "proposed" {
 		return false, nil
-	}
-	if decision.Mode == "live" {
-		return false, workInvalid("confirm the matcher in shadow before promoting it to live")
 	}
 	var count int
 	if err = tx.QueryRowContext(ctx, `SELECT used FROM ruling_matcher_capacity`).Scan(&count); err != nil {
@@ -378,6 +385,8 @@ func (s *Store) confirmRulingMatcher(ctx context.Context, tx *accessTx, r *Opera
 		return false, workInvalid("the active matcher limit is reached")
 	}
 	human := firstNonEmpty(decision.HumanActor, actor)
-	_, err = tx.ExecContext(ctx, `UPDATE ruling_matchers SET confirmed_by=?,confirmed_at=? WHERE ruling_id=?`, human, now.UTC().Format(time.RFC3339Nano), r.RulingID)
+	mode := firstNonEmpty(decision.Mode, "shadow")
+	_, err = tx.ExecContext(ctx, `UPDATE ruling_matchers SET mode=?,confirmed_by=?,confirmed_at=? WHERE ruling_id=?`, mode, human, now.UTC().Format(time.RFC3339Nano), r.RulingID)
+	r.Matcher.Mode = mode
 	return false, err
 }

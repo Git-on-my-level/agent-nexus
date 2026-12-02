@@ -1,6 +1,7 @@
 package askpolicy
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -48,5 +49,46 @@ func TestRelaxesMergePatch(t *testing.T) {
 				t.Fatalf("relaxes=%v", got)
 			}
 		})
+	}
+}
+
+func TestRelaxesBatchingWaiversAndMatchers(t *testing.T) {
+	before := Default()
+	before.Lint.Mode = Warn
+	before.Ask.Batching.GroupBy = []string{"title_key", "topic"}
+	before.Lint.Waivable = map[string]bool{"possible_duplicate": false}
+	before.Rulings.MaxActiveMatchers = 100
+	for _, tc := range []struct {
+		name  string
+		patch string
+		want  bool
+	}{
+		{"disable inherited checks", `{"ask":{"batching":{"level":"off"}}}`, true},
+		{"raise inherited checks", `{"ask":{"batching":{"level":"enforce"}}}`, false},
+		{"change grouping", `{"ask":{"batching":{"group_by":["title_key","subject"]}}}`, true},
+		{"enable waiver", `{"lint":{"waivable":{"possible_duplicate":true}}}`, true},
+		{"restore default waiver", `{"lint":{"waivable":{"possible_duplicate":null}}}`, true},
+		{"lower matcher limit", `{"rulings":{"max_active_matchers":99}}`, false},
+		{"raise matcher limit", `{"rulings":{"max_active_matchers":150}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var patch map[string]any
+			if err := json.Unmarshal([]byte(tc.patch), &patch); err != nil {
+				t.Fatal(err)
+			}
+			after, err := Merge(before, patch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := Relaxes(before, after); got != tc.want {
+				t.Fatalf("relaxes=%v, want %v", got, tc.want)
+			}
+		})
+	}
+	before.Lint.Mode = Off
+	after := before
+	after.Ask.Batching.Level = Off
+	if !Relaxes(before, after) {
+		t.Fatal("turning off inherited batching must require a direct decision")
 	}
 }

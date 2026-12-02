@@ -164,6 +164,13 @@ enums:
     enum_policy: strict
     values: [messages, topics, documents, boards, cards, curation, attention, notifications, runs, reviews, exceptions]
 
+  attention_request_kind:
+    enum_policy: open
+    description: >
+      Approval marks an approval ask for filing policy. Inbox and brief
+      project it as ask. Other legacy classifiers are accepted.
+    values: [ask, approval, review, escalate, report_review]
+
   provenance_source:
     enum_policy: open
     description: Discrete evidence label. Never a numeric confidence score.
@@ -874,6 +881,7 @@ reference_conventions:
 
     human_attention_requested:
       payload_must_include: ["kind", "title", "requester_actor_id"]
+      payload_kind: { type: string, ref: enums.attention_request_kind }
       optional_payload:
         situation: {type: string, description: "Plain words: the baseline, what changed and the key numbers; at most 4000 characters."}
         impact: {type: string, description: "Who or what is affected: users, money, risk or time; at most 4000 characters."}

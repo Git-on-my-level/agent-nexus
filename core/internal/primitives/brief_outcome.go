@@ -68,17 +68,12 @@ func (b *briefBuild) outcomeSections(result map[string]any) error {
 	if err != nil {
 		return err
 	}
-	decided, decidedTruncated, err := b.decidedForYou()
-	if err != nil {
-		return err
-	}
-	result["decided_for_you"] = decided
 	result["lapsed_asks"] = lapsed
 	result["open_asks"] = openAsks
 	result["fyi"], result["returned_to_you"] = fyi, returned
 	if truncated, ok := result["truncated"].(map[string]bool); ok {
 		truncated["open_asks"], truncated["fyi"] = openTruncated, fyiTruncated
-		truncated["decided_for_you"], truncated["lapsed_asks"] = decidedTruncated, lapsedTruncated
+		truncated["lapsed_asks"] = lapsedTruncated
 	}
 	return b.askPolicySections(result)
 }

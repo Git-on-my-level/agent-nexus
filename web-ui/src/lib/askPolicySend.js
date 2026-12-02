@@ -22,6 +22,11 @@ export const POLICY_CONFIRM = "asks.policy.confirm";
 export const POLICY_REJECT = "asks.policy.reject";
 export const POLICY_OPERATIONS = [POLICY_EDIT, POLICY_CONFIRM, POLICY_REJECT];
 
+export const policyEditConflict = (entry) =>
+  entry?.operation === POLICY_EDIT &&
+  entry.state === "attention" &&
+  Number(entry.failure?.status) === 409;
+
 const DECIDED = {
   [POLICY_CONFIRM]: ["active"],
   [POLICY_REJECT]: ["rejected"],

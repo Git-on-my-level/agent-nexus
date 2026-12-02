@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"agent-nexus-core/internal/asklint"
 	"agent-nexus-core/internal/rulingid"
 )
 
@@ -16,8 +15,7 @@ import (
 //   - "answer": the human answered a question and said the answer always
 //     holds. It is keyed by the exact title key and applies whoever asks.
 //   - "not_a_decision": the human said this should not have reached them. It
-//     is keyed by the title with every number collapsed, and by requester, so
-//     the next dated copy of the same digest is told, not asked.
+//     is keyed by the exact title and requester.
 //
 // Matching is deliberately exact. Whether a differently worded question is
 // covered is a judgment for the asking agent, which reads the rulings list.
@@ -134,7 +132,6 @@ func (s *Store) CreateStandingRuling(ctx context.Context, actorID, askID, kind, 
 	r := StandingRuling{ID: id, Kind: kind, Question: strings.TrimSpace(title), Answer: answer, SourceAskID: askID, CreatedBy: actorID, CreatedAt: now.UTC().Format(time.RFC3339)}
 	key := strings.ToLower(strings.TrimSpace(title))
 	if kind == RulingKindNotADecision {
-		key = asklint.AskKeyNoNum(title)
 		r.Requester = requester
 	}
 	if key == "" {
@@ -217,8 +214,8 @@ func recordStandingRulingUseTx(ctx context.Context, db interface {
 }
 
 // standingRulingForAskTx finds the live ruling covering a new ask: an answer
-// for the exact question, else a not_a_decision for this requester's pattern.
-// Uses fixed index seeks on idx_standing_rulings_key.
+// for the exact question, else a not_a_decision for this requester and title.
+// Two index seeks on idx_standing_rulings_key.
 func standingRulingForAskTx(ctx context.Context, tx *accessTx, requester, title string) (*StandingRuling, error) {
 	key := strings.ToLower(strings.TrimSpace(title))
 	if key == "" {
@@ -226,7 +223,7 @@ func standingRulingForAskTx(ctx context.Context, tx *accessTx, requester, title 
 	}
 	for _, q := range []struct {
 		kind, key, requester string
-	}{{RulingKindAnswer, key, ""}, {RulingKindNotADecision, asklint.AskKeyNoNum(title), requester}, {RulingKindNotADecision, key, requester}} {
+	}{{RulingKindAnswer, key, ""}, {RulingKindNotADecision, key, requester}} {
 		r, err := scanStandingRuling(tx.QueryRowContext(ctx, `SELECT `+standingRulingColumns+standingRulingFrom+` WHERE r.title_key=? AND r.requester=? AND r.kind=? AND r.revoked_at IS NULL ORDER BY r.created_at DESC LIMIT 1`, q.key, q.requester, q.kind))
 		if err == nil {
 			return &r, nil

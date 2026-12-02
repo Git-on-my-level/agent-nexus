@@ -241,6 +241,72 @@ describe("rules as sentences and their diff", () => {
     expect(auto).toMatchObject([{ key: "auto_resolve", loosens: true }]);
   });
 
+  it("shows and flags changes to batching, waivers and matcher limits", () => {
+    const before = {
+      ask: { batching: { group_by: ["title_key", "topic"] } },
+      lint: { mode: "warn", waivable: { possible_duplicate: false } },
+      rulings: { max_active_matchers: 15 },
+    };
+    const after = {
+      ask: { batching: { group_by: ["title_key", "subject"], level: "off" } },
+      lint: { mode: "warn", waivable: { possible_duplicate: true } },
+      rulings: { max_active_matchers: 25 },
+    };
+    expect(rulesDiff(before, after)).toMatchObject([
+      {
+        key: "batching_group_by",
+        loosens: true,
+        after: expect.stringContaining("same subject"),
+      },
+      {
+        key: "batching_level",
+        loosens: true,
+        after: expect.stringContaining("no batch suggestions"),
+      },
+      {
+        key: "waivable",
+        loosens: true,
+        after: expect.stringContaining("can waive"),
+      },
+      {
+        key: "max_active_matchers",
+        loosens: true,
+        after: expect.stringContaining("25 rulings"),
+      },
+    ]);
+    expect(
+      rulesDiff(before, { ...before, lint: { mode: "warn" } }),
+    ).toMatchObject([{ key: "waivable", kind: "removed", loosens: true }]);
+    expect(
+      rulesDiff({}, { ask: { batching: { level: "off" } } }),
+    ).toMatchObject([{ key: "batching_level", loosens: true }]);
+    expect(
+      rulesDiff(after, before)
+        .filter((row) => row.loosens)
+        .map((row) => row.key),
+    ).toEqual(["batching_group_by"]);
+  });
+
+  it("renders and compares compound Go durations", () => {
+    const before = { ask: { default_after: "1h30m", max_by: "+90m" } };
+    const after = { ask: { default_after: "1h30m5s", max_by: "1h29m30s" } };
+    expect(rulesDiff(before, after)).toMatchObject([
+      {
+        key: "default_after",
+        loosens: true,
+        before: expect.stringContaining("1 hour and 30 minutes"),
+      },
+      {
+        key: "max_by",
+        loosens: false,
+        after: expect.stringContaining("1 hour, 29 minutes and 30 seconds"),
+      },
+    ]);
+    expect(
+      rulesDiff({ ask: { max_by: ".3s" } }, { ask: { max_by: ".1s.2s" } }),
+    ).toMatchObject([{ key: "max_by", loosens: false }]);
+  });
+
   it("diffs the notes line by line", () => {
     const rows = notesDiff("a\nb\nc", "a\nB\nc\nd");
     expect(rows).toEqual([
@@ -320,6 +386,16 @@ describe("outbox senders", () => {
         request: { version: 4, body: {} },
       }),
     ).rejects.toThrow("receipt");
+    client.rejectAskPolicy.mockResolvedValueOnce({
+      version: 4,
+      status: "rejected",
+    });
+    await expect(
+      sendAskPolicyMutation(client, {
+        operation: POLICY_REJECT,
+        request: { version: 4, body: {} },
+      }),
+    ).resolves.toEqual({ version: 4, status: "rejected" });
     expect(
       await sendAskPolicyMutation(client, { operation: "events.create" }),
     ).toBeUndefined();

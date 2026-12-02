@@ -57,12 +57,12 @@ CREATE TABLE IF NOT EXISTS ask_skip_signals(
  reason TEXT NOT NULL,
  skipped_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_ask_skip_requester ON ask_skip_signals(requester,skipped_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ask_skip_requester ON ask_skip_signals(requester,skipped_at DESC,ask_id);
 CREATE INDEX IF NOT EXISTS idx_ask_skip_title ON ask_skip_signals(requester,title_key,skipped_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ask_skip_topic_subject ON ask_skip_signals(topic,subject_ref,skipped_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ask_skip_time ON ask_skip_signals(skipped_at);
 CREATE TABLE IF NOT EXISTS ruling_matchers(
- ruling_id TEXT PRIMARY KEY REFERENCES standing_rulings(ruling_id) ON DELETE CASCADE,
+ ruling_id TEXT PRIMARY KEY,
  predicates_json TEXT NOT NULL,
  regex TEXT NOT NULL DEFAULT '',
  regex_field TEXT NOT NULL DEFAULT 'title',
@@ -111,6 +111,14 @@ CREATE INDEX IF NOT EXISTS idx_brief_asks_upkeep_order ON brief_asks(state,decid
  WHERE state='open' AND kind IN ('ask','review');
 CREATE INDEX IF NOT EXISTS idx_brief_asks_subject_recent ON brief_asks(subject_ref,created_at DESC,ask_id) WHERE state='open';
 `); err != nil {
+		return err
+	}
+	// Approval events are ordinary asks in both the brief and inbox projections.
+	if _, err := tx.ExecContext(ctx, `DROP TRIGGER IF EXISTS brief_asks_insert`); err != nil {
+		return err
+	}
+	kind := `COALESCE(NULLIF(trim(json_extract(NEW.payload_json,'$.payload.kind')),''),'ask')`
+	if _, err := tx.ExecContext(ctx, briefAsksInsertTrigger(`(CASE WHEN `+kind+`='approval' THEN 'ask' ELSE `+kind+` END)`)); err != nil {
 		return err
 	}
 	for _, table := range []string{"ask_policy", "ask_policy_revision", "ask_lint_findings", "ask_skip_signals", "ruling_matchers", "ruling_match_log"} {

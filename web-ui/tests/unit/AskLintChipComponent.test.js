@@ -15,9 +15,9 @@ const lint = normalizeLint({
       level: "enforce",
       message: "x",
       waived: true,
-      fix: { refs: ["event:ask-1"] },
+      fix: { refs: ["event:ask-1", "event:ask-1"] },
     },
-    { code: "recently_skipped", severity: "info", level: "warn", message: "x" },
+    { code: "recently_skipped", severity: "warn", level: "warn", message: "x" },
   ],
 });
 const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
@@ -46,6 +46,7 @@ describe("AskLintChip", () => {
       "No deadline was given.",
       "Looks like another open ask from the same filer. · filer explained The similar ask",
     ]);
+    expect(panel.querySelectorAll("[data-ask-lint-finding] a")).toHaveLength(1);
     expect(panel.querySelector("a").getAttribute("href")).toBe(
       "/o/acme/w/main/r/event%3Aask-1",
     );
@@ -53,7 +54,7 @@ describe("AskLintChip", () => {
       "Filer says what changed: The earlier ask covered staging.",
     );
     expect(text(panel.querySelector("[data-ask-lint-skipped]"))).toBe(
-      "You skipped a similar ask in the last 14 days.",
+      "You recently skipped a similar ask.",
     );
     expect(panel.textContent).not.toMatch(/_/);
   });

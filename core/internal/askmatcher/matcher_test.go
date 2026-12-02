@@ -6,6 +6,21 @@ import (
 	"time"
 )
 
+func TestTitleKeyMatcherPreservesDigits(t *testing.T) {
+	m, err := Compile(Spec{Predicates: []Predicate{{
+		Field: "title_key", Op: "eq", Value: "daily digest 2026 11 12",
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Matches(View{Title: "Daily digest 2026-11-12?"}) {
+		t.Fatal("matcher missed the title it covers")
+	}
+	if m.Matches(View{Title: "Daily digest 2026-11-13?"}) {
+		t.Fatal("matcher covered a different date")
+	}
+}
+
 func TestMatcherCompileAndBounds(t *testing.T) {
 	spec := Spec{Predicates: []Predicate{{Field: "topic", Op: "eq", Value: "workflow-edit"}}, Regex: "(?i)publish", RegexField: "text"}
 	m, err := Compile(spec)

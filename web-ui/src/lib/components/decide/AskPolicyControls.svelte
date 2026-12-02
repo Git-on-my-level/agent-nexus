@@ -34,7 +34,7 @@
     <div class="inline-flex rounded-md border border-line bg-bg-soft p-0.5">
       {#each STRICTNESS as option (option.value)}
         <label
-          class="relative cursor-pointer rounded px-3 py-1.5 text-meta has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-solid max-lg:py-2.5 {mode ===
+          class="relative inline-flex items-center cursor-pointer rounded px-3 py-1.5 text-meta has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-solid max-lg:min-h-11 {mode ===
           option.value
             ? 'bg-panel font-medium text-fg shadow-sm'
             : 'text-fg-muted hover:text-fg'}"
@@ -59,7 +59,7 @@
         <span>Start sending asks back on</span>
         <input
           type="date"
-          class="ui-input w-auto py-1"
+          class="ui-input w-auto py-1 max-lg:min-h-11"
           value={date}
           onchange={(event) =>
             onchange(withEnforceFrom(rules, event.currentTarget.value))}
@@ -107,7 +107,7 @@
       min="0"
       max="10000"
       step="1"
-      class="ui-input w-24 py-1"
+      class="ui-input w-24 py-1 max-lg:min-h-11"
       value={words || ""}
       placeholder="No limit"
       {disabled}

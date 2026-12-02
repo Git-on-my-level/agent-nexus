@@ -89,18 +89,23 @@ export const confirmRulingTarget = (id) => `ruling-confirm:${id}`;
 export const liveRulingTarget = (id) => `ruling-live:${id}`;
 
 /**
- * `mode` is for a ruling with a matcher: "shadow" confirms it watching only;
- * "live" turns an already confirmed one on. Core accepts live only then.
+ * `mode` selects how a matcher starts. Promoting an existing shadow ruling
+ * uses its own outbox target so it remains distinct from proposal confirmation.
  */
-export function enqueueRulingConfirm({ id, question, href, mode = "" }) {
+export function enqueueRulingConfirm({
+  id,
+  question,
+  href,
+  mode = "",
+  promote = false,
+}) {
   const key = randomUUID();
-  const live = mode === "live";
   return enqueueLocalMutation({
     key,
-    target: live ? liveRulingTarget(id) : confirmRulingTarget(id),
+    target: promote ? liveRulingTarget(id) : confirmRulingTarget(id),
     operation: RULING_CONFIRM,
     href,
-    title: live ? "Turn ruling on" : "Confirm ruling",
+    title: promote ? "Turn ruling on" : "Confirm ruling",
     preview: question,
     request: {
       id,

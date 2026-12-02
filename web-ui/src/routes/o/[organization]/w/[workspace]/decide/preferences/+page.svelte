@@ -21,6 +21,8 @@
   } from "$lib/authSession";
   import {
     actorRegistry,
+    agentRegistry,
+    humanizeUnmappedActorIdForUi,
     lookupActorDisplayName,
     principalRegistry,
   } from "$lib/actorSession";
@@ -58,7 +60,7 @@
     loadAskPolicy,
     watchAskPolicyConfirmations,
   } from "$lib/askPolicyWork.js";
-  import { POLICY_EDIT } from "$lib/askPolicySend.js";
+  import { POLICY_EDIT, policyEditConflict } from "$lib/askPolicySend.js";
 
   usePageTitle(() => "How I like to be asked");
 
@@ -91,9 +93,7 @@
     (policy?.proposed ?? []).filter((v) => v?.status === "proposed").length,
   );
   let pending = $derived($mutationOutbox.find((row) => row.target === target));
-  let conflict = $derived(
-    pending?.state === "attention" && Number(pending.failure?.status) === 409,
-  );
+  let conflict = $derived(policyEditConflict(pending));
   let parsed = $derived(parseRules(draft?.rules_text ?? ""));
   let dirty = $derived(draftDirty(draft, active));
   let stale = $derived(
@@ -111,15 +111,22 @@
   );
   let sentences = $derived(ruleSentences(parsed.rules ?? draft?.rules));
   let notesLength = $derived([...(draft?.notes_md ?? "")].length);
-  let savedBy = $derived(
-    active?.decided_by || active?.created_by
-      ? lookupActorDisplayName(
-          active.decided_by || active.created_by,
-          $actorRegistry,
-          $principalRegistry,
-        )
-      : "",
-  );
+  let savedBy = $derived.by(() => {
+    const id = String(active?.decided_by || active?.created_by || "")
+      .trim()
+      .replace(/^actor:/, "");
+    const name = lookupActorDisplayName(
+      id,
+      $actorRegistry,
+      $principalRegistry,
+      $agentRegistry,
+    );
+    return name &&
+      name !== "Unknown actor" &&
+      name !== humanizeUnmappedActorIdForUi(id)
+      ? name
+      : "someone";
+  });
   let modeLabel = $derived(
     STRICTNESS.find((row) => row.value === strictness(active?.rules))?.label ??
       "Off",
@@ -257,12 +264,12 @@
 
   async function startFromPreset() {
     if (locked) return;
+    const rules = soloFounderPreset(Date.now());
     draft = {
-      ...draftFromPolicy({
-        version: active?.version ?? 0,
-        rules: soloFounderPreset(Date.now()),
-        notes_md: draft?.notes_md ?? "",
-      }),
+      ...draftFromPolicy(active),
+      rules,
+      rules_text: rulesText(rules),
+      notes_md: draft?.notes_md ?? "",
       change_note: "Start from the solo-founder preset",
     };
     writing = true;
@@ -294,8 +301,7 @@
         {:else}
           Version {active.version} · {modeLabel}{#if startsOn}{" "}
             · enforcing from {startsOn}{/if}{#if active.decided_at}{" "}
-            · saved <Time value={active.decided_at} />{#if savedBy}{" "}
-              by {savedBy}{/if}{/if}
+            · saved <Time value={active.decided_at} /> by {savedBy}{/if}
         {/if}
       </p>
     {/if}

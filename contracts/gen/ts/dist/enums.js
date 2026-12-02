@@ -5,6 +5,8 @@
 export const AGENT_NOTIFICATION_STATUS_VALUES = Object.freeze(["unread", "read", "dismissed"]);
 /** artifact_kind values (strict), in contract order. */
 export const ARTIFACT_KIND_VALUES = Object.freeze(["doc", "card", "agent_wake", "attachment"]);
+/** attention_request_kind values (open), in contract order. */
+export const ATTENTION_REQUEST_KIND_VALUES = Object.freeze(["ask", "approval", "review", "escalate", "report_review"]);
 /** backing_scope values (strict), in contract order. */
 export const BACKING_SCOPE_VALUES = Object.freeze(["all", "standalone", "backing_only"]);
 /** board_column_key values (strict), in contract order. */

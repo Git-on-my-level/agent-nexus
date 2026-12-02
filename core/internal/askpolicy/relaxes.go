@@ -8,6 +8,15 @@ import (
 // Relaxes conservatively identifies any change that can remove a requirement,
 // delay enforcement or allow an automatic ruling previously disallowed.
 func Relaxes(before, after Rules) bool {
+	beforeBatchLevel, afterBatchLevel := before.Ask.Batching.Level, after.Ask.Batching.Level
+	beforeBatchMode, afterBatchMode := beforeBatchLevel, afterBatchLevel
+	if beforeBatchMode == "" {
+		beforeBatchMode = before.Lint.Mode
+	}
+	if afterBatchMode == "" {
+		afterBatchMode = after.Lint.Mode
+	}
+
 	if Rank(after.Lint.Mode) < Rank(before.Lint.Mode) ||
 		after.Lint.EnforceAfter > before.Lint.EnforceAfter ||
 		removed(before.Ask.Require, after.Ask.Require) ||
@@ -22,7 +31,8 @@ func Relaxes(before, after Rules) bool {
 		acceptedMore(before.Ask.ReviewLink.AcceptKinds, after.Ask.ReviewLink.AcceptKinds) ||
 		raised(before.Ask.Batching.MinGroup, after.Ask.Batching.MinGroup) ||
 		!slices.Equal(before.Ask.Batching.GroupBy, after.Ask.Batching.GroupBy) ||
-		Rank(after.Ask.Batching.Level) < Rank(before.Ask.Batching.Level) ||
+		Rank(afterBatchMode) < Rank(beforeBatchMode) ||
+		(beforeBatchLevel == "" && afterBatchLevel == Off) ||
 		autoRank(after.Rulings.AutoResolve) > autoRank(before.Rulings.AutoResolve) ||
 		after.Rulings.MaxHistoryShare > before.Rulings.MaxHistoryShare ||
 		after.Rulings.MinAgreement < before.Rulings.MinAgreement ||

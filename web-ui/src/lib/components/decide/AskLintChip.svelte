@@ -76,6 +76,7 @@
           {#if warnings.length}
             <ul class="m-0 list-none space-y-1.5 p-0">
               {#each warnings as row, index (`${row.code}-${index}`)}
+                {@const refs = [...new Set(row.refs)]}
                 <li class="flex gap-2" data-ask-lint-finding={row.code}>
                   <span
                     class="mt-[0.45rem] h-1 w-1 shrink-0 rounded-full {row.info
@@ -97,13 +98,13 @@
                         >Filer’s reason: “{row.note}”</span
                       >
                     {/if}
-                    {#if row.refs.length && href}
+                    {#if refs.length && href}
                       <span class="block text-micro text-fg-muted">
-                        {#each row.refs as ref, n (ref)}
+                        {#each refs as ref, n (ref)}
                           {n ? " · " : ""}<a
                             class="ui-prose-link"
                             href={refHref(ref)}
-                            >{row.refs.length > 1
+                            >{refs.length > 1
                               ? `Similar ask ${n + 1}`
                               : "The similar ask"}</a
                           >
@@ -126,7 +127,7 @@
           {/if}
           {#if skipped}
             <p class="m-0 text-fg-muted" data-ask-lint-skipped>
-              You skipped a similar ask in the last 14 days.
+              You recently skipped a similar ask.
             </p>
           {/if}
           {#if href}

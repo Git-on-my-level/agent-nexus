@@ -100,4 +100,41 @@ func TestPerformanceAskPolicyFilingAndOrient(t *testing.T) {
 			})
 		}
 	}
+
+	// Exercise the supported maximum with a hit on every matcher. The two
+	// write statements must stay constant even when every matcher hits.
+	t.Run("4096/200_live_matchers", func(t *testing.T) {
+		if _, err := pool.ExecContext(ctx, `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<200)
+			INSERT INTO standing_rulings(id,title_key,kind,question,created_by,created_at,ruling_id,ruling_title,scope,topic,status)
+			SELECT 'matcher-'||i,'','operating','','proposer','2026-01-01T00:00:00Z','matcher-'||i,'Matched rule','workspace','budget','active' FROM n`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.ExecContext(ctx, `INSERT INTO ruling_matchers(ruling_id,predicates_json,regex,mode,expires_at,proposed_by,active)
+			SELECT ruling_id,'[{"field":"topic","op":"eq","value":"budget"}]','filing','live','','proposer',1
+			FROM standing_rulings WHERE topic='budget'`); err != nil {
+			t.Fatal(err)
+		}
+		sample := makeAsk("Measured matcher filing")
+		sample["payload"].(map[string]any)["topic"] = "budget"
+		capture.Start()
+		stored, err := store.AppendTaskAttentionEvent(scope, "requester", sample)
+		_, queries, rows := capture.Stop()
+		work := capture.Work()
+		t.Logf("queries=%d rows=%d VM=%d fullscan=%d", queries, rows, work.VMSteps, work.FullScanSteps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := capture.WorkError(); err != nil {
+			t.Fatal(err)
+		}
+		if queries > 46 || rows > 32 || work.VMSteps > 125000 {
+			t.Fatalf("matcher filing budget exceeded: queries=%d rows=%d work=%+v", queries, rows, work)
+		}
+		var hits, uses int
+		if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM ruling_match_log WHERE ask_id=? AND effect_applied='surface'),
+			(SELECT sum(uses) FROM standing_rulings WHERE topic='budget')`, stored["id"]).Scan(&hits, &uses); err != nil || hits != 200 || uses != 200 {
+			t.Fatalf("hits=%d uses=%d error=%v", hits, uses, err)
+		}
+	})
+
 }

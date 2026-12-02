@@ -150,6 +150,7 @@ func countPolicyFixtureAsks(t *testing.T, f askPolicyFixture) int {
 }
 
 func TestAskPolicyHTTPProxyReviewAndSkipSignal(t *testing.T) {
+	t.Setenv("ANX_ASK_LINT", "")
 	f := newAskPolicyFixture(t)
 	set := map[string]any{"base_version": 0, "rules": policyTestRules("warn")}
 	f.request(t, f.human, "PUT", "/ask-policy", set, 200)
@@ -166,7 +167,7 @@ func TestAskPolicyHTTPProxyReviewAndSkipSignal(t *testing.T) {
 		f.request(t, f.human, "POST", path, body, 201)
 	}
 	id := file("Decide the alert interval?", []string{"Proceed", "Wait"})
-	proposal := map[string]any{"base_version": 1, "patch": map[string]any{"lint": map[string]string{"mode": "enforce"}},
+	proposal := map[string]any{"base_version": 1, "patch": map[string]any{"lint": map[string]any{"mode": "enforce", "rules": map[string]string{"recently_skipped": "enforce"}}},
 		"notes_md": "Keep decisions short.", "rationale": "We have a deadline.", "source_quote": "Use the deadline.", "evidence": []string{"event:" + id}, "idempotency_key": "policy-tighten"}
 	f.request(t, f.agent, "POST", "/ask-policy/propose", proposal, 201)
 	decision := file("Confirm policy v2?", []string{"Confirm policy v2", "Hold"})
@@ -180,7 +181,7 @@ func TestAskPolicyHTTPProxyReviewAndSkipSignal(t *testing.T) {
 	event := f.ask(f.agent, "Decide the alert interval?", map[string]any{"topic": "alerts", "by": "2d"})
 	result := f.request(t, f.agent, "POST", "/events", map[string]any{"event": event}, 201)
 	raw, _ := json.Marshal(nestedPolicyMap(result, "ask_lint"))
-	if !bytes.Contains(raw, []byte("recently_skipped")) || !bytes.Contains(raw, []byte(`"severity":"info"`)) {
+	if !bytes.Contains(raw, []byte("recently_skipped")) || !bytes.Contains(raw, []byte(`"severity":"info"`)) || nestedPolicyMap(result, "ask_lint")["blocked"] == true {
 		t.Fatalf("skip result: %s", raw)
 	}
 	crossRequester := f.ask(f.other, "Check the alert rollout status?", map[string]any{"topic": "alerts", "by": "2d"})
@@ -194,6 +195,13 @@ func TestAskPolicyHTTPProxyReviewAndSkipSignal(t *testing.T) {
 	if len(skip) != 1 || nestedPolicyMap(orient, "ask_policy")["version"] != float64(2) || skip[0].(map[string]any)["reason"] != "The change is already scheduled." {
 		t.Fatalf("orient signals: %v", skip)
 	}
+	t.Setenv("ANX_ASK_LINT", "off")
+	sample := f.ask(f.other, "Check the alert rollout status again?", map[string]any{"topic": "alerts"})
+	dry := f.request(t, f.other, "POST", "/ask-lint", map[string]any{"event": sample}, 200)
+	if lint := nestedPolicyMap(dry, "ask_lint"); lint["mode"] != "off" || len(lint["findings"].([]any)) != 0 {
+		t.Fatalf("kill switch left findings enabled: %v", dry)
+	}
+	f.request(t, f.other, "POST", "/events", map[string]any{"event": sample}, 201)
 }
 
 func TestAskPolicyHTTPPrivateDuplicateUsesNoIdentity(t *testing.T) {
@@ -248,7 +256,10 @@ func TestAskMatcherHTTPShadowAndActivation(t *testing.T) {
 	if tests["matched"] != true {
 		t.Fatalf("matcher test: %v", tests)
 	}
-	f.request(t, f.human, "POST", path+"/confirm", map[string]any{"idempotency_key": "initial-live", "mode": "live"}, 400)
+	denied := f.request(t, f.human, "POST", path+"/confirm", map[string]any{"idempotency_key": "initial-live", "mode": "live"}, 400)
+	if message := anyString(nestedPolicyMap(denied, "error")["message"]); !strings.Contains(message, "workspace ask policy") {
+		t.Fatalf("direct live without policy permission: %v", denied)
+	}
 	f.request(t, f.human, "POST", path+"/confirm", map[string]any{"idempotency_key": "shadow", "mode": "shadow"}, 200)
 	shadow := f.request(t, f.other, "POST", "/events", map[string]any{"event": f.ask(f.other, "Review alert volume?", map[string]any{"topic": "alerts"})}, 201)
 	if nestedPolicyMap(shadow, "event")["type"] != "human_attention_requested" {
@@ -257,6 +268,11 @@ func TestAskMatcherHTTPShadowAndActivation(t *testing.T) {
 	var effect string
 	if err := f.ws.DB().QueryRow("SELECT effect_applied FROM ruling_match_log WHERE ruling_id=?", ruling).Scan(&effect); err != nil || effect != "would_tell" {
 		t.Fatalf("shadow log=%q %v", effect, err)
+	}
+	brief := f.request(t, f.other, "GET", "/brief", nil, 200)
+	relevant := brief["rulings_for_you"].([]any)
+	if len(relevant) != 1 || relevant[0].(map[string]any)["ref"] != "ruling:"+ruling {
+		t.Fatalf("brief rulings for requester with a matching topic: %v", relevant)
 	}
 	f.request(t, f.human, "POST", path+"/confirm", map[string]any{"idempotency_key": "policy-off", "mode": "live"}, 400)
 	rules := policyTestRules("warn")
@@ -328,24 +344,21 @@ func TestAskMatcherHTTPAnswerAndBreadth(t *testing.T) {
 	f.request(t, f.human, "POST", "/rulings/"+self+"/confirm", map[string]any{"idempotency_key": "self", "mode": "shadow"}, 400)
 }
 
-func TestAskLegacyNotADecisionRulingKeys(t *testing.T) {
+func TestAskNotADecisionRulingUsesExactTitle(t *testing.T) {
 	f := newAskPolicyFixture(t)
 	event := f.ask(f.agent, "Cancel 6 stuck work items?", nil)
 	filed := f.request(t, f.agent, "POST", "/events", map[string]any{"event": event}, 201)
 	id := anyString(nestedPolicyMap(filed, "event")["id"])
-	path := "/inbox/" + primitives.HumanAttentionInboxItemID("ask", f.thread, id, id) + "/respond"
-	f.request(t, f.human, "POST", path, map[string]any{"idempotency_key": "decide", "response_text": "Inform me", "outcome": "answered", "notify_mode": "none"}, 201)
+	path := "/asks/event:" + id + "/retire"
+	f.request(t, f.human, "POST", path, map[string]any{"request_key": "send-back", "reason": "Inform me", "evidence": []string{"event:" + id}}, 200)
 	f.request(t, f.human, "POST", "/rulings", map[string]any{"ask_ref": "event:" + id, "kind": "not_a_decision"}, 201)
 	file := func(title string) map[string]any {
 		return f.request(t, f.agent, "POST", "/events", map[string]any{"event": f.ask(f.agent, title, nil)}, 201)
 	}
-	if out := file("Cancel 8 stuck work items?"); out["redirected"] != "tell" {
-		t.Fatalf("digit collapse: %v", out)
+	if out := file("Cancel 8 stuck work items?"); out["redirected"] != nil || nestedPolicyMap(out, "event")["type"] != "human_attention_requested" {
+		t.Fatalf("different title should file a new ask: %v", out)
 	}
-	if _, err := f.ws.DB().Exec("UPDATE standing_rulings SET title_key=? WHERE kind='not_a_decision'", "cancel 9 stuck work items?"); err != nil {
-		t.Fatal(err)
-	}
-	if out := file("Cancel 9 stuck work items?"); out["redirected"] != "tell" {
-		t.Fatalf("legacy key: %v", out)
+	if out := file("Cancel 6 stuck work items?"); out["redirected"] != "tell" {
+		t.Fatalf("exact title should redirect: %v", out)
 	}
 }

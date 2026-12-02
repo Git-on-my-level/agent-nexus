@@ -57,9 +57,7 @@
     $askPolicy.scope === $readerScope ? $askPolicy.data : null,
   );
   let active = $derived(policy?.active ?? null);
-  let canDecide = $derived(
-    !$authenticatedAgent || isHumanWorkspacePrincipal($authenticatedAgent),
-  );
+  let canDecide = $derived(isHumanWorkspacePrincipal($authenticatedAgent));
   let proposals = $derived(
     (policy?.proposed ?? []).filter(
       (version) =>
@@ -233,7 +231,7 @@
             class="m-0 flex flex-wrap items-center gap-1.5 text-micro text-fg-muted"
           >
             <span>Based on</span>
-            {#each version.evidence as ref (ref)}
+            {#each [...new Set(version.evidence)] as ref (ref)}
               <RefChip href={href(`/r/${encodeURIComponent(ref)}`)} title={ref}
                 ><span class="font-mono">{eventLabel(ref)}</span></RefChip
               >

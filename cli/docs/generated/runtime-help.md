@@ -308,7 +308,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `rulings check` (local-helper): Check local citations. Exit 0 for clean, 1 for findings, and 2 for usage or index errors.
 - `rulings propose` (local-helper): Send an operating ruling for human confirmation in Decide.
 - `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
-- `rulings confirm` (local-helper): Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. New matchers start in shadow. A human uses --mode shadow and then --mode live for a live effect.
+- `rulings confirm` (local-helper): Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. A human can use --mode shadow to observe matches or --mode live to apply effects allowed by workspace policy.
 - `rulings import` (local-helper): Import a rulings index as proposals for human review in Decide.
 - `policy` (local-helper): Read, initialize, edit or propose a workspace ask policy.
 - `policy show` (local-helper): Read active policy, pending proposals and effective lint levels.
@@ -3271,7 +3271,7 @@ Generated Help: events create
 - Stability: `beta`
 - Input mode: `json-body`
 - Why: Append an event that links first-class resources and evidence through typed refs.
-- Output: Returns `{ event, ask_lint? }` or a filing redirect.
+- Output: Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `busy`
 - Concepts: `events`, `write`
 - Adjacent commands: `debug events archive`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
@@ -10392,11 +10392,11 @@ To merge proposals, withdraw them, then propose the merged ruling with --alias f
 
 ## `rulings confirm`
 
-Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. New matchers start in shadow. A human uses --mode shadow and then --mode live for a live effect.
+Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. A human can use --mode shadow to observe matches or --mode live to apply effects allowed by workspace policy.
 
 ```text
 anx rulings confirm R-YYYYMMDD-NN... --decision event:<id>
-Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. New matchers start in shadow. A human uses --mode shadow and then --mode live for a live effect.
+Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. A human can use --mode shadow to observe matches or --mode live to apply effects allowed by workspace policy.
 Ask first: anx ask listing each content_digest with proposals Confirm all and Hold, then anx await <ask-id>. Pass the ask's event ref as --decision for a prose ruling or a surface matcher.
 ```
 

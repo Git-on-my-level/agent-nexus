@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -102,8 +101,7 @@ type askPolicySnapshot struct {
 // activeAskPolicy consumes the revision and a cache-miss row in one indexed
 // statement. Readers and transactional filings observe the same snapshot.
 func (s *Store) activeAskPolicy(ctx context.Context, q queryRower) (AskPolicyVersion, error) {
-	p, _, err := s.readAskPolicySnapshot(ctx, q, nil)
-	return p, err
+	return s.readCachedAskPolicy(ctx, q, "", nil)
 }
 
 type askFilingLookup struct{ requester, titleKey, topic, subject, cutoff string }
@@ -113,6 +111,23 @@ type askFilingSignals struct {
 }
 
 func (s *Store) readAskPolicySnapshot(ctx context.Context, q queryRower, filing *askFilingLookup) (AskPolicyVersion, askFilingSignals, error) {
+	var signals askFilingSignals
+	var matcherJSON string
+	fields := `, (EXISTS(SELECT 1 FROM ask_skip_signals WHERE requester=? AND title_key=? AND title_key<>'' AND skipped_at>=?)
+		OR EXISTS(SELECT 1 FROM ask_skip_signals WHERE topic=? AND topic<>'' AND subject_ref=? AND subject_ref<>'' AND skipped_at>=?)),
+		` + scopedAskMatchersJSON
+	args := []any{filing.requester, filing.titleKey, filing.cutoff, filing.topic, filing.subject, filing.cutoff}
+	p, err := s.readCachedAskPolicy(ctx, q, fields, args, &signals.skipped, &matcherJSON)
+	if err != nil {
+		return p, signals, err
+	}
+	signals.matchers, err = s.decodeAskMatchers(matcherJSON)
+	return p, signals, err
+}
+
+// readCachedAskPolicy can fetch bounded companion projections within the same
+// scoped statement. Only the active policy is shared across readers.
+func (s *Store) readCachedAskPolicy(ctx context.Context, q queryRower, fields string, args []any, dest ...any) (AskPolicyVersion, error) {
 	cached := s.askPolicyCache.Load()
 	known := int64(-1)
 	if cached != nil {
@@ -121,40 +136,27 @@ func (s *Store) readAskPolicySnapshot(ctx context.Context, q queryRower, filing 
 	var revision int64
 	var version int64
 	var rules, notes, digest, decidedAt string
-	var signals askFilingSignals
-	flags := ",0,'[]'"
-	var matcherJSON string
-	var args []any
-	if filing != nil {
-		flags = `, (EXISTS(SELECT 1 FROM ask_skip_signals WHERE requester=? AND title_key=? AND title_key<>'' AND skipped_at>=?)
-		OR EXISTS(SELECT 1 FROM ask_skip_signals WHERE topic=? AND topic<>'' AND subject_ref=? AND subject_ref<>'' AND skipped_at>=?)),
-		` + scopedAskMatchersJSON
-		args = []any{filing.requester, filing.titleKey, filing.cutoff, filing.topic, filing.subject, filing.cutoff}
-	}
 	args = append(args, known)
 	err := q.QueryRowContext(ctx, `SELECT r.version,COALESCE(p.version,0),COALESCE(p.rules_json,''),COALESCE(p.notes_md,''),
-		COALESCE(p.digest,''),COALESCE(p.decided_at,'')`+flags+` FROM ask_policy_revision r
+		COALESCE(p.digest,''),COALESCE(p.decided_at,'')`+fields+` FROM ask_policy_revision r
 		LEFT JOIN ask_policy p ON r.version<>? AND p.status='active' WHERE r.singleton=1`, args...).
-		Scan(&revision, &version, &rules, &notes, &digest, &decidedAt, &signals.skipped, &matcherJSON)
+		Scan(append([]any{&revision, &version, &rules, &notes, &digest, &decidedAt}, dest...)...)
 	if err != nil {
-		return AskPolicyVersion{}, signals, err
-	}
-	if signals.matchers, err = s.decodeAskMatchers(matcherJSON); err != nil {
-		return AskPolicyVersion{}, signals, err
+		return AskPolicyVersion{}, err
 	}
 	if revision == known {
-		return cached.policy, signals, nil
+		return cached.policy, nil
 	}
 	p := defaultAskPolicy()
 	if version != 0 {
 		p.Rules, err = askpolicy.Decode([]byte(rules))
 		if err != nil {
-			return p, signals, err
+			return p, err
 		}
 		p.Version, p.Notes, p.Digest, p.DecidedAt = version, notes, digest, decidedAt
 	}
 	s.askPolicyCache.CompareAndSwap(cached, &askPolicySnapshot{revision: revision, policy: p})
-	return p, signals, nil
+	return p, nil
 }
 
 func (p AskPolicyVersion) brief(now time.Time, cap askpolicy.Level) map[string]any {
@@ -240,22 +242,19 @@ func (s *Store) listAskPolicies(ctx context.Context, actor auth.Principal, befor
 	rows.Close()
 	for i, p := range versions {
 		versions[i] = policyForReader(p, actor)
-		if p.Archived || p.Status == "active" || p.Status == "superseded" {
+		if !pending || p.Archived {
 			continue
 		}
 		evidence, err := readablePolicyEvidence(ctx, s.db, p.Evidence)
 		if err != nil {
 			return nil, 0, err
 		}
+		versions[i].Evidence = evidence
+		// The quote may reproduce private evidence verbatim.
 		if len(evidence) == len(p.Evidence) {
-			if pending {
-				versions[i].SourceQuote, versions[i].Evidence = p.SourceQuote, evidence
-			}
-		} else {
-			versions[i] = AskPolicyVersion{}
+			versions[i].SourceQuote = p.SourceQuote
 		}
 	}
-	versions = slices.DeleteFunc(versions, func(p AskPolicyVersion) bool { return p.Version == 0 })
 	return versions, next, nil
 }
 
@@ -459,15 +458,6 @@ func (s *Store) DecideAskPolicy(ctx context.Context, actor auth.Principal, versi
 			p.DecidedFor, err = policyDecisionHuman(ctx, tx, ref, version, confirm)
 			if err != nil {
 				return err
-			}
-		}
-		if p.Status == "proposed" {
-			visible, err := readablePolicyEvidence(ctx, tx, p.Evidence)
-			if err != nil {
-				return err
-			}
-			if len(visible) != len(p.Evidence) {
-				return ErrNotFound
 			}
 		}
 		wanted := "rejected"

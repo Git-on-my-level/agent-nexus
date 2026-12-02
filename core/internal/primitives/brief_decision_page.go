@@ -302,11 +302,8 @@ func (b *briefBuild) renderDecisionItems(rows []briefAskRow) ([]map[string]any, 
 }
 
 func (b *briefBuild) renderReaderDecisions(rows []briefAskRow, candidatesTruncated bool) ([]map[string]any, bool, error) {
-	items, metas, truncated, err := b.renderAsks(rows, candidatesTruncated)
+	items, metas, truncated, err := b.renderAsks(rows, candidatesTruncated, false)
 	if err != nil {
-		return nil, false, err
-	}
-	if err = b.fillDecisionLint(items, metas); err != nil {
 		return nil, false, err
 	}
 	items, err = b.collapseBatches(items, metas)

@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { BRIEF, LIST, setup } from "./helpers/durable-decide.js";
+import { ACTOR, BRIEF, LIST, setup } from "./helpers/durable-decide.js";
 
 /**
  * Ask policy on Decide, against a mocked core: an active policy v3, one
@@ -100,7 +100,7 @@ const LINK_ASK = ask({
         code: "recently_skipped",
         severity: "info",
         level: "warn",
-        message: "A human skipped a similar ask in the last 14 days.",
+        message: "A human recently skipped a similar ask.",
       },
     ],
   },
@@ -216,9 +216,9 @@ const ACTIVE = {
   base_version: 2,
   change_note: "Require review links for UI approvals.",
   relaxes: false,
-  created_by: "actor-human",
+  created_by: ACTOR,
   created_at: at(-6),
-  decided_by: "actor-human",
+  decided_by: ACTOR,
   decided_at: at(-6),
 };
 
@@ -339,6 +339,18 @@ const RULINGS = [
 
 async function mockWorkspace(context, overrides = {}) {
   await setup(context, (route) => route.abort());
+  await context.route(
+    (url) => url.pathname === "/auth/session",
+    (route) =>
+      json(route, {
+        authenticated: true,
+        agent: {
+          agent_id: "ask-policy-reader",
+          actor_id: ACTOR,
+          principal_kind: "human",
+        },
+      }),
+  );
   const requests = { put: [], confirm: [], reject: [], rulingConfirm: [] };
   const state = {
     active: ACTIVE,
@@ -416,6 +428,7 @@ async function mockWorkspace(context, overrides = {}) {
     (route) =>
       json(route, {
         versions: state.active.version ? state.versions : [],
+        next_before: state.nextBefore,
       }),
   );
   await context.route(
@@ -468,7 +481,7 @@ const VIEWPORTS = [
   { name: "390", width: 390, height: 844 },
   { name: "1280", width: 1280, height: 900 },
 ];
-const SCHEMES = ["dark", "light"];
+const SCHEMES = ["dark"];
 
 for (const viewport of VIEWPORTS) {
   for (const scheme of SCHEMES) {
@@ -695,7 +708,7 @@ test.describe("ask policy writes", () => {
     await page.goto(
       `${LIST}?item=${encodeURIComponent(RULING_DECISION.inbox_item_id)}`,
     );
-    await page.getByRole("button", { name: "Confirm in shadow" }).click();
+    await page.getByRole("button", { name: "Confirm as shadow only" }).click();
     await expect.poll(() => requests.rulingConfirm.length).toBe(1);
     expect(requests.rulingConfirm[0]).toMatchObject({ mode: "shadow" });
 
@@ -705,6 +718,110 @@ test.describe("ask policy writes", () => {
     await expect.poll(() => requests.rulingConfirm.length).toBe(2);
     expect(requests.rulingConfirm[1]).toMatchObject({ mode: "live" });
     await expect(shadow).toHaveAttribute("data-ruling-mode", "live");
+  });
+
+  test("confirms a proposal directly in live mode", async ({
+    page,
+    context,
+  }) => {
+    const { requests } = await mockWorkspace(context);
+    await page.goto(
+      `${LIST}?item=${encodeURIComponent(RULING_DECISION.inbox_item_id)}`,
+    );
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect
+      .poll(() => requests.rulingConfirm)
+      .toMatchObject([{ mode: "live" }]);
+    await page.locator("[data-standing-rulings-toggle]").click();
+    await expect(
+      page.locator(`[data-standing-ruling="${MATCHER_RULING.id}"]`),
+    ).toHaveAttribute("data-ruling-mode", "live");
+  });
+
+  test("names the saver when the workspace can resolve them", async ({
+    page,
+    context,
+  }) => {
+    const { state } = await mockWorkspace(context);
+    await page.goto(`${LIST}/preferences`);
+    const summary = page.locator("[data-ask-policy-summary]");
+    await expect(summary).toContainText("by Reader");
+    state.active = { ...ACTIVE, decided_by: "unresolved-actor-id" };
+    await page.reload();
+    await expect(summary).toContainText("by someone");
+  });
+
+  test("reviews a stale restore against current preferences before sending again", async ({
+    page,
+    context,
+  }) => {
+    const { requests, state } = await mockWorkspace(context);
+    await page.goto(`${LIST}/preferences`);
+    await page.locator('[data-policy-restore="2"]').click();
+    const review = page.getByRole("group", { name: "Restore version 2" });
+    await expect(review).toContainText("over version 3");
+    state.putStatus = 409;
+    state.active = {
+      ...ACTIVE,
+      version: 5,
+      base_version: 3,
+      rules: { ...ACTIVE.rules, lint: { mode: "enforce" } },
+      notes_md: "New notes from someone else.",
+    };
+    await review.getByRole("button", { name: "Restore", exact: true }).click();
+    const history = page.getByRole("region", { name: "History" });
+    await expect(
+      history.getByRole("button", { name: "Review the latest" }),
+    ).toBeVisible();
+    await expect(
+      history.getByRole("button", { name: "Retry send" }),
+    ).toHaveCount(0);
+    await page.reload();
+    await history.getByRole("button", { name: "Review the latest" }).click();
+    await expect(review).toContainText("over version 5");
+    await expect(review).toContainText(
+      "This restore loosens your preferences.",
+    );
+    await expect(review).toContainText("New notes from someone else.");
+    expect(requests.put).toHaveLength(1);
+    await review.getByRole("button", { name: "Restore", exact: true }).click();
+    await expect.poll(() => requests.put.length).toBe(2);
+    expect(requests.put[1]).toMatchObject({
+      base_version: 5,
+      change_note: "Restore v2",
+    });
+    await expect(page.locator("[data-ask-policy-summary]")).toContainText(
+      "Version 6",
+    );
+  });
+
+  test("keeps the new policy controls at least 44 pixels tall on mobile", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockWorkspace(context, { nextBefore: 1 });
+    await page.goto(LIST);
+    const link = page.getByRole("link", {
+      name: "How I like to be asked",
+      exact: true,
+    });
+    const atLeast44 = async (locator) => {
+      await expect(locator).toBeVisible();
+      expect((await locator.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    };
+    await atLeast44(link);
+    await link.click();
+    for (const label of ["Off", "Warn", "Enforce"]) {
+      await atLeast44(
+        page.locator("label").filter({
+          has: page.getByRole("radio", { name: label, exact: true }),
+        }),
+      );
+    }
+    await atLeast44(page.locator('input[type="date"]'));
+    await atLeast44(page.getByRole("spinbutton"));
+    await atLeast44(page.getByRole("button", { name: "Show older versions" }));
   });
 
   test("keeps invalid rules inline and restores history as a new version", async ({

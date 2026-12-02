@@ -226,8 +226,8 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 1251  | web-ui/src/lib/server/authSession.js                                               |
 | 1238  | core/internal/storage/migrations.go                                                |
 | 1221  | web-ui/src/lib/mutationOutbox.js                                                   |
-| 1198  | core/internal/primitives/brief.go                                                  |
 | 1191  | core/internal/primitives/derived_store.go                                          |
+| 1185  | core/internal/primitives/brief.go                                                  |
 | 1176  | core/internal/auth/hosts.go                                                        |
 | 1074  | web-ui/src/lib/visualReportCharts.js                                               |
 | 1039  | web-ui/src/routes/o/[organization]/w/[workspace]/docs/+page.svelte                 |

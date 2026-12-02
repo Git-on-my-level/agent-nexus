@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"agent-nexus-core/internal/asklint"
+	"agent-nexus-core/internal/askpolicy"
 )
 
 func TestAskTitleKeyIgnoresCasePunctuationAndInvisibleCharacters(t *testing.T) {
@@ -16,6 +19,18 @@ func TestAskTitleKeyIgnoresCasePunctuationAndInvisibleCharacters(t *testing.T) {
 	}
 	if AskTitleKey("Digest 2026-11-12") == AskTitleKey("Digest 2026-11-13") {
 		t.Fatal("different dates must stay different questions")
+	}
+}
+
+func TestAskLintBatchesByTitleWithDigits(t *testing.T) {
+	rules := askpolicy.Default()
+	rules.Ask.Batching.GroupBy = []string{"title_key"}
+	facts := askLintPeerFacts([]askLintPeer{
+		{ID: "same-date", Title: "Daily digest 2026-11-12", State: "open", Requester: "reader", Subject: "card:digest"},
+		{ID: "next-date", Title: "Daily digest 2026-11-13", State: "open", Requester: "reader", Subject: "card:digest"},
+	}, AskPolicyVersion{Rules: rules}, asklint.Ask{Title: "Daily digest 2026-11-12?"}, "reader", "card:digest")
+	if len(facts.BatchRefs) != 1 || facts.BatchRefs[0] != "event:same-date" || len(facts.DuplicateRefs) != 2 {
+		t.Fatalf("batch refs=%v, duplicate refs=%v", facts.BatchRefs, facts.DuplicateRefs)
 	}
 }
 

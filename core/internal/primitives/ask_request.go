@@ -175,8 +175,6 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 		raw := anyStringValue(payload["by"])
 		if raw == "" {
 			payload["by"] = now.Add(plans.NoPromiseFallback).Format(time.RFC3339Nano)
-		} else if _, ok := plans.ParseWhen(raw, now); !ok {
-			return nil, nil, workInvalid("by must be a date, timestamp or positive duration")
 		}
 	}
 	var result *asklint.Result
@@ -207,12 +205,8 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 	if err = recordMatcherHitsTx(ctx, tx, anyStringValue(prepared.Body["id"]), hits, asMapValue(prepared.Body["payload"]), now); err != nil {
 		return nil, nil, err
 	}
-	if (topic != "" || kind == "approval") && body["type"] == "human_attention_requested" {
-		projectedKind := firstNonEmpty(kind, "ask")
-		if kind == "approval" {
-			projectedKind = "ask"
-		}
-		if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET topic=?,kind=? WHERE ask_id=?`, topic, projectedKind, prepared.Body["id"]); err != nil {
+	if topic != "" && body["type"] == "human_attention_requested" {
+		if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET topic=? WHERE ask_id=?`, topic, prepared.Body["id"]); err != nil {
 			return nil, nil, err
 		}
 	}

@@ -198,41 +198,43 @@ const date = (value) => {
   return "Enter a real date in YYYY-MM-DD form.";
 };
 
-const durationHours = {
-  h: 1,
-  m: 1 / 60,
-  s: 1 / 3600,
-  ms: 1 / 3.6e6,
-  us: 1 / 3.6e9,
-  µs: 1 / 3.6e9,
-  μs: 1 / 3.6e9,
-  ns: 1 / 3.6e12,
+const durationUnits = {
+  d: [86_400_000_000_000n, "day"],
+  h: [3_600_000_000_000n, "hour"],
+  m: [60_000_000_000n, "minute"],
+  s: [1_000_000_000n, "second"],
+  ms: [1_000_000n, "millisecond"],
+  us: [1_000n, "microsecond"],
+  µs: [1_000n, "microsecond"],
+  μs: [1_000n, "microsecond"],
+  ns: [1n, "nanosecond"],
 };
+
+/** Parse the same duration syntax used for workspace ask rules. */
+export function policyDuration(value) {
+  if (typeof value !== "string") return null;
+  const raw = value.replace(/^\+/, "");
+  const parts = /^\d+d$/.test(raw)
+    ? [[raw, raw.slice(0, -1), "d"]]
+    : [...raw.matchAll(/(\d+(?:\.\d*)?|\.\d+)(h|ms|m|s|us|µs|μs|ns)/g)];
+  if (parts.map(([part]) => part).join("") !== raw) return null;
+  let nanoseconds = 0n;
+  const units = parts.map(([, rawAmount, unit]) => {
+    const [scale, label] = durationUnits[unit];
+    const [whole, fraction = ""] = rawAmount.split(".");
+    nanoseconds +=
+      (BigInt(whole + fraction) * scale) / 10n ** BigInt(fraction.length);
+    return { amount: Number(rawAmount), label };
+  });
+  return nanoseconds > 0n && nanoseconds <= 365n * durationUnits.d[0]
+    ? { nanoseconds, units }
+    : null;
+}
+
 function duration(value) {
-  if (value === "") return "";
-  if (typeof value === "string") {
-    const raw = value.replace(/^\+/, "");
-    if (
-      /^\d+d$/.test(raw) &&
-      Number(raw.slice(0, -1)) >= 1 &&
-      Number(raw.slice(0, -1)) <= 365
-    )
-      return "";
-    const parts = [
-      ...raw.matchAll(/(\d+(?:\.\d*)?|\.\d+)(h|ms|m|s|us|µs|μs|ns)/g),
-    ];
-    const hours = parts.reduce(
-      (sum, [, amount, unit]) => sum + Number(amount) * durationHours[unit],
-      0,
-    );
-    if (
-      parts.map(([part]) => part).join("") === raw &&
-      hours >= durationHours.ns &&
-      hours <= 365 * 24
-    )
-      return "";
-  }
-  return "Enter a positive duration up to 365 days, such as 48h or 7d.";
+  return value === "" || policyDuration(value)
+    ? ""
+    : "Enter a positive duration up to 365 days, such as 48h or 7d.";
 }
 
 const codeMap = (validate) =>

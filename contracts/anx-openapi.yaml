@@ -4825,7 +4825,7 @@ paths:
     post:
       operationId: createEvent
       summary: Create event
-      description: New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
+      description: The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
       tags: [events]
       x-anx-surface: canonical
       x-anx-command-id: events.create
@@ -4833,7 +4833,7 @@ paths:
       x-anx-why: Append an event that links first-class resources and evidence through typed refs.
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
-      x-anx-output-envelope: "Returns `{ event, ask_lint? }` or a filing redirect."
+      x-anx-output-envelope: "Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling."
       x-anx-error-codes: [auth_required, invalid_request, invalid_token, quota_exceeded, ask_title_invalid, ask_title_too_long, ask_body_invalid, review_link_required, ask_lint_failed, busy]
       x-anx-concepts: [events, write]
       x-anx-stability: beta
@@ -4844,6 +4844,12 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateEventRequest'
       responses:
+        '200':
+          description: Existing event, filing redirect or answer supplied by a standing ruling.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventFilingReceipt'
         '409':
           $ref: '#/components/responses/ErrorResponse'
         '201':
@@ -6227,7 +6233,7 @@ paths:
               required: [idempotency_key]
               properties:
                 idempotency_key: { type: string, minLength: 1, maxLength: 256 }
-                mode: {type: string, enum: [shadow, live], description: Matchers start in shadow and a human may subsequently promote them to live.}
+                mode: {type: string, enum: [shadow, live], description: A human may confirm a matcher in shadow or live when workspace policy permits its effect. An already confirmed shadow matcher can also be promoted to live.}
                 decision_ref: { type: string, maxLength: 256, description: "event:<ask-id> of an ask listing this ruling's content_digest that a human answered Confirm all or Confirm <ruling_id>. Required for agents." }
       responses:
         '200':
@@ -12661,7 +12667,7 @@ components:
               type: object
               properties:
                 min_group: {type: integer, minimum: 0, maximum: 64}
-                group_by: {type: array, uniqueItems: true, items: {type: string, enum: [by, topic, title_key, subject]}}
+                group_by: {type: array, uniqueItems: true, items: {type: string, enum: [by, topic, title_key, subject]}, description: Title keys retain digits while normalizing case and punctuation.}
                 level: { $ref: '#/components/schemas/AskLintLevel' }
         lint:
           type: object
@@ -12776,7 +12782,7 @@ components:
             type: object
             required: [field, op, value]
             properties:
-              field: {type: string}
+              field: {type: string, description: 'For title_key, match the lowercase title key with letters and digits separated by spaces.'}
               op: {type: string, enum: [eq, in, prefix, glob, has]}
               value: { $ref: '#/components/schemas/JsonValue' }
         regex: {type: string, maxLength: 200}
@@ -12784,7 +12790,7 @@ components:
         effect: {type: string, enum: [surface, tell, answer]}
         answer: {type: string}
         mode: {type: string, enum: [shadow, live]}
-        expires_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time, description: Expired matchers require a new ruling proposal with a fresh expiry.}
     RulingMatcherPreview:
       type: object
       properties:
@@ -14770,6 +14776,7 @@ components:
     EventResponse:
       type: object
       properties:
+        redirected: {type: string, enum: [tell]}
         ask_lint: { $ref: '#/components/schemas/AskLintResult' }
         warnings:
           type: array
@@ -14787,6 +14794,19 @@ components:
         event: { $ref: '#/components/schemas/Event' }
         markdown_hygiene: { $ref: '#/components/schemas/MarkdownHygiene' }
       required: [event]
+
+    EventFilingReceipt:
+      type: object
+      properties:
+        event: { $ref: '#/components/schemas/Event' }
+        ask_lint: { $ref: '#/components/schemas/AskLintResult' }
+        markdown_hygiene: { $ref: '#/components/schemas/MarkdownHygiene' }
+        deduplicated: {type: boolean, description: The event is an existing ask.}
+        redirected: {type: string, enum: [tell, dropped]}
+        answered_by_ruling: {type: boolean}
+        answer: {type: string, description: Answer supplied by an automatic ruling matcher.}
+        basis: {type: string, description: Typed ref of the ruling that supplied the answer.}
+        ruling: { $ref: '#/components/schemas/StandingRuling' }
 
     EventsResponse:
       type: object
