@@ -14,9 +14,10 @@ import (
 	"agent-nexus-core/internal/askpresentation"
 )
 
-// withBatchQuestion records a filed batch member's question fields (position,
-// multi_select, note) and the batch context on its collapse meta.
-func withBatchQuestion(meta briefDecisionMeta, payload map[string]any) briefDecisionMeta {
+// withBriefDecisionPayload retains filing notes and any batch question and context.
+func withBriefDecisionPayload(meta briefDecisionMeta, payload map[string]any) briefDecisionMeta {
+	meta.filing.whyDifferent, _ = payload["why_different"].(string)
+	meta.filing.waivers, _ = payload["lint_waivers"].([]any)
 	if meta.batchID == "" {
 		return meta
 	}
@@ -60,7 +61,7 @@ func briefBatchView(items []map[string]any, metas []briefDecisionMeta, key strin
 func briefBatchMember(item map[string]any, meta briefDecisionMeta) map[string]any {
 	member := map[string]any{"ref": item["ref"], "inbox_item_id": item["inbox_item_id"], "title": item["title"]}
 	askpresentation.Copy(member, item)
-	for _, field := range []string{"body", "related_refs"} {
+	for _, field := range []string{"body", "related_refs", "lint", "why_different", "lint_waivers"} {
 		if value, present := item[field]; present {
 			member[field] = value
 		}

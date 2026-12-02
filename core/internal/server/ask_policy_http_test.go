@@ -222,6 +222,14 @@ func TestAskPolicyHTTPPrivateDuplicateUsesNoIdentity(t *testing.T) {
 		bytes.Contains(raw, []byte("Retry 6 pending jobs")) {
 		t.Fatalf("private normalized duplicate: %s", raw)
 	}
+	filed := f.request(t, f.agent, "POST", "/events", map[string]any{"event": incoming}, 201)
+	id := anyString(nestedPolicyMap(filed, "event")["id"])
+	brief := f.request(t, f.human, "GET", "/brief/decisions/"+id, nil, 200)
+	projected, _ := json.Marshal(nestedPolicyMap(brief, "decision")["lint"])
+	if !bytes.Contains(projected, []byte("possible_duplicate")) || bytes.Contains(projected, []byte(anyString(stored["id"]))) ||
+		bytes.Contains(projected, []byte("Retry 6 pending jobs")) {
+		t.Fatalf("projected private normalized duplicate: %s", projected)
+	}
 }
 
 func TestAskMatcherHTTPShadowAndActivation(t *testing.T) {

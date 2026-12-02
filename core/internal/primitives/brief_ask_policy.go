@@ -56,35 +56,75 @@ func (b *briefBuild) askPolicySections(result map[string]any) error {
 }
 
 func (b *briefBuild) fillFiledLint(asks []map[string]any) error {
-	if len(asks) == 0 {
-		return nil
+	lintByRef, err := b.filedLint(asks)
+	if err != nil {
+		return err
 	}
-	byID := map[string]map[string]any{}
+	for _, ask := range asks {
+		if lint, ok := lintByRef[anyStringValue(ask["event_ref"])]; ok {
+			ask["lint"] = lint
+		}
+	}
+	return nil
+}
+
+type briefFilerNotes struct {
+	whyDifferent string
+	waivers      []any
+}
+
+func (b *briefBuild) fillDecisionLint(items []map[string]any, metas []briefDecisionMeta) error {
+	lintByRef, err := b.filedLint(items)
+	if err != nil {
+		return err
+	}
+	for i, item := range items {
+		lint := lintByRef[anyStringValue(item["event_ref"])]
+		notes := metas[i].filing
+		hasFindings := len(lint.Findings) > 0
+		hasExplanation := strings.TrimSpace(notes.whyDifferent) != ""
+		if hasFindings {
+			item["lint"] = map[string]any{"policy_version": lint.PolicyVersion, "mode": lint.Mode, "findings": lint.Findings}
+		}
+		if hasExplanation {
+			item["why_different"] = notes.whyDifferent
+		}
+		if (hasFindings || hasExplanation) && len(notes.waivers) > 0 {
+			item["lint_waivers"] = notes.waivers
+		}
+	}
+	return nil
+}
+
+// filedLint looks up only the rendered page's scoped ask IDs. Findings already
+// carry their filing-time redactions and require no further resource lookup.
+func (b *briefBuild) filedLint(asks []map[string]any) (map[string]asklint.Result, error) {
 	ids := make([]string, 0, len(asks))
 	for _, ask := range asks {
 		if id, ok := strings.CutPrefix(anyStringValue(ask["event_ref"]), "event:"); ok {
 			ids = append(ids, id)
-			byID[id] = ask
 		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
 	}
 	raw, _ := json.Marshal(ids)
 	rows, err := b.s.db.QueryContext(b.ctx, `SELECT ask_id,findings_json FROM ask_lint_findings WHERE ask_id IN (SELECT value FROM json_each(?))`, string(raw))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
+	byRef := make(map[string]asklint.Result, len(ids))
 	for rows.Next() {
 		var id, raw string
 		if err = rows.Scan(&id, &raw); err != nil {
-			return err
+			return nil, err
 		}
 		var lint asklint.Result
 		if err = json.Unmarshal([]byte(raw), &lint); err != nil {
-			return err
+			return nil, err
 		}
-		if item := byID[id]; item != nil {
-			item["lint"] = lint
-		}
+		byRef["event:"+id] = lint
 	}
-	return rows.Err()
+	return byRef, rows.Err()
 }

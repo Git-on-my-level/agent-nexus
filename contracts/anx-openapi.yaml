@@ -14888,7 +14888,7 @@ components:
           description: Principal-owned digest preview; reads do not send notifications. Unowned/fallback work and reminded defaults are excluded from ordinary initiatives. Delivery is at most one digest per owner and UTC day, with a bounded preview.
           items: {$ref: '#/components/schemas/TrackingDigestCard'}
         initiatives: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/BriefInitiative' } }
-        your_asks: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/BriefDecision' } }
+        your_asks: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/BriefYourAsk' } }
         answered_for_you: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/BriefAnswered' } }
         fyi:
           type: array
@@ -15114,11 +15114,31 @@ components:
       properties:
         ref: { type: string }
         title: { type: string }
+    BriefFiledAskLint:
+      type: object
+      description: Stored findings and policy metadata from when the ask was filed.
+      required: [policy_version, mode, findings]
+      properties:
+        policy_version: {type: integer, minimum: 0}
+        mode: { $ref: '#/components/schemas/AskLintLevel' }
+        findings: {type: array, items: { $ref: '#/components/schemas/AskLintFinding' }}
+    BriefYourAsk:
+      allOf:
+        - $ref: '#/components/schemas/BriefDecision'
+        - type: object
+          properties:
+            lint: { $ref: '#/components/schemas/AskLintResult' }
     BriefDecision:
       type: object
       required: [ref, inbox_item_id, kind, title, requested_by, created_at, age_seconds, decide_by, overdue_for_seconds, blocks, blocks_count, proposals]
       properties:
-        lint: { $ref: '#/components/schemas/AskLintResult' }
+        lint: { $ref: '#/components/schemas/BriefFiledAskLint' }
+        why_different: {type: string, description: The filer's explanation of what changed when asking again.}
+        lint_waivers:
+          type: array
+          maxItems: 16
+          items: { $ref: '#/components/schemas/AskLintWaiver' }
+          description: The filer's waiver requests and reasons, shown when there are findings or an explanation of what changed.
         ref: { type: string, description: "Same value as inbox_item_id." }
         inbox_item_id:
           type: string
@@ -15175,6 +15195,9 @@ components:
                 type: object
                 required: [ref, inbox_item_id, title]
                 properties:
+                  lint: {$ref: '#/components/schemas/BriefDecision/properties/lint'}
+                  why_different: {$ref: '#/components/schemas/BriefDecision/properties/why_different'}
+                  lint_waivers: {$ref: '#/components/schemas/BriefDecision/properties/lint_waivers'}
                   position: {$ref: '#/components/schemas/AskBatchQuestionFields/properties/position'}
                   multi_select: {$ref: '#/components/schemas/AskBatchQuestionFields/properties/multi_select'}
                   note: {$ref: '#/components/schemas/AskBatchQuestionFields/properties/note'}

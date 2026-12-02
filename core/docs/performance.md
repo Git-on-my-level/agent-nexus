@@ -2390,6 +2390,29 @@ same current parent per child. Workstream admission uses the same rule. The
 private-board fixture exercises the nonempty authorization path; no policy,
 budget or plan allowance is relaxed.
 
+## Filed lint on reader decisions
+
+`GET /brief`, `GET /brief/decisions` and `GET /brief/decisions/{ask_id}`
+add one scoped `IN` query for a nonempty decision page. The lookup runs after
+visibility, ranking and the page limit, before batch collapse. Each admitted ask
+ID seeks `ask_lint_findings` by its primary key and yields at most one stored
+finding record of up to 2,048 bytes. List reads bind at most 50 IDs. Batch
+permalinks admit up to ten members plus the target if it falls outside that
+window. Filer explanations and waivers come from event payloads already loaded
+by the decision read. Findings keep their stored redactions without resolving
+any other ask or ruling.
+
+The added work is O(page) indexed probes and decoding, with no scan of unrelated
+findings. `TestPerformanceBriefDecisionLintReadBudget` checks one lint query per
+read, the primary-key query plan, zero full-scan steps, and a VM ceiling that
+grows with page size. The measured lookup used 72 VM steps for one ask and
+1,003 for 50, with identical counts after adding 4,096 unrelated finding rows.
+
+```sh
+ANX_PERFORMANCE_TEST=1 timeout 150s go -C core test ./internal/primitives \
+  -run '^TestPerformanceBriefDecisionLintReadBudget$' -count=1 -v
+```
+
 ## Ask presentation revisions
 
 `GET /asks/{ask_id}/presentation` resolves one scoped ask by its existing

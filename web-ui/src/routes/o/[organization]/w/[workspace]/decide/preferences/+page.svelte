@@ -291,9 +291,9 @@
         {#if Number(active.version) === 0}
           No workspace preferences yet.
         {:else}
-          Version {active.version} · {modeLabel}{#if startsOn}
-            · enforcing from {startsOn}{/if}{#if active.decided_at}
-            · saved <Time value={active.decided_at} />{#if savedBy}
+          Version {active.version} · {modeLabel}{#if startsOn}{" "}
+            · enforcing from {startsOn}{/if}{#if active.decided_at}{" "}
+            · saved <Time value={active.decided_at} />{#if savedBy}{" "}
               by {savedBy}{/if}{/if}
         {/if}
       </p>

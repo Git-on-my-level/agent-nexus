@@ -248,12 +248,12 @@ func (b *briefBuild) yourAsks() ([]map[string]any, bool, error) {
 	return items, truncated, err
 }
 
-// briefDecisionMeta is the per-ask data collapse uses to name the batch
-// respond id. It is not part of the brief document.
+// briefDecisionMeta carries per-ask projection data alongside each rendered row.
 type briefDecisionMeta struct {
 	askID, thread, inboxKind, subject, batchID string
 	created                                    time.Time
 	question, context                          map[string]any // filed batch fields
+	filing                                     briefFilerNotes
 }
 
 // renderAsks returns the rendered items and, in the same order, the meta
@@ -371,7 +371,7 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 			}
 		}
 		out = append(out, item)
-		metas = append(metas, withBatchQuestion(briefDecisionMeta{
+		metas = append(metas, withBriefDecisionPayload(briefDecisionMeta{
 			askID: a.AskID, thread: r.thread, inboxKind: briefInboxKind(a.Kind),
 			subject: a.SubjectRef, batchID: strings.TrimSpace(anyStringValue(payload["batch_id"])),
 			created: briefEventTime(event, a.CreatedAt),
