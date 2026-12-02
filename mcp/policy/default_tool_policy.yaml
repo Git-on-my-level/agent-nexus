@@ -319,6 +319,12 @@ commands:
   "auth.passkey.register.verify":
     classification: unsupported_interactive
     reason: "WebAuthn ceremony requires interactive browser mediation"
+  "access.index.status":
+    classification: gated_admin
+    reason: "private access index mode and scan status are administrative and human-only"
+  "access.index.set-mode":
+    classification: gated_admin
+    reason: "switching the access index reader changes authorization behavior and requires a human with access.admin"
   "auth.principals.list":
     classification: gated_admin
     reason: "principal inventory is administrative"
