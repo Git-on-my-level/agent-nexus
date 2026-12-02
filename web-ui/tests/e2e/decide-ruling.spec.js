@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BRIEF, LIST, setup } from "./helpers/durable-decide.js";
+import { ACTOR, BRIEF, LIST, setup } from "./helpers/durable-decide.js";
 
 const id = "R-20261127-01";
 const ref = `ruling:${id}`;
@@ -25,6 +25,18 @@ test("one tap confirms a ruling and retries the saved key after a lost receipt",
   context,
 }, testInfo) => {
   await setup(context, (route) => route.abort());
+  await context.route("**/auth/session", (route) =>
+    json(route, {
+      authenticated: true,
+      agent: {
+        agent_id: "agent-durable-e2e",
+        actor_id: ACTOR,
+        username: "reader",
+        principal_kind: "human",
+        auth_method: "passkey",
+      },
+    }),
+  );
   await page.setViewportSize({ width: 1280, height: 900 });
   const requests = [];
   let confirmed = false;
@@ -79,6 +91,18 @@ test("standing rulings restart pagination when the revision changes", async ({
   context,
 }, testInfo) => {
   await setup(context, (route) => route.abort());
+  await context.route("**/auth/session", (route) =>
+    json(route, {
+      authenticated: true,
+      agent: {
+        agent_id: "agent-durable-e2e",
+        actor_id: ACTOR,
+        username: "reader",
+        principal_kind: "human",
+        auth_method: "passkey",
+      },
+    }),
+  );
   const calls = [];
   const row = (label) => ({
     id,
