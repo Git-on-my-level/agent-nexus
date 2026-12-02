@@ -8,6 +8,8 @@
  * authoritative). `notesDiff` is a line diff of the prose notes.
  */
 
+import { formatUtcDay } from "$lib/time/format.js";
+
 const text = (value) => String(value ?? "").trim();
 const list = (value) => (Array.isArray(value) ? value.map(text) : []);
 const count = (value) => Math.max(0, Math.trunc(Number(value) || 0));
@@ -24,12 +26,7 @@ function andList(values) {
 export function policyDay(date) {
   const at = Date.parse(`${date}T00:00:00Z`);
   if (!Number.isFinite(at)) return date;
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(at));
+  return formatUtcDay(at, { year: true });
 }
 
 function span(raw) {

@@ -1,3 +1,4 @@
+<!-- time-guard: not-display: compares the UTC calendar-day wire value of the policy date; display goes through policyDay -->
 <script>
   /**
    * "How I like to be asked": the workspace ask policy as a short

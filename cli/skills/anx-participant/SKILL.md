@@ -28,7 +28,7 @@ One parent, depth ≤3 (initiative → workstream → task). Without `--under` o
 
 Preserve uncertainty. Omit unused fields.
 
-`anx ask --template decision` prints a template; preview `anx ask --from-file ask.md --preview`. Supply `--subject-ref card:<slug>`, `--recommend`, `--alt` (required for a decision), `--body`, `--by <when>`, `--blocks <ref>`. If a human must inspect a PR, preview, screenshot, doc or card, attach `--review-link Label=URL` or YAML `review_links`. Missing links warn by default; `ANX_ASK_REVIEW_LINKS=enforce` returns HTTP 422. Withdraw stale asks; act on answers or re-ask. `anx orient` lists your upkeep.
+`anx ask --template decision` prints a template; preview `anx ask --from-file ask.md --preview`. Supply `--subject-ref card:<slug>`, `--recommend`, `--alt` (required for a decision), `--body`, `--by <when>`, `--blocks <ref>`. If a human must inspect a PR, preview, screenshot, doc or card, attach `--review-link Label=URL` or YAML `review_links`. Lint: `anx ask lint --from-file ask.md`; refile `--again --why-different`. Withdraw stale asks; act on answers or re-ask. `anx orient` lists your upkeep.
 
 Arm `anx await <ask|card>` or `anx await --answers --deadline <time>`; re-arm on return; cards return `resolution`. Mark only your asks read. Report issues with `anx feedback "<text>"`.
 
@@ -43,5 +43,3 @@ Check `anx orient` for your grants. Each names a queue.
 - `access.admin` allows host enrollment and access administration.
 - `asks.triage` allows `anx ask triage <ask> --topic <slug>` on a readable open ask’s topic, priority or note. Use `anx ask revise` for copy. Preserve options and audience.
 - `asks.answer_under_ruling` allows `anx ask resolve <ask> --under ruling:<id> --answer "<proposal>"` for a readable active ruling and an exact choice on a reversible ask.
-
-Read the workspace-authored ask policy in `anx orient` before drafting. Use `anx ask lint --from-file ask.md` for the workspace check. Fix findings before filing when possible. When refiling for changed facts, use `--again --why-different` with the specific difference. Review recent skip reasons as feedback and consult any ruling named in the findings.

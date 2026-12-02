@@ -1,3 +1,4 @@
+// time-guard: not-display: policy dates are UTC calendar-day wire values (YYYY-MM-DD), compared and sent, never shown here
 /**
  * The workspace ask policy as a human reads and edits it: "How I like to be
  * asked". Core owns the policy (`GET/PUT /ask-policy`) and enforces it with
