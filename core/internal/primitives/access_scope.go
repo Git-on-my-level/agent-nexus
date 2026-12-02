@@ -327,7 +327,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		}
 		if private {
 			shadowSeries := privateAccessVisible(scope, "'series'", "json_array(_row.series,_row.labels)") +
-				" AND (NOT " + privateAccessActive(scope) + " OR NOT EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels))"
+				" AND (NOT (" + privateAccessSeriesUnknownActive(scope) + ") OR NOT EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels))"
 			privateSeries = choosePrivateAccess("'series'", privateSeries, shadowSeries)
 		}
 		for _, table := range []string{"series_labels", "series_points", "series_daily", "series_live_daily"} {

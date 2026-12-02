@@ -155,14 +155,20 @@ WHERE j.value=d.ref COLLATE NOCASE OR (` + resourceaccess.TextReferenceCandidate
 
 func privateAccessSeriesDefinition(scope AccessScope) string {
 	const prefix = `substr(json_array(def.name),1,length(json_array(def.name))-1)||','`
-	const rangeEnd = `||'"' AND p.id<` + prefix + `||'#'`
-	unknown := privateAccessActive(scope) + ` AND EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name)`
-	ready := `EXISTS(SELECT 1 FROM main.ra_private_closure p WHERE p.kind='series' AND p.id>=` + prefix +
-		rangeEnd + ` AND (` + candidateRootConstraintSQL(scope, "p") + `))`
+	const seriesRange = `p.kind='series' AND p.id>=` + prefix + `||'"' AND p.id<` + prefix + `||'#'`
+	unknown := privateAccessSeriesUnknownActive(scope) + ` AND EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name)`
+	denied := `EXISTS(SELECT 1 FROM main.ra_private_closure p WHERE ` + seriesRange +
+		` AND (` + candidateRootConstraintSQL(scope, "p") + `))`
 	pending := `NOT COALESCE(` + resourceaccess.CompactReaderSQL + `,0) OR
-EXISTS(SELECT 1 FROM main.resource_access_admission_owners p WHERE p.ledger=2 AND p.kind='series' AND p.id>=` + prefix +
-		rangeEnd + ` AND NOT (` + privateAccessVisible(scope, "'series'", "p.id") + `))`
-	return `((` + unknown + `) OR ` + privateAccessDuringScan(ready, pending) + `)`
+EXISTS(SELECT 1 FROM (` + privateAccessPendingRows() + `) p WHERE ` + seriesRange + `)`
+	return `((` + unknown + `) OR (` + denied + `) OR ` + privateAccessDuringScan("0", pending) + `)`
+}
+
+// Unknown streams lack a source key to prove. Until seeding finishes, an
+// empty private root probe is insufficient to reveal their rows or metadata.
+func privateAccessSeriesUnknownActive(scope AccessScope) string {
+	active := privateAccessActive(scope)
+	return privateAccessDuringScan(active, `NOT (`+privateAccessClosureSeeded+`) OR `+active)
 }
 
 func privateAccessInlineDecision(expression string) string {
