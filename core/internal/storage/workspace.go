@@ -34,6 +34,7 @@ type Workspace struct {
 	compactAccessBatch        adaptiveMaintenanceBatch
 	privateAccessScanBatch    adaptiveMaintenanceBatch
 	privateAccessHistoryBatch adaptiveMaintenanceBatch
+	privateAccessHistoryKeys  privateAccessProvenanceCache
 	walWatchdog               *walWatchdog
 	closeErr                  error
 }
