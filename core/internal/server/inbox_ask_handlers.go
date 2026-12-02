@@ -386,7 +386,7 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 	}})
 	storedResponse, replayed, err := responseStore.AppendHumanAttentionResponse(r.Context(), actorID, sourceEventID, inboxItemID, req.IdempotencyKey, requestHash, responseEvent, initialNotify, responseFields)
 	if err != nil {
-		if writePrimitiveQuotaViolationError(w, err) {
+		if writePrimitiveQuotaViolationError(w, err) || writeGrantPolicyError(w, err) {
 			return
 		}
 		if errors.Is(err, primitives.ErrInvalidAccessDecision) || errors.Is(err, auth.ErrInvalidRequest) || errors.Is(err, auth.ErrAgentNotFound) {

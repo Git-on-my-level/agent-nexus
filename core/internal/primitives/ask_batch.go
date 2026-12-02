@@ -298,7 +298,7 @@ func (s *Store) appendHumanAttentionBatchResponse(
 			}
 			return nil, false, ErrHumanAttentionAlreadyResponded
 		}
-		if err := s.applyAccessDecisionTx(ctx, tx, pm.member.SourceEventID, actorID, anyStringValue(payload["outcome"]), anyStringValue(pm.prepared.Body["ts"])); err != nil {
+		if err := s.applyAccessDecisionTx(ctx, tx, pm.member.SourceEventID, actorID, anyStringValue(payload["outcome"]), accessDecisionReason(payload), anyStringValue(pm.prepared.Body["ts"])); err != nil {
 			return nil, false, err
 		}
 		taskOutcome, err := s.applyAskTaskOutcomeTx(ctx, tx, actorID, pm.member.SourceEventID, pm.prepared.Body)

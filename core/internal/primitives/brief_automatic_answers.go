@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-func (b *briefBuild) decidedForYou() ([]map[string]any, error) {
+func (b *briefBuild) decidedForYou() ([]map[string]any, bool, error) {
 	out := []map[string]any{}
 	if !b.reader.human() {
-		return out, nil
+		return out, false, nil
 	}
 	id, _ := b.readerIDs()
 	since := b.now.Add(-briefAnsweredWindow).Format(time.RFC3339)
@@ -27,19 +27,23 @@ func (b *briefBuild) decidedForYou() ([]map[string]any, error) {
 		FROM candidates c CROSS JOIN brief_asks a ON a.ask_id=c.ask_id
 		CROSS JOIN events e ON e.id=a.ask_id CROSS JOIN events r ON r.id=a.response_event_id
 		WHERE COALESCE(e.trashed_at,'')='' AND COALESCE(r.trashed_at,'')=''
-		ORDER BY a.answered_at DESC,a.ask_id LIMIT ?`, id, since, BriefSectionLimit, since, BriefSectionLimit, BriefSectionLimit)
+		ORDER BY a.answered_at DESC,a.ask_id LIMIT ?`, id, since, BriefSectionLimit+1, since, BriefSectionLimit+1, BriefSectionLimit+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var ask, title, basis, at, subject, thread, requester, text string
 		if err = rows.Scan(&ask, &title, &basis, &at, &subject, &thread, &requester, &text); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		out = append(out, map[string]any{"event_ref": "event:" + ask, "title": title, "basis": basis, "answered_at": at, "answer": text, "subject_ref": subject, "thread_id": thread, "requester_actor_id": stripActor(requester)})
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, false, err
+	}
+	out, truncated := trimSection(out, BriefSectionLimit)
+	return out, truncated, nil
 }
 
 func (s *Store) askTopics(ctx context.Context, asks []BriefAsk) (map[string]string, error) {

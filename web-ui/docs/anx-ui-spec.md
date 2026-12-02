@@ -440,55 +440,50 @@ Every shortcut the palette shows is bound, by the palette itself, in a capture-p
 
 ### 3.7 Access management
 
-Access (`/access`, under Settings) is where machines and people get and lose access. Sections, top to bottom:
+Access (`/access`, under Settings) is where agents, machines and people get and lose access. The title's subtitle carries computed counts only ("7 hosts · 576 agents · 91 active this week · 5 hold permissions"). Sections, top to bottom:
 
 **Waiting for you** (only while anything is waiting; **Enrollment in progress**
 when the only rows left are approved ceremonies waiting on their machines).
 Two kinds share the section, agents first, because a person decides those
 while an enrolling machine is still polling:
 
-- **Access requests** (`GET /auth/access-requests`, human only): the agent's
-  name and handle, the reason it gave, and how long it has waited.
-  **Approve…** opens an inline confirmation naming what administration allows
-  and what granting an agent on a host trusts, then calls
-  `POST /auth/access-requests/{id}/approve`, which grants `auth-admin` and
-  resolves the Inbox item in one transaction. **Deny** is one click and
-  changes nothing. After either, the Administrators list is re-read.
+- **Access requests** (`GET /auth/access-requests`, human only): one sentence
+  per request — the agent's name and host from the roster ("grok-bot-pm on
+  grok-bot-vm-52282403"; the raw handle only when the roster has no host),
+  "wants" and every requested permission in plain words, a **Highest risk**
+  mark for Manage agent access, the reason in quotes, what each permission
+  lets the agent do, how long ago it asked and when the request expires.
+  **Approve…** opens an inline confirmation naming the agent, its host and
+  what each permission allows (and that every process that can read the
+  host's shared key could claim the name), then calls
+  `POST /auth/access-requests/{id}/approve`, which merges the requested
+  grants and resolves the Inbox item in one transaction. **Deny…** takes an
+  optional reason the agent reads. After either, people, requests and the
+  roster are re-read.
 - Lists pending host enrollments (`GET /auth/hosts/enrollments/pending`): requested host name, `os_user@hostname`, requesting IP, agents found on the machine, adopted agent names, age and expiry, and the user code the machine printed, set large.
 - Approval is deliberate: **Approve…** opens an inline confirmation that repeats the code ("Approve only if J6FA-N4XI is the code printed on workstation-a.local") and says every agent running there can act in the workspace; only **Codes match, approve** calls `POST …/approve`. **Deny** is one click. An expired request cannot be approved. After a decision the page says what happens next (an approved host appears under Hosts once the machine finishes).
 - The list polls every few seconds while the page is visible, so a request shows up while the operator is looking. Host cards re-read on the roster stream (`liveAgentChanges`). Core may return a full workspace web UI verification URL ending in `/access/hosts/enroll`; that route redirects here (`#host-requests`). Without a configured URL, the CLI tells the operator to open Access → Hosts.
 
+**Agents** (whenever a live host exists): every agent on every live host as one directory, so one agent is found by name, host, permission or state rather than by opening host cards of personas.
+
+- Rows: state dot, the agent's name (its handle is the tooltip; the panel copies it), an "adapter" tag for adapter names, host, state (Working, Waiting on you, Active, Idle, Excluded, Archived, Revoked), last use (relative; exact time on hover) and permissions as chips, highest risk first (Manage agent access in amber with a shield). A pending request adds a dashed "Asked" chip. Laptop widths lay rows out under column headers; a phone stacks name, then host · state · last use, then chips, with a 44px **Edit**.
+- **Overview** (default) shows the agents that matter in two groups: **Hold permissions** (every holder, highest risk first) and **Active today or waiting** (used in the last 24 hours, working, waiting on a person, with open asks or a pending request; ten first, then Show more). **Active**, **Idle** and **Archived** (archived and revoked) hold the long tail, each with its count. Lists page at 40 rows.
+- Search matches name, handle, host and permission words ("triage", "manage access"); **All hosts** and **Any permissions** filters narrow it (held any, a specific permission, none). Tab counts follow the search and filters, and an empty result says which tab would match ("2 in Idle").
+- Grants come from the roster (`GET /hosts` returns `grants` to human and auth-admin readers), else from the principal list. When neither says, the row reads **Couldn't load** and the directory shows a "Couldn't load permissions for N agents" alert with Try again — never "no permissions".
+- **Edit** opens the access panel for that one agent (a side sheet; full screen on a phone): title and subtitle name the agent and its host, state and last use, with the handle behind a copy button and a link to the agent page. A notice says any process on that host that can read the host key can claim the name and use its permissions, naming the most recently used other agents there and how many more. Adapter names carry a notice that adapters cannot be given Manage agent access; one that already holds it keeps it and can lose it here. Each permission is a row with its plain-language effect and its risk (Moderate or Highest; Manage agent access's effect, in the warning tone, ends with "give other agents permissions, including Manage agent access", the same words its request row and confirmation use), and **Adding/Removing** marks. "Changes for <agent> on <host>" lists what the save adds and removes. **Save for <agent>** (⌘/Ctrl+S) sends `PUT /auth/principals/{id}/grants` online only, with the grants the panel showed as `expected_grants` and a `request_key` reused for a retry of the same change. Adding Manage agent access first asks "Give <agent> on <host> Manage agent access?" with the exact power. A 409 `grants_conflict` shows what changed, keeps the selection against the new current grants and re-reads; a definitive refusal says why; an unconfirmed send says so and re-reads before offering **Try again**. The unsaved selection is a device draft (`grants:<principal-id>`); closing the panel or reloading keeps it and the panel says it was restored. Escape and the backdrop close; focus stays inside while open. An agent administrator sees the panel read-only. Archived agents can lose permissions, not gain them.
+- Archive (people only, never adapters) is in the panel: an inline confirmation naming agent and host says it loses access now and its permissions are cleared. Archived rows offer **Restore** (no permissions come back); revoked rows offer nothing.
+
 **Hosts:**
 
-- One card per active host (`GET /hosts`): name, `os_user@hostname`, enrolled age, host key id behind a copy button, bridge online/offline, and its agents. Agent rows show the state dot and derived state from the host read itself, name, handle and whether it is an adapter, persona or adopted agent, and link to the agent page. Adapters found on the machine but not yet used are listed as "Also installed".
-- **Exclusions** are edited in place (`PATCH /hosts/{id}` `excluded_names`): add a name (validated against the agent-name pattern) or remove one. An excluded name cannot act from that machine; its open sessions end and its history stays.
-- **Revoke host…** opens an inline confirmation inside the card that names every agent that loses access and requires typing the host name before `DELETE /hosts/{id}`. Revoked hosts collapse behind "Show N revoked hosts".
+- One line per active host (`GET /hosts`): name, `os_user@hostname`, active / idle / archived agent counts and the bridge pill. A lone host opens by default; with several each opens on its own to show enrolled age, host key id behind a copy button, bridge setup and jobs, adapters found but not yet used ("Also installed"), and **Show its N agents in the directory**, which filters Agents to that host.
+- **Exclusions** are edited in the opened host (`PATCH /hosts/{id}` `excluded_names`): add a name (validated against the agent-name pattern) or remove one. An excluded name cannot act from that machine; its open sessions end and its history stays. A restored exclusion draft opens its host.
+- **Revoke host…** opens an inline confirmation inside the host that names the agents that lose access (the first six and how many more) and requires typing the host name before `DELETE /hosts/{id}`. Revoked hosts collapse behind "Show N revoked hosts".
 - **Enroll a machine** shows the command (`anx --base-url <core> host enroll`, with a copy button) and the headless option: create a one-time token with a label and lifetime (10 minutes to 24 hours); the token and the full `host enroll --token` command are shown once with copy buttons. Unused tokens can be revoked; used and expired ones collapse. With no hosts, this panel is open by default.
-
-**Administrators:**
-
-- Who can administer this workspace, people and agents in one list, because a
-  list of only the explicit grants would read as if nobody else could act. A
-  person holds administration implicitly from the moment they join; an agent
-  holds it only from an explicit grant (`GET /auth/admins`). Rows carry the
-  display name, the kind (Person or Agent), an agent's handle and host, and
-  the date administration started. The principal id sits behind a copy button.
-- An agent's grant date comes from the `auth_admin_granted` audit events the
-  page already loaded, because `AuthAdmin` carries no grant timestamp. Outside
-  that window the date is omitted rather than guessed at.
-- **Grant administration** takes an agent username or principal id and
-  confirms what the grant allows, naming the principal and the host whose
-  shared key can request it. **Revoke administration** confirms the same way.
-  Both are offered only to a person (`POST /auth/admins/{id}/grant|revoke` is
-  human-only); an agent administrator sees the list and no controls. A person
-  is never offered a grant — remove their authority by revoking their access
-  under People.
-- `listPrincipals` returns one page, so when it does not reach every person
-  the section says how many more administer the workspace without being shown.
 
 **People:**
 
-- Humans only, by name (actor display name, then username), with joined and last-seen age and the principal id behind a copy button. Agents are never listed here; they appear under their hosts.
+- The page reads every principal page (`GET /auth/principals`, following `next_cursor`, at most 25 pages of 200), so people and standalone agents are not cut at the first page; if the cap stops the walk the section says some may be missing.
+- Humans only, by name (actor display name, then username), with joined and last-seen age and the principal id behind a copy button. Agents are never listed here; they appear in the Agents directory.
 - **Invite a person** (self-hosted) creates a human invite and shows the one-time token with a copy button; open invites list with Revoke. Hosted workspaces invite people from Organizations instead, and the section says so.
 - Revoking a person asks for confirmation. The last active human requires break-glass: typing the principal id and a lockout reason (`allow_human_lockout`, `human_lockout_reason`). The signed-in principal cannot revoke itself.
 
@@ -500,7 +495,7 @@ workspace administrators can manage access.") instead of seven sections each
 describing an empty workspace it was not allowed to see. A 403 is that answer;
 a 401 is an expired session and stays on the error path.
 
-**Recent access events:** auth audit events as sentences with names and host names ("Maya Chen approved workstation-a", "codex on workstation-a used anx for the first time"); event ids sit behind a copy button on hover. Eight show first, then more, then older pages.
+**Recent access events:** auth audit events as sentences with names and host names ("Maya Chen approved workstation-a", "codex on workstation-a used anx for the first time"; host agents by roster name and host); event ids sit behind a copy button on hover. Eight show first, then more, then older pages.
 
 Agent identity is managed through host enrollment and host-level exclusions; there are no per-agent enrollment or wake controls. There is no Refresh button: actions re-read what they change.
 
@@ -509,7 +504,7 @@ Agent identity is managed through host enrollment and host-level exclusions; the
 Decide groups questions by their topic. Recent default and delegated answers appear
 under “Decided for you,” with the cited ruling and a link to the asker’s discussion.
 Decide shows a count of recent lapses and lets the reader reopen them.
-Access lists Permissions for each connected agent. A human can edit those grants.
+Access lists permissions for each connected agent in its Agents directory. A human edits those grants in the panel for one named agent.
 
 ### 3.8 Agents
 

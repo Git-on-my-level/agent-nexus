@@ -573,7 +573,7 @@ const adapterCommandTable = [
   [
     "denyAccessRequest",
     "auth.access-requests.deny",
-    (requestId) => pb(pathParams({ request_id: requestId }), {}),
+    (id, body = {}) => pb(pathParams({ request_id: id }), body),
   ],
   ["getNotificationSettings", "notifications.settings.get"],
   [

@@ -66,6 +66,9 @@ func handleAuthAdminRoutes(w http.ResponseWriter, r *http.Request, opts handlerO
 	}
 	item, err := opts.authStore.SetAuthAdmin(r.Context(), parts[0], parts[1] == "grant", *actor)
 	if err != nil {
+		if writeGrantPolicyError(w, err) {
+			return
+		}
 		switch {
 		case errors.Is(err, auth.ErrHumanRequired):
 			writeError(w, 403, "human_required", "only humans can change auth-admin grants")
@@ -87,8 +90,9 @@ func handleSetPrincipalGrants(w http.ResponseWriter, r *http.Request, opts handl
 		return
 	}
 	var request struct {
-		Key    string   `json:"request_key"`
-		Grants []string `json:"grants"`
+		Key      string   `json:"request_key"`
+		Grants   []string `json:"grants"`
+		Expected []string `json:"expected_grants,omitempty"`
 	}
 	if !decodeJSONBody(w, r, &request) {
 		return
@@ -98,7 +102,10 @@ func handleSetPrincipalGrants(w http.ResponseWriter, r *http.Request, opts handl
 		writeError(w, 400, "invalid_request", "invalid grants")
 		return
 	}
-	result, err := opts.authStore.SetGrants(r.Context(), target, request.Grants, request.Key, hash, *actor)
+	result, err := opts.authStore.SetGrants(r.Context(), target, request.Grants, request.Expected, request.Key, hash, *actor)
+	if writeGrantPolicyError(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, auth.ErrHumanRequired):
 		writeError(w, 403, "human_required", "only humans can change grants")
@@ -111,6 +118,6 @@ func handleSetPrincipalGrants(w http.ResponseWriter, r *http.Request, opts handl
 	case err != nil:
 		writeInternalError(w, r, err, "failed to change grants")
 	default:
-		writeJSON(w, 200, map[string]any{"principal_id": result.PrincipalID, "grants": result.Grants})
+		writeJSON(w, 200, map[string]any{"principal_id": result.PrincipalID, "grants": result.Grants, "previous_grants": result.PreviousGrants})
 	}
 }

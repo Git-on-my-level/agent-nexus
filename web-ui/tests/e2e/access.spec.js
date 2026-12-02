@@ -62,7 +62,7 @@ test("reads the cookie-backed session from the same-origin endpoint", async ({
   });
 });
 
-test("lists agents under their host and people by name", async ({ page }) => {
+test("lists agents in the directory and people by name", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("workspaceTourSeen.local", "1");
   });
@@ -182,9 +182,13 @@ test("lists agents under their host and people by name", async ({ page }) => {
 
   await page.goto("/o/local/w/local/access");
   const main = page.getByRole("main");
-  await expect(
-    main.locator('[data-host-agent="codex.workstation-a"]'),
-  ).toBeVisible();
+  // A working agent is in Overview by name, with its host beside it and the
+  // raw handle kept to a tooltip.
+  const row = main.locator('[data-directory-agent="codex.workstation-a"]');
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("workstation-a");
+  await expect(row).toContainText("Working");
+  await expect(row).not.toContainText("@codex.workstation-a");
   await expect(main.getByText("riley@example.com")).toBeVisible();
   // The derived agent is not repeated as a principal, and invites stay human-only.
   await expect(main.locator('[data-principal="agent-codex"]')).toHaveCount(0);
@@ -332,7 +336,9 @@ test("badges pending access on the account trigger and the Access item", async (
   await expect(page.locator("[data-pending-access-count]")).toHaveText("2");
   await expect(page.locator("[data-host-enrollment]")).toHaveCount(2);
   await expect(page.locator("[data-access-request]")).toHaveCount(1);
-  await expect(page.getByText(/asks to administer access/)).toBeVisible();
+  await expect(page.locator("[data-access-request-wants]")).toContainText(
+    "wants Manage agent access",
+  );
 
   // And on the Access item itself, once the menu is open.
   await page.getByRole("button", { name: /^Account menu/ }).click();
@@ -348,10 +354,9 @@ test("badges pending access on the account trigger and the Access item", async (
   );
   state.requests = [];
   state.pending = [];
-  await page
-    .locator('[data-access-request="areq_1"]')
-    .getByRole("button", { name: "Deny", exact: true })
-    .click();
+  const request = page.locator('[data-access-request="areq_1"]');
+  await request.getByRole("button", { name: "Deny…" }).click();
+  await request.getByRole("button", { name: "Deny request" }).click();
   await expect(page.locator("[data-access-trigger-count]")).toHaveCount(0);
   await expect(page.locator("[data-pending-access]")).toHaveCount(0);
   await expect(

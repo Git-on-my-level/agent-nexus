@@ -12,6 +12,7 @@
  */
 import { get, writable } from "svelte/store";
 import { PINS_OPERATION } from "$lib/dashboardPins.js";
+import { mutationFailure } from "$lib/mutationStatus.js";
 import {
   NOT_A_DECISION,
   RULING_CONFIRM,
@@ -31,7 +32,6 @@ export const KNOWN_OPERATIONS = Object.freeze(
     "cards.move",
     "cards.patch",
     "asks.reopen",
-    "auth.grants.set",
     PINS_OPERATION,
     NOT_A_DECISION,
     RULING_CONFIRM,
@@ -53,6 +53,32 @@ export const KNOWN_OPERATIONS = Object.freeze(
     "events.create",
   ]),
 );
+
+/**
+ * Operations this build will never send again, with what to tell the reader.
+ * Permission changes are online-only now: a grant typed into a stale or
+ * offline tab must not replay later, so a saved one is shown, not sent.
+ */
+export const RETIRED_OPERATIONS = Object.freeze({
+  "auth.grants.set":
+    "Permission changes are no longer saved on this device. Open Access and make this change again.",
+});
+
+/**
+ * The failure that turns a row into an unsent attention row: a retired
+ * operation (never sent again), or `expiredError` for a replay window that
+ * ran out. Null when the row is already marked or neither applies.
+ */
+export function attentionFailure(entry, expiredError) {
+  const message = RETIRED_OPERATIONS[entry?.operation];
+  if (message && !entry.failure?.retired) {
+    const error = Object.assign(new Error(message), { publicMessage: message });
+    return { ...mutationFailure(error), retired: true };
+  }
+  if (expiredError && !entry?.failure?.expired)
+    return mutationFailure(expiredError);
+  return null;
+}
 
 /** The diagnostic an older build saved when it met an operation it lacked. */
 export const UNKNOWN_OPERATION = "Unknown saved operation";

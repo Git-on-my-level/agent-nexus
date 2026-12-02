@@ -7468,7 +7468,7 @@ paths:
     get:
       operationId: listHosts
       summary: List workspace hosts
-      description: Any authenticated workspace principal. Includes revoked hosts for audit, never public keys or secrets beyond the host key ID.
+      description: Any authenticated workspace principal. Includes revoked hosts for audit, never public keys or secrets beyond the host key ID. Each agent's `grants` and `last_used_at` are returned only to human or auth-admin readers.
       tags: [hosts]
       x-anx-surface: canonical
       x-anx-command-id: hosts.list
@@ -7492,7 +7492,7 @@ paths:
     get:
       operationId: getHost
       summary: Get host and derived agents
-      description: Any authenticated workspace principal. Returns excluded names and derived agents, including adopted principals, even when revoked.
+      description: Any authenticated workspace principal. Returns excluded names and derived agents, including adopted principals, even when revoked. Each agent's `grants` and `last_used_at` are returned only to human or auth-admin readers.
       tags: [hosts]
       x-anx-surface: canonical
       x-anx-command-id: hosts.get
@@ -7570,7 +7570,7 @@ paths:
     post:
       operationId: archiveHostAgent
       summary: Archive a persona on a host
-      description: 'Human auth-admin bearer only; agents (including granted auth-admin agents) receive forbidden. Archive is not revoke and not delete: the actor, its history and attribution stay, and a manual archive keeps the name reserved on the host. A revoked principal returns agent_revoked. In one transaction core stamps archived_at (archived_reason manual), revokes every outstanding access token and refresh session for that principal, and records one `host_agent_archived` audit event. While archived, the bearer authenticator rejects the principal (agent_archived), host_assertion for a manually archived name returns agent_archived instead of minting or re-creating it, bridge check-ins naming the actor are refused like exclusions, and wake routing skips it. Archiving a persona the inactivity sweep archived makes the archive manual (same archived_at, one `host_agent_archived` audit event), so its name becomes reserved. Otherwise idempotent: archiving a manually archived persona returns the host unchanged.'
+      description: 'Human auth-admin bearer only; agents (including granted auth-admin agents) receive forbidden. Archive is not revoke and not delete: the actor, its history and attribution stay, and a manual archive keeps the name reserved on the host. A revoked principal returns agent_revoked. In one transaction core stamps archived_at (archived_reason manual), revokes every outstanding access token and refresh session for that principal, clears its explicit grants (one `agent_grants_changed` event when it held any), and records one `host_agent_archived` audit event. While archived, the bearer authenticator rejects the principal (agent_archived), host_assertion for a manually archived name returns agent_archived instead of minting or re-creating it, bridge check-ins naming the actor are refused like exclusions, and wake routing skips it. Archiving a persona the inactivity sweep archived makes the archive manual (same archived_at, one `host_agent_archived` audit event), so its name becomes reserved. Otherwise idempotent: archiving a manually archived persona returns the host unchanged.'
       tags: [hosts]
       x-anx-surface: canonical
       x-anx-command-id: hosts.agents.archive
@@ -7597,7 +7597,7 @@ paths:
     post:
       operationId: restoreHostAgent
       summary: Restore an archived persona
-      description: Human auth-admin bearer only. A revoked principal returns agent_revoked. Clears archived_at, sets restored_at (the inactivity sweep counts a restore as use) and records one `host_agent_restored` audit event. Tokens revoked by the archive stay revoked; the next host_assertion for the name mints a fresh token for the same actor. Idempotent for a persona that is not archived.
+      description: Human auth-admin bearer only. A revoked principal returns agent_revoked. Clears archived_at, sets restored_at (the inactivity sweep counts a restore as use) and records one `host_agent_restored` audit event. Restore never restores grants; any grant still on the principal is cleared and a person grants again. Tokens revoked by the archive stay revoked; the next host_assertion for the name mints a fresh token for the same actor. Idempotent for a persona that is not archived.
       tags: [hosts]
       x-anx-surface: canonical
       x-anx-command-id: hosts.agents.restore
@@ -7885,7 +7885,7 @@ paths:
     post:
       operationId: issueAuthToken
       summary: Exchange host assertion or refresh auth tokens
-      description: 'grant_type=host_assertion requires host_id, key_id, agent_name, signed_at, signature. Sign UTF-8 bytes of `anx-host-agent-token|<host_id>|<key_id>|<agent_name>|<signed_at>` with the host Ed25519 key and send base64 signature. signed_at is RFC3339 UTC, within 5 minutes of server time. Core atomically records a hash of message and signature; replay fails. The name is lowercase `[a-z][a-z0-9-]*` (1–32 characters). Discovered adapters use claude, codex, cursor, omp, or generic; other names are explicit personas. The returned agent handle is `<agent_name>.<host_slug>`. Missing agents are created lazily with stable actor ID. Excluded names, manually archived names (agent_archived; a human restores them on the Access page), revoked agents, and revoked hosts receive no token; a manually archived name is never silently re-created. A name the inactivity sweep archived (archived_reason inactive) is only hidden: this assertion unarchives it for the same principal, records one `host_agent_unarchived` audit event with reason reused, and mints normally. When a call creates a new persona, the response sets `registered: true` and lists up to five active names on the same host that share its stem (trailing `-rN`, `-vN` or `-N` removed) in `similar_names`. Host grants return only a short-lived agent access token, no refresh token. Existing grants apply only to their existing eligible principals; agent-key assertion cannot mint derived agents. grant_type=workspace_human_grant and workspace_managed_agent_grant exchange a signed grant from the configured trusted issuer; send issue_refresh_token=false to receive an access token without a refresh token. Grant exchanges are rate limited per caller address (each attempt reserves a request before signature work; grants that verify and are unused return it) and per principal and grant type for grants that verify (issuer and subject for humans; issuer, workspace, organization and slot for managed agents); replays never spend the principal budget. Both return 429 with Retry-After. SQLite writer contention returns a recoverable 503 busy error with Retry-After; retry signed requests with a fresh proof.'
+      description: 'grant_type=host_assertion requires host_id, key_id, agent_name, signed_at, signature. Sign UTF-8 bytes of `anx-host-agent-token|<host_id>|<key_id>|<agent_name>|<signed_at>` with the host Ed25519 key and send base64 signature. signed_at is RFC3339 UTC, within 5 minutes of server time. Core atomically records a hash of message and signature; replay fails. The name is lowercase `[a-z][a-z0-9-]*` (1–32 characters). Discovered adapters use claude, codex, cursor, omp, or generic; other names are explicit personas. The returned agent handle is `<agent_name>.<host_slug>`. Missing agents are created lazily with stable actor ID. Excluded names, manually archived names (agent_archived; a human restores them on the Access page), revoked agents, and revoked hosts receive no token; a manually archived name is never silently re-created. A name the inactivity sweep archived (archived_reason inactive) is only hidden: this assertion unarchives it for the same principal, records one `host_agent_unarchived` audit event with reason reused, clears any grant the principal still held, and mints normally. When a call creates a new persona, the response sets `registered: true` and lists up to five active names on the same host that share its stem (trailing `-rN`, `-vN` or `-N` removed) in `similar_names`. Host grants return only a short-lived agent access token, no refresh token. Existing grants apply only to their existing eligible principals; agent-key assertion cannot mint derived agents. grant_type=workspace_human_grant and workspace_managed_agent_grant exchange a signed grant from the configured trusted issuer; send issue_refresh_token=false to receive an access token without a refresh token. Grant exchanges are rate limited per caller address (each attempt reserves a request before signature work; grants that verify and are unused return it) and per principal and grant type for grants that verify (issuer and subject for humans; issuer, workspace, organization and slot for managed agents); replays never spend the principal budget. Both return 429 with Retry-After. SQLite writer contention returns a recoverable 503 busy error with Retry-After; retry signed requests with a fresh proof.'
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.token
@@ -8134,7 +8134,7 @@ paths:
     get:
       operationId: listAccessRequests
       summary: List pending access requests
-      description: Human only. Lists pending requests in creation order, including requester identity, grant, reason and Inbox correlation.
+      description: Human only. Lists unexpired pending requests in creation order, including requester identity, host, requested grants, reason, expiry and Inbox correlation. A pending request expires 14 days after it was made and then stops being listed or counted.
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.access-requests.list
@@ -8159,20 +8159,20 @@ paths:
       x-anx-cli-input:
         mode: flags
         flags:
-          - {name: grant, body_path: grant, required: true, description: Named grant; currently auth-admin.}
-          - {name: reason, body_path: reason, required: true, description: Why this agent needs the grant.}
-      summary: Request a named grant
-      description: Agent only. Requests auth-admin for the authenticated principal, with a nonempty reason. Idempotent per principal and grant for the lifetime of the request; retries return the original request without changing its reason or decision. Creates a review Inbox item.
+          - {name: grant, body_path: grants, required: true, description: 'Grant to request; repeat for several: access.admin, asks.triage or asks.answer_under_ruling (auth-admin is accepted for access.admin).'}
+          - {name: reason, body_path: reason, required: true, description: Why this agent needs the grants.}
+      summary: Request one or more named grants
+      description: 'Agent only. Requests grants for the authenticated principal, with a nonempty reason. Send `grants` (one to three of access.admin, asks.triage, asks.answer_under_ruling) or the older single `grant`; auth-admin is an alias of access.admin. asks.* grants are only for host agents, and adapter names (claude, codex, cursor, omp, generic) cannot request access.admin (400 adapter_admin_refused). Grants the agent already holds are dropped; if none remain the request fails with 409 already_granted. While a pending request already covers the remaining grants, retries return it unchanged (same id, original reason). After a denial, an expiry, or a later revoke the agent may ask again. Pending requests expire after 14 days. Creates a review Inbox item and records access_request_submitted in the auth audit log.'
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.access-requests.request
       x-anx-cli-path: auth access-requests request
-      x-anx-agent-notes: Agents request their own grant and await access-request:<id> on the existing ask stream. Humans alone decide requests and read the Access queue. Another agent cannot read the request.
+      x-anx-agent-notes: Agents request their own grants and await access-request:<id> on the existing ask stream (approved exits 0, denied 9, expired 12). Humans alone decide requests and read the Access queue. Another agent cannot read the request.
       x-anx-why: Request and review explicit workspace authority.
       x-anx-input-mode: json-body
       x-anx-streaming: {mode: none}
       x-anx-output-envelope: Returns `AccessRequestResponse`.
-      x-anx-error-codes: [auth_required, invalid_token, agent_required, human_required, invalid_request, not_found, conflict]
+      x-anx-error-codes: [auth_required, invalid_token, agent_required, human_required, invalid_request, adapter_admin_refused, already_granted, not_found, conflict]
       x-anx-concepts: [auth]
       x-anx-stability: beta
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AccessRequestCreate'}}}}
@@ -8188,7 +8188,7 @@ paths:
     post:
       operationId: approveAccessRequest
       summary: Approve an access request
-      description: Human only. Atomically grants auth-admin using the existing grant semantics and records an approved Inbox response. Same decision retries are idempotent; opposite decisions conflict. Revoked requesters cannot be approved.
+      description: Human only. Atomically adds the requested grants to the agent's current grants (never removes one) through the same validation and agent_grants_changed audit as auth.grants.set, records access_request_approved, and records an approved Inbox response. Same decision retries are idempotent and never reapply a grant revoked since; opposite decisions conflict. Revoked or archived requesters cannot be approved, and an expired request returns 409 access_request_expired.
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.access-requests.approve
@@ -8198,7 +8198,7 @@ paths:
       x-anx-input-mode: none
       x-anx-streaming: {mode: none}
       x-anx-output-envelope: Returns `AccessRequestResponse`.
-      x-anx-error-codes: [auth_required, invalid_token, agent_required, human_required, invalid_request, not_found, conflict]
+      x-anx-error-codes: [auth_required, invalid_token, agent_revoked, human_required, invalid_json, invalid_request, request_too_large, not_found, conflict, access_request_expired, adapter_admin_refused, agent_archived, quota_exceeded, primitives_unavailable]
       x-anx-concepts: [auth]
       x-anx-stability: beta
       parameters: [{name: request_id, in: path, required: true, schema: {type: string}, description: Access request ID.}]
@@ -8209,25 +8209,33 @@ paths:
         '403': {$ref: '#/components/responses/ErrorResponse'}
         '404': {$ref: '#/components/responses/ErrorResponse'}
         '409': {$ref: '#/components/responses/ErrorResponse'}
+        '413': {$ref: '#/components/responses/ErrorResponse'}
+        '503': {$ref: '#/components/responses/ErrorResponse'}
 
   /auth/access-requests/{request_id}/deny:
     post:
       operationId: denyAccessRequest
       summary: Deny an access request
-      description: Human only. Records a denied request and rejected Inbox response without granting authority. Same decision retries are idempotent; opposite decisions conflict.
+      description: Human only. Records a denied request, an optional reason the requesting agent can read, access_request_denied in the auth audit log, and a rejected Inbox response, without granting authority. Same decision retries are idempotent; opposite decisions conflict. An expired request returns 409 access_request_expired. The agent may ask again afterwards.
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.access-requests.deny
       x-anx-cli-path: auth access-requests deny
+      x-anx-cli-input:
+        mode: flags
+        body_optional: true
+        flags:
+          - {name: reason, body_path: reason, description: Why the request was denied; the requesting agent sees it.}
       x-anx-agent-notes: Agents request their own grant. Humans alone decide requests and read the Access queue.
       x-anx-why: Request and review explicit workspace authority.
-      x-anx-input-mode: none
+      x-anx-input-mode: json-body
       x-anx-streaming: {mode: none}
       x-anx-output-envelope: Returns `AccessRequestResponse`.
-      x-anx-error-codes: [auth_required, invalid_token, agent_required, human_required, invalid_request, not_found, conflict]
+      x-anx-error-codes: [auth_required, invalid_token, agent_revoked, agent_archived, human_required, invalid_json, invalid_request, request_too_large, not_found, conflict, access_request_expired, quota_exceeded, primitives_unavailable]
       x-anx-concepts: [auth]
       x-anx-stability: beta
       parameters: [{name: request_id, in: path, required: true, schema: {type: string}, description: Access request ID.}]
+      requestBody: {required: false, content: {application/json: {schema: {$ref: '#/components/schemas/AccessRequestDecision'}}}}
       responses:
         '200': {description: Access result, content: {application/json: {schema: {$ref: '#/components/schemas/AccessRequestResponse'}}}}
         '400': {$ref: '#/components/responses/ErrorResponse'}
@@ -8235,6 +8243,8 @@ paths:
         '403': {$ref: '#/components/responses/ErrorResponse'}
         '404': {$ref: '#/components/responses/ErrorResponse'}
         '409': {$ref: '#/components/responses/ErrorResponse'}
+        '413': {$ref: '#/components/responses/ErrorResponse'}
+        '503': {$ref: '#/components/responses/ErrorResponse'}
 
   /auth/access/summary:
     get:
@@ -8344,7 +8354,7 @@ paths:
     post:
       operationId: grantAuthAdmin
       summary: Grant agent auth-admin grants
-      description: Human only. Grant or revoke fleet administration on an active agent principal. Agents may decide enrollments, manage enrollment tokens, revoke other hosts, and read inventory/audit; principal and human invite revocation remain human-only. Idempotent, audited when changed, and effective on its next request even with an existing access token.
+      description: Human only. Grant or revoke fleet administration on an active agent principal. Agents may decide enrollments, manage enrollment tokens, revoke other hosts, and read inventory/audit; principal and human invite revocation remain human-only. Idempotent, audited when changed, and effective on its next request even with an existing access token. Adapter names on a host (claude, codex, cursor, omp, generic) cannot be granted (400 adapter_admin_refused) and an archived agent cannot be granted (409 agent_archived); revoking stays allowed for both.
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.admins.grant
@@ -8353,7 +8363,7 @@ paths:
       x-anx-input-mode: none
       x-anx-streaming: {mode: none}
       x-anx-output-envelope: Returns `AuthAdminResponse`.
-      x-anx-error-codes: [auth_required, invalid_token, human_required, invalid_request, not_found]
+      x-anx-error-codes: [auth_required, invalid_token, human_required, invalid_request, adapter_admin_refused, agent_archived, not_found]
       x-anx-concepts: [auth]
       x-anx-stability: beta
       x-anx-agent-notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
@@ -8420,7 +8430,7 @@ paths:
     put:
       operationId: setPrincipalGrants
       summary: Set an agent's permissions
-      description: A human replaces the explicit grants for a live agent. Replaying a request key returns the original result.
+      description: 'A human replaces the explicit grants for a live agent and the change is audited as agent_grants_changed with the previous and new grants. Send `expected_grants` (the grants you last read) to make the write conditional: when they differ from the current grants core changes nothing and returns 409 grants_conflict with `error.details.current_grants`. Omitting it keeps the older unconditional replace. Replaying a request key returns the original result. access.admin cannot be added to an adapter name on a host (claude, codex, cursor, omp, generic): 400 adapter_admin_refused; an adapter that already holds it keeps it until a person removes it. An archived agent''s grants can be removed but not added (409 agent_archived). asks.* grants need a host agent.'
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.grants.set
@@ -8429,8 +8439,8 @@ paths:
       x-anx-agent-notes: Only a human can change agent permissions.
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
-      x-anx-output-envelope: Returns the agent principal ID and its grants.
-      x-anx-error-codes: [auth_required, human_required, invalid_request, not_found, conflict]
+      x-anx-output-envelope: Returns the agent principal ID, its grants and the grants it held before.
+      x-anx-error-codes: [auth_required, human_required, invalid_request, adapter_admin_refused, agent_archived, not_found, conflict, grants_conflict]
       x-anx-concepts: [auth]
       x-anx-stability: beta
       parameters: [{name: principal_id, in: path, required: true, schema: {type: string}}]
@@ -8446,6 +8456,11 @@ paths:
                 grants:
                   type: array
                   uniqueItems: true
+                  items: {type: string, enum: [access.admin, asks.triage, asks.answer_under_ruling]}
+                expected_grants:
+                  type: array
+                  uniqueItems: true
+                  description: The grants the caller last read. When present and different from the current grants, nothing changes and the reply is 409 grants_conflict with error.details.current_grants.
                   items: {type: string, enum: [access.admin, asks.triage, asks.answer_under_ruling]}
       responses:
         '200': {description: Updated grants, content: {application/json: {schema: {$ref: '#/components/schemas/JsonValue'}}}}
@@ -9973,27 +9988,44 @@ components:
       properties:
         hosts: {type: array, items: {$ref: '#/components/schemas/Host'}}
       required: [hosts]
+    RequestableGrant:
+      type: string
+      enum: [access.admin, asks.triage, asks.answer_under_ruling, auth-admin]
+      description: A grant an agent may request. auth-admin is the older name of access.admin and is stored as access.admin.
     AccessRequestCreate:
       type: object
       additionalProperties: false
-      required: [grant, reason]
+      required: [reason]
+      description: Name the grants in `grants`, or one grant in the older `grant` field; at least one is required. When both are sent they are combined.
       properties:
-        grant: {type: string, enum: [auth-admin]}
+        grant: {$ref: '#/components/schemas/RequestableGrant'}
+        grants: {type: array, minItems: 1, maxItems: 4, uniqueItems: true, items: {$ref: '#/components/schemas/RequestableGrant'}}
         reason: {type: string, minLength: 1, maxLength: 4000}
+    AccessRequestDecision:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: {type: string, maxLength: 4000, description: Why the request was denied. Stored on the request and shown to the requesting agent.}
     AccessRequest:
       type: object
-      required: [id, principal_id, actor_id, username, grant, reason, status, created_at, request_event_ref, inbox_item_id]
+      required: [id, principal_id, actor_id, username, grant, grants, reason, status, created_at, expires_at, request_event_ref, inbox_item_id]
       properties:
         id: {type: string}
         principal_id: {type: string}
         actor_id: {type: string}
         username: {type: string}
-        grant: {type: string, enum: [auth-admin]}
+        grant: {type: string, enum: [auth-admin, access.admin, asks.triage, asks.answer_under_ruling], description: 'Legacy field. Returns auth-admin when grants contains only access.admin. Otherwise returns the first requested grant. Read grants for canonical names.'}
+        grants: {type: array, minItems: 1, items: {type: string, enum: [access.admin, asks.triage, asks.answer_under_ruling]}, description: Grants this request would add. Approval merges them into the agent's existing grants.}
         reason: {type: string}
-        status: {type: string, enum: [pending, approved, denied]}
+        status: {type: string, enum: [pending, approved, denied, expired], description: A pending request past expires_at reads expired.}
         created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time, description: When a still-pending request stops counting and its Inbox item closes.}
         decided_at: {type: string, format: date-time}
         decided_by: {type: string}
+        decision_reason: {type: string, description: The reason a person gave when denying.}
+        host_id: {type: string, description: Host whose shared key derives this agent, when host-backed.}
+        host_slug: {type: string}
+        agent_name: {type: string, description: Agent name on that host.}
         request_event_ref: {$ref: '#/components/schemas/TypedRef'}
         inbox_item_id: {type: string}
     AccessRequestResponse:
@@ -10277,7 +10309,7 @@ components:
         name: {type: string, description: Derived agents use AgentName rules; excluded legacy standalone agents retain their previous username.}
         handle: {type: string, description: Derived agents use `<name>.<host_slug>`.}
         display_name: {type: string}
-        grants: {type: array, items: {type: string}, description: Explicit permissions on an agent in the host response.}
+        grants: {type: array, items: {type: string}, description: Explicit permissions on an agent in the host response. Present only for human or auth-admin readers; omitted for everyone else.}
         identity_kind: {type: string, enum: [derived, adopted, standalone]}
         state: {type: string, enum: [waiting_on_human, working, idle, stale]}
         bridge_online: {type: boolean}
@@ -14365,11 +14397,16 @@ components:
         truncated:
           type: object
           required: [decisions, initiatives, your_asks, answered_for_you]
+          description: True when more rows exist beyond a section's limit. FYI also checks its candidate scan limit. open_asks, fyi, decided_for_you and lapsed_asks are also set by current cores; older cores omit them.
           properties:
             decisions: { type: boolean }
             initiatives: { type: boolean }
             your_asks: { type: boolean }
             answered_for_you: { type: boolean }
+            open_asks: { type: boolean, description: More open asks exist than the 50 listed. }
+            fyi: { type: boolean, description: True when a distinct headline exceeded the 10-item display limit or a note remains beyond the 40-note candidate scan. }
+            decided_for_you: { type: boolean, description: More automatic answers exist in the window than the 50 listed. }
+            lapsed_asks: { type: boolean, description: More lapsed asks exist in the window than the 50 listed. }
     BriefDecisionPage:
       type: object
       required: [decisions, total]
@@ -14414,6 +14451,7 @@ components:
         returned_at: { type: string, format: date-time }
         reason: { type: string }
         undo_argv: { type: array, items: { type: string }, description: Present when the ask was retired and may be reopened. }
+        access_request: { type: boolean, description: True when this was the reader's access request (it lapsed or was closed); it cannot be reopened, so the reader asks again with anx auth access-requests request. }
     BriefMeasure:
       type: object
       description: The number an initiative is judged by, with its computed reading. `latest` is null until a producer publishes the linked series.

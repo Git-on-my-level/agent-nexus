@@ -595,7 +595,7 @@ var CommandRegistry = []CommandSpec{
 		Method:     "POST",
 		Path:       "/auth/access-requests/{request_id}/deny",
 		PathParams: []string{"request_id"},
-		InputMode:  "none",
+		InputMode:  "flags",
 		Stability:  "beta",
 		Concepts:   []string{"auth"},
 		Adjacent:   []string{"auth.access-requests.approve", "auth.access-requests.list", "auth.access-requests.request", "auth.access-requests.summary", "auth.admins.grant", "auth.admins.list", "auth.admins.revoke", "auth.audit.list", "auth.bootstrap.status", "auth.grants.set", "auth.invites.create", "auth.invites.list", "auth.invites.revoke", "auth.passkey.dev.login", "auth.passkey.dev.register", "auth.passkey.login.options", "auth.passkey.login.verify", "auth.passkey.register.options", "auth.passkey.register.verify", "auth.principals.list", "auth.principals.revoke", "auth.token"},

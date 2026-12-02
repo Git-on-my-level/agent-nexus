@@ -22,7 +22,9 @@ import (
 //   - host_agents.archived_at is stamped; the agent, actor, events and runs
 //     stay untouched, and the (host_id, name) row keeps the name.
 //   - In the same transaction every access token and refresh session of the
-//     principal is revoked, exactly as an exclusion does.
+//     principal is revoked, exactly as an exclusion does, and its explicit
+//     grants are cleared (audit agent_grants_changed). Neither restore nor a
+//     reuse unarchive gives them back.
 //   - While archived, AuthenticateAccessToken refuses the principal
 //     (ErrAgentArchived), bridge check-ins naming the actor are refused like
 //     exclusions, wake presence ignores it, and wake routing treats it as
@@ -206,6 +208,16 @@ func (s *Store) setHostAgentArchive(ctx context.Context, hostRef, name string, a
 	} else if _, err = tx.ExecContext(ctx, `UPDATE host_agents SET archived_at=NULL,archived_reason=NULL,restored_at=? WHERE host_id=? AND name=?`, now, h.ID, name); err != nil {
 		return h, err
 	}
+	// Archive ends a persona's permissions, and restore never brings them
+	// back: a person grants again. Restore also clears grants an archive
+	// from before this rule left in place.
+	grantReason := "restored"
+	if archive {
+		grantReason = "archived"
+	}
+	if err = clearGrantsTx(ctx, tx, agentID, admin, grantReason); err != nil {
+		return h, err
+	}
 	audit := AuthAuditEventInput{EventType: event, ActorAgentID: admin.AgentID, ActorActorID: admin.ActorID, SubjectAgentID: agentID, SubjectActorID: actorID, Metadata: map[string]any{"host_id": h.ID, "name": name}}
 	if archive {
 		audit.Metadata["reason"] = ArchiveReasonManual
@@ -240,6 +252,11 @@ func (s *Store) reuseArchivedNameTx(ctx context.Context, tx Transaction, hostID,
 	}
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
 		return ErrAgentArchived
+	}
+	// A host key reusing an idle name gets the name back, never its old
+	// permissions.
+	if err = clearGrantsTx(ctx, tx, agentID, Principal{}, "unarchived"); err != nil {
+		return err
 	}
 	return s.recordAuthAuditEventTx(ctx, tx, AuthAuditEventInput{EventType: "host_agent_unarchived", SubjectAgentID: agentID, SubjectActorID: actorID, Metadata: map[string]any{"host_id": hostID, "name": name, "reason": "reused", "archived_at": archived.String}})
 }
@@ -430,6 +447,9 @@ func (s *Store) archiveInactivePersona(ctx context.Context, c personaSweepCandid
 		return false, err
 	}
 	if err = revokeChildSessions(ctx, tx, c.agentID, now); err != nil {
+		return false, err
+	}
+	if err = clearGrantsTx(ctx, tx, c.agentID, Principal{}, "inactive_archive"); err != nil {
 		return false, err
 	}
 	if err = s.recordAuthAuditEventTx(ctx, tx, AuthAuditEventInput{EventType: "host_agent_archived", SubjectAgentID: c.agentID, SubjectActorID: c.actorID, Metadata: map[string]any{"host_id": c.hostID, "name": c.name, "reason": ArchiveReasonInactive, "last_used_at": act.lastToken}}); err != nil {

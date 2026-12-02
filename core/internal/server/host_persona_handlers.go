@@ -64,5 +64,5 @@ func handleHostAgentArchive(w http.ResponseWriter, r *http.Request, opts handler
 		return
 	}
 	opts.agentChanges.publish()
-	writeJSON(w, http.StatusOK, map[string]any{"host": hostWithRoster(host, byID)})
+	writeJSON(w, http.StatusOK, map[string]any{"host": hostWithRoster(r.Context(), host, byID)})
 }

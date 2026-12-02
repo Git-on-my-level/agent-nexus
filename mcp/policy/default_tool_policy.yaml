@@ -273,7 +273,7 @@ commands:
     reason: "human-only pending access inventory"
   "auth.access-requests.request":
     classification: exposed_write
-    reason: "self-scoped privileged grant request; approval remains human-only"
+    reason: "self-scoped grant request (access.admin, asks.triage, asks.answer_under_ruling); approval remains human-only"
   "auth.access-requests.summary":
     classification: unsupported_interactive
     reason: "human-only pending access inventory count"

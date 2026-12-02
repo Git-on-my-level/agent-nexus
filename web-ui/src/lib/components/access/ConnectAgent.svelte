@@ -25,7 +25,7 @@
     {cliInstallCommand}
     {workspaceLabel}
     heading="Connect an agent"
-    lede="Enroll the computer where your agent runs. When the agent first uses anx, its permissions appear under that computer in Access."
+    lede="Enroll the computer where your agent runs. When the agent first uses anx, it appears under Agents in Access, where you can give it permissions."
   >
     {#snippet status()}
       {#if waiting}

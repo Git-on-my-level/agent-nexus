@@ -213,7 +213,6 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 1550  | web-ui/src/lib/components/timeline/MessagesTab.svelte                              |
 | 1527  | web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/[workId]/+page.svelte |
 | 1505  | web-ui/src/lib/anxCoreClient.js                                                    |
-| 1378  | web-ui/src/routes/o/[organization]/w/[workspace]/access/+page.svelte               |
 | 1351  | web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/+page.svelte          |
 | 1321  | web-ui/src/lib/components/DiscussionDrawer.svelte                                  |
 | 1320  | web-ui/src/lib/components/work/SwimlaneBoard.svelte                                |
@@ -222,7 +221,7 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 1271  | web-ui/src/lib/inboxResponseQueue.js                                               |
 | 1251  | web-ui/src/lib/server/authSession.js                                               |
 | 1238  | core/internal/storage/migrations.go                                                |
-| 1228  | web-ui/src/lib/mutationOutbox.js                                                   |
+| 1221  | web-ui/src/lib/mutationOutbox.js                                                   |
 | 1198  | core/internal/primitives/brief.go                                                  |
 | 1191  | core/internal/primitives/derived_store.go                                          |
 | 1176  | core/internal/auth/hosts.go                                                        |

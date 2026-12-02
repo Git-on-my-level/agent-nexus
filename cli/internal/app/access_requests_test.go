@@ -14,6 +14,11 @@ func TestAccessRequestUsageErrorsBeforeHostEnrollment(t *testing.T) {
 		{"auth", "access-requests", "request", "--grant", "auth-admin"},
 		{"auth", "access-requests", "request", "--grant", "auth-admin", "--reason", "Need administration", "--principal-id", "other"},
 		{"auth", "access-requests", "approve"},
+		{"auth", "access-requests", "request", "--grant", "asks.made-up", "--reason", "Unknown grant"},
+		{"auth", "access-requests", "request", "--grant", "", "--reason", "Empty grant"},
+		{"auth", "access-requests", "deny"},
+		{"auth", "access-requests", "deny", "req-1", "--color", "blue"},
+		{"auth", "access-requests", "deny", "req-1", "extra"},
 		{"auth", "access-requests", "list", "--grant", "auth-admin"},
 		{"auth", "access-requests", "unknown"},
 		{"inbox", "summary", "--limit", "nope"},
@@ -38,6 +43,28 @@ func TestAccessRequestUsageErrorsBeforeHostEnrollment(t *testing.T) {
 				t.Fatalf("wrong usage envelope: %#v", envelope)
 			}
 		})
+	}
+}
+
+func TestAccessRequestParsesRepeatedGrantsAndDenyReason(t *testing.T) {
+	_, method, path, body, err := parseAccessRequestCommand([]string{"request", "--grant", "asks.triage", "--grant", "asks.answer_under_ruling", "--reason", " Nightly sweep "})
+	if err != nil || method != "POST" || path != "/auth/access-requests" {
+		t.Fatalf("request: %s %s %v", method, path, err)
+	}
+	got := body.(map[string]any)
+	if strings.Join(got["grants"].([]string), ",") != "asks.triage,asks.answer_under_ruling" || got["reason"] != "Nightly sweep" {
+		t.Fatalf("request body: %#v", got)
+	}
+	// The older auth-admin spelling still parses; core stores access.admin.
+	if _, _, _, body, err = parseAccessRequestCommand([]string{"request", "--grant", "auth-admin", "--reason", "Enroll"}); err != nil || strings.Join(body.(map[string]any)["grants"].([]string), ",") != "auth-admin" {
+		t.Fatalf("alias: %#v %v", body, err)
+	}
+	_, method, path, body, err = parseAccessRequestCommand([]string{"deny", "req-1", "--reason", "Use the release bot"})
+	if err != nil || method != "POST" || path != "/auth/access-requests/req-1/deny" || body.(map[string]any)["reason"] != "Use the release bot" {
+		t.Fatalf("deny: %s %s %#v %v", method, path, body, err)
+	}
+	if _, _, _, body, err = parseAccessRequestCommand([]string{"deny", "req-1"}); err != nil || body != nil {
+		t.Fatalf("deny without reason sends no body: %#v %v", body, err)
 	}
 }
 
