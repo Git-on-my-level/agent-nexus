@@ -125,6 +125,17 @@
     return typeof code === "string" ? code : "";
   }
 
+  // Only these mean this exact change will never apply. A coded 5xx
+  // (`internal_error`), 429, or unknown code is unconfirmed: re-read.
+  const DEFINITIVE_GRANT_CODES = new Set([
+    "adapter_admin_refused",
+    "agent_archived",
+    "human_required",
+    "invalid_request",
+    "not_found",
+    "agent_revoked",
+  ]);
+
   async function save(event) {
     event?.preventDefault();
     if (!editable || !ready || !changes || status === "saving") return;
@@ -191,7 +202,7 @@
         }, so nothing was saved. Your change is kept on top of theirs; check it and save again.`;
         return;
       }
-      if (code) {
+      if (DEFINITIVE_GRANT_CODES.has(code)) {
         // A definitive refusal from core: this exact change will never apply.
         attempt = null;
         status = "failed";
@@ -321,7 +332,7 @@
       data-grant-diff
     >
       <h3 id="permissions-diff-title" class="text-micro font-semibold text-fg">
-        Changes for {name} on {host}
+        Changes for {name}{host ? ` on ${host}` : ""}
       </h3>
       {#if changes}
         <ul class="mt-1.5 space-y-1 text-meta">
@@ -377,7 +388,7 @@
         data-admin-confirm
       >
         <p id="admin-confirm-title" class="text-meta font-semibold text-fg">
-          Give {name} on {host} Manage agent access?
+          Give {name}{host ? ` on ${host}` : ""} Manage agent access?
         </p>
         <p class="mt-1 text-micro text-fg-muted">
           {describeGrantAuthority({

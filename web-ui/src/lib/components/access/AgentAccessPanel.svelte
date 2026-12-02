@@ -71,8 +71,13 @@
         {name}
       </h2>
       <p id="access-panel-target" class="text-meta text-fg-muted">
-        on <span class="font-medium text-fg">{host}</span>
-        <span aria-hidden="true">·</span>
+        {#if host}
+          on <span class="font-medium text-fg">{host}</span>
+          <span aria-hidden="true">·</span>
+        {:else}
+          No host
+          <span aria-hidden="true">·</span>
+        {/if}
         {STATUS_LABELS[entry.status] ?? entry.status}
         <span aria-hidden="true">·</span>
         {used}

@@ -31,6 +31,7 @@
     oninvite = async () => "",
     onrevokeinvite = async () => {},
     onrevokeprincipal = async () => {},
+    onopen = undefined,
   } = $props();
 
   let creatingInvite = $state(false);
@@ -304,6 +305,14 @@
               <CopyableId value={principal.agent_id} label="Copy agent id" />
             </p>
           </div>
+          {#if onopen}
+            <button
+              class="shrink-0 text-micro text-fg hover:underline max-sm:min-h-11"
+              type="button"
+              onclick={() => onopen(principal)}
+              >Edit access for {nameOf(principal)}</button
+            >
+          {/if}
           <button
             class="shrink-0 text-micro text-danger-text hover:underline max-sm:min-h-11"
             type="button"

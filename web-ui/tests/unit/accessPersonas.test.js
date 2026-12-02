@@ -197,9 +197,33 @@ describe("access directory model", () => {
   it("searches names, handles, hosts and permission words", () => {
     const [claude] = directory().filter((e) => e.name === "claude");
     expect(entryMatches(claude, "manage agent")).toBe(true);
+    expect(entryMatches(claude, "manage access")).toBe(true);
     expect(entryMatches(claude, "access.admin")).toBe(true);
     expect(entryMatches(claude, "STUDIO")).toBe(true);
     expect(entryMatches(claude, "grok")).toBe(false);
+  });
+
+  it("includes a standalone agent so its grants can be edited", () => {
+    const entries = buildAccessDirectory({
+      hosts: [host(roster)],
+      principals: [
+        {
+          agent_id: "agent-legacy-admin",
+          username: "legacy-admin",
+          principal_kind: "agent",
+          grants: ["access.admin"],
+        },
+      ],
+      now: NOW,
+    });
+    const legacy = entries.find((entry) => entry.id === "agent-legacy-admin");
+    expect(legacy).toMatchObject({
+      name: "legacy-admin",
+      kind: "standalone",
+      grants: ["access.admin"],
+      hostSlug: "",
+    });
+    expect(entryMatches(legacy, "manage access")).toBe(true);
   });
 
   it("marks a pending, unexpired request on the agent that asked", () => {

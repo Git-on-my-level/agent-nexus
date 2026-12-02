@@ -149,6 +149,41 @@ export function buildAccessDirectory({
       });
     }
   }
+  const seen = new Set(entries.map((entry) => entry.id));
+  // Agents not on a live host still hold grants (including access.admin)
+  // until revoked. Put them in the directory so the grant panel can open.
+  for (const principal of principals ?? []) {
+    const id = text(principal?.agent_id);
+    if (
+      !id ||
+      seen.has(id) ||
+      principal.principal_kind !== "agent" ||
+      principal.revoked
+    ) {
+      continue;
+    }
+    const name = text(principal.username) || id;
+    entries.push({
+      id,
+      name,
+      handle: text(principal.username),
+      actorId: text(principal.actor_id),
+      host: null,
+      hostId: "",
+      hostSlug: "",
+      kind: "standalone",
+      adapter: ADAPTER_NAMES.has(name),
+      status: "idle",
+      archived: false,
+      active: false,
+      lastUsed: Number.NaN,
+      grants: orderedGrants(principalGrants(principal)),
+      request: pending.get(id) ?? null,
+      openAsks: 0,
+      agent: { id, name },
+    });
+    seen.add(id);
+  }
   return entries;
 }
 
@@ -165,7 +200,7 @@ export function isNotable(entry, now = Date.now()) {
   );
 }
 
-function inTab(entry, tab, now) {
+function inTab(entry, tab, now, hostScoped = false) {
   switch (tab) {
     case "archived":
       return entry.archived;
@@ -174,7 +209,9 @@ function inTab(entry, tab, now) {
     case "idle":
       return !entry.archived && !entry.active;
     default:
-      return isNotable(entry, now);
+      // A host-scoped Overview should list every live agent on that host,
+      // not only the notable slice the default Overview shows.
+      return hostScoped ? !entry.archived : isNotable(entry, now);
   }
 }
 
@@ -188,7 +225,10 @@ export function entryMatches(entry, query) {
     entry.hostSlug,
     entry.host?.display_name,
     entry.host?.hostname,
-    ...(entry.grants ?? []).flatMap((id) => [id, grantInfo(id).label]),
+    ...(entry.grants ?? []).flatMap((id) => {
+      const info = grantInfo(id);
+      return [id, info.label, info.short];
+    }),
   ];
   return hay.some((value) => text(value).toLowerCase().includes(needle));
 }
@@ -227,7 +267,14 @@ export function tabCounts(entries, filters = {}, now = Date.now()) {
   return Object.fromEntries(
     TABS.map((tab) => [
       tab.key,
-      pool.filter((entry) => inTab(entry, tab.key, now)).length,
+      pool.filter((entry) =>
+        inTab(
+          entry,
+          tab.key,
+          now,
+          tab.key === "overview" && Boolean(filters.hostId),
+        ),
+      ).length,
     ]),
   );
 }
@@ -246,7 +293,7 @@ export function directoryGroups(
   now = Date.now(),
 ) {
   const rows = filtered(entries, filters).filter((entry) =>
-    inTab(entry, tab, now),
+    inTab(entry, tab, now, tab === "overview" && Boolean(filters.hostId)),
   );
   if (tab !== "overview") {
     return [{ key: tab, label: "", entries: rows.sort(byRecent) }];
@@ -301,6 +348,9 @@ export function unknownGrantCount(entries) {
  * runs with the same host key, so any of them could claim this name.
  */
 export function hostNeighbours(entries, entry, limit = 3) {
+  if (!entry?.hostId) {
+    return { names: [], more: 0, total: 0 };
+  }
   const others = entries
     .filter(
       (other) =>

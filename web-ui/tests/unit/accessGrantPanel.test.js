@@ -282,6 +282,25 @@ describe("agent access panel", () => {
     expect(second[1].request_key).toBe(first[1].request_key);
   });
 
+  it("re-reads a coded 5xx instead of treating it as a definitive refusal", async () => {
+    const error = new Error("boom");
+    error.status = 500;
+    error.body = { error: { code: "internal_error", message: "boom" } };
+    const onsaved = vi.fn().mockResolvedValue();
+    coreClientMock.setPrincipalGrants.mockRejectedValueOnce(error);
+    await open(entryFor("grok-bot-pm", [{ name: "grok-bot-pm" }]), { onsaved });
+    await fireEvent.click(box("asks.triage"));
+    await fireEvent.click(saveButton());
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-save-state="failed"]').textContent,
+      ).toContain("Couldn’t confirm the save for grok-bot-pm"),
+    );
+    expect(document.body.textContent).not.toContain("Nothing was saved.");
+    expect(document.body.textContent).not.toContain("boom");
+    expect(onsaved).toHaveBeenCalledTimes(1);
+  });
+
   it("is read-only for an agent reader and for unknown grants", async () => {
     await open(entryFor("grok-bot-pm", [{ name: "grok-bot-pm" }]), {
       canEdit: false,

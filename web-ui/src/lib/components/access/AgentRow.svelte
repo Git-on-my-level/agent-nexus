@@ -31,7 +31,9 @@
       ? `Last used ${formatAbsoluteDateTime(new Date(entry.lastUsed).toISOString())}`
       : "Never used",
   );
-  let target = $derived(`${entry.name} on ${entry.hostSlug}`);
+  let target = $derived(
+    entry.hostSlug ? `${entry.name} on ${entry.hostSlug}` : entry.name,
+  );
   // On a phone an empty permissions line is a row of dashes; the column
   // header that makes "—" readable only exists on wider screens.
   let noGrants = $derived(
@@ -64,7 +66,7 @@
   </div>
   <div class="agent-row__meta">
     <span class="agent-row__host truncate text-micro text-fg-muted"
-      ><span class="sr-only">Host </span>{entry.hostSlug}</span
+      ><span class="sr-only">Host </span>{entry.hostSlug || "No host"}</span
     >
     <span
       class="agent-row__state text-micro {status === 'waiting'

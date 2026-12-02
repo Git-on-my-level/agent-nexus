@@ -279,9 +279,9 @@
 
   async function showHostAgents(host) {
     directoryFilters = {
-      ...directoryFilters,
-      tab: "active",
+      tab: "overview",
       query: "",
+      permission: "",
       hostId: host.id,
     };
     await tick();
@@ -538,6 +538,7 @@
         oninvite={access.createHumanInvite}
         onrevokeinvite={access.withdrawInvite}
         onrevokeprincipal={access.revokePrincipalAccess}
+        onopen={(principal) => (panelAgentId = principal.agent_id)}
       />
 
       <AccessAuditLog
@@ -559,7 +560,7 @@
     entry={panelEntry}
     neighbours={hostNeighbours(directory, panelEntry)}
     canEdit={isHumanPrincipal}
-    canArchive={isHumanPrincipal}
+    canArchive={isHumanPrincipal && Boolean(panelEntry?.hostId)}
     {workspaceHref}
     {now}
     onclose={() => (panelAgentId = "")}
