@@ -233,6 +233,18 @@
   },
   {
     "method": "GET",
+    "path": "/auth/access/index",
+    "policy": "independent",
+    "reason": "Human-only workspace authorization settings and aggregate scan metrics."
+  },
+  {
+    "method": "PUT",
+    "path": "/auth/access/index",
+    "policy": "independent",
+    "reason": "Human-only authorization setting change with a transactional audit event."
+  },
+  {
+    "method": "GET",
     "path": "/auth/access/summary",
     "policy": "collection"
   },

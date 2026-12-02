@@ -577,7 +577,7 @@ func TestPerformanceRoutes(t *testing.T) {
 				env, principal := routeEnv, routePrincipal
 				defer persistReport()
 				env.setupHandler = env.handler
-				preparePerformanceVisit(t, env, b, principal, pi)
+				preparePerformanceRoute(t, env, b, principal, pi)
 				// Certify search after every fixture write, including the stream
 				// corpus, and before this case's measured pool exists.
 				drainPerformanceSearchReadiness(t, env.workspace, env.store)

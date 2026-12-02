@@ -255,6 +255,11 @@ func maxRFC3339Timestamp(values ...string) string {
 // GetBoardSummariesVisible prevents public board rollups from exposing hidden
 // child state. Cards and plans use the same card/board visibility predicate.
 func (s *Store) GetBoardSummariesVisible(ctx context.Context, ids []string, visible func(string, string) bool) (map[string]map[string]any, error) {
+	ctx, finish, err := s.beginPrivateAccessRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
 	encoded, err := json.Marshal(ids)
 	if err != nil {
 		return nil, err

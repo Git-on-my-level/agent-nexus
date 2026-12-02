@@ -305,6 +305,7 @@ development mode. See the canonical OpenAPI for request/response envelopes.
 
 ### Explicit agent auth-admin grants
 
+- `GET /auth/access/index` reports the mode, readiness for roots, closure, scan and provenance, pending generation and durable scan progress, and the current core process's compare decision and mismatch counters by kind. `PUT /auth/access/index` accepts a JSON `mode` of `off`, `compare`, or `on` and returns the same status. Both require a human bearer session with `access.admin`. Compare requires seeded roots and closure. On also requires a drained scan and completed provenance. An unmet readiness requirement returns HTTP 409 with `index_not_ready`. A changed mode advances the authorization epoch and records `private_access_index_mode_changed` in auth audit in the same transaction.
 - `GET /auth/admins`: humans or auth-admin agents list active explicit agent grants (`{ admins: [{ principal_id, actor_id, username, auth_admin }], next_cursor, has_more }`).
   `limit` defaults to 50 (1..200); `cursor` continues in username/ID order. Host
   fields are enriched in one batch for that page.

@@ -312,6 +312,25 @@ func NormalizePriority(value string) (canonical string, ok bool) {
 	return canonical, ok
 }
 
+// private_access_mode values (strict), in contract order.
+const (
+	PrivateAccessModeOff     = "off"
+	PrivateAccessModeCompare = "compare"
+	PrivateAccessModeOn      = "on"
+)
+
+// PrivateAccessModeValues lists every private_access_mode value in contract order. Do not modify it.
+var PrivateAccessModeValues = []string{PrivateAccessModeOff, PrivateAccessModeCompare, PrivateAccessModeOn}
+
+// IsPrivateAccessMode reports whether value is exactly a canonical private_access_mode value.
+func IsPrivateAccessMode(value string) bool {
+	switch value {
+	case PrivateAccessModeOff, PrivateAccessModeCompare, PrivateAccessModeOn:
+		return true
+	}
+	return false
+}
+
 // run_liveness values (strict), in contract order.
 const (
 	RunLivenessAlive   = "alive"

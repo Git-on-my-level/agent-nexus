@@ -25,7 +25,7 @@ func WithAccessScope(ctx context.Context, scope AccessScope) context.Context {
 	// Rebinding either principal or selected PM starts a new policy boundary.
 	ctx = context.WithValue(ctx, denialRequestKey{}, struct{}{})
 	ctx = context.WithValue(ctx, publicRefCacheKey{}, struct{}{})
-	return resourceaccess.WithPolicy(ctx, resourceaccess.Policy{
+	policy := resourceaccess.Policy{
 		Read: func(q string) string { return scopeRead(ctx, q) },
 		ReadableValues: func(c context.Context, q resourceaccess.QueryRower, v any) (bool, error) {
 			err := requireAccessibleValues(c, q, v)
@@ -37,7 +37,17 @@ func WithAccessScope(ctx context.Context, scope AccessScope) context.Context {
 		Check: func(c context.Context, q resourceaccess.QueryRower, v any) error {
 			return requireAccessibleValues(c, q, v)
 		},
-	})
+	}
+	if privateAccessReader(ctx) {
+		policy.ReadOnDB = func(c context.Context, db resourceaccess.QueryRower, q string, args []any) (string, []any) {
+			return scopeRead(privateAccessReadContext(c, db), q), args
+		}
+		policy.TransactionRead = policy.ReadOnDB
+		policy.PrivateAccessOffRead = func(c context.Context, q string) string {
+			return scopeRead(withReleasedAccessReader(c), q)
+		}
+	}
+	return resourceaccess.WithPolicy(ctx, policy)
 }
 func accessScopeFrom(ctx context.Context) (AccessScope, bool) {
 	scope, ok := ctx.Value(accessScopeKey{}).(AccessScope)
@@ -72,6 +82,9 @@ func accessCTEsWithSnapshot(scope AccessScope, query string, snapshot *denialSna
 	return accessSnapshotCTEs(scope, query, snapshot, false)
 }
 func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapshot, pinned bool, pointReads ...bool) string {
+	return accessReaderCTEs(scope, query, snapshot, pinned, len(pointReads) > 0 && pointReads[0], false)
+}
+func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot, pinned, pointReads, private bool) string {
 	needed := map[string]bool{}
 	for _, token := range sqlIdentifiers.FindAllString(query, -1) {
 		needed[strings.ToLower(token)] = true
@@ -88,14 +101,23 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 	graph := ""
 	pointPredicates := map[string]string{}
 
-	denied := func(kind, id string) string {
+	visible := func(kind, id string) string {
+		canonical := "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind=" + kind + " AND id=" + id + ")"
 		if snapshot != nil && snapshot.candidates {
-			return candidateVisibleSQL(scope, "'"+kind+"'", id, snapshot)
+			canonical = candidateVisibleSQL(scope, kind, id, snapshot)
+		} else {
+			pointPredicates[canonical] = "anx_point_snapshot_denied((SELECT token FROM _anx_point_snapshot)," + kind + ",CAST(" + id + " AS BLOB))=0"
 		}
-		predicate := "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind='" + kind + "' AND id=" + id + ")"
-		pointPredicates[predicate] = "anx_point_snapshot_denied((SELECT token FROM _anx_point_snapshot),'" + kind + "',CAST(" + id + " AS BLOB))=0"
-		return predicate
+		if private {
+			compareKind := kind
+			if !strings.HasPrefix(kind, "'") {
+				compareKind = "'resource'"
+			}
+			return choosePrivateAccessVertex(scope, compareKind, kind, id, canonical)
+		}
+		return canonical
 	}
+	denied := func(kind, id string) string { return visible("'"+kind+"'", id) }
 	cleanJSON := func(column string) string {
 		// Keep equality and prose probes separate: an OR join scans every denied
 		// spelling for every JSON atom, even when the atom contains no prose ref.
@@ -106,14 +128,20 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 		// denial relation is empty, including a cached empty request snapshot.
 		canonical := "CASE WHEN EXISTS (SELECT 1 FROM _anx_denied) THEN NOT EXISTS (SELECT 1 FROM json_each(" + atoms + ") j WHERE EXISTS (SELECT 1 FROM _anx_denied_atoms d WHERE d.ref=j.value COLLATE NOCASE) OR EXISTS (SELECT 1 FROM json_each(anx_resource_mention_buckets(CAST(j.value AS BLOB))) b JOIN _anx_denied_prose d ON d.bucket=" + resourceaccess.MentionRefBucketSQL("b.value") + " WHERE " + resourceaccess.TextReferenceMatchSQL("j.value", "d.ref") + ")) ELSE 1 END"
 		if snapshot != nil && snapshot.candidates {
-			return "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS(SELECT 1 FROM json_each(" + atoms + ") j WHERE NOT (" + candidateCleanAtomSQL(scope, "j.value", snapshot) + ")) END"
+			canonical = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS(SELECT 1 FROM json_each(" + atoms + ") j WHERE NOT (" + candidateCleanAtomSQL(scope, "j.value", snapshot) + ")) END"
+		}
+		if private {
+			return choosePrivateAccess("'selector'", canonical, privateAccessCleanAtoms(scope, atoms, column))
 		}
 		return canonical
 	}
 	cleanRef := func(value string) string {
 		canonical := `NOT EXISTS(SELECT 1 FROM _anx_denied_refs WHERE ref=` + value + `)`
 		if snapshot != nil && snapshot.candidates {
-			return `CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 OR ` + value + ` IS NULL OR ` + value + `='' THEN 1 ELSE ` + candidateCleanRefSQL(scope, value, snapshot) + ` END`
+			canonical = `CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 OR ` + value + ` IS NULL OR ` + value + `='' THEN 1 ELSE ` + candidateCleanRefSQL(scope, value, snapshot) + ` END`
+		}
+		if private {
+			return choosePrivateAccess("'selector'", canonical, privateAccessCleanRef(scope, value, false))
 		}
 		return canonical
 	}
@@ -142,15 +170,16 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 	}
 	add("document_revisions", denied("document", "_row.document_id")+" AND "+denied("document_revision", "_row.revision_id"))
 	add("card_revisions", denied("card", "_row.card_id")+" AND "+denied("card_revision", "_row.revision_id"))
-	aliasVisible := `NOT EXISTS(SELECT 1 FROM _anx_denied WHERE kind=_row.resource_type AND id=_row.resource_id)`
-	if snapshot != nil && snapshot.candidates {
-		aliasVisible = candidateVisibleSQL(scope, "_row.resource_type", "_row.resource_id", snapshot)
-	}
+	aliasVisible := visible("_row.resource_type", "_row.resource_id")
 	add("resource_handle_aliases", cleanJSON("_row.reason")+" AND "+aliasVisible)
 	// Separate equality probes let SQLite index the materialized reference set.
 	// An OR here scans every denied spelling for every candidate placement.
 	add("ref_edges", cleanJSON("_row.metadata_json")+" AND "+cleanRef("(_row.source_type||':'||_row.source_id)")+" AND "+cleanRef("(_row.target_type||':'||_row.target_id)"))
-	add("resource_access_external_edges", "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind=_row.source_kind AND id=_row.source_id)")
+	externalEdgeVisible := "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind=_row.source_kind AND id=_row.source_id)"
+	if private {
+		externalEdgeVisible = choosePrivateAccessVertex(scope, "'resource'", "_row.source_kind", "_row.source_id", externalEdgeVisible)
+	}
+	add("resource_access_external_edges", externalEdgeVisible)
 	// Filter the whole projection by card visibility, including routing hints,
 	// promises and evidence times. A caller need not remember a cards join.
 	// Receipt aggregates additionally inherit every contributing event.
@@ -188,7 +217,12 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 	add("work_evidence_keys", denied("card", "_row.card_id")+" AND "+denied("work_evidence_record", "_row.evidence_id"))
 	add("work_participants", denied("card", "_row.card_id")+" AND "+denied("participant", "_row.id"))
 	add("card_plans", denied("plan", "_row.card_id"))
-	add("agent_wakeups", denied("wakeup", "_row.wakeup_id"))
+	wakeupVisible := denied("wakeup", "_row.wakeup_id")
+	if private {
+		wakeupVisible += " AND CASE WHEN " + privateAccessOn + " AND NOT (" + privateAccessReady + ") THEN " +
+			privateAccessPendingWakeup("_row.wakeup_id", "_row.thread_id", "_row.trigger_event_id", "_row.created_at", "_row.rowid") + " ELSE 1 END"
+	}
+	add("agent_wakeups", wakeupVisible)
 	add("ask_presentation_heads", denied("event", "_row.ask_id")+" AND "+denied("event", "_row.event_id"))
 	add("ask_subscriptions", "(_row.ask_id='' OR "+denied("event", "_row.ask_id")+") AND "+denied("filter/ask_subscriptions", "_row.id"))
 	add("ask_deliveries", denied("event", "_row.ask_id")+" AND "+denied("filter/ask_deliveries", "_row.id"))
@@ -201,26 +235,48 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 	// ($.answers[*].ask_ref, "event:<id>"), so the member probe walks the JSON
 	// array: a batch answered behind a private thread must look absent, not
 	// merely redacted, to a principal who cannot see its members.
-	add("human_attention_batch_response_claims", denied("inbox", "_row.inbox_item_id")+" AND "+cleanJSON("_row.response_json")+` AND NOT EXISTS (
-		SELECT 1 FROM json_each(_row.response_json,'$.answers') AS ans
-		WHERE EXISTS (
-			SELECT 1 FROM _anx_denied d
-			WHERE d.kind='event'
-			  AND d.id=substr(COALESCE(json_extract(ans.value,'$.ask_ref'),''), 7)
-		)
-	)`)
+	batchMember := "substr(COALESCE(json_extract(ans.value,'$.ask_ref'),''), 7)"
+	batchMemberVisible := "NOT EXISTS (SELECT 1 FROM _anx_denied d WHERE d.kind='event' AND d.id=" + batchMember + ")"
+	if private {
+		batchMemberVisible = choosePrivateAccessVertex(scope, "'event'", "'event'", batchMember, batchMemberVisible)
+	}
+	add("human_attention_batch_response_claims", denied("inbox", "_row.inbox_item_id")+" AND "+cleanJSON("_row.response_json")+
+		" AND NOT EXISTS (SELECT 1 FROM json_each(_row.response_json,'$.answers') AS ans WHERE NOT ("+batchMemberVisible+"))")
 	for _, table := range []string{"derived_topic_dirty_queue"} {
 		add(table, denied("thread", "_row.thread_id"))
 	}
 	add("topic_projection_refresh_status", denied("thread", "_row.thread_id")+" AND "+cleanJSON("_row.last_error"))
-	add("derived_topic_views", cleanJSON("_row.data_json")+" AND "+denied("thread", "_row.thread_id")+` AND NOT EXISTS (SELECT 1 FROM main.events e JOIN _anx_denied d ON d.kind='event' AND d.id=e.id WHERE e.thread_id=_row.thread_id) AND NOT EXISTS (SELECT 1 FROM main.cards c JOIN _anx_denied d ON d.kind='card' AND d.id=c.id WHERE c.parent_thread_id=_row.thread_id) AND NOT EXISTS (SELECT 1 FROM main.artifacts a JOIN _anx_denied d ON d.kind='artifact' AND d.id=a.id WHERE a.thread_id=_row.thread_id) AND NOT EXISTS (SELECT 1 FROM main.documents doc JOIN _anx_denied d ON d.kind='document' AND d.id=doc.id WHERE doc.thread_id=_row.thread_id)`)
-	add("derived_board_views", cleanJSON("_row.data_json")+" AND "+denied("board", "_row.board_id")+` AND NOT EXISTS (SELECT 1 FROM main.cards c JOIN _anx_denied d ON d.kind='card' AND d.id=c.id WHERE c.board_id=_row.board_id)`)
-	add("runs", denied("run", "_row.id"))
-	add("agent_presence", cleanJSON("_row.note")+" AND NOT EXISTS (SELECT 1 FROM _anx_denied_refs WHERE ref="+resourceaccess.ReferenceSQL("_row.current_card_ref")+" COLLATE NOCASE)")
-	add("agent_progress_notes", cleanJSON("_row.text")+" AND NOT EXISTS (SELECT 1 FROM _anx_denied_refs WHERE ref="+resourceaccess.ReferenceSQL("_row.card_ref")+" COLLATE NOCASE)")
-	if needed["pm_records"] {
-		graph += ", pm_records AS (SELECT rowid,* FROM main.pm_records AS _row WHERE " + denied("pm", "_row.id") + ")"
+	childrenVisible := func(table, kind, parent string) string {
+		legacy := "NOT EXISTS (SELECT 1 FROM main." + table + " child JOIN _anx_denied d ON d.kind='" + kind + "' AND d.id=child.id WHERE " + parent + ")"
+		if !private {
+			return legacy
+		}
+		shadow := "CASE WHEN " + privateAccessReady + " AND NOT " + privateAccessActive(scope) + " THEN 1 ELSE " +
+			"NOT EXISTS (SELECT 1 FROM main." + table + " child WHERE " + parent + " AND NOT (" + privateAccessVisible(scope, "'"+kind+"'", "child.id") + ")) END"
+		return choosePrivateAccess("'"+kind+"'", legacy, shadow)
 	}
+	if needed["derived_topic_views"] {
+		add("derived_topic_views", cleanJSON("_row.data_json")+" AND "+denied("thread", "_row.thread_id")+
+			" AND "+childrenVisible("events", "event", "child.thread_id=_row.thread_id")+
+			" AND "+childrenVisible("cards", "card", "child.parent_thread_id=_row.thread_id")+
+			" AND "+childrenVisible("artifacts", "artifact", "child.thread_id=_row.thread_id")+
+			" AND "+childrenVisible("documents", "document", "child.thread_id=_row.thread_id"))
+	}
+	if needed["derived_board_views"] {
+		add("derived_board_views", cleanJSON("_row.data_json")+" AND "+denied("board", "_row.board_id")+
+			" AND "+childrenVisible("cards", "card", "child.board_id=_row.board_id"))
+	}
+	add("runs", denied("run", "_row.id"))
+	foldedRef := func(value string) string {
+		canonical := "NOT EXISTS (SELECT 1 FROM _anx_denied_refs WHERE ref=" + value + " COLLATE NOCASE)"
+		if private {
+			return choosePrivateAccess("'selector'", canonical, privateAccessCleanRef(scope, value, true))
+		}
+		return canonical
+	}
+	add("agent_presence", cleanJSON("_row.note")+" AND "+foldedRef(resourceaccess.ReferenceSQL("_row.current_card_ref")))
+	add("agent_progress_notes", cleanJSON("_row.text")+" AND "+foldedRef(resourceaccess.ReferenceSQL("_row.card_ref")))
+	addColumns("pm_records", "rowid,*", denied("pm", "_row.id"))
 	add("derived_inbox_items", denied("inbox", "_row.id"))
 	add("scope_inbox_live", denied("inbox", "_row.id"))
 	// Search copies never confer authority. Bind every head and term to a live
@@ -263,8 +319,12 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 		} else {
 			graph += ", _anx_private_series(series,labels) AS MATERIALIZED (SELECT json_extract(id,'$[0]'),json_extract(id,'$[1]') FROM _anx_denied WHERE kind='series' UNION SELECT series,labels FROM main.resource_access_series_unknown WHERE EXISTS (SELECT 1 FROM _anx_denied))"
 		}
+		if private {
+			privateDefinition = choosePrivateAccess("'series'", privateDefinition, privateAccessSeriesDefinition(scope))
+		}
 		if needed["series_adapters"] {
-			graph += ", series_adapters AS (SELECT name,description,agent_id,host_id,expected_interval,created_at,revoked_at,deleted_at,CASE WHEN EXISTS (SELECT 1 FROM main.series_definitions def WHERE def.adapter=_row.name AND (" + privateDefinition + " OR NOT (" + denied("filter/series_definitions", "def.name") + "))) THEN NULL ELSE last_push END AS last_push FROM main.series_adapters _row WHERE " + denied("filter/series_adapters", "_row.name") + ")"
+			columns := "name,description,agent_id,host_id,expected_interval,created_at,revoked_at,deleted_at,CASE WHEN EXISTS (SELECT 1 FROM main.series_definitions def WHERE def.adapter=_row.name AND (" + privateDefinition + " OR NOT (" + denied("filter/series_definitions", "def.name") + "))) THEN NULL ELSE last_push END AS last_push"
+			addColumns("series_adapters", columns, denied("filter/series_adapters", "_row.name"))
 		}
 		privateSeries := "NOT EXISTS (SELECT 1 FROM _anx_private_series p WHERE p.series=_row.series AND p.labels=_row.labels)"
 		if candidates {
@@ -274,6 +334,11 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 			// provenance stay hidden whenever any root is denied to the reader,
 			// exactly as the canonical EXISTS(_anx_denied) guard decides.
 			privateSeries = candidateVisibleSQL(scope, "'series'", "json_array(_row.series,_row.labels)", snapshot) + " AND CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS (SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels) END"
+		}
+		if private {
+			shadowSeries := privateAccessVisible(scope, "'series'", "json_array(_row.series,_row.labels)") +
+				" AND (NOT (" + privateAccessSeriesUnknownActive(scope) + ") OR NOT EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels))"
+			privateSeries = choosePrivateAccess("'series'", privateSeries, shadowSeries)
 		}
 		for _, table := range []string{"series_labels", "series_points", "series_daily", "series_live_daily"} {
 			add(table, "CASE WHEN _row.labels='{}' THEN 1 ELSE ("+cleanJSON("_row.labels")+") END"+" AND "+privateSeries)
@@ -293,7 +358,11 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 			graph = ", _anx_candidate_public_guard(valid) AS MATERIALIZED (SELECT CASE WHEN " + candidateProofGuardSQL(snapshot) + " THEN anx_candidate_lookup_public(" + fmt.Sprint(snapshot.pointToken) + ") END)" + graph
 		}
 		if !needsCanonical {
-			return admissionLedgerCTE(scope) + graph
+			prefix := admissionLedgerCTE(scope)
+			if private {
+				prefix = privateAccessSettingsCTE + ", " + prefix
+			}
+			return prefix + graph
 		}
 		// Retain arbitrary text/ref projection checks lazily. Exact resource
 		// shadows above do not depend on this closure, so an unmatched alias
@@ -302,14 +371,20 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 	}
 	needsGraph := graph != "" || query == ""
 	for name := range needed {
-		needsGraph = needsGraph || strings.HasPrefix(name, "_anx_")
+		if name != "_anx_private_settings" && name != "_anx_private_input" {
+			needsGraph = needsGraph || strings.HasPrefix(name, "_anx_")
+		}
 	}
 	if !needsGraph {
 		return ""
 	}
 	deniedGraph := ""
+	roots := deniedRootSQL(scope)
+	if private {
+		roots = "SELECT * FROM (" + roots + ") WHERE NOT (" + privateAccessOn + ")"
+	}
 	if snapshot == nil {
-		deniedGraph = ownershipClosure("_anx_denied", deniedRootSQL(scope), false)
+		deniedGraph = ownershipClosure("_anx_denied", roots, false)
 		if strings.Contains(graph, "_anx_admission_ledger") {
 			deniedGraph = admissionLedgerCTE(scope) + ", " + deniedGraph
 		}
@@ -325,15 +400,25 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 			// SQLite cannot change it until rollback; ordinary reads retain fallback.
 			deniedGraph = "_anx_denied(kind,id) AS MATERIALIZED (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?) WHERE " + current + "=" + epoch + ")"
 		} else {
-			roots := "SELECT * FROM (" + deniedRootSQL(scope) + ") WHERE " + current + "<>" + epoch
-			deniedGraph = ownershipClosure("_anx_fresh_denied", roots, false) + ", _anx_denied(kind,id) AS MATERIALIZED (SELECT kind,id FROM _anx_fresh_denied UNION SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?) WHERE " + current + "=" + epoch + ")"
+			freshRoots := "SELECT * FROM (" + roots + ") WHERE " + current + "<>" + epoch
+			deniedGraph = ownershipClosure("_anx_fresh_denied", freshRoots, false) + ", _anx_denied(kind,id) AS MATERIALIZED (SELECT kind,id FROM _anx_fresh_denied UNION SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?) WHERE " + current + "=" + epoch + ")"
 		}
+	}
+	// Generated row predicates switch readers themselves. Their legacy arms
+	// never need private labels or pending rows. Only a caller that explicitly
+	// consumes the denial relations needs the SQL-level union of both readers.
+	combinedDenial := private && (query == "" || needed["_anx_denied"] || needed["_anx_resource_refs"] ||
+		needed["_anx_denied_refs"] || needed["_anx_denied_atoms"] || needed["_anx_denied_prose"])
+	if combinedDenial {
+		deniedGraph = privateAccessDeniedCTEs(scope, deniedGraph)
+	} else if private {
+		deniedGraph = privateAccessSettingsCTE + ", " + deniedGraph
 	}
 	// Most indexed resource reads only need denied (kind,id) rows. Unused ref
 	// and atom CTEs still duplicate the closure during SQLite preparation.
 	needsRefs := query == "" || needed["_anx_resource_refs"] || needed["_anx_denied_refs"] || needed["_anx_denied_atoms"] || needed["_anx_denied_prose"] || strings.Contains(graph, "_anx_denied_refs") || strings.Contains(graph, "_anx_denied_atoms")
 	if !needsRefs {
-		if pinned && snapshot != nil && snapshot.pointToken > 0 && len(pointReads) > 0 && pointReads[0] {
+		if pinned && snapshot != nil && snapshot.pointToken > 0 && pointReads && !private {
 			pointGraph := graph
 			for predicate, lookup := range pointPredicates {
 				pointGraph = strings.ReplaceAll(pointGraph, predicate, lookup)
@@ -356,7 +441,7 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 	// atom/prose predicates, lazily; empty labels need no reference traversal.
 	// The unknown-ledger empty check is an unscoped physical first-row seek,
 	// never a scoped existence probe that could walk hidden business rows.
-	if pinned && snapshot != nil && snapshot.pointToken > 0 && len(pointReads) > 0 && pointReads[0] &&
+	if pinned && snapshot != nil && snapshot.pointToken > 0 && pointReads && !private &&
 		(needed["series_labels"] || needed["series_points"] || needed["series_daily"] || needed["series_live_daily"]) {
 		current := "COALESCE((SELECT version FROM main.resource_access_epoch WHERE singleton=1),-1)"
 		token := "(SELECT token FROM _anx_point_snapshot)"
@@ -367,11 +452,16 @@ func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapsho
 			graph = strings.ReplaceAll(graph, predicate, lookup)
 		}
 	}
-	return deniedGraph +
-		", " + ownershipRefs("_anx_resource_refs", "_anx_denied") +
-		// One reference to the identities CTE avoids copying the recursive graph
-		// again during SQLite preparation just to emit the document synonym.
-		", _anx_denied_refs(ref) AS MATERIALIZED (SELECT DISTINCT j.value FROM _anx_resource_refs r JOIN json_each(json_array(CASE WHEN r.kind='external_key' OR r.kind='card' AND (r.ref LIKE 'http://%' OR r.ref LIKE 'https://%') THEN r.ref ELSE r.kind||':'||r.ref END,CASE WHEN r.kind='document' THEN 'doc:'||r.ref END)) j WHERE j.value IS NOT NULL), _anx_denied_atoms(ref,typed) AS MATERIALIZED (SELECT ref,1 FROM _anx_denied_refs UNION SELECT id,0 FROM _anx_denied WHERE kind NOT IN ('brief_loop','plan','work_evidence_record','work_evidence_alias','external_key') AND kind NOT LIKE 'filter/%')" + prose + graph
+	refsFrom := "_anx_denied"
+	refSelect := "SELECT DISTINCT j.value FROM _anx_resource_refs r JOIN json_each(json_array(CASE WHEN r.kind='external_key' OR r.kind='card' AND (r.ref LIKE 'http://%' OR r.ref LIKE 'https://%') THEN r.ref ELSE r.kind||':'||r.ref END,CASE WHEN r.kind='document' THEN 'doc:'||r.ref END)) j WHERE j.value IS NOT NULL"
+	if combinedDenial {
+		refsFrom = "_anx_released_denied"
+		refSelect += " AND NOT (" + privateAccessOn + ") UNION SELECT p.ref FROM (" + privateAccessDeniedLabels(scope) + ")" +
+			" d CROSS JOIN main.ra_private_spellings p ON p.kind=d.kind AND p.id=d.id AND p.mode='selector' AND p.is_ref=1"
+	}
+	return deniedGraph + ", " + ownershipRefs("_anx_resource_refs", refsFrom) +
+		", _anx_denied_refs(ref) AS MATERIALIZED (" + refSelect +
+		"), _anx_denied_atoms(ref,typed) AS MATERIALIZED (SELECT ref,1 FROM _anx_denied_refs UNION SELECT id,0 FROM _anx_denied WHERE kind NOT IN ('brief_loop','plan','work_evidence_record','work_evidence_alias','external_key') AND kind NOT LIKE 'filter/%')" + prose + graph
 }
 
 // Apply relation visibility before limits, aggregates and cursors. SQLite
@@ -406,7 +496,7 @@ func scopedReadSnapshotQuery(ctx context.Context, query string, snapshot *denial
 	}
 	upper := strings.ToUpper(q)
 	pointReads, _ := ctx.Value(summaryPointReadKey{}).(bool)
-	graph := accessSnapshotCTEs(scope, q, snapshot, pinned, pointReads)
+	graph := accessReaderCTEs(scope, q, snapshot, pinned, pointReads, privateAccessReader(ctx))
 	prefix := "WITH RECURSIVE " + graph
 	if fields := strings.Fields(upper); len(fields) > 0 {
 		switch fields[0] {
@@ -483,7 +573,16 @@ func requireAccessibleValues(ctx context.Context, q queryRower, values any) erro
 	if atoms == "[]" {
 		return nil
 	}
-	if state, requested := ctx.Value(denialRequestKey{}).(*denialRequestState); !mutation && requested && state.candidateMode {
+	state, requested := ctx.Value(denialRequestKey{}).(*denialRequestState)
+	candidates := requested && state.candidateMode
+	if !mutation && privateAccessReader(ctx) {
+		allowed, err := privateAccessValuesAllowed(ctx, q, scope, atoms, candidates)
+		if err == nil && !allowed {
+			return ErrNotFound
+		}
+		return err
+	}
+	if !mutation && candidates {
 		denied, err := candidateValuesDenied(ctx, q, scope, atoms)
 		if err != nil {
 			return err

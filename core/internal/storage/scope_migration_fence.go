@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+
+	"agent-nexus-core/internal/resourceaccess"
 )
 
 const scopeFenceViewSQL = `CREATE VIEW schema_migrations AS SELECT version,applied_at FROM scope_schema_migrations WHERE anx_requires_scope_format_v1()`
@@ -51,10 +53,20 @@ func (w *Workspace) InstallScopeFormatFence(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// applyWorkspaceMigrations reads the renamed ledger explicitly. It never
+func applyWorkspaceMigrations(ctx context.Context, db *sql.DB) error {
+	if err := applyAuthorityMigrations(ctx, db); err != nil {
+		return err
+	}
+	if resourceaccess.PrivateAccessReleaseAEnabled() {
+		return initializePrivateAccessIndex(ctx, db)
+	}
+	return nil
+}
+
+// applyAuthorityMigrations reads the renamed ledger explicitly. It never
 // registers the missing function or restores the old ledger: old binaries must
 // continue to refuse this database on every subsequent open.
-func applyWorkspaceMigrations(ctx context.Context, db *sql.DB) error {
+func applyAuthorityMigrations(ctx context.Context, db *sql.DB) error {
 	var ledgerType, oldType, viewSQL string
 	err := db.QueryRowContext(ctx, `SELECT type FROM sqlite_schema WHERE name='scope_schema_migrations'`).Scan(&ledgerType)
 	if errors.Is(err, sql.ErrNoRows) {

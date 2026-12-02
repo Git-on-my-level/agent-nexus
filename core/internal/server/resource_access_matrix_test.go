@@ -109,6 +109,9 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 	env := newAuthIntegrationEnv(t, authIntegrationOptions{})
 	ctx := context.Background()
 	db := env.workspace.DB()
+	if err := env.workspace.InitializePrivateAccessIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
 	store := env.primitiveStore.(*primitives.Store)
 	owner := seedHumanPrincipalForLockoutTest(t, ctx, db, "matrix-owner", "matrix-owner-actor", "matrix-owner", "matrix-owner-token")
 	stranger := seedHumanPrincipalForLockoutTest(t, ctx, db, "matrix-stranger", "matrix-stranger-actor", "matrix-stranger", "matrix-stranger-token")

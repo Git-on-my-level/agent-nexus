@@ -26,6 +26,8 @@ export declare const PRIORITY_VALUES: readonly string[];
 export declare const PRIORITY_ALIASES: Readonly<Record<string, string>>;
 /** Trim and lower-case value, then fold an alias; "" when it is neither a priority value nor an alias. */
 export declare function normalizePriority(value: unknown): string;
+/** private_access_mode values (strict), in contract order. */
+export declare const PRIVATE_ACCESS_MODE_VALUES: readonly string[];
 /** run_liveness values (strict), in contract order. */
 export declare const RUN_LIVENESS_VALUES: readonly string[];
 /** run_state values (strict), in contract order. */

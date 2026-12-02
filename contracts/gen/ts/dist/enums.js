@@ -41,6 +41,8 @@ export function normalizePriority(value) {
         return text;
     return Object.prototype.hasOwnProperty.call(PRIORITY_ALIASES, text) ? PRIORITY_ALIASES[text] : "";
 }
+/** private_access_mode values (strict), in contract order. */
+export const PRIVATE_ACCESS_MODE_VALUES = Object.freeze(["off", "compare", "on"]);
 /** run_liveness values (strict), in contract order. */
 export const RUN_LIVENESS_VALUES = Object.freeze(["alive", "stale", "unknown"]);
 /** run_state values (strict), in contract order. */

@@ -295,7 +295,16 @@ func withRequestAccessPolicy(ctx context.Context, scope AccessScope, epochTable 
 	state := &denialRequestState{candidateMode: candidates}
 	ctx = context.WithValue(ctx, denialRequestKey{}, state)
 	p, _ := resourceaccess.PolicyFrom(ctx)
+	if p.PrivateAccessOffRead != nil {
+		p.PrivateAccessOffRead = nil
+		if candidates && epochTable == "resource_access_epoch" {
+			p.PrivateAccessOffRead = func(c context.Context, q string) string {
+				return scopeReadWithSnapshot(withReleasedAccessReader(c), q, &denialSnapshot{candidates: true})
+			}
+		}
+	}
 	p.ReadOnDB = func(c context.Context, db resourceaccess.QueryRower, query string, args []any) (string, []any) {
+		c = privateAccessReadContext(c, db)
 		if pin, ok := c.Value(pinnedDenialKey{}).(pinnedDenial); ok && (!candidates || pin.snapshot.inventory) && !pin.snapshot.candidates && pin.db == db && pin.scope == scope && epochTable == "resource_access_epoch" && resourceaccess.AnonymousSQLParameters(query) {
 			scoped, needsBinding := scopedReadSnapshotQuery(c, query, pin.snapshot, true)
 			if !needsBinding {

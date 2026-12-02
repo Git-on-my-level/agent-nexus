@@ -63,9 +63,9 @@ func checkReviewLinkWarnings(t *testing.T, envelope map[string]any, want int) {
 	}
 }
 
-type reviewLinkTestTransport func(*http.Request) (*http.Response, error)
+type fixtureRoundTripper func(*http.Request) (*http.Response, error)
 
-func (transport reviewLinkTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+func (transport fixtureRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
 	return transport(r)
 }
 
@@ -101,7 +101,7 @@ func TestAskReviewLinksServerPolicy(t *testing.T) {
 		for _, mode := range []string{"warn", "off", "enforce"} {
 			t.Run(command.path+"/"+mode, func(t *testing.T) {
 				sent := 0
-				http.DefaultTransport = reviewLinkTestTransport(func(r *http.Request) (*http.Response, error) {
+				http.DefaultTransport = fixtureRoundTripper(func(r *http.Request) (*http.Response, error) {
 					recorder := httptest.NewRecorder()
 					recorder.Header().Set("Content-Type", "application/json")
 					if r.Method == http.MethodGet && r.URL.Path == "/meta/handshake" {

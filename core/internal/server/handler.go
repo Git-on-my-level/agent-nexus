@@ -398,11 +398,7 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		}
 	})
 
-	registerRoute("/auth/admins", authAdminRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleAuthAdminRoutes(w, r, opts) })
-	registerRoute("/auth/access-requests", accessRequestRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleAccessRequestRoutes(w, r, opts) })
-	registerRoute("/auth/access-requests/", accessRequestRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleAccessRequestRoutes(w, r, opts) })
-	registerRoute("/auth/access/summary", accessRequestRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleAccessRequestRoutes(w, r, opts) })
-	registerRoute("/auth/admins/", authAdminRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleAuthAdminRoutes(w, r, opts) })
+	mountAuthAccessRoutes(registerRoute, opts)
 
 	registerRoute("/auth/principals", exactRouteAccess(routeAccessAuthenticatedPrincipal, routeMutationNone, http.MethodGet), func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

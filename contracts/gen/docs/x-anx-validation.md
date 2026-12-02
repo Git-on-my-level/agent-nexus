@@ -4,9 +4,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `270`
+- Command operations: `272`
 - Baseline-allowed required-field gaps: `120`
-- Missing recommended examples: `219`
+- Missing recommended examples: `221`
 
 ## Baseline gap counts
 
@@ -141,6 +141,8 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## Missing recommended examples
 
+- `access.index.set-mode` `PUT /auth/access/index`
+- `access.index.status` `GET /auth/access/index`
 - `actors.create` `POST /actors`
 - `actors.list` `GET /actors`
 - `adapters.delete` `DELETE /adapters/{name}`

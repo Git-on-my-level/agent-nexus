@@ -9,6 +9,15 @@ import (
 	"agent-nexus-core/internal/auth"
 )
 
+func mountAuthAccessRoutes(registerRoute func(string, routeAccessClassifier, http.HandlerFunc), opts handlerOptions) {
+	registerRoute("/auth/admins", authAdminRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleAuthAdminRoutes(w, r, opts) })
+	registerRoute("/auth/access-requests", accessRequestRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleAccessRequestRoutes(w, r, opts) })
+	registerRoute("/auth/access-requests/", accessRequestRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleAccessRequestRoutes(w, r, opts) })
+	registerRoute("/auth/access/index", privateAccessIndexRouteAccess, func(w http.ResponseWriter, r *http.Request) { handlePrivateAccessIndex(w, r, opts) })
+	registerRoute("/auth/access/summary", accessRequestRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleAccessRequestRoutes(w, r, opts) })
+	registerRoute("/auth/admins/", authAdminRouteAccess, func(w http.ResponseWriter, r *http.Request) { handleAuthAdminRoutes(w, r, opts) })
+}
+
 func authAdminRouteAccess(r *http.Request) routeAccessRequirement {
 	if r.URL.Path == "/auth/admins" {
 		return exactRouteAccess(routeAccessAuthenticatedPrincipal, routeMutationNone, http.MethodGet)(r)

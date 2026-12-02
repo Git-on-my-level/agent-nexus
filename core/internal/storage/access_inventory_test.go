@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -279,6 +278,9 @@ func TestResourceAccessStorageInventory(t *testing.T) {
 	if err = ws.InitializeCompactAccessShadow(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if err = ws.InitializePrivateAccessIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
 	columns := liveAccessColumns(t, ws.DB())
 	// Review the union of transitional and committed storage columns.
 	for done := false; !done; {
@@ -322,42 +324,7 @@ func TestResourceAccessStorageInventory(t *testing.T) {
 	}
 
 	writers := liveAccessWriters(t)
-	path := "testdata/resource_access_storage.json"
-	var inventory accessInventory
-	data, err := os.ReadFile(path)
-	if err == nil {
-		err = json.Unmarshal(data, &inventory)
-	}
-	if os.Getenv("ANX_UPDATE_ACCESS_INVENTORY") == "1" {
-		if inventory.Tables == nil {
-			inventory.Tables = map[string]map[string]string{}
-		}
-		for table, cols := range columns {
-			if inventory.Tables[table] == nil {
-				inventory.Tables[table] = map[string]string{}
-			}
-			for _, col := range cols {
-				if inventory.Tables[table][col] == "" {
-					inventory.Tables[table][col] = "UNCLASSIFIED"
-				}
-			}
-		}
-		inventory.Writers = writers
-		inventory.ExternalKeyPublications = resourceaccess.ExternalKeyPublications
-		data, err = json.MarshalIndent(inventory, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = os.MkdirAll("testdata", 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(path, append(data, '\n'), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	inventory := privateAccessInventory(t, columns, writers)
 	wantColumns := map[string][]string{}
 	if !reflect.DeepEqual(inventory.ExternalKeyPublications, resourceaccess.ExternalKeyPublications) {
 		t.Error("external publication/reference field inventory changed; classify and refresh deliberately")
@@ -375,7 +342,7 @@ func TestResourceAccessStorageInventory(t *testing.T) {
 		sort.Strings(wantColumns[table])
 	}
 	if !reflect.DeepEqual(columns, wantColumns) {
-		t.Error("storage schema changed: audit and classify added/removed columns in resource_access_storage.json")
+		t.Error("storage schema changed: audit and classify added/removed columns in the access inventory")
 	}
 	if !reflect.DeepEqual(writers, inventory.Writers) {
 		for key, hash := range writers {

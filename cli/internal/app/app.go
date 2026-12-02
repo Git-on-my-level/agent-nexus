@@ -357,7 +357,7 @@ func needsAgentIdentity(args []string) bool {
 		return false // Resolve auth during refresh, after checking the local projection.
 	case "api":
 		return len(args) > 1 && args[1] != "call" && !isHelpToken(args[1])
-	case "help", "version", "doctor", "config", "update", "install", "skills", "integrations", "git", "sync", "hook", "bridge", "concepts", "primitives", "meta", "host", "runs", "auth", "link":
+	case "help", "version", "doctor", "config", "update", "install", "skills", "integrations", "git", "sync", "hook", "bridge", "concepts", "primitives", "meta", "host", "runs", "auth", "access", "link":
 		return false
 	}
 	return true

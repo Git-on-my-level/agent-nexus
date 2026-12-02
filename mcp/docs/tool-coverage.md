@@ -2,7 +2,7 @@
 
 Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_policy.yaml`.
 
-- Command count: 270
+- Command count: 272
 - Contract version: 0.6.0
 - OpenAPI version: 3.1.0
 
@@ -10,6 +10,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 
 | Group | Commands |
 | --- | --- |
+| access | 2 |
 | actors | 2 |
 | adapters | 5 |
 | agent | 11 |
@@ -63,7 +64,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | --- | --- |
 | exposed_read | 82 |
 | exposed_write | 67 |
-| gated_admin | 32 |
+| gated_admin | 34 |
 | gated_sensitive | 11 |
 | unsupported_bootstrap_auth | 9 |
 | unsupported_interactive | 12 |
@@ -77,7 +78,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | --- | --- | --- |
 | standalone default | 149 | exposed_read + exposed_write + adapted |
 | hosted default | 59 | explicit read-only private-app allowlist |
-| gated | 43 | requires explicit admin/sensitive policy scope |
+| gated | 45 | requires explicit admin/sensitive policy scope |
 | adapted | 0 | provider compatibility adapters |
 | unsupported | 78 | not represented as direct MCP tools in v1 |
 
@@ -85,6 +86,8 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 
 | Command | Group | Method | Path | Classification | Reason |
 | --- | --- | --- | --- | --- | --- |
+| access.index.set-mode | access | PUT | /auth/access/index | gated_admin | switching the access index reader changes authorization behavior and requires a human with access.admin |
+| access.index.status | access | GET | /auth/access/index | gated_admin | private access index mode and scan status are administrative and human-only |
 | actors.create | actors | POST | /actors | unsupported_bootstrap_auth | dev-only actor registration is not an MCP auth path |
 | actors.list | actors | GET | /actors | gated_admin | actor inventory is auth-administrative |
 | adapters.declare | adapters | POST | /adapters | gated_admin | Explicitly grant a host agent permission to write named series; core rechecks administration transactionally. |

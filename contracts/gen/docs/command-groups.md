@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Groups: `44`
+- Groups: `45`
 
 ## `topics`
 
@@ -30,6 +30,13 @@ Generated from `contracts/anx-openapi.yaml`.
   - `threads.list` (`threads list`)
   - `threads.timeline` (`threads timeline`)
   - `threads.workspace` (`threads workspace`)
+
+## `access`
+
+- Commands: `2`
+- Command IDs:
+  - `access.index.set-mode` (`access index set-mode`)
+  - `access.index.status` (`access index status`)
 
 ## `actors`
 

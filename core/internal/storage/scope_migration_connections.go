@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"sync"
 	"sync/atomic"
+
+	"agent-nexus-core/internal/resourceaccess"
 )
 
 // sql.DB.Close does NOT drain outstanding transactions or sql.Conn handles.
@@ -203,14 +205,29 @@ func (c *scopeConnection) ExecContext(ctx context.Context, query string, args []
 }
 func (c *scopeConnection) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	if conn, ok := c.Conn.(driver.QueryerContext); ok {
+		var snapshot driver.Tx
+		if released := resourceaccess.PrivateAccessOffRead(ctx); released != nil {
+			var off bool
+			var err error
+			snapshot, off, err = c.privateAccessReadSnapshot(ctx, conn)
+			if err != nil {
+				if ctx.Err() != nil {
+					c.invalidate()
+				}
+				return nil, c.finishPrivateAccessRead(snapshot, err)
+			}
+			if off {
+				query = released()
+			}
+		}
 		rows, err := conn.QueryContext(ctx, query, args)
 		if err != nil {
 			if ctx.Err() != nil {
 				c.invalidate()
 			}
-			return nil, err
+			return nil, c.finishPrivateAccessRead(snapshot, err)
 		}
-		return &scopeRows{Rows: rows, ctx: ctx, conn: c}, nil
+		return &scopeRows{Rows: rows, ctx: ctx, conn: c, snapshot: snapshot}, nil
 	}
 	return nil, driver.ErrSkip
 }
@@ -312,6 +329,7 @@ type scopeRows struct {
 	driver.Rows
 	ctx       context.Context
 	conn      *scopeConnection
+	snapshot  driver.Tx
 	eof       bool
 	closeOnce sync.Once
 	closeErr  error
@@ -327,7 +345,7 @@ func (r *scopeRows) Next(dest []driver.Value) error {
 
 func (r *scopeRows) Close() error {
 	r.closeOnce.Do(func() {
-		r.closeErr = r.Rows.Close()
+		r.closeErr = r.conn.finishPrivateAccessRead(r.snapshot, r.Rows.Close())
 		// A failed close leaves the native cursor in an unknown state, so the
 		// connection cannot safely return to the pool. A fully consumed cursor
 		// is otherwise safe even if the request context was canceled after the

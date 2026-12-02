@@ -8,6 +8,11 @@
 version: "0.6.0"
 
 enums:
+  private_access_mode:
+    enum_policy: strict
+    values: ["off", compare, "on"]
+    description: Selects the workspace resource authorization reader.
+
   host_bridge_job:
     enum_policy: strict
     values: [answers, wake, git, files, spool]
@@ -1538,6 +1543,14 @@ work_summary:
     - Attention links through subject_ref and related_refs, deduplicates asks and exposes oldest waiting age in seconds; needs_you rows sort oldest wait first.
     - Inbox related_cards is a bounded batch of readable card previews, never an authority grant. Work search uses the same summary as work lists; document-only search contains no cards.
     - Inbox stream identity uses canonical summary inputs, creation and oldest-ask timestamps. Elapsed age, oldest_age, rolling digest windows and timer-only health changes never change event IDs; underlying plan, progress, ownership, due, movement, source and attention changes do.
+
+private_access_index:
+  mode: enums.private_access_mode
+  semantics:
+    - An authenticated human session with access.admin can read and change the mode. Agent and service tokens cannot administer it.
+    - Off serves the legacy reader. Compare serves the legacy reader and measures private-reader differences when the index is ready. On serves the private reader with a row-scoped pending fence.
+    - A changed mode advances the authorization epoch and records an auth audit event in the same transaction. Setting the current mode leaves it and the audit log intact.
+    - A pending generation reports durable scan and cursor progress. Compare decisions and mismatch counts by kind are cumulative for the serving process and include the most recent mismatch time when known.
 
 grants:
   values: [access.admin, asks.triage, asks.answer_under_ruling]

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/sqliteutil"
 )
 
@@ -56,6 +57,15 @@ func (w *Workspace) maintainCompactAccessRetiredBatch(ctx context.Context) (bool
 // RunCompactAccessRetiredMaintenance resumes cleanup across shutdown/restart.
 // It owns no canonical data and never affects the selected reader.
 func (w *Workspace) RunCompactAccessRetiredMaintenance(ctx context.Context) {
+	// Both index jobs use the serving process' cancellation and shutdown join.
+	if resourceaccess.PrivateAccessReleaseAEnabled() {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			w.runServingPrivateAccess(ctx)
+		}()
+		defer func() { <-done }()
+	}
 	for compactMigrationWait(ctx, 25*time.Millisecond) {
 		var stable bool
 		if err := w.db.QueryRowContext(ctx, `SELECT stable FROM resource_access_compact_control WHERE singleton=1`).Scan(&stable); err != nil {

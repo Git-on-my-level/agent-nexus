@@ -34,6 +34,11 @@ func trendsAdmit(ctx context.Context, db resourceaccess.QueryRower, scope Access
 		}
 	}
 	q, args := trendsAdmissionSQL(scope)
+	if privateAccessReader(ctx) {
+		q = "WITH " + privateAccessSettingsCTE + ", " + admissionLedgerCTE(scope) + " SELECT " +
+			choosePrivateAccess("'trends'", "active", privateAccessDuringScan(privateAccessActive(scope), "active")) + ",CASE WHEN " + privateAccessOn +
+			" AND " + privateAccessReady + " THEN 2 ELSE ledger END FROM _anx_admission_ledger"
+	}
 	var active bool
 	var ledger int
 	if err := db.QueryRowContext(ctx, q, args...).Scan(&active, &ledger); err != nil {

@@ -24,6 +24,10 @@ type adaptiveMaintenanceBatch struct {
 }
 
 func (b *adaptiveMaintenanceBatch) run(ctx context.Context, requested int, chunk func(context.Context, int) (bool, error)) (bool, error) {
+	return b.runFor(ctx, requested, maintenanceChunkLease, chunk)
+}
+
+func (b *adaptiveMaintenanceBatch) runFor(ctx context.Context, requested int, lease time.Duration, chunk func(context.Context, int) (bool, error)) (bool, error) {
 	b.limit.CompareAndSwap(0, 200)
 	limit := min(requested, int(b.limit.Load()))
 	if err := ctx.Err(); err != nil {
@@ -34,7 +38,7 @@ func (b *adaptiveMaintenanceBatch) run(ctx context.Context, requested int, chunk
 	// Parent cancellation and lock contention must not reduce the cap; only a
 	// chunk that actually overran its lease does.
 	elapsed := time.Since(start)
-	if elapsed > maintenanceChunkLease && ctx.Err() == nil && maintenanceErrorClass(err) != "database busy" {
+	if elapsed > lease && ctx.Err() == nil && maintenanceErrorClass(err) != "database busy" {
 		b.fast.Store(0)
 		reduced := int64(max(1, limit/2))
 		for current := b.limit.Load(); current > reduced; current = b.limit.Load() {
@@ -42,7 +46,7 @@ func (b *adaptiveMaintenanceBatch) run(ctx context.Context, requested int, chunk
 				break
 			}
 		}
-	} else if err == nil && ctx.Err() == nil && elapsed < maintenanceChunkLease/2 && int64(limit) == b.limit.Load() {
+	} else if err == nil && ctx.Err() == nil && elapsed < lease/2 && int64(limit) == b.limit.Load() {
 		// Recover from transient host contention. Keep the same 200-row ceiling
 		// and require sixteen genuinely fast successful chunks before each rise.
 		if b.fast.Add(1) >= 16 {
