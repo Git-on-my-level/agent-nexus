@@ -33,12 +33,12 @@ func handlePrivateAccessIndex(w http.ResponseWriter, r *http.Request, opts handl
 	}
 	var status auth.PrivateAccessIndexStatus
 	var err error
+	var request struct {
+		Mode string `json:"mode"`
+	}
 	if r.Method == http.MethodGet {
 		status, err = opts.authStore.PrivateAccessIndexStatus(r.Context(), *actor)
 	} else {
-		var request struct {
-			Mode string `json:"mode"`
-		}
 		if !decodeJSONBodySyntax(w, r, &request) {
 			return
 		}
@@ -49,6 +49,12 @@ func handlePrivateAccessIndex(w http.ResponseWriter, r *http.Request, opts handl
 		writeError(w, http.StatusForbidden, "human_required", "a human session with access.admin is required")
 	case errors.Is(err, auth.ErrInvalidRequest):
 		writeError(w, http.StatusBadRequest, "invalid_request", "mode must be off, compare, or on")
+	case errors.Is(err, auth.ErrPrivateAccessIndexNotReady):
+		message := "Wait for roots and closure seeding before enabling compare."
+		if request.Mode == "on" {
+			message = "Wait for roots, closure, scan, and provenance to be ready before enabling on."
+		}
+		writeError(w, http.StatusConflict, "index_not_ready", message)
 	case err != nil:
 		writeInternalError(w, r, err, "private access index operation failed")
 	default:

@@ -65,6 +65,9 @@ func TestPrivateAccessIndexAdminRequiresHumanSessionAndAuditsChanges(t *testing.
 		if w.Code != want {
 			t.Fatalf("%s status=%d want=%d: %s", method, w.Code, want, w.Body)
 		}
+		if want == http.StatusConflict && !strings.Contains(w.Body.String(), `"code":"index_not_ready"`) {
+			t.Fatalf("readiness response: %s", w.Body)
+		}
 		var status auth.PrivateAccessIndexStatus
 		if want == http.StatusOK {
 			if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil {
@@ -104,6 +107,20 @@ func TestPrivateAccessIndexAdminRequiresHumanSessionAndAuditsChanges(t *testing.
 	}
 	firstEpoch := epoch()
 	request(http.MethodPut, human.AccessToken, `{"mode":"ON"}`, http.StatusBadRequest)
+	request(http.MethodPut, human.AccessToken, `{"mode":"compare"}`, http.StatusConflict)
+	request(http.MethodPut, human.AccessToken, `{"mode":"on"}`, http.StatusConflict)
+	if epoch() != firstEpoch {
+		t.Fatal("readiness rejection changed the authorization epoch")
+	}
+	for i := 0; !status.Ready.Closure; i++ {
+		if done, err := ws.MaintainPrivateAccessBatch(ctx); done || err != nil || i >= 100 {
+			t.Fatalf("closure seeding did not finish: %t, %v", done, err)
+		}
+		status = request(http.MethodGet, human.AccessToken, "", http.StatusOK)
+	}
+	if !status.Ready.Roots || status.Ready.Scan || status.Ready.Provenance {
+		t.Fatalf("readiness after seed: %+v", status)
+	}
 	if status := request(http.MethodPut, human.AccessToken, `{"mode":"compare"}`, http.StatusOK); status.Mode != "compare" || status.Scan == nil {
 		t.Fatalf("compare status: %+v", status)
 	}
@@ -123,14 +140,6 @@ FROM auth_audit_events WHERE event_type='private_access_index_mode_changed'`).Sc
 		t.Fatalf("audit count=%d old=%q new=%q actor=%q", auditCount, prior, mode, actor)
 	}
 
-	exec(`CREATE TRIGGER fail_private_access_audit BEFORE INSERT ON auth_audit_events
-WHEN NEW.event_type='private_access_index_mode_changed' BEGIN SELECT RAISE(ABORT,'audit fixture'); END`)
-	request(http.MethodPut, human.AccessToken, `{"mode":"on"}`, http.StatusInternalServerError)
-	if status := request(http.MethodGet, human.AccessToken, "", http.StatusOK); status.Mode != "compare" || epoch() != changedEpoch {
-		t.Fatalf("failed audit committed a mode change: %+v", status)
-	}
-	exec(`DROP TRIGGER fail_private_access_audit`)
-
 	drain := func(batch func(context.Context) (bool, error)) {
 		t.Helper()
 		for i := 0; ; i++ {
@@ -145,15 +154,7 @@ WHEN NEW.event_type='private_access_index_mode_changed' BEGIN SELECT RAISE(ABORT
 	}
 	// Ownership comparisons start with a seeded closure, even while the
 	// spelling queue and historical provenance are pending.
-	for i := 0; !status.Ready.Closure; i++ {
-		if done, err := ws.MaintainPrivateAccessBatch(ctx); done || err != nil || i >= 100 {
-			t.Fatalf("closure seeding did not finish: %t, %v", done, err)
-		}
-		status = request(http.MethodGet, human.AccessToken, "", http.StatusOK)
-	}
-	if !status.Ready.Roots || status.Ready.Scan || status.Ready.Provenance {
-		t.Fatalf("readiness after seed: %+v", status)
-	}
+
 	read := primitives.WithRequestAccessScope(primitives.WithPrivateAccessIndex(ctx), primitives.AccessScope{ActorID: human.ActorID})
 	if _, err := store.GetEvent(read, "index-event"); err != nil {
 		t.Fatal(err)
@@ -167,12 +168,24 @@ WHEN NEW.event_type='private_access_index_mode_changed' BEGIN SELECT RAISE(ABORT
 	if !status.Ready.Scan || status.Ready.Provenance || status.PendingGeneration != nil || status.Scan != nil {
 		t.Fatalf("scan did not finish independently of provenance: %+v", status)
 	}
+	request(http.MethodPut, human.AccessToken, `{"mode":"on"}`, http.StatusConflict)
 	drain(ws.MaintainPrivateAccessProvenanceBatch)
+	exec(`INSERT INTO ra_private_pending_scan(singleton,phase) VALUES(1,2) ON CONFLICT DO NOTHING`)
+	request(http.MethodPut, human.AccessToken, `{"mode":"on"}`, http.StatusConflict)
+
 	drain(ws.MaintainPrivateAccessBatch)
 	before = request(http.MethodGet, human.AccessToken, "", http.StatusOK)
 	if !before.Ready.Scan || !before.Ready.Provenance {
 		t.Fatalf("readiness after both phases: %+v", before)
 	}
+
+	exec(`CREATE TRIGGER fail_private_access_audit BEFORE INSERT ON auth_audit_events
+WHEN NEW.event_type='private_access_index_mode_changed' BEGIN SELECT RAISE(ABORT,'audit fixture'); END`)
+	request(http.MethodPut, human.AccessToken, `{"mode":"on"}`, http.StatusInternalServerError)
+	if status := request(http.MethodGet, human.AccessToken, "", http.StatusOK); status.Mode != "compare" || epoch() != changedEpoch {
+		t.Fatalf("failed audit committed a mode change: %+v", status)
+	}
+	exec(`DROP TRIGGER fail_private_access_audit`)
 
 	// Create a deliberate shadow mismatch and observe it through the ordinary
 	// event reader. Compare mode continues to serve the released result.

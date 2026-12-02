@@ -15,9 +15,9 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `flags`
 - Why: Switch the authorization reader or enable comparison for rollout.
 - Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `invalid_json`
+- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `invalid_json`, `index_not_ready`
 - Output: Returns `PrivateAccessIndexStatus`.
-- Agent notes: Use a human bearer session. Set compare first and inspect status before selecting on.
+- Agent notes: Use a human bearer session. Set compare after closure seeding. Check all readiness flags before selecting on.
 
 ## `access.index.status`
 

@@ -215,22 +215,26 @@ minute and at shutdown.
 `PUT /auth/access/index` sets the mode and returns the status. Both methods
 require a human bearer session with `access.admin`. A changed mode, the
 authorization epoch and the `private_access_index_mode_changed` audit event
-commit together.
+commit together. A request for `compare` requires seeded roots and closure.
+A request for `on` requires all four readiness flags to be true. Core returns
+HTTP 409 with `index_not_ready` when these requirements are unmet. Operators
+can switch to `off` at any time.
 
 ### Compare-first rollout
 
-Use the human session in `ANX_ACCESS_TOKEN` to enable comparison and inspect
-status.
+Use the human session in `ANX_ACCESS_TOKEN` to inspect status. Enable comparison
+as soon as `ready.roots` and `ready.closure` are true.
 
 ```sh
-anx access index set-mode compare
 anx --json access index status
+anx access index set-mode compare
 ```
 
-Wait for the pending generation to clear, exercise representative reads and
-confirm that compare decisions increase with no unresolved mismatches. Use
-the offline equivalence matrix to investigate differences in row decisions.
-Once parity is established, switch the workspace to the private reader.
+Exercise representative reads while provenance is copying and confirm that
+compare decisions increase with no unresolved mismatches. Include selector
+reads after `ready.scan` becomes true. Use the offline equivalence matrix to
+investigate differences. Once all four readiness flags are true and parity
+is established, switch to the private reader.
 
 ```sh
 anx access index set-mode on

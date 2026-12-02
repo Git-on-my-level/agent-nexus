@@ -38,7 +38,7 @@ func TestPrivateAccessIndexCLI(t *testing.T) {
 						t.Errorf("mode request: %+v, %v", body, err)
 					}
 				}
-				_, _ = io.WriteString(w, `{"mode":"compare","pending_generation":2,"scan":{"phase":2,"provenance_phase":3,"batches_completed":17,"cursor_started":true,"target_stage":4},"compare":{"decisions":10,"mismatches_by_kind":{"thread":1,"event":2},"last_mismatch_at":null}}`)
+				_, _ = io.WriteString(w, `{"mode":"compare","pending_generation":2,"ready":{"roots":true,"closure":true,"scan":false,"provenance":true},"scan":{"phase":2,"provenance_phase":3,"batches_completed":17,"cursor_started":true,"target_stage":4},"compare":{"decisions":10,"mismatches_by_kind":{"thread":1,"event":2},"last_mismatch_at":null}}`)
 				return w.Result(), nil
 			})
 
@@ -71,6 +71,10 @@ func TestPrivateAccessIndexCLI(t *testing.T) {
 				"fact result.compare.mismatches_by_kind.thread=1\n" +
 				"fact result.mode=compare\n" +
 				"fact result.pending_generation=2\n" +
+				"fact result.ready.closure=true\n" +
+				"fact result.ready.provenance=true\n" +
+				"fact result.ready.roots=true\n" +
+				"fact result.ready.scan=false\n" +
 				"fact result.scan.batches_completed=17\n" +
 				"fact result.scan.cursor_started=true\n" +
 				"fact result.scan.phase=2\n" +
@@ -126,5 +130,35 @@ func TestPrivateAccessIndexCLIHelp(t *testing.T) {
 		if !ok || !strings.Contains(humanSessionHelp(tc.topic, help), tc.want) {
 			t.Errorf("help for %q missing %q: %s", tc.topic, tc.want, help)
 		}
+	}
+}
+
+func TestPrivateAccessIndexCLIReadinessConflict(t *testing.T) {
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	http.DefaultTransport = fixtureRoundTripper(func(r *http.Request) (*http.Response, error) {
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/meta/handshake" {
+			_, _ = io.WriteString(w, "{}")
+		} else {
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, `{"error":{"code":"index_not_ready","message":"Wait for roots, closure, scan, and provenance to be ready before enabling on."}}`)
+		}
+		return w.Result(), nil
+	})
+	a := newTestApp(t)
+	a.Getenv = func(key string) string {
+		if key == "ANX_ACCESS_TOKEN" {
+			return "human-test"
+		}
+		return ""
+	}
+	var out, errout bytes.Buffer
+	a.Stdout, a.Stderr = &out, &errout
+	exit := a.Run([]string{"--json", "--base-url", "https://private-access.example", "access", "index", "set-mode", "on"})
+	if exit != 4 || !strings.Contains(out.String(), "index_not_ready") ||
+		!strings.Contains(out.String(), "Run anx access index status to check the readiness flags.") {
+		t.Fatalf("exit=%d stdout=%s stderr=%s", exit, &out, &errout)
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"agent-nexus-core/internal/resourceaccess"
 )
 
+var ErrPrivateAccessIndexNotReady = errors.New("private access index is not ready")
+
 type PrivateAccessIndexStatus struct {
 	Mode              string                                    `json:"mode"`
 	Ready             PrivateAccessIndexReadiness               `json:"ready"`
@@ -78,10 +80,21 @@ WHERE id=? AND agent_id=? AND revoked_at IS NULL AND COALESCE(series_adapter,'')
 		if !time.Now().Before(expires) {
 			return ErrHumanRequired
 		}
-		var prior string
-		if err := tx.QueryRowContext(ctx, `SELECT mode FROM ra_private_control WHERE singleton=1`).Scan(&prior); err != nil {
+		status, err = readPrivateAccessIndexStatus(ctx, tx)
+		if err != nil {
 			return err
 		}
+		switch mode {
+		case "compare":
+			if !status.Ready.Roots || !status.Ready.Closure {
+				return ErrPrivateAccessIndexNotReady
+			}
+		case "on":
+			if !status.Ready.Roots || !status.Ready.Closure || !status.Ready.Scan || !status.Ready.Provenance {
+				return ErrPrivateAccessIndexNotReady
+			}
+		}
+		prior := status.Mode
 		if prior != mode {
 			if _, err := tx.ExecContext(ctx, `UPDATE ra_private_control SET mode=? WHERE singleton=1`, mode); err != nil {
 				return err

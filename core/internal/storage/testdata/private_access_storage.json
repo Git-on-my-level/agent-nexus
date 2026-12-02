@@ -78,7 +78,7 @@
   },
   "writers": {
     "../auth/private_access_index.go:*Store:PrivateAccessIndexStatus": "6a86f7d165853684186cb34c64749063863391c3b7f03b807b0b76b3c702c8fb",
-    "../auth/private_access_index.go:*Store:SetPrivateAccessIndexMode": "797d2e85da7f12c69880f1390a36754180c25e2d08f0a910c8b01c892073e6bf",
+    "../auth/private_access_index.go:*Store:SetPrivateAccessIndexMode": "d6b2df2b99d12a12898caea2a23a62d29231c8166ccd5dfb472057f4913ddfb4",
     "../auth/private_access_index.go:readPrivateAccessIndexStatus": "bdad67db882af10c14b5305c4af0b5a218290e239982d6d87b72b4cad040d677",
     "../auth/private_access_index.go:type:PrivateAccessIndexReadiness": "1f5b7791896b8b9d657e4c7b2b2486767240050568821c1821e00a29d43ada73",
     "../auth/private_access_index.go:type:PrivateAccessIndexScan": "571a68cf628775807a55d33977888481b1901d6d9be20e7e6a89b9653bd8f949",
@@ -101,7 +101,7 @@
     "../resourceaccess/private_access_runtime.go:type:PrivateAccessCompareStatus": "4c53620a5a0a4d1c9265f35704f1eb181d5731b8b78704cff97ce0976dac5a91",
     "../server/auth_admin_handlers.go:mountAuthAccessRoutes": "ce580fcbcaf769702d252b3ba081c9a41b56147b9dd7f032d00aa8c5648283fc",
     "../server/handler.go:NewHandler": "6913995783927eaa8a3230357613669487ab9b1742d3aaf58059949816d848fa",
-    "../server/private_access_index_handlers.go:handlePrivateAccessIndex": "4ccb0eaf7404db5a95338cdecf30bc324431f58d37628f6b412aaff2f85a03b4",
+    "../server/private_access_index_handlers.go:handlePrivateAccessIndex": "05980cb0bed22a00f12a6c53ffa84ae71ee1f76a3d4747c3f038db08a3a577b9",
     "../server/resource_access.go:attachResourceAccessScope": "a935fd043de8b562fc0f70d812ae9ef28ca5df7c90d62697c251a273eb8047c7",
     "../storage/compact_access_retired.go:*Workspace:RunCompactAccessRetiredMaintenance": "aae4a3e3860cfade3eec7bf2df298051698396e382bf3f57a4e3120c2054fa5d",
     "../storage/private_access_build.go:*Workspace:MaintainPrivateAccessBatch": "eead5969b44609e336905479d8b041d6f8e51d6202fb4b46936e3533f91fa14c",

@@ -58,7 +58,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/access/index",
     "operation_id": "setPrivateAccessIndexMode",
     "summary": "Set the private access index mode",
-    "description": "Requires a human session with access.admin. Records a changed mode and its authorization audit event atomically.",
+    "description": "Requires a human session with access.admin. Compare requires seeded roots and closure. On also requires completed provenance and no pending scan generation. Records a changed mode and its authorization audit event atomically.",
     "why": "Switch the authorization reader or enable comparison for rollout.",
     "input_mode": "flags",
     "streaming": {
@@ -70,14 +70,15 @@ export const commandRegistry: CommandSpec[] = [
       "invalid_token",
       "human_required",
       "invalid_request",
-      "invalid_json"
+      "invalid_json",
+      "index_not_ready"
     ],
     "concepts": [
       "auth"
     ],
     "stability": "beta",
     "surface": "utility",
-    "agent_notes": "Use a human bearer session. Set compare first and inspect status before selecting on.",
+    "agent_notes": "Use a human bearer session. Set compare after closure seeding. Check all readiness flags before selecting on.",
     "body_schema": {
       "required": [
         {
