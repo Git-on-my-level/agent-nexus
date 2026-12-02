@@ -102,14 +102,25 @@ publish their spellings and extend the closure. Deleting edges or roots
 requires recomputing affected reachability from surviving roots so cycles
 cannot sustain themselves.
 
-A privacy change that can affect existing sources needs a durable pending
-record in the same transaction. The worker commits matches with each cursor
+A privacy change that can affect existing sources raises a durable pending
+generation in the same transaction. The worker commits matches with each cursor
 advance. Transitive changes and concurrent writes add targets to the change
-log. A direct match can prove a denial early. A direct miss requires more
-work because an unscanned intermediate can introduce another restriction.
-Release A therefore treats all scoped resource rows as unproven while a
-generation is pending in `on` mode. The fence applies before pagination,
-aggregation and payload loads, including stream pages.
+log. The synchronous admission writer resolves structural parents, typed
+references, aliases, atoms and prose, and carries restrictions through every
+reached intermediate.
+
+In `on` mode, an indexed miss in the selected admission closure proves a source
+has no private dependency. For a reached source, the reader checks that its
+owner labels have been seeded and checks a bounded range of resolved edges
+against the pending targets and their scan cursors. A source with a relevant
+unscanned edge stays hidden. A source whose relevant edges have passed their
+cursors follows the normal owner check even while the generation is pending.
+Historical wakeups also check their canonical parents against the historical
+scan cursor. Standalone JSON and endpoint selectors use bounded probes into
+the synchronous spelling indexes while the private spellings are being built.
+An unavailable proof or exhausted budget hides the candidate. The same
+predicates run before pagination, aggregation and payload loads, including
+stream pages.
 
 ## Equivalence boundary
 
@@ -146,15 +157,16 @@ independently.
 
 ## Release A
 
-Migration `privateAccessReleaseAVersion` is 164. It records its state in
-`ra_private_migration`, outside the authority ledger. A pre-release loader
-with a fenced authority ledger rejects unknown versions there. Startup
-installs only new objects and leaves each existing table, view and trigger
-definition intact. The compatibility test reopens the migrated database
-through the pre-release loader and exercises legacy writes. Reconcile the
-164 reservation with #594, #596 and AN-28 at merge. If #596 lands first,
-adapt the provenance reader to its stored-atom decoder before combining the
-releases.
+Migration `privateAccessReleaseAVersion` uses 167 as a placeholder. Renumber it
+to the next free migration number at merge. #596 claims 164, #594 claims 165
+and AN-28 adds a migration. If #596 lands first, adapt the provenance reader to
+its stored-atom decoder before combining the releases.
+
+Release A records its migration in `ra_private_migration`, outside the authority
+ledger, so pre-release loaders can open the workspace. Startup installs new
+objects and retains existing table, view and trigger definitions. The
+compatibility test opens the migrated database through the pre-release loader
+and exercises legacy writes.
 
 The background migration copies historical provenance in keyset pages before
 the serving build can clear its fence. Each page commits its cursor and data
@@ -174,41 +186,62 @@ provenance to check the result.
 
 The default `off` mode serves legacy decisions. `compare` serves legacy
 decisions while counting differences from private predicates whenever the
-private index is ready. Core emits aggregate counts at one-minute intervals
-and at shutdown. `on` selects private ownership labels and selector
-spellings, subject to the pending fence. Recipient rules and the historical
+private index is ready. `on` serves private ownership labels and selector
+spellings with the row-scoped pending fence. Recipient rules and the historical
 unknown-series marker still apply.
 
-Set the workspace mode from the host that owns its SQLite database.
+`GET /auth/access/index` reports the mode, pending generation and scan progress.
+A finished scan reports null for the pending generation and scan. Progress
+includes the build phase, committed batch count, current target stage and
+whether its cursor has advanced. The response also reports compare decisions,
+mismatch counts by kind and the time of the latest mismatch. Core retains
+these counters for the life of the process and emits interval totals every
+minute and at shutdown.
+
+`PUT /auth/access/index` sets the mode and returns the status. Both methods
+require a human bearer session with `access.admin`. A changed mode, the
+authorization epoch and the `private_access_index_mode_changed` audit event
+commit together.
+
+### Compare-first rollout
+
+Use the human session in `ANX_ACCESS_TOKEN` to enable comparison and inspect
+status.
 
 ```sh
-sqlite3 -cmd '.timeout 5000' "$ANX_WORKSPACE_ROOT/state.sqlite"   "UPDATE ra_private_control SET mode='compare' WHERE singleton=1;"
+anx access index set-mode compare
+anx --json access index status
 ```
 
-The same statement accepts `on` or `off`. The setting and authorization
-epoch change in one transaction. Use the following status query to check
-readiness. The generation advances when a new fence is raised.
+Wait for the pending generation to clear, exercise representative reads and
+confirm that compare decisions increase with no unresolved mismatches. Use
+the offline equivalence matrix to investigate differences in row decisions.
+Once parity is established, switch the workspace to the private reader.
 
-```sql
-SELECT mode, generation, EXISTS(SELECT 1 FROM ra_private_pending_scan) AS pending
-FROM ra_private_control WHERE singleton=1;
+```sh
+anx access index set-mode on
 ```
 
-Roll back to the legacy reader by setting `off`. A binary downgrade can keep
-using the same database. The additive triggers continue to collect changes
-while it runs, and Release A resumes the pending work when it returns.
+To roll back, run `anx access index set-mode off`. A binary downgrade can keep
+using the same database. The additive triggers collect changes while it runs,
+and Release A resumes the pending scan on restart.
 
-Point decisions seek by `(kind,id)` and examine at most two distinct owner
-labels for an ordinary actor. Selector
-decisions seek exact or prose keys for the candidate's atoms and confirm prose
-boundaries before applying owner ranges. Each statement reads singleton mode
+### Read costs
+
+Point decisions seek by `(kind,id)` and inspect at most two distinct owner
+labels for an ordinary actor. During a pending scan, reachable candidates also
+check up to 128 resolved parent edges. Unrelated candidates require only an
+indexed closure miss. Selectors seek exact atom keys or prose candidates and
+confirm prose boundaries before applying owner ranges. Pending selector probes
+cap the input size and candidate counts. Each statement reads singleton mode
 and fence state. Event and receipt payload reads keep their existing page
-bounds. Board preview filtering applies before the cap in `on` mode. Board
-rollups seek relevant placements by denied card ID. Compare mode performs
-both predicates for eligible reads. Workspace-scoped reports that request the
-complete denial set can still materialize the restricted closure. The
-4,096-card scale gate in `on` mode passed all 54 request samples with a
-maximum of 35,385 VM steps against the existing 50,000-step ceiling.
+bounds. Board previews filter before the cap, and board rollups seek relevant
+placements by the restricted card IDs. Workspace reports that request the
+complete denial set can materialize the restricted closure. Status uses
+singleton reads and a first-row seek on the pending target queue.
+
+The 4,096-card scale gate in `on` mode passed all 54 request samples. The
+largest sample used 34,691 SQLite VM steps against the 50,000-step ceiling.
 
 ## Release B
 
