@@ -47,6 +47,11 @@ async function shootFull(page, testInfo, name, size) {
     width: size.width,
     height: Math.max(size.height, Math.min(height + 40, 14_000)),
   });
+  // Bridge badges read their status once they scroll into view; photograph
+  // the answer, not the "Checking bridge…" placeholder.
+  await expect(page.locator('[data-bridge-state="loading"]'))
+    .toHaveCount(0, { timeout: 15_000 })
+    .catch(() => {});
   await shoot(page, testInfo, name);
   await page.setViewportSize({ width: size.width, height: size.height });
 }
@@ -86,6 +91,50 @@ for (const theme of THEMES) {
         );
       });
 
+      test("request queue", async ({ page }, testInfo) => {
+        test.setTimeout(180_000);
+        await openAccess(page);
+        const queue = page.locator("[data-pending-access]");
+        // The access.admin request, with its confirmation open.
+        const admin = page.locator(
+          '[data-access-request="areq-omi-release-bot"]',
+        );
+        await admin.getByRole("button", { name: "Approve…" }).click();
+        await expect(
+          admin.locator("[data-access-request-confirm]"),
+        ).toBeVisible();
+        await queue.scrollIntoViewIfNeeded();
+        await shoot(page, testInfo, `requests-${size.label}-${theme}`);
+      });
+
+      test("admin confirmation", async ({ page }, testInfo) => {
+        test.setTimeout(180_000);
+        await openAccess(page);
+        await page
+          .getByRole("main")
+          .locator('[data-grant-open="grok-bot-pm.grok-bot-vm-52282403"]')
+          .first()
+          .click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toBeVisible();
+        await dialog
+          .locator('[data-grant-option="access.admin"] input')
+          .check();
+        await dialog.getByRole("button", { name: /^Save for/ }).click();
+        await expect(dialog.locator("[data-admin-confirm]")).toBeVisible();
+        await shoot(page, testInfo, `admin-confirm-${size.label}-${theme}`);
+      });
+
+      test("directory search", async ({ page }, testInfo) => {
+        test.setTimeout(180_000);
+        await openAccess(page);
+        const main = page.getByRole("main");
+        await main.locator("[data-directory-search]").fill("omi-labeler");
+        await main.locator('[data-directory-tab="idle"]').click();
+        await main.locator("[data-agent-directory]").scrollIntoViewIfNeeded();
+        await shoot(page, testInfo, `search-${size.label}-${theme}`);
+      });
+
       test("grant panel", async ({ page }, testInfo) => {
         test.setTimeout(180_000);
         await openAccess(page);
@@ -95,7 +144,15 @@ for (const theme of THEMES) {
         );
         if (await trigger.count()) {
           await trigger.first().click();
-          await expect(page.getByRole("dialog")).toBeVisible();
+          const dialog = page.getByRole("dialog");
+          await expect(dialog).toBeVisible();
+          // The change David meant to make, staged so the diff shows.
+          await dialog
+            .locator('[data-grant-option="asks.triage"] input')
+            .check();
+          await expect(
+            dialog.locator('[data-diff-added="asks.triage"]'),
+          ).toBeVisible();
         } else {
           // The pre-redesign page: grok-bot-pm has no Permissions disclosure
           // at all (it is past the first principals page), so open the one

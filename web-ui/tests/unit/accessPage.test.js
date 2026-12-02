@@ -118,6 +118,17 @@ const PENDING = {
   created_at: new Date().toISOString(),
 };
 
+/** The request row's "wants …" line, once it says Manage agent access. */
+function findWants() {
+  return waitFor(() => {
+    const line = document.querySelector("[data-access-request-wants]");
+    expect(line?.textContent?.replace(/\s+/g, " ")).toContain(
+      "wants Manage agent access",
+    );
+    return line;
+  });
+}
+
 const ACCESS_REQUEST = {
   id: "areq_1",
   principal_id: "agent-fleet",
@@ -435,7 +446,7 @@ describe("access page", () => {
       requests: [ACCESS_REQUEST],
     });
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-    expect(await screen.findByText(/wants Manage agent access/)).toBeTruthy();
+    expect(await findWants()).toBeTruthy();
     expect(screen.getByText(/ship the release/)).toBeTruthy();
 
     // The section also holds an enrolling machine; act on the request row.
@@ -480,7 +491,7 @@ describe("access page", () => {
       requests: [ACCESS_REQUEST],
     });
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-    await screen.findByText(/wants Manage agent access/);
+    await findWants();
     const row = document.querySelector('[data-access-request="areq_1"]');
     coreClientMock.listAccessRequests.mockResolvedValue({ requests: [] });
     await fireEvent.click(
@@ -559,7 +570,7 @@ describe("access page", () => {
         requests: [ACCESS_REQUEST],
       });
       render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-      await screen.findByText(/wants Manage agent access/);
+      await findWants();
       const row = document.querySelector('[data-access-request="areq_1"]');
 
       // Put a poll in flight that still carries the undecided row, then
@@ -610,7 +621,7 @@ describe("access page", () => {
       requests: [ACCESS_REQUEST],
     });
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-    expect(await screen.findByText(/wants Manage agent access/)).toBeTruthy();
+    expect(await findWants()).toBeTruthy();
     expect(screen.getByText(/ship the release/)).toBeTruthy();
     await waitFor(() => expect(get(pendingAccessCount).count).toBe(2));
 
@@ -633,7 +644,7 @@ describe("access page", () => {
     );
     expect(document.querySelector("[data-access-request]")).toBeNull();
     expect(screen.queryByText(/ship the release/)).toBeNull();
-    expect(screen.queryByText(/wants Manage agent access/)).toBeNull();
+    expect(document.querySelector("[data-access-request-wants]")).toBeNull();
     expect(screen.queryByRole("button", { name: "Approve…" })).toBeTruthy();
     // The enrollment this reader may still decide is the only Approve left.
     expect(screen.getAllByRole("button", { name: "Approve…" })).toHaveLength(1);
@@ -661,7 +672,7 @@ describe("access page", () => {
       active_human_principal_count: 1,
     });
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-    expect(await screen.findByText(/wants Manage agent access/)).toBeTruthy();
+    expect(await findWants()).toBeTruthy();
     // The people list shows this principal once.
     await waitFor(() =>
       expect(screen.getAllByText("someone@example.com").length).toBe(1),
@@ -703,7 +714,7 @@ describe("access page", () => {
       new Error("the grant could not be recorded"),
     );
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
-    await screen.findByText(/wants Manage agent access/);
+    await findWants();
     const row = document.querySelector('[data-access-request="areq_1"]');
     await fireEvent.click(
       [...row.querySelectorAll("button")].find(

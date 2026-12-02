@@ -3,6 +3,9 @@
  * the grant panel and agent requests all use. `power` completes "will be able
  * to …"; `risk` drives the warning tone.
  */
+const PASSES_ON =
+  "give other agents permissions, including Manage agent access";
+
 export const GRANTS = Object.freeze([
   {
     id: "asks.triage",
@@ -28,10 +31,8 @@ export const GRANTS = Object.freeze([
     id: "access.admin",
     label: "Manage agent access",
     short: "Manage access",
-    description:
-      "Approve machines, issue enrollment tokens, revoke hosts, read every private board and the access log, and grant permissions to other agents.",
-    power:
-      "approve and revoke machines, issue enrollment tokens, read every private board and the access log, and grant permissions to other agents",
+    description: `Approve machines, issue enrollment tokens, revoke hosts, read every private board and the access log, and ${PASSES_ON}.`,
+    power: `approve and revoke machines, issue enrollment tokens, read every private board and the access log, and ${PASSES_ON}`,
     risk: "high",
   },
 ]);
