@@ -33,13 +33,17 @@ WHEN (SELECT mode FROM _anx_private_settings)='compare' AND ` + privateAccessRea
 		` THEN anx_private_access_compare((` + old + `),(` + next + `)) ELSE (` + old + `) END`
 }
 
-func privateAccessFence(where string) string {
-	return `CASE WHEN ` + privateAccessOn + ` AND NOT (` + privateAccessReady + `) THEN 0 ELSE (` + where + `) END`
+func privateAccessDuringScan(ready, pending string) string {
+	return `CASE WHEN ` + privateAccessReady + ` THEN (` + ready + `) ELSE (` + pending + `) END`
 }
 
 // Search the specified vertex's owner key. SQLite's owner column has no
 // affinity, preserving legacy numeric-owner semantics.
 func privateAccessVisible(scope AccessScope, kind, id string) string {
+	return "(" + privateAccessOwnerVisible(scope, kind, id) + " AND " + privateAccessDuringScan("1", privateAccessPendingVertex(kind, id)) + ")"
+}
+
+func privateAccessOwnerVisible(scope AccessScope, kind, id string) string {
 	// There is at most one allowed conditional label for an ordinary reader
 	// in this PK range. A matching PM self-scope uses the unconditional key.
 	return `NOT EXISTS(SELECT 1 FROM main.ra_private_closure own WHERE own.kind=` + kind +
@@ -61,12 +65,13 @@ func privateAccessCleanRef(scope AccessScope, value string, folded bool) string 
 	if folded {
 		match = `p.atom=unhex(` + resourceaccess.AtomKeySQL(value) + `)`
 	}
-	return `NOT EXISTS(SELECT 1 FROM main.ra_private_spellings p WHERE ` + match +
-		` AND p.mode='selector' AND p.is_ref=1 AND NOT (` + privateAccessVisible(scope, "p.kind", "p.id") + `))`
+	ready := `NOT EXISTS(SELECT 1 FROM main.ra_private_spellings p WHERE ` + match +
+		` AND p.mode='selector' AND p.is_ref=1 AND NOT (` + privateAccessOwnerVisible(scope, "p.kind", "p.id") + `))`
+	return privateAccessDuringScan(ready, privateAccessPendingRef(scope, value, folded))
 }
 
 func privateAccessCleanAtom(scope AccessScope, atom string) string {
-	denied := `NOT (` + privateAccessVisible(scope, "p.kind", "p.id") + `)`
+	denied := `NOT (` + privateAccessOwnerVisible(scope, "p.kind", "p.id") + `)`
 	exact := `EXISTS(SELECT 1 FROM main.ra_private_spellings p WHERE p.atom=unhex(` + resourceaccess.AtomKeySQL(atom) +
 		`) AND p.mode='selector' AND ` + denied + `)`
 	prose := `EXISTS(WITH RECURSIVE _anx_private_probes(probe) AS (
@@ -79,9 +84,14 @@ WHERE CASE WHEN ` + resourceaccess.TextReferenceMatchSQL(atom, "p.ref") + ` THEN
 	return `NOT (` + exact + ` OR ` + prose + `)`
 }
 
-func privateAccessCleanAtoms(scope AccessScope, atoms string) string {
-	return `CASE WHEN ` + privateAccessActive(scope) + ` THEN NOT EXISTS(
+func privateAccessCleanAtoms(scope AccessScope, atoms string, input ...string) string {
+	ready := `CASE WHEN ` + privateAccessActive(scope) + ` THEN NOT EXISTS(
 SELECT 1 FROM json_each(` + atoms + `) j WHERE NOT (` + privateAccessCleanAtom(scope, "j.value") + `)) ELSE 1 END`
+	pending := privateAccessPendingAtoms(scope, atoms)
+	if len(input) != 0 {
+		pending = `CASE WHEN length(CAST(` + input[0] + ` AS BLOB))>262144 THEN 0 ELSE ` + pending + ` END`
+	}
+	return privateAccessDuringScan(ready, pending)
 }
 
 func privateAccessDeniedCTEs(scope AccessScope, released string) string {
@@ -89,7 +99,9 @@ func privateAccessDeniedCTEs(scope AccessScope, released string) string {
 	return privateAccessSettingsCTE + ", " + released + `, _anx_denied(kind,id) AS MATERIALIZED (
 SELECT kind,id FROM _anx_released_denied WHERE NOT (` + privateAccessOn + `)
 UNION ALL SELECT p.kind,p.id FROM main.ra_private_closure p WHERE ` + privateAccessOn + `
-AND ` + privateAccessReady + ` AND (` + candidateRootConstraintSQL(scope, "p") + `) GROUP BY p.kind,p.id)`
+AND (` + candidateRootConstraintSQL(scope, "p") + `) GROUP BY p.kind,p.id
+UNION SELECT a.kind,a.id FROM main.resource_access_admission_owners a WHERE ` + privateAccessOn + `
+AND NOT (` + privateAccessReady + `) AND a.ledger=2 AND NOT (` + privateAccessPendingVertex("a.kind", "a.id") + `))`
 }
 
 func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessScope, atoms string, candidate bool) (bool, error) {
@@ -114,16 +126,21 @@ WHERE j.value=d.ref COLLATE NOCASE OR (` + resourceaccess.TextReferenceCandidate
 	}
 	var allowed bool
 	query := "WITH RECURSIVE " + cte + " SELECT " +
-		privateAccessFence(choosePrivateAccess(legacy, privateAccessCleanAtoms(scope, atomInput)))
+		choosePrivateAccess(legacy, privateAccessCleanAtoms(scope, atomInput))
 	err := q.QueryRowContext(ctx, query, atoms).Scan(&allowed)
 	return allowed, err
 }
 
 func privateAccessSeriesDefinition(scope AccessScope) string {
 	const prefix = `substr(json_array(def.name),1,length(json_array(def.name))-1)||','`
-	return privateAccessActive(scope) + ` AND (EXISTS(SELECT 1 FROM main.ra_private_closure p WHERE
-p.kind='series' AND p.id>=` + prefix + `||'"' AND p.id<` + prefix + `||'#' AND (` + candidateRootConstraintSQL(scope, "p") +
-		`)) OR EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name))`
+	const rangeEnd = `||'"' AND p.id<` + prefix + `||'#'`
+	unknown := privateAccessActive(scope) + ` AND EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name)`
+	ready := `EXISTS(SELECT 1 FROM main.ra_private_closure p WHERE p.kind='series' AND p.id>=` + prefix +
+		rangeEnd + ` AND (` + candidateRootConstraintSQL(scope, "p") + `))`
+	pending := `NOT COALESCE(` + resourceaccess.CompactReaderSQL + `,0) OR
+EXISTS(SELECT 1 FROM main.resource_access_admission_owners p WHERE p.ledger=2 AND p.kind='series' AND p.id>=` + prefix +
+		rangeEnd + ` AND NOT (` + privateAccessVisible(scope, "'series'", "p.id") + `))`
+	return `((` + unknown + `) OR ` + privateAccessDuringScan(ready, pending) + `)`
 }
 
 func privateAccessInlineDecision(expression string) string {

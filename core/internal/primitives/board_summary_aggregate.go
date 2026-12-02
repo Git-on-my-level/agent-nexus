@@ -1,6 +1,7 @@
 package primitives
 
 import (
+	"agent-nexus-core/internal/resourceaccess"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -86,7 +87,7 @@ func cardDenialSQL(ctx context.Context, idExpr string) (string, []any) {
 	if privateAccessReader(ctx) {
 		scope, _ := accessScopeFrom(ctx)
 		canonical := base + " AND (" + candidateRootConstraintSQL(scope, "r") + "))"
-		next := "NOT (" + privateAccessReady + ") OR NOT (" + privateAccessVisible(scope, "'card'", idExpr) + ")"
+		next := "NOT (" + privateAccessVisible(scope, "'card'", idExpr) + ")"
 		return privateAccessInlineDecision(choosePrivateAccess(canonical, next)), nil
 	}
 	return base + " AND " + constraint + ")", args
@@ -108,7 +109,7 @@ func (s *Store) aggregateOneBoard(ctx context.Context, out map[string]boardSumma
 	// read only for the rows that can change risk or closed-done state.
 	query := `SELECT column_key, n FROM main.board_column_counts WHERE board_id = ?`
 	if _, scoped := accessScopeFrom(ctx); scoped && privateAccessReader(ctx) {
-		query += " AND " + privateAccessInlineDecision(privateAccessFence("1"))
+		query += " AND " + privateAccessInlineDecision("NOT ("+privateAccessOn+") OR "+privateAccessReady+" OR COALESCE("+resourceaccess.CompactReaderSQL+",0)")
 	}
 	rows, err := s.db.QueryContext(ctx, query, boardID)
 	if err != nil {
@@ -148,7 +149,7 @@ func (s *Store) aggregateOneBoard(ctx context.Context, out map[string]boardSumma
 		FROM main.board_rollup_done WHERE board_id = ?`
 	doneArgs := []any{boardID}
 	if hideDenied {
-		pred, predArgs := cardDenialSQL(ctx, "id")
+		pred, predArgs := cardDenialSQL(ctx, "board_rollup_done.id")
 		doneSQL += ` AND NOT ` + pred
 		doneArgs = append(doneArgs, predArgs...)
 	}
@@ -189,7 +190,7 @@ func (s *Store) aggregateOneBoard(ctx context.Context, out map[string]boardSumma
 		FROM main.board_rollup_dues WHERE board_id = ?`
 	dueArgs := []any{boardID}
 	if hideDenied {
-		pred, predArgs := cardDenialSQL(ctx, "id")
+		pred, predArgs := cardDenialSQL(ctx, "board_rollup_dues.id")
 		dueSQL += ` AND NOT ` + pred
 		dueArgs = append(dueArgs, predArgs...)
 	}
@@ -228,7 +229,7 @@ func (s *Store) aggregateOneBoard(ctx context.Context, out map[string]boardSumma
 	parentSQL := `SELECT COUNT(*) FROM main.board_rollup_parents WHERE board_id = ?`
 	parentArgs := []any{boardID}
 	if hideDenied {
-		pred, predArgs := cardDenialSQL(ctx, "id")
+		pred, predArgs := cardDenialSQL(ctx, "board_rollup_parents.id")
 		parentSQL += ` AND NOT ` + pred
 		parentArgs = append(parentArgs, predArgs...)
 	}
@@ -267,7 +268,11 @@ func (s *Store) subtractDeniedBoardCards(ctx context.Context, stat *boardSummary
 				WHERE NOT (` + privateAccessOn + `) AND r.ledger=(` + admissionLedgerSQL + `) AND r.kind='card' AND (` + denied + `)
 				UNION ALL
 				SELECT r.id FROM main.ra_private_closure r
-				WHERE ` + privateAccessOn + ` AND ` + privateAccessReady + ` AND r.kind='card' AND (` + denied + `)
+				WHERE ` + privateAccessOn + ` AND r.kind='card' AND (` + denied + `)
+				UNION ALL
+				SELECT a.id FROM main.resource_access_admission_owners a
+				WHERE ` + privateAccessOn + ` AND NOT (` + privateAccessReady + `) AND a.ledger=2 AND a.kind='card'
+				  AND NOT (` + privateAccessPendingVertex("'card'", "a.id") + `)
 			)
 			SELECT v.column_key,COUNT(DISTINCT r.id) FROM denied_cards r
 			CROSS JOIN main.board_rollup_placed v ON v.id=r.id AND v.board_id=? GROUP BY v.column_key`
@@ -356,7 +361,7 @@ func (s *Store) boardSummaryThreadStats(ctx context.Context, boards []boardRow, 
 		if hide, err := s.readerHidesCards(ctx); err != nil {
 			return err
 		} else if hide {
-			pred, predArgs := cardDenialSQL(ctx, "id")
+			pred, predArgs := cardDenialSQL(ctx, "board_rollup_parents.id")
 			parentSQL += ` AND NOT ` + pred
 			parentArgs = append(parentArgs, predArgs...)
 		}

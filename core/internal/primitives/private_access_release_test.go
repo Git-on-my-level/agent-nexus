@@ -104,7 +104,37 @@ VALUES('target','later-private','2026-01-01T00:00:00Z','owner','{}')`)
 	privateAccessExec(t, ws, `INSERT INTO events(id,handle,type,ts,actor_id,refs_json,payload_json) VALUES
 ('public','public','custom','2026-01-01T00:00:00Z','owner','[]','{}'),
 ('one','one','custom','2026-01-02T00:00:00Z','owner','[]','{"note":"Read **thread:late alias** today"}'),
-('two','two','custom','2026-01-03T00:00:00Z','owner','["event:one"]','{}')`)
+('two','two','custom','2026-01-03T00:00:00Z','owner','["event:one"]','{}'),
+('alias-ref','alias-ref','custom','2026-01-04T00:00:00Z','owner','["thread:late alias"]','{}'),
+('direct','direct','custom','2026-01-05T00:00:00Z','owner','["thread:target"]','{}'),
+('overflow','overflow','custom','2026-01-06T00:00:00Z','owner','["thread:target"]','{}')`)
+	board, err := store.CreateBoard(ctx, "owner", map[string]any{"title": "Release A board"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	boardID := board["id"].(string)
+	complete := "done"
+	for _, input := range []AddBoardCardInput{
+		{Title: "Public card", ColumnKey: "done", Resolution: &complete, ResolutionRefs: []string{"event:public"}},
+		{Title: "Related card", ColumnKey: "done", Resolution: &complete, ResolutionRefs: []string{"event:public"}, Refs: []string{"thread:target"}},
+	} {
+		if _, err := store.AddBoardCard(ctx, "owner", boardID, input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkBoard := func(c context.Context, want int) {
+		t.Helper()
+		list, _, err := store.ListBoards(c, BoardListFilter{})
+		if err != nil || len(list) != 1 || list[0].Summary["card_count"] != want || list[0].Summary["resolved_card_count"] != want {
+			t.Fatalf("board summary: want %d cards: %+v, %v", want, list, err)
+		}
+		if refs, ok := list[0].Board["card_refs"].([]string); !ok || len(refs) != want {
+			t.Fatalf("board card refs: want %d, got %v", want, list[0].Board["card_refs"])
+		}
+	}
+	// Force a reached source to exceed the parent proof budget.
+	privateAccessExec(t, ws, `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<129)
+INSERT INTO resource_access_admission_graph SELECT 'event','overflow',0,'thread','fake-'||i,1 FROM n`)
 	privateAccessDrain(t, ws)
 	mode("on")
 	visible(reader, "one", true)
@@ -112,11 +142,31 @@ VALUES('target','later-private','2026-01-01T00:00:00Z','owner','{}')`)
 	privateAccessExec(t, ws, `INSERT INTO resource_handle_aliases(id,resource_type,alias_handle,resource_id,canonical_handle,created_at,created_by)
 VALUES('alias','thread','late alias','target','later-private','2026-01-01T00:00:00Z','owner')`)
 	assertPrivateAccessLabels(t, ws)
-	visible(owner, "public", false)
-	var count int
-	if err := resourceaccess.NewDB(ws.DB()).QueryRowContext(reader, `SELECT count(*) FROM events`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("fenced aggregation count=%d: %v", count, err)
+	checkPending := func() {
+		t.Helper()
+		visible(reader, "public", true)
+		visible(owner, "public", true)
+		for _, id := range []string{"one", "two", "alias-ref", "direct", "overflow"} {
+			visible(reader, id, false)
+			visible(owner, id, false)
+		}
+		var count int
+		if err := resourceaccess.NewDB(ws.DB()).QueryRowContext(owner, `SELECT count(*) FROM events`).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("pending aggregation count=%d: %v", count, err)
+		}
+		page, err := store.ListEventsPage(owner, EventListFilter{Limit: 1})
+		if err != nil || len(page.Events) != 1 || page.Events[0]["id"] != "public" || page.NextCursor != "" {
+			t.Fatalf("pending rows reached pagination: %+v, %v", page, err)
+		}
+		if err := store.CheckResourceValues(owner, []string{"Read **thread:late alias** today"}); err != ErrNotFound {
+			t.Fatalf("pending prose selector: %v", err)
+		}
+		if err := store.CheckResourceValues(owner, []string{"thread:unrelated"}); err != nil {
+			t.Fatalf("unrelated selector: %v", err)
+		}
 	}
+	checkPending()
+	checkBoard(owner, 1)
 	stream := func(c context.Context, want int) {
 		t.Helper()
 		page, err := store.ListEventStreamPage(c, EventListFilter{}, EventCursor{TS: "2025-12-31T00:00:00Z"})
@@ -124,7 +174,7 @@ VALUES('alias','thread','late alias','target','later-private','2026-01-01T00:00:
 			t.Fatalf("stream rows=%d want=%d: %v", len(page.Events), want, err)
 		}
 	}
-	stream(owner, 0)
+	stream(owner, 1)
 	mode("off")
 	visible(reader, "public", true)
 	visible(reader, "two", false)
@@ -154,7 +204,28 @@ VALUES('alias','thread','late alias','target','later-private','2026-01-01T00:00:
 	if after := progress(); after != before {
 		t.Fatalf("scan progress changed across reopen: %s -> %s", before, after)
 	}
-	visible(owner, "public", false)
+	checkPending()
+	// Once the scan has passed the direct source, the owner can see it even
+	// while the generation still contains pending work.
+	for i := 0; ; i++ {
+		if i == 100 {
+			t.Fatal("thread scan never advanced past the direct source")
+		}
+		var scanned bool
+		if err := ws.DB().QueryRow(`SELECT EXISTS(SELECT 1 FROM ra_private_change_log
+WHERE kind='thread' AND id='target' AND stage=4 AND (cursor1,cursor2)>=('event','direct'))`).Scan(&scanned); err != nil {
+			t.Fatal(err)
+		}
+		if scanned {
+			break
+		}
+		if done, err := ws.MaintainPrivateAccessBatch(ctx); err != nil || done {
+			t.Fatalf("scan finished early=%t: %v", done, err)
+		}
+	}
+	visible(owner, "direct", true)
+	visible(reader, "direct", false)
+	visible(owner, "overflow", false)
 	privateAccessDrain(t, ws)
 	assertPrivateAccessFixedPoint(t, ws)
 	visible(reader, "public", true)
@@ -164,7 +235,10 @@ VALUES('alias','thread','late alias','target','later-private','2026-01-01T00:00:
 	if err != nil || len(page.Events) != 1 || page.Events[0]["id"] != "public" || page.NextCursor != "" {
 		t.Fatalf("private rows reached pagination: %+v, %v", page, err)
 	}
-	stream(owner, 3)
+	visible(owner, "overflow", true)
+	checkBoard(owner, 2)
+	checkBoard(reader, 1)
+	stream(owner, 6)
 	stream(reader, 1)
 	for _, c := range []context.Context{reader, WithAccessScope(WithPrivateAccessIndex(ctx), AccessScope{ActorID: "reader"})} {
 		if err := store.CheckResourceValues(c, []string{"Read **thread:late alias** today"}); err != ErrNotFound {

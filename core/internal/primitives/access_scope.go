@@ -117,7 +117,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			canonical = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS(SELECT 1 FROM json_each(" + atoms + ") j WHERE NOT (" + candidateCleanAtomSQL(scope, "j.value", snapshot) + ")) END"
 		}
 		if private {
-			return choosePrivateAccess(canonical, privateAccessCleanAtoms(scope, atoms))
+			return choosePrivateAccess(canonical, privateAccessCleanAtoms(scope, atoms, column))
 		}
 		return canonical
 	}
@@ -140,9 +140,6 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		}
 		if !needed[table] {
 			return
-		}
-		if private {
-			where = privateAccessFence(where)
 		}
 		materialization := ""
 		if snapshot != nil && snapshot.candidates || table == "document_search_postings" || table == "series_points" || strings.HasPrefix(table, "brief_") || table == "attention_placements" || table == "standing_rulings" {
@@ -202,7 +199,12 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	add("work_evidence_keys", denied("card", "_row.card_id")+" AND "+denied("work_evidence_record", "_row.evidence_id"))
 	add("work_participants", denied("card", "_row.card_id")+" AND "+denied("participant", "_row.id"))
 	add("card_plans", denied("plan", "_row.card_id"))
-	add("agent_wakeups", denied("wakeup", "_row.wakeup_id"))
+	wakeupVisible := denied("wakeup", "_row.wakeup_id")
+	if private {
+		wakeupVisible += " AND CASE WHEN " + privateAccessOn + " AND NOT (" + privateAccessReady + ") THEN " +
+			privateAccessPendingWakeup("_row.wakeup_id", "_row.thread_id", "_row.trigger_event_id", "_row.created_at", "_row.rowid") + " ELSE 1 END"
+	}
+	add("agent_wakeups", wakeupVisible)
 	add("ask_presentation_heads", denied("event", "_row.ask_id")+" AND "+denied("event", "_row.event_id"))
 	add("ask_subscriptions", "(_row.ask_id='' OR "+denied("event", "_row.ask_id")+") AND "+denied("filter/ask_subscriptions", "_row.id"))
 	add("ask_deliveries", denied("event", "_row.ask_id")+" AND "+denied("filter/ask_deliveries", "_row.id"))
@@ -413,7 +415,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	if private {
 		refsFrom = "_anx_released_denied"
 		refSelect += " AND NOT (" + privateAccessOn + ") UNION SELECT p.ref FROM main.ra_private_spellings p WHERE " +
-			privateAccessOn + " AND " + privateAccessReady + " AND p.mode='selector' AND p.is_ref=1 AND NOT (" + privateAccessVisible(scope, "p.kind", "p.id") + ")"
+			privateAccessOn + " AND p.mode='selector' AND p.is_ref=1 AND NOT (" + privateAccessOwnerVisible(scope, "p.kind", "p.id") + ")"
 	}
 	return deniedGraph + ", " + ownershipRefs("_anx_resource_refs", refsFrom) +
 		", _anx_denied_refs(ref) AS MATERIALIZED (" + refSelect +

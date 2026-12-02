@@ -24,15 +24,6 @@ func trendsAdmissionSQL(scope AccessScope) (string, []any) {
 // trendsAdmit admits every active human, and otherwise an agent with no denied
 // root, inside the calculation's pinned read snapshot.
 func trendsAdmit(ctx context.Context, db resourceaccess.QueryRower, scope AccessScope) error {
-	if privateAccessReader(ctx) {
-		var fenced bool
-		if err := db.QueryRowContext(ctx, "SELECT "+privateAccessInlineDecision(privateAccessOn+" AND NOT ("+privateAccessReady+")")).Scan(&fenced); err != nil {
-			return err
-		}
-		if fenced {
-			return ErrForbidden
-		}
-	}
 	if scope.ActorID != "" {
 		var human bool
 		if err := db.QueryRowContext(ctx, trendsHumanReaderSQL, scope.ActorID).Scan(&human); err != nil {
@@ -45,8 +36,8 @@ func trendsAdmit(ctx context.Context, db resourceaccess.QueryRower, scope Access
 	q, args := trendsAdmissionSQL(scope)
 	if privateAccessReader(ctx) {
 		q = "WITH " + privateAccessSettingsCTE + ", " + admissionLedgerCTE(scope) + " SELECT " +
-			choosePrivateAccess("active", privateAccessActive(scope)) + ",CASE WHEN " + privateAccessOn +
-			" THEN 2 ELSE ledger END FROM _anx_admission_ledger"
+			choosePrivateAccess("active", privateAccessDuringScan(privateAccessActive(scope), "active")) + ",CASE WHEN " + privateAccessOn +
+			" AND " + privateAccessReady + " THEN 2 ELSE ledger END FROM _anx_admission_ledger"
 	}
 	var active bool
 	var ledger int
