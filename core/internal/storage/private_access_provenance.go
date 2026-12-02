@@ -15,7 +15,7 @@ import (
 // Keep the preview version readable after assigning the final Release A
 // version at merge.
 const privateAccessPreviewVersion = 167
-const privateAccessReleaseAVersion = privateAccessPreviewVersion
+const privateAccessReleaseAVersion = 166
 
 const privateAccessChunk = 128
 const privateAccessProvenanceEdgeChunk = 16 // Edge pages can decode multiple contributors per row.

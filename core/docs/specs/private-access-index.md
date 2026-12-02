@@ -157,11 +157,11 @@ independently.
 
 ## Release A
 
-Migration `privateAccessReleaseAVersion` uses 167 as a placeholder. Renumber it
-to the next free migration number at merge. Keep 167 as the recognized preview
-journal version. Reopening a preview workspace preserves its version and
-progress so the previous Release A build can still reopen it. #596 claims 164,
-#594 claims 165 and AN-28 adds a migration. If #596 lands first, adapt the provenance reader to
+Migration `privateAccessReleaseAVersion` is 166, the next free number at merge.
+It is a journal version in `ra_private_migration`, not a `schema_migrations` row.
+The earlier preview journal version 167 is still recognized, and reopening a
+preview workspace preserves its version and progress so the previous Release A
+build can still reopen it. If #596 lands first, adapt the provenance reader to
 its stored-atom decoder before combining the releases.
 
 Release A records its migration in `ra_private_migration`, outside the authority
