@@ -99,7 +99,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			pointPredicates[canonical] = "anx_point_snapshot_denied((SELECT token FROM _anx_point_snapshot)," + kind + ",CAST(" + id + " AS BLOB))=0"
 		}
 		if private {
-			return privateAccessFence(choosePrivateAccess(canonical, privateAccessVisible(scope, kind, id)))
+			return choosePrivateAccess(canonical, privateAccessVisible(scope, kind, id))
 		}
 		return canonical
 	}
@@ -117,7 +117,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			canonical = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS(SELECT 1 FROM json_each(" + atoms + ") j WHERE NOT (" + candidateCleanAtomSQL(scope, "j.value", snapshot) + ")) END"
 		}
 		if private {
-			return privateAccessFence(choosePrivateAccess(canonical, privateAccessCleanAtoms(scope, atoms)))
+			return choosePrivateAccess(canonical, privateAccessCleanAtoms(scope, atoms))
 		}
 		return canonical
 	}
@@ -127,7 +127,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			canonical = `CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 OR ` + value + ` IS NULL OR ` + value + `='' THEN 1 ELSE ` + candidateCleanRefSQL(scope, value, snapshot) + ` END`
 		}
 		if private {
-			return privateAccessFence(choosePrivateAccess(canonical, privateAccessCleanRef(scope, value, false)))
+			return choosePrivateAccess(canonical, privateAccessCleanRef(scope, value, false))
 		}
 		return canonical
 	}
@@ -239,9 +239,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	}
 	add("agent_presence", cleanJSON("_row.note")+" AND "+foldedRef(resourceaccess.ReferenceSQL("_row.current_card_ref")))
 	add("agent_progress_notes", cleanJSON("_row.text")+" AND "+foldedRef(resourceaccess.ReferenceSQL("_row.card_ref")))
-	if needed["pm_records"] {
-		graph += ", pm_records AS (SELECT rowid,* FROM main.pm_records AS _row WHERE " + denied("pm", "_row.id") + ")"
-	}
+	addColumns("pm_records", "rowid,*", denied("pm", "_row.id"))
 	add("derived_inbox_items", denied("inbox", "_row.id"))
 	add("scope_inbox_live", denied("inbox", "_row.id"))
 	// Search copies never confer authority. Bind every head and term to a live
@@ -288,7 +286,8 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			privateDefinition = choosePrivateAccess(privateDefinition, privateAccessSeriesDefinition(scope))
 		}
 		if needed["series_adapters"] {
-			graph += ", series_adapters AS (SELECT name,description,agent_id,host_id,expected_interval,created_at,revoked_at,deleted_at,CASE WHEN EXISTS (SELECT 1 FROM main.series_definitions def WHERE def.adapter=_row.name AND (" + privateDefinition + " OR NOT (" + denied("filter/series_definitions", "def.name") + "))) THEN NULL ELSE last_push END AS last_push FROM main.series_adapters _row WHERE " + denied("filter/series_adapters", "_row.name") + ")"
+			columns := "name,description,agent_id,host_id,expected_interval,created_at,revoked_at,deleted_at,CASE WHEN EXISTS (SELECT 1 FROM main.series_definitions def WHERE def.adapter=_row.name AND (" + privateDefinition + " OR NOT (" + denied("filter/series_definitions", "def.name") + "))) THEN NULL ELSE last_push END AS last_push"
+			addColumns("series_adapters", columns, denied("filter/series_adapters", "_row.name"))
 		}
 		privateSeries := "NOT EXISTS (SELECT 1 FROM _anx_private_series p WHERE p.series=_row.series AND p.labels=_row.labels)"
 		if candidates {
@@ -335,7 +334,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	}
 	needsGraph := graph != "" || query == ""
 	for name := range needed {
-		needsGraph = needsGraph || strings.HasPrefix(name, "_anx_")
+		if name != "_anx_private_settings" && name != "_anx_private_input" {
+			needsGraph = needsGraph || strings.HasPrefix(name, "_anx_")
+		}
 	}
 	if !needsGraph {
 		return ""

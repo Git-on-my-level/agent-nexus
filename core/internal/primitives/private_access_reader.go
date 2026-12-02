@@ -40,14 +40,10 @@ func privateAccessFence(where string) string {
 // Search the specified vertex's owner key. SQLite's owner column has no
 // affinity, preserving legacy numeric-owner semantics.
 func privateAccessVisible(scope AccessScope, kind, id string) string {
-	base := `EXISTS(SELECT 1 FROM main.ra_private_closure own WHERE own.kind=` + kind + ` AND own.id=CAST(` + id + ` AS TEXT)`
-	denied := base + ` AND own.unconditional=1)`
-	if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-		actor := "'" + strings.ReplaceAll(scope.ActorID, "'", "''") + "'"
-		conditional := base + ` AND own.unconditional=0 AND own.owner`
-		denied += " OR " + conditional + "<" + actor + ") OR " + conditional + ">" + actor + ")"
-	}
-	return "NOT (" + denied + ")"
+	// There is at most one allowed conditional label for an ordinary reader
+	// in this PK range. A matching PM self-scope uses the unconditional key.
+	return `NOT EXISTS(SELECT 1 FROM main.ra_private_closure own WHERE own.kind=` + kind +
+		` AND own.id=CAST(` + id + ` AS TEXT) AND (` + candidateRootConstraintSQL(scope, "own") + `))`
 }
 
 func privateAccessActive(scope AccessScope) string {

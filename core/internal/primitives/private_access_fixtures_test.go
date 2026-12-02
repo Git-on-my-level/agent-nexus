@@ -112,6 +112,10 @@ VALUES('historic-shape','requested','unread','agent','target','public-wakeup-thr
 	// The old edge ledger retained these sources after their canonical
 	// contributor rows disappeared.
 	exec(`INSERT INTO resource_access_series_refs VALUES('compacted','{}','thread:late-private')`)
+	exec(`INSERT INTO artifacts(id,handle,kind,created_at,created_by,content_type,content_hash,refs_json,metadata_json,content_refs_json)
+VALUES('legacy-pruned','legacy-pruned','note','now','owner','text/plain','pruned','[]','{}','[]')`)
+	exec(`INSERT INTO resource_access_edges(source_kind,source_id,target_ref)
+VALUES('artifact','legacy-pruned','$anx-ref-text$Read **thread:legacy private identity** yesterday')`)
 	exec(`INSERT INTO resource_access_edges(source_kind,source_id,target_ref)
 VALUES('document_history','removed-revision-document','thread:late-private'),
 ('brief_progress','plan-facts/removed-projection','thread:late-private')`)
@@ -135,7 +139,7 @@ VALUES('document_history','removed-revision-document','thread:late-private'),
 	}
 	var atoms int
 	if err := ws.DB().QueryRowContext(ctx, `SELECT count(*) FROM ra_private_provenance_atoms
-WHERE source_kind IN ('series','document_history','brief_progress')`).Scan(&atoms); err != nil || atoms != 3 {
+WHERE source_kind IN ('series','document_history','brief_progress') OR source_id='legacy-pruned'`).Scan(&atoms); err != nil || atoms != 4 {
 		t.Fatalf("preserved historical atoms=%d: %v", atoms, err)
 	}
 	assertPrivateAccessLabels(t, ws)

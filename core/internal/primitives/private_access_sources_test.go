@@ -148,7 +148,12 @@ func privateShadowSources() []privateShadowSource {
 }
 
 func privateShadowScan(ctx context.Context, db *sql.DB, matcher *privateShadowMatcher) error {
+	retained := privateShadowProvenanceComplete(ctx, db)
 	for _, source := range privateShadowSources() {
+		if retained {
+			// The retained atom complement already covers pruned manifests.
+			source.manifestIndex = -1
+		}
 		if source.table == "pm_records" {
 			exists, err := privateShadowHasPM(ctx, db)
 			if err != nil {
@@ -257,7 +262,7 @@ func privateShadowMatchRow(ctx context.Context, tx *sql.Tx, source privateShadow
 			matcher.match(found, source.kind, atom, field.external)
 		}
 	}
-	if source.kind == "artifact" && !history.Valid && fields[source.manifestIndex].Valid {
+	if source.kind == "artifact" && source.manifestIndex >= 0 && !history.Valid && fields[source.manifestIndex].Valid {
 		restored, err := privateShadowRestoreManifest(ctx, tx, id, fields[source.manifestIndex].String)
 		if err != nil {
 			return err

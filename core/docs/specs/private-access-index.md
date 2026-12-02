@@ -75,9 +75,10 @@ aggregating or returning rows. The main graph inputs follow.
 
 `ra_private_roots(kind,id,unconditional,owner)` records declarations.
 `ra_private_closure(kind,id,unconditional,owner)` stores their fixed point
-projected to distinct restriction labels. `ra_private_spellings` stores
-matchable atoms, navigation names, prose targets, published keys and
-read-time selector spellings only for reached vertices.
+projected to distinct restriction labels. Release A stores read-time selector
+spellings for reached vertices in `ra_private_spellings`. The offline model
+also materializes matchable atoms, navigation names, prose targets and
+published keys in that relation.
 `ra_private_matches(source_kind,source_id,target_kind,target_id)` records
 only dependencies on a reached vertex, including structural edges used to
 carry restrictions. The same spelling can resolve to several vertices.
@@ -95,34 +96,20 @@ series, removed revision contributors, stale projections, pruned manifests,
 and surviving edges whose source row disappeared. It also preserves historical
 wakeup spellings and tombstones.
 
-For normal writes, run the existing Go extractor on the changed source and
-match against current private spellings in the same transaction. A newly
-reached source publishes its spellings and can extend the closure. The work
-queue visits each new vertex or owner membership at most once per generation.
-Keep enough match provenance to retract one contribution independently; when
-edges or roots disappear, recompute affected reachability from surviving
-roots so cycles cannot sustain themselves. The offline builder computes a static fixed point. Release A uses the live
-legacy extractor and admission writer as its transactional input.
+An independent transactional writer can run the existing Go extractor on the
+changed source and match against private spellings. Newly reached sources
+publish their spellings and extend the closure. Deleting edges or roots
+requires recomputing affected reachability from surviving roots so cycles
+cannot sustain themselves.
 
-When a root, ownership input, private alias, identity or tombstone can add
-matches to previously written rows, create a durable pending scan record in
-the same transaction. It records the generation, pending targets/spellings,
-source cursor and a source-write watermark. Process keyset chunks with the
-cursor and matches committed together. Concurrent source writes match both
-active and pending generations or enter a durable change log. New transitive
-spellings enqueue subsequent rounds.
-
-Reads keep the same public entry points. Point and batch candidates seek
-closure membership, and typed and arbitrary-text guards seek shadow
-spellings. While scanning, check an unverified source's payload, current
-parents and typed references against pending spellings in the same snapshot.
-A direct hit can deny immediately. A direct miss needs further proof because
-an unscanned intermediate reference may become restricted and introduce a
-new spelling. Already-scanned rows can also need another round. Release A treats all scoped resource rows as unproven while a generation is
-pending in `on` mode. Apply the fence in the consuming statement before
-pagination, aggregation and payload loads, including stream pages. The worker
-clears it in the same transaction that observes completion and an empty change
-log. A later writer raises the fence again in its own transaction.
+A privacy change that can affect existing sources needs a durable pending
+record in the same transaction. The worker commits matches with each cursor
+advance. Transitive changes and concurrent writes add targets to the change
+log. A direct match can prove a denial early. A direct miss requires more
+work because an unscanned intermediate can introduce another restriction.
+Release A therefore treats all scoped resource rows as unproven while a
+generation is pending in `on` mode. The fence applies before pagination,
+aggregation and payload loads, including stream pages.
 
 ## Equivalence boundary
 
@@ -211,14 +198,17 @@ Roll back to the legacy reader by setting `off`. A binary downgrade can keep
 using the same database. The additive triggers continue to collect changes
 while it runs, and Release A resumes the pending work when it returns.
 
-Point decisions seek up to three owner ranges by `(kind,id)`. Selector
+Point decisions seek by `(kind,id)` and examine at most two distinct owner
+labels for an ordinary actor. Selector
 decisions seek exact or prose keys for the candidate's atoms and confirm prose
 boundaries before applying owner ranges. Each statement reads singleton mode
 and fence state. Event and receipt payload reads keep their existing page
 bounds. Board preview filtering applies before the cap in `on` mode. Board
 rollups seek relevant placements by denied card ID. Compare mode performs
 both predicates for eligible reads. Workspace-scoped reports that request the
-complete denial set can still materialize the restricted closure.
+complete denial set can still materialize the restricted closure. The
+4,096-card scale gate in `on` mode passed all 54 request samples with a
+maximum of 35,385 VM steps against the existing 50,000-step ceiling.
 
 ## Release B
 

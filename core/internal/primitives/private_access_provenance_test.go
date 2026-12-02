@@ -11,10 +11,13 @@ func privateShadowHasTable(ctx context.Context, q privateShadowQuery, name strin
 	return exists, err
 }
 
-func privateShadowTombstones(ctx context.Context, q privateShadowQuery) string {
-	// Old snapshots and incomplete migrations still have canonical tombstones.
+func privateShadowProvenanceComplete(ctx context.Context, q privateShadowQuery) bool {
 	var complete bool
-	if err := q.QueryRowContext(ctx, `SELECT phase=3 FROM main.ra_private_migration`).Scan(&complete); err == nil && complete {
+	return q.QueryRowContext(ctx, `SELECT phase=3 FROM main.ra_private_migration`).Scan(&complete) == nil && complete
+}
+
+func privateShadowTombstones(ctx context.Context, q privateShadowQuery) string {
+	if privateShadowProvenanceComplete(ctx, q) {
 		return "main.ra_private_provenance_tombstones"
 	}
 	return "main.resource_access_tombstones"
