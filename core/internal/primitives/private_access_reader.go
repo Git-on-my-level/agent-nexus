@@ -94,12 +94,23 @@ SELECT 1 FROM json_each(` + atoms + `) j WHERE NOT (` + privateAccessCleanAtom(s
 	return privateAccessDuringScan(ready, pending)
 }
 
+// The three disjoint index ranges skip labels the reader is allowed to see.
+func privateAccessDeniedLabels(scope AccessScope) string {
+	base := `SELECT kind,id FROM main.ra_private_closure INDEXED BY ra_private_closure_owner WHERE ` + privateAccessOn
+	labels := base + ` AND unconditional=1`
+	if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
+		actor := "'" + strings.ReplaceAll(scope.ActorID, "'", "''") + "'"
+		labels += ` UNION ALL ` + base + ` AND unconditional=0 AND owner<` + actor +
+			` UNION ALL ` + base + ` AND unconditional=0 AND owner>` + actor
+	}
+	return labels
+}
+
 func privateAccessDeniedCTEs(scope AccessScope, released string) string {
 	released = strings.ReplaceAll(released, "_anx_denied", "_anx_released_denied")
 	return privateAccessSettingsCTE + ", " + released + `, _anx_denied(kind,id) AS MATERIALIZED (
 SELECT kind,id FROM _anx_released_denied WHERE NOT (` + privateAccessOn + `)
-UNION ALL SELECT p.kind,p.id FROM main.ra_private_closure p WHERE ` + privateAccessOn + `
-AND (` + candidateRootConstraintSQL(scope, "p") + `) GROUP BY p.kind,p.id
+UNION SELECT kind,id FROM (` + privateAccessDeniedLabels(scope) + `)
 UNION SELECT a.kind,a.id FROM main.resource_access_admission_owners a WHERE ` + privateAccessOn + `
 AND NOT (` + privateAccessReady + `) AND a.ledger=2 AND NOT (` + privateAccessPendingVertex("a.kind", "a.id") + `))`
 }

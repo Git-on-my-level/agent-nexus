@@ -165,7 +165,11 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	// Separate equality probes let SQLite index the materialized reference set.
 	// An OR here scans every denied spelling for every candidate placement.
 	add("ref_edges", cleanJSON("_row.metadata_json")+" AND "+cleanRef("(_row.source_type||':'||_row.source_id)")+" AND "+cleanRef("(_row.target_type||':'||_row.target_id)"))
-	add("resource_access_external_edges", "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind=_row.source_kind AND id=_row.source_id)")
+	externalEdgeVisible := "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind=_row.source_kind AND id=_row.source_id)"
+	if private {
+		externalEdgeVisible = choosePrivateAccess("'resource'", externalEdgeVisible, privateAccessVisible(scope, "_row.source_kind", "_row.source_id"))
+	}
+	add("resource_access_external_edges", externalEdgeVisible)
 	// Filter the whole projection by card visibility, including routing hints,
 	// promises and evidence times. A caller need not remember a cards join.
 	// Receipt aggregates additionally inherit every contributing event.
@@ -221,20 +225,37 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	// ($.answers[*].ask_ref, "event:<id>"), so the member probe walks the JSON
 	// array: a batch answered behind a private thread must look absent, not
 	// merely redacted, to a principal who cannot see its members.
-	add("human_attention_batch_response_claims", denied("inbox", "_row.inbox_item_id")+" AND "+cleanJSON("_row.response_json")+` AND NOT EXISTS (
-		SELECT 1 FROM json_each(_row.response_json,'$.answers') AS ans
-		WHERE EXISTS (
-			SELECT 1 FROM _anx_denied d
-			WHERE d.kind='event'
-			  AND d.id=substr(COALESCE(json_extract(ans.value,'$.ask_ref'),''), 7)
-		)
-	)`)
+	batchMember := "substr(COALESCE(json_extract(ans.value,'$.ask_ref'),''), 7)"
+	batchMemberVisible := "NOT EXISTS (SELECT 1 FROM _anx_denied d WHERE d.kind='event' AND d.id=" + batchMember + ")"
+	if private {
+		batchMemberVisible = choosePrivateAccess("'event'", batchMemberVisible, privateAccessVisible(scope, "'event'", batchMember))
+	}
+	add("human_attention_batch_response_claims", denied("inbox", "_row.inbox_item_id")+" AND "+cleanJSON("_row.response_json")+
+		" AND NOT EXISTS (SELECT 1 FROM json_each(_row.response_json,'$.answers') AS ans WHERE NOT ("+batchMemberVisible+"))")
 	for _, table := range []string{"derived_topic_dirty_queue"} {
 		add(table, denied("thread", "_row.thread_id"))
 	}
 	add("topic_projection_refresh_status", denied("thread", "_row.thread_id")+" AND "+cleanJSON("_row.last_error"))
-	add("derived_topic_views", cleanJSON("_row.data_json")+" AND "+denied("thread", "_row.thread_id")+` AND NOT EXISTS (SELECT 1 FROM main.events e JOIN _anx_denied d ON d.kind='event' AND d.id=e.id WHERE e.thread_id=_row.thread_id) AND NOT EXISTS (SELECT 1 FROM main.cards c JOIN _anx_denied d ON d.kind='card' AND d.id=c.id WHERE c.parent_thread_id=_row.thread_id) AND NOT EXISTS (SELECT 1 FROM main.artifacts a JOIN _anx_denied d ON d.kind='artifact' AND d.id=a.id WHERE a.thread_id=_row.thread_id) AND NOT EXISTS (SELECT 1 FROM main.documents doc JOIN _anx_denied d ON d.kind='document' AND d.id=doc.id WHERE doc.thread_id=_row.thread_id)`)
-	add("derived_board_views", cleanJSON("_row.data_json")+" AND "+denied("board", "_row.board_id")+` AND NOT EXISTS (SELECT 1 FROM main.cards c JOIN _anx_denied d ON d.kind='card' AND d.id=c.id WHERE c.board_id=_row.board_id)`)
+	childrenVisible := func(table, kind, parent string) string {
+		legacy := "NOT EXISTS (SELECT 1 FROM main." + table + " child JOIN _anx_denied d ON d.kind='" + kind + "' AND d.id=child.id WHERE " + parent + ")"
+		if !private {
+			return legacy
+		}
+		shadow := "CASE WHEN " + privateAccessReady + " AND NOT " + privateAccessActive(scope) + " THEN 1 ELSE " +
+			"NOT EXISTS (SELECT 1 FROM main." + table + " child WHERE " + parent + " AND NOT (" + privateAccessVisible(scope, "'"+kind+"'", "child.id") + ")) END"
+		return choosePrivateAccess("'"+kind+"'", legacy, shadow)
+	}
+	if needed["derived_topic_views"] {
+		add("derived_topic_views", cleanJSON("_row.data_json")+" AND "+denied("thread", "_row.thread_id")+
+			" AND "+childrenVisible("events", "event", "child.thread_id=_row.thread_id")+
+			" AND "+childrenVisible("cards", "card", "child.parent_thread_id=_row.thread_id")+
+			" AND "+childrenVisible("artifacts", "artifact", "child.thread_id=_row.thread_id")+
+			" AND "+childrenVisible("documents", "document", "child.thread_id=_row.thread_id"))
+	}
+	if needed["derived_board_views"] {
+		add("derived_board_views", cleanJSON("_row.data_json")+" AND "+denied("board", "_row.board_id")+
+			" AND "+childrenVisible("cards", "card", "child.board_id=_row.board_id"))
+	}
 	add("runs", denied("run", "_row.id"))
 	foldedRef := func(value string) string {
 		canonical := "NOT EXISTS (SELECT 1 FROM _anx_denied_refs WHERE ref=" + value + " COLLATE NOCASE)"
@@ -418,8 +439,8 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	refSelect := "SELECT DISTINCT j.value FROM _anx_resource_refs r JOIN json_each(json_array(CASE WHEN r.kind='external_key' OR r.kind='card' AND (r.ref LIKE 'http://%' OR r.ref LIKE 'https://%') THEN r.ref ELSE r.kind||':'||r.ref END,CASE WHEN r.kind='document' THEN 'doc:'||r.ref END)) j WHERE j.value IS NOT NULL"
 	if private {
 		refsFrom = "_anx_released_denied"
-		refSelect += " AND NOT (" + privateAccessOn + ") UNION SELECT p.ref FROM main.ra_private_spellings p WHERE " +
-			privateAccessOn + " AND p.mode='selector' AND p.is_ref=1 AND NOT (" + privateAccessOwnerVisible(scope, "p.kind", "p.id") + ")"
+		refSelect += " AND NOT (" + privateAccessOn + ") UNION SELECT p.ref FROM (" + privateAccessDeniedLabels(scope) + ")" +
+			" d CROSS JOIN main.ra_private_spellings p ON p.kind=d.kind AND p.id=d.id AND p.mode='selector' AND p.is_ref=1"
 	}
 	return deniedGraph + ", " + ownershipRefs("_anx_resource_refs", refsFrom) +
 		", _anx_denied_refs(ref) AS MATERIALIZED (" + refSelect +

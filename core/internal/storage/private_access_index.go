@@ -9,6 +9,8 @@ import (
 	"agent-nexus-core/internal/resourceaccess"
 )
 
+const privateAccessClosureOwnerIndex = `CREATE INDEX IF NOT EXISTS ra_private_closure_owner ON ra_private_closure(unconditional,owner,kind,id)`
+
 const privateAccessIndexSchema = `
 CREATE TABLE ra_private_control(
 	singleton INTEGER PRIMARY KEY CHECK(singleton=1),
@@ -55,10 +57,14 @@ CREATE TABLE ra_private_change_log(
 
 func installPrivateAccessIndex(ctx context.Context, tx *sql.Tx) error {
 	exists, err := sqliteTableExists(ctx, tx, "ra_private_control")
-	if err != nil || exists {
+	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, privateAccessIndexSchema); err != nil {
+	if exists {
+		_, err := tx.ExecContext(ctx, privateAccessClosureOwnerIndex)
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, privateAccessIndexSchema+privateAccessClosureOwnerIndex); err != nil {
 		return err
 	}
 	for _, trigger := range privateAccessWriteTriggers() {
