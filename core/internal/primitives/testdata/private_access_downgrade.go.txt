@@ -1,0 +1,41 @@
+// Build this program inside a pre-Release A core module. It drives that
+// revision's real workspace loader, series compaction and purge methods.
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+	"time"
+
+	"agent-nexus-core/internal/primitives"
+	"agent-nexus-core/internal/series"
+	"agent-nexus-core/internal/storage"
+)
+
+func main() {
+	if len(os.Args) != 4 {
+		log.Fatal("expected workspace path, document ID and artifact ID")
+	}
+	ctx := context.Background()
+	ws, err := storage.InitializeWorkspace(ctx, os.Args[1])
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer ws.Close()
+
+	streams := series.Store{DB: ws.DB()}
+	if err := streams.Compact(ctx, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		log.Fatal(err)
+	}
+	if _, err := ws.DB().ExecContext(ctx, `DELETE FROM series_daily WHERE series='retention'`); err != nil {
+		log.Fatal(err)
+	}
+	store := primitives.NewTestStore(ws.DB(), ws.Layout().ArtifactContentDir)
+	if err := store.PurgeDocument(ctx, os.Args[2]); err != nil {
+		log.Fatal(err)
+	}
+	if err := store.PurgeTrashedArtifact(ctx, os.Args[3]); err != nil {
+		log.Fatal(err)
+	}
+}

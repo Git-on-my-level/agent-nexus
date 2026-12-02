@@ -168,7 +168,14 @@ Release A records its migration in `ra_private_migration`, outside the authority
 ledger, so pre-release loaders can open the workspace. Startup installs new
 objects and retains existing table, view and trigger definitions. The
 compatibility test opens the migrated database through the pre-release loader
-and exercises legacy writes.
+and exercises legacy writes. The cross-binary check also runs series
+compaction, a daily-rollup delete, and document and artifact purges against
+a migrated workspace with `on` saved. Copy
+`core/internal/primitives/testdata/private_access_downgrade.go.txt` to
+`main.go` in a command directory inside a pre-Release A core checkout. Build
+that command and set
+`ANX_PRIVATE_ACCESS_DOWNGRADE_BINARY` to that executable when running
+`TestPrivateAccessDowngradeDeletesAndPurges`.
 
 The background migration copies historical provenance in keyset pages.
 The worker prioritizes root and closure seeding and the serving scan. It gives
@@ -206,7 +213,8 @@ maintenance therefore requires the old admission writer and its indexes.
 The independent offline builder uses canonical inputs and the retained
 provenance to check the result.
 
-The default `off` mode serves legacy decisions. `compare` serves legacy
+The default `off` mode serves legacy decisions, including the original Go
+candidate walk for selector validation. `compare` serves legacy
 decisions while counting ownership differences as soon as the closure seed
 finishes. Selector and composite comparisons start when the scan drains. `on` serves private ownership labels and selector
 spellings with the row-scoped pending fence. Recipient rules and the historical
@@ -260,7 +268,8 @@ labels for an ordinary actor. During a pending scan, reached candidates also
 check the seed cursor and one indexed source key. Unrelated candidates miss
 the selected membership index. Denial-set queries seek the unconditional
 range and the owner ranges below and above the actor. After seeding, they
-enumerate pending source keys only. Selectors seek exact atom keys or prose candidates and
+enumerate pending source keys only. Derived topic and board projections
+probe their attached children by parent key. Selectors seek exact atom keys or prose candidates and
 confirm prose boundaries before applying owner ranges. Pending selector probes
 cap the input size and candidate counts. Each statement reads singleton mode
 and fence state. Event and receipt payload reads keep their existing page
@@ -270,7 +279,7 @@ complete denial set can materialize the restricted closure. Status uses
 singleton reads and a first-row seek on the pending target queue.
 
 The 4,096-card scale gate in `on` mode passed all 54 request samples. The
-largest sample used 34,691 SQLite VM steps against the 50,000-step ceiling.
+largest sample used 34,808 SQLite VM steps against the 50,000-step ceiling.
 
 ## Release B
 
