@@ -531,6 +531,7 @@
       <DecisionRuling
         ruling={decision.rulingProposal}
         href={href(`/decide/${encodeURIComponent(itemId)}`)}
+        workspaceHref={href}
         crossWorkspace={Boolean(binding)}
       />
     {:else if elsewhere}

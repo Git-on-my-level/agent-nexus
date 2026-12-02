@@ -11,6 +11,8 @@
   import { effectiveReviewLinks, needsReview } from "$lib/reviewLinks.js";
   import ReviewLinks from "./ReviewLinks.svelte";
   import AskPresentation from "./AskPresentation.svelte";
+  import AskLintChip from "./AskLintChip.svelte";
+  import { bindWorkspaceHref } from "$lib/workspacePaths";
   import { durableDraft } from "$lib/actions/durableDraft.js";
   import { refreshBrief } from "$lib/briefStore.js";
   import { batchAnswers } from "$lib/decideBatch.js";
@@ -33,6 +35,7 @@
   } = $props();
 
   let batch = $derived(decision.batch);
+  let href = $derived(bindWorkspaceHref(organizationSlug, workspaceSlug));
   let questions = $derived(batch.questions ? batch.members : []);
   let context = $derived(batch.context);
   const contextLinks = $derived(
@@ -162,6 +165,15 @@
                   >(pick any)</span
                 >{/if}</legend
             >
+            {#if member.lint}
+              <AskLintChip
+                lint={member.lint}
+                whyDifferent={member.whyDifferent}
+                lintWaivers={member.lintWaivers}
+                {href}
+                id={`${itemId}-${member.eventRef}`}
+              />
+            {/if}
             <ReviewLinks
               links={effectiveReviewLinks(
                 member,
@@ -276,6 +288,15 @@
                 {workspaceSlug}
               />
             </details>
+            {#if member.lint}
+              <AskLintChip
+                lint={member.lint}
+                whyDifferent={member.whyDifferent}
+                lintWaivers={member.lintWaivers}
+                {href}
+                id={`${itemId}-${member.ref || index}`}
+              />
+            {/if}
             <ReviewLinks
               links={effectiveReviewLinks(
                 member,

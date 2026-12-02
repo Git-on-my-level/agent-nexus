@@ -31,6 +31,16 @@
       "transport:invokeDirectRaw": 6
     }
   },
+  "lib/askPolicySend.js": {
+    "classification": "outbox",
+    "reason": "Persisted ask policy edits use a base_version fence and read back the active version after conflicts. Proposal decisions use the version and requested status as their replay fence.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "confirmAskPolicy": 1,
+      "putAskPolicy": 1,
+      "rejectAskPolicy": 1
+    }
+  },
   "lib/authSession.js": {
     "classification": "stage-2",
     "reason": "TODO: authentication/session refresh and sign-out require a separate credential replay and privacy audit; never queue credentials blindly.",

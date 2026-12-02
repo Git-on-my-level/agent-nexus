@@ -57,6 +57,22 @@ export function mutationFailure(error, subject = "response") {
       422: "Check the saved notification settings before sending them.",
     });
   }
+  if (subject === "ask policy") {
+    Object.assign(messages, {
+      400: "These preferences need a correction before they can be saved. Your version is kept here.",
+      401: "Sign in again to save these preferences.",
+      403: "Only people can change how agents ask.",
+      409: "Someone changed these preferences after you started. Your version is kept here.",
+      422: "These preferences need a correction before they can be saved. Your version is kept here.",
+    });
+  }
+  if (subject === "policy decision") {
+    Object.assign(messages, {
+      403: "Only a person can decide this change, and only directly in Decide.",
+      404: "This proposed change is no longer available.",
+      409: "This proposed change was already decided or replaced.",
+    });
+  }
   if (subject === "event action") {
     Object.assign(messages, {
       400: "Check the saved event request before sending it.",
@@ -142,6 +158,9 @@ export function failureSubject(operation = "") {
     "docs.lifecycle": "document action",
     "topics.patch": "topic edit",
     "notifications.settings.set": "notification settings",
+    "asks.policy.edit": "ask policy",
+    "asks.policy.confirm": "policy decision",
+    "asks.policy.reject": "policy decision",
   };
   if (named[operation]) return named[operation];
   return operation.startsWith("work.") && operation !== "work.create"

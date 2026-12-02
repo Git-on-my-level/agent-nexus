@@ -85,17 +85,27 @@ function enqueueStandingAnswer({ askRef, answer, title, href }) {
 }
 
 export const confirmRulingTarget = (id) => `ruling-confirm:${id}`;
+/** Turning a confirmed shadow matcher on is its own, second action. */
+export const liveRulingTarget = (id) => `ruling-live:${id}`;
 
-export function enqueueRulingConfirm({ id, question, href }) {
+/**
+ * `mode` is for a ruling with a matcher: "shadow" confirms it watching only;
+ * "live" turns an already confirmed one on. Core accepts live only then.
+ */
+export function enqueueRulingConfirm({ id, question, href, mode = "" }) {
   const key = randomUUID();
+  const live = mode === "live";
   return enqueueLocalMutation({
     key,
-    target: confirmRulingTarget(id),
+    target: live ? liveRulingTarget(id) : confirmRulingTarget(id),
     operation: RULING_CONFIRM,
     href,
-    title: "Confirm ruling",
+    title: live ? "Turn ruling on" : "Confirm ruling",
     preview: question,
-    request: { id, body: { idempotency_key: key } },
+    request: {
+      id,
+      body: { idempotency_key: key, ...(mode ? { mode } : {}) },
+    },
   });
 }
 
