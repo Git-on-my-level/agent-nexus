@@ -111,10 +111,10 @@ reached intermediate.
 
 In `on` mode, an indexed miss in the selected admission closure proves a source
 has no private dependency. For a reached source, the reader checks that its
-owner labels have been seeded and checks a bounded range of resolved edges
-against the pending targets and their scan cursors. A source with a relevant
-unscanned edge stays hidden. A source whose relevant edges have passed their
-cursors follows the normal owner check even while the generation is pending.
+owner labels have been seeded and seeks the source's change-log key. The
+source stays hidden until its spelling stage finishes. Incoming edges already
+contribute their owner labels in the synchronous writer, so a proven source
+can follow the normal owner check while other scan jobs are pending.
 Historical wakeups also check their canonical parents against the historical
 scan cursor. Standalone JSON and endpoint selectors use bounded probes into
 the synchronous spelling indexes while the private spellings are being built.
@@ -168,10 +168,23 @@ objects and retains existing table, view and trigger definitions. The
 compatibility test opens the migrated database through the pre-release loader
 and exercises legacy writes.
 
-The background migration copies historical provenance in keyset pages before
-the serving build can clear its fence. Each page commits its cursor and data
-together. New triggers preserve series and revision contributors as canonical
+The background migration copies historical provenance in keyset pages.
+The worker prioritizes root and closure seeding and the serving scan. It gives
+the provenance copy a separate, lower-priority write transaction after every
+eight scan batches and whenever the scan is idle. Each transaction commits its
+data and cursor together. Edge pages copy up to 16 rows and cap each canonical
+contributor probe at eight rows. When a probe cannot reconstruct an atom
+within that bound, it retains the existing edge atom. Other pages carry up to
+128 keys. New triggers preserve series and revision contributors as canonical
 rows disappear. Legacy edge deletion retracts retained contributions.
+
+On a 24 GB workspace, the initial seed and serving scan depend on restricted
+labels and their indexed dependencies. The historical pass is linear in the
+edge, identity-key and tombstone row counts. For example, a million edge rows
+require approximately 62,500 short edge transactions. On-disk size alone
+cannot predict elapsed time. Allow for a long-running background copy whose
+throughput depends on row mix, cache and writer traffic. Ownership parity
+can accumulate throughout that copy once the roots and closure are seeded.
 
 The live projection shares Release A's legacy Go extraction, reference
 resolution, and root-reachability writer. Additive triggers copy selected
@@ -185,12 +198,13 @@ The independent offline builder uses canonical inputs and the retained
 provenance to check the result.
 
 The default `off` mode serves legacy decisions. `compare` serves legacy
-decisions while counting differences from private predicates whenever the
-private index is ready. `on` serves private ownership labels and selector
+decisions while counting ownership differences as soon as the closure seed
+finishes. Selector and composite comparisons start when the scan drains. `on` serves private ownership labels and selector
 spellings with the row-scoped pending fence. Recipient rules and the historical
 unknown-series marker still apply.
 
 `GET /auth/access/index` reports the mode, pending generation and scan progress.
+The `ready` fields report roots, closure, scan and provenance separately.
 A finished scan reports null for the pending generation and scan. Progress
 includes the build phase, committed batch count, current target stage and
 whether its cursor has advanced. The response also reports compare decisions,
@@ -229,9 +243,11 @@ and Release A resumes the pending scan on restart.
 ### Read costs
 
 Point decisions seek by `(kind,id)` and inspect at most two distinct owner
-labels for an ordinary actor. During a pending scan, reachable candidates also
-check up to 128 resolved parent edges. Unrelated candidates require only an
-indexed closure miss. Selectors seek exact atom keys or prose candidates and
+labels for an ordinary actor. During a pending scan, reached candidates also
+check the seed cursor and one indexed source key. Unrelated candidates miss
+the selected membership index. Denial-set queries seek the unconditional
+range and the owner ranges below and above the actor. After seeding, they
+enumerate pending source keys only. Selectors seek exact atom keys or prose candidates and
 confirm prose boundaries before applying owner ranges. Pending selector probes
 cap the input size and candidate counts. Each statement reads singleton mode
 and fence state. Event and receipt payload reads keep their existing page

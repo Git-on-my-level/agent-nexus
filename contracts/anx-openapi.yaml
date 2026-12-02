@@ -8265,7 +8265,7 @@ paths:
     get:
       operationId: getPrivateAccessIndexStatus
       summary: Read the private access index status
-      description: Requires a human session with access.admin. Returns the workspace mode, pending scan progress, and comparison counters since core started.
+      description: Requires a human session with access.admin. Returns the workspace mode, readiness by phase, pending scan progress, and comparison counters since core started.
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: access.index.status
@@ -10023,14 +10023,22 @@ components:
         mode: {$ref: '#/components/schemas/PrivateAccessMode'}
     PrivateAccessIndexStatus:
       type: object
-      required: [mode, pending_generation, scan, compare]
+      required: [mode, ready, pending_generation, scan, compare]
       properties:
         mode: {$ref: '#/components/schemas/PrivateAccessMode'}
-        pending_generation: {type: integer, format: int64, nullable: true, description: Current scan generation. Null when ready.}
+        ready:
+          type: object
+          required: [roots, closure, scan, provenance]
+          properties:
+            roots: {type: boolean, description: The initial roots have been seeded.}
+            closure: {type: boolean, description: The initial closure has been seeded and ownership comparisons can run.}
+            scan: {type: boolean, description: The pending selector and match scan has drained.}
+            provenance: {type: boolean, description: Historical provenance has been copied.}
+        pending_generation: {type: integer, format: int64, nullable: true, description: Current scan generation. Null when the scan has drained.}
         scan:
           type: object
           nullable: true
-          description: Durable cursor progress without resource identifiers. Null when ready.
+          description: Durable cursor progress without resource identifiers. Null when the scan has drained.
           required: [phase, provenance_phase, batches_completed, cursor_started, target_stage]
           properties:
             phase: {type: integer, description: "0 seeds roots, 1 seeds closure, and 2 scans changed targets."}
@@ -10040,7 +10048,7 @@ components:
             target_stage: {type: integer, nullable: true, description: Current target stage during phase 2, when a target remains.}
         compare:
           type: object
-          description: Decision counters since the serving process started. Pending generations are excluded.
+          description: Decision counters since the serving process started. Ownership comparisons start after closure seeding. Selector and composite comparisons require a drained scan.
           required: [decisions, mismatches_by_kind, last_mismatch_at]
           properties:
             decisions: {type: integer, format: int64}

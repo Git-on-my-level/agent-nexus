@@ -103,7 +103,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			if !strings.HasPrefix(kind, "'") {
 				compareKind = "'resource'"
 			}
-			return choosePrivateAccess(compareKind, canonical, privateAccessVisible(scope, kind, id))
+			return choosePrivateAccessVertex(scope, compareKind, kind, id, canonical)
 		}
 		return canonical
 	}
@@ -167,7 +167,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	add("ref_edges", cleanJSON("_row.metadata_json")+" AND "+cleanRef("(_row.source_type||':'||_row.source_id)")+" AND "+cleanRef("(_row.target_type||':'||_row.target_id)"))
 	externalEdgeVisible := "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind=_row.source_kind AND id=_row.source_id)"
 	if private {
-		externalEdgeVisible = choosePrivateAccess("'resource'", externalEdgeVisible, privateAccessVisible(scope, "_row.source_kind", "_row.source_id"))
+		externalEdgeVisible = choosePrivateAccessVertex(scope, "'resource'", "_row.source_kind", "_row.source_id", externalEdgeVisible)
 	}
 	add("resource_access_external_edges", externalEdgeVisible)
 	// Filter the whole projection by card visibility, including routing hints,
@@ -228,7 +228,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	batchMember := "substr(COALESCE(json_extract(ans.value,'$.ask_ref'),''), 7)"
 	batchMemberVisible := "NOT EXISTS (SELECT 1 FROM _anx_denied d WHERE d.kind='event' AND d.id=" + batchMember + ")"
 	if private {
-		batchMemberVisible = choosePrivateAccess("'event'", batchMemberVisible, privateAccessVisible(scope, "'event'", batchMember))
+		batchMemberVisible = choosePrivateAccessVertex(scope, "'event'", "'event'", batchMember, batchMemberVisible)
 	}
 	add("human_attention_batch_response_claims", denied("inbox", "_row.inbox_item_id")+" AND "+cleanJSON("_row.response_json")+
 		" AND NOT EXISTS (SELECT 1 FROM json_each(_row.response_json,'$.answers') AS ans WHERE NOT ("+batchMemberVisible+"))")

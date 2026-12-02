@@ -13,9 +13,17 @@ import (
 
 type PrivateAccessIndexStatus struct {
 	Mode              string                                    `json:"mode"`
+	Ready             PrivateAccessIndexReadiness               `json:"ready"`
 	PendingGeneration *int64                                    `json:"pending_generation"`
 	Scan              *PrivateAccessIndexScan                   `json:"scan"`
 	Compare           resourceaccess.PrivateAccessCompareStatus `json:"compare"`
+}
+
+type PrivateAccessIndexReadiness struct {
+	Roots      bool `json:"roots"`
+	Closure    bool `json:"closure"`
+	Scan       bool `json:"scan"`
+	Provenance bool `json:"provenance"`
 }
 
 type PrivateAccessIndexScan struct {
@@ -110,6 +118,12 @@ WHERE c.singleton=1`).Scan(&status.Mode, &generation, &phase, &scan.ProvenancePh
 		&scan.BatchesCompleted, &scan.CursorStarted, &targetStage)
 	if err != nil {
 		return status, err
+	}
+	status.Ready = PrivateAccessIndexReadiness{
+		Roots:      !phase.Valid || phase.Int64 >= 1,
+		Closure:    !phase.Valid || phase.Int64 >= 2,
+		Scan:       !generation.Valid,
+		Provenance: scan.ProvenancePhase == 3,
 	}
 	if generation.Valid {
 		status.PendingGeneration = &generation.Int64

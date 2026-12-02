@@ -131,26 +131,52 @@ WHEN NEW.event_type='private_access_index_mode_changed' BEGIN SELECT RAISE(ABORT
 	}
 	exec(`DROP TRIGGER fail_private_access_audit`)
 
-	for _, batch := range []func(context.Context) (bool, error){ws.MaintainPrivateAccessProvenanceBatch, ws.MaintainPrivateAccessBatch} {
+	drain := func(batch func(context.Context) (bool, error)) {
+		t.Helper()
 		for i := 0; ; i++ {
 			done, err := batch(ctx)
 			if err != nil || i >= 100 {
-				t.Fatalf("scan did not finish after %d batches: %v", i, err)
+				t.Fatalf("phase did not finish after %d batches: %v", i, err)
 			}
 			if done {
-				break
+				return
 			}
 		}
 	}
+	// Ownership comparisons start with a seeded closure, even while the
+	// spelling queue and historical provenance are pending.
+	for i := 0; !status.Ready.Closure; i++ {
+		if done, err := ws.MaintainPrivateAccessBatch(ctx); done || err != nil || i >= 100 {
+			t.Fatalf("closure seeding did not finish: %t, %v", done, err)
+		}
+		status = request(http.MethodGet, human.AccessToken, "", http.StatusOK)
+	}
+	if !status.Ready.Roots || status.Ready.Scan || status.Ready.Provenance {
+		t.Fatalf("readiness after seed: %+v", status)
+	}
+	read := primitives.WithRequestAccessScope(primitives.WithPrivateAccessIndex(ctx), primitives.AccessScope{ActorID: human.ActorID})
+	if _, err := store.GetEvent(read, "index-event"); err != nil {
+		t.Fatal(err)
+	}
 	before := request(http.MethodGet, human.AccessToken, "", http.StatusOK)
-	if before.PendingGeneration != nil || before.Scan != nil {
-		t.Fatalf("completed scan still pending: %+v", before)
+	if before.Compare.Decisions <= status.Compare.Decisions {
+		t.Fatalf("comparison did not start after seeding: %+v", before)
+	}
+	drain(ws.MaintainPrivateAccessBatch)
+	status = request(http.MethodGet, human.AccessToken, "", http.StatusOK)
+	if !status.Ready.Scan || status.Ready.Provenance || status.PendingGeneration != nil || status.Scan != nil {
+		t.Fatalf("scan did not finish independently of provenance: %+v", status)
+	}
+	drain(ws.MaintainPrivateAccessProvenanceBatch)
+	drain(ws.MaintainPrivateAccessBatch)
+	before = request(http.MethodGet, human.AccessToken, "", http.StatusOK)
+	if !before.Ready.Scan || !before.Ready.Provenance {
+		t.Fatalf("readiness after both phases: %+v", before)
 	}
 
 	// Create a deliberate shadow mismatch and observe it through the ordinary
 	// event reader. Compare mode continues to serve the released result.
 	exec(`INSERT INTO ra_private_closure VALUES('event','index-event',1,''); DELETE FROM ra_private_change_log; DELETE FROM ra_private_pending_scan`)
-	read := primitives.WithRequestAccessScope(primitives.WithPrivateAccessIndex(ctx), primitives.AccessScope{ActorID: human.ActorID})
 	if _, err := store.GetEvent(read, "index-event"); err != nil {
 		t.Fatalf("compare altered visibility: %v", err)
 	}

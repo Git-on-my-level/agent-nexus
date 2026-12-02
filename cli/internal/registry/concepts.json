@@ -2226,7 +2226,7 @@
           "path": "/auth/access/index",
           "operation_id": "getPrivateAccessIndexStatus",
           "summary": "Read the private access index status",
-          "description": "Requires a human session with access.admin. Returns the workspace mode, pending scan progress, and comparison counters since core started.",
+          "description": "Requires a human session with access.admin. Returns the workspace mode, readiness by phase, pending scan progress, and comparison counters since core started.",
           "why": "Check scan readiness and reader parity for a workspace.",
           "input_mode": "none",
           "streaming": {

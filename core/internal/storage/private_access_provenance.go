@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
-	"time"
 
 	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/sqliteutil"
@@ -157,8 +156,12 @@ func privateAccessProvenanceBatch(ctx context.Context, tx *sql.Tx) (bool, error)
 		q += ` WHERE ` + page.key + `>?`
 		args = append(args, cursor.Int64)
 	}
+	pageSize := privateAccessChunk
+	if phase == 0 {
+		pageSize = 16 // Edge pages may decode multiple canonical contributors per row.
+	}
 	var first, last sql.NullInt64
-	if err := tx.QueryRowContext(ctx, q+` ORDER BY `+page.key+` LIMIT ?)`, append(args, privateAccessChunk)...).Scan(&first, &last); err != nil {
+	if err := tx.QueryRowContext(ctx, q+` ORDER BY `+page.key+` LIMIT ?)`, append(args, pageSize)...).Scan(&first, &last); err != nil {
 		return false, err
 	}
 	if !last.Valid {
@@ -190,9 +193,11 @@ func privateAccessUnrebuildable(hasPM bool) string {
 	// CAST keeps legacy BLOB/NUL bytes intact through the driver's SQL functions.
 	body := resourceaccess.StoredAtomBodySQL("e.target_ref", "e.ref_external", true)
 	match := func(from, condition, value string, structured bool) string {
-		return `EXISTS(SELECT 1 FROM ` + from + ` CROSS JOIN json_each(` +
-			resourceaccess.ReferenceSQLAtoms(value, structured) + `) j WHERE ` + condition +
-			` AND anx_resource_atom_key(CAST(j.value AS BLOB))=anx_resource_atom_key(` + body + `))`
+		// A missed canonical match retains the existing edge atom. The oracle
+		// deduplicates it if a canonical contributor supplies it too.
+		return `EXISTS(SELECT 1 FROM (SELECT ` + value + ` input FROM ` + from + ` WHERE ` + condition + ` LIMIT 8) s
+CROSS JOIN json_each(` + resourceaccess.ReferenceSQLAtoms("s.input", structured) + `) j
+WHERE anx_resource_atom_key(CAST(j.value AS BLOB))=anx_resource_atom_key(` + body + `))`
 	}
 	var series []string
 	for _, table := range []string{"series_points", "series_daily", "series_live_daily"} {
@@ -214,11 +219,15 @@ func privateAccessUnrebuildable(hasPM bool) string {
 		case "artifact", "document_revision":
 			from, where := source.Table+" s", `s.document_id=e.source_id`
 			if source.Kind == "artifact" {
-				from = `document_revisions r JOIN artifacts s ON s.id=r.artifact_id`
-				where = `r.document_id=e.source_id AND NOT EXISTS(SELECT 1 FROM document_revisions other WHERE other.artifact_id=s.id AND other.document_id<>r.document_id) AND NOT EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=s.id)`
+				from = `document_revisions r CROSS JOIN artifacts s ON s.id=r.artifact_id`
+				where = `r.document_id=e.source_id`
 			}
 			for _, column := range source.Columns {
 				value := resourceaccess.ManifestColumnSQL("s.", column)
+				if source.Kind == "artifact" {
+					value = `CASE WHEN NOT EXISTS(SELECT 1 FROM document_revisions other WHERE other.artifact_id=s.id AND other.document_id<>r.document_id)
+AND NOT EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=s.id) THEN ` + value + ` END`
+				}
 				history = append(history, match(from, where, value, strings.HasSuffix(column, "_json")))
 			}
 			if source.Kind == "artifact" {
@@ -243,24 +252,4 @@ WHERE s.id=substr(CAST(`+body+` AS TEXT),7) AND s.type='run_recorded' AND json_e
 		cases = append(cases, `WHEN 'pm' THEN NOT EXISTS(SELECT 1 FROM pm_records WHERE id=e.source_id)`)
 	}
 	return `CASE e.source_kind ` + strings.Join(cases, " ") + ` ELSE 1 END`
-}
-
-func (w *Workspace) RunPrivateAccessProvenance(ctx context.Context, onError func(error)) {
-	delay := time.Second
-	for compactMigrationWait(ctx, delay) {
-		done, err := w.MaintainPrivateAccessProvenanceBatch(ctx)
-		switch {
-		case err == nil && done:
-			return
-		case err == nil:
-			delay = 50 * time.Millisecond
-		case compactMigrationRetryable(err):
-			delay = 250 * time.Millisecond
-		default:
-			if ctx.Err() == nil && onError != nil {
-				onError(err)
-			}
-			delay = time.Minute
-		}
-	}
 }

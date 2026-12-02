@@ -21,16 +21,28 @@ func privateAccessReader(ctx context.Context) bool {
 	return enabled
 }
 
-const privateAccessSettingsCTE = `_anx_private_settings(mode,pending) AS MATERIALIZED (
-SELECT mode,EXISTS(SELECT 1 FROM main.ra_private_pending_scan) FROM main.ra_private_control WHERE singleton=1)`
+const privateAccessSettingsCTE = `_anx_private_settings(mode,pending,seeded) AS MATERIALIZED (
+SELECT mode,p.singleton IS NOT NULL,COALESCE(p.phase>=2,1)
+FROM main.ra_private_control c LEFT JOIN main.ra_private_pending_scan p USING(singleton)
+WHERE c.singleton=1)`
 
 const privateAccessOn = `(SELECT mode FROM _anx_private_settings)='on'`
 const privateAccessReady = `(SELECT pending FROM _anx_private_settings)=0`
+const privateAccessClosureSeeded = `(SELECT seeded FROM _anx_private_settings)`
 
 func choosePrivateAccess(kind, old, next string) string {
+	return privateAccessDecision(kind, old, next, next, privateAccessReady)
+}
+
+func choosePrivateAccessVertex(scope AccessScope, metric, kind, id, old string) string {
+	return privateAccessDecision(metric, old, privateAccessVisible(scope, kind, id),
+		privateAccessOwnerVisible(scope, kind, id), privateAccessClosureSeeded)
+}
+
+func privateAccessDecision(kind, old, next, compare, ready string) string {
 	return `CASE WHEN ` + privateAccessOn + ` THEN (` + next + `)
-WHEN (SELECT mode FROM _anx_private_settings)='compare' AND ` + privateAccessReady +
-		` THEN anx_private_access_compare(` + kind + `,(` + old + `),(` + next + `)) ELSE (` + old + `) END`
+WHEN (SELECT mode FROM _anx_private_settings)='compare' AND ` + ready +
+		` THEN anx_private_access_compare(` + kind + `,(` + old + `),(` + compare + `)) ELSE (` + old + `) END`
 }
 
 func privateAccessDuringScan(ready, pending string) string {

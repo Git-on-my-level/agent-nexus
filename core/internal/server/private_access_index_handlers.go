@@ -53,7 +53,7 @@ func handlePrivateAccessIndex(w http.ResponseWriter, r *http.Request, opts handl
 		writeInternalError(w, r, err, "private access index operation failed")
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{
-			"mode": status.Mode, "pending_generation": status.PendingGeneration,
+			"mode": status.Mode, "ready": status.Ready, "pending_generation": status.PendingGeneration,
 			"scan": status.Scan, "compare": status.Compare,
 		})
 	}

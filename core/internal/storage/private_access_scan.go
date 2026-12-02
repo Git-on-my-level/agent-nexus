@@ -19,12 +19,7 @@ func scanPrivateAccessPage(ctx context.Context, tx *sql.Tx) (bool, error) {
 	err := tx.QueryRowContext(ctx, `SELECT kind,id,stage,cursor1,cursor2 FROM ra_private_change_log ORDER BY kind,id LIMIT 1`).
 		Scan(&job.kind, &job.id, &job.stage, &job.first, &job.second)
 	if err == sql.ErrNoRows {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM ra_private_pending_scan
-WHERE NOT EXISTS(SELECT 1 FROM ra_private_migration WHERE phase<?)`, len(privateAccessProvenancePages)); err != nil {
-			return false, err
-		}
-		var pending bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ra_private_pending_scan)`).Scan(&pending); err != nil || pending {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM ra_private_pending_scan`); err != nil {
 			return false, err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE resource_access_epoch SET version=version+1
@@ -249,15 +244,24 @@ func (j privateAccessScanJob) historicalWakeups(ctx context.Context, tx *sql.Tx)
 	return j.save(ctx, tx, first, second)
 }
 
-// RunPrivateAccessMaintenance resumes after a restart and keeps polling for
-// fences raised after the initial build. A busy writer gets the first turn.
+// RunPrivateAccessMaintenance prioritizes the serving index. Historical
+// provenance gets a separate transaction periodically or while the scan is idle.
 func (w *Workspace) RunPrivateAccessMaintenance(ctx context.Context, onError func(error)) {
-	w.RunPrivateAccessProvenance(ctx, onError)
+	const scansPerProvenancePage = 8
+	var scanPages int
+	var provenanceDone bool
 	delay := time.Second
 	for compactMigrationWait(ctx, delay) {
-		done, err := w.MaintainPrivateAccessBatch(ctx)
+		scanDone, err := w.MaintainPrivateAccessBatch(ctx)
+		if err == nil && !scanDone {
+			scanPages++
+		}
+		if err == nil && !provenanceDone && (scanDone || scanPages == scansPerProvenancePage) {
+			scanPages = 0
+			provenanceDone, err = w.MaintainPrivateAccessProvenanceBatch(ctx)
+		}
 		switch {
-		case err == nil && done:
+		case err == nil && scanDone && provenanceDone:
 			delay = time.Second
 		case err == nil:
 			delay = 10 * time.Millisecond
