@@ -12,8 +12,10 @@ import (
 
 // Keep this additive migration outside the authority ledger. The previous
 // fenced loader rejects unknown versions even when their DDL is additive.
-// Renumber this placeholder to the next free migration number at merge.
-const privateAccessReleaseAVersion = 167
+// Keep the preview version readable after assigning the final Release A
+// version at merge.
+const privateAccessPreviewVersion = 167
+const privateAccessReleaseAVersion = privateAccessPreviewVersion
 
 const privateAccessChunk = 128
 const privateAccessProvenanceEdgeChunk = 16 // Edge pages can decode multiple contributors per row.
@@ -66,6 +68,10 @@ func (w *Workspace) InitializePrivateAccessIndex(ctx context.Context) error {
 }
 
 func initializePrivateAccessIndex(ctx context.Context, db *sql.DB) error {
+	return initializePrivateAccessIndexAtVersion(ctx, db, privateAccessReleaseAVersion)
+}
+
+func initializePrivateAccessIndexAtVersion(ctx context.Context, db *sql.DB, releaseVersion int) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -80,20 +86,20 @@ func initializePrivateAccessIndex(ctx context.Context, db *sql.DB) error {
 		if err := tx.QueryRowContext(ctx, `SELECT version FROM ra_private_migration`).Scan(&version); err != nil {
 			return err
 		}
-		if version != privateAccessReleaseAVersion {
-			return fmt.Errorf("unsupported private access migration %d", version)
+		if version != privateAccessPreviewVersion && version != releaseVersion {
+			return fmt.Errorf("unsupported private access journal version %d; open this workspace with an Agent Nexus build that supports that journal version", version)
 		}
 		if err := installPrivateAccessIndex(ctx, tx); err != nil {
 			return err
 		}
 		return tx.Commit()
 	}
-	finish := reportMigrationProgress(ctx, privateAccessReleaseAVersion)
+	finish := reportMigrationProgress(ctx, releaseVersion)
 	defer finish()
 	if _, err := tx.ExecContext(ctx, privateAccessProvenanceSchema); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO ra_private_migration(version) VALUES(?)`, privateAccessReleaseAVersion); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO ra_private_migration(version) VALUES(?)`, releaseVersion); err != nil {
 		return err
 	}
 	if err := installPrivateAccessIndex(ctx, tx); err != nil {

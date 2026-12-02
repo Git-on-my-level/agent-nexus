@@ -102,3 +102,39 @@ WHERE ledger=2 AND kind='event' AND id='rollback-event'`).Scan(&owner); err != n
 		t.Fatal("old definitions changed after pre-release reopen and write")
 	}
 }
+
+func TestPrivateAccessJournalAcceptsPreviewAfterRenumber(t *testing.T) {
+	ctx := context.Background()
+	ws := scopeFixture(t)
+	db := ws.DB()
+	const renumbered = privateAccessPreviewVersion + 1
+	if err := initializePrivateAccessIndexAtVersion(ctx, db, privateAccessPreviewVersion); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE ra_private_migration SET phase=1,cursor=42`); err != nil {
+		t.Fatal(err)
+	}
+	for _, releaseVersion := range []int{renumbered, renumbered, privateAccessPreviewVersion} {
+		if err := initializePrivateAccessIndexAtVersion(ctx, db, releaseVersion); err != nil {
+			t.Fatalf("open from release %d: %v", releaseVersion, err)
+		}
+		var version, phase, cursor int
+		if err := db.QueryRow(`SELECT version,phase,cursor FROM ra_private_migration`).Scan(&version, &phase, &cursor); err != nil ||
+			version != privateAccessPreviewVersion || phase != 1 || cursor != 42 {
+			t.Fatalf("journal version=%d phase=%d cursor=%d: %v", version, phase, cursor, err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE ra_private_migration SET version=?`, renumbered); err != nil {
+		t.Fatal(err)
+	}
+	if err := initializePrivateAccessIndexAtVersion(ctx, db, renumbered); err != nil {
+		t.Fatalf("current journal version: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE ra_private_migration SET version=9999`); err != nil {
+		t.Fatal(err)
+	}
+	err := initializePrivateAccessIndexAtVersion(ctx, db, renumbered)
+	if err == nil || !strings.Contains(err.Error(), "journal version 9999") || !strings.Contains(err.Error(), "open this workspace with an Agent Nexus build") {
+		t.Fatalf("unknown journal error: %v", err)
+	}
+}
