@@ -50,10 +50,10 @@ func humanSessionHelp(topic string, text string) string {
 		return text
 	}
 	cmd, found := commandByCLIPath(meta.Commands, mapRuntimePathToRegistryPath(topic))
-	if found && cmd.Path == "/auth/access/index" {
-		return strings.TrimRight(text, "\n") + "\n\nHuman authorization: supply a human bearer session in ANX_ACCESS_TOKEN.\n"
-	}
 	if found && commandRequiresHuman(cmd) {
+		if cmd.Path == "/auth/access/index" {
+			return strings.TrimRight(text, "\n") + "\n\nHuman authorization: a signed-in browser session with the access.admin grant is required. Supply its bearer token in ANX_ACCESS_TOKEN.\n"
+		}
 		text = strings.TrimRight(text, "\n") + "\n\nHuman authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.\n"
 	}
 	return text

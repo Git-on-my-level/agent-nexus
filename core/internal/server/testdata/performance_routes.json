@@ -138,6 +138,19 @@
   },
   {
     "method": "GET",
+    "path": "/auth/access/index",
+    "max_queries": 10,
+    "max_rows": 10,
+    "authorized_status": 200,
+    "unauthorized_status": 403,
+    "must_contain": "\"mode\":\"off\"",
+    "unauthorized_must_contain": "human_required",
+    "reason": "Human access-admin status reads singleton records, at most one indexed change-log row, and in-memory comparison counters. Includes authentication.",
+    "latency_ms": 500,
+    "max_vm_steps": 1000
+  },
+  {
+    "method": "GET",
     "path": "/auth/access/summary",
     "max_queries": 100,
     "max_rows": 1024,

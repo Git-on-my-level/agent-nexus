@@ -144,11 +144,21 @@ func TestPerformanceColdStateIsolation(t *testing.T) {
 	}
 }
 
+func preparePerformanceRoute(t *testing.T, env performanceEnv, b routeBudget, principal lockoutPrincipalSeed, pi int) {
+	t.Helper()
+	switch b.Path {
+	case "/auth/access/index":
+		// The standard workspace fixture does not install the preview index.
+		if err := env.workspace.InitializePrivateAccessIndex(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	case "/overview", "/overview/changes":
+		preparePerformanceVisit(t, env, b, principal, pi)
+	}
+}
+
 func preparePerformanceVisit(t *testing.T, env performanceEnv, b routeBudget, principal lockoutPrincipalSeed, pi int) {
 	t.Helper()
-	if b.Path != "/overview" && b.Path != "/overview/changes" {
-		return
-	}
 	kind := "human"
 	if pi == 1 {
 		kind = "agent"

@@ -1866,7 +1866,7 @@ Global flags:
   Examples: anx access index status ... ; anx --json access index status ... ; anx access index status ... --json (last two: JSON envelope on stdout)
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
-Human authorization: supply a human bearer session in ANX_ACCESS_TOKEN.
+Human authorization: a signed-in browser session with the access.admin grant is required. Supply its bearer token in ANX_ACCESS_TOKEN.
 ```
 
 ## `auth invites list`
@@ -10118,9 +10118,9 @@ Generated Help: access index set-mode
 - Input mode: `flags`
 - Why: Switch the authorization reader or enable comparison for rollout.
 - Output: Returns `PrivateAccessIndexStatus`.
-- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `invalid_json`
+- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `invalid_json`, `index_not_ready`
 - Concepts: `auth`
-- Agent notes: Use a human bearer session. Set compare first and inspect status before selecting on.
+- Agent notes: Use a human bearer session. Set compare after closure seeding. Check all readiness flags before selecting on.
 - Adjacent commands: `access index status`
 
 Inputs:
@@ -10141,7 +10141,7 @@ Global flags:
   Examples: anx access index set-mode ... ; anx --json access index set-mode ... ; anx access index set-mode ... --json (last two: JSON envelope on stdout)
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
-Human authorization: supply a human bearer session in ANX_ACCESS_TOKEN.
+Human authorization: a signed-in browser session with the access.admin grant is required. Supply its bearer token in ANX_ACCESS_TOKEN.
 ```
 
 ## `report templates`

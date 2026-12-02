@@ -52,6 +52,10 @@
     "milliseconds": 229
   },
   {
+    "key": "GET /auth/access/index",
+    "milliseconds": 10
+  },
+  {
     "key": "GET /auth/access/summary",
     "milliseconds": 248
   },
