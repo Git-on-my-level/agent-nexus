@@ -54,6 +54,19 @@ export async function setup(context, send) {
     localStorage.setItem("anx_ui_actor_id:local", actor);
     localStorage.setItem("workspaceTourSeen.local", "1");
   }, ACTOR);
+  await context.route("**/auth/session", (route) =>
+    json(route, {
+      authenticated: true,
+      agent: {
+        agent_id: "agent-durable-e2e",
+        actor_id: ACTOR,
+        username: "reader",
+        principal_kind: "human",
+        auth_method: "passkey",
+        tags: ["human"],
+      },
+    }),
+  );
   await context.route(/\/actors(?:\?.*)?$/, (route) =>
     json(route, {
       actors: [
