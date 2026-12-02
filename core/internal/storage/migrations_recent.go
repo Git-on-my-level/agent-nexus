@@ -209,9 +209,9 @@ func compressionMigrations() []migration {
 // Version 165: 164 is storage compression on main (#595).
 var accessRequestsMigration = migration{Version: 165, AfterApply: upgradeAccessRequests}
 
-// Version 166: ask policy, lint findings, ruling matchers and skip signals.
+// Version 167: ask policy, lint findings, ruling matchers and skip signals.
 // Take the next free number when rebasing; keep it in this one place.
-var askPolicyMigration = migration{Version: 166, AfterApply: installAskPolicy}
+var askPolicyMigration = migration{Version: 167, AfterApply: installAskPolicy}
 
 func upgradeAccessRequests(ctx context.Context, tx *sql.Tx) error {
 	for _, name := range []string{"access_requests_v164", "access_requests_v165"} {

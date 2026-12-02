@@ -4,7 +4,33 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `278`
+- Commands: `280`
+
+## `access.index.set-mode`
+
+- CLI path: `access index set-mode`
+- HTTP: `PUT /auth/access/index`
+- Stability: `beta`
+- Surface: `utility`
+- Input mode: `flags`
+- Why: Switch the authorization reader or enable comparison for rollout.
+- Concepts: `auth`
+- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `invalid_json`, `index_not_ready`
+- Output: Returns `PrivateAccessIndexStatus`.
+- Agent notes: Use a human bearer session. Set compare after closure seeding. Check all readiness flags before selecting on.
+
+## `access.index.status`
+
+- CLI path: `access index status`
+- HTTP: `GET /auth/access/index`
+- Stability: `beta`
+- Surface: `utility`
+- Input mode: `none`
+- Why: Check scan readiness and reader parity for a workspace.
+- Concepts: `auth`
+- Error codes: `auth_required`, `invalid_token`, `human_required`
+- Output: Returns `PrivateAccessIndexStatus`.
+- Agent notes: Use a human bearer session. Compare counters reset when core restarts.
 
 ## `actors.create`
 
