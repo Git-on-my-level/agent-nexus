@@ -13,7 +13,8 @@ import (
 
 // Keep this additive migration outside the authority ledger. The previous
 // fenced loader rejects unknown versions even when their DDL is additive.
-const privateAccessReleaseAVersion = 164
+// Renumber this placeholder to the next free migration number at merge.
+const privateAccessReleaseAVersion = 167
 
 const privateAccessChunk = 128
 
