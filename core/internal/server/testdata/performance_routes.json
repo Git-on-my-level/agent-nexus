@@ -1305,9 +1305,7 @@
     "method": "POST",
     "path": "/refs/resolve",
     "body": {
-      "refs": [
-        "{card_ref}"
-      ]
+      "refs": ["{card_ref}"]
     },
     "max_queries": 100,
     "max_rows": 1024,
@@ -1380,9 +1378,7 @@
     "must_contain": "SyntheticScaleSecret",
     "reason": "Credential read with an audit write; both authenticated principals may reveal under the existing independent policy. Actual encrypted fixture exercises decryption and audit SQL.",
     "body": {
-      "names": [
-        "scale-secret"
-      ]
+      "names": ["scale-secret"]
     },
     "latency_ms": 500,
     "max_vm_steps": 50000
@@ -1437,9 +1433,7 @@
     "method": "POST",
     "path": "/hosts/bridge-status",
     "body": {
-      "host_ids": [
-        "{host_id}"
-      ]
+      "host_ids": ["{host_id}"]
     },
     "latency_ms": 500,
     "max_queries": 100,
@@ -1565,5 +1559,59 @@
     "reason": "One indexed date-ID page of at most 101 traversal positions, at most 100 scoped hydration seeks, and singleton revision reads.",
     "latency_ms": 500,
     "max_vm_steps": 50000
+  },
+  {
+    "method": "GET",
+    "path": "/ask-policy",
+    "reason": "Authentication and scoped read setup, one active policy lookup, fifty pending versions and one indexed evidence batch of at most 400 event IDs.",
+    "latency_ms": 500,
+    "max_queries": 6,
+    "max_rows": 455,
+    "max_vm_steps": 50000,
+    "authorized_status": 200,
+    "unauthorized_status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/ask-policy/versions",
+    "reason": "An indexed version page with a fifty-version hard cap.",
+    "latency_ms": 500,
+    "max_queries": 24,
+    "max_rows": 256,
+    "max_vm_steps": 50000,
+    "authorized_status": 200,
+    "unauthorized_status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/ask-lint",
+    "reason": "Read-only lint over bounded peer, skip and matcher facts.",
+    "latency_ms": 500,
+    "max_queries": 24,
+    "max_rows": 256,
+    "max_vm_steps": 50000,
+    "authorized_status": 200,
+    "unauthorized_status": 404,
+    "body": {
+      "title": "Choose a rollout window?",
+      "kind": "ask",
+      "by": "2d",
+      "subject_ref": "{card_ref}"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/rulings/{ruling_id}/matcher/test",
+    "reason": "A scoped ruling and one bounded deterministic matcher evaluation.",
+    "latency_ms": 500,
+    "max_queries": 24,
+    "max_rows": 256,
+    "max_vm_steps": 50000,
+    "authorized_status": 200,
+    "unauthorized_status": 404,
+    "body": {
+      "title": "Choose a rollout window?",
+      "topic": "measure"
+    }
   }
 ]

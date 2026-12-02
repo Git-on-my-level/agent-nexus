@@ -16,6 +16,7 @@ func renderOrientText(brief map[string]any, identity string) string {
 		identity = firstNonEmpty(anyString(principal["display"]), anyString(principal["id"]))
 	}
 	fmt.Fprintf(&b, "you: %s\n", identity)
+	renderOrientAskPolicy(&b, brief)
 	if raw, present := brief["grants"]; present {
 		grants := stringList(raw)
 		if len(grants) == 0 {

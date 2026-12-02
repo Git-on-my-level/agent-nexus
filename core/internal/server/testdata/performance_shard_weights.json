@@ -510,5 +510,21 @@
   {
     "key": "GET /rulings/projection",
     "milliseconds": 150
+  },
+  {
+    "key": "GET /ask-policy",
+    "milliseconds": 500
+  },
+  {
+    "key": "GET /ask-policy/versions",
+    "milliseconds": 500
+  },
+  {
+    "key": "POST /ask-lint",
+    "milliseconds": 800
+  },
+  {
+    "key": "POST /rulings/{ruling_id}/matcher/test",
+    "milliseconds": 800
   }
 ]

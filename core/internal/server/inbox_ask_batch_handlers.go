@@ -234,7 +234,7 @@ func handleRespondInboxBatch(
 				writeError(w, http.StatusInternalServerError, "internal_error", "batch section is missing its request event ref")
 				return
 			}
-			answerByRef[ref] = inboxRespondAnswer{AskRef: ref, ResponseText: uniformText, Outcome: req.Outcome, RelatedRefs: req.RelatedRefs}
+			answerByRef[ref] = inboxRespondAnswer{AskRef: ref, ResponseText: uniformText, Outcome: req.Outcome, SkipReason: req.SkipReason, RelatedRefs: req.RelatedRefs}
 		}
 	}
 	for _, answer := range req.Answers {
@@ -343,6 +343,12 @@ func handleRespondInboxBatch(
 				"batch_id":            batchID,
 			},
 			"provenance": eventProvenance(),
+		}
+		if !validateSkipReason(w, answer.Outcome, answer.SkipReason) {
+			return
+		}
+		if answer.SkipReason != "" {
+			event["payload"].(map[string]any)["skip_reason"] = strings.TrimSpace(answer.SkipReason)
 		}
 		if err := validateEventReferenceConventions(opts.contract, event, responseRefs); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_request", "batch ask "+ref+": "+err.Error())

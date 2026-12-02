@@ -21,9 +21,11 @@ import {
   SKIP,
   SKIP_MANY,
 } from "$lib/standingRulingSend.js";
+import { POLICY_OPERATIONS } from "$lib/askPolicySend.js";
 
 export const KNOWN_OPERATIONS = Object.freeze(
   new Set([
+    ...POLICY_OPERATIONS,
     "inbox.controls",
     "events.lifecycle",
     "docs.lifecycle",

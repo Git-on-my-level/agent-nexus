@@ -56,12 +56,7 @@ func (b *briefBuild) decisions() ([]map[string]any, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	items, metas, truncated, err := b.renderAsks(append(dated, undated...), len(dated) == briefDecisionCandidates || len(undated) == undatedLimit)
-	if err != nil {
-		return nil, false, err
-	}
-	items, err = b.collapseBatches(items, metas)
-	return items, truncated, err
+	return b.renderReaderDecisions(append(dated, undated...), len(dated) == briefDecisionCandidates || len(undated) == undatedLimit)
 }
 
 // BriefDecision is one ask rendered with the brief.v1 decision shape, including
@@ -291,11 +286,7 @@ func (b *briefBuild) renderDecisionItems(rows []briefAskRow) ([]map[string]any, 
 	if len(rows) > BriefSectionLimit {
 		rows = rows[:BriefSectionLimit]
 	}
-	items, metas, _, err := b.renderAsks(rows, false)
-	if err != nil {
-		return nil, err
-	}
-	items, err = b.collapseBatches(items, metas)
+	items, _, err := b.renderReaderDecisions(rows, false)
 	if err != nil {
 		return nil, err
 	}
@@ -308,6 +299,15 @@ func (b *briefBuild) renderDecisionItems(rows []briefAskRow) ([]map[string]any, 
 		return []map[string]any{}, nil
 	}
 	return items, nil
+}
+
+func (b *briefBuild) renderReaderDecisions(rows []briefAskRow, candidatesTruncated bool) ([]map[string]any, bool, error) {
+	items, metas, truncated, err := b.renderAsks(rows, candidatesTruncated, false)
+	if err != nil {
+		return nil, false, err
+	}
+	items, err = b.collapseBatches(items, metas)
+	return items, truncated, err
 }
 
 func (b *briefBuild) queryIndexedAsks(index, where string, args ...any) ([]briefAskRow, error) {

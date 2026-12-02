@@ -1067,6 +1067,7 @@ Loop (stable):
   ask <title> --situation <text> --impact <text> --recommend <text> --why <text> [--preview]  Request a human decision (remote_coordination_write)
   tell <card> "<headline>" [--body <text>]  Tell a human something that wants no answer; shows on Watch (remote_coordination_write)
   rulings                Read, check and propose standing rulings
+  policy                 Read or propose the workspace ask policy
   await <ask-id|card-ref|access-request:<id>>  Wait for an answer or access decision (read_only)
   done [card] --evidence <url|ref>  Resolve with evidence (remote_coordination_write)
   link <ref>...           Browser link to share with a human (read_only)
@@ -1466,6 +1467,9 @@ Core commands:
   meta ops health      Inspect low-level operational health metadata.
 
 Tip: this is a diagnostic surface; normal agents usually start with anx doctor, anx workspace summary, and anx meta docs.`) + "\n", true
+	}
+	if text, ok := askPolicyHelp(topic); ok {
+		return text, true
 	}
 	if topic == "update" || topic == "update status" || topic == "update now" || topic == "update policy" {
 		return updateUsageText() + "\n", true

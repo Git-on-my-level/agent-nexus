@@ -225,3 +225,7 @@ Add `--dry-run` to run the same live projection checks and show the count
 and first three proposals per target in ruling ID order. The preview can
 use host authentication. It skips proposal submission, local cache writes,
 and scheduled maintenance.
+
+## Filing policy and matchable rulings
+
+A workspace can set a [filing policy](ask-policy.md) and review agent-proposed changes. Core evaluates structured rules at filing time. A human Skip contributes a signal to the filer's next orient and similar asks. An operating ruling can carry a shadow matcher for review before a human activates it. Live answer matchers require workspace opt-in and apply only to reversible questions with the exact recorded proposal.

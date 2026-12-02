@@ -38,6 +38,9 @@ func applyAskIntent(payload map[string]any, again, irreversible bool, cost strin
 // when the ask was filed normally.
 func askRedirectResult(body map[string]any, subjectRef, kind string) (*commandResult, bool) {
 	ruling := asMap(body["ruling"])
+	if ruling == nil && body["answered_by_ruling"] == true {
+		ruling = map[string]any{"ref": body["basis"], "answer": body["answer"]}
+	}
 	switch {
 	case body["deduplicated"] == true:
 		event := asMap(body["event"])
@@ -47,10 +50,14 @@ func askRedirectResult(body map[string]any, subjectRef, kind string) (*commandRe
 		}
 		return priorAskResult(prior, subjectRef, kind), true
 	case body["answered_by_ruling"] == true:
+		answer, ref := anyString(ruling["answer"]), anyString(ruling["ref"])
+		message := "a standing ruling already answers this: " + truncateRunes(answer, 200)
+		if body["basis"] != "" && body["basis"] != nil {
+			message = "core recorded the answer under " + ref + ": " + truncateRunes(answer, 200)
+		}
 		return &commandResult{
-			Data: map[string]any{"created": false, "status": "answered", "answer": anyString(ruling["answer"]), "ruling": ruling, "subject_ref": subjectRef, "kind": kind},
-			Warnings: []output.Warning{askWarning("ask_covered_by_ruling", "a standing ruling already answers this, so nothing reached the human: "+truncateRunes(anyString(ruling["answer"]), 200)+
-				"; act on it and cite "+anyString(ruling["ref"])+", or pass --again if the facts changed", nil)},
+			Data:     map[string]any{"created": false, "status": "answered", "answer": answer, "ruling": ruling, "subject_ref": subjectRef, "kind": kind},
+			Warnings: []output.Warning{askWarning("ask_covered_by_ruling", message+". Cite "+ref+" or explain what changed with --again --why-different.", nil)},
 		}, true
 	case anyString(body["redirected"]) != "":
 		data := map[string]any{"created": false, "status": "told", "ruling": ruling, "subject_ref": subjectRef, "kind": kind, "redirected": body["redirected"]}

@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Groups: `45`
+- Groups: `46`
 
 ## `topics`
 
@@ -96,9 +96,10 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `ask`
 
-- Commands: `6`
+- Commands: `7`
 - Command IDs:
   - `asks.batch.create` (`ask batch`)
+  - `asks.lint` (`ask lint`)
   - `asks.presentation.get` (`ask presentation`)
   - `asks.resolve` (`ask resolve`)
   - `asks.retire` (`ask retire`)
@@ -372,6 +373,17 @@ Generated from `contracts/anx-openapi.yaml`.
   - `plan.set` (`plan set`)
   - `plan.show` (`plan show`)
 
+## `policy`
+
+- Commands: `6`
+- Command IDs:
+  - `asks.policy.confirm` (`policy confirm`)
+  - `asks.policy.edit` (`policy edit`)
+  - `asks.policy.history` (`policy history`)
+  - `asks.policy.propose` (`policy propose`)
+  - `asks.policy.reject` (`policy reject`)
+  - `asks.policy.show` (`policy show`)
+
 ## `ref-edges`
 
 - Commands: `1`
@@ -393,7 +405,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `rulings`
 
-- Commands: `7`
+- Commands: `8`
 - Command IDs:
   - `rulings.confirm` (`rulings confirm`)
   - `rulings.create` (`rulings create`)
@@ -401,6 +413,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `rulings.projection` (`rulings pull`)
   - `rulings.propose` (`rulings propose`)
   - `rulings.revoke` (`rulings revoke`)
+  - `rulings.test` (`rulings test`)
   - `rulings.withdraw` (`rulings withdraw`)
 
 ## `runs`

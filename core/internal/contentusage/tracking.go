@@ -16,6 +16,7 @@ func Tables() []string {
 		"runs", "agent_presence", "agent_progress_notes", "agent_sessions", "work_participants",
 		"actors", "agents", "hosts", "secrets", "workspace_dashboard", "pm_records",
 		"standing_rulings", "standing_ruling_withdrawals",
+		"ask_policy", "ask_policy_revision", "ask_lint_findings", "ask_skip_signals", "ruling_matchers", "ruling_match_log",
 		"observation_investigation_specs", "series_adapters", "series_definitions",
 		"series_labels", "series_points", "series_daily",
 	}

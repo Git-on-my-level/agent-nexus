@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 
+	"agent-nexus-core/internal/asklint"
+	"agent-nexus-core/internal/askpolicy"
 	"agent-nexus-core/internal/askpresentation"
 	"agent-nexus-reviewlinks"
 )
@@ -20,7 +22,7 @@ func WithHumanAskRequester(ctx context.Context) context.Context {
 	return context.WithValue(ctx, humanAskRequesterKey{}, true)
 }
 
-func prepareAskReviewLinks(ctx context.Context, payload map[string]any) error {
+func deriveAskReviewLinks(payload map[string]any) error {
 	if err := askpresentation.ValidateReviewLinks(payload); err != nil {
 		return workInvalid(err.Error())
 	}
@@ -28,9 +30,6 @@ func prepareAskReviewLinks(ctx context.Context, payload map[string]any) error {
 	// Decide can turn readable card refs into workspace-relative links.
 	if links := reviewlinks.Derive(payload, nil); len(links) > 0 {
 		payload["review_links"] = reviewlinks.Objects(links)
-	}
-	if askReviewLinksMode() == "enforce" && missingAskReviewLink(ctx, payload) {
-		return ErrReviewLinkRequired
 	}
 	return nil
 }
@@ -69,4 +68,23 @@ func AskReviewLinkWarning(ctx context.Context, event map[string]any) map[string]
 		return nil
 	}
 	return map[string]any{"code": reviewlinks.RequiredCode, "message": reviewlinks.RequiredMessage, "ask_ref": event["ref"]}
+}
+
+func effectiveAskReviewLinks(payload map[string]any) []reviewlinks.Link {
+	links := reviewlinks.Effective(payload)
+	if strings.TrimSpace(anyStringValue(payload["batch_id"])) != "" {
+		links = append(links, reviewlinks.Effective(asMapValue(payload["batch_context"]))...)
+	}
+	return links
+}
+
+// AskReviewLintWarning keeps the legacy warning receipt shape for callers
+// that have not adopted structured findings.
+func AskReviewLintWarning(event map[string]any, lint asklint.Result) map[string]any {
+	for _, f := range lint.Findings {
+		if f.Code == reviewlinks.RequiredCode && !f.Waived && f.Level == askpolicy.Warn {
+			return map[string]any{"code": f.Code, "message": f.Message, "ask_ref": event["ref"]}
+		}
+	}
+	return nil
 }

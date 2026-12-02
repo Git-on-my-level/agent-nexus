@@ -279,6 +279,10 @@ export function isHumanWorkspacePrincipal(agent) {
   if (agent.principal_kind === "human") {
     return true;
   }
+  // Local and e2e readers are actor rows tagged human, without principal_kind.
+  if (Array.isArray(agent.tags) && agent.tags.map(String).includes("human")) {
+    return true;
+  }
   const method = String(agent.auth_method ?? "")
     .trim()
     .toLowerCase();

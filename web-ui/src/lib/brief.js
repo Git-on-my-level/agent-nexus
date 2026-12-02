@@ -17,6 +17,7 @@ import {
 } from "../../../contracts/gen/ts/dist/enums.js";
 import { normalizeLoop } from "$lib/loops.js";
 import { normalizeBatch } from "$lib/decideBatch.js";
+import { askLintFields } from "$lib/askLint.js";
 import {
   normalizeAskPresentation,
   normalizeFyi,
@@ -107,6 +108,7 @@ export function normalizeDecision(raw) {
     workspace: text(raw.workspace),
     title: text(raw.title) || ref,
     ...normalizeAskPresentation(raw),
+    ...askLintFields(raw),
     requestedBy: actor(raw.requested_by),
     createdAt: text(raw.created_at),
     decideBy: text(raw.decide_by),

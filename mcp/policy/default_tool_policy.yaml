@@ -163,6 +163,27 @@ commands:
   "agent.wakeups.stream":
     classification: unsupported_streaming
     reason: "SSE stream needs a bounded read adapter before MCP exposure"
+  "asks.lint":
+    classification: unsupported_other
+    reason: "Draft checking is available through the CLI and workspace API."
+  "asks.policy.show":
+    classification: unsupported_other
+    reason: "Workspace filing policy is available through the CLI and workspace API."
+  "asks.policy.edit":
+    classification: unsupported_other
+    reason: "Direct policy edits require a human principal through the workspace API."
+  "asks.policy.propose":
+    classification: unsupported_other
+    reason: "Use the CLI proposal workflow to collect evidence and file a merge patch."
+  "asks.policy.confirm":
+    classification: unsupported_other
+    reason: "Policy versions are confirmed through the human review workflow."
+  "asks.policy.reject":
+    classification: unsupported_other
+    reason: "Policy versions are rejected through the human review workflow."
+  "asks.policy.history":
+    classification: unsupported_other
+    reason: "Policy revision history is available through the CLI and workspace API."
   "asks.presentation.get":
     classification: exposed_read
     reason: "Scoped point read of ask presentation and concurrency token."
@@ -791,6 +812,9 @@ commands:
   "rulings.confirm":
     classification: unsupported_other
     reason: "Humans confirm in Decide; an agent uses the CLI confirm command, citing an ask that lists each ruling's content digest and that a human answered Confirm all."
+  "rulings.test":
+    classification: unsupported_other
+    reason: "Use the CLI test workflow to evaluate a sample ask against a stored matcher."
   "rulings.withdraw":
     classification: unsupported_other
     reason: "Use the CLI withdraw command, which withdraws related proposals together and refreshes the cached projection."

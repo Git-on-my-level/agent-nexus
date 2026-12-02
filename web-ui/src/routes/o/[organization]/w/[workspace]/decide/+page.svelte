@@ -37,6 +37,8 @@
   import DecisionCard from "$lib/components/decide/DecisionCard.svelte";
   import StakesBadges from "$lib/components/decide/StakesBadges.svelte";
   import StandingRulings from "$lib/components/decide/StandingRulings.svelte";
+  import PolicyProposals from "$lib/components/decide/PolicyProposals.svelte";
+  import AskLintChip from "$lib/components/decide/AskLintChip.svelte";
   import { sentBackItemIds } from "$lib/standingRulings.js";
   import DecideBulkBar from "$lib/components/decide/DecideBulkBar.svelte";
   import DecidePick from "$lib/components/decide/DecidePick.svelte";
@@ -479,6 +481,12 @@
         {/if}
       </span>
     {/snippet}
+    {#snippet actions()}
+      <a
+        class="inline-flex items-center text-meta text-fg-muted hover:text-fg max-lg:min-h-11"
+        href={href("/decide/preferences")}>How I like to be asked</a
+      >
+    {/snippet}
   </WorkspacePageHeader>
 
   <DecideNotices
@@ -490,6 +498,7 @@
   />
 
   <DecideHistory data={$brief.data} {href} />
+  <PolicyProposals {href} />
 
   {#if $brief.data && (decisions.length || $pendingSkip)}
     <DecideBulkBar
@@ -659,6 +668,7 @@
                           .title}</span
                       >{/if}</span
                   >
+                  <AskLintChip lint={decision.lint} compact />
                   {#if wait}
                     <span
                       class="shrink-0 tabular-nums {wait.long

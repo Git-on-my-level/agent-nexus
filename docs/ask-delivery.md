@@ -59,6 +59,10 @@ on the server to reject them with HTTP 422, or `off` to accept them silently.
 Use `--no-review-link --reason "…"` with a reason of at least 10 characters to
 record an exception.
 
+## Check workspace filing policy
+
+Use `anx orient` to read the workspace's filing preferences and `anx ask lint --from-file ask.md` to check a draft before sending it. A human skip is feedback for the filer and can include a reason. See [Workspace ask policy](ask-policy.md) for lint levels, waivers, and matcher effects.
+
 ## Filing related asks as one batch
 
 ```bash

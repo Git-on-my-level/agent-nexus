@@ -373,7 +373,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `35`
+- Commands: `43`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.asks.list`
@@ -384,6 +384,13 @@ Generated from `contracts/anx-openapi.yaml`.
   - `asks.batch.create`
   - `asks.delivery`
   - `asks.get`
+  - `asks.lint`
+  - `asks.policy.confirm`
+  - `asks.policy.edit`
+  - `asks.policy.history`
+  - `asks.policy.propose`
+  - `asks.policy.reject`
+  - `asks.policy.show`
   - `asks.presentation.get`
   - `asks.retire`
   - `asks.revise`
@@ -408,6 +415,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `rulings.projection`
   - `rulings.propose`
   - `rulings.revoke`
+  - `rulings.test`
   - `rulings.withdraw`
   - `watch.trends`
 

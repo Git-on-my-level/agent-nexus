@@ -142,6 +142,10 @@ func (a *App) repeatedAskBatch(ctx context.Context, cfg config.Resolved, entries
 	priors := make([]*priorAsk, len(entries))
 	repeated := []string{}
 	for index := range entries {
+		if entries[index].Again {
+			continue
+		}
+
 		if priors[index] = priorAskIn(events, entries[index].Title); priors[index] != nil {
 			repeated = append(repeated, fmt.Sprintf("asks[%d] is %s", index, priors[index].ref))
 		}

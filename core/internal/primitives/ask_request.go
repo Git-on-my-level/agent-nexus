@@ -1,6 +1,7 @@
 package primitives
 
 import (
+	"agent-nexus-core/internal/asklint"
 	"agent-nexus-core/internal/plans"
 	"agent-nexus-core/internal/schema"
 	"context"
@@ -45,6 +46,19 @@ func (s *Store) AppendTaskAttentionEvent(ctx context.Context, actor string, even
 		return nil, err
 	}
 	return stored, nil
+}
+
+// AppendTaskAttentionEventWithReplay commits an ask or matcher-made fyi
+// with its original receipt in the same transaction.
+func (s *Store) AppendTaskAttentionEventWithReplay(ctx context.Context, actor, key, hash string, event map[string]any, render func(map[string]any) (int, map[string]any)) (IdempotencyReplay, error) {
+	return s.executeWithReplayStatus(ctx, "events.create", actor, key, hash, func(ctx context.Context) (int, map[string]any, error) {
+		stored, err := s.AppendTaskAttentionEvent(ctx, actor, event)
+		if err != nil {
+			return 0, nil, err
+		}
+		status, receipt := render(stored)
+		return status, receipt, nil
+	})
 }
 
 // appendTaskAttentionEventTx validates and inserts one task-addressed ask
@@ -133,6 +147,11 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 		}
 	}
 	kind := strings.TrimSpace(anyStringValue(payload["kind"]))
+	now := time.Now().UTC()
+	lintAsk, err := readAskLintPayload(payload, now)
+	if err != nil {
+		return nil, nil, err
+	}
 	var proposals []string
 	if raw := payload["response_proposals"]; raw != nil {
 		proposals, err = normalizeStringSlice(raw)
@@ -146,52 +165,25 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 			distinct[proposal] = true
 		}
 	}
-	if kind == "" || kind == "ask" {
+	if kind == "" || kind == "ask" || kind == "approval" {
 		if choice, exists := payload["default"]; exists {
 			text, ok := choice.(string)
 			if !ok || text == "" || !slices.Contains(proposals, text) {
 				return nil, nil, workInvalid("default must equal one response proposal")
 			}
 		}
-		now := time.Now().UTC()
 		raw := anyStringValue(payload["by"])
 		if raw == "" {
 			payload["by"] = now.Add(plans.NoPromiseFallback).Format(time.RFC3339Nano)
-		} else if _, ok := plans.ParseWhen(raw, now); !ok {
-			return nil, nil, workInvalid("by must be a date, timestamp or positive duration")
 		}
 	}
-	if (kind == "" || kind == "ask") && len(distinct) < 2 {
+	var result *asklint.Result
+	var hits []matchedAskRuling
+	if (kind == "" || kind == "ask" || kind == "approval") && len(distinct) < 2 {
 		askToTell(body, payload, subject, "")
-	} else if kind := strings.TrimSpace(anyStringValue(payload["kind"])); (kind == "" || kind == "ask") && payload["again"] != true && strings.TrimSpace(anyStringValue(payload["batch_id"])) == "" {
-		// One question, one row: a repeat by the same requester about the
-		// same card returns the open or already-answered ask, and a question
-		// a standing ruling covers returns the ruling. --again files a new
-		// row when the facts changed.
-		requester := firstNonEmpty(strings.TrimSpace(anyStringValue(payload["requester_actor_id"])), actor)
-		duplicate, err := existingDuplicateAskTx(ctx, tx, requester, strings.TrimSpace(anyStringValue(payload["recipient_actor_id"])), subject, anyStringValue(payload["title"]), strings.TrimPrefix(strings.TrimSpace(anyStringValue(payload["supersedes"])), "event:"), anyStringValue(prepared.Body["id"]))
+	} else {
+		result, hits, err = s.prepareAskFilingTx(ctx, tx, actor, subject, anyStringValue(prepared.Body["id"]), body, payload, lintAsk, now)
 		if err != nil {
-			return nil, nil, err
-		}
-		if duplicate != nil {
-			return nil, nil, duplicate
-		}
-		ruling, err := standingRulingForAskTx(ctx, tx, requester, anyStringValue(payload["title"]))
-		if err != nil {
-			return nil, nil, err
-		}
-		if ruling != nil {
-			if ruling.Kind != RulingKindNotADecision {
-				return nil, nil, &RulingAppliedError{Ruling: *ruling}
-			}
-			if err = recordStandingRulingUseTx(ctx, tx, ruling.ID, time.Now()); err != nil {
-				return nil, nil, err
-			}
-			askToTell(body, payload, subject, "ruling:"+ruling.ID)
-		}
-	}
-	if body["type"] == "human_attention_requested" {
-		if err := prepareAskReviewLinks(ctx, payload); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -202,6 +194,15 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 		return nil, nil, err
 	}
 	if err = insertPreparedEvent(ctx, tx, prepared); err != nil {
+		return nil, nil, err
+	}
+	if result != nil {
+		if err = storeAskLintTx(ctx, tx, anyStringValue(prepared.Body["id"]), *result, now); err != nil {
+			return nil, nil, err
+		}
+		prepared.Body["ask_lint"] = *result
+	}
+	if err = recordMatcherHitsTx(ctx, tx, anyStringValue(prepared.Body["id"]), hits, asMapValue(prepared.Body["payload"]), now); err != nil {
 		return nil, nil, err
 	}
 	if topic != "" && body["type"] == "human_attention_requested" {

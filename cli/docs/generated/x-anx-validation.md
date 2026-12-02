@@ -4,9 +4,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `272`
+- Command operations: `280`
 - Baseline-allowed required-field gaps: `120`
-- Missing recommended examples: `221`
+- Missing recommended examples: `229`
 
 ## Baseline gap counts
 
@@ -178,6 +178,13 @@ Generated from `contracts/anx-openapi.yaml`.
 - `asks.batch.create` `POST /asks/batch`
 - `asks.delivery` `POST /asks/{ask_id}/delivery`
 - `asks.get` `GET /asks/{ask_id}`
+- `asks.lint` `POST /ask-lint`
+- `asks.policy.confirm` `POST /ask-policy/{version}/confirm`
+- `asks.policy.edit` `PUT /ask-policy`
+- `asks.policy.history` `GET /ask-policy/versions`
+- `asks.policy.propose` `POST /ask-policy/propose`
+- `asks.policy.reject` `POST /ask-policy/{version}/reject`
+- `asks.policy.show` `GET /ask-policy`
 - `asks.presentation.get` `GET /asks/{ask_id}/presentation`
 - `asks.resolve` `POST /asks/{ask_id}/resolve`
 - `asks.retire` `POST /asks/{ask_id}/retire`
@@ -306,6 +313,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - `rulings.projection` `GET /rulings/projection`
 - `rulings.propose` `POST /rulings/propose`
 - `rulings.revoke` `POST /rulings/{ruling_id}/revoke`
+- `rulings.test` `POST /rulings/{ruling_id}/matcher/test`
 - `rulings.withdraw` `POST /rulings/withdraw`
 - `runs.get` `GET /runs/{run_id}`
 - `runs.list` `GET /runs`

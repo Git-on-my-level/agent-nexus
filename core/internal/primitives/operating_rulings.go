@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"agent-nexus-core/internal/askmatcher"
+	"agent-nexus-core/internal/auth"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -50,6 +52,7 @@ type OperatingRulingProposal struct {
 	StatusHint       string                    `json:"status_hint,omitempty"`
 	SupersededByHint string                    `json:"superseded_by_hint,omitempty"`
 	Relations        []OperatingRulingRelation `json:"relations,omitempty"`
+	Matcher          *askmatcher.Spec          `json:"matcher,omitempty"`
 	RequestKey       string                    `json:"idempotency_key"`
 }
 
@@ -62,6 +65,8 @@ type OperatingRuling struct {
 	MatchKind, MatchTitle, MatchRequester string
 	Uses                                  int
 	LastUsedAt                            string
+	Preview                               *askmatcher.Preview
+	previewRefs                           []string
 }
 
 // OperatingRulingDecision is the answered ask an agent cites to confirm. It
@@ -70,12 +75,20 @@ type OperatingRuling struct {
 // content being confirmed.
 type OperatingRulingDecision struct {
 	Ref, DecidedFor, Shown string
+	HumanActor, Mode       string
+	Principal              auth.Principal
 }
 
 // ContentDigest names a ruling's exact content as "<id>@<16 hex>". A
 // confirmation ask lists it, so a reproposed ID with other text needs a new ask.
 func (r OperatingRuling) ContentDigest() string {
-	raw, _ := json.Marshal([]any{r.Scope, r.Topic, r.Title, r.Body, r.SourceQuote, r.Source, r.Aliases, r.Relations, r.StatusHint, r.SupersededByHint})
+	fields := []any{r.Scope, r.Topic, r.Title, r.Body, r.SourceQuote, r.Source, r.Aliases, r.Relations, r.StatusHint, r.SupersededByHint}
+	if r.Matcher != nil {
+		spec := *r.Matcher
+		spec.Mode = ""
+		fields = append(fields, spec)
+	}
+	raw, _ := json.Marshal(fields)
 	sum := sha256.Sum256(raw)
 	return r.RulingID + "@" + hex.EncodeToString(sum[:8])
 }
@@ -90,6 +103,12 @@ func (r OperatingRuling) JSON() map[string]any {
 	out["source_quote"], out["aliases"], out["relations"] = r.SourceQuote, r.Aliases, r.Relations
 	out["status"], out["active"] = r.Status, r.Status == "active"
 	out["content_digest"] = r.ContentDigest()
+	if r.Matcher != nil {
+		out["matcher"] = r.Matcher
+	}
+	if r.Preview != nil {
+		out["preview"] = r.Preview
+	}
 	if r.MatchTitle != "" {
 		out["match"] = map[string]any{"kind": r.MatchKind, "title": r.MatchTitle, "requester": r.MatchRequester}
 		out["answer"] = r.Body
@@ -288,6 +307,33 @@ func (s *Store) ProposeOperatingRuling(ctx context.Context, actor string, p Oper
 			return OperatingRuling{}, err
 		}
 	}
+	var preview storedRulingPreview
+	if p.Matcher != nil {
+		if p.StatusHint != "" {
+			return OperatingRuling{}, workInvalid("imported ruling states cannot carry a new matcher")
+		}
+		m, err := askmatcher.Compile(*p.Matcher)
+		if err != nil {
+			return OperatingRuling{}, workInvalid(err.Error())
+		}
+		if err = m.ValidateProposal(now); err != nil {
+			return OperatingRuling{}, workInvalid(err.Error())
+		}
+		policy, err := s.activeAskPolicy(ctx, tx)
+		if err != nil {
+			return OperatingRuling{}, err
+		}
+		preview, err = s.previewRulingMatcher(ctx, tx, m, actor, now, policy)
+		if err != nil {
+			return OperatingRuling{}, err
+		}
+		if m.Effect == "answer" && preview.ByOutcome["answered"] < 3 {
+			if err := requireRulingMatcherSource(ctx, tx, p.Source, p.SourceQuote); err != nil {
+				return OperatingRuling{}, err
+			}
+		}
+		p.Matcher = &m.Spec
+	}
 	created := now.UTC().Format(time.RFC3339Nano)
 	_, err = tx.ExecContext(ctx, `INSERT INTO standing_rulings
 	 (id,title_key,kind,question,created_by,created_at,ruling_id,ruling_title,aliases_json,scope,topic,body,source_quote,source,relations_json,status,status_hint,superseded_by_hint)
@@ -301,7 +347,14 @@ func (s *Store) ProposeOperatingRuling(ctx context.Context, actor string, p Oper
 			return OperatingRuling{}, operatingRulingError(err)
 		}
 	}
-	return OperatingRuling{OperatingRulingProposal: p, Status: "proposed", CreatedAt: created, CreatedBy: actor}, tx.Commit()
+	result := OperatingRuling{OperatingRulingProposal: p, Status: "proposed", CreatedAt: created, CreatedBy: actor}
+	if p.Matcher != nil {
+		if err := saveRulingMatcher(ctx, tx, result, preview); err != nil {
+			return OperatingRuling{}, err
+		}
+		result.Preview = &preview.Preview
+	}
+	return result, tx.Commit()
 }
 
 func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, decision OperatingRulingDecision, now time.Time) (OperatingRuling, error) {
@@ -316,6 +369,13 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 	r, err := scanOperatingRuling(tx.QueryRowContext(ctx, "SELECT "+operatingRulingColumns+" FROM standing_rulings WHERE ruling_id=? AND (source_ask_id='' OR EXISTS(SELECT 1 FROM events e WHERE e.id=source_ask_id))", id))
 	if err != nil {
 		return r, err
+	}
+	changed, err := s.confirmRulingMatcher(ctx, tx, &r, actor, decision, now)
+	if err != nil {
+		return r, err
+	}
+	if changed {
+		return r, tx.Commit()
 	}
 	// The cited ask must cover this exact content, whatever the current state.
 	if decision.Ref != "" && !strings.Contains(decision.Shown, r.ContentDigest()) {

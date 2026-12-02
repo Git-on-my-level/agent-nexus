@@ -14,6 +14,7 @@ export const BRIEF_COMPUTED_FIELDS = new Set([
   "decisions.overdue_for",
   "decisions.blocks",
   "decisions.priority",
+  "decisions.lint",
   "initiatives.parent_ref",
   "initiatives.rollup",
   "initiatives.outcome",

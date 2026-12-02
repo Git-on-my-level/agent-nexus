@@ -140,6 +140,35 @@ it records outcome `skipped` with a note that nothing was decided, makes no
 ruling, and lets the requester ask again later. Access, host and PM decisions
 cannot be skipped and stay in the list. Skips wait behind their own Undo.
 
+**How I like to be asked** (`/decide/preferences`, linked from Decide's
+header) is the workspace ask policy as a short preferences sheet: the notes
+agents read before they ask, then strictness (Off / Warn / Enforce, with an
+optional date enforcement starts), "Always require a link for approvals" and
+a word cap, then every rule in plain sentences and the raw JSON behind
+Advanced, then the version history with Restore (a new version). Version 0
+shows an empty state with a one-click solo-founder preset. Proposed policy
+versions appear at the top of Decide as items: the change as plain
+sentences, the notes as a line diff, the proposer, rationale, quote and
+evidence, Confirm change / Reject, and a mark when the change loosens what
+agents must do. A pending ruling with a matcher reads as one sentence plus
+its frozen history preview and confirms in shadow; Standing rulings show
+each matcher's sentence, effect, Shadow/Live, uses and expiry, with Go live
+for a shadow matcher the preferences allow. Decide renders a policy chip
+when the decision or batch member includes filed findings. The expanded
+chip shows the findings in plain language, any filer explanations supplied
+with the decision, and an informational note about similar skips. The
+current core projection supplies filed findings on `your_asks`. The Decide
+projection still needs findings on the reader's decisions and batch members.
+
+The preferences sheet checkpoints notes, rules, raw JSON and the base
+version in the reader's device draft. Save and restore persist the request
+before sending it through the mutation outbox. The PUT's `base_version`
+fences retries. After a 409 the sender checks whether the active version
+matches the saved request. If the version has changed again, the request
+needs review. **Review the latest** shows both versions and keeps the
+reader's draft for merging. Proposal decisions use the outbox and core
+returns the same version when it already has the requested status.
+
 **Watch** (`/watch`) is outcomes per workspace, built from the brief. The
 Initiatives list (`InitiativeRollupList`, rules in `watchList.js`) has one
 row per top-level initiative, with children and loops folded away and cards

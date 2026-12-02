@@ -12,6 +12,7 @@
     isOlderTabRow,
     olderTabKeys,
   } from "$lib/outboxOperations.js";
+  import { policyEditConflict } from "$lib/askPolicySend.js";
   import Time from "$lib/time/Time.svelte";
   import { attachmentFile } from "$lib/attachmentWork.js";
   let { target = "", entry: provided = null } = $props();
@@ -97,7 +98,12 @@
         confirmed.
       </p>
     {/if}
-    {#if entry.state !== "sent" && isSkip}
+    {#if policyEditConflict(entry)}
+      <p class="mt-1 text-fg-muted">
+        Preferences changed before this request could be saved.
+      </p>
+      <a class="ui-prose-link" href={entry.href}>Review the latest</a>
+    {:else if entry.state !== "sent" && isSkip}
       <p class="mt-1 text-fg-muted">
         {olderTab
           ? OLDER_TAB_HELP

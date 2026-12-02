@@ -193,7 +193,7 @@ var recentMigrations = append([]migration{
 			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
 	}},
 	{Version: admissionLedger1Version, AfterApply: prepareAdmissionLedger1Retirement, Verify: verifyAdmissionLedger1Retired},
-}, append(compressionMigrations(), accessRequestsMigration)...)
+}, append(compressionMigrations(), accessRequestsMigration, askPolicyMigration)...)
 
 func compressionMigrations() []migration {
 	if storagecodec.StorageCompressionPhase2 {
@@ -208,6 +208,10 @@ func compressionMigrations() []migration {
 // access.admin; legacy pending rows expire 14 days after they were made.
 // Version 165: 164 is storage compression on main (#595).
 var accessRequestsMigration = migration{Version: 165, AfterApply: upgradeAccessRequests}
+
+// Version 167: ask policy, lint findings, ruling matchers and skip signals.
+// Take the next free number when rebasing; keep it in this one place.
+var askPolicyMigration = migration{Version: 167, AfterApply: installAskPolicy}
 
 func upgradeAccessRequests(ctx context.Context, tx *sql.Tx) error {
 	for _, name := range []string{"access_requests_v164", "access_requests_v165"} {

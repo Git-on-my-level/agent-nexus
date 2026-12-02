@@ -19,6 +19,13 @@ var ErrMutationReplayConflict = fmt.Errorf("%w: idempotency key conflicts with a
 // Nested primitive transactions remain scoped savepoints, including default-board
 // creation, revision content and projection maintenance. No legacy ID adoption.
 func (s *Store) ExecuteWithReplay(ctx context.Context, scope, actor, key, hash string, status int, run func(context.Context) (map[string]any, error)) (IdempotencyReplay, error) {
+	return s.executeWithReplayStatus(ctx, scope, actor, key, hash, func(ctx context.Context) (int, map[string]any, error) {
+		out, err := run(ctx)
+		return status, out, err
+	})
+}
+
+func (s *Store) executeWithReplayStatus(ctx context.Context, scope, actor, key, hash string, run func(context.Context) (int, map[string]any, error)) (IdempotencyReplay, error) {
 	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
 		s.quotaMu.Lock()
 		defer s.quotaMu.Unlock()
@@ -42,7 +49,7 @@ func (s *Store) ExecuteWithReplay(ctx context.Context, scope, actor, key, hash s
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		response, err := run(ctx)
+		status, response, err := run(ctx)
 		if err != nil {
 			return err
 		}

@@ -1,0 +1,37 @@
+# Workspace ask policy
+
+Core evaluates filing policy and ruling matchers with deterministic code. Policy notes give agents workspace-authored guidance. They are never executed.
+
+## Read and roll out policy
+
+Run `anx policy show` to read the active rules, current enforcement and available proposals. Version 0 preserves existing filing behavior, including the legacy review-link check. A human can initialize a policy using `anx policy init --preset minimal|solo-founder|team` or edit the active version with `anx policy edit`. Supply `--from-file policy.json` for automation. The edit file contains `rules`, `notes_md` and an optional `change_note` and `base_version`. The CLI otherwise reads the active version and opens `$EDITOR`.
+
+The `solo-founder` preset starts in warn mode. After 22 UTC calendar days, missing required review links and normalized duplicates become enforceable. The remaining rules keep warning. New workspaces start at version 0. Use a policy edit to lower strictness or disable automatic ruling effects. Operators can cap lint using `ANX_ASK_LINT=off|warn|enforce`. The existing `ANX_ASK_REVIEW_LINKS=off|warn|enforce` setting retains explicit control of the review-link rule.
+
+The policy accepts typed settings for required fields, review topics and link kinds, length and deadline limits, batching, per-rule lint levels and waivers, and ruling breadth limits. `enforce_after` defers enforce-level rules to that UTC date. `anx orient` includes the active rules and a bounded excerpt of workspace-authored notes.
+
+An agent can offer a JSON Merge Patch using `anx policy propose --patch patch.json --why "Explain the change" --quote "Quote the human" --evidence event:<id>`. Pass `--notes-file` to propose prose. One to eight evidence events must be readable by the proposer. Reviewers see only evidence they can read. The proposal remains available for a decision. Each proposer can keep three pending versions. A human can confirm or reject a version directly. For changes that preserve or tighten enforcement, the proposer can cite a readable, never-revised ask that a human answered exactly `Confirm policy v<N>` or `Reject policy v<N>`. A relaxing version requires a direct human decision. Use `anx policy history` to see version and decision metadata. Older versions retain their digest after their full rules and notes are compacted.
+
+## File or check an ask
+
+Use `anx ask lint --from-file ask.md` to combine local authoring checks with the server's current policy. This sends the draft to the workspace for evaluation. `anx ask --preview` is the offline view of Decide copy and local lint.
+
+A filing may include a topic, an explicit decision clock, a default proposal for reversible asks, review links, and up to eight matcher facets. Use `--facet key=value` with slug keys and values of at most 80 characters. Findings explain missing fields, caps, review links, related open asks, prior skips, and applicable rulings. At enforce, a blocking response includes both the structured findings and a sentence for every blocking problem. Older CLIs can show the prose. Batch rejection rolls back all members and reports their findings together.
+
+If a duplicate's facts changed, use `--again --why-different "Explain the changed facts"`. Where policy permits, use `--waive code=reason` with a reason of at least 10 characters. The legacy review-link waiver is `--no-review-link --reason "Explain the review link exception"`.
+
+A human Skip may include a short reason. It records feedback for the filer. Similar questions can still be filed, and receive an info-level `recently_skipped` finding. Orient shows up to 20 of the reader's own skips from the last 14 days. Core prunes skip signals after 30 days.
+
+## Propose and test a matcher
+
+An operating ruling may describe a class of asks with one to eight structured predicates and an optional RE2 regex that narrows the match. For example, add `--match topic=workflow-edit --match 'repo~owner/*' --regex '(?i)publish' --effect surface` to a ruling proposal. Use `anx rulings test R-YYYYMMDD-NN --ask-file ask.md` to check a saved matcher. `anx rulings show <id>` displays its frozen history preview. The preview covers up to 500 of the proposer's readable recent asks in 90 days and gates broad rules and proposed automatic answers.
+
+The `title_key` predicate and batching field use lowercase title keys and preserve digits. Exact-title standing rulings also preserve digits. Duplicate lint and recent skip signals group titles with changing numbers.
+
+A human can confirm a matcher live or choose shadow only. In shadow, core records matching filings without applying effects. A human can promote a shadow matcher to live from Standing rulings. Live `surface` adds a lint finding. `tell` files an FYI and `answer` records a verbatim proposal and an FYI for a reversible decision. Workspace policy defaults to `auto_resolve=off`. A live `tell` needs `tell` or `answer_reversible`, and a live `answer` requires `answer_reversible`. Both require direct human confirmation and an expiry within 180 days. If the filer proposed the matcher, the match becomes advice. Batch members receive matcher advice and retain their shared decision workflow. Expiry is fixed when the matcher is proposed. To replace an expired matcher, propose a new ruling with a fresh expiry. A human can revoke the ruling through Decide.
+
+## HTTP
+
+Use `GET /ask-policy` for the active policy and pending proposals. `PUT /ask-policy` takes `base_version`, `rules`, `notes_md` and optional `change_note`. A stale base returns 409. `POST /ask-policy/propose` takes `base_version`, `patch`, optional `notes_md`, `rationale`, `source_quote`, `evidence`, and `idempotency_key`. `POST /ask-policy/{version}/confirm` and `/reject` accept an optional `decision_ref`. `GET /ask-policy/versions` supports `before` and `limit`.
+
+`POST /ask-lint` and `POST /rulings/{ruling_id}/matcher/test` take a sample in the create-event request shape and are read-only. `POST /events` and `POST /asks/batch` return structured `ask_lint` results. A blocking 422 puts findings under `error.ask_lint`, with legacy `review_link_required` when it is the only blocking rule. A response to an inbox item or batch member can include `skip_reason` with `outcome: skipped`.

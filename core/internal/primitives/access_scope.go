@@ -156,7 +156,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			return
 		}
 		materialization := ""
-		if snapshot != nil && snapshot.candidates || table == "document_search_postings" || table == "series_points" || strings.HasPrefix(table, "brief_") || table == "attention_placements" || table == "standing_rulings" {
+		if snapshot != nil && snapshot.candidates || table == "document_search_postings" || table == "series_points" || strings.HasPrefix(table, "brief_") || table == "attention_placements" || table == "standing_rulings" || table == "ask_skip_signals" || table == "ask_lint_findings" || table == "ruling_matchers" {
 			// Repeated endpoint and projection probes must retain indexed seeks
 			// through the privacy predicate. Materializing these shadows would
 			// copy workspace relations before candidate selection.
@@ -200,6 +200,17 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	}
 	add("brief_notes", denied("card", "_row.card_id")+" AND "+denied("event", "_row.event_id"))
 	add("brief_asks", denied("event", "_row.ask_id"))
+	// Duplicate lint may report the existence of a matching hidden peer.
+	// Only this bounded candidate relation can examine such a row, and the
+	// consuming statement emits booleans in place of its identity and title.
+	if needed["ask_lint_peer_candidates"] {
+		visible := denied("event", "_row.ask_id")
+		graph += ", ask_lint_peer_candidates AS NOT MATERIALIZED (SELECT _row.*, (" + visible + ") AS visible FROM main.brief_asks _row)"
+	}
+	add("ask_lint_findings", denied("event", "_row.ask_id"))
+	add("ask_skip_signals", denied("event", "_row.ask_id")+" AND "+cleanJSON("_row.reason"))
+	add("ruling_matchers", denied("ruling", "_row.ruling_id")+" AND "+cleanJSON("_row.predicates_json")+" AND "+cleanJSON("_row.answer"))
+	add("ruling_match_log", denied("event", "_row.ask_id")+" AND "+denied("ruling", "_row.ruling_id"))
 	add("brief_ask_blocks", denied("event", "_row.ask_id"))
 	add("brief_dirty", denied("card", "_row.card_id"))
 	add("brief_plan_refs", denied("card", "_row.card_id")+" AND "+denied("plan", "_row.card_id"))

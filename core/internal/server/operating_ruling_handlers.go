@@ -105,6 +105,7 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 	var body struct {
 		RequestKey  string `json:"idempotency_key"`
 		DecisionRef string `json:"decision_ref"`
+		Mode        string `json:"mode"`
 	}
 	if !decodeJSONBody(w, r, &body) || !requireRulingRequestKey(w, body.RequestKey) {
 		return
@@ -126,6 +127,9 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 	if ref != "" {
 		request["decision_ref"] = ref
 	}
+	if body.Mode != "" {
+		request["mode"] = body.Mode
+	}
 	status, payload, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.confirm", principal.ActorID, body.RequestKey, request, http.StatusOK, func(ctx context.Context) (map[string]any, error) {
 		var decision primitives.OperatingRulingDecision
 		if ref != "" {
@@ -135,6 +139,7 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 				return nil, fmt.Errorf("%w: %s", primitives.ErrInvalidWorkRequest, problem)
 			}
 		}
+		decision.Mode, decision.Principal = body.Mode, *principal
 		ruling, err := store.ConfirmOperatingRuling(ctx, principal.ActorID, id, decision, time.Now())
 		if err != nil {
 			return nil, err
@@ -187,7 +192,7 @@ func answeredRulingDecision(ctx context.Context, opts handlerOptions, store oper
 		return primitives.OperatingRulingDecision{}, `the human's answer must be exactly "Confirm all" or "Confirm ` + id + `"`
 	}
 	shown := anyString(askPayload["title"]) + "\n" + anyString(askPayload["details"])
-	return primitives.OperatingRulingDecision{Ref: "event:" + askID, DecidedFor: firstNonEmptyBriefString(answerer.Username, responder), Shown: shown}, ""
+	return primitives.OperatingRulingDecision{Ref: "event:" + askID, HumanActor: responder, DecidedFor: firstNonEmptyBriefString(answerer.Username, responder), Shown: shown}, ""
 }
 
 // handleWithdrawOperatingRulings removes unconfirmed proposals and releases
@@ -247,6 +252,8 @@ func writeOperatingRulingResult(w http.ResponseWriter, r *http.Request, status i
 	case err == nil:
 		writeJSON(w, status, payload)
 	case writePrimitiveQuotaViolationError(w, err):
+	case errors.Is(err, auth.ErrHumanRequired):
+		writeError(w, 403, "human_required", "a human must confirm this matcher directly")
 	case errors.Is(err, primitives.ErrRulingPeerNotVisible):
 		writeError(w, http.StatusConflict, "needs_relation", primitives.ErrRulingPeerNotVisible.Error())
 	case errors.As(err, &missing):

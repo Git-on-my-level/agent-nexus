@@ -93,6 +93,13 @@ export declare class AnxClient {
     asksBatchCreate(options?: RequestOptions): Promise<InvokeResult>;
     asksDelivery(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     asksGet(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
+    asksLint(options?: RequestOptions): Promise<InvokeResult>;
+    asksPolicyConfirm(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
+    asksPolicyEdit(options?: RequestOptions): Promise<InvokeResult>;
+    asksPolicyHistory(options?: RequestOptions): Promise<InvokeResult>;
+    asksPolicyPropose(options?: RequestOptions): Promise<InvokeResult>;
+    asksPolicyReject(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
+    asksPolicyShow(options?: RequestOptions): Promise<InvokeResult>;
     asksPresentationGet(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     asksResolve(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     asksRetire(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
@@ -246,6 +253,7 @@ export declare class AnxClient {
     rulingsProjection(options?: RequestOptions): Promise<InvokeResult>;
     rulingsPropose(options?: RequestOptions): Promise<InvokeResult>;
     rulingsRevoke(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
+    rulingsTest(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     rulingsWithdraw(options?: RequestOptions): Promise<InvokeResult>;
     runsGet(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     runsList(options?: RequestOptions): Promise<InvokeResult>;

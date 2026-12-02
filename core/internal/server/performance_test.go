@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"agent-nexus-core/internal/actors"
+	"agent-nexus-core/internal/askmatcher"
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/blob"
 	"agent-nexus-core/internal/commandcenter"
@@ -119,7 +120,7 @@ func performanceBudgets(t *testing.T) []routeBudget {
 }
 
 func performanceReadPOST(method, path string) bool {
-	return method == http.MethodPost && (path == "/hosts/bridge-status" || path == "/refs/resolve" || path == "/reports/preview" || path == "/secrets/{secret_id}/reveal" || path == "/secrets/reveal-batch")
+	return method == http.MethodPost && (path == "/ask-lint" || path == "/rulings/{ruling_id}/matcher/test" || path == "/hosts/bridge-status" || path == "/refs/resolve" || path == "/reports/preview" || path == "/secrets/{secret_id}/reveal" || path == "/secrets/reveal-batch")
 }
 
 func TestPerformanceRouteInventory(t *testing.T) {
@@ -281,10 +282,19 @@ func newPerformanceEnv(t *testing.T) performanceEnv {
 	if _, err = ps.AppendEvent(ctx, owner.ActorID, map[string]any{"id": "scale-task-ask", "type": "human_attention_requested", "thread_id": threadID, "refs": []string{"card:" + cardID}, "payload": map[string]any{"subject_ref": "card:" + cardID, "requester_actor_id": agent.ActorID}}); err != nil {
 		t.Fatal(err)
 	}
+	const scaleRuling = "R-20261201-01"
+	_, err = store.ProposeOperatingRuling(ctx, owner.ActorID, primitives.OperatingRulingProposal{
+		RulingID: scaleRuling, Scope: "workspace", Topic: "measure", Title: "Measure rollout",
+		Body: "Review card:" + cardID, SourceQuote: "Measure a rollout.",
+		Matcher: &askmatcher.Spec{Predicates: []askmatcher.Predicate{{Field: "topic", Op: "eq", Value: "measure"}}},
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
 	var configured *handlerOptions
 	handler := NewHandler("scale-test", WithPrimitiveStore(ps), WithAuthStore(as), WithSecretsStore(secretStore), WithActorRegistry(actors.NewStore(observed)), WithSchemaContract(contract), WithHealthCheck(env.workspace.Ping), WithSeriesStore(&series.Store{DB: observed, Auth: as}), WithRunStore(commandcenter.NewStore(observed, commandcenter.SQLIdentities{DB: observed})), WithStreamPollInterval(5*time.Millisecond), func(o *handlerOptions) { configured = o })
 	result := performanceEnv{store: store, workspace: env.workspace, agent: agent, handler: handler, db: db, capture: capture, principals: []lockoutPrincipalSeed{owner, stranger}, hub: configured.agentChanges, documentRevision: anyString(doc["head_revision_id"]), replace: strings.NewReplacer(
-		"{handoff_id}", handoffID, "{ask_id}", "scale-task-ask", "{secret_id}", secret.ID, "{board_id}", boardID, "{card_id}", cardID, "{card_ref}", "card:"+cardID, "{thread_id}", threadID, "{document_id}", anyString(doc["id"]), "{revision_id}", strings.TrimPrefix(anyString(card.Card["head_revision_ref"]), "card_revision:"), "{event_id}", anyString(event["id"]), "{artifact_id}", anyString(artifact["id"]), "{topic_id}", anyString(topic.Topic["id"]), "{inbox_id}", "scale-target-inbox", "{host_id}", "scale-host", "{agent_id}", "scale-owner", "{decision_id}", "scale-target-decision", "{action_id}", "scale-target-action", "{name}", "scale.series", "{command_id}", "work.list", "{concept_name}", "cards", "{session_id}", session.SessionID, "{enrollment_id}", "scale-target-enrollment", "{run_id}", "scale-target-run")}
+		"{ruling_id}", scaleRuling, "{handoff_id}", handoffID, "{ask_id}", "scale-task-ask", "{secret_id}", secret.ID, "{board_id}", boardID, "{card_id}", cardID, "{card_ref}", "card:"+cardID, "{thread_id}", threadID, "{document_id}", anyString(doc["id"]), "{revision_id}", strings.TrimPrefix(anyString(card.Card["head_revision_ref"]), "card_revision:"), "{event_id}", anyString(event["id"]), "{artifact_id}", anyString(artifact["id"]), "{topic_id}", anyString(topic.Topic["id"]), "{inbox_id}", "scale-target-inbox", "{host_id}", "scale-host", "{agent_id}", "scale-owner", "{decision_id}", "scale-target-decision", "{action_id}", "scale-target-action", "{name}", "scale.series", "{command_id}", "work.list", "{concept_name}", "cards", "{session_id}", session.SessionID, "{enrollment_id}", "scale-target-enrollment", "{run_id}", "scale-target-run")}
 	result.fresh = func(t *testing.T) (http.Handler, *perfguard.Capture, *agentChangeHub, func()) {
 		t.Helper()
 		pool, capture, err := perfguard.Open("file:" + env.workspace.Layout().DatabasePath + "?_pragma=busy_timeout(20000)&_pragma=journal_mode(WAL)&_txlock=immediate")
@@ -760,6 +770,9 @@ func TestPerformanceRoutes(t *testing.T) {
 						validateStream()
 					}
 					validatePerformanceVisit(t, b, sample, w.Body.Bytes())
+					if b.Path == "/ask-policy" && pi == 0 {
+						validatePerformanceAskPolicies(t, w.Body.Bytes())
+					}
 					if pi == 0 && b.MustContain != "" && !strings.Contains(w.Body.String(), env.replace.Replace(b.MustContain)) {
 						t.Errorf("successful response omitted positive fixture %q", b.MustContain)
 					}

@@ -2,6 +2,8 @@
   import { DECISION_KIND_LABELS, formatSpan } from "$lib/brief.js";
   import SignalBadge from "$lib/components/work/SignalBadge.svelte";
   import { effectiveReviewLinks, needsReview } from "$lib/reviewLinks.js";
+  import { bindWorkspaceHref } from "$lib/workspacePaths";
+  import AskLintChip from "./AskLintChip.svelte";
   import ReviewLinks from "./ReviewLinks.svelte";
   import StakesBadges from "./StakesBadges.svelte";
 
@@ -19,6 +21,7 @@
     filedBatch,
     permalink,
   } = $props();
+  let href = $derived(bindWorkspaceHref(organizationSlug, workspaceSlug));
 </script>
 
 <header class="space-y-1.5">
@@ -81,6 +84,15 @@
         workspaceSlug,
       )}
       missing={needsReview(shownDecision)}
+    />
+  {/if}
+  {#if decision.lint}
+    <AskLintChip
+      lint={decision.lint}
+      whyDifferent={decision.whyDifferent}
+      lintWaivers={decision.lintWaivers}
+      {href}
+      id={`${decision.ref}-${pane ? "pane" : full ? "full" : "card"}`}
     />
   {/if}
   {#if decision.blocksCount}

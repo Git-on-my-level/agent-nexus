@@ -4825,7 +4825,7 @@ paths:
     post:
       operationId: createEvent
       summary: Create event
-      description: New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
+      description: The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
       tags: [events]
       x-anx-surface: canonical
       x-anx-command-id: events.create
@@ -4833,8 +4833,8 @@ paths:
       x-anx-why: Append an event that links first-class resources and evidence through typed refs.
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
-      x-anx-output-envelope: "Returns `{ event }`."
-      x-anx-error-codes: [auth_required, invalid_request, invalid_token, quota_exceeded, ask_title_invalid, ask_title_too_long, ask_body_invalid, review_link_required, busy]
+      x-anx-output-envelope: "Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling."
+      x-anx-error-codes: [auth_required, invalid_request, invalid_token, quota_exceeded, ask_title_invalid, ask_title_too_long, ask_body_invalid, review_link_required, ask_lint_failed, busy]
       x-anx-concepts: [events, write]
       x-anx-stability: beta
       requestBody:
@@ -4844,6 +4844,12 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateEventRequest'
       responses:
+        '200':
+          description: Existing event, filing redirect or answer supplied by a standing ruling.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventFilingReceipt'
         '409':
           $ref: '#/components/responses/ErrorResponse'
         '201':
@@ -4888,6 +4894,8 @@ paths:
       x-anx-error-codes: [auth_required, invalid_token]
       x-anx-concepts: [home, inbox, cards]
       x-anx-stability: stable
+      parameters:
+        - {name: ask_policy_digest, in: query, schema: {type: string}, description: Optional policy digest from the previous brief.}
       responses:
         '200':
           description: The caller's brief.
@@ -6225,6 +6233,7 @@ paths:
               required: [idempotency_key]
               properties:
                 idempotency_key: { type: string, minLength: 1, maxLength: 256 }
+                mode: {type: string, enum: [shadow, live], description: A human may confirm a matcher in shadow or live when workspace policy permits its effect. An already confirmed shadow matcher can also be promoted to live.}
                 decision_ref: { type: string, maxLength: 256, description: "event:<ask-id> of an ask listing this ruling's content_digest that a human answered Confirm all or Confirm <ruling_id>. Required for agents." }
       responses:
         '200':
@@ -6526,6 +6535,317 @@ paths:
         '404': {$ref: '#/components/responses/ErrorResponse'}
         '409': {$ref: '#/components/responses/ErrorResponse'}
 
+  /ask-policy:
+    get:
+      operationId: getAskPolicy
+      summary: Read the workspace ask policy
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.policy.show
+      x-anx-agent-notes: Version zero uses the built-in policy.
+      x-anx-cli-path: policy show
+      x-anx-why: Read the workspace ask policy.
+      x-anx-input-mode: none
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns AskPolicyResponse.
+      x-anx-error-codes: [auth_required, invalid_request, human_required, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      responses:
+        '200':
+          description: Read the workspace ask policy.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AskPolicyResponse' }
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: putAskPolicy
+      summary: Replace the workspace ask policy as a human
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.policy.edit
+      x-anx-agent-notes: Use the current active version as base_version.
+      x-anx-cli-path: policy edit
+      x-anx-why: Replace the workspace ask policy as a human.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns AskPolicyVersion.
+      x-anx-error-codes: [auth_required, invalid_request, human_required, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AskPolicyEdit' }
+      responses:
+        '200':
+          description: Replace the workspace ask policy as a human.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AskPolicyVersion' }
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+  /ask-policy/propose:
+    post:
+      operationId: proposeAskPolicy
+      summary: Propose a policy merge patch for human review
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.policy.propose
+      x-anx-agent-notes: Include readable event evidence and reuse the key on retry.
+      x-anx-cli-path: policy propose
+      x-anx-why: Propose a policy merge patch for human review.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns AskPolicyVersion.
+      x-anx-error-codes: [auth_required, invalid_request, human_required, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AskPolicyProposal' }
+      responses:
+        '201':
+          description: Propose a policy merge patch for human review.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AskPolicyVersion' }
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+  /ask-policy/{version}/confirm:
+    post:
+      operationId: confirmAskPolicy
+      summary: Confirm a proposed ask policy
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.policy.confirm
+      x-anx-agent-notes: Relaxing proposals require direct human confirmation.
+      x-anx-cli-path: policy confirm
+      x-anx-why: Confirm a proposed ask policy.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns AskPolicyVersion.
+      x-anx-error-codes: [auth_required, invalid_request, human_required, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      parameters:
+        - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AskPolicyDecision' }
+      responses:
+        '200':
+          description: Confirm a proposed ask policy.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AskPolicyVersion' }
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+  /ask-policy/{version}/reject:
+    post:
+      operationId: rejectAskPolicy
+      summary: Reject a proposed ask policy
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.policy.reject
+      x-anx-agent-notes: A human can reject a pending proposal.
+      x-anx-cli-path: policy reject
+      x-anx-why: Reject a proposed ask policy.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns AskPolicyVersion.
+      x-anx-error-codes: [auth_required, invalid_request, human_required, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      parameters:
+        - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AskPolicyDecision' }
+      responses:
+        '200':
+          description: Reject a proposed ask policy.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AskPolicyVersion' }
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+  /ask-policy/versions:
+    get:
+      operationId: listAskPolicyVersions
+      summary: Read ask policy version history
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.policy.history
+      x-anx-agent-notes: Pass next_before to continue paging.
+      x-anx-cli-path: policy history
+      x-anx-why: Read ask policy version history.
+      x-anx-input-mode: none
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns AskPolicyHistory.
+      x-anx-error-codes: [auth_required, invalid_request, human_required, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      parameters:
+        - {name: before, in: query, schema: {type: integer, minimum: 1}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+      responses:
+        '200':
+          description: Read ask policy version history.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AskPolicyHistory' }
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+  /ask-lint:
+    post:
+      operationId: lintAsk
+      summary: Check an ask without filing it
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.lint
+      x-anx-agent-notes: Returns findings without filing or recording a match.
+      x-anx-cli-path: ask lint
+      x-anx-why: Check an ask without filing it.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns AskLintEnvelope.
+      x-anx-error-codes: [auth_required, invalid_request, human_required, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEventRequest' }
+      responses:
+        '200':
+          description: Check an ask without filing it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AskLintEnvelope' }
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+  /rulings/{ruling_id}/matcher/test:
+    post:
+      operationId: testRulingMatcher
+      summary: Test a ruling matcher without recording a use
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: rulings.test
+      x-anx-agent-notes: Uses the caller’s visibility and requester identity.
+      x-anx-cli-path: rulings test
+      x-anx-why: Test a ruling matcher without recording a use.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: Returns RulingMatcherTestResult.
+      x-anx-error-codes: [auth_required, invalid_request, human_required, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      parameters:
+        - {name: ruling_id, in: path, required: true, schema: { $ref: '#/components/schemas/OperatingRulingID' }}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEventRequest' }
+      responses:
+        '200':
+          description: Test a ruling matcher without recording a use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RulingMatcherTestResult' }
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+
   /asks/batch:
     post:
       operationId: createAskBatch
@@ -6548,8 +6868,8 @@ paths:
         markdown hygiene and reference conventions. A review link in shared context covers all members.
       x-anx-concepts: [inbox, write]
       x-anx-stability: beta
-      x-anx-output-envelope: "Returns `{ batch_id, events }`."
-      x-anx-error-codes: [auth_required, invalid_request, invalid_token, conflict, quota_exceeded, review_link_required]
+      x-anx-output-envelope: "Returns `{ batch_id, events, ask_lint }`."
+      x-anx-error-codes: [auth_required, invalid_request, invalid_token, conflict, quota_exceeded, review_link_required, ask_lint_failed]
       requestBody:
         required: true
         content:
@@ -11419,6 +11739,7 @@ components:
     Error:
       type: object
       properties:
+        ask_lint: { $ref: '#/components/schemas/AskLintResult' }
         code: { type: string }
         message: { type: string }
         details: { type: object, additionalProperties: true }
@@ -12281,6 +12602,214 @@ components:
       properties:
         action: {type: string, minLength: 1, maxLength: 240}
         consequence: {type: string, minLength: 1, maxLength: 4000}
+    AskLintLevel:
+      type: string
+      enum: [off, warn, enforce]
+    AskLintWaiver:
+      type: object
+      required: [code, reason]
+      properties:
+        code: {type: string}
+        reason: {type: string, minLength: 10, maxLength: 500}
+    AskLintFinding:
+      type: object
+      required: [code, severity, level, message]
+      properties:
+        code: {type: string}
+        severity: {type: string, enum: [info, warn, error]}
+        level: { $ref: '#/components/schemas/AskLintLevel' }
+        field: {type: string}
+        message: {type: string}
+        fix: { $ref: '#/components/schemas/JsonObject' }
+        ruling: {type: string}
+        waived: {type: boolean}
+    AskLintResult:
+      type: object
+      required: [policy_version, mode, blocked, findings]
+      properties:
+        policy_version: {type: integer, minimum: 0}
+        policy_ref: {type: string}
+        mode: { $ref: '#/components/schemas/AskLintLevel' }
+        blocked: {type: boolean}
+        findings: {type: array, items: { $ref: '#/components/schemas/AskLintFinding' }}
+        policy: { $ref: '#/components/schemas/AskPolicyBrief' }
+        members:
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/AskLintResult' }
+    AskLintEnvelope:
+      type: object
+      required: [ask_lint]
+      properties:
+        ask_lint: { $ref: '#/components/schemas/AskLintResult' }
+    AskPolicyRules:
+      type: object
+      required: [schema, ask, lint, rulings, learning]
+      properties:
+        schema: {type: integer, enum: [1]}
+        ask:
+          type: object
+          properties:
+            require: {type: array, uniqueItems: true, items: {type: string, enum: [topic, by, default, recommendation]}}
+            approval_topics: {type: array, uniqueItems: true, items: {type: string}}
+            review_link:
+              type: object
+              properties:
+                required_for: {type: string, enum: [none, approval, all]}
+                accept_kinds: {type: array, uniqueItems: true, items: {type: string, enum: [pr, preview, screenshot, card, doc, link]}}
+            max_title_chars: {type: integer, minimum: 0, maximum: 160}
+            max_words: {type: integer, minimum: 0}
+            max_alternatives: {type: integer, minimum: 0, maximum: 5}
+            default_after: {type: string}
+            max_by: {type: string}
+            tone: {type: string, enum: [plain, terse, detailed]}
+            batching:
+              type: object
+              properties:
+                min_group: {type: integer, minimum: 0, maximum: 64}
+                group_by: {type: array, uniqueItems: true, items: {type: string, enum: [by, topic, title_key, subject]}, description: Title keys retain digits while normalizing case and punctuation.}
+                level: { $ref: '#/components/schemas/AskLintLevel' }
+        lint:
+          type: object
+          properties:
+            mode: { $ref: '#/components/schemas/AskLintLevel' }
+            enforce_after: {type: string, format: date}
+            rules: {type: object, additionalProperties: { $ref: '#/components/schemas/AskLintLevel' }}
+            waivable: {type: object, additionalProperties: {type: boolean}}
+            exempt_requesters: {type: array, uniqueItems: true, items: {type: string}}
+        rulings:
+          type: object
+          properties:
+            auto_resolve: {type: string, enum: [off, tell, answer_reversible]}
+            max_history_share: {type: number, minimum: 0, maximum: 1}
+            min_agreement: {type: number, minimum: 0, maximum: 1}
+            max_active_matchers: {type: integer, minimum: 1, maximum: 200}
+        learning:
+          type: object
+          properties:
+            agents_may_propose: {type: boolean}
+    AskPolicyBrief:
+      type: object
+      properties:
+        version: {type: integer, minimum: 0}
+        digest: {type: string}
+        changed_since_last_orient: {type: boolean}
+        lint: { $ref: '#/components/schemas/JsonObject' }
+        rules: { $ref: '#/components/schemas/AskPolicyRules' }
+        notes_md: {type: string, maxLength: 2000}
+        notes_truncated: {type: boolean}
+    AskPolicyVersion:
+      type: object
+      required: [version, status, notes_md, digest]
+      properties:
+        archived: {type: boolean, description: Archived revisions retain version and digest without the original rules or notes.}
+        version: {type: integer, minimum: 0}
+        status: {type: string, enum: [active, proposed, superseded, rejected, withdrawn]}
+        rules: { $ref: '#/components/schemas/AskPolicyRules' }
+        notes_md: {type: string, maxLength: 8000}
+        digest: {type: string}
+        base_version: {type: integer, minimum: 0}
+        change_note: {type: string}
+        source_quote: {type: string}
+        evidence: {type: array, maxItems: 8, items: {type: string}}
+        relaxes: {type: boolean}
+        created_by: {type: string}
+        created_at: {type: string, format: date-time}
+        decided_by: {type: string}
+        decided_at: {type: string, format: date-time}
+        decided_for: {type: string}
+    AskPolicyEdit:
+      type: object
+      required: [base_version, rules]
+      properties:
+        base_version: {type: integer, minimum: 0}
+        rules: { $ref: '#/components/schemas/AskPolicyRules' }
+        notes_md: {type: string, maxLength: 8000}
+        change_note: {type: string, maxLength: 500}
+    AskPolicyProposal:
+      type: object
+      required: [base_version, patch, rationale, source_quote, evidence, idempotency_key]
+      properties:
+        base_version: {type: integer, minimum: 0}
+        patch: { $ref: '#/components/schemas/JsonObject' }
+        notes_md: {type: string, maxLength: 8000}
+        rationale: {type: string, minLength: 1, maxLength: 500}
+        source_quote: {type: string, minLength: 1, maxLength: 8000}
+        evidence: {type: array, minItems: 1, maxItems: 8, items: {type: string}}
+        idempotency_key: {type: string, minLength: 1, maxLength: 256}
+    AskPolicyDecision:
+      type: object
+      properties:
+        decision_ref: {type: string}
+    AskPolicyResponse:
+      type: object
+      required: [active, proposed, effective]
+      properties:
+        active: { $ref: '#/components/schemas/AskPolicyVersion' }
+        proposed: {type: array, maxItems: 50, items: { $ref: '#/components/schemas/AskPolicyVersion' }}
+        effective: { $ref: '#/components/schemas/JsonObject' }
+    AskPolicyHistory:
+      type: object
+      required: [versions]
+      properties:
+        versions: {type: array, maxItems: 50, items: { $ref: '#/components/schemas/AskPolicyVersion' }}
+        next_before: {type: integer}
+    AskSkipSignal:
+      type: object
+      properties:
+        ask_ref: {type: string}
+        title_key: {type: string}
+        topic: {type: string}
+        subject_ref: {type: string}
+        reason: {type: string}
+        skipped_at: {type: string, format: date-time}
+    AskRulingSummary:
+      type: object
+      properties:
+        ref: {type: string}
+        summary: {type: string}
+        effect: {type: string, enum: [surface, tell, answer]}
+        notice: {type: string}
+    RulingMatcher:
+      type: object
+      required: [predicates]
+      properties:
+        predicates:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            required: [field, op, value]
+            properties:
+              field: {type: string, description: 'For title_key, match the lowercase title key with letters and digits separated by spaces.'}
+              op: {type: string, enum: [eq, in, prefix, glob, has]}
+              value: { $ref: '#/components/schemas/JsonValue' }
+        regex: {type: string, maxLength: 200}
+        regex_field: {type: string, enum: [title, action, text]}
+        effect: {type: string, enum: [surface, tell, answer]}
+        answer: {type: string}
+        mode: {type: string, enum: [shadow, live]}
+        expires_at: {type: string, format: date-time, description: Expired matchers require a new ruling proposal with a fresh expiry.}
+    RulingMatcherPreview:
+      type: object
+      properties:
+        window: {type: string}
+        scanned: {type: integer, maximum: 500}
+        matched: {type: integer, maximum: 500}
+        share: {type: number}
+        by_outcome: {type: object, additionalProperties: {type: integer}}
+        answer_agreement: {type: number, nullable: true}
+        open_now: {type: integer}
+        examples: {type: array, maxItems: 5, items: {type: string}}
+    RulingMatcherTestResult:
+      type: object
+      required: [matched]
+      properties:
+        matched: {type: boolean}
+        effect: {type: string}
+        mode: {type: string}
+
     AskReviewLink:
       type: object
       additionalProperties: false
@@ -12294,6 +12823,9 @@ components:
       type: object
       description: Additive fields on human_attention_requested payloads and their inbox/brief projections. Legacy asks render body. CLI requires situation, impact and recommendation with why; the API accepts older writers. Details and evidence are collapsed.
       properties:
+        facets: {type: object, maxProperties: 8, additionalProperties: {type: string, maxLength: 80}, description: Optional matcher facets with slug keys.}
+        lint_waivers: {type: array, maxItems: 16, items: { $ref: '#/components/schemas/AskLintWaiver' }}
+        why_different: {type: string, minLength: 20, maxLength: 500, description: Describe changed facts when filing again.}
         situation: {type: string, maxLength: 4000}
         impact: {type: string, maxLength: 4000}
         recommendation: {$ref: '#/components/schemas/AskRecommendation'}
@@ -13273,6 +13805,7 @@ components:
         those are recorded and released together, the rest stay open on the same batch item.
         The same idempotency key replays the original combined result.
       properties:
+        skip_reason: {type: string, maxLength: 500, description: Optional human feedback when skipping an ask.}
         partial:
           type: boolean
           description: >
@@ -13355,6 +13888,7 @@ components:
       type: object
       description: One member answer inside a batch inbox response.
       properties:
+        skip_reason: {type: string, maxLength: 500, description: Optional human feedback when skipping an ask.}
         ask_ref:
           type: string
           description: The batch member's ask event ref (event:<id>) matching one entry of the batch item.
@@ -13466,6 +14000,7 @@ components:
     CreateAskBatchResponse:
       type: object
       properties:
+        ask_lint: { $ref: '#/components/schemas/AskLintResult' }
         warnings:
           type: array
           items:
@@ -14241,6 +14776,8 @@ components:
     EventResponse:
       type: object
       properties:
+        redirected: {type: string, enum: [tell]}
+        ask_lint: { $ref: '#/components/schemas/AskLintResult' }
         warnings:
           type: array
           items:
@@ -14257,6 +14794,19 @@ components:
         event: { $ref: '#/components/schemas/Event' }
         markdown_hygiene: { $ref: '#/components/schemas/MarkdownHygiene' }
       required: [event]
+
+    EventFilingReceipt:
+      type: object
+      properties:
+        event: { $ref: '#/components/schemas/Event' }
+        ask_lint: { $ref: '#/components/schemas/AskLintResult' }
+        markdown_hygiene: { $ref: '#/components/schemas/MarkdownHygiene' }
+        deduplicated: {type: boolean, description: The event is an existing ask.}
+        redirected: {type: string, enum: [tell, dropped]}
+        answered_by_ruling: {type: boolean}
+        answer: {type: string, description: Answer supplied by an automatic ruling matcher.}
+        basis: {type: string, description: Typed ref of the ruling that supplied the answer.}
+        ruling: { $ref: '#/components/schemas/StandingRuling' }
 
     EventsResponse:
       type: object
@@ -14325,6 +14875,9 @@ components:
       required: [schema, generated_at, principal, decisions, initiatives, your_asks, answered_for_you, truncated]
       description: brief.v1. See anx-schema.yaml `brief` and `promises` for ordering and derivation rules.
       properties:
+        ask_policy: { $ref: '#/components/schemas/AskPolicyBrief' }
+        skipped_signals: {type: array, maxItems: 20, items: { $ref: '#/components/schemas/AskSkipSignal' }}
+        rulings_for_you: {type: array, maxItems: 10, items: { $ref: '#/components/schemas/AskRulingSummary' }}
         loops: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/BriefInitiative'}}
         initiative_changes: {$ref: '#/components/schemas/InitiativeChanges'}
         over_target: {$ref: '#/components/schemas/InitiativeOverTarget'}
@@ -14355,7 +14908,7 @@ components:
           description: Principal-owned digest preview; reads do not send notifications. Unowned/fallback work and reminded defaults are excluded from ordinary initiatives. Delivery is at most one digest per owner and UTC day, with a bounded preview.
           items: {$ref: '#/components/schemas/TrackingDigestCard'}
         initiatives: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/BriefInitiative' } }
-        your_asks: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/BriefDecision' } }
+        your_asks: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/BriefYourAsk' } }
         answered_for_you: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/BriefAnswered' } }
         fyi:
           type: array
@@ -14493,6 +15046,7 @@ components:
       additionalProperties: false
       required: [ruling_id, scope, topic, title, body, source_quote, idempotency_key]
       properties:
+        matcher: { $ref: '#/components/schemas/RulingMatcher' }
         ruling_id: { $ref: '#/components/schemas/OperatingRulingID' }
         aliases: { type: array, maxItems: 64, items: { type: string, minLength: 1, maxLength: 96 }, description: Legacy names, or the date IDs of withdrawn proposals this ruling merges. }
         scope: { type: string, enum: [workspace, account] }
@@ -14520,6 +15074,8 @@ components:
       type: object
       required: [id, ref, kind, question, answer, created_by, created_at, uses, active]
       properties:
+        matcher: { $ref: '#/components/schemas/RulingMatcher' }
+        preview: { $ref: '#/components/schemas/RulingMatcherPreview' }
         id: { type: string }
         ref: { type: string }
         kind: { type: string, enum: [answer, not_a_decision, operating] }
@@ -14578,10 +15134,31 @@ components:
       properties:
         ref: { type: string }
         title: { type: string }
+    BriefFiledAskLint:
+      type: object
+      description: Stored findings and policy metadata from when the ask was filed.
+      required: [policy_version, mode, findings]
+      properties:
+        policy_version: {type: integer, minimum: 0}
+        mode: { $ref: '#/components/schemas/AskLintLevel' }
+        findings: {type: array, items: { $ref: '#/components/schemas/AskLintFinding' }}
+    BriefYourAsk:
+      allOf:
+        - $ref: '#/components/schemas/BriefDecision'
+        - type: object
+          properties:
+            lint: { $ref: '#/components/schemas/AskLintResult' }
     BriefDecision:
       type: object
       required: [ref, inbox_item_id, kind, title, requested_by, created_at, age_seconds, decide_by, overdue_for_seconds, blocks, blocks_count, proposals]
       properties:
+        lint: { $ref: '#/components/schemas/BriefFiledAskLint' }
+        why_different: {type: string, description: The filer's explanation of what changed when asking again.}
+        lint_waivers:
+          type: array
+          maxItems: 16
+          items: { $ref: '#/components/schemas/AskLintWaiver' }
+          description: The filer's waiver requests and reasons, shown when there are findings or an explanation of what changed.
         ref: { type: string, description: "Same value as inbox_item_id." }
         inbox_item_id:
           type: string
@@ -14638,6 +15215,9 @@ components:
                 type: object
                 required: [ref, inbox_item_id, title]
                 properties:
+                  lint: {$ref: '#/components/schemas/BriefDecision/properties/lint'}
+                  why_different: {$ref: '#/components/schemas/BriefDecision/properties/why_different'}
+                  lint_waivers: {$ref: '#/components/schemas/BriefDecision/properties/lint_waivers'}
                   position: {$ref: '#/components/schemas/AskBatchQuestionFields/properties/position'}
                   multi_select: {$ref: '#/components/schemas/AskBatchQuestionFields/properties/multi_select'}
                   note: {$ref: '#/components/schemas/AskBatchQuestionFields/properties/note'}

@@ -9,6 +9,7 @@
     isOlderTabRow,
     olderTabKeys,
   } from "$lib/outboxOperations.js";
+  import { policyEditConflict } from "$lib/askPolicySend.js";
   import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import InboxSendStatus from "./InboxSendStatus.svelte";
   import { workspacePath } from "$lib/workspacePaths.js";
@@ -55,7 +56,9 @@
    * stranded, an outage) must not mean one click per row.
    */
   let attention = $derived(
-    $mutationOutbox.filter((entry) => entry.state === "attention"),
+    $mutationOutbox.filter(
+      (entry) => entry.state === "attention" && !policyEditConflict(entry),
+    ),
   );
   let retryingAll = $state(false);
   async function retryAll() {

@@ -164,6 +164,13 @@ enums:
     enum_policy: strict
     values: [messages, topics, documents, boards, cards, curation, attention, notifications, runs, reviews, exceptions]
 
+  attention_request_kind:
+    enum_policy: open
+    description: >
+      Approval marks an approval ask for filing policy. Inbox and brief
+      project it as ask. Other legacy classifiers are accepted.
+    values: [ask, approval, review, escalate, report_review]
+
   provenance_source:
     enum_policy: open
     description: Discrete evidence label. Never a numeric confidence score.
@@ -874,6 +881,7 @@ reference_conventions:
 
     human_attention_requested:
       payload_must_include: ["kind", "title", "requester_actor_id"]
+      payload_kind: { type: string, ref: enums.attention_request_kind }
       optional_payload:
         situation: {type: string, description: "Plain words: the baseline, what changed and the key numbers; at most 4000 characters."}
         impact: {type: string, description: "Who or what is affected: users, money, risk or time; at most 4000 characters."}
@@ -908,6 +916,9 @@ reference_conventions:
           description: "{irreversible, cost}: the requester's claim about what the decision risks. irreversible is a boolean; cost is free text of at most 80 characters. Shown as badges; never a sort key."
         supersedes:
           description: "event:<ask-id> of the requester's own open ask this one replaces. Core withdraws that ask when this one is stored, so the human sees one row."
+        facets: {type: object, description: "Optional matcher facets, up to 8 slug keys with string values of at most 80 characters."}
+        lint_waivers: {type: list<object>, description: "Per-rule {code, reason} waiver requests. Reasons are 10 to 500 characters."}
+        why_different: {type: string, description: "Explain changed facts in 20 to 500 characters when filing again."}
         again:
           description: "true files the ask even though the requester has the same question open or a standing ruling covers it, because the facts changed."
       one_question_one_row: >
@@ -937,6 +948,7 @@ reference_conventions:
       refs_must_include: ["inbox:<inbox_item_id>"]
       payload_must_include: ["inbox_item_id", "kind", "response_text", "outcome", "responding_actor_id"]
       optional_payload:
+        skip_reason: {type: string, description: "Optional human feedback on a skip, up to 500 characters."}
         basis: {type: string, description: "Absent for a human answer, default at the deadline, or ruling:<id> for a delegated answer."}
         decided_for: {type: string, description: "Human actor for whom the answer was recorded."}
 
@@ -1615,6 +1627,7 @@ brief:
     - "Every count and ref is filtered by the reader's access; nothing reveals a withheld ref, title or value."
     - "List sections use bounded indexed lookups and read one row past their limit to detect truncation. FYI collapses repeated headlines from up to 40 candidate notes into at most 10 headlines. Its truncated flag is set when a distinct headline exceeds the display limit or a note remains beyond the candidate scan. No section counts a total."
     - "decide_by is derived from human_attention_requested payload.by; overdue_for is now minus decide_by when positive, 0 before, null without decide_by."
+    - "Each reader decision and batch member can include its own filing-time lint (policy_version, mode, findings) when findings were stored. The ask's why_different is included when supplied, and its lint_waivers are included when supplied alongside findings or why_different. Findings retain their stored redactions. This also applies to paginated and single-decision reads."
     - "followed_recommendation is true when the response text equals the first response proposal."
     - "For agent readers, an initiative carries yours: true when the calling agent is assigned to the card, participates in it, or authored its counted promise."
     - "A decision with a batch field stands for every open member the reader can see. Its inbox_item_id is the single respond target: POST /inbox/{inbox_item_id}/respond with one response_text, outcome and notify_mode records that same answer on every still-open member in one transaction and replays on the same idempotency key. A filed batch (key filed:<batch_id>) uses the derived inbox id inbox:{kind}:{thread}:{batch_id}:{anchor_event_id}, the same id the inbox projection stores, so the atomic batch path runs. An accepted curation batch uses inbox:curation-batch:<key>. Each member lists its own inbox_item_id, subject_ref and the blocks the reader can see. Members the reader cannot see are not listed, counted, or revealed by the answer; a batch with a hidden open member is not answerable."

@@ -176,7 +176,7 @@ const briefAnswerableAskJoin = `JOIN threads brief_ask_thread ON brief_ask_threa
 
 const briefAskSelect = `SELECT ` + briefAskColumns + `,COALESCE(e.thread_id,''),COALESCE(json_extract(brief_ask_thread.body_json,'$.pm_actor_id'),''),e.payload_json,
 	COALESCE(a.answered_at,''),a.responder,COALESCE(json_extract(r.payload_json,'$.payload.response_text'),''),COALESCE(json_extract(r.payload_json,'$.payload.outcome'),'')
-	FROM brief_asks a JOIN events e ON e.id=a.ask_id ` + briefAnswerableAskJoin + ` LEFT JOIN events r ON r.id=a.response_event_id AND a.response_event_id<>''`
+	FROM brief_asks a CROSS JOIN events e ON e.id=a.ask_id ` + briefAnswerableAskJoin + ` LEFT JOIN events r ON r.id=a.response_event_id AND a.response_event_id<>''`
 
 // pmOwnerSQL keeps a PM-private thread out of a page or a count unless its
 // owner is this reader. It is applied before LIMIT so another owner's rows
@@ -238,18 +238,7 @@ func (b *briefBuild) readerIDs() (string, string) {
 	return id, "actor:" + id
 }
 
-func (b *briefBuild) yourAsks() ([]map[string]any, bool, error) {
-	id, prefixed := b.readerIDs()
-	rows, err := b.queryAsks(`a.requester IN (?,?) AND a.state='open' ORDER BY a.created_at DESC,a.ask_id LIMIT ?`, id, prefixed, briefAskCandidates)
-	if err != nil {
-		return nil, false, err
-	}
-	items, _, truncated, err := b.renderAsks(rows, len(rows) == briefAskCandidates)
-	return items, truncated, err
-}
-
-// briefDecisionMeta is the per-ask data collapse uses to name the batch
-// respond id. It is not part of the brief document.
+// briefDecisionMeta carries per-ask projection data alongside each rendered row.
 type briefDecisionMeta struct {
 	askID, thread, inboxKind, subject, batchID string
 	created                                    time.Time
@@ -258,7 +247,7 @@ type briefDecisionMeta struct {
 
 // renderAsks returns the rendered items and, in the same order, the meta
 // collapse uses to address a whole batch with one inbox id.
-func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([]map[string]any, []briefDecisionMeta, bool, error) {
+func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated, ownAsk bool) ([]map[string]any, []briefDecisionMeta, bool, error) {
 	presentationAsks := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		var event map[string]any
@@ -313,7 +302,7 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 	if err != nil {
 		return nil, nil, false, err
 	}
-	topics, err := b.s.askTopics(b.ctx, asks)
+	details, err := b.askDetails(asks)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -347,9 +336,7 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 		if a.Priority != "" {
 			item["priority"] = a.Priority
 		}
-		if topic := topics[a.AskID]; topic != "" {
-			item["topic"] = topic
-		}
+		details[a.AskID].project(item, payload, ownAsk)
 		if choice := askDefault(payload); choice != "" {
 			item["default"] = choice
 		}
@@ -371,7 +358,7 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated bool) ([
 			}
 		}
 		out = append(out, item)
-		metas = append(metas, withBatchQuestion(briefDecisionMeta{
+		metas = append(metas, withBriefDecisionPayload(briefDecisionMeta{
 			askID: a.AskID, thread: r.thread, inboxKind: briefInboxKind(a.Kind),
 			subject: a.SubjectRef, batchID: strings.TrimSpace(anyStringValue(payload["batch_id"])),
 			created: briefEventTime(event, a.CreatedAt),

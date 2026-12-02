@@ -1,4 +1,8 @@
 you: build-agent on host-1 · workspace demo
+ask policy v1 lint=warn digest=cbeb445066169a3c
+ask policy required="topic,by,recommendation" review_links=approval max_words=250 max_title=100
+ask policy auto_resolve=off
+ask policy workspace notes="Include the evidence and a recommended choice."
 initiatives 6/5
 over_target count=6 target=5
 next "anx" "ask" "Initiatives exceed the target: fold this initiative or keep it?" "--subject-ref" "card:battery-measurement" "--recommend" "Retire and fold this initiative into an existing initiative; keep it if it needs a separate outcome."

@@ -46,7 +46,26 @@
         "irreversible": true,
         "cost": "$1,200 of rig time"
       },
-      "review_links": []
+      "review_links": [],
+      "lint": {
+        "policy_version": 1,
+        "mode": "warn",
+        "findings": [
+          {
+            "code": "possible_duplicate",
+            "severity": "warn",
+            "level": "warn",
+            "message": "A similar ask was filed recently."
+          }
+        ]
+      },
+      "why_different": "The latest calibration clears the earlier drift threshold.",
+      "lint_waivers": [
+        {
+          "code": "possible_duplicate",
+          "reason": "This decision uses the new calibration results."
+        }
+      ]
     },
     {
       "ref": "inbox:ask-93",
@@ -485,6 +504,33 @@
       }
     }
   ],
+  "ask_policy": {
+    "version": 1,
+    "digest": "cbeb445066169a3c",
+    "rules": {
+      "schema": 1,
+      "ask": {
+        "require": ["topic", "by", "recommendation"],
+        "review_link": { "required_for": "approval" },
+        "max_title_chars": 100,
+        "max_words": 250,
+        "batching": {}
+      },
+      "lint": { "mode": "warn", "waivable": { "possible_duplicate": true } },
+      "rulings": {
+        "auto_resolve": "off",
+        "max_history_share": 0.25,
+        "min_agreement": 0.8,
+        "max_active_matchers": 200
+      },
+      "learning": { "agents_may_propose": true }
+    },
+    "notes_md": "Include the evidence and a recommended choice.",
+    "notes_truncated": false,
+    "lint": { "mode": "warn", "enforce_after": "" }
+  },
+  "skipped_signals": [],
+  "rulings_for_you": [],
   "your_asks": [],
   "answered_for_you": [
     {

@@ -15,8 +15,7 @@ import (
 //   - "answer": the human answered a question and said the answer always
 //     holds. It is keyed by the exact title key and applies whoever asks.
 //   - "not_a_decision": the human said this should not have reached them. It
-//     is keyed by the title with every number collapsed, and by requester, so
-//     the next dated copy of the same digest is told, not asked.
+//     is keyed by the exact title and requester.
 //
 // Matching is deliberately exact. Whether a differently worded question is
 // covered is a judgment for the asking agent, which reads the rulings list.
@@ -215,7 +214,7 @@ func recordStandingRulingUseTx(ctx context.Context, db interface {
 }
 
 // standingRulingForAskTx finds the live ruling covering a new ask: an answer
-// for the exact question, else a not_a_decision for this requester's pattern.
+// for the exact question, else a not_a_decision for this requester and title.
 // Two index seeks on idx_standing_rulings_key.
 func standingRulingForAskTx(ctx context.Context, tx *accessTx, requester, title string) (*StandingRuling, error) {
 	key := strings.ToLower(strings.TrimSpace(title))

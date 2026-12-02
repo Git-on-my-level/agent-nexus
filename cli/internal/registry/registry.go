@@ -273,7 +273,7 @@ func parseHelp(content []byte) (HelpRegistry, error) {
 }
 
 func sideEffectClass(cmd Command) string {
-	if cmd.CommandID == "asks.presentation.get" {
+	if cmd.CommandID == "asks.presentation.get" || cmd.CommandID == "asks.lint" || cmd.CommandID == "rulings.test" {
 		return "read_only"
 	}
 	if cmd.CommandID == "asks.revise" || cmd.CommandID == "asks.retire" {

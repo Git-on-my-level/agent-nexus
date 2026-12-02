@@ -56,7 +56,14 @@ export async function setup(context, send) {
   }, ACTOR);
   await context.route(/\/actors(?:\?.*)?$/, (route) =>
     json(route, {
-      actors: [{ id: ACTOR, display_name: "Reader", tags: ["human"] }],
+      actors: [
+        {
+          id: ACTOR,
+          display_name: "Reader",
+          tags: ["human"],
+          principal_kind: "human",
+        },
+      ],
     }),
   );
   await context.route(

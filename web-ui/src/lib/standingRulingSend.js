@@ -17,8 +17,10 @@
  * is an inbox response that replays by its idempotency key.
  *
  * Returns undefined for any other operation, so the outbox falls through to
- * its own adapters.
+ * its own adapters. Ask policy edits and decisions are in `askPolicySend.js`.
  */
+import { sendAskPolicyMutation } from "$lib/askPolicySend.js";
+
 export const NOT_A_DECISION = "asks.not_a_decision";
 export const RULING_CONFIRM = "rulings.confirm";
 export const RULING_CREATE = "rulings.create";
@@ -242,5 +244,5 @@ export async function sendStandingMutation(client, entry, checkpoint) {
     if (!result?.ruling?.id) throw new Error("Revoke receipt is incomplete.");
     return result;
   }
-  return undefined;
+  return sendAskPolicyMutation(client, entry);
 }

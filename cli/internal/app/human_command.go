@@ -43,7 +43,7 @@ Use --topic <slug> to group the ask in Decide. Supply 2–6 distinct responses a
 Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire <ask-ref> --undo.
 Revise copy: anx ask revise <ask-ref> --from-file presentation.json; anx ask revise <ask-ref> --undo. Read the concurrency token with anx ask presentation <ask-ref>.
 Withdraw: anx ask withdraw <event:ask-id> --reason <text>.
-Repeats: the same question on the same card returns your open ask or its answer instead of filing again, so retrying is safe; with no --subject-ref, your open ask with that title anywhere is returned before a card is created for it. A standing ruling that covers the question returns the human's answer at once and files nothing: check anx rulings list first. --again files a new ask when the facts changed.
+Repeats: the same question on the same card returns your open ask or its answer instead of filing again, so retrying is safe; with no --subject-ref, your open ask with that title anywhere is returned before a card is created for it. A standing ruling that covers the question returns the human's answer at once and files nothing: check anx rulings list first. --again files a new ask when the facts changed. Give the reason with --why-different. Use anx ask lint --from-file ask.md for workspace findings, --waive code=reason where allowed, and --facet key=value for matcher facets.
 Nothing to decide? Use anx tell <card> "<headline>": it shows on Watch and never in Decide.
 Batch: anx ask batch --from-file asks.json files 2-10 related asks as one inbox item the human answers in a single pass; every ask passes the same authoring lint and shares one thread. The result lists each ask id with its delivery follow-up.
 Delivery: --delivery await|resume|batch|none records how the answer reaches you (default: resume when the ask has executor wiring via --on-answer, ANX_RESUME_CMD or an agentctl continuation; else the workspace default from anx config ask-delivery; else batch). Every result prints the mode and the exact follow-up. resume registers an executor command fired by anx bridge run; set the bridge up once with anx bridge install. Await: anx await <ask-id> or anx await --answers. Read: anx inbox list --status answered; anx inbox read <ask-id>.
@@ -105,6 +105,8 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 
 	fs := newSilentFlagSet(kind)
 	var (
+		whyDifferentFlag                                                trackedString
+		waiverFlags, facetFlags                                         trackedStrings
 		topLevelFlag                                                    trackedBool
 		underFlag                                                       trackedString
 		threadIDFlag                                                    trackedString
@@ -178,6 +180,9 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	fs.Var(&webhookFlag, "webhook", "HTTPS answer subscription URL")
 	fs.Var(&deliveryFlag, "delivery", "Answer delivery mode: await, resume, batch, or none")
 	fs.Var(&dryRunFlag, "dry-run", "Validate and render the request without sending it")
+	fs.Var(&whyDifferentFlag, "why-different", "What changed since the prior ask (requires --again)")
+	fs.Var(&waiverFlags, "waive", "Lint code=reason (repeatable)")
+	fs.Var(&facetFlags, "facet", "Matcher key=value (repeatable)")
 	fs.Var(&againFlag, "again", "File a new ask even though this question is already open, answered, or covered by a standing ruling")
 	fs.Var(&irreversibleFlag, "irreversible", "Stakes: the recommended action cannot be undone")
 	fs.Var(&costFlag, "cost", "Stakes: what the decision costs, in at most 80 characters")
@@ -329,6 +334,15 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	if n := utf8.RuneCountInString(title); n > 160 {
 		hardErrors, hardCode = append(hardErrors, fmt.Sprintf("ask title exceeds the hard maximum of 160 characters (%d); move detail into --body or --body-file ask.md", n)), "ask_title_too_long"
 	}
+	if !byFlag.set && fmFromFile.By != "" {
+		_ = byFlag.Set(fmFromFile.By)
+	}
+	if !topicFlag.set && fmFromFile.Topic != "" {
+		_ = topicFlag.Set(fmFromFile.Topic)
+	}
+	if !defaultFlag.set && fmFromFile.Default != "" {
+		_ = defaultFlag.Set(fmFromFile.Default)
+	}
 	decision, err := parseAskDecisionFlags(byFlag, blocksFlags.values, priorityFlag, a.clockNow())
 	if err != nil {
 		return nil, err
@@ -352,6 +366,11 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	if len(lintErrors) > 0 {
 		lintErr = fmt.Errorf("%s", strings.Join(lintErrors, "; "))
 	}
+	again := againFlag.value || fmFromFile.Again
+	policyFields := map[string]any{}
+	if err := askPolicyFields(policyFields, again, whyDifferentFlag.value, waiverFlags.values, facetFlags.values, fmFromFile); err != nil {
+		return nil, err
+	}
 	if previewFlag.value {
 		if missingReview && waiver == "" && waiverErr == nil {
 			warnings = append(warnings, reviewlinks.RequiredMessage)
@@ -370,7 +389,21 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 			}
 			return &commandResult{RawWritten: true}, nil
 		}
-		preview := map[string]any{"title": title, "body": body, "response_proposals": responseProposals, "evidence": links}
+		preview := map[string]any{"title": title, "body": body, "response_proposals": responseProposals, "evidence": links, "kind": kind}
+		if subjectRef != "" {
+			preview["subject_ref"] = subjectRef
+		}
+		if topic := firstNonEmpty(topicFlag.value, fmFromFile.Topic); topic != "" {
+			preview["topic"] = topic
+		}
+		if choice := firstNonEmpty(defaultFlag.value, fmFromFile.Default); choice != "" {
+			preview["default"] = choice
+		}
+		decision.apply(preview)
+		applyAskIntent(preview, again, irreversibleFlag.value, costFlag.value)
+		for k, v := range policyFields {
+			preview[k] = v
+		}
 		presentation.apply(preview)
 		preview["review_links"] = reviewlinks.Objects(derivedLinks)
 		return &commandResult{Data: map[string]any{"preview": preview, "rendered": rendered, "lint": map[string]any{"errors": lintErrors, "warnings": warnings, "valid": len(lintErrors) == 0}}}, nil
@@ -482,7 +515,10 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	if utf8.RuneCountInString(strings.TrimSpace(costFlag.value)) > askCostMaxRunes {
 		return nil, errnorm.Usage("invalid_request", "--cost is at most 80 characters; put the detail in --situation or --why")
 	}
-	applyAskIntent(payload, againFlag.value, irreversibleFlag.value, costFlag.value)
+	applyAskIntent(payload, again, irreversibleFlag.value, costFlag.value)
+	for k, v := range policyFields {
+		payload[k] = v
+	}
 	if requestID != "" {
 		if err := validateID(requestID, "request id"); err != nil {
 			return nil, err
@@ -591,8 +627,10 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		return nil, err
 	}
 	result.Warnings = append(result.Warnings, askReviewServerWarnings(commandResultBody(result))...)
+	result.Warnings = append(result.Warnings, askPolicyWarnings(commandResultBody(result))...)
 	if redirect, ok := askRedirectResult(commandResultBody(result), subjectRef, kind); ok {
 		a.settleRedirectedAskWait(cfg, "event:"+localAskID, title, commandResultBody(result))
+		redirect.Warnings = append(redirect.Warnings, askPolicyWarnings(commandResultBody(result))...)
 		return redirect, nil
 	}
 	if askWaitWarning != nil {
@@ -614,7 +652,8 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 				return nil, errnorm.WithDetails(errnorm.Local("subscription_failed", "ask was created but bridge subscription failed"), map[string]any{"ask_id": askRef})
 			}
 		}
-		asMap(result.Data)["body"] = map[string]any{"ask_id": askRef, "subject_ref": firstNonEmpty(anyString(asMap(event["payload"])["subject_ref"]), subjectRef), "kind": kind, "event": event, "delivery": askDeliveryResultView(delivery, askRef)}
+		lint := commandResultBody(result)["ask_lint"]
+		asMap(result.Data)["body"] = map[string]any{"ask_lint": lint, "ask_id": askRef, "subject_ref": firstNonEmpty(anyString(asMap(event["payload"])["subject_ref"]), subjectRef), "kind": kind, "event": event, "delivery": askDeliveryResultView(delivery, askRef)}
 	}
 	if webhookFlag.value != "" {
 		id := anyString(event["id"])

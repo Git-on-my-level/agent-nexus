@@ -2,7 +2,7 @@
 
 Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_policy.yaml`.
 
-- Command count: 272
+- Command count: 280
 - Contract version: 0.6.0
 - OpenAPI version: 3.1.0
 
@@ -16,7 +16,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | agent | 11 |
 | agents | 4 |
 | artifacts | 10 |
-| ask | 6 |
+| ask | 7 |
 | asks | 4 |
 | attention | 2 |
 | auth | 23 |
@@ -41,10 +41,11 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | orient | 1 |
 | overview | 2 |
 | plan | 2 |
+| policy | 6 |
 | ref-edges | 1 |
 | refs | 1 |
 | report | 2 |
-| rulings | 7 |
+| rulings | 8 |
 | runs | 3 |
 | secret | 6 |
 | series | 4 |
@@ -68,7 +69,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | gated_sensitive | 11 |
 | unsupported_bootstrap_auth | 9 |
 | unsupported_interactive | 12 |
-| unsupported_other | 25 |
+| unsupported_other | 33 |
 | unsupported_shell_shaped | 26 |
 | unsupported_streaming | 6 |
 
@@ -80,7 +81,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | hosted default | 59 | explicit read-only private-app allowlist |
 | gated | 45 | requires explicit admin/sensitive policy scope |
 | adapted | 0 | provider compatibility adapters |
-| unsupported | 78 | not represented as direct MCP tools in v1 |
+| unsupported | 86 | not represented as direct MCP tools in v1 |
 
 ## Command Inventory
 
@@ -124,6 +125,13 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | asks.batch.create | ask | POST | /asks/batch | unsupported_other | Ask batch filing is available through the CLI and HTTP API; MCP exposure requires separate qualification |
 | asks.delivery | asks | POST | /asks/{ask_id}/delivery | unsupported_other | Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification |
 | asks.get | asks | GET | /asks/{ask_id} | unsupported_other | Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification |
+| asks.lint | ask | POST | /ask-lint | unsupported_other | Draft checking is available through the CLI and workspace API. |
+| asks.policy.confirm | policy | POST | /ask-policy/{version}/confirm | unsupported_other | Policy versions are confirmed through the human review workflow. |
+| asks.policy.edit | policy | PUT | /ask-policy | unsupported_other | Direct policy edits require a human principal through the workspace API. |
+| asks.policy.history | policy | GET | /ask-policy/versions | unsupported_other | Policy revision history is available through the CLI and workspace API. |
+| asks.policy.propose | policy | POST | /ask-policy/propose | unsupported_other | Use the CLI proposal workflow to collect evidence and file a merge patch. |
+| asks.policy.reject | policy | POST | /ask-policy/{version}/reject | unsupported_other | Policy versions are rejected through the human review workflow. |
+| asks.policy.show | policy | GET | /ask-policy | unsupported_other | Workspace filing policy is available through the CLI and workspace API. |
 | asks.presentation.get | ask | GET | /asks/{ask_id}/presentation | exposed_read | Scoped point read of ask presentation and concurrency token. |
 | asks.resolve | ask | POST | /asks/{ask_id}/resolve | gated_admin | answers under a ruling require a live grant |
 | asks.retire | ask | POST | /asks/{ask_id}/retire | exposed_write | Current curator authorization, resource visibility, atomic withdrawal or fenced undo, and replay. |
@@ -298,6 +306,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | rulings.projection | rulings | GET | /rulings/projection | unsupported_other | Internal page of the CLI projection; the CLI owns workspace fan-out, identity binding and cache consistency. |
 | rulings.propose | rulings | POST | /rulings/propose | unsupported_other | Use the CLI proposal command for date-ID selection, file input and workspace collision checks. |
 | rulings.revoke | rulings | POST | /rulings/{ruling_id}/revoke | unsupported_other | Human-only: revoking a standing ruling is the human's decision, made in Decide. |
+| rulings.test | rulings | POST | /rulings/{ruling_id}/matcher/test | unsupported_other | Use the CLI test workflow to evaluate a sample ask against a stored matcher. |
 | rulings.withdraw | rulings | POST | /rulings/withdraw | unsupported_other | Use the CLI withdraw command, which withdraws related proposals together and refreshes the cached projection. |
 | runs.get | runs | GET | /runs/{run_id} | exposed_read | run reports are workspace presence data |
 | runs.list | runs | GET | /runs | exposed_read | run reports are workspace presence data |

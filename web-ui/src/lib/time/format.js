@@ -280,14 +280,15 @@ export function datetimeLocalToIso(local) {
  * Empty for unparseable input.
  *
  * @param {string|number|Date|null|undefined} value
- * @param {{locale?: string}} [options]
+ * @param {{locale?: string, year?: boolean}} [options]
  */
-export function formatUtcDay(value, { locale = "en-US" } = {}) {
+export function formatUtcDay(value, { locale = "en-US", year = false } = {}) {
   const at = instantMs(value);
   if (at == null) return "";
   return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
+    ...(year ? { year: "numeric" } : {}),
     timeZone: "UTC",
   }).format(new Date(at));
 }

@@ -129,6 +129,9 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 		if _, err := tx.ExecContext(ctx, `DELETE FROM standing_ruling_names WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM ruling_matchers WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)); err != nil {
+			return err
+		}
 		// The delete triggers guard hidden referrers and bump the revision.
 		_, err = tx.ExecContext(ctx, `DELETE FROM standing_rulings WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw))
 		return operatingRulingError(err)

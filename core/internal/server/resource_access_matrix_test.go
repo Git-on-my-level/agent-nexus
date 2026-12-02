@@ -227,6 +227,12 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 					if p.Path == "/rulings/{ruling_id}/confirm" {
 						path = "/rulings/" + privateDateRuling + "/confirm"
 					}
+					if strings.HasPrefix(p.Path, "/ask-policy/{version}/") {
+						path = strings.Replace(p.Path, "{version}", "999999", 1)
+					}
+					if p.Path == "/rulings/{ruling_id}/matcher/test" {
+						path = "/rulings/" + privateDateRuling + "/matcher/test"
+					}
 					personaRoute := strings.HasPrefix(p.Path, "/hosts/{host_id}/agents/{agent_name}/")
 					if personaRoute {
 						path = personaPaths.Replace(p.Path)
@@ -240,6 +246,12 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 					// Point routes use their actual private path selector, without
 					// unrelated private IDs injected into the request body.
 					payload := map[string]any{}
+					if p.Path == "/ask-lint" {
+						payload = map[string]any{"title": "Check privacy", "subject_ref": "card:" + cardID}
+					}
+					if p.Path == "/rulings/{ruling_id}/matcher/test" {
+						payload = map[string]any{"title": "Check privacy"}
+					}
 					if p.Path == "/hosts/bridge-status" {
 						payload["host_ids"] = []string{rosterAgent.Host.ID}
 					}
@@ -464,6 +476,10 @@ func privacyWritePayload(t *testing.T, path, actor, board, card, thread, doc, ev
 		return map[string]any{"actor_id": actor, "event": map[string]any{"type": "message_posted", "thread_id": thread, "refs": refs, "payload": map[string]any{"text": "attempt"}}}
 	case "/asks/{ask_id}/retire":
 		return map[string]any{"request_key": "private-retirement", "reason": "stale", "evidence": refs}
+	case "/ask-policy":
+		return map[string]any{"base_version": 0, "rules": map[string]any{"schema": 1}, "notes_md": "See card:" + card}
+	case "/ask-policy/propose":
+		return map[string]any{"base_version": 0, "patch": map[string]any{}, "rationale": "Attempt", "source_quote": "Attempt", "evidence": []string{"event:" + event}, "idempotency_key": "matrix-policy"}
 	case "/rulings":
 		return map[string]any{"ask_ref": "event:" + event, "kind": "not_a_decision"}
 	case "/rulings/propose":

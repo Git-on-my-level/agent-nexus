@@ -121,6 +121,14 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 	if (args[0] == "ask" || args[0] == "review" || args[0] == "escalate") && hasAskTemplate(args[1:]) {
 		return args[0], validateAskTemplate(args[1:])
 	}
+	if args[0] == "ask" && len(args) > 1 && args[1] == "lint" {
+		_, err := parseAskLintArgs(args[2:])
+		return "ask lint", err
+	}
+	if args[0] == "policy" {
+		_, err := parsePolicyArgs(args[1:])
+		return strings.Join(args[:min(len(args), 2)], " "), err
+	}
 	if args[0] == "ask" && len(args) > 1 && (args[1] == "resolve" || args[1] == "triage") {
 		_, _, err := parseAskGrant(args[1], args[2:])
 		return "ask " + args[1], err
@@ -348,7 +356,7 @@ func preflightKnownCommandShape(args []string) error {
 		return preflightSubcommand(args[1:], draftSubcommandSpec)
 	case "provenance":
 		return preflightSubcommand(args[1:], provenanceSubcommandSpec)
-	case "orient", "note", "done", "context", "ask", "review", "escalate", "await", "feedback", "tell", "rulings":
+	case "orient", "note", "done", "context", "ask", "review", "escalate", "await", "feedback", "tell", "rulings", "policy":
 		return nil
 	case "secret":
 		return preflightSubcommand(args[1:], secretSubcommandSpec)
@@ -514,7 +522,7 @@ func preflightInferredCommandName(args []string) string {
 func preflightRootCommands() map[string]struct{} {
 	return map[string]struct{}{
 		"version": {}, "doctor": {}, "update": {}, "bridge": {}, "auth": {}, "access": {}, "host": {}, "runs": {}, "config": {}, "debug": {}, "notifications": {},
-		"import": {}, "install": {}, "skills": {}, "draft": {}, "provenance": {}, "orient": {}, "note": {}, "feedback": {}, "tell": {}, "rulings": {}, "done": {}, "context": {}, "ask": {}, "review": {}, "escalate": {}, "await": {}, "secret": {}, "workspace": {}, "overview": {}, "attention": {}, "read": {}, "url": {}, "link": {}, "concepts": {}, "primitives": {},
+		"import": {}, "install": {}, "skills": {}, "draft": {}, "provenance": {}, "orient": {}, "note": {}, "feedback": {}, "tell": {}, "rulings": {}, "policy": {}, "done": {}, "context": {}, "ask": {}, "review": {}, "escalate": {}, "await": {}, "secret": {}, "workspace": {}, "overview": {}, "attention": {}, "read": {}, "url": {}, "link": {}, "concepts": {}, "primitives": {},
 		"topics": {}, "cards": {}, "artifacts": {}, "boards": {}, "docs": {},
 		"api": {}, "report": {}, "inbox": {}, "move": {}, "help": {}, "--help": {}, "-h": {},
 	}

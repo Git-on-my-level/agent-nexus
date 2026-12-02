@@ -108,7 +108,11 @@ func (s *Store) readOperatingRulings(ctx context.Context, suffix string, args ..
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, s.fillRulingMatchers(ctx, out)
 }
 
 // OperatingRulingDecisions projects pending rows directly. A proposal and

@@ -55,12 +55,12 @@ import {
   removeGroupedStep,
   sendTopLevel,
 } from "$lib/groupingPlan.js";
+import { policyEditConflict } from "$lib/askPolicySend.js";
 import { sendStandingMutation } from "$lib/standingRulingSend.js";
 import {
   isLifecycleOperation,
   sendLifecycle,
 } from "$lib/lifecycleBatchSend.js";
-
 export const mutationOutbox = writable([]);
 export const mutationConfirmations = writable({});
 const volatile = new Map();
@@ -1014,7 +1014,7 @@ export async function recoverMutations() {
 
 export async function retryMutation(key, { asNew = false } = {}) {
   const entry = get(mutationOutbox).find((row) => row.key === key);
-  if (!entry || !active(entry)) return;
+  if (!entry || !active(entry) || policyEditConflict(entry)) return;
   if (replayExpired(entry.createdAt)) {
     if (!asNew) {
       requestRecovery();

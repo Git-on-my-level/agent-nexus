@@ -85,17 +85,32 @@ function enqueueStandingAnswer({ askRef, answer, title, href }) {
 }
 
 export const confirmRulingTarget = (id) => `ruling-confirm:${id}`;
+/** Turning a confirmed shadow matcher on is its own, second action. */
+export const liveRulingTarget = (id) => `ruling-live:${id}`;
 
-export function enqueueRulingConfirm({ id, question, href }) {
+/**
+ * `mode` selects how a matcher starts. Promoting an existing shadow ruling
+ * uses its own outbox target so it remains distinct from proposal confirmation.
+ */
+export function enqueueRulingConfirm({
+  id,
+  question,
+  href,
+  mode = "",
+  promote = false,
+}) {
   const key = randomUUID();
   return enqueueLocalMutation({
     key,
-    target: confirmRulingTarget(id),
+    target: promote ? liveRulingTarget(id) : confirmRulingTarget(id),
     operation: RULING_CONFIRM,
     href,
-    title: "Confirm ruling",
+    title: promote ? "Turn ruling on" : "Confirm ruling",
     preview: question,
-    request: { id, body: { idempotency_key: key } },
+    request: {
+      id,
+      body: { idempotency_key: key, ...(mode ? { mode } : {}) },
+    },
   });
 }
 

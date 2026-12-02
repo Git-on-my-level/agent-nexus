@@ -7,6 +7,7 @@ import {
   revivable,
 } from "../../src/lib/outboxOperations.js";
 import * as standing from "../../src/lib/standingRulingSend.js";
+import * as askPolicy from "../../src/lib/askPolicySend.js";
 import { PINS_OPERATION } from "../../src/lib/dashboardPins.js";
 
 const { SKIP, SKIP_MANY } = standing;
@@ -34,6 +35,14 @@ describe("operations this build can send", () => {
         /entry\.operation === ([A-Z_]+)\)/g,
       ),
     ].map((match) => standing[match[1]]);
+    // The ask-policy sender handles its own operations the same way.
+    standingHandled.push(
+      ...[
+        ...source("askPolicySend.js").matchAll(
+          /entry\.operation === ([A-Z_]+)\b/g,
+        ),
+      ].map((match) => askPolicy[match[1]]),
+    );
     expect(standingHandled).toContain(SKIP_MANY);
     const handled = new Set([...named, ...standingHandled]);
     if (/entry\.operation === PINS_OPERATION/.test(outbox))
