@@ -180,6 +180,7 @@ Where things live. Generated; never hand-edited.
 | web-ui/src/routes/o/[organization]/w/[workspace]/archive                     | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/decide                      | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/decide/[id]                 | (undocumented) |
+| web-ui/src/routes/o/[organization]/w/[workspace]/decide/preferences          | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/docs                        | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/docs/[documentId]           | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/docs/[documentId]/edit      | (undocumented) |
