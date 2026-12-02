@@ -184,10 +184,17 @@ eight scan batches and whenever the scan is idle. Each transaction commits its
 data and cursor together. Scan slices start new transactions for up to 20 ms.
 The worker reduces page sizes when transactions exceed that target. SQLite
 commit activity or a busy writer reservation triggers a yield of at least
-200 ms. Idle slices yield for 20 ms while work remains. Edge pages copy up to 16 rows and cap each canonical
-contributor probe at eight rows. When a probe cannot reconstruct an atom
-within that bound, it retains the existing edge atom. Other pages carry up to
-128 keys. Retention triggers preserve series and revision contributors while
+200 ms. Idle slices yield for 20 ms while work remains. Serving provenance
+pages carry up to 16 edge rows (128 keys for other phases) and target 20 ms.
+A large source can overrun a page while its atom keys are first built.
+Phase zero pages by edge rowid, checks source existence once per distinct
+source in the page, and checks rebuildable atoms against a source-local
+set of keys. Each canonical contributor probe still selects up to eight
+rows. The bounded in-memory cache reuses a source's keys when the contributor
+bytes match in the next page's transaction. When no probe reconstructs an
+atom, the copy retains the existing decoded body and stored spelling.
+Wakeups and tombstones use integer-key range scans. Retention triggers
+preserve series and revision contributors while
 provenance is copying or restricted roots or labels exist. Once provenance
 is complete, a workspace without restrictions skips atom extraction on
 retention writes. The legacy writer still maintains historical aggregate
@@ -195,12 +202,12 @@ edges and their lifetimes. Legacy edge deletion retracts retained
 contributions.
 
 On a 24 GB workspace, the initial seed and serving scan depend on restricted
-labels and their indexed dependencies. The historical pass is linear in the
-edge, identity-key and tombstone row counts. For example, a million edge rows
-require at least 62,500 short edge transactions. On-disk size alone
-cannot predict elapsed time. Allow for a long-running background copy whose
-throughput depends on row mix, cache and writer traffic. Ownership parity
-can accumulate throughout that copy once the roots and closure are seeded.
+labels and their indexed dependencies. Each provenance page visits its bounded
+edge, wakeup-key or tombstone range. Phase-zero extraction also depends on the
+size of the canonical contributor fields and cache reuse across pages.
+On-disk size alone cannot predict elapsed time. Throughput depends on row
+mix, cache and writer traffic. Ownership parity can accumulate throughout
+that copy once the roots and closure are seeded.
 
 The live projection shares Release A's legacy Go extraction, reference
 resolution, and root-reachability writer. Additive triggers copy selected
