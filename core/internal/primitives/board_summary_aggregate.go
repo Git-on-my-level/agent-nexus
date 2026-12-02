@@ -267,12 +267,9 @@ func (s *Store) subtractDeniedBoardCards(ctx context.Context, stat *boardSummary
 				SELECT r.id FROM main.resource_access_admission_owners r
 				WHERE NOT (` + privateAccessOn + `) AND r.ledger=(` + admissionLedgerSQL + `) AND r.kind='card' AND (` + denied + `)
 				UNION ALL
-				SELECT r.id FROM main.ra_private_closure r
-				WHERE ` + privateAccessOn + ` AND r.kind='card' AND (` + denied + `)
+				SELECT id FROM (` + privateAccessDeniedLabels(scope) + `) WHERE kind='card'
 				UNION ALL
-				SELECT a.id FROM main.resource_access_admission_owners a
-				WHERE ` + privateAccessOn + ` AND NOT (` + privateAccessReady + `) AND a.ledger=2 AND a.kind='card'
-				  AND NOT (` + privateAccessPendingVertex("'card'", "a.id") + `)
+				SELECT id FROM (` + privateAccessPendingRows() + `) WHERE kind='card'
 			)
 			SELECT v.column_key,COUNT(DISTINCT r.id) FROM denied_cards r
 			CROSS JOIN main.board_rollup_placed v ON v.id=r.id AND v.board_id=? GROUP BY v.column_key`

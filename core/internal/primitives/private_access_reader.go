@@ -111,8 +111,7 @@ func privateAccessDeniedCTEs(scope AccessScope, released string) string {
 	return privateAccessSettingsCTE + ", " + released + `, _anx_denied(kind,id) AS MATERIALIZED (
 SELECT kind,id FROM _anx_released_denied WHERE NOT (` + privateAccessOn + `)
 UNION SELECT kind,id FROM (` + privateAccessDeniedLabels(scope) + `)
-UNION SELECT a.kind,a.id FROM main.resource_access_admission_owners a WHERE ` + privateAccessOn + `
-AND NOT (` + privateAccessReady + `) AND a.ledger=2 AND NOT (` + privateAccessPendingVertex("a.kind", "a.id") + `))`
+UNION ` + privateAccessPendingRows() + `)`
 }
 
 func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessScope, atoms string, candidate bool) (bool, error) {

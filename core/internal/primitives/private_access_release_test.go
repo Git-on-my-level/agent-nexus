@@ -132,7 +132,7 @@ VALUES('target','later-private','2026-01-01T00:00:00Z','owner','{}')`)
 			t.Fatalf("board card refs: want %d, got %v", want, list[0].Board["card_refs"])
 		}
 	}
-	// Force a reached source to exceed the parent proof budget.
+	// Force a reached source to have more parents than the old proof budget.
 	privateAccessExec(t, ws, `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<129)
 INSERT INTO resource_access_admission_graph SELECT 'event','overflow',0,'thread','fake-'||i,1 FROM n`)
 	privateAccessDrain(t, ws)
@@ -209,11 +209,11 @@ VALUES('alias','thread','late alias','target','later-private','2026-01-01T00:00:
 	// while the generation still contains pending work.
 	for i := 0; ; i++ {
 		if i == 100 {
-			t.Fatal("thread scan never advanced past the direct source")
+			t.Fatal("direct source never completed its spelling job")
 		}
 		var scanned bool
 		if err := ws.DB().QueryRow(`SELECT EXISTS(SELECT 1 FROM ra_private_change_log
-WHERE kind='thread' AND id='target' AND stage=4 AND (cursor1,cursor2)>=('event','direct'))`).Scan(&scanned); err != nil {
+WHERE kind='event' AND id='direct' AND stage>=3)`).Scan(&scanned); err != nil {
 			t.Fatal(err)
 		}
 		if scanned {
@@ -226,6 +226,20 @@ WHERE kind='thread' AND id='target' AND stage=4 AND (cursor1,cursor2)>=('event',
 	visible(owner, "direct", true)
 	visible(reader, "direct", false)
 	visible(owner, "overflow", false)
+	for i := 0; ; i++ {
+		var proven bool
+		if err := ws.DB().QueryRow(`SELECT NOT (` + privateAccessUnprovenSource("'event'", "'overflow'") + `)`).Scan(&proven); err != nil {
+			t.Fatal(err)
+		}
+		if proven {
+			break
+		}
+		if done, err := ws.MaintainPrivateAccessBatch(ctx); err != nil || done || i >= 100 {
+			t.Fatalf("overflow source did not complete its spelling job: %t, %v", done, err)
+		}
+	}
+	visible(owner, "overflow", true)
+	visible(reader, "overflow", false)
 	privateAccessDrain(t, ws)
 	assertPrivateAccessFixedPoint(t, ws)
 	visible(reader, "public", true)

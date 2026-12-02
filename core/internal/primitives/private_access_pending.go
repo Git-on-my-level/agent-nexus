@@ -4,10 +4,7 @@ import (
 	"agent-nexus-core/internal/resourceaccess"
 )
 
-// During Release A the synchronous writer resolves all source fields into the
-// selected graph, including aliases, prose and transitive reach. Its owner
-// key is a cheap proof that a vertex has no dependency on any private target.
-// For reached vertices, bound the proof against the durable target cursors.
+// Bound the work for ad hoc inputs that have no source key.
 const privateAccessPendingLimit = "128"
 
 func privateAccessReached(kind, id string) string {
@@ -22,21 +19,33 @@ func privateAccessSeeded(kind, id string) string {
 WHERE s.phase=0 OR s.phase=1 AND (s.last_kind IS NULL OR (s.last_kind,s.last_id)<=(` + kind + `,CAST(` + id + ` AS TEXT))))`
 }
 
+// Exact source labels are written synchronously. A reached source is still
+// fenced until its seed cursor and its own spelling job have passed it;
+// incoming edges have already contributed their labels in the writer.
 func privateAccessPendingVertex(kind, id string) string {
-	const at = "(g.child_kind,g.child_id)"
-	parents := `SELECT g.parent_kind,g.parent_id,g.ledger,g.child_kind,g.child_id
-FROM main.resource_access_admission_graph g
-WHERE g.child_kind=` + kind + ` AND g.child_id=CAST(` + id + ` AS TEXT) AND g.ledger IN (0,2)
-LIMIT 1+` + privateAccessPendingLimit
-	unscanned := `EXISTS(SELECT 1 FROM main.ra_private_change_log j
-WHERE (j.kind,j.id)=(g.parent_kind,g.parent_id)
-AND (j.stage<CASE g.ledger WHEN 0 THEN 3 ELSE 4 END
-OR j.stage=CASE g.ledger WHEN 0 THEN 3 ELSE 4 END AND (j.cursor1 IS NULL OR (j.cursor1,j.cursor2)<` + at + `))
-AND ` + privateAccessReached("g.parent_kind", "g.parent_id") + `)`
 	return `CASE WHEN NOT COALESCE(` + resourceaccess.CompactReaderSQL + `,0) THEN 0
 WHEN NOT (` + privateAccessReached(kind, id) + `) THEN 1
-WHEN NOT (` + privateAccessSeeded(kind, id) + `) THEN 0
-ELSE (SELECT count(*)<=` + privateAccessPendingLimit + ` AND COALESCE(max(` + unscanned + `),0)=0 FROM (` + parents + `) g) END`
+ELSE (` + privateAccessSeeded(kind, id) + ` AND NOT (` + privateAccessUnprovenSource(kind, id) + `)) END`
+}
+
+func privateAccessUnprovenSource(kind, id string) string {
+	return `EXISTS(SELECT 1 FROM main.ra_private_change_log j
+WHERE (j.kind,j.id)=(` + kind + `,CAST(` + id + ` AS TEXT)) AND j.stage<3)`
+}
+
+// Enumerate only dirty sources after seeding. The membership branch covers
+// incomplete installs, including a workspace previously switched on mid-seed.
+func privateAccessPendingRows() string {
+	const pending = privateAccessOn + ` AND NOT (` + privateAccessReady + `)`
+	const compact = `COALESCE(` + resourceaccess.CompactReaderSQL + `,0)`
+	return `SELECT kind,id FROM (
+WITH pending AS MATERIALIZED (SELECT 1 WHERE ` + pending + `),
+unseeded AS MATERIALIZED (
+SELECT 1 FROM pending WHERE NOT ` + compact + ` OR EXISTS(SELECT 1 FROM main.ra_private_pending_scan WHERE phase<2))
+SELECT j.kind,j.id FROM pending CROSS JOIN main.ra_private_change_log j INDEXED BY ra_private_unproven
+WHERE j.stage<3 AND ` + privateAccessReached("j.kind", "j.id") + `
+UNION ALL SELECT a.kind,a.id FROM unseeded CROSS JOIN main.resource_access_admission_owners a
+WHERE a.ledger=2 AND (NOT ` + compact + ` OR NOT (` + privateAccessSeeded("a.kind", "a.id") + `)))`
 }
 
 // Historical wakeups can inherit via canonical parents that predate graph
@@ -58,7 +67,7 @@ AND ` + privateAccessReached("'event'", trigger) + `)`
 func privateAccessPendingSpelling(scope AccessScope, alias string) string {
 	return `(` + privateAccessReached(alias+".kind", alias+".id") + ` AND (
 NOT (` + privateAccessSeeded(alias+".kind", alias+".id") + `)
-OR EXISTS(SELECT 1 FROM main.ra_private_change_log j WHERE (j.kind,j.id)=(` + alias + `.kind,` + alias + `.id) AND j.stage<3)
+OR ` + privateAccessUnprovenSource(alias+".kind", alias+".id") + `
 OR NOT (` + privateAccessOwnerVisible(scope, alias+".kind", alias+".id") + `)))`
 }
 
