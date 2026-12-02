@@ -170,3 +170,59 @@ func TestAskMatcherHTTPRejectsLongRegex(t *testing.T) {
 		t.Fatalf("matcher regex error: %v", out)
 	}
 }
+
+func TestAskPolicyRejectsUnregisteredRoutes(t *testing.T) {
+	f := newAskPolicyFixture(t)
+	before := f.request(t, f.human, "GET", "/ask-policy", nil, 200)
+	for _, c := range []struct {
+		method, path string
+		status       int
+	}{
+		{"POST", "/ask-policy", 405},
+		{"DELETE", "/ask-policy", 405},
+		{"PATCH", "/ask-policy", 405},
+		{"GET", "/ask-policy/propose", 405},
+		{"GET", "/ask-policy/1/confirm", 405},
+		{"POST", "/ask-policy/1/confirm/", 404},
+		{"POST", "/ask-policy/1/other", 404},
+	} {
+		got := f.request(t, f.human, c.method, c.path, map[string]any{}, c.status)
+		if c.status == 405 && anyString(nestedPolicyMap(got, "error")["code"]) != "method_not_allowed" {
+			t.Fatalf("%s %s: %#v", c.method, c.path, got)
+		}
+	}
+	after := f.request(t, f.human, "GET", "/ask-policy", nil, 200)
+	if anyString(after["version"]) != anyString(before["version"]) {
+		t.Fatalf("unregistered write changed policy: %#v", after)
+	}
+}
+
+func TestRulingMatcherTestRejectsPathAliases(t *testing.T) {
+	f := newAskPolicyFixture(t)
+	now := time.Now().UTC()
+	id := "R-20261201-81"
+	f.request(t, f.agent, "POST", "/rulings/propose", map[string]any{
+		"ruling_id": id, "scope": "workspace", "topic": "alerts", "title": "Use rollout notice",
+		"body": "Inform the operator.", "source_quote": "Send a notice for this.",
+		"idempotency_key": "ruling-alias-path",
+		"matcher": map[string]any{
+			"predicates": []any{map[string]any{"field": "topic", "op": "eq", "value": "alerts"}},
+			"effect":     "tell", "expires_at": now.AddDate(0, 0, 30).Format(time.RFC3339),
+		},
+	}, 201)
+	event := f.ask(f.other, "Send new alert?", map[string]any{"topic": "alerts"})
+	for _, c := range []struct {
+		method, path string
+		status       int
+	}{
+		{"POST", "/rulings/" + id + "/matcher", 404},
+		{"POST", "/rulings/" + id + "/matcher/extra", 404},
+		{"GET", "/rulings/" + id + "/matcher/test", 405},
+		{"GET", "/rulings/not-a-ruling", 404},
+	} {
+		got := f.request(t, f.other, c.method, c.path, map[string]any{"event": event}, c.status)
+		if raw, _ := json.Marshal(got); bytes.Contains(bytes.ToLower(raw), []byte("matched")) {
+			t.Fatalf("alias leaked matcher: %s %s %s", c.method, c.path, raw)
+		}
+	}
+}

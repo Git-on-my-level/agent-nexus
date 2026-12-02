@@ -27,7 +27,7 @@ func (b *briefBuild) askPolicySections(result map[string]any) error {
 	fields := `,` + briefSkipSignalsJSON + `, CASE WHEN ? THEN ` + scopedAskMatchersJSON +
 		` ELSE '[]' END, CASE WHEN ? THEN ` + briefAutomaticAnswersJSON + ` ELSE '[]' END`
 	args := []any{id, skipSince, prefixed, skipSince, len(topics) > 0, b.reader.human(),
-		id, answerSince, limit, answerSince, limit, limit, answerSince, BriefSectionLimit, id, limit}
+		id, answerSince, limit, answerSince, limit, limit, answerSince, limit, id, limit}
 	var rawSkips, rawMatchers, rawAnswers string
 	p, err := b.s.readCachedAskPolicy(b.groupingContext(), b.s.db, fields, args, &rawSkips, &rawMatchers, &rawAnswers)
 	if err != nil {

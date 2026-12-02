@@ -38,7 +38,7 @@ func readAskLintPayload(payload map[string]any, now time.Time) (asklint.Ask, err
 		Default: get("default"), WhyDifferent: get("why_different"), ReviewWaived: reviewlinks.ValidWaiver(get("review_links_waived")),
 		Again: payload["again"] == true, Irreversible: asMapValue(payload["stakes"])["irreversible"] == true}
 	kind := get("kind")
-	strict := kind == "" || kind == "ask"
+	strict := kind == "" || kind == "ask" || kind == "approval"
 	if strict {
 		if raw, exists := payload["why_different"]; exists {
 			text, ok := raw.(string)
@@ -289,7 +289,8 @@ func (s *Store) DryRunAsk(ctx context.Context, actor auth.Principal, event map[s
 			if err != nil {
 				return nil, err
 			}
-			facts = askLintPeerFacts(peers, p, a, actor.ActorID, subject)
+			supersedes := strings.TrimPrefix(strings.TrimSpace(anyStringValue(payload["supersedes"])), "event:")
+			facts = askLintPeerFacts(peers, p, a, actor.ActorID, subject, supersedes)
 		}
 		facts.RecentlySkipped = signals.skipped
 		addMatchedRulingFacts(&facts, matchFilingAsk(signals.matchers, p, payload, a, actor.ActorID, subject, now))

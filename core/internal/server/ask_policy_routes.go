@@ -62,14 +62,16 @@ func handleAskPolicy(w http.ResponseWriter, r *http.Request, opts handlerOptions
 	case r.URL.Path == "/ask-policy" && r.Method == http.MethodGet:
 		out, err := store.AskPolicy(ctx, *actor, now)
 		writeAskPolicyResult(w, r, 200, out, err)
-	case r.URL.Path == "/ask-policy":
+	case r.URL.Path == "/ask-policy" && r.Method == http.MethodPut:
 		var p primitives.AskPolicyEdit
 		if !decodeJSONBody(w, r, &p) {
 			return
 		}
 		out, err := store.PutAskPolicy(ctx, *actor, p, now)
 		writeAskPolicyResult(w, r, 200, askPolicyJSON(out), err)
-	case r.URL.Path == "/ask-policy/versions":
+	case r.URL.Path == "/ask-policy":
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only GET and PUT are supported")
+	case r.URL.Path == "/ask-policy/versions" && r.Method == http.MethodGet:
 		before, err := strconv.ParseInt(firstNonEmptyBriefString(r.URL.Query().Get("before"), "0"), 10, 64)
 		limit, limitErr := strconv.Atoi(firstNonEmptyBriefString(r.URL.Query().Get("limit"), "20"))
 		if err != nil || limitErr != nil || before < 0 || limit < 1 || limit > 50 {
@@ -78,7 +80,9 @@ func handleAskPolicy(w http.ResponseWriter, r *http.Request, opts handlerOptions
 		}
 		out, err := store.AskPolicyHistory(ctx, *actor, before, limit)
 		writeAskPolicyResult(w, r, 200, out, err)
-	case r.URL.Path == "/ask-policy/propose":
+	case r.URL.Path == "/ask-policy/versions":
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only GET is supported")
+	case r.URL.Path == "/ask-policy/propose" && r.Method == http.MethodPost:
 		var p primitives.AskPolicyProposal
 		if !decodeJSONBody(w, r, &p) || !requireRulingRequestKey(w, p.RequestKey) {
 			return
@@ -88,11 +92,17 @@ func handleAskPolicy(w http.ResponseWriter, r *http.Request, opts handlerOptions
 			return askPolicyJSON(proposed), err
 		})
 		writeAskPolicyResult(w, r, status, out, err)
+	case r.URL.Path == "/ask-policy/propose":
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only POST is supported")
 	default:
-		versionText, action, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/ask-policy/"), "/")
+		versionText, action, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/ask-policy/"), "/")
 		version, err := strconv.ParseInt(versionText, 10, 64)
-		if err != nil || version < 1 {
-			writeError(w, 400, "invalid_request", "version must be a positive integer")
+		if !ok || err != nil || version < 1 || (action != "confirm" && action != "reject") {
+			writeError(w, http.StatusNotFound, "not_found", "unknown request")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only POST is supported")
 			return
 		}
 		var p struct {
@@ -137,6 +147,10 @@ func askPolicyJSON(p primitives.AskPolicyVersion) map[string]any {
 }
 
 func handleAskLint(w http.ResponseWriter, r *http.Request, opts handlerOptions, rulingID string) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only POST is supported")
+		return
+	}
 	actor, ok := requireAuthenticatedPrincipal(w, r, opts)
 	if !ok {
 		return

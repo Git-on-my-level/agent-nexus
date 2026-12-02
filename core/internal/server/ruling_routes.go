@@ -48,14 +48,19 @@ func registerRulingRoutes(registerRoute func(string, routeAccessClassifier, http
 		return routeAccessRequirement{}
 	}, func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/rulings/"), "/")
-		switch parts[1] {
-		case "matcher":
+		switch {
+		case len(parts) == 3 && parts[0] != "" && parts[1] == "matcher" && parts[2] == "test" && r.Method == http.MethodPost:
 			handleAskLint(w, r, opts, parts[0])
-			return
-		case "confirm":
+		case len(parts) == 3 && parts[0] != "" && parts[1] == "matcher" && parts[2] == "test":
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only POST is supported")
+		case len(parts) == 2 && parts[0] != "" && parts[1] == "confirm" && r.Method == http.MethodPost:
 			handleConfirmOperatingRuling(w, r, opts, parts[0])
-			return
+		case len(parts) == 2 && parts[0] != "" && parts[1] == "revoke" && r.Method == http.MethodPost:
+			handleRevokeRuling(w, r, opts, parts[0])
+		case len(parts) == 2 && parts[0] != "" && (parts[1] == "confirm" || parts[1] == "revoke"):
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only POST is supported")
+		default:
+			writeError(w, http.StatusNotFound, "not_found", "unknown request")
 		}
-		handleRevokeRuling(w, r, opts, parts[0])
 	})
 }
