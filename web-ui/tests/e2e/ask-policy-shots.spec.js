@@ -543,7 +543,7 @@ for (const viewport of VIEWPORTS) {
       if (!BEFORE) {
         await linkAsk.locator("[data-ask-lint-toggle]").click();
         await expect(
-          linkAsk.getByText(/You skipped a similar ask/),
+          linkAsk.getByText(/You recently skipped a similar ask/),
         ).toBeVisible();
       }
       await shot("ask-skipped", linkAsk);
