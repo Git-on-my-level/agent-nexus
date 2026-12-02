@@ -38,6 +38,9 @@ describe("authSession", () => {
     expect(
       isHumanWorkspacePrincipal({ agent_id: "a", principal_kind: "human" }),
     ).toBe(true);
+    expect(isHumanWorkspacePrincipal({ agent_id: "a", tags: ["human"] })).toBe(
+      true,
+    );
     expect(
       isHumanWorkspacePrincipal({ agent_id: "a", auth_method: "passkey" }),
     ).toBe(true);
