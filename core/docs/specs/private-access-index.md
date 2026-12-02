@@ -175,8 +175,12 @@ eight scan batches and whenever the scan is idle. Each transaction commits its
 data and cursor together. Edge pages copy up to 16 rows and cap each canonical
 contributor probe at eight rows. When a probe cannot reconstruct an atom
 within that bound, it retains the existing edge atom. Other pages carry up to
-128 keys. New triggers preserve series and revision contributors as canonical
-rows disappear. Legacy edge deletion retracts retained contributions.
+128 keys. Retention triggers preserve series and revision contributors while
+provenance is copying or restricted roots or labels exist. Once provenance
+is complete, a workspace without restrictions skips atom extraction on
+retention writes. The legacy writer still maintains historical aggregate
+edges and their lifetimes. Legacy edge deletion retracts retained
+contributions.
 
 On a 24 GB workspace, the initial seed and serving scan depend on restricted
 labels and their indexed dependencies. The historical pass is linear in the

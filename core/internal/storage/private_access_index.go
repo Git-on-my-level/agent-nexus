@@ -64,8 +64,10 @@ func installPrivateAccessIndex(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	if exists {
-		_, err := tx.ExecContext(ctx, privateAccessReadIndexes)
-		return err
+		if _, err := tx.ExecContext(ctx, privateAccessReadIndexes); err != nil {
+			return err
+		}
+		return upgradePrivateAccessHistoryTriggers(ctx, tx)
 	}
 	if _, err := tx.ExecContext(ctx, privateAccessIndexSchema+privateAccessReadIndexes); err != nil {
 		return err

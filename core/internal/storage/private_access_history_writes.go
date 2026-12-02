@@ -1,10 +1,35 @@
 package storage
 
 import (
+	"context"
+	"database/sql"
 	"strings"
 
 	"agent-nexus-core/internal/resourceaccess"
 )
+
+const privateAccessRetainHistory = `(EXISTS(SELECT 1 FROM ra_private_roots)
+OR EXISTS(SELECT 1 FROM ra_private_closure)
+OR NOT EXISTS(SELECT 1 FROM ra_private_migration WHERE phase=3))`
+
+// Replace only Release A's own triggers when upgrading an early build.
+func upgradePrivateAccessHistoryTriggers(ctx context.Context, tx *sql.Tx) error {
+	var upgraded bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema
+WHERE name='ra_private_history_series_points_delete' AND instr(sql,?)>0)`, privateAccessRetainHistory).Scan(&upgraded); err != nil || upgraded {
+		return err
+	}
+	for _, trigger := range privateAccessHistoryTriggers() {
+		name := strings.Fields(trigger)[2]
+		if _, err := tx.ExecContext(ctx, "DROP TRIGGER IF EXISTS "+name); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, trigger); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // A retained atom can become unrebuildable after the backfill passes its key.
 // Capture outgoing contributors before losing their canonical values. The
@@ -21,11 +46,11 @@ func privateAccessHistoryTriggers() []string {
 		for _, change := range []struct{ op, guard string }{
 			{"DELETE", ""},
 			{"UPDATE OF series,labels," + series.state,
-				" WHEN OLD.series IS NOT NEW.series OR OLD.labels IS NOT NEW.labels OR OLD." + series.state + " IS NOT NEW." + series.state},
+				" AND (OLD.series IS NOT NEW.series OR OLD.labels IS NOT NEW.labels OR OLD." + series.state + " IS NOT NEW." + series.state + ")"},
 		} {
 			op, _, _ := strings.Cut(change.op, " ")
 			triggers = append(triggers, `CREATE TRIGGER ra_private_history_`+series.table+"_"+strings.ToLower(op)+
-				` BEFORE `+change.op+` ON `+series.table+change.guard+` BEGIN `+capture+` END`)
+				` BEFORE `+change.op+` ON `+series.table+` WHEN `+privateAccessRetainHistory+change.guard+` BEGIN `+capture+` END`)
 		}
 	}
 
@@ -43,16 +68,18 @@ func privateAccessHistoryTriggers() []string {
 				resourceaccess.ReferenceSQLAtoms(value, strings.HasSuffix(column, "_json"))))
 		}
 	}
-	triggers = append(triggers, `CREATE TRIGGER ra_private_history_revision_delete BEFORE DELETE ON document_revisions BEGIN `+
-		strings.Join(revision, "\n")+` END`)
+	triggers = append(triggers, `CREATE TRIGGER ra_private_history_revision_delete BEFORE DELETE ON document_revisions WHEN `+
+		privateAccessRetainHistory+` BEGIN `+strings.Join(revision, "\n")+` END`)
 
 	oldManifest := resourceaccess.ManifestColumnSQL("OLD.", "content_refs_json")
 	newManifest := resourceaccess.ManifestColumnSQL("NEW.", "content_refs_json")
 	triggers = append(triggers, `CREATE TRIGGER ra_private_history_card_prune
 BEFORE UPDATE OF content_refs_json ON artifacts
-WHEN OLD.content_refs_json IS NOT NULL AND NEW.content_refs_json IS NOT NULL
+WHEN CASE WHEN `+privateAccessRetainHistory+` THEN (
+OLD.content_refs_json IS NOT NULL AND NEW.content_refs_json IS NOT NULL
 AND instr(`+oldManifest+`,'$anx-ref-text$')>0 AND instr(`+newManifest+`,'$anx-ref-text$')=0
 AND EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=OLD.id AND cr.content_hash=OLD.content_hash)
+) ELSE 0 END
 BEGIN `+retainPrivateAccessAtoms("artifact", "OLD.id", resourceaccess.ReferenceSQLAtoms(oldManifest, true))+` END`)
 	return triggers
 }
