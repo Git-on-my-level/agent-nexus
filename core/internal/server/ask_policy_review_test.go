@@ -173,7 +173,12 @@ func TestAskMatcherHTTPRejectsLongRegex(t *testing.T) {
 
 func TestAskPolicyRejectsUnregisteredRoutes(t *testing.T) {
 	f := newAskPolicyFixture(t)
+	f.request(t, f.human, "PUT", "/ask-policy", map[string]any{"base_version": 0, "rules": policyTestRules("warn")}, 200)
 	before := f.request(t, f.human, "GET", "/ask-policy", nil, 200)
+	want := nestedPolicyMap(before, "active")["version"]
+	if want != float64(1) {
+		t.Fatalf("expected seeded active policy version 1, got %v", want)
+	}
 	for _, c := range []struct {
 		method, path string
 		status       int
@@ -192,8 +197,8 @@ func TestAskPolicyRejectsUnregisteredRoutes(t *testing.T) {
 		}
 	}
 	after := f.request(t, f.human, "GET", "/ask-policy", nil, 200)
-	if anyString(after["version"]) != anyString(before["version"]) {
-		t.Fatalf("unregistered write changed policy: %#v", after)
+	if got := nestedPolicyMap(after, "active")["version"]; got != want {
+		t.Fatalf("active policy version after unregistered requests = %v, want %v", got, want)
 	}
 }
 

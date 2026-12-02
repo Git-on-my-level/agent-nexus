@@ -240,22 +240,67 @@ func (s *Store) listAskPolicies(ctx context.Context, actor auth.Principal, befor
 		return nil, 0, err
 	}
 	rows.Close()
+	var readable map[string]struct{}
+	if pending {
+		readable, err = s.readableStoredPolicyEvidence(ctx, versions)
+		if err != nil {
+			return nil, 0, err
+		}
+	}
 	for i, p := range versions {
 		versions[i] = policyForReader(p, actor)
 		if !pending || p.Archived {
 			continue
 		}
-		evidence, err := readablePolicyEvidence(ctx, s.db, p.Evidence)
-		if err != nil {
-			return nil, 0, err
+		for _, ref := range p.Evidence {
+			if _, ok := readable[ref]; ok {
+				versions[i].Evidence = append(versions[i].Evidence, ref)
+			}
 		}
-		versions[i].Evidence = evidence
 		// The quote may reproduce private evidence verbatim.
-		if len(evidence) == len(p.Evidence) {
+		if len(versions[i].Evidence) == len(p.Evidence) {
 			versions[i].SourceQuote = p.SourceQuote
 		}
 	}
 	return versions, next, nil
+}
+
+// ProposeAskPolicy stores canonical event IDs. Resolve only those IDs so an
+// unrelated event with a matching handle cannot stand in for hidden evidence.
+func (s *Store) readableStoredPolicyEvidence(ctx context.Context, versions []AskPolicyVersion) (map[string]struct{}, error) {
+	var ids []any
+	seen := map[string]struct{}{}
+	for _, p := range versions {
+		for _, ref := range p.Evidence {
+			id, err := policyEvidenceID(ref)
+			if err != nil {
+				return nil, err
+			}
+			if _, ok := seen[id]; !ok {
+				seen[id] = struct{}{}
+				ids = append(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	// Apply lifecycle filtering to the ID seeks instead of driving the query
+	// from the index that holds every live event.
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM events WHERE id IN (`+placeholders(len(ids))+`) AND +trashed_at IS NULL`, ids...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	readable := make(map[string]struct{}, len(ids))
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		readable["event:"+id] = struct{}{}
+	}
+	return readable, rows.Err()
 }
 
 func (s *Store) AskPolicyHistory(ctx context.Context, actor auth.Principal, before int64, limit int) (map[string]any, error) {
@@ -270,12 +315,12 @@ func (s *Store) AskPolicyHistory(ctx context.Context, actor auth.Principal, befo
 func readablePolicyEvidence(ctx context.Context, q queryRower, refs []string) ([]string, error) {
 	out := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		id, ok := strings.CutPrefix(ref, "event:")
-		if !ok || id == "" || len(ref) > 256 {
-			return nil, workInvalid("evidence must contain readable event: refs")
+		id, err := policyEvidenceID(ref)
+		if err != nil {
+			return nil, err
 		}
 		var canonical string
-		err := q.QueryRowContext(ctx, `SELECT id FROM events WHERE (id=? OR handle=?) AND trashed_at IS NULL LIMIT 1`, id, id).Scan(&canonical)
+		err = q.QueryRowContext(ctx, `SELECT id FROM events WHERE (id=? OR handle=?) AND trashed_at IS NULL LIMIT 1`, id, id).Scan(&canonical)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -285,6 +330,14 @@ func readablePolicyEvidence(ctx context.Context, q queryRower, refs []string) ([
 		out = append(out, "event:"+canonical)
 	}
 	return out, nil
+}
+
+func policyEvidenceID(ref string) (string, error) {
+	id, ok := strings.CutPrefix(ref, "event:")
+	if !ok || id == "" || len(ref) > 256 {
+		return "", workInvalid("evidence must contain readable event: refs")
+	}
+	return id, nil
 }
 
 func (s *Store) PutAskPolicy(ctx context.Context, actor auth.Principal, edit AskPolicyEdit, now time.Time) (AskPolicyVersion, error) {

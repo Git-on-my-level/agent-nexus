@@ -770,6 +770,9 @@ func TestPerformanceRoutes(t *testing.T) {
 						validateStream()
 					}
 					validatePerformanceVisit(t, b, sample, w.Body.Bytes())
+					if b.Path == "/ask-policy" && pi == 0 {
+						validatePerformanceAskPolicies(t, w.Body.Bytes())
+					}
 					if pi == 0 && b.MustContain != "" && !strings.Contains(w.Body.String(), env.replace.Replace(b.MustContain)) {
 						t.Errorf("successful response omitted positive fixture %q", b.MustContain)
 					}

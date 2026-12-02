@@ -154,6 +154,8 @@ func preparePerformanceRoute(t *testing.T, env performanceEnv, b routeBudget, pr
 		}
 	case "/overview", "/overview/changes":
 		preparePerformanceVisit(t, env, b, principal, pi)
+	case "/ask-policy":
+		seedPerformanceAskPolicies(t, env.db, env.principals[0].ActorID)
 	}
 }
 

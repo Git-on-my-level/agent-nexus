@@ -1563,10 +1563,10 @@
   {
     "method": "GET",
     "path": "/ask-policy",
-    "reason": "One active policy and at most fifty caller-visible pending versions.",
+    "reason": "Authentication and scoped read setup, one active policy lookup, fifty pending versions and one indexed evidence batch of at most 400 event IDs.",
     "latency_ms": 500,
-    "max_queries": 24,
-    "max_rows": 256,
+    "max_queries": 6,
+    "max_rows": 455,
     "max_vm_steps": 50000,
     "authorized_status": 200,
     "unauthorized_status": 200
