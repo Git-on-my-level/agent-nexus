@@ -19,7 +19,10 @@ func (w *Workspace) MaintainPrivateAccessBatch(ctx context.Context) (bool, error
 	if err := w.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ra_private_pending_scan)`).Scan(&pending); err != nil || !pending {
 		return err == nil, err
 	}
-	ctx = context.WithoutCancel(ctx)
+	return w.privateAccessScanBatch.runFor(ctx, privateAccessChunk, privateAccessWorkBudget, w.maintainPrivateAccessScan)
+}
+
+func (w *Workspace) maintainPrivateAccessScan(ctx context.Context, limit int) (bool, error) {
 	tx, cleanup, err := sqliteutil.BeginMaintenanceChunk(ctx, w.db)
 	if err != nil {
 		return false, err
@@ -37,7 +40,7 @@ func (w *Workspace) MaintainPrivateAccessBatch(ctx context.Context) (bool, error
 	case phase < 0:
 		return false, fmt.Errorf("invalid private access build phase %d", phase)
 	case phase == len(privateAccessSeedTables):
-		done, err := scanPrivateAccessPage(ctx, tx)
+		done, err := scanPrivateAccessPage(ctx, tx, limit)
 		if err != nil {
 			return false, err
 		}
@@ -45,7 +48,7 @@ func (w *Workspace) MaintainPrivateAccessBatch(ctx context.Context) (bool, error
 	case phase > len(privateAccessSeedTables):
 		return false, fmt.Errorf("invalid private access scan phase %d", phase)
 	}
-	if err := seedPrivateAccessPage(ctx, tx, phase, cursor); err != nil {
+	if err := seedPrivateAccessPage(ctx, tx, phase, cursor, limit); err != nil {
 		return false, err
 	}
 	return false, tx.Commit()
@@ -56,7 +59,7 @@ var privateAccessSeedTables = []struct{ source, destination, where string }{
 	{"resource_access_admission_owners", "ra_private_closure", "ledger=2"},
 }
 
-func seedPrivateAccessPage(ctx context.Context, tx *sql.Tx, phase int, cursor [4]any) error {
+func seedPrivateAccessPage(ctx context.Context, tx *sql.Tx, phase int, cursor [4]any, limit int) error {
 	table := privateAccessSeedTables[phase]
 	const columns = "kind,id,unconditional,owner"
 	const key = "(" + columns + ")"
@@ -69,7 +72,7 @@ func seedPrivateAccessPage(ctx context.Context, tx *sql.Tx, phase int, cursor [4
 	query := `SELECT ` + columns + ` FROM (SELECT ` + columns + ` FROM ` + table.source + where +
 		` ORDER BY ` + columns + ` LIMIT ?) ORDER BY ` + strings.ReplaceAll(columns, ",", " DESC,") + ` DESC LIMIT 1`
 	var upper [4]any
-	err := tx.QueryRowContext(ctx, query, append(args, privateAccessChunk)...).Scan(&upper[0], &upper[1], &upper[2], &upper[3])
+	err := tx.QueryRowContext(ctx, query, append(args, limit)...).Scan(&upper[0], &upper[1], &upper[2], &upper[3])
 	if err == sql.ErrNoRows {
 		_, err = tx.ExecContext(ctx, `UPDATE ra_private_pending_scan SET phase=phase+1,batches_completed=batches_completed+1,last_kind=NULL,last_id=NULL,last_unconditional=NULL,last_owner=NULL`)
 		return err

@@ -14,8 +14,8 @@ import (
 // cursor in that same write. New targets discovered transitively by the
 // synchronous writer join the same queue. Only its empty check can clear the
 // fence, and it runs under the writer reservation.
-func scanPrivateAccessPage(ctx context.Context, tx *sql.Tx) (bool, error) {
-	var job privateAccessScanJob
+func scanPrivateAccessPage(ctx context.Context, tx *sql.Tx, limit int) (bool, error) {
+	job := privateAccessScanJob{limit: limit}
 	err := tx.QueryRowContext(ctx, `SELECT kind,id,stage,cursor1,cursor2 FROM ra_private_change_log ORDER BY kind,id LIMIT 1`).
 		Scan(&job.kind, &job.id, &job.stage, &job.first, &job.second)
 	if err == sql.ErrNoRows {
@@ -38,7 +38,7 @@ WHERE singleton=1 AND (SELECT mode FROM ra_private_control WHERE singleton=1)='o
 
 type privateAccessScanJob struct {
 	kind, id      string
-	stage         int
+	stage, limit  int
 	first, second any
 }
 
@@ -85,11 +85,11 @@ func (j privateAccessScanJob) step(ctx context.Context, tx *sql.Tx) error {
 
 func (j privateAccessScanJob) clearSpellings(ctx context.Context, tx *sql.Tx) error {
 	result, err := tx.ExecContext(ctx, `DELETE FROM ra_private_spellings WHERE kind=?1 AND id=?2 AND (mode,ref,is_ref) IN (
-SELECT mode,ref,is_ref FROM ra_private_spellings WHERE kind=?1 AND id=?2 ORDER BY mode,ref,is_ref LIMIT ?3)`, j.kind, j.id, privateAccessChunk)
+SELECT mode,ref,is_ref FROM ra_private_spellings WHERE kind=?1 AND id=?2 ORDER BY mode,ref,is_ref LIMIT ?3)`, j.kind, j.id, j.limit)
 	if err != nil {
 		return err
 	}
-	if count, err := result.RowsAffected(); err != nil || count == privateAccessChunk {
+	if count, err := result.RowsAffected(); err != nil || count == int64(j.limit) {
 		return err
 	}
 	return j.advance(ctx, tx)
@@ -97,11 +97,11 @@ SELECT mode,ref,is_ref FROM ra_private_spellings WHERE kind=?1 AND id=?2 ORDER B
 
 func (j privateAccessScanJob) clearMatches(ctx context.Context, tx *sql.Tx) error {
 	result, err := tx.ExecContext(ctx, `DELETE FROM ra_private_matches WHERE target_kind=?1 AND target_id=?2 AND (source_kind,source_id) IN (
-SELECT source_kind,source_id FROM ra_private_matches WHERE target_kind=?1 AND target_id=?2 ORDER BY source_kind,source_id LIMIT ?3)`, j.kind, j.id, privateAccessChunk)
+SELECT source_kind,source_id FROM ra_private_matches WHERE target_kind=?1 AND target_id=?2 ORDER BY source_kind,source_id LIMIT ?3)`, j.kind, j.id, j.limit)
 	if err != nil {
 		return err
 	}
-	if count, err := result.RowsAffected(); err != nil || count == privateAccessChunk {
+	if count, err := result.RowsAffected(); err != nil || count == int64(j.limit) {
 		return err
 	}
 	return j.finish(ctx, tx)
@@ -137,7 +137,7 @@ AND kind NOT IN ('work_evidence_record','work_evidence_alias','document_history'
 
 func (j privateAccessScanJob) identitySpellings(ctx context.Context, tx *sql.Tx) error {
 	query := `SELECT max(identity_id) FROM (SELECT identity_id FROM resource_access_identities WHERE kind=?1 AND resource_id=?2`
-	args := []any{j.kind, j.id, privateAccessChunk}
+	args := []any{j.kind, j.id, j.limit}
 	where := ""
 	if j.first != nil {
 		where = " AND identity_id>?4"
@@ -162,7 +162,7 @@ SELECT kind,resource_id id,ref v FROM resource_access_identities WHERE kind=?1 A
 
 func (j privateAccessScanJob) graphMatches(ctx context.Context, tx *sql.Tx, ledger int) error {
 	where := ` WHERE parent_kind=?1 AND parent_id=?2 AND ledger=?3`
-	args := []any{j.kind, j.id, ledger, privateAccessChunk}
+	args := []any{j.kind, j.id, ledger, j.limit}
 	if j.first != nil {
 		where += ` AND (child_kind,child_id)>(?5,?6)`
 		args = append(args, j.first, j.second)
@@ -210,7 +210,7 @@ func (j privateAccessScanJob) historicalWakeups(ctx context.Context, tx *sql.Tx)
 		key = `rowid,rowid`
 		from = ` FROM agent_wakeups INDEXED BY idx_wakeups_access_trigger_event WHERE `
 	}
-	args := []any{j.id, privateAccessChunk}
+	args := []any{j.id, j.limit}
 	if j.first != nil {
 		where += ` AND (` + key + `)>(?3,?4)`
 		args = append(args, j.first, j.second)
@@ -238,42 +238,10 @@ func (j privateAccessScanJob) historicalWakeups(ctx context.Context, tx *sql.Tx)
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	if n < privateAccessChunk {
+	if n < j.limit {
 		return j.finish(ctx, tx)
 	}
 	return j.save(ctx, tx, first, second)
-}
-
-// RunPrivateAccessMaintenance prioritizes the serving index. Historical
-// provenance gets a separate transaction periodically or while the scan is idle.
-func (w *Workspace) RunPrivateAccessMaintenance(ctx context.Context, onError func(error)) {
-	const scansPerProvenancePage = 8
-	var scanPages int
-	var provenanceDone bool
-	delay := time.Second
-	for compactMigrationWait(ctx, delay) {
-		scanDone, err := w.MaintainPrivateAccessBatch(ctx)
-		if err == nil && !scanDone {
-			scanPages++
-		}
-		if err == nil && !provenanceDone && (scanDone || scanPages == scansPerProvenancePage) {
-			scanPages = 0
-			provenanceDone, err = w.MaintainPrivateAccessProvenanceBatch(ctx)
-		}
-		switch {
-		case err == nil && scanDone && provenanceDone:
-			delay = time.Second
-		case err == nil:
-			delay = 10 * time.Millisecond
-		case compactMigrationRetryable(err):
-			delay = 250 * time.Millisecond
-		default:
-			if ctx.Err() == nil && onError != nil {
-				onError(err)
-			}
-			delay = time.Minute
-		}
-	}
 }
 
 func (w *Workspace) runServingPrivateAccess(ctx context.Context) {

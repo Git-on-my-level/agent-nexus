@@ -16,6 +16,7 @@ import (
 const privateAccessReleaseAVersion = 167
 
 const privateAccessChunk = 128
+const privateAccessProvenanceEdgeChunk = 16 // Edge pages can decode multiple contributors per row.
 
 const privateAccessProvenanceSchema = `
 CREATE TABLE ra_private_migration(
@@ -111,13 +112,20 @@ func (w *Workspace) MaintainPrivateAccessProvenanceBatch(ctx context.Context) (b
 	if err := w.db.QueryRowContext(ctx, `SELECT phase FROM ra_private_migration`).Scan(&phase); err != nil || phase == len(privateAccessProvenancePages) {
 		return err == nil, err
 	}
-	ctx = context.WithoutCancel(ctx)
+	limit := privateAccessChunk
+	if phase == 0 {
+		limit = privateAccessProvenanceEdgeChunk
+	}
+	return w.privateAccessHistoryBatch.runFor(ctx, limit, privateAccessWorkBudget, w.maintainPrivateAccessProvenance)
+}
+
+func (w *Workspace) maintainPrivateAccessProvenance(ctx context.Context, limit int) (bool, error) {
 	tx, cleanup, err := sqliteutil.BeginMaintenanceChunk(ctx, w.db)
 	if err != nil {
 		return false, err
 	}
 	defer cleanup()
-	done, err := privateAccessProvenanceBatch(ctx, tx)
+	done, err := privateAccessProvenanceBatch(ctx, tx, limit)
 	if err != nil {
 		return false, err
 	}
@@ -137,7 +145,7 @@ WHERE origin='historical_wakeup' AND key_id BETWEEN ? AND ? ON CONFLICT DO NOTHI
 SELECT kind,id,ref,owner FROM resource_access_tombstones WHERE rowid BETWEEN ? AND ? ON CONFLICT DO NOTHING`},
 }
 
-func privateAccessProvenanceBatch(ctx context.Context, tx *sql.Tx) (bool, error) {
+func privateAccessProvenanceBatch(ctx context.Context, tx *sql.Tx, limit int) (bool, error) {
 	var phase int
 	var cursor sql.NullInt64
 	if err := tx.QueryRowContext(ctx, `SELECT phase,cursor FROM ra_private_migration`).Scan(&phase, &cursor); err != nil {
@@ -156,12 +164,11 @@ func privateAccessProvenanceBatch(ctx context.Context, tx *sql.Tx) (bool, error)
 		q += ` WHERE ` + page.key + `>?`
 		args = append(args, cursor.Int64)
 	}
-	pageSize := privateAccessChunk
 	if phase == 0 {
-		pageSize = 16 // Edge pages may decode multiple canonical contributors per row.
+		limit = min(limit, privateAccessProvenanceEdgeChunk)
 	}
 	var first, last sql.NullInt64
-	if err := tx.QueryRowContext(ctx, q+` ORDER BY `+page.key+` LIMIT ?)`, append(args, pageSize)...).Scan(&first, &last); err != nil {
+	if err := tx.QueryRowContext(ctx, q+` ORDER BY `+page.key+` LIMIT ?)`, append(args, limit)...).Scan(&first, &last); err != nil {
 		return false, err
 	}
 	if !last.Valid {

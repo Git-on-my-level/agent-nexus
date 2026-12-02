@@ -172,7 +172,10 @@ The background migration copies historical provenance in keyset pages.
 The worker prioritizes root and closure seeding and the serving scan. It gives
 the provenance copy a separate, lower-priority write transaction after every
 eight scan batches and whenever the scan is idle. Each transaction commits its
-data and cursor together. Edge pages copy up to 16 rows and cap each canonical
+data and cursor together. Scan slices start new transactions for up to 20 ms.
+The worker reduces page sizes when transactions exceed that target. SQLite
+commit activity or a busy writer reservation triggers a yield of at least
+200 ms. Idle slices yield for 20 ms while work remains. Edge pages copy up to 16 rows and cap each canonical
 contributor probe at eight rows. When a probe cannot reconstruct an atom
 within that bound, it retains the existing edge atom. Other pages carry up to
 128 keys. Retention triggers preserve series and revision contributors while
@@ -185,7 +188,7 @@ contributions.
 On a 24 GB workspace, the initial seed and serving scan depend on restricted
 labels and their indexed dependencies. The historical pass is linear in the
 edge, identity-key and tombstone row counts. For example, a million edge rows
-require approximately 62,500 short edge transactions. On-disk size alone
+require at least 62,500 short edge transactions. On-disk size alone
 cannot predict elapsed time. Allow for a long-running background copy whose
 throughput depends on row mix, cache and writer traffic. Ownership parity
 can accumulate throughout that copy once the roots and closure are seeded.
