@@ -99,7 +99,11 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			pointPredicates[canonical] = "anx_point_snapshot_denied((SELECT token FROM _anx_point_snapshot)," + kind + ",CAST(" + id + " AS BLOB))=0"
 		}
 		if private {
-			return choosePrivateAccess(canonical, privateAccessVisible(scope, kind, id))
+			compareKind := kind
+			if !strings.HasPrefix(kind, "'") {
+				compareKind = "'resource'"
+			}
+			return choosePrivateAccess(compareKind, canonical, privateAccessVisible(scope, kind, id))
 		}
 		return canonical
 	}
@@ -117,7 +121,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			canonical = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS(SELECT 1 FROM json_each(" + atoms + ") j WHERE NOT (" + candidateCleanAtomSQL(scope, "j.value", snapshot) + ")) END"
 		}
 		if private {
-			return choosePrivateAccess(canonical, privateAccessCleanAtoms(scope, atoms, column))
+			return choosePrivateAccess("'selector'", canonical, privateAccessCleanAtoms(scope, atoms, column))
 		}
 		return canonical
 	}
@@ -127,7 +131,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			canonical = `CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 OR ` + value + ` IS NULL OR ` + value + `='' THEN 1 ELSE ` + candidateCleanRefSQL(scope, value, snapshot) + ` END`
 		}
 		if private {
-			return choosePrivateAccess(canonical, privateAccessCleanRef(scope, value, false))
+			return choosePrivateAccess("'selector'", canonical, privateAccessCleanRef(scope, value, false))
 		}
 		return canonical
 	}
@@ -235,7 +239,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	foldedRef := func(value string) string {
 		canonical := "NOT EXISTS (SELECT 1 FROM _anx_denied_refs WHERE ref=" + value + " COLLATE NOCASE)"
 		if private {
-			return choosePrivateAccess(canonical, privateAccessCleanRef(scope, value, true))
+			return choosePrivateAccess("'selector'", canonical, privateAccessCleanRef(scope, value, true))
 		}
 		return canonical
 	}
@@ -285,7 +289,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			graph += ", _anx_private_series(series,labels) AS MATERIALIZED (SELECT json_extract(id,'$[0]'),json_extract(id,'$[1]') FROM _anx_denied WHERE kind='series' UNION SELECT series,labels FROM main.resource_access_series_unknown WHERE EXISTS (SELECT 1 FROM _anx_denied))"
 		}
 		if private {
-			privateDefinition = choosePrivateAccess(privateDefinition, privateAccessSeriesDefinition(scope))
+			privateDefinition = choosePrivateAccess("'series'", privateDefinition, privateAccessSeriesDefinition(scope))
 		}
 		if needed["series_adapters"] {
 			columns := "name,description,agent_id,host_id,expected_interval,created_at,revoked_at,deleted_at,CASE WHEN EXISTS (SELECT 1 FROM main.series_definitions def WHERE def.adapter=_row.name AND (" + privateDefinition + " OR NOT (" + denied("filter/series_definitions", "def.name") + "))) THEN NULL ELSE last_push END AS last_push"
@@ -303,7 +307,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		if private {
 			shadowSeries := privateAccessVisible(scope, "'series'", "json_array(_row.series,_row.labels)") +
 				" AND (NOT " + privateAccessActive(scope) + " OR NOT EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels))"
-			privateSeries = choosePrivateAccess(privateSeries, shadowSeries)
+			privateSeries = choosePrivateAccess("'series'", privateSeries, shadowSeries)
 		}
 		for _, table := range []string{"series_labels", "series_points", "series_daily", "series_live_daily"} {
 			add(table, "CASE WHEN _row.labels='{}' THEN 1 ELSE ("+cleanJSON("_row.labels")+") END"+" AND "+privateSeries)

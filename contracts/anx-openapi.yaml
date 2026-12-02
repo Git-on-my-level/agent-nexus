@@ -8261,6 +8261,54 @@ paths:
         '404': {$ref: '#/components/responses/ErrorResponse'}
         '409': {$ref: '#/components/responses/ErrorResponse'}
 
+  /auth/access/index:
+    get:
+      operationId: getPrivateAccessIndexStatus
+      summary: Read the private access index status
+      description: Requires a human session with access.admin. Returns the workspace mode, pending scan progress, and comparison counters since core started.
+      tags: [auth]
+      x-anx-surface: utility
+      x-anx-command-id: access.index.status
+      x-anx-cli-path: access index status
+      x-anx-why: Check scan readiness and reader parity for a workspace.
+      x-anx-agent-notes: Use a human bearer session. Compare counters reset when core restarts.
+      x-anx-input-mode: none
+      x-anx-streaming: {mode: none}
+      x-anx-output-envelope: Returns `PrivateAccessIndexStatus`.
+      x-anx-error-codes: [auth_required, invalid_token, human_required]
+      x-anx-concepts: [auth]
+      x-anx-stability: beta
+      responses:
+        '200': {description: Index status, content: {application/json: {schema: {$ref: '#/components/schemas/PrivateAccessIndexStatus'}}}}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+    put:
+      operationId: setPrivateAccessIndexMode
+      summary: Set the private access index mode
+      description: Requires a human session with access.admin. Records a changed mode and its authorization audit event atomically.
+      tags: [auth]
+      x-anx-surface: utility
+      x-anx-command-id: access.index.set-mode
+      x-anx-cli-path: access index set-mode
+      x-anx-why: Switch the authorization reader or enable comparison for rollout.
+      x-anx-agent-notes: Use a human bearer session. Set compare first and inspect status before selecting on.
+      x-anx-input-mode: flags
+      x-anx-streaming: {mode: none}
+      x-anx-output-envelope: Returns `PrivateAccessIndexStatus`.
+      x-anx-error-codes: [auth_required, invalid_token, human_required, invalid_request, invalid_json]
+      x-anx-concepts: [auth]
+      x-anx-stability: beta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrivateAccessIndexModeUpdate'}
+      responses:
+        '200': {description: Updated index status, content: {application/json: {schema: {$ref: '#/components/schemas/PrivateAccessIndexStatus'}}}}
+        '400': {$ref: '#/components/responses/ErrorResponse'}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
+
   /auth/admins:
     get:
       operationId: listAuthAdmins
@@ -9965,6 +10013,41 @@ components:
         pending_access_request_count: {type: integer, minimum: 0}
         pending_host_enrollment_count: {type: integer, minimum: 0}
 
+    PrivateAccessMode:
+      type: string
+      enum: ["off", compare, "on"]
+    PrivateAccessIndexModeUpdate:
+      type: object
+      required: [mode]
+      properties:
+        mode: {$ref: '#/components/schemas/PrivateAccessMode'}
+    PrivateAccessIndexStatus:
+      type: object
+      required: [mode, pending_generation, scan, compare]
+      properties:
+        mode: {$ref: '#/components/schemas/PrivateAccessMode'}
+        pending_generation: {type: integer, format: int64, nullable: true, description: Current scan generation. Null when ready.}
+        scan:
+          type: object
+          nullable: true
+          description: Durable cursor progress without resource identifiers. Null when ready.
+          required: [phase, provenance_phase, batches_completed, cursor_started, target_stage]
+          properties:
+            phase: {type: integer, description: "0 seeds roots, 1 seeds closure, and 2 scans changed targets."}
+            provenance_phase: {type: integer, description: Completed historical provenance phases.}
+            batches_completed: {type: integer, format: int64, description: Batches committed in this generation.}
+            cursor_started: {type: boolean, description: Whether a cursor has advanced in the current build phase or target stage.}
+            target_stage: {type: integer, nullable: true, description: Current target stage during phase 2, when a target remains.}
+        compare:
+          type: object
+          description: Decision counters since the serving process started. Pending generations are excluded.
+          required: [decisions, mismatches_by_kind, last_mismatch_at]
+          properties:
+            decisions: {type: integer, format: int64}
+            mismatches_by_kind:
+              type: object
+              additionalProperties: {type: integer, format: int64}
+            last_mismatch_at: {type: string, format: date-time, nullable: true}
     AuthAdmin:
       type: object
       required: [principal_id, actor_id, username, auth_admin]

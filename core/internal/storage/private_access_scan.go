@@ -37,7 +37,8 @@ WHERE singleton=1 AND (SELECT mode FROM ra_private_control WHERE singleton=1)='o
 	if err := job.step(ctx, tx); err != nil {
 		return false, fmt.Errorf("private access scan stage %d: %w", job.stage, err)
 	}
-	return false, nil
+	_, err = tx.ExecContext(ctx, `UPDATE ra_private_pending_scan SET batches_completed=batches_completed+1 WHERE singleton=1`)
+	return false, err
 }
 
 type privateAccessScanJob struct {

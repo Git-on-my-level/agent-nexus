@@ -168,6 +168,9 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 	case "bridge":
 		result, name, err := a.runBridgeCommand(ctx, args[1:], cfg)
 		return name, result, err
+	case "access":
+		result, name, err := a.runAccessIndex(ctx, args[1:], cfg)
+		return name, result, err
 	case "auth":
 		result, name, err := a.runAuth(ctx, args[1:], cfg)
 		return name, result, err

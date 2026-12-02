@@ -79,8 +79,10 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `auth`
 
-- Commands: `39`
+- Commands: `41`
 - Command IDs:
+  - `access.index.set-mode`
+  - `access.index.status`
   - `actors.create`
   - `actors.list`
   - `agents.me.get`

@@ -43,9 +43,9 @@ CREATE TABLE ra_private_matches(
 ) WITHOUT ROWID;
 CREATE TABLE ra_private_pending_scan(
 	singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-	phase INTEGER NOT NULL DEFAULT 0, last_kind, last_id, last_unconditional, last_owner
+	phase INTEGER NOT NULL DEFAULT 0, batches_completed INTEGER NOT NULL DEFAULT 0,
+	last_kind, last_id, last_unconditional, last_owner
 );
-INSERT INTO ra_private_pending_scan(singleton) VALUES(1);
 CREATE TABLE ra_private_change_log(
 	kind TEXT NOT NULL, id TEXT NOT NULL,
 	stage INTEGER NOT NULL DEFAULT 0, cursor1, cursor2,
@@ -66,7 +66,8 @@ func installPrivateAccessIndex(ctx context.Context, tx *sql.Tx) error {
 			return fmt.Errorf("install private access writer: %w", err)
 		}
 	}
-	return nil
+	_, err = tx.ExecContext(ctx, `INSERT INTO ra_private_pending_scan(singleton) VALUES(1)`)
+	return err
 }
 
 // During the rollback window the selected writer already runs the Go atom

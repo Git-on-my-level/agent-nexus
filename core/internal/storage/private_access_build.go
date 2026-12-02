@@ -71,7 +71,7 @@ func seedPrivateAccessPage(ctx context.Context, tx *sql.Tx, phase int, cursor [4
 	var upper [4]any
 	err := tx.QueryRowContext(ctx, query, append(args, privateAccessChunk)...).Scan(&upper[0], &upper[1], &upper[2], &upper[3])
 	if err == sql.ErrNoRows {
-		_, err = tx.ExecContext(ctx, `UPDATE ra_private_pending_scan SET phase=phase+1,last_kind=NULL,last_id=NULL,last_unconditional=NULL,last_owner=NULL`)
+		_, err = tx.ExecContext(ctx, `UPDATE ra_private_pending_scan SET phase=phase+1,batches_completed=batches_completed+1,last_kind=NULL,last_id=NULL,last_unconditional=NULL,last_owner=NULL`)
 		return err
 	}
 	if err != nil {
@@ -81,6 +81,6 @@ func seedPrivateAccessPage(ctx context.Context, tx *sql.Tx, phase int, cursor [4
 		" AND "+key+"<=(?,?,?,?) ON CONFLICT DO NOTHING", append(args, upper[:]...)...); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE ra_private_pending_scan SET last_kind=?,last_id=?,last_unconditional=?,last_owner=?`, upper[:]...)
+	_, err = tx.ExecContext(ctx, `UPDATE ra_private_pending_scan SET batches_completed=batches_completed+1,last_kind=?,last_id=?,last_unconditional=?,last_owner=?`, upper[:]...)
 	return err
 }

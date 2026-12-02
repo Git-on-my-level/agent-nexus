@@ -243,6 +243,10 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		parsed, err := parseWorkCommand(args)
 		return parsed.name, err
 	}
+	if args[0] == "access" {
+		name, _, err := parseAccessIndexArgs(args[1:])
+		return name, err
+	}
 	if err := preflightKnownCommandShape(args); err != nil {
 		return preflightShapeCommandName(args), err
 	}
@@ -509,7 +513,7 @@ func preflightInferredCommandName(args []string) string {
 
 func preflightRootCommands() map[string]struct{} {
 	return map[string]struct{}{
-		"version": {}, "doctor": {}, "update": {}, "bridge": {}, "auth": {}, "host": {}, "runs": {}, "config": {}, "debug": {}, "notifications": {},
+		"version": {}, "doctor": {}, "update": {}, "bridge": {}, "auth": {}, "access": {}, "host": {}, "runs": {}, "config": {}, "debug": {}, "notifications": {},
 		"import": {}, "install": {}, "skills": {}, "draft": {}, "provenance": {}, "orient": {}, "note": {}, "feedback": {}, "tell": {}, "rulings": {}, "done": {}, "context": {}, "ask": {}, "review": {}, "escalate": {}, "await": {}, "secret": {}, "workspace": {}, "overview": {}, "attention": {}, "read": {}, "url": {}, "link": {}, "concepts": {}, "primitives": {},
 		"topics": {}, "cards": {}, "artifacts": {}, "boards": {}, "docs": {},
 		"api": {}, "report": {}, "inbox": {}, "move": {}, "help": {}, "--help": {}, "-h": {},

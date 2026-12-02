@@ -27,10 +27,10 @@ SELECT mode,EXISTS(SELECT 1 FROM main.ra_private_pending_scan) FROM main.ra_priv
 const privateAccessOn = `(SELECT mode FROM _anx_private_settings)='on'`
 const privateAccessReady = `(SELECT pending FROM _anx_private_settings)=0`
 
-func choosePrivateAccess(old, next string) string {
+func choosePrivateAccess(kind, old, next string) string {
 	return `CASE WHEN ` + privateAccessOn + ` THEN (` + next + `)
 WHEN (SELECT mode FROM _anx_private_settings)='compare' AND ` + privateAccessReady +
-		` THEN anx_private_access_compare((` + old + `),(` + next + `)) ELSE (` + old + `) END`
+		` THEN anx_private_access_compare(` + kind + `,(` + old + `),(` + next + `)) ELSE (` + old + `) END`
 }
 
 func privateAccessDuringScan(ready, pending string) string {
@@ -126,7 +126,7 @@ WHERE j.value=d.ref COLLATE NOCASE OR (` + resourceaccess.TextReferenceCandidate
 	}
 	var allowed bool
 	query := "WITH RECURSIVE " + cte + " SELECT " +
-		choosePrivateAccess(legacy, privateAccessCleanAtoms(scope, atomInput))
+		choosePrivateAccess("'selector'", legacy, privateAccessCleanAtoms(scope, atomInput))
 	err := q.QueryRowContext(ctx, query, atoms).Scan(&allowed)
 	return allowed, err
 }

@@ -37,6 +37,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `tell` (group): Tell a human something that wants no answer; it shows on Watch, never in Decide
 - `work` (group): Query commitments, evidence, freshness and refresh state
 - `auth` (group): Inspect the enrolled host and derived-agent identity
+- `access` (group): Inspect and administer the workspace private access index
 - `topics` (group): Discuss and coordinate around a topic, project, incident, or decision
 - `boards` (group): Track active work with boards, columns, and cards
 - `attention` (group): Record dashboard visits and read changes
@@ -59,6 +60,8 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `runs get` (command): Get one run
 - `host list` (command): List workspace hosts
 - `host bridge-status` (command): Read bridge liveness for visible hosts
+- `access index` (group): Nested generated help topic.
+- `access index status` (command): Read the private access index status
 - `auth invites list` (command): List invite tokens
 - `auth invites create` (command): Create invite token
 - `auth invites revoke` (command): Revoke invite
@@ -291,6 +294,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `plan step add` (local-helper): Edit a linked initiative step with a card concurrency token.
 - `plan step update` (local-helper): Edit a linked initiative step with a card concurrency token.
 - `plan step rm` (local-helper): Edit a linked initiative step with a card concurrency token.
+- `access index set-mode` (local-helper): Set the mode with a human bearer session in ANX_ACCESS_TOKEN.
 - `report templates` (local-helper): List live report templates and their purpose.
 - `report init` (local-helper): Generate a report template wired to live workspace queries.
 - `report preview` (local-helper): Render a report to PNG and summarize each panel's source and freshness.
@@ -1210,6 +1214,25 @@ Inspect the enrolled host and derived-agent identity
 Auth: anx auth whoami reports the enrolled host, derived agent and resolution source. Enroll with anx host enroll.
 ```
 
+## `access`
+
+Inspect and administer the workspace private access index
+
+```text
+Generated Help: access
+
+Commands:
+  access index set-mode    Set the private access index mode
+  access index status      Read the private access index status
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx access ... ; anx --json access ... ; anx access ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+
+Tip: `anx help <command path>` for full command-level generated details.
+```
+
 ## `topics`
 
 Discuss and coordinate around a topic, project, incident, or decision
@@ -1796,6 +1819,54 @@ Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge-status ... ; anx --json host bridge-status ... ; anx host bridge-status ... --json (last two: JSON envelope on stdout)
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
+## `access index`
+
+Nested generated help topic.
+
+```text
+Generated Help: access index
+
+Commands:
+  access index set-mode    Set the private access index mode
+  access index status      Read the private access index status
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx access index ... ; anx --json access index ... ; anx access index ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+
+Tip: `anx help <command path>` for full command-level generated details.
+```
+
+## `access index status`
+
+Read the private access index status
+
+```text
+Generated Help: access index status
+
+- Command ID: `access.index.status`
+- CLI path: `access index status`
+- HTTP: `GET /auth/access/index`
+- Side effect class: `read_only`
+- Stability: `beta`
+- Input mode: `none`
+- Why: Check scan readiness and reader parity for a workspace.
+- Output: Returns `PrivateAccessIndexStatus`.
+- Error codes: `auth_required`, `invalid_token`, `human_required`
+- Concepts: `auth`
+- Agent notes: Use a human bearer session. Compare counters reset when core restarts.
+- Adjacent commands: `access index set-mode`
+
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx access index status ... ; anx --json access index status ... ; anx access index status ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+
+Human authorization: supply a human bearer session in ANX_ACCESS_TOKEN.
 ```
 
 ## `auth invites list`
@@ -10030,6 +10101,47 @@ anx plan step rm <card> (<step-id> | --ref <card-ref>)
 Card accepts a card: ref, handle or id (or --card-id). Text is compact; --verbose shows every field; --json keeps the complete envelope.
 Writes read the latest plan and use its concurrency token. Conflicts require reading anx plan show <card> and reconciling before retry.
 Removing a depended-on step is rejected; update dependencies first.
+```
+
+## `access index set-mode`
+
+Set the mode with a human bearer session in ANX_ACCESS_TOKEN.
+
+```text
+Generated Help: access index set-mode
+
+- Command ID: `access.index.set-mode`
+- CLI path: `access index set-mode`
+- HTTP: `PUT /auth/access/index`
+- Side effect class: `remote_coordination_write`
+- Stability: `beta`
+- Input mode: `flags`
+- Why: Switch the authorization reader or enable comparison for rollout.
+- Output: Returns `PrivateAccessIndexStatus`.
+- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `invalid_json`
+- Concepts: `auth`
+- Agent notes: Use a human bearer session. Set compare first and inspect status before selecting on.
+- Adjacent commands: `access index status`
+
+Inputs:
+  Required:
+  - body `mode` (string)
+  Enum values: mode: compare, off, on
+
+Local Help: access index set-mode
+
+- Kind: `local helper`
+- Side effect class: `remote_coordination_write`
+- Summary: Set the mode with a human bearer session in ANX_ACCESS_TOKEN.
+- Examples:
+  - `anx access index set-mode <off|compare|on>`
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx access index set-mode ... ; anx --json access index set-mode ... ; anx access index set-mode ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+
+Human authorization: supply a human bearer session in ANX_ACCESS_TOKEN.
 ```
 
 ## `report templates`

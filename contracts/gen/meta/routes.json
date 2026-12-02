@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "route_count": 250,
+  "route_count": 252,
   "routes": [
     {
       "method": "GET",
@@ -240,6 +240,16 @@
     {
       "method": "POST",
       "path": "/auth/access-requests/{request_id}/deny",
+      "access_class": "authenticated_principal_surface"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/access/index",
+      "access_class": "authenticated_principal_surface"
+    },
+    {
+      "method": "PUT",
+      "path": "/auth/access/index",
       "access_class": "authenticated_principal_surface"
     },
     {
