@@ -238,7 +238,7 @@ The top-level `provenance_phase` remains available after the scan drains.
 
 Compare counters are local to the serving core process. Core logs interval
 totals every minute and at shutdown. The read-only `GET /auth/access/index`
-endpoint and `anx access index status` also report the serving process's compare
+endpoint and `anx-core workspace-maintenance access-index-status` also report the serving process's compare
 decisions, mismatches by kind and latest mismatch time. Both require a human
 bearer session with `access.admin`.
 

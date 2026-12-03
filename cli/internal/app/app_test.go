@@ -281,11 +281,6 @@ func TestRunMetaUtilityCommandsDispatchGeneratedEndpoints(t *testing.T) {
 			_, _ = w.Write([]byte(`{"ok":true}`))
 		case "/readyz":
 			_, _ = w.Write([]byte(`{"ok":true}`))
-		case "/ops/health":
-			if got := strings.TrimSpace(r.Header.Get("Authorization")); got != "Bearer access-token-1" {
-				t.Fatalf("expected auth header for /ops/health, got %q", got)
-			}
-			_, _ = w.Write([]byte(`{"ok":true,"projection_maintenance":{"pending_dirty_count":1}}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -301,11 +296,6 @@ func TestRunMetaUtilityCommandsDispatchGeneratedEndpoints(t *testing.T) {
 		t.Fatalf("unexpected livez envelope: %#v", livezPayload)
 	}
 
-	opsRaw := runCLIForTest(t, home, map[string]string{"ANX_ACCESS_TOKEN": "access-token-1"}, nil, []string{"--json", "--as", "agent-a", "debug", "meta", "ops", "health"})
-	opsPayload := assertEnvelopeOK(t, opsRaw)
-	if got := anyStringValue(opsPayload["command"]); got != "debug meta ops health" {
-		t.Fatalf("unexpected ops health envelope: %#v", opsPayload)
-	}
 }
 
 func TestRunTrailingGlobalBaseURLIsAccepted(t *testing.T) {

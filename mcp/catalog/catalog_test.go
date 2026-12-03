@@ -203,6 +203,24 @@ func TestBuildCatalogFromGeneratedMetadataAndDefaultPolicy(t *testing.T) {
 		t.Fatalf("default catalog size = %d, registry size = %d", got, len(registry.Commands))
 	}
 
+	allowed := DefaultAllowedClassifications()
+	allowed[ClassificationGatedAdmin] = true
+	adminCat, err := Build(registry, policy, BuildOptions{AllowedClassifications: allowed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := adminCat.Lookup("anx_auth_admins_list"); !ok {
+		t.Fatal("workspace auth admins must remain available with explicit admin policy")
+	}
+	for _, id := range []string{
+		"access.index.status", "actors.create", "auth.passkey.dev.login", "auth.passkey.dev.register",
+		"derived.rebuild", "ops.blob.usage.rebuild", "ops.health", "ops.usage.summary", "usage.summary.v1",
+	} {
+		if _, ok := adminCat.Lookup(ToolName(id)); ok {
+			t.Errorf("consumer MCP exposes operator or fixture operation %s", id)
+		}
+	}
+
 	hostedCat, err := Build(registry, policy, BuildOptions{
 		AllowedClassifications: DefaultAllowedClassifications(),
 		AllowedCommandIDs:      HostedDefaultCommandIDs(policy),

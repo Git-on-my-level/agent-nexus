@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"agent-nexus-cli/internal/config"
 	"agent-nexus-cli/internal/errnorm"
@@ -202,8 +201,6 @@ func (a *App) runTypedResource(ctx context.Context, resource string, args []stri
 		return a.runEventsCommand(ctx, args, cfg)
 	case "inbox":
 		return a.runInboxCommand(ctx, args, cfg, false)
-	case "derived":
-		return a.runDerivedCommand(ctx, args, cfg)
 	default:
 		return nil, resource, errnorm.Usage("unknown_command", fmt.Sprintf("unknown command %q", resource))
 	}
@@ -250,63 +247,9 @@ func (a *App) runActorsCommand(ctx context.Context, args []string, cfg config.Re
 		addSingleQuery(&query, "cursor", cursorFlag.value)
 		result, err := a.invokeTypedJSON(ctx, cfg, "actors list", "actors.list", nil, query, nil)
 		return result, "actors list", err
-	case "create":
-		fs := newSilentFlagSet("actors create")
-		var idFlag, displayNameFlag, createdAtFlag trackedString
-		var tagsFlag trackedStrings
-		fs.Var(&idFlag, "id", "Actor id")
-		fs.Var(&displayNameFlag, "display-name", "Actor display name")
-		fs.Var(&createdAtFlag, "created-at", "Actor created_at timestamp (RFC3339)")
-		fs.Var(&tagsFlag, "tag", "Actor tag (repeatable)")
-		if err := fs.Parse(args[1:]); err != nil {
-			return nil, "actors create", errnorm.Usage("invalid_flags", err.Error())
-		}
-		if len(fs.Args()) > 0 {
-			return nil, "actors create", errnorm.Usage("invalid_args", "unexpected positional arguments for `anx actors create`")
-		}
-		if strings.TrimSpace(idFlag.value) == "" {
-			return nil, "actors create", errnorm.Usage("invalid_request", "id is required")
-		}
-		if strings.TrimSpace(displayNameFlag.value) == "" {
-			return nil, "actors create", errnorm.Usage("invalid_request", "display-name is required")
-		}
-		createdAt := strings.TrimSpace(createdAtFlag.value)
-		if createdAt == "" {
-			return nil, "actors create", errnorm.Usage("invalid_request", "created-at is required")
-		}
-		if _, err := time.Parse(time.RFC3339, createdAt); err != nil {
-			return nil, "actors create", errnorm.Usage("invalid_request", "created-at must be an RFC3339 datetime string")
-		}
-		body := map[string]any{
-			"actor": map[string]any{
-				"id":           strings.TrimSpace(idFlag.value),
-				"display_name": strings.TrimSpace(displayNameFlag.value),
-				"created_at":   createdAt,
-			},
-		}
-		if len(tagsFlag.values) > 0 {
-			body["actor"].(map[string]any)["tags"] = tagsFlag.values
-		}
-		result, err := a.invokeTypedJSON(ctx, cfg, "actors create", "actors.create", nil, nil, body)
-		return result, "actors create", err
 	default:
 		return nil, "actors", actorsSubcommandSpec.unknownError(args[0])
 	}
-}
-
-func (a *App) runDerivedCommand(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, string, error) {
-	if len(args) == 0 {
-		return nil, "derived", derivedSubcommandSpec.requiredError()
-	}
-	if derivedSubcommandSpec.normalize(args[0]) != "rebuild" {
-		return nil, "derived", derivedSubcommandSpec.unknownError(args[0])
-	}
-	body, err := a.parseDerivedRebuildBodyInput(args[1:], cfg)
-	if err != nil {
-		return nil, "derived rebuild", err
-	}
-	result, callErr := a.invokeTypedJSON(ctx, cfg, "derived rebuild", "derived.rebuild", nil, nil, body)
-	return result, "derived rebuild", callErr
 }
 
 func uniqueStrings(values []string) []any {

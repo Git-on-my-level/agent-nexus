@@ -19,11 +19,8 @@ func resolveDraftCommandID(raw string) (string, error) {
 		return "", errnorm.Usage("invalid_request", "command is required; use --command <command-id>")
 	}
 	if strings.Contains(raw, ".") {
-		spec, ok := commandSpecByID(raw)
+		spec, ok := draftCommandSpecByID(raw)
 		if !ok {
-			if _, fallback := draftCommandFallbackSpecs[raw]; fallback {
-				return raw, nil
-			}
 			return "", errnorm.Usage("invalid_request", fmt.Sprintf("unknown command id %q", raw))
 		}
 		return spec.CommandID, nil
@@ -33,9 +30,6 @@ func resolveDraftCommandID(raw string) (string, error) {
 		if strings.TrimSpace(spec.CLIPath) == registryPath {
 			return strings.TrimSpace(spec.CommandID), nil
 		}
-	}
-	if _, ok := draftCommandFallbackSpecs[registryPath]; ok {
-		return registryPath, nil
 	}
 	return "", errnorm.Usage("invalid_request", fmt.Sprintf("unknown command %q", raw))
 }
@@ -61,7 +55,6 @@ func validateDraftBody(commandID string, body map[string]any) []string {
 		"events.create":         validateDraftEventCreate,
 		"artifacts.create":      validateDraftArtifactCreate,
 		"inbox.respond":         validateDraftInboxRespond,
-		"derived.rebuild":       validateDraftDerivedRebuild,
 	}
 	validate, exists := validators[commandID]
 	if !exists {
@@ -89,20 +82,10 @@ func validateDraftCreateCommand(commandID string) error {
 }
 
 func draftCommandSpecByID(commandID string) (contractsclient.CommandSpec, bool) {
-	spec, ok := commandSpecByID(commandID)
-	if ok {
-		return spec, true
-	}
-	fallback, ok := draftCommandFallbackSpecs[strings.TrimSpace(commandID)]
-	if !ok {
+	if !isAgentFacingOperation(commandID) {
 		return contractsclient.CommandSpec{}, false
 	}
-	return contractsclient.CommandSpec{
-		CommandID:  strings.TrimSpace(commandID),
-		Method:     "POST",
-		InputMode:  "json-body",
-		PathParams: append([]string(nil), fallback.pathParams...),
-	}, true
+	return commandSpecByID(commandID)
 }
 
 func validateDraftDocsRevision(body map[string]any) []string {
@@ -489,12 +472,6 @@ func validatePacketForKind(kind string, artifact map[string]any, packet map[stri
 			*out = append(*out, fmt.Sprintf("artifact.refs must include %q", receiptRef))
 		}
 	}
-}
-
-func validateDraftDerivedRebuild(body map[string]any) []string {
-	out := make([]string, 0)
-	validateOptionalNonEmptyString(body, "actor_id", "actor_id", &out)
-	return out
 }
 
 func isPacketKind(kind string) bool {

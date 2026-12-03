@@ -341,8 +341,8 @@ commands:
     classification: unsupported_interactive
     reason: "WebAuthn ceremony requires interactive browser mediation"
   "access.index.status":
-    classification: gated_admin
-    reason: "private access index mode and scan status are administrative and human-only"
+    classification: unsupported_other
+    reason: "Live access-index diagnostics belong to anx-core host tooling."
   "auth.principals.list":
     classification: gated_admin
     reason: "principal inventory is administrative"
@@ -437,8 +437,8 @@ commands:
     classification: exposed_write
     reason: "ordinary reversible card lifecycle write"
   "derived.rebuild":
-    classification: gated_admin
-    reason: "projection rebuild is maintenance/ops"
+    classification: unsupported_other
+    reason: "Projection rebuild belongs to anx-core workspace maintenance."
   "docs.archive":
     classification: exposed_write
     reason: "ordinary reversible document lifecycle write"
@@ -629,14 +629,14 @@ commands:
     classification: exposed_read
     reason: "version metadata read"
   "ops.blob.usage.rebuild":
-    classification: gated_admin
-    reason: "blob usage rebuild is maintenance/ops"
+    classification: unsupported_other
+    reason: "Blob usage repair belongs to anx-core workspace maintenance."
   "ops.health":
-    classification: gated_admin
-    reason: "ops health can expose operational diagnostics"
+    classification: unsupported_other
+    reason: "Core operational diagnostics are available through the operator HTTP API."
   "ops.usage.summary":
-    classification: gated_admin
-    reason: "unversioned usage summary is ops/quota telemetry"
+    classification: unsupported_other
+    reason: "Storage telemetry is available through the operator HTTP API."
   "report.render":
     classification: exposed_read
     reason: "authorized live dashboard projection read"
@@ -725,8 +725,8 @@ commands:
     classification: exposed_read
     reason: "bounded topic workspace projection"
   "usage.summary.v1":
-    classification: gated_admin
-    reason: "versioned usage summary is quota/billing telemetry"
+    classification: unsupported_other
+    reason: "The versioned usage endpoint supports external quota and billing aggregation."
   "plan.show":
     classification: exposed_read
     reason: "Read a principal-scoped initiative plan and computed state."

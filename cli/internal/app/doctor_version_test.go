@@ -278,7 +278,7 @@ func TestBareInvocationFailsWhenSeveralHostsAreEnrolled(t *testing.T) {
 		{"--json", "api", "call", "--path", "/readyz"}, {"--json", "host", "status"},
 		{"--json", "debug", "meta", "handshake"}, {"--json", "debug", "meta", "health"},
 		{"--json", "debug", "meta", "readyz"}, {"--json", "debug", "meta", "livez"},
-		{"--json", "debug", "meta", "version"}, {"--json", "debug", "meta", "ops", "health"},
+		{"--json", "debug", "meta", "version"},
 	} {
 		stdout.Reset()
 		if exitCode := cli.Run(args); exitCode != 2 {

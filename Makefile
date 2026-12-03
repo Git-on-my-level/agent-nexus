@@ -52,9 +52,12 @@ web-ui-static-ci: ## Same steps as CI job web-ui-static-check (frozen lockfile +
 	$(MAKE) -C $(WEB_UI_DIR) check
 	pnpm -C $(WEB_UI_DIR) run build
 
-.PHONY: check-static test-fast check-routes access-inventory file-size-baseline map freshness
+.PHONY: check-static cli-surface-check test-fast check-routes access-inventory file-size-baseline map freshness
 check-static: ## Offline static checks of staged changes and generated-contract drift (STATIC_ARGS=--all for all files)
 	$(PYTHON) -B scripts/git-hooks/checks.py static $(STATIC_ARGS)
+
+cli-surface-check: ## Verify consumer commands and dependencies have an agent-facing purpose
+	cd $(CLI_DIR) && go test -timeout=45s ./internal/app -run '^TestConsumer(CommandSurface|OpsCategoryDistinguishesWorkspaceIdentity)$$'
 
 file-size-baseline: ## Regenerate the file-size ratchet baseline; shrink-only unless ARGS='--allow-growth "<reason>"'
 	$(PYTHON) -B scripts/check-file-sizes.py --write $(ARGS)

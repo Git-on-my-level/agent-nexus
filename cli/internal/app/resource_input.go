@@ -240,51 +240,6 @@ func validateTypedRefShape(ref string) error {
 	return nil
 }
 
-func (a *App) parseDerivedRebuildBodyInput(args []string, cfg config.Resolved) (any, error) {
-	fs := newSilentFlagSet("derived rebuild")
-	var fromFileFlag, actorIDFlag trackedString
-	fs.Var(&fromFileFlag, "from-file", "Load JSON body from file path or stdin with -")
-	fs.Var(&actorIDFlag, "actor-id", "Actor id")
-	if err := fs.Parse(args); err != nil {
-		return nil, errnorm.Usage("invalid_flags", err.Error())
-	}
-	if len(fs.Args()) > 0 {
-		return nil, errnorm.Usage("invalid_args", "unexpected positional arguments for `anx derived rebuild`")
-	}
-
-	payload, err := a.readBodyInput(strings.TrimSpace(fromFileFlag.value))
-	if err != nil {
-		return nil, err
-	}
-
-	var body map[string]any
-	if len(payload) == 0 {
-		body = map[string]any{}
-	} else {
-		decoded, decodeErr := decodeJSONPayload(payload)
-		if decodeErr != nil {
-			return nil, decodeErr
-		}
-		parsed, ok := decoded.(map[string]any)
-		if !ok {
-			return nil, errnorm.Usage("invalid_request", "JSON body for `anx derived rebuild` must be an object")
-		}
-		body = parsed
-	}
-
-	actorID, err := resolveActorIDAlias(actorIDFlag.value, cfg)
-	if err != nil {
-		return nil, err
-	}
-	if actorID != "" {
-		body["actor_id"] = actorID
-	}
-	if err := finalizeMutationActorID(body, cfg); err != nil {
-		return nil, err
-	}
-	return body, nil
-}
-
 func (a *App) parseRespondBodyInput(args []string, cfg config.Resolved) (any, error) {
 	fs := newSilentFlagSet("inbox respond")
 	var fromFileFlag, inboxItemIDFlag, responseTextFlag, outcomeFlag, notifyModeFlag, actorIDFlag trackedString

@@ -37,7 +37,6 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `tell` (group): Tell a human something that wants no answer; it shows on Watch, never in Decide
 - `work` (group): Query commitments, evidence, freshness and refresh state
 - `auth` (group): Inspect the enrolled host and derived-agent identity
-- `access` (group): Inspect the workspace private access index
 - `topics` (group): Discuss and coordinate around a topic, project, incident, or decision
 - `boards` (group): Track active work with boards, columns, and cards
 - `attention` (group): Record dashboard visits and read changes
@@ -50,9 +49,8 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `events` (group): Manage events and event streams
 - `inbox` (group): Read your asks and process human attention inbox items
 - `artifacts` (group): Manage artifact resources and content
-- `actors` (group): Diagnostic actor inventory and fixture helpers
+- `actors` (group): Resolve workspace actor identities
 - `ref-edges` (group): Diagnostic typed-ref edge inspection
-- `derived` (group): Run derived-view maintenance actions
 - `meta` (group): Inspect generated command/concept metadata
 - `attention visits` (command): Record the authenticated principal dashboard visit
 - `attention changes` (command): Read dashboard changes without moving its visit marker
@@ -60,8 +58,6 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `runs get` (command): Get one run
 - `host list` (command): List workspace hosts
 - `host bridge-status` (command): Read bridge liveness for visible hosts
-- `access index` (group): Nested generated help topic.
-- `access index status` (command): Read the private access index status
 - `auth invites list` (command): List invite tokens
 - `auth invites create` (command): Create invite token
 - `auth invites revoke` (command): Revoke invite
@@ -70,7 +66,6 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `auth principals revoke` (command): Revoke principal by agent id
 - `auth audit list` (command): List auth audit entries
 - `actors list` (command): List actors
-- `actors create` (command): Create actor (dev fixture)
 - `topics list` (command): List topics
 - `topics get` (command): Get topic
 - `topics timeline` (command): Get topic timeline
@@ -128,7 +123,6 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `artifacts restore` (command): Restore artifact from trash
 - `artifacts purge` (command): Permanently delete trashed artifact
 - `ref-edges list` (command): List ref edges (forward or reverse indexed lookup)
-- `derived rebuild` (command): Rebuild derived projections
 - `meta commands` (command): List command registry metadata
 - `meta command` (command): Get one command metadata entry
 - `meta concepts` (command): List concept index
@@ -1223,24 +1217,6 @@ Inspect the enrolled host and derived-agent identity
 Auth: anx auth whoami reports the enrolled host, derived agent and resolution source. Enroll with anx host enroll.
 ```
 
-## `access`
-
-Inspect the workspace private access index
-
-```text
-Generated Help: access
-
-Commands:
-  access index status      Read the private access index status
-
-Global flags:
-  Global flags can appear before or after the command path.
-  Examples: anx access ... ; anx --json access ... ; anx access ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
-
-Tip: `anx help <command path>` for full command-level generated details.
-```
-
 ## `topics`
 
 Discuss and coordinate around a topic, project, incident, or decision
@@ -1615,13 +1591,12 @@ Tip: `anx help <command path>` for full command-level generated details.
 
 ## `actors`
 
-Diagnostic actor inventory and fixture helpers
+Resolve workspace actor identities
 
 ```text
 Generated Help: actors
 
 Commands:
-  debug actors create      Create actor (dev fixture)
   debug actors list        List actors
 
 Global flags:
@@ -1650,21 +1625,6 @@ Global flags:
 Tip: `anx help <command path>` for full command-level generated details.
 ```
 
-## `derived`
-
-Run derived-view maintenance actions
-
-```text
-Derived maintenance surface
-
-Use this group to refresh or inspect derived views that are computed from canonical state.
-
-Core commands:
-  derived rebuild     Rebuild derived state from the canonical records.
-
-Tip: derived commands are operational helpers, not the source of truth.
-```
-
 ## `meta`
 
 Inspect generated command/concept metadata
@@ -1686,7 +1646,6 @@ Reference commands:
   meta skill      Render the bundled participant or PM skill.
   meta commands   Inspect generated command metadata.
   meta concepts   Inspect generated concepts metadata.
-  meta ops        Inspect operational metadata helpers.
 ```
 
 ## `attention visits`
@@ -1829,52 +1788,6 @@ Global flags:
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
-## `access index`
-
-Nested generated help topic.
-
-```text
-Generated Help: access index
-
-Commands:
-  access index status      Read the private access index status
-
-Global flags:
-  Global flags can appear before or after the command path.
-  Examples: anx access index ... ; anx --json access index ... ; anx access index ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
-
-Tip: `anx help <command path>` for full command-level generated details.
-```
-
-## `access index status`
-
-Read the private access index status
-
-```text
-Generated Help: access index status
-
-- Command ID: `access.index.status`
-- CLI path: `access index status`
-- HTTP: `GET /auth/access/index`
-- Side effect class: `read_only`
-- Stability: `beta`
-- Input mode: `none`
-- Why: Check scan readiness and reader parity for a workspace.
-- Output: Returns `PrivateAccessIndexStatus`.
-- Error codes: `auth_required`, `invalid_token`, `human_required`
-- Concepts: `auth`
-- Agent notes: Use a human bearer session. Compare counters reset when core restarts.
-
-
-Global flags:
-  Global flags can appear before or after the command path.
-  Examples: anx access index status ... ; anx --json access index status ... ; anx access index status ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
-
-Human authorization: a signed-in browser session with the access.admin grant is required. Supply its bearer token in ANX_ACCESS_TOKEN.
-```
-
 ## `auth invites list`
 
 List invite tokens
@@ -1892,7 +1805,7 @@ Generated Help: auth invites list
 - Output: Returns `{ invites }`.
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites revoke`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 
 Global flags:
@@ -1920,7 +1833,7 @@ Generated Help: auth invites create
 - Output: Returns `{ invite, token }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `human_required`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites list`, `auth invites revoke`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -1954,7 +1867,7 @@ Generated Help: auth invites revoke
 - Output: Returns `{ invite }`.
 - Error codes: `human_required`, `auth_required`, `invalid_request`, `not_found`, `invalid_token`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -1984,7 +1897,7 @@ Generated Help: auth bootstrap status
 - Why: Report whether first-human passkey bootstrap registration is still available; hosts cannot bootstrap.
 - Output: Returns `{ bootstrap_registration_available, dev_passkey_bypass_available? }`, where the dev bypass field reflects the effective local-only passkey bypass capability.
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 
 Global flags:
@@ -2010,7 +1923,7 @@ Generated Help: auth principals list
 - Output: Returns principal list JSON.
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals revoke`, `auth token`
 
 
 Global flags:
@@ -2036,7 +1949,7 @@ Generated Help: auth principals revoke
 - Output: Returns result JSON.
 - Error codes: `human_required`, `auth_required`, `invalid_request`, `not_found`, `invalid_token`, `conflict`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth token`
 
 Inputs:
   Required:
@@ -2067,7 +1980,7 @@ Generated Help: auth audit list
 - Output: Returns audit list JSON.
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `auth`, `audit`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 
 Global flags:
@@ -2093,38 +2006,11 @@ Generated Help: actors list
 - Output: Returns `{ actors, next_cursor? }`.
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `actors`, `auth`
-- Adjacent commands: `debug actors create`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug actors list ... ; anx --json debug actors list ... ; anx debug actors list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
-```
-
-## `actors create`
-
-Create actor (dev fixture)
-
-```text
-Generated Help: actors create
-
-- Command ID: `actors.create`
-- CLI path: `debug actors create`
-- HTTP: `POST /actors`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Dev-only actor registration when dev_actor_mode is enabled.
-- Output: Returns `{ actor }`.
-- Error codes: `auth_required`, `invalid_request`, `dev_actor_mode_disabled`
-- Concepts: `actors`, `auth`
-- Adjacent commands: `debug actors list`
-
-
-Global flags:
-  Global flags can appear before or after the command path.
-  Examples: anx debug actors create ... ; anx --json debug actors create ... ; anx debug actors create ... --json (last two: JSON envelope on stdout)
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
@@ -3936,33 +3822,6 @@ Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug ref-edges list ... ; anx --json debug ref-edges list ... ; anx debug ref-edges list ... --json (last two: JSON envelope on stdout)
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
-```
-
-## `derived rebuild`
-
-Rebuild derived projections
-
-```text
-Generated Help: derived rebuild
-
-- Command ID: `derived.rebuild`
-- CLI path: `debug derived rebuild`
-- HTTP: `POST /derived/rebuild`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Deterministic operator repair for inbox/thread projections.
-- Output: Returns `{ ok: true }`.
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`
-- Concepts: `projections`, `maintenance`
-
-
-Global flags:
-  Global flags can appear before or after the command path.
-  Examples: anx debug derived rebuild ... ; anx --json debug derived rebuild ... ; anx debug derived rebuild ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
 
 ## `meta commands`
@@ -8692,7 +8551,7 @@ Generated Help: auth admins list
 - Error codes: `auth_required`, `invalid_token`, `auth_admin_required`, `invalid_request`
 - Concepts: `auth`
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Local Help: auth admins list
 
@@ -8732,7 +8591,7 @@ Generated Help: auth admins grant
 - Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `adapter_admin_refused`, `agent_archived`, `not_found`
 - Concepts: `auth`
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -8774,7 +8633,7 @@ Generated Help: auth admins revoke
 - Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `not_found`
 - Concepts: `auth`
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:

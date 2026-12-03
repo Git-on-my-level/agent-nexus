@@ -83,12 +83,14 @@ Use cases:
 - Operator-controlled rebuild timing
 - High-write periods where async catch-up is deferred
 
-Explicit rebuild:
+To rebuild a running workspace, supply an authorized workspace bearer to `anx-core`.
 
 ```bash
-curl -X POST http://127.0.0.1:8001/derived/rebuild \
-  -H "Authorization: Bearer $ACCESS_TOKEN"
+ANX_ACCESS_TOKEN="$ACCESS_TOKEN" anx-core workspace-maintenance rebuild-projections \
+  --base-url http://127.0.0.1:8001
 ```
+
+The command sends `POST /derived/rebuild`. Use `--actor-id` to supply attribution explicitly and `--timeout` for a longer maintenance window.
 
 Or using hosted helper:
 
