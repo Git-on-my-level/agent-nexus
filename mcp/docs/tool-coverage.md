@@ -65,11 +65,11 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | --- | --- |
 | exposed_read | 82 |
 | exposed_write | 67 |
-| gated_admin | 33 |
+| gated_admin | 27 |
 | gated_sensitive | 11 |
 | unsupported_bootstrap_auth | 9 |
 | unsupported_interactive | 12 |
-| unsupported_other | 33 |
+| unsupported_other | 39 |
 | unsupported_shell_shaped | 26 |
 | unsupported_streaming | 6 |
 
@@ -79,15 +79,15 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | --- | --- | --- |
 | standalone default | 149 | exposed_read + exposed_write + adapted |
 | hosted default | 59 | explicit read-only private-app allowlist |
-| gated | 44 | requires explicit admin/sensitive policy scope |
+| gated | 38 | requires explicit admin/sensitive policy scope |
 | adapted | 0 | provider compatibility adapters |
-| unsupported | 86 | not represented as direct MCP tools in v1 |
+| unsupported | 92 | not represented as direct MCP tools in v1 |
 
 ## Command Inventory
 
 | Command | Group | Method | Path | Classification | Reason |
 | --- | --- | --- | --- | --- | --- |
-| access.index.status | access | GET | /auth/access/index | gated_admin | private access index mode and scan status are administrative and human-only |
+| access.index.status | access | GET | /auth/access/index | unsupported_other | Live access-index diagnostics belong to anx-core host tooling. |
 | actors.create | actors | POST | /actors | unsupported_bootstrap_auth | dev-only actor registration is not an MCP auth path |
 | actors.list | actors | GET | /actors | gated_admin | actor inventory is auth-administrative |
 | adapters.declare | adapters | POST | /adapters | gated_admin | Explicitly grant a host agent permission to write named series; core rechecks administration transactionally. |
@@ -204,7 +204,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | deliveries.claim | deliveries | POST | /deliveries/claim | unsupported_other | Delivery claims belong to the owning adapter's runtime, not an MCP tool call |
 | deliveries.list | deliveries | GET | /deliveries | exposed_read | The caller's own queued notifications and wake deliveries, bounded by limit. |
 | deliveries.receipt | deliveries | POST | /deliveries/{delivery_id}/receipt | unsupported_other | Delivery receipts belong to the owning adapter's runtime, not an MCP tool call |
-| derived.rebuild | derived | POST | /derived/rebuild | gated_admin | projection rebuild is maintenance/ops |
+| derived.rebuild | derived | POST | /derived/rebuild | unsupported_other | Projection rebuild belongs to anx-core workspace maintenance. |
 | docs.archive | docs | POST | /docs/{document_id}/archive | exposed_write | ordinary reversible document lifecycle write |
 | docs.comments.create | docs | POST | /docs/{document_id}/comments | exposed_write | ordinary document comment write for cross-host knowledge |
 | docs.comments.delete | docs | DELETE | /docs/{document_id}/comments/{comment_id} | exposed_write | author delete of a document comment |
@@ -288,9 +288,9 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | meta.version | meta | GET | /version | exposed_read | version metadata read |
 | notifications.settings.get | notifications | GET | /notification-settings | unsupported_interactive | human-only notification settings |
 | notifications.settings.set | notifications | PUT | /notification-settings | unsupported_interactive | human-only notification settings require human judgment |
-| ops.blob.usage.rebuild | ops | POST | /ops/blob-usage/rebuild | gated_admin | blob usage rebuild is maintenance/ops |
-| ops.health | ops | GET | /ops/health | gated_admin | ops health can expose operational diagnostics |
-| ops.usage.summary | ops | GET | /ops/usage-summary | gated_admin | unversioned usage summary is ops/quota telemetry |
+| ops.blob.usage.rebuild | ops | POST | /ops/blob-usage/rebuild | unsupported_other | Blob usage repair belongs to anx-core workspace maintenance. |
+| ops.health | ops | GET | /ops/health | unsupported_other | Core operational diagnostics are available through the operator HTTP API. |
+| ops.usage.summary | ops | GET | /ops/usage-summary | unsupported_other | Storage telemetry is available through the operator HTTP API. |
 | overview.changes | overview | GET | /overview/changes | exposed_read | Principal-scoped bounded visit digest; reads without advancing the baseline. |
 | overview.get | overview | GET | /overview | exposed_read | Executive Overview projection shared with the web UI and CLI. |
 | plan.set | plan | PUT | /cards/{card_id}/plan | exposed_write | Replace a local initiative plan with a card concurrency token; no upstream source writes. |
@@ -340,7 +340,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | topics.trash | topics | POST | /topics/{topic_id}/trash | exposed_write | ordinary reversible topic lifecycle write |
 | topics.unarchive | topics | POST | /topics/{topic_id}/unarchive | exposed_write | ordinary reversible topic lifecycle write |
 | topics.workspace | topics | GET | /topics/{topic_id}/workspace | exposed_read | bounded topic workspace projection |
-| usage.summary.v1 | usage | GET | /v1/usage/summary | gated_admin | versioned usage summary is quota/billing telemetry |
+| usage.summary.v1 | usage | GET | /v1/usage/summary | unsupported_other | The versioned usage endpoint supports external quota and billing aggregation. |
 | watch.trends | watch | GET | /watch/trends | exposed_read | Principal-scoped bounded trends over stored records; read only. |
 | work.briefing | work | GET | /work/{card_ref}/briefing | exposed_read | Read bounded authorized context, with source freshness, attributed checkpoint and explicit coverage. |
 | work.capabilities | work | GET | /work/capabilities | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |

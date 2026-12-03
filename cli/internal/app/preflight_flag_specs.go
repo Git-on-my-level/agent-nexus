@@ -94,9 +94,8 @@ func preflightFlagUsage(args []string, spec map[string]preflightFlagSpec) error 
 
 func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 	specs := map[string]map[string]preflightFlagSpec{
-		"access index status": {},
-		"host enroll":         {"name": {kind: preflightFlagString}, "exclude": {kind: preflightFlagString}, "token": {kind: preflightFlagString}, "token-stdin": {kind: preflightFlagBool}, "plan": {kind: preflightFlagBool}},
-		"host revoke":         {}, "host enrollments list": {}, "host enrollments approve": {}, "host enrollments deny": {},
+		"host enroll": {"name": {kind: preflightFlagString}, "exclude": {kind: preflightFlagString}, "token": {kind: preflightFlagString}, "token-stdin": {kind: preflightFlagBool}, "plan": {kind: preflightFlagBool}},
+		"host revoke": {}, "host enrollments list": {}, "host enrollments approve": {}, "host enrollments deny": {},
 		"host tokens list": {}, "host tokens revoke": {}, "auth admins list": {"limit": {kind: preflightFlagString}, "cursor": {kind: preflightFlagString}}, "auth admins grant": {}, "auth admins revoke": {},
 	}
 	addLayer := func(layer map[string]map[string]preflightFlagSpec) {

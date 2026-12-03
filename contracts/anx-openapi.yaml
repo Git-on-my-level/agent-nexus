@@ -7380,7 +7380,7 @@ paths:
       tags: [ops]
       x-anx-surface: utility
       x-anx-command-id: ops.health
-      x-anx-cli-path: ops health
+      x-anx-cli-hidden: true
       x-anx-why: Operational readiness for projections, jobs, and operators.
       x-anx-input-mode: none
       x-anx-streaming: { mode: none }
@@ -7407,7 +7407,7 @@ paths:
       tags: [ops]
       x-anx-surface: utility
       x-anx-command-id: ops.usage.summary
-      x-anx-cli-path: ops usage summary
+      x-anx-cli-hidden: true
       x-anx-why: Operator-facing storage and count telemetry for the workspace.
       x-anx-input-mode: none
       x-anx-streaming: { mode: none }
@@ -7432,7 +7432,7 @@ paths:
       tags: [ops]
       x-anx-surface: utility
       x-anx-command-id: usage.summary.v1
-      x-anx-cli-path: usage summary --api v1
+      x-anx-cli-hidden: true
       x-anx-why: Versioned usage envelope for external quota and billing aggregation.
       x-anx-input-mode: none
       x-anx-streaming: { mode: none }
@@ -7457,7 +7457,7 @@ paths:
       tags: [ops]
       x-anx-surface: utility
       x-anx-command-id: ops.blob.usage.rebuild
-      x-anx-cli-path: ops blob usage rebuild
+      x-anx-cli-hidden: true
       x-anx-why: Repair path for derived blob accounting after storage events.
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
@@ -7513,7 +7513,7 @@ paths:
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: actors.create
-      x-anx-cli-path: actors create
+      x-anx-cli-hidden: true
       x-anx-why: Dev-only actor registration when dev_actor_mode is enabled.
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
@@ -8389,7 +8389,7 @@ paths:
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.passkey.dev.register
-      x-anx-cli-path: auth passkey dev register
+      x-anx-cli-hidden: true
       x-anx-why: Local development bypass for human onboarding when ANX_ALLOW_PASSKEY_DEV_BYPASS=1 and the workspace carries the local-only .anx-dev-insecure-auth marker; stores a synthetic credential. Optional existing_actor_id links a pre-seeded actor when ANX_DEV_REGISTER_LINKED_ACTORS=1.
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
@@ -8422,7 +8422,7 @@ paths:
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.passkey.dev.login
-      x-anx-cli-path: auth passkey dev login
+      x-anx-cli-hidden: true
       x-anx-why: Local development bypass when ANX_ALLOW_PASSKEY_DEV_BYPASS=1 and the workspace carries the local-only .anx-dev-insecure-auth marker; optional username or display_name, or sole passkey principal.
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
@@ -8599,7 +8599,7 @@ paths:
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: access.index.status
-      x-anx-cli-path: access index status
+      x-anx-cli-hidden: true
       x-anx-why: Check scan readiness and reader parity for a workspace.
       x-anx-agent-notes: Use a human bearer session. Compare counters reset when core restarts.
       x-anx-input-mode: none
@@ -8936,7 +8936,7 @@ paths:
       tags: [derived]
       x-anx-surface: utility
       x-anx-command-id: derived.rebuild
-      x-anx-cli-path: derived rebuild
+      x-anx-cli-hidden: true
       x-anx-why: Deterministic operator repair for inbox/thread projections.
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }

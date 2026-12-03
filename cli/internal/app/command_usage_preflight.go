@@ -214,8 +214,14 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		return "context", err
 	case "api":
 		if len(args) >= 2 && args[1] != "call" && !isHelpToken(args[1]) {
-			_, err := parseAPIOperationArgs(args[1:])
-			return "api", err
+			parsed, err := parseAPIOperationArgs(args[1:])
+			if err != nil {
+				return "api", err
+			}
+			if _, ok := lookupAPIOperation(parsed.operation); !ok {
+				return "api", unknownAPIOperation(parsed.operation)
+			}
+			return "api", nil
 		}
 	}
 	if args[0] == "work" && len(args) >= 2 && (args[1] == "note" || args[1] == "done" || args[1] == "context") {
@@ -250,10 +256,6 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		}
 		parsed, err := parseWorkCommand(args)
 		return parsed.name, err
-	}
-	if args[0] == "access" {
-		name, err := parseAccessIndexArgs(args[1:])
-		return name, err
 	}
 	if err := preflightKnownCommandShape(args); err != nil {
 		return preflightShapeCommandName(args), err
@@ -338,12 +340,7 @@ func preflightKnownCommandShape(args []string) error {
 		}
 		return nil
 	case "meta":
-		if err := preflightSubcommand(args[1:], metaSubcommandSpec); err != nil {
-			return err
-		}
-		if len(args) >= 3 && metaSubcommandSpec.normalize(args[1]) == "ops" {
-			return preflightSubcommand(args[2:], metaOpsSubcommandSpec)
-		}
+		return preflightSubcommand(args[1:], metaSubcommandSpec)
 	case "notifications":
 		return preflightSubcommand(args[1:], notificationsSubcommandSpec)
 	case "import":
@@ -442,8 +439,6 @@ func preflightKnownCommandShape(args []string) error {
 		return preflightSubcommand(args[1:], eventsSubcommandSpec)
 	case "inbox":
 		return preflightSubcommand(args[1:], inboxSubcommandSpec)
-	case "derived":
-		return preflightSubcommand(args[1:], derivedSubcommandSpec)
 	}
 	return nil
 }
@@ -495,10 +490,6 @@ func preflightShapeCommandName(args []string) string {
 				}
 			}
 		}
-	case "meta":
-		if len(args) >= 3 && metaSubcommandSpec.normalize(args[1]) == "ops" {
-			return "meta ops"
-		}
 	}
 	return root
 }
@@ -521,8 +512,8 @@ func preflightInferredCommandName(args []string) string {
 
 func preflightRootCommands() map[string]struct{} {
 	return map[string]struct{}{
-		"version": {}, "doctor": {}, "update": {}, "bridge": {}, "auth": {}, "access": {}, "host": {}, "runs": {}, "config": {}, "debug": {}, "notifications": {},
-		"import": {}, "install": {}, "skills": {}, "draft": {}, "provenance": {}, "orient": {}, "note": {}, "feedback": {}, "tell": {}, "rulings": {}, "policy": {}, "done": {}, "context": {}, "ask": {}, "review": {}, "escalate": {}, "await": {}, "secret": {}, "workspace": {}, "overview": {}, "attention": {}, "read": {}, "url": {}, "link": {}, "concepts": {}, "primitives": {},
+		"version": {}, "doctor": {}, "update": {}, "bridge": {}, "auth": {}, "host": {}, "runs": {}, "config": {}, "debug": {}, "notifications": {},
+		"import": {}, "install": {}, "skills": {}, "draft": {}, "provenance": {}, "orient": {}, "note": {}, "feedback": {}, "tell": {}, "rulings": {}, "policy": {}, "done": {}, "context": {}, "ask": {}, "review": {}, "escalate": {}, "await": {}, "secret": {}, "workspace": {}, "overview": {}, "attention": {}, "read": {}, "url": {}, "link": {}, "concepts": {},
 		"topics": {}, "cards": {}, "artifacts": {}, "boards": {}, "docs": {},
 		"api": {}, "report": {}, "inbox": {}, "move": {}, "help": {}, "--help": {}, "-h": {},
 	}

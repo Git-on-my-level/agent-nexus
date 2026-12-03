@@ -2,7 +2,7 @@
   "openapi_version": "3.1.0",
   "contract_version": "0.6.0",
   "generated_by": "core/cmd/contract-gen",
-  "group_count": 46,
+  "group_count": 42,
   "groups": [
     {
       "name": "topics",
@@ -32,17 +32,9 @@
       ]
     },
     {
-      "name": "access",
+      "name": "actors",
       "command_count": 1,
       "command_ids": [
-        "access.index.status"
-      ]
-    },
-    {
-      "name": "actors",
-      "command_count": 2,
-      "command_ids": [
-        "actors.create",
         "actors.list"
       ]
     },
@@ -132,7 +124,7 @@
     },
     {
       "name": "auth",
-      "command_count": 23,
+      "command_count": 21,
       "command_ids": [
         "auth.access-requests.approve",
         "auth.access-requests.deny",
@@ -148,8 +140,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -219,13 +209,6 @@
         "deliveries.claim",
         "deliveries.list",
         "deliveries.receipt"
-      ]
-    },
-    {
-      "name": "derived",
-      "command_count": 1,
-      "command_ids": [
-        "derived.rebuild"
       ]
     },
     {
@@ -370,15 +353,6 @@
       ]
     },
     {
-      "name": "ops",
-      "command_count": 3,
-      "command_ids": [
-        "ops.blob.usage.rebuild",
-        "ops.health",
-        "ops.usage.summary"
-      ]
-    },
-    {
       "name": "orient",
       "command_count": 1,
       "command_ids": [
@@ -498,13 +472,6 @@
       ]
     },
     {
-      "name": "usage",
-      "command_count": 1,
-      "command_ids": [
-        "usage.summary.v1"
-      ]
-    },
-    {
       "name": "watch",
       "command_count": 1,
       "command_ids": [
@@ -559,8 +526,7 @@
   "commands": [
     {
       "command_id": "access.index.status",
-      "cli_path": "access index status",
-      "group": "access",
+      "cli_path": "",
       "method": "GET",
       "path": "/auth/access/index",
       "operation_id": "getPrivateAccessIndexStatus",
@@ -588,8 +554,7 @@
     },
     {
       "command_id": "actors.create",
-      "cli_path": "actors create",
-      "group": "actors",
+      "cli_path": "",
       "method": "POST",
       "path": "/actors",
       "operation_id": "createActor",
@@ -611,9 +576,6 @@
       ],
       "stability": "beta",
       "surface": "utility",
-      "adjacent_commands": [
-        "actors.list"
-      ],
       "go_method": "ActorsCreate",
       "ts_method": "actorsCreate"
     },
@@ -641,9 +603,6 @@
       ],
       "stability": "beta",
       "surface": "utility",
-      "adjacent_commands": [
-        "actors.create"
-      ],
       "go_method": "ActorsList",
       "ts_method": "actorsList"
     },
@@ -3358,8 +3317,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -3444,8 +3401,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -3501,8 +3456,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -3602,8 +3555,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -3659,8 +3610,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -3719,8 +3668,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -3773,8 +3720,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -3831,8 +3776,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -3882,8 +3825,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -3928,8 +3869,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -4007,8 +3946,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -4077,8 +4014,6 @@
         "auth.grants.set",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -4127,8 +4062,6 @@
         "auth.grants.set",
         "auth.invites.create",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -4184,8 +4117,6 @@
         "auth.grants.set",
         "auth.invites.create",
         "auth.invites.list",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -4199,8 +4130,7 @@
     },
     {
       "command_id": "auth.passkey.dev.login",
-      "cli_path": "auth passkey dev login",
-      "group": "auth",
+      "cli_path": "",
       "method": "POST",
       "path": "/auth/passkey/dev/login",
       "operation_id": "passkeyDevLogin",
@@ -4222,37 +4152,12 @@
       ],
       "stability": "beta",
       "surface": "utility",
-      "adjacent_commands": [
-        "auth.access-requests.approve",
-        "auth.access-requests.deny",
-        "auth.access-requests.list",
-        "auth.access-requests.request",
-        "auth.access-requests.summary",
-        "auth.admins.grant",
-        "auth.admins.list",
-        "auth.admins.revoke",
-        "auth.audit.list",
-        "auth.bootstrap.status",
-        "auth.grants.set",
-        "auth.invites.create",
-        "auth.invites.list",
-        "auth.invites.revoke",
-        "auth.passkey.dev.register",
-        "auth.passkey.login.options",
-        "auth.passkey.login.verify",
-        "auth.passkey.register.options",
-        "auth.passkey.register.verify",
-        "auth.principals.list",
-        "auth.principals.revoke",
-        "auth.token"
-      ],
       "go_method": "AuthPasskeyDevLogin",
       "ts_method": "authPasskeyDevLogin"
     },
     {
       "command_id": "auth.passkey.dev.register",
-      "cli_path": "auth passkey dev register",
-      "group": "auth",
+      "cli_path": "",
       "method": "POST",
       "path": "/auth/passkey/dev/register",
       "operation_id": "passkeyDevRegister",
@@ -4274,30 +4179,6 @@
       ],
       "stability": "beta",
       "surface": "utility",
-      "adjacent_commands": [
-        "auth.access-requests.approve",
-        "auth.access-requests.deny",
-        "auth.access-requests.list",
-        "auth.access-requests.request",
-        "auth.access-requests.summary",
-        "auth.admins.grant",
-        "auth.admins.list",
-        "auth.admins.revoke",
-        "auth.audit.list",
-        "auth.bootstrap.status",
-        "auth.grants.set",
-        "auth.invites.create",
-        "auth.invites.list",
-        "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.login.options",
-        "auth.passkey.login.verify",
-        "auth.passkey.register.options",
-        "auth.passkey.register.verify",
-        "auth.principals.list",
-        "auth.principals.revoke",
-        "auth.token"
-      ],
       "go_method": "AuthPasskeyDevRegister",
       "ts_method": "authPasskeyDevRegister"
     },
@@ -4340,8 +4221,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
         "auth.passkey.register.verify",
@@ -4392,8 +4271,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.register.options",
         "auth.passkey.register.verify",
@@ -4443,8 +4320,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.verify",
@@ -4495,8 +4370,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -4546,8 +4419,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -4604,8 +4475,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -4717,8 +4586,6 @@
         "auth.invites.create",
         "auth.invites.list",
         "auth.invites.revoke",
-        "auth.passkey.dev.login",
-        "auth.passkey.dev.register",
         "auth.passkey.login.options",
         "auth.passkey.login.verify",
         "auth.passkey.register.options",
@@ -7281,8 +7148,7 @@
     },
     {
       "command_id": "derived.rebuild",
-      "cli_path": "derived rebuild",
-      "group": "derived",
+      "cli_path": "",
       "method": "POST",
       "path": "/derived/rebuild",
       "operation_id": "rebuildDerivedProjections",
@@ -12259,8 +12125,7 @@
     },
     {
       "command_id": "ops.blob.usage.rebuild",
-      "cli_path": "ops blob usage rebuild",
-      "group": "ops",
+      "cli_path": "",
       "method": "POST",
       "path": "/ops/blob-usage/rebuild",
       "operation_id": "rebuildBlobUsage",
@@ -12282,17 +12147,12 @@
       ],
       "stability": "beta",
       "surface": "utility",
-      "adjacent_commands": [
-        "ops.health",
-        "ops.usage.summary"
-      ],
       "go_method": "OpsBlobUsageRebuild",
       "ts_method": "opsBlobUsageRebuild"
     },
     {
       "command_id": "ops.health",
-      "cli_path": "ops health",
-      "group": "ops",
+      "cli_path": "",
       "method": "GET",
       "path": "/ops/health",
       "operation_id": "getOpsHealth",
@@ -12313,17 +12173,12 @@
       ],
       "stability": "beta",
       "surface": "utility",
-      "adjacent_commands": [
-        "ops.blob.usage.rebuild",
-        "ops.usage.summary"
-      ],
       "go_method": "OpsHealth",
       "ts_method": "opsHealth"
     },
     {
       "command_id": "ops.usage.summary",
-      "cli_path": "ops usage summary",
-      "group": "ops",
+      "cli_path": "",
       "method": "GET",
       "path": "/ops/usage-summary",
       "operation_id": "getOpsUsageSummary",
@@ -12344,10 +12199,6 @@
       ],
       "stability": "beta",
       "surface": "utility",
-      "adjacent_commands": [
-        "ops.blob.usage.rebuild",
-        "ops.health"
-      ],
       "go_method": "OpsUsageSummary",
       "ts_method": "opsUsageSummary"
     },
@@ -14947,8 +14798,7 @@
     },
     {
       "command_id": "usage.summary.v1",
-      "cli_path": "usage summary --api v1",
-      "group": "usage",
+      "cli_path": "",
       "method": "GET",
       "path": "/v1/usage/summary",
       "operation_id": "getUsageSummaryV1",

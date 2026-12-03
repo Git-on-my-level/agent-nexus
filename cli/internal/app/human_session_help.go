@@ -31,8 +31,6 @@ func commandRequiresHuman(cmd registry.Command) bool {
 		return cmd.Method == "PUT"
 	case "/hosts/{host_id}":
 		return cmd.Method == "PATCH"
-	case "/derived/rebuild", "/ops/blob-usage/rebuild":
-		return cmd.Method == "POST"
 	}
 	return false
 }
@@ -51,9 +49,6 @@ func humanSessionHelp(topic string, text string) string {
 	}
 	cmd, found := commandByCLIPath(meta.Commands, mapRuntimePathToRegistryPath(topic))
 	if found && commandRequiresHuman(cmd) {
-		if cmd.Path == "/auth/access/index" {
-			return strings.TrimRight(text, "\n") + "\n\nHuman authorization: a signed-in browser session with the access.admin grant is required. Supply its bearer token in ANX_ACCESS_TOKEN.\n"
-		}
 		text = strings.TrimRight(text, "\n") + "\n\nHuman authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.\n"
 	}
 	return text

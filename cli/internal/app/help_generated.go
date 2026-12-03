@@ -42,7 +42,6 @@ var runtimeGeneratedTopics = []runtimeHelpTopic{
 	{Path: "tell", Description: "Tell a human something that wants no answer; it shows on Watch, never in Decide"},
 	{Path: "work", Description: "Query commitments, evidence, freshness and refresh state"},
 	{Path: "auth", Description: "Inspect the enrolled host and derived-agent identity"},
-	{Path: "access", Description: "Inspect the workspace private access index"},
 	{Path: "topics", Description: "Discuss and coordinate around a topic, project, incident, or decision"},
 	{Path: "boards", Description: "Track active work with boards, columns, and cards"},
 	{Path: "attention", Description: "Record dashboard visits and read changes"},
@@ -55,9 +54,8 @@ var runtimeGeneratedTopics = []runtimeHelpTopic{
 	{Path: "events", Description: "Manage events and event streams"},
 	{Path: "inbox", Description: "Read your asks and process human attention inbox items"},
 	{Path: "artifacts", Description: "Manage artifact resources and content"},
-	{Path: "actors", Description: "Diagnostic actor inventory and fixture helpers"},
+	{Path: "actors", Description: "Resolve workspace actor identities"},
 	{Path: "ref-edges", Description: "Diagnostic typed-ref edge inspection"},
-	{Path: "derived", Description: "Run derived-view maintenance actions"},
 	{Path: "meta", Description: "Inspect generated command/concept metadata"},
 }
 
@@ -1186,7 +1184,7 @@ func helpTopicText(topic string) (string, bool) {
 }
 
 func qualifyDiagnosticExamples(text string) string {
-	for _, group := range []string{"threads", "events", "ref-edges", "derived", "actors", "meta"} {
+	for _, group := range []string{"threads", "events", "ref-edges", "actors", "meta"} {
 		text = strings.ReplaceAll(text, "anx "+group+" ", "anx debug "+group+" ")
 		text = strings.ReplaceAll(text, "anx "+group+"`", "anx debug "+group+"`")
 		text = strings.ReplaceAll(text, "anx --json "+group+" ", "anx --json debug "+group+" ")
@@ -1304,7 +1302,7 @@ func helpTopicTextRaw(topic string) (string, bool) {
 	if topic == "onboarding" {
 		return onboardingHelpText(), true
 	}
-	if topic == "concepts" || topic == "primitives" || topic == "primitives guide" {
+	if topic == "concepts" {
 		return conceptsGuideText() + "\n", true
 	}
 	if topic == "host identity" {
@@ -1410,16 +1408,6 @@ Usage:
 
 Without --reveal, the command prints metadata only. With --reveal, it prints the decrypted secret value and records the reveal in auth audit.`) + "\n", true
 	}
-	if topic == "derived" {
-		return strings.TrimSpace(`Derived maintenance surface
-
-Use this group to refresh or inspect derived views that are computed from canonical state.
-
-Core commands:
-  derived rebuild     Rebuild derived state from the canonical records.
-
-Tip: derived commands are operational helpers, not the source of truth.`) + "\n", true
-	}
 	switch topic {
 	case "attention", "attention changes", "attention visits":
 		return "Generated Help: " + topic + "\n\n" + attentionHelp, true
@@ -1457,16 +1445,7 @@ Reference commands:
   meta doc        Print one bundled runtime help topic.
   meta skill      Render the bundled participant or PM skill.
   meta commands   Inspect generated command metadata.
-  meta concepts   Inspect generated concepts metadata.
-  meta ops        Inspect operational metadata helpers.`) + "\n", true
-	}
-	if topic == "meta ops" {
-		return strings.TrimSpace(`Metadata operations helpers
-
-Core commands:
-  meta ops health      Inspect low-level operational health metadata.
-
-Tip: this is a diagnostic surface; normal agents usually start with anx doctor, anx workspace summary, and anx meta docs.`) + "\n", true
+  meta concepts   Inspect generated concepts metadata.`) + "\n", true
 	}
 	if text, ok := askPolicyHelp(topic); ok {
 		return text, true
@@ -2140,7 +2119,6 @@ func runtimeGeneratedHelpSpecs() []subcommandSpec {
 		{command: "runs", valid: []string{"list", "get", "ingest"}},
 		{command: "host", valid: []string{"list", "revoke", "bridge-status"}},
 		authAdminsSubcommandSpec, hostEnrollmentsSubcommandSpec, hostTokensSubcommandSpec,
-		accessSubcommands, accessIndexSubcommands,
 		authInvitesSubcommandSpec,
 		authBootstrapSubcommandSpec,
 		authPrincipalsSubcommandSpec,
@@ -2159,14 +2137,12 @@ func runtimeGeneratedHelpSpecs() []subcommandSpec {
 		inboxSubcommandSpec,
 		artifactsSubcommandSpec,
 		refEdgesSubcommandSpec,
-		derivedSubcommandSpec,
 		{
 			command:  "meta",
 			valid:    []string{"commands", "command", "concepts", "concept"},
 			examples: metaSubcommandSpec.examples,
 			aliases:  metaSubcommandSpec.aliases,
 		},
-		metaOpsSubcommandSpec,
 	}
 	groups := map[string][]string{}
 	for name := range workCommands {

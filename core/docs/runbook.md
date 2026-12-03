@@ -429,6 +429,21 @@ curl -fsS http://127.0.0.1:8000/version
 `/ops/health`, `/ops/usage-summary`, and `/v1/usage/summary` provide
 authenticated/loopback operator diagnostics and usage envelope data.
 
+## Run workspace maintenance
+
+Use an authorized workspace bearer in `ANX_ACCESS_TOKEN` to run maintenance
+against a running core. Set `ANX_CORE_BASE_URL` or pass `--base-url` when
+core listens somewhere other than `http://127.0.0.1:8000`.
+
+```bash
+anx-core workspace-maintenance access-index-status
+anx-core workspace-maintenance rebuild-projections
+anx-core workspace-maintenance rebuild-blob-usage
+```
+
+For database-local access-index status and mode changes, see the
+[access index maintenance spec](specs/private-access-index.md).
+
 ## Production-like source run
 
 Use the production script (builds and runs the binary, no `go run` loop):

@@ -8,7 +8,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `access.index.status`
 
-- CLI path: `access index status`
 - HTTP: `GET /auth/access/index`
 - Stability: `beta`
 - Surface: `utility`
@@ -21,7 +20,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `actors.create`
 
-- CLI path: `actors create`
 - HTTP: `POST /actors`
 - Stability: `beta`
 - Surface: `utility`
@@ -858,7 +856,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `auth.passkey.dev.login`
 
-- CLI path: `auth passkey dev login`
 - HTTP: `POST /auth/passkey/dev/login`
 - Stability: `beta`
 - Surface: `utility`
@@ -870,7 +867,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `auth.passkey.dev.register`
 
-- CLI path: `auth passkey dev register`
 - HTTP: `POST /auth/passkey/dev/register`
 - Stability: `beta`
 - Surface: `utility`
@@ -1491,7 +1487,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `derived.rebuild`
 
-- CLI path: `derived rebuild`
 - HTTP: `POST /derived/rebuild`
 - Stability: `beta`
 - Surface: `utility`
@@ -2615,7 +2610,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `ops.blob.usage.rebuild`
 
-- CLI path: `ops blob usage rebuild`
 - HTTP: `POST /ops/blob-usage/rebuild`
 - Stability: `beta`
 - Surface: `utility`
@@ -2627,7 +2621,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `ops.health`
 
-- CLI path: `ops health`
 - HTTP: `GET /ops/health`
 - Stability: `beta`
 - Surface: `utility`
@@ -2639,7 +2632,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `ops.usage.summary`
 
-- CLI path: `ops usage summary`
 - HTTP: `GET /ops/usage-summary`
 - Stability: `beta`
 - Surface: `utility`
@@ -3281,7 +3273,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `usage.summary.v1`
 
-- CLI path: `usage summary --api v1`
 - HTTP: `GET /v1/usage/summary`
 - Stability: `beta`
 - Surface: `utility`

@@ -315,10 +315,10 @@ func TestWorkspaceExecutorRepresentativeCommandGroups(t *testing.T) {
 			wantPath:   "/threads/thread-1/context",
 		},
 		{
-			name:       "usage admin summary",
-			commandID:  "usage.summary.v1",
+			name:       "workspace auth admins",
+			commandID:  "auth.admins.list",
 			wantMethod: http.MethodGet,
-			wantPath:   "/v1/usage/summary",
+			wantPath:   "/auth/admins",
 		},
 	}
 

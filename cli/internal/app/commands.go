@@ -24,7 +24,7 @@ func (a *App) runCommand(ctx context.Context, args []string, cfg config.Resolved
 
 func isDiagnosticGroup(group string) bool {
 	switch group {
-	case "threads", "events", "ref-edges", "derived", "actors", "meta":
+	case "threads", "events", "ref-edges", "actors", "meta":
 		return true
 	}
 	return false
@@ -176,9 +176,6 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 	case "bridge":
 		result, name, err := a.runBridgeCommand(ctx, args[1:], cfg)
 		return name, result, err
-	case "access":
-		result, name, err := a.runAccessIndex(ctx, args[1:], cfg)
-		return name, result, err
 	case "auth":
 		result, name, err := a.runAuth(ctx, args[1:], cfg)
 		return name, result, err
@@ -258,21 +255,7 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 		}
 		text := conceptsGuideText()
 		return "concepts", &commandResult{Text: text, Data: conceptsGuideData()}, nil
-	case "primitives":
-		if len(args) == 1 || isHelpToken(args[1]) {
-			text := conceptsGuideText()
-			return "primitives guide", &commandResult{Text: text, Data: conceptsGuideData()}, nil
-		}
-		if len(args) == 2 && strings.TrimSpace(args[1]) == "guide" {
-			text := conceptsGuideText()
-			return "primitives guide", &commandResult{Text: text, Data: conceptsGuideData()}, nil
-		}
-		topic := strings.TrimSpace(args[0])
-		if len(args) > 1 {
-			topic = strings.TrimSpace(args[0] + " " + args[1])
-		}
-		return "primitives", nil, errnorm.Usage("unknown_command", fmt.Sprintf("unknown command %q", topic))
-	case "actors", "threads", "topics", "ref-edges", "cards", "artifacts", "boards", "docs", "events", "inbox", "derived":
+	case "actors", "threads", "topics", "ref-edges", "cards", "artifacts", "boards", "docs", "events", "inbox":
 		result, name, err := a.runTypedResource(ctx, args[0], args[1:], cfg)
 		return name, result, err
 	case "api":

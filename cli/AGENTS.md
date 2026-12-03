@@ -14,7 +14,7 @@ Its job is to give LLM agents and other automation a stable, non-interactive, co
 
 ## Primary audience
 
-The CLI is **for agents and automation** (LLM tooling, CI, scripts, integrations), **not** for human operators as their main control surface. Humans triage and intervene through **web-ui**. A machine enrolls one workspace-local host key; agent principals are derived by name through short-lived host assertion grants. Use `--as` / `ANX_AS`, agentctl run context, or verified harness detection to select the name. Humans grant/revoke agent auth-admin through Access or `auth admins`; explicitly granted agents can approve enrollments, issue headless tokens, and revoke other hosts through the CLI.
+The consumer `anx` CLI serves the user’s own agents. Human operators triage in **web-ui** and manage devops and host ops through `anx-core`. Add an agent-facing justification to [the command manifest](internal/app/agent-facing-commands.json) for every new command. A machine enrolls one workspace-local host key and derives named agent principals through short-lived grants. Select the name with `--as`, `ANX_AS`, agentctl run context, or verified harness detection. Workspace-local access requests, asks, decisions and grants are agent workflows. Humans grant or revoke workspace auth-admin in Access or via `auth admins`. Agents with that explicit grant can approve enrollment, issue headless tokens, and revoke workspace hosts.
 
 ## CLI Responsibilities
 

@@ -36,14 +36,6 @@ type persistedDraft struct {
 	Meta       map[string]interface{} `json:"meta,omitempty"`
 }
 
-type draftCommandFallbackSpec struct {
-	pathParams []string
-}
-
-var draftCommandFallbackSpecs = map[string]draftCommandFallbackSpec{
-	"derived.rebuild": {},
-}
-
 func (a *App) runDraft(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, string, error) {
 	if len(args) == 0 || isHelpToken(args[0]) {
 		return &commandResult{Text: draftUsageText()}, "draft", nil

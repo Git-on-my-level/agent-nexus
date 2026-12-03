@@ -332,6 +332,9 @@ jobs:
       - name: Verify version metadata
         run: ./scripts/sync-version.sh --check
 
+      - name: Check the consumer CLI surface
+        run: timeout 90s make cli-surface-check
+
       - name: Run CLI check
         working-directory: cli
         run: go test ./...

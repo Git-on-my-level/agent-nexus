@@ -13,8 +13,8 @@ import (
 )
 
 // `anx api <operationId|command-id>` is the scripting tier: any contract
-// operation by name, without a dedicated verb. It looks the operation up in
-// the embedded command metadata (method and path template), fills path
+// workspace operation by name. It looks up agent-facing operations in the
+// embedded command metadata (method and path template), fills path
 // parameters from --param, sends the remaining --param pairs as query
 // parameters and --json-body as the request body.
 
@@ -61,16 +61,20 @@ func parseAPIOperationArgs(args []string) (apiOperationArgs, error) {
 }
 
 func lookupAPIOperation(name string) (registry.Command, bool) {
-	meta, err := registry.LoadEmbedded()
+	meta, err := runtimeHelpRegistry()
 	if err != nil {
 		return registry.Command{}, false
 	}
 	for _, cmd := range meta.Commands {
-		if cmd.OperationID == name || cmd.CommandID == name {
+		if (cmd.OperationID == name || cmd.CommandID == name) && isAgentFacingOperation(cmd.CommandID) {
 			return cmd, true
 		}
 	}
 	return registry.Command{}, false
+}
+
+func unknownAPIOperation(name string) error {
+	return errnorm.Usage("unknown_operation", fmt.Sprintf("unknown operation %q; list operations with anx debug meta commands", name))
 }
 
 // renderAPIOperationPath fills {name} placeholders and returns the remaining
@@ -120,7 +124,7 @@ func (a *App) runAPIOperation(ctx context.Context, args []string, cfg config.Res
 	}
 	cmd, ok := lookupAPIOperation(parsed.operation)
 	if !ok {
-		return nil, errnorm.Usage("unknown_operation", fmt.Sprintf("unknown operation %q; list operations with anx debug meta commands", parsed.operation))
+		return nil, unknownAPIOperation(parsed.operation)
 	}
 	path, err := renderAPIOperationPath(cmd, parsed)
 	if err != nil {

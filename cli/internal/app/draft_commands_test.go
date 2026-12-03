@@ -105,39 +105,38 @@ func TestDraftCreateInterventionNeededRequiresAskPayloadFields(t *testing.T) {
 	}
 }
 
-func TestDraftCreateAllowsDerivedRebuildWithoutActorID(t *testing.T) {
+func TestDraftRejectsMaintenanceAndPreservesExistingFile(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	env := map[string]string{}
-	raw := runCLIForTest(t, home, env, strings.NewReader(`{}`), []string{
-		"--json",
-		"--as", "agent-a",
-		"draft", "create",
-		"--command", "derived.rebuild",
+	raw := runCLIForTest(t, home, nil, strings.NewReader(`{}`), []string{
+		"--json", "--as", "agent-a", "draft", "create", "--command", "derived.rebuild",
 	})
-	payload := assertEnvelopeOK(t, raw)
-	data, _ := payload["result"].(map[string]any)
-	if strings.TrimSpace(anyStringValue(data["command_id"])) != "derived.rebuild" {
-		t.Fatalf("unexpected command payload: %#v", payload)
+	if got := asMap(assertEnvelopeError(t, raw)["error"])["code"]; got != "invalid_request" {
+		t.Fatalf("draft create error = %v", got)
 	}
-}
-
-func TestDraftCreateDerivedRebuildRejectsEmptyActorIDWhenProvided(t *testing.T) {
-	t.Parallel()
-
-	home := t.TempDir()
-	env := map[string]string{}
-	raw := runCLIForTest(t, home, env, strings.NewReader(`{"actor_id":"   "}`), []string{
-		"--json",
-		"--as", "agent-a",
-		"draft", "create",
-		"--command", "derived.rebuild",
-	})
-	payload := assertEnvelopeError(t, raw)
-	errObj, _ := payload["error"].(map[string]any)
-	if errObj == nil || errObj["code"] != "draft_validation_failed" {
-		t.Fatalf("unexpected error payload: %#v", payload)
+	a := newTestAppWithHome(home)
+	dir, err := a.draftsDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const id = "draft_legacy_projection"
+	path, err := draftPathForID(dir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveDraftFile(path, persistedDraft{DraftID: id, CommandID: "derived.rebuild"}); err != nil {
+		t.Fatal(err)
+	}
+	raw = runCLIForTest(t, home, nil, nil, []string{"--json", "--as", "agent-a", "draft", "commit", id})
+	if got := asMap(assertEnvelopeError(t, raw)["error"])["code"]; got != "draft_validation_failed" {
+		t.Fatalf("draft commit error = %v", got)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("legacy draft was lost: %v", err)
 	}
 }
 

@@ -114,10 +114,9 @@ var authAuditSubcommandSpec = subcommandSpec{
 
 var actorsSubcommandSpec = subcommandSpec{
 	command: "actors",
-	valid:   []string{"list", "create"},
+	valid:   []string{"list"},
 	examples: []string{
 		"anx actors list --q bot --limit 50",
-		"anx actors create --id bot-1 --display-name \"Bot 1\" --created-at 2026-03-04T10:00:00Z",
 	},
 	aliases: map[string]string{
 		"ls": "list",
@@ -126,14 +125,8 @@ var actorsSubcommandSpec = subcommandSpec{
 
 var metaSubcommandSpec = subcommandSpec{
 	command:  "meta",
-	valid:    []string{"health", "livez", "readyz", "version", "handshake", "ops", "commands", "command", "concepts", "concept", "docs", "doc", "skill"},
+	valid:    []string{"health", "livez", "readyz", "version", "handshake", "commands", "command", "concepts", "concept", "docs", "doc", "skill"},
 	examples: []string{"anx meta health", "anx meta livez", "anx meta readyz", "anx meta commands", "anx meta command --command-id threads.list", "anx meta docs", "anx meta doc agent-guide", "anx meta skill anx --write-file ./SKILL.md"},
-}
-
-var metaOpsSubcommandSpec = subcommandSpec{
-	command:  "meta ops",
-	valid:    []string{"health"},
-	examples: []string{"anx meta ops health"},
 }
 
 var installSubcommandSpec = subcommandSpec{
@@ -292,12 +285,6 @@ var inboxSubcommandSpec = subcommandSpec{
 		"ls":    "list",
 		"watch": "stream",
 	},
-}
-
-var derivedSubcommandSpec = subcommandSpec{
-	command:  "derived",
-	valid:    []string{"rebuild"},
-	examples: []string{"anx derived rebuild --actor-id <actor-id>"},
 }
 
 func (s subcommandSpec) normalize(raw string) string {

@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Groups: `46`
+- Groups: `42`
 
 ## `topics`
 
@@ -31,17 +31,10 @@ Generated from `contracts/anx-openapi.yaml`.
   - `threads.timeline` (`threads timeline`)
   - `threads.workspace` (`threads workspace`)
 
-## `access`
+## `actors`
 
 - Commands: `1`
 - Command IDs:
-  - `access.index.status` (`access index status`)
-
-## `actors`
-
-- Commands: `2`
-- Command IDs:
-  - `actors.create` (`actors create`)
   - `actors.list` (`actors list`)
 
 ## `adapters`
@@ -123,7 +116,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `auth`
 
-- Commands: `23`
+- Commands: `21`
 - Command IDs:
   - `auth.access-requests.approve` (`auth access-requests approve`)
   - `auth.access-requests.deny` (`auth access-requests deny`)
@@ -139,8 +132,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `auth.invites.create` (`auth invites create`)
   - `auth.invites.list` (`auth invites list`)
   - `auth.invites.revoke` (`auth invites revoke`)
-  - `auth.passkey.dev.login` (`auth passkey dev login`)
-  - `auth.passkey.dev.register` (`auth passkey dev register`)
   - `auth.passkey.login.options` (`auth passkey login options`)
   - `auth.passkey.login.verify` (`auth passkey login verify`)
   - `auth.passkey.register.options` (`auth passkey register options`)
@@ -206,12 +197,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `deliveries.claim` (`deliveries claim`)
   - `deliveries.list` (`deliveries list`)
   - `deliveries.receipt` (`deliveries receipt`)
-
-## `derived`
-
-- Commands: `1`
-- Command IDs:
-  - `derived.rebuild` (`derived rebuild`)
 
 ## `docs`
 
@@ -344,14 +329,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `notifications.settings.get` (`notifications settings get`)
   - `notifications.settings.set` (`notifications settings set`)
 
-## `ops`
-
-- Commands: `3`
-- Command IDs:
-  - `ops.blob.usage.rebuild` (`ops blob usage rebuild`)
-  - `ops.health` (`ops health`)
-  - `ops.usage.summary` (`ops usage summary`)
-
 ## `orient`
 
 - Commands: `1`
@@ -457,12 +434,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `sync.disable` (`sync disable`)
   - `sync.enable` (`sync enable`)
   - `sync.status` (`sync status`)
-
-## `usage`
-
-- Commands: `1`
-- Command IDs:
-  - `usage.summary.v1` (`usage summary --api v1`)
 
 ## `watch`
 

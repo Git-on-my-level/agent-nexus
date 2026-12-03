@@ -49,6 +49,12 @@ func main() {
 			os.Exit(runHealthcheckCLI())
 		case "storage-maintenance":
 			os.Exit(runStorageMaintenanceCLI(os.Args[2:], os.Stdout, os.Stderr))
+		case "workspace-maintenance":
+			if err := workspaceMaintenance(context.Background(), os.Args[2:], os.Getenv, os.Stdout, os.Stderr); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		}
 	}
 

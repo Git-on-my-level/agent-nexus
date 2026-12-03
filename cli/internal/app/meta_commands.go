@@ -38,9 +38,6 @@ func (a *App) runMeta(ctx context.Context, args []string, cfg config.Resolved) (
 	case "handshake":
 		result, err := a.runMetaUtility(ctx, cfg, "meta handshake", "meta.handshake")
 		return result, "meta handshake", err
-	case "ops":
-		result, name, err := a.runMetaOps(ctx, cfg, args[1:])
-		return result, name, err
 	case "commands":
 		result, err := a.runMetaCommands(args[1:])
 		return result, "meta commands", err
@@ -90,25 +87,6 @@ func (a *App) runMetaRawUtility(ctx context.Context, cfg config.Resolved, comman
 	}
 	text := fmt.Sprintf("%s status: %d", commandName, resp.StatusCode)
 	return &commandResult{Text: text, Data: data}, nil
-}
-
-func (a *App) runMetaOps(ctx context.Context, cfg config.Resolved, args []string) (*commandResult, string, error) {
-	if len(args) == 0 || isHelpToken(args[0]) {
-		if text, ok := helpTopicText("meta ops"); ok {
-			return &commandResult{Text: text}, "meta ops", nil
-		}
-		return nil, "meta ops", metaOpsSubcommandSpec.requiredError()
-	}
-	switch metaOpsSubcommandSpec.normalize(args[0]) {
-	case "health":
-		if len(args) > 1 {
-			return nil, "meta ops health", errnorm.Usage("invalid_args", "unexpected positional arguments for `anx meta ops health`")
-		}
-		result, err := a.runMetaRawUtility(ctx, cfg, "meta ops health", "/ops/health")
-		return result, "meta ops health", err
-	default:
-		return nil, "meta ops", metaOpsSubcommandSpec.unknownError(args[0])
-	}
 }
 
 func (a *App) runMetaCommands(args []string) (*commandResult, error) {

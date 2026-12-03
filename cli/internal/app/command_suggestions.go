@@ -54,7 +54,7 @@ func validSubcommands(group string) []string {
 	case "config forge":
 		return configForgeSubcommandSpec.valid
 	case "debug":
-		return []string{"threads", "events", "ref-edges", "derived", "actors", "inbox", "meta"}
+		return []string{"threads", "events", "ref-edges", "actors", "inbox", "meta"}
 	case "debug threads":
 		return threadsSubcommandSpec.valid
 	case "debug events":
@@ -63,8 +63,6 @@ func validSubcommands(group string) []string {
 		return inboxSubcommandSpec.valid
 	case "debug actors":
 		return actorsSubcommandSpec.valid
-	case "debug derived":
-		return derivedSubcommandSpec.valid
 	case "debug meta":
 		return metaSubcommandSpec.valid
 	case "auth invites":

@@ -514,6 +514,8 @@ def static_checks(changed, all_files=False):
             run("node", "scripts/" + script, cwd=ROOT / "web-ui")
     if "mcp" in modules:
         run("node", "mcp/scripts/check-tool-policy.mjs")
+    if "cli" in modules:
+        run("make", "cli-surface-check")
     for file in existing:
         if file.endswith(".sh") or file in {"scripts/git-hooks/pre-commit", "scripts/git-hooks/pre-push"}:
             run("bash", "-n", file)
