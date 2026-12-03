@@ -42,7 +42,7 @@ var runtimeGeneratedTopics = []runtimeHelpTopic{
 	{Path: "tell", Description: "Tell a human something that wants no answer; it shows on Watch, never in Decide"},
 	{Path: "work", Description: "Query commitments, evidence, freshness and refresh state"},
 	{Path: "auth", Description: "Inspect the enrolled host and derived-agent identity"},
-	{Path: "access", Description: "Inspect and administer the workspace private access index"},
+	{Path: "access", Description: "Inspect the workspace private access index"},
 	{Path: "topics", Description: "Discuss and coordinate around a topic, project, incident, or decision"},
 	{Path: "boards", Description: "Track active work with boards, columns, and cards"},
 	{Path: "attention", Description: "Record dashboard visits and read changes"},

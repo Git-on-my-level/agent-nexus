@@ -5,7 +5,6 @@
   "cli/internal/app/resource_messages.go": 879,
   "cli/internal/app/skills_sync.go": 918,
   "cli/internal/errnorm/enrich.go": 891,
-  "core/cmd/anx-core/main.go": 834,
   "core/cmd/contract-gen/main.go": 2426,
   "core/internal/auth/hosts.go": 1176,
   "core/internal/auth/store.go": 948,

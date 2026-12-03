@@ -15,7 +15,7 @@ import (
 	"agent-nexus-core/internal/resourceaccess"
 )
 
-func TestPrivateAccessIndexAdminRequiresHumanSessionAndAuditsChanges(t *testing.T) {
+func TestPrivateAccessIndexStatusRequiresHumanSessionAndRejectsPut(t *testing.T) {
 	ctx := context.Background()
 	ws, err := initializeTestWorkspace(ctx, t.TempDir())
 	if err != nil {
@@ -43,9 +43,6 @@ func TestPrivateAccessIndexAdminRequiresHumanSessionAndAuditsChanges(t *testing.
 	}
 	exec(`INSERT INTO threads(id,handle,body_json,updated_at,updated_by) VALUES('index-root','index-root',?,'2026-01-01T00:00:00Z',?)`,
 		fmt.Sprintf(`{"pm_actor_id":%q}`, human.ActorID), human.ActorID)
-	// Mode strings are administrative input, even if they also name private resources.
-	exec(`INSERT INTO threads(id,handle,body_json,updated_at,updated_by) VALUES('compare','compare',?,'2026-01-01T00:00:00Z',?)`,
-		fmt.Sprintf(`{"pm_actor_id":%q}`, agent.ActorID), agent.ActorID)
 	exec(`INSERT INTO events(id,type,ts,actor_id) VALUES('index-event','custom','2026-01-01T00:00:00Z',?)`, human.ActorID)
 	if err := ws.InitializePrivateAccessIndex(ctx); err != nil {
 		t.Fatal(err)
@@ -65,8 +62,8 @@ func TestPrivateAccessIndexAdminRequiresHumanSessionAndAuditsChanges(t *testing.
 		if w.Code != want {
 			t.Fatalf("%s status=%d want=%d: %s", method, w.Code, want, w.Body)
 		}
-		if want == http.StatusConflict && !strings.Contains(w.Body.String(), `"code":"index_not_ready"`) {
-			t.Fatalf("readiness response: %s", w.Body)
+		if method == http.MethodPut && w.Header().Get("Allow") != http.MethodGet {
+			t.Fatalf("PUT Allow header = %q, want GET", w.Header().Get("Allow"))
 		}
 		var status auth.PrivateAccessIndexStatus
 		if want == http.StatusOK {
@@ -79,9 +76,9 @@ func TestPrivateAccessIndexAdminRequiresHumanSessionAndAuditsChanges(t *testing.
 	request(http.MethodGet, "", "", http.StatusUnauthorized)
 	for _, nonhuman := range []lockoutPrincipalSeed{agent, service} {
 		request(http.MethodGet, nonhuman.AccessToken, "", http.StatusForbidden)
-		request(http.MethodPut, nonhuman.AccessToken, `{"mode":"on"}`, http.StatusForbidden)
-		request(http.MethodPut, nonhuman.AccessToken, `invalid body`, http.StatusForbidden)
 	}
+	request(http.MethodPut, "", `{"mode":"off"}`, http.StatusMethodNotAllowed)
+	request(http.MethodPut, human.AccessToken, `{"mode":"off"}`, http.StatusMethodNotAllowed)
 
 	status := request(http.MethodGet, human.AccessToken, "", http.StatusOK)
 	if status.Mode != "off" || status.PendingGeneration == nil || *status.PendingGeneration < 1 || status.Scan == nil || status.Scan.BatchesCompleted != 0 {
@@ -97,21 +94,6 @@ func TestPrivateAccessIndexAdminRequiresHumanSessionAndAuditsChanges(t *testing.
 		t.Fatalf("seed progress: %+v, scan=%+v", status, status.Scan)
 	}
 
-	epoch := func() int64 {
-		t.Helper()
-		var version int64
-		if err := db.QueryRowContext(ctx, `SELECT version FROM resource_access_epoch WHERE singleton=1`).Scan(&version); err != nil {
-			t.Fatal(err)
-		}
-		return version
-	}
-	firstEpoch := epoch()
-	request(http.MethodPut, human.AccessToken, `{"mode":"ON"}`, http.StatusBadRequest)
-	request(http.MethodPut, human.AccessToken, `{"mode":"compare"}`, http.StatusConflict)
-	request(http.MethodPut, human.AccessToken, `{"mode":"on"}`, http.StatusConflict)
-	if epoch() != firstEpoch {
-		t.Fatal("readiness rejection changed the authorization epoch")
-	}
 	for i := 0; !status.Ready.Closure; i++ {
 		if done, err := ws.MaintainPrivateAccessBatch(ctx); done || err != nil || i >= 100 {
 			t.Fatalf("closure seeding did not finish: %t, %v", done, err)
@@ -121,25 +103,9 @@ func TestPrivateAccessIndexAdminRequiresHumanSessionAndAuditsChanges(t *testing.
 	if !status.Ready.Roots || status.Ready.Scan || status.Ready.Provenance {
 		t.Fatalf("readiness after seed: %+v", status)
 	}
-	if status := request(http.MethodPut, human.AccessToken, `{"mode":"compare"}`, http.StatusOK); status.Mode != "compare" || status.Scan == nil {
-		t.Fatalf("compare status: %+v", status)
+	if state, err := auth.SetPrivateAccessIndexMode(ctx, db, "compare"); err != nil || state.Mode != "compare" {
+		t.Fatalf("enable compare for GET fixture: %+v, %v", state, err)
 	}
-	changedEpoch := epoch()
-	request(http.MethodPut, human.AccessToken, `{"mode":"compare"}`, http.StatusOK)
-	if changedEpoch != firstEpoch+1 || epoch() != changedEpoch {
-		t.Fatalf("mode writes advanced the epoch %d -> %d -> %d", firstEpoch, changedEpoch, epoch())
-	}
-	var prior, mode, actor string
-	var auditCount int
-	if err := db.QueryRowContext(ctx, `SELECT count(*),coalesce(max(json_extract(metadata_json,'$.previous_mode')),''),
-coalesce(max(json_extract(metadata_json,'$.mode')),''),coalesce(max(actor_actor_id),'')
-FROM auth_audit_events WHERE event_type='private_access_index_mode_changed'`).Scan(&auditCount, &prior, &mode, &actor); err != nil {
-		t.Fatal(err)
-	}
-	if auditCount != 1 || prior != "off" || mode != "compare" || actor != human.ActorID {
-		t.Fatalf("audit count=%d old=%q new=%q actor=%q", auditCount, prior, mode, actor)
-	}
-
 	drain := func(batch func(context.Context) (bool, error)) {
 		t.Helper()
 		for i := 0; ; i++ {
@@ -168,25 +134,6 @@ FROM auth_audit_events WHERE event_type='private_access_index_mode_changed'`).Sc
 	if !status.Ready.Scan || status.Ready.Provenance || status.PendingGeneration != nil || status.Scan != nil {
 		t.Fatalf("scan did not finish independently of provenance: %+v", status)
 	}
-	request(http.MethodPut, human.AccessToken, `{"mode":"on"}`, http.StatusConflict)
-	drain(ws.MaintainPrivateAccessProvenanceBatch)
-	exec(`INSERT INTO ra_private_pending_scan(singleton,phase) VALUES(1,2) ON CONFLICT DO NOTHING`)
-	request(http.MethodPut, human.AccessToken, `{"mode":"on"}`, http.StatusConflict)
-
-	drain(ws.MaintainPrivateAccessBatch)
-	before = request(http.MethodGet, human.AccessToken, "", http.StatusOK)
-	if !before.Ready.Scan || !before.Ready.Provenance {
-		t.Fatalf("readiness after both phases: %+v", before)
-	}
-
-	exec(`CREATE TRIGGER fail_private_access_audit BEFORE INSERT ON auth_audit_events
-WHEN NEW.event_type='private_access_index_mode_changed' BEGIN SELECT RAISE(ABORT,'audit fixture'); END`)
-	request(http.MethodPut, human.AccessToken, `{"mode":"on"}`, http.StatusInternalServerError)
-	if status := request(http.MethodGet, human.AccessToken, "", http.StatusOK); status.Mode != "compare" || epoch() != changedEpoch {
-		t.Fatalf("failed audit committed a mode change: %+v", status)
-	}
-	exec(`DROP TRIGGER fail_private_access_audit`)
-
 	// Create a deliberate shadow mismatch and observe it through the ordinary
 	// event reader. Compare mode continues to serve the released result.
 	exec(`INSERT INTO ra_private_closure VALUES('event','index-event',1,''); DELETE FROM ra_private_change_log; DELETE FROM ra_private_pending_scan`)
@@ -198,11 +145,5 @@ WHEN NEW.event_type='private_access_index_mode_changed' BEGIN SELECT RAISE(ABORT
 	if status.Compare.Decisions <= before.Compare.Decisions ||
 		status.Compare.MismatchesByKind["event"] <= before.Compare.MismatchesByKind["event"] || status.Compare.LastMismatchAt == nil {
 		t.Fatalf("compare status: %+v", status.Compare)
-	}
-	if status := request(http.MethodPut, human.AccessToken, `{"mode":"on"}`, http.StatusOK); status.Mode != "on" {
-		t.Fatalf("on status: %+v", status)
-	}
-	if status := request(http.MethodPut, human.AccessToken, `{"mode":"off"}`, http.StatusOK); status.Mode != "off" {
-		t.Fatalf("rollback status: %+v", status)
 	}
 }

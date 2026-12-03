@@ -151,9 +151,6 @@ func commandSideEffectClass(command string) string {
 	if parts[0] == "note" || parts[0] == "done" || parts[0] == "feedback" || parts[0] == "tell" {
 		return "remote_coordination_write"
 	}
-	if command == "access index set-mode" {
-		return "remote_coordination_write"
-	}
 	if command == "auth access-requests request" || command == "auth access-requests approve" || command == "auth access-requests deny" {
 		return "remote_coordination_write"
 	}

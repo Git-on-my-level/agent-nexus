@@ -120,11 +120,6 @@
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
   {
-    "method": "PUT",
-    "path": "/auth/access/index",
-    "reason": "Human access-admin mutation; updates the singleton mode and appends its auth audit event atomically."
-  },
-  {
     "method": "POST",
     "path": "/auth/admins/{principal_id}/grant",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."

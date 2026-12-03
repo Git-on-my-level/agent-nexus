@@ -51,54 +51,6 @@ export interface InvokeResult {
 
 export const commandRegistry: CommandSpec[] = [
   {
-    "command_id": "access.index.set-mode",
-    "cli_path": "access index set-mode",
-    "group": "access",
-    "method": "PUT",
-    "path": "/auth/access/index",
-    "operation_id": "setPrivateAccessIndexMode",
-    "summary": "Set the private access index mode",
-    "description": "Requires a human session with access.admin. Compare requires seeded roots and closure. On also requires completed provenance and no pending scan generation. Records a changed mode and its authorization audit event atomically.",
-    "why": "Switch the authorization reader or enable comparison for rollout.",
-    "input_mode": "flags",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PrivateAccessIndexStatus`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "human_required",
-      "invalid_request",
-      "invalid_json",
-      "index_not_ready"
-    ],
-    "concepts": [
-      "auth"
-    ],
-    "stability": "beta",
-    "surface": "utility",
-    "agent_notes": "Use a human bearer session. Set compare after closure seeding. Check all readiness flags before selecting on.",
-    "body_schema": {
-      "required": [
-        {
-          "name": "mode",
-          "type": "string",
-          "enum_values": [
-            "compare",
-            "off",
-            "on"
-          ]
-        }
-      ]
-    },
-    "adjacent_commands": [
-      "access.index.status"
-    ],
-    "go_method": "AccessIndexSetMode",
-    "ts_method": "accessIndexSetMode"
-  },
-  {
     "command_id": "access.index.status",
     "cli_path": "access index status",
     "group": "access",
@@ -124,9 +76,6 @@ export const commandRegistry: CommandSpec[] = [
     "stability": "beta",
     "surface": "utility",
     "agent_notes": "Use a human bearer session. Compare counters reset when core restarts.",
-    "adjacent_commands": [
-      "access.index.set-mode"
-    ],
     "go_method": "AccessIndexStatus",
     "ts_method": "accessIndexStatus"
   },
@@ -16376,10 +16325,6 @@ export class AnxClient {
       throw new Error(`request failed for ${commandId}: ${response.status} ${response.statusText} ${body}`);
     }
     return { status: response.status, headers: response.headers, body };
-  }
-
-  accessIndexSetMode(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("access.index.set-mode", {}, options);
   }
 
   accessIndexStatus(options: RequestOptions = {}): Promise<InvokeResult> {

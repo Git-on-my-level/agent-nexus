@@ -195,6 +195,10 @@ func TestBuildCatalogFromGeneratedMetadataAndDefaultPolicy(t *testing.T) {
 	if _, ok := cat.Lookup("anx_secrets_reveal_batch"); ok {
 		t.Fatal("secrets.reveal-batch must not be invokable by default")
 	}
+	const removed = "access.index.set-mode"
+	if _, ok := policy.Commands[removed]; ok || cat.KnowsToolName(ToolName(removed)) {
+		t.Fatal("host-only index mode changes must be absent from the MCP catalog and policy")
+	}
 	if got := len(cat.Tools()); got == 0 || got >= len(registry.Commands) {
 		t.Fatalf("default catalog size = %d, registry size = %d", got, len(registry.Commands))
 	}

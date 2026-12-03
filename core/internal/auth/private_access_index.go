@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
-	"time"
 
 	contractenums "agent-nexus-contracts-go-client/enums"
 	"agent-nexus-core/internal/resourceaccess"
@@ -14,11 +14,16 @@ import (
 var ErrPrivateAccessIndexNotReady = errors.New("private access index is not ready")
 
 type PrivateAccessIndexStatus struct {
-	Mode              string                                    `json:"mode"`
-	Ready             PrivateAccessIndexReadiness               `json:"ready"`
-	PendingGeneration *int64                                    `json:"pending_generation"`
-	Scan              *PrivateAccessIndexScan                   `json:"scan"`
-	Compare           resourceaccess.PrivateAccessCompareStatus `json:"compare"`
+	PrivateAccessIndexState
+	Compare resourceaccess.PrivateAccessCompareStatus `json:"compare"`
+}
+
+type PrivateAccessIndexState struct {
+	Mode              string                      `json:"mode"`
+	Ready             PrivateAccessIndexReadiness `json:"ready"`
+	PendingGeneration *int64                      `json:"pending_generation"`
+	Scan              *PrivateAccessIndexScan     `json:"scan"`
+	ProvenancePhase   int                         `json:"provenance_phase"`
 }
 
 type PrivateAccessIndexReadiness struct {
@@ -46,74 +51,61 @@ func (s *Store) PrivateAccessIndexStatus(ctx context.Context, actor Principal) (
 		return PrivateAccessIndexStatus{}, ErrHumanRequired
 	}
 	ctx = resourceaccess.WithoutPolicy(ctx)
-	return readPrivateAccessIndexStatus(ctx, resourceaccess.NewDB(s.db))
+	state, err := ReadPrivateAccessIndexState(ctx, s.db)
+	if err != nil {
+		return PrivateAccessIndexStatus{}, err
+	}
+	return PrivateAccessIndexStatus{state, resourceaccess.PrivateAccessComparisonStatus()}, nil
 }
 
-func (s *Store) SetPrivateAccessIndexMode(ctx context.Context, actor Principal, mode string) (PrivateAccessIndexStatus, error) {
-	if !actor.CanAdministerPrivateAccessIndex() {
-		return PrivateAccessIndexStatus{}, ErrHumanRequired
-	}
+// SetPrivateAccessIndexMode is a host storage-maintenance operation. It changes
+// the mode and appends its audit event in the same SQLite write transaction.
+func SetPrivateAccessIndexMode(ctx context.Context, db *sql.DB, mode string) (PrivateAccessIndexState, error) {
 	if !contractenums.IsPrivateAccessMode(mode) {
-		return PrivateAccessIndexStatus{}, ErrInvalidRequest
+		return PrivateAccessIndexState{}, fmt.Errorf("%w: mode must be off, compare, or on", ErrInvalidRequest)
 	}
-	ctx = resourceaccess.WithoutPolicy(ctx)
-	var status PrivateAccessIndexStatus
-	err := resourceaccess.NewDB(s.db).WriteTransaction(ctx, func(ctx context.Context, tx *resourceaccess.Tx) error {
-		if err := RequireHumanTx(ctx, tx, actor); err != nil {
-			return err
-		}
-		// A logout or credential revocation concurrent with the request may
-		// have invalidated the session before the writer reservation.
-		var expiresAt string
-		err := tx.QueryRowContext(ctx, `SELECT expires_at FROM auth_access_tokens
-WHERE id=? AND agent_id=? AND revoked_at IS NULL AND COALESCE(series_adapter,'')=''`, actor.AccessTokenID, actor.AgentID).Scan(&expiresAt)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrHumanRequired
-		}
-		if err != nil {
-			return err
-		}
-		expires, err := time.Parse(time.RFC3339Nano, expiresAt)
-		if err != nil {
-			return err
-		}
-		if !time.Now().Before(expires) {
-			return ErrHumanRequired
-		}
-		status, err = readPrivateAccessIndexStatus(ctx, tx)
+	var state PrivateAccessIndexState
+	err := resourceaccess.NewDB(db).WriteTransaction(ctx, func(ctx context.Context, tx *resourceaccess.Tx) error {
+		current, err := readPrivateAccessIndexState(ctx, tx)
 		if err != nil {
 			return err
 		}
 		switch mode {
 		case "compare":
-			if !status.Ready.Roots || !status.Ready.Closure {
-				return ErrPrivateAccessIndexNotReady
+			if !current.Ready.Roots || !current.Ready.Closure {
+				return fmt.Errorf("%w: compare requires ready.roots and ready.closure", ErrPrivateAccessIndexNotReady)
 			}
 		case "on":
-			if !status.Ready.Roots || !status.Ready.Closure || !status.Ready.Scan || !status.Ready.Provenance {
-				return ErrPrivateAccessIndexNotReady
+			if !current.Ready.Roots || !current.Ready.Closure || !current.Ready.Scan || !current.Ready.Provenance {
+				return fmt.Errorf("%w: on requires ready.roots, ready.closure, ready.scan, and ready.provenance", ErrPrivateAccessIndexNotReady)
 			}
 		}
-		prior := status.Mode
-		if prior != mode {
+		if current.Mode != mode {
 			if _, err := tx.ExecContext(ctx, `UPDATE ra_private_control SET mode=? WHERE singleton=1`, mode); err != nil {
 				return err
 			}
 			if err := recordAuthAuditEventTx(ctx, tx, AuthAuditEventInput{
-				EventType: "private_access_index_mode_changed", ActorAgentID: actor.AgentID, ActorActorID: actor.ActorID,
-				Metadata: map[string]any{"previous_mode": prior, "mode": mode},
+				EventType: "private_access_index_mode_changed",
+				Metadata:  map[string]any{"source": "storage-maintenance", "previous_mode": current.Mode, "mode": mode},
 			}); err != nil {
 				return err
 			}
+			current.Mode = mode
 		}
-		status, err = readPrivateAccessIndexStatus(ctx, tx)
-		return err
+		state = current
+		return nil
 	})
-	return status, err
+	return state, err
 }
 
-func readPrivateAccessIndexStatus(ctx context.Context, q resourceaccess.QueryRower) (PrivateAccessIndexStatus, error) {
-	var status PrivateAccessIndexStatus
+// ReadPrivateAccessIndexState reads the durable state shared by host maintenance
+// and the authenticated HTTP status endpoint.
+func ReadPrivateAccessIndexState(ctx context.Context, db *sql.DB) (PrivateAccessIndexState, error) {
+	return readPrivateAccessIndexState(ctx, resourceaccess.NewDB(db))
+}
+
+func readPrivateAccessIndexState(ctx context.Context, q resourceaccess.QueryRower) (PrivateAccessIndexState, error) {
+	var status PrivateAccessIndexState
 	var generation, phase, targetStage sql.NullInt64
 	scan := &PrivateAccessIndexScan{}
 	err := q.QueryRowContext(ctx, `WITH target(stage,cursor_started) AS (
@@ -127,7 +119,7 @@ FROM ra_private_control c
 CROSS JOIN ra_private_migration m
 LEFT JOIN ra_private_pending_scan p ON p.singleton=c.singleton
 LEFT JOIN target t ON p.phase=2
-WHERE c.singleton=1`).Scan(&status.Mode, &generation, &phase, &scan.ProvenancePhase,
+WHERE c.singleton=1`).Scan(&status.Mode, &generation, &phase, &status.ProvenancePhase,
 		&scan.BatchesCompleted, &scan.CursorStarted, &targetStage)
 	if err != nil {
 		return status, err
@@ -136,16 +128,16 @@ WHERE c.singleton=1`).Scan(&status.Mode, &generation, &phase, &scan.ProvenancePh
 		Roots:      !phase.Valid || phase.Int64 >= 1,
 		Closure:    !phase.Valid || phase.Int64 >= 2,
 		Scan:       !generation.Valid,
-		Provenance: scan.ProvenancePhase == 3,
+		Provenance: status.ProvenancePhase == 3,
 	}
 	if generation.Valid {
 		status.PendingGeneration = &generation.Int64
 		scan.Phase = int(phase.Int64)
+		scan.ProvenancePhase = status.ProvenancePhase
 		if targetStage.Valid {
 			scan.TargetStage = &targetStage.Int64
 		}
 		status.Scan = scan
 	}
-	status.Compare = resourceaccess.PrivateAccessComparisonStatus()
 	return status, nil
 }

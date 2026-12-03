@@ -229,46 +229,52 @@ finishes. Selector and composite comparisons start when the scan drains. `on` se
 spellings with the row-scoped pending fence. Recipient rules and the historical
 unknown-series marker still apply.
 
-`GET /auth/access/index` reports the mode, pending generation and scan progress.
-The `ready` fields report roots, closure, scan and provenance separately.
-A finished scan reports null for the pending generation and scan. Progress
-includes the build phase, committed batch count, current target stage and
-whether its cursor has advanced. The response also reports compare decisions,
-mismatch counts by kind and the time of the latest mismatch. Core retains
-these counters for the life of the process and emits interval totals every
-minute and at shutdown.
+Use `anx-core storage-maintenance access-index status` on the workspace host.
+It prints JSON with the mode, the four readiness flags, the pending generation,
+and scan and provenance progress. A finished scan reports null for the pending
+generation and scan. While a scan is pending, status includes the build phase,
+committed batch count, current target stage and whether its cursor has advanced.
+The top-level `provenance_phase` remains available after the scan drains.
 
-`PUT /auth/access/index` sets the mode and returns the status. Both methods
-require a human bearer session with `access.admin`. A changed mode, the
-authorization epoch and the `private_access_index_mode_changed` audit event
-commit together. A request for `compare` requires seeded roots and closure.
-A request for `on` requires all four readiness flags to be true. Core returns
-HTTP 409 with `index_not_ready` when these requirements are unmet. Operators
-can switch to `off` at any time.
+Compare counters are local to the serving core process. Core logs interval
+totals every minute and at shutdown. The read-only `GET /auth/access/index`
+endpoint and `anx access index status` also report the serving process's compare
+decisions, mismatches by kind and latest mismatch time. Both require a human
+bearer session with `access.admin`.
 
 ### Compare-first rollout
 
-Use the human session in `ANX_ACCESS_TOKEN` to inspect status. Enable comparison
-as soon as `ready.roots` and `ready.closure` are true.
+Changing index mode is a storage rollout operation for host operators.
+Run the command on a host with filesystem access to the initialized workspace.
+Pass the directory containing `state.sqlite` via `--workspace` or set
+`ANX_WORKSPACE_ROOT`. The command works while core serves the workspace. Each
+changed mode, authorization epoch increment and auth audit event
+`private_access_index_mode_changed` commit together. The event records
+`storage-maintenance` as its source.
+
+Enable comparison once `ready.roots` and `ready.closure` are both true.
 
 ```sh
-anx --json access index status
-anx access index set-mode compare
+anx-core storage-maintenance access-index status --workspace "$ANX_WORKSPACE_ROOT"
+anx-core storage-maintenance access-index set-mode compare --workspace "$ANX_WORKSPACE_ROOT"
 ```
 
 Exercise representative reads while provenance is copying and confirm that
 compare decisions increase with no unresolved mismatches. Include selector
 reads after `ready.scan` becomes true. Use the offline equivalence matrix to
-investigate differences. Once all four readiness flags are true and parity
-is established, switch to the private reader.
+investigate differences. Selecting `on` remains a human product decision after
+all four readiness flags are true and parity is established. If the requested
+mode's readiness requirements are unmet, the command exits with an error.
 
 ```sh
-anx access index set-mode on
+anx-core storage-maintenance access-index set-mode on --workspace "$ANX_WORKSPACE_ROOT"
 ```
 
-To roll back, run `anx access index set-mode off`. A binary downgrade can keep
-using the same database. The additive triggers collect changes while it runs,
-and Release A resumes the pending scan on restart.
+Operators can switch to `off` at any time with
+`anx-core storage-maintenance access-index set-mode off --workspace "$ANX_WORKSPACE_ROOT"`.
+A binary downgrade can keep using the same database. The additive triggers
+collect changes while it runs, and Release A resumes the pending scan on
+restart.
 
 ### Read costs
 

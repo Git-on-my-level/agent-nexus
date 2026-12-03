@@ -55,7 +55,6 @@ export declare class AnxClient {
     private readonly fetchFn;
     constructor(baseUrl: string, fetchFn?: typeof fetch);
     invoke(commandId: string, pathParams?: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
-    accessIndexSetMode(options?: RequestOptions): Promise<InvokeResult>;
     accessIndexStatus(options?: RequestOptions): Promise<InvokeResult>;
     actorsCreate(options?: RequestOptions): Promise<InvokeResult>;
     actorsList(options?: RequestOptions): Promise<InvokeResult>;
