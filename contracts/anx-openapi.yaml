@@ -8612,33 +8612,6 @@ paths:
         '200': {description: Index status, content: {application/json: {schema: {$ref: '#/components/schemas/PrivateAccessIndexStatus'}}}}
         '401': {$ref: '#/components/responses/ErrorResponse'}
         '403': {$ref: '#/components/responses/ErrorResponse'}
-    put:
-      operationId: setPrivateAccessIndexMode
-      summary: Set the private access index mode
-      description: Requires a human session with access.admin. Compare requires seeded roots and closure. On also requires completed provenance and no pending scan generation. Records a changed mode and its authorization audit event atomically.
-      tags: [auth]
-      x-anx-surface: utility
-      x-anx-command-id: access.index.set-mode
-      x-anx-cli-path: access index set-mode
-      x-anx-why: Switch the authorization reader or enable comparison for rollout.
-      x-anx-agent-notes: Use a human bearer session. Set compare after closure seeding. Check all readiness flags before selecting on.
-      x-anx-input-mode: flags
-      x-anx-streaming: {mode: none}
-      x-anx-output-envelope: Returns `PrivateAccessIndexStatus`.
-      x-anx-error-codes: [auth_required, invalid_token, human_required, invalid_request, invalid_json, index_not_ready]
-      x-anx-concepts: [auth]
-      x-anx-stability: beta
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/PrivateAccessIndexModeUpdate'}
-      responses:
-        '200': {description: Updated index status, content: {application/json: {schema: {$ref: '#/components/schemas/PrivateAccessIndexStatus'}}}}
-        '400': {$ref: '#/components/responses/ErrorResponse'}
-        '401': {$ref: '#/components/responses/ErrorResponse'}
-        '403': {$ref: '#/components/responses/ErrorResponse'}
-        '409': {$ref: '#/components/responses/ErrorResponse'}
 
   /auth/admins:
     get:
@@ -10369,11 +10342,6 @@ components:
     PrivateAccessMode:
       type: string
       enum: ["off", compare, "on"]
-    PrivateAccessIndexModeUpdate:
-      type: object
-      required: [mode]
-      properties:
-        mode: {$ref: '#/components/schemas/PrivateAccessMode'}
     PrivateAccessIndexStatus:
       type: object
       required: [mode, ready, pending_generation, scan, compare]

@@ -151,7 +151,7 @@ func ExitCode(err error) int {
 	switch typed.Code {
 	case "not_found", "draft_not_found", "profile_not_found":
 		return 3
-	case "quota_exceeded", "conflict", "index_not_ready", "source_revision_changed", "lease_not_held", "actor_exists", "username_taken":
+	case "quota_exceeded", "conflict", "source_revision_changed", "lease_not_held", "actor_exists", "username_taken":
 		return 4
 	case "auth_admin_required", "human_required", "host_self_revoke", "auth_required", "authentication_required", "authorization_denied", "forbidden", "invalid_token", "key_mismatch", "agent_revoked", "agent_archived", "wake_proof_required":
 		return 5
@@ -323,7 +323,6 @@ var defaultMetadataByCode = map[string]Metadata{
 	"cli_outdated":                  {Recoverable: true, Hint: "Run `anx update`, then retry."},
 	"config_resolution_failed":      {Recoverable: true, Hint: "Set --base-url or ANX_BASE_URL, enroll this host, and select an agent with --as or ANX_AS."},
 	"conflict":                      {Recoverable: true, Hint: "The resource changed underneath this request; re-read it and retry"},
-	"index_not_ready":               {Recoverable: false, Hint: "Run anx access index status to check the readiness flags."},
 	"deadline_reached":              {Recoverable: true, Hint: "The wait reached its --deadline with no answer. Rerun the same anx await command to keep waiting until that time, or pass a later --deadline."},
 	"lease_held":                    {Recoverable: false, Hint: "Another owner holds this card's work lease; do not start the work. Wait for expires_at or ask the holder to release it."},
 	"lease_expired":                 {Recoverable: true, Hint: "Your work lease expired; run `anx lease acquire` again to take a new epoch, since another owner may have started."},

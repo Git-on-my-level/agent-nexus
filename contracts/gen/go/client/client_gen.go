@@ -34,17 +34,6 @@ type CommandSpec struct {
 
 var CommandRegistry = []CommandSpec{
 	{
-		CommandID: "access.index.set-mode",
-		CLIPath:   "access index set-mode",
-		Group:     "access",
-		Method:    "PUT",
-		Path:      "/auth/access/index",
-		InputMode: "flags",
-		Stability: "beta",
-		Concepts:  []string{"auth"},
-		Adjacent:  []string{"access.index.status"},
-	},
-	{
 		CommandID: "access.index.status",
 		CLIPath:   "access index status",
 		Group:     "access",
@@ -53,7 +42,6 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"auth"},
-		Adjacent:  []string{"access.index.set-mode"},
 	},
 	{
 		CommandID: "actors.create",
@@ -3675,10 +3663,6 @@ func renderPath(template string, pathParams map[string]string) (string, error) {
 		}
 		b = b[:start] + url.PathEscape(value) + b[end+1:]
 	}
-}
-
-func (c *Client) AccessIndexSetMode(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
-	return c.Invoke(ctx, "access.index.set-mode", nil, opts)
 }
 
 func (c *Client) AccessIndexStatus(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {

@@ -252,7 +252,7 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		return parsed.name, err
 	}
 	if args[0] == "access" {
-		name, _, err := parseAccessIndexArgs(args[1:])
+		name, err := parseAccessIndexArgs(args[1:])
 		return name, err
 	}
 	if err := preflightKnownCommandShape(args); err != nil {

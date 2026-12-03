@@ -33,9 +33,8 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `access`
 
-- Commands: `2`
+- Commands: `1`
 - Command IDs:
-  - `access.index.set-mode` (`access index set-mode`)
   - `access.index.status` (`access index status`)
 
 ## `actors`
