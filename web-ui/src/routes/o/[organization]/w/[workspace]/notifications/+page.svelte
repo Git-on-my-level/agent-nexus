@@ -50,6 +50,15 @@
   );
   const available = $derived(settings?.available_channels ?? []);
 
+  /** A link on this site opens in place; anywhere else, in a new tab. */
+  const sameOrigin = (href) => {
+    try {
+      return new URL(href).origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  };
+
   const snapshot = () => (draft ? JSON.parse(JSON.stringify(draft)) : null);
 
   function restore(value, reason = "") {
@@ -215,7 +224,7 @@
       {/if}
 
       {#if loading && !settings}
-        <p class="text-meta text-fg-muted">Loading…</p>
+        <p class="text-meta text-fg-muted">Loading notification settings…</p>
       {:else if settings && available.length === 0}
         <div
           class="rounded-md border border-line bg-panel p-4 text-meta text-fg"
@@ -253,18 +262,19 @@
                   <span>
                     Send notifications from this workspace
                     <span class="mt-0.5 block text-micro text-fg-muted">
-                      On by default. Turn it off and this workspace stops
-                      notifying you here; your other workspaces are unaffected.
+                      On by default. Off stops every one of these notifications
+                      from this workspace; your other workspaces are unaffected.
                     </span>
                   </span>
                 </label>
                 {#if row.manageUrl}
                   <a
-                    class="mt-3 inline-block text-micro text-accent-text hover:underline"
+                    class="mt-3 inline-block text-meta text-accent-text hover:underline"
                     href={row.manageUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    >Change where notifications reach you</a
+                    {...sameOrigin(row.manageUrl)
+                      ? {}
+                      : { target: "_blank", rel: "noopener noreferrer" }}
+                    >Choose which notifications this workspace sends</a
                   >
                 {/if}
               </fieldset>
