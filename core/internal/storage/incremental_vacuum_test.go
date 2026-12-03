@@ -195,6 +195,51 @@ func TestIncrementalVacuumThresholds(t *testing.T) {
 	}
 }
 
+func TestIncrementalVacuumCapsDefaultThreshold(t *testing.T) {
+	clearSQLiteMaintenanceEnv(t)
+	stats := incrementalVacuumStats{
+		autoVacuum:    2,
+		pageSize:      4096,
+		pageCount:     1_849_949,
+		freelistCount: 256 * 1024 * 1024 / 4096,
+	}
+	load := func(t *testing.T) incrementalVacuumConfig {
+		t.Helper()
+		config, err := loadSQLiteMaintenanceConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return config.incrementalVacuum
+	}
+	t.Run("default threshold", func(t *testing.T) {
+		config := load(t)
+		if !config.shouldReclaim(stats) {
+			t.Fatal("256 MiB below 10% should qualify by default")
+		}
+		belowCap := stats
+		belowCap.freelistCount--
+		if config.shouldReclaim(belowCap) {
+			t.Fatal("freelist below both the cap and the percentage should wait")
+		}
+		belowCap.pageCount = 10 * belowCap.freelistCount
+		if !config.shouldReclaim(belowCap) {
+			t.Fatal("smaller database at 10% and above the byte floor should qualify")
+		}
+	})
+	t.Run("explicit percentage", func(t *testing.T) {
+		t.Setenv("ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT", "10")
+		if load(t).shouldReclaim(stats) {
+			t.Fatal("explicit percentage should still be required")
+		}
+	})
+	t.Run("explicit byte floor", func(t *testing.T) {
+		t.Setenv("ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_BYTES", "536870912")
+		if load(t).shouldReclaim(stats) {
+			t.Fatal("configured byte floor should still be required")
+		}
+	})
+}
+
 func TestIncrementalVacuumWriterContention(t *testing.T) {
 	db, conn := openIncrementalVacuumTestDB(t, "INCREMENTAL")
 	db.SetMaxOpenConns(2)
