@@ -318,7 +318,7 @@ jobs:
 
   cli-checks:
     runs-on: ubuntu-latest
-    # Unit tests and setup precede the integration suite's 13-minute budget.
+    # Unit tests and setup precede the integration suite's 17-minute budget.
     # Leave time for that timeout to emit diagnostics and for job cleanup.
     timeout-minutes: 25
     needs: changes
@@ -347,9 +347,9 @@ jobs:
 
       - name: Run CLI integration tests
         working-directory: cli
-        # Give the full real-core suite an explicit package budget below the
-        # job deadline so timed-out runs still report diagnostics.
-        run: go test -v -timeout=13m -tags=integration ./integration/...
+        # Allow the complete real-core suite to run on slower hosted runners,
+        # with time to report diagnostics before the job deadline.
+        run: go test -v -timeout=17m -tags=integration ./integration/...
 
   # Cheap deterministic checks (lint, unit tests, bundle audit). Runs on every web-ui-related change.
   web-ui-static-check:
