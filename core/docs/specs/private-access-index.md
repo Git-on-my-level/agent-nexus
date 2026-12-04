@@ -161,8 +161,8 @@ Migration `privateAccessReleaseAVersion` is 166, the next free number at merge.
 It is a journal version in `ra_private_migration`, not a `schema_migrations` row.
 The earlier preview journal version 167 is still recognized, and reopening a
 preview workspace preserves its version and progress so the previous Release A
-build can still reopen it. If #596 lands first, adapt the provenance reader to
-its stored-atom decoder before combining the releases.
+build can still reopen it. Release A provenance reads through the stored-atom decoder, including packed
+atoms written after migration 168.
 
 Release A records its migration in `ra_private_migration`, outside the authority
 ledger, so pre-release loaders can open the workspace. Startup installs new
@@ -296,20 +296,131 @@ singleton reads and a first-row seek on the pending target queue.
 The 4,096-card scale gate in `on` mode passed all 54 request samples. The
 largest sample used 34,808 SQLite VM steps against the 50,000-step ceiling.
 
-## Release B
+## Release B (draft)
 
-Replace the legacy extractor and admission-output feed with an independent
-private-side writer. Verify read, write, scan and retraction parity with
-production shadow comparison and the offline matrix before retiring legacy
-consumers. Audit receipt snapshots, reference lookups, projections and purge
-before removing their legacy indexes.
+Phase 2 storage compression is bundled at ledger migration 168. Release A
+uses 166 for its private journal and also recognizes the 167 preview. The
+compression number leaves those slots available to reconcile stacked migrations.
 
-Then remove the old readers and triggers, drop unused tables, and reclaim
-pages through the bounded incremental vacuum introduced by #595
-(`core/internal/storage/incremental_vacuum.go`). Release B is forward-only.
-Recovery after the drop requires a compatible backup and write replay or a
-verified rebuild of the legacy index. Preserve the retained history
-throughout that transition.
+The opt-in independent writer extracts atoms in canonical write triggers and
+probes restricted spelling digests. Prose matches use a candidate bucket and
+the complete boundary matcher. Matches and affected closure labels commit in
+the source write transaction. Retractions recompute descendants from surviving
+roots and incoming labels, so a disconnected cycle cannot keep its old owner.
+A durable scan seeks canonical sources by key, repeats when a new restricted
+identity appears, and reuses the Release A writer-yield budget. Targets leaving
+the closure queue their incoming edges for bounded deletion. Activation records
+private journal version 169 to keep the Release A worker from reopening an
+independently maintained projection.
+
+The draft serves released decisions in compare mode while it qualifies the
+independent projection. The existing HTTP mode control refuses to switch an
+independent workspace to `on` in this draft. Fixture tests drop the legacy
+catalog from isolated databases and exercise transactional matching, scan
+resumption, and settled receipt, revision, event alias and search reads.
+Pending proofs, business write admission, purge, historical provenance and
+normal post-drop serving still block the destructive operation.
+The [legacy consumer audit](legacy-access-consumers.md) records 16 rows.
+Four are migrated, ten are partial, one (purge and handle reservation) is
+unfinished, and one is pre-drop only.
+
+The parity command checks both directions for roots, closure labels and selector
+spellings, then records the authorization epoch. Before preparation it qualifies
+the independent writer on a SQLite online backup while the workspace remains
+in compare mode. After preparation it can compare in compare or on mode.
+The readiness flag expires on an authorization change or pending scan. The offline matrix separately checks
+resource visibility for all enumerated principal scopes. Enable
+`ANX_PRIVATE_ACCESS_INDEPENDENT=1` in the migrated-snapshot harness to evaluate the
+independent projection against the legacy reader.
+
+```bash
+ANX_PRIVATE_ACCESS_MIGRATE_SOURCE=/tmp/anx-shadow/anx.sqlite \
+  ANX_PRIVATE_ACCESS_INDEPENDENT=1 GOPROXY=off GOSUMDB=off \
+  timeout 1200s go test ./internal/primitives -run '^TestPrivateAccessReleaseLegacySnapshot$' \
+  -count=1 -v -timeout 19m
+```
+
+Run from `core/` and point the harness at a stationary, checkpointed copy.
+The harness writes to a disposable migrated copy under `/tmp`. On zhc the
+matrix matched all 112,457 decisions across 1,051 rows. Six-minute runs on
+anx, personal and omi expired during migration or Release A provenance
+preparation. Large-workspace independent scan and reclaim timings remain
+unverified.
+
+During a pending scan, the independent reader can derive a denial through
+exact references between up to 16 events and a current private thread root.
+Each event contributes at most 8 KiB of fields to that proof. The row-scoped
+legacy owner seek covers paths the bounded proof cannot resolve. Pending
+selector proofs retain their bounded candidate probes.
+A denial-set consumer can enumerate the restricted legacy labels during a
+pending scan. Status reads singleton rows. Plan traverses catalog B-trees
+and reads the selected backup bundle as an explicit maintenance operation.
+
+### Release order
+
+Use **compare → preparation parity → current backup → prepare → drain →
+post-prepare parity** to qualify a copy. The eventual retirement gate requires
+**on → parity for the new epoch → a second current backup → drop → reclaim**.
+This draft holds the independent workspace in compare mode pending the
+[legacy consumer audit](legacy-access-consumers.md). The operator checklist
+is in the [Release B runbook](../../../runbooks/private-access-release-b.md).
+
+The pre-drop `plan` reports the current readiness and parity flags, remaining
+blockers, verified backup ID and SHA-256 when available, candidate objects and
+their B-tree sizes, database and freelist bytes, user-data share and
+auto-vacuum mode. It verifies the bundle's manifest and integrity and compares
+a deterministic schema and row digest to a live read snapshot. Preparation and
+retirement require zero changes since the accepted current backup.
+`ra_private_cutover_evidence` records the backup ID, creation time, manifest
+SHA-256, decoded SQLite payload SHA-256 and deterministic schema-and-row
+SHA-256 for each step. The audit event mirrors that evidence.
+`ra_private_retirement` retains the current backup's path and hashes for resume.
+
+Run `pin-recovery` before the workspace installs any Phase 2 schema.
+Release B installs its independent-index schema during startup, separately
+from migration 168. The command compares the
+separate bundle under `recovery/pre-168` with the stopped workspace's SQLite
+schema and rows in one transaction and records that proof in
+`ra_private_cutover_evidence`. The bundle must pass checksum, integrity and
+manifest validation. Both databases must have migration ledgers earlier than
+168 and omit Phase 2 storage, the independent index and retirement schema. Plan, prepare and new or resumed drop verify
+the bundle against the evidence stored in that workspace. A workspace
+already upgraded without the evidence cannot establish it retroactively.
+The historical recovery point can be older than the current-backup age
+limit. The workspace lease and SQLite transaction protect the comparison
+and evidence write.
+
+The scope ledger records version 170 before removing any legacy object.
+Migration 150 must finish before retirement can install its fence. Older fenced
+loaders reject the unknown version and earlier loaders fail on the guarded
+ledger view. The catalog supplies the derived `resource_access_*` tables and
+views. The epoch, tombstones, unknown-series facts, canonical aliases and
+recovery history are retained. `ra_private_retirement_steps` commits each
+removal with its progress. Resume checks the current consumer gate and
+verifies the current backup against its recorded hashes. Earlier journals
+can add the missing manifest hash after matching their recorded payload and
+snapshot hashes. The command requires an empty legacy catalog before
+reclaim and before it reports completion, including objects added after the
+journal recorded its steps. SQLite incremental vacuum uses the page and time budget from #595 and
+checkpoints the WAL between steps. Remaining consumers keep the retirement and
+post-drop startup gates closed.
+
+The draft runtime consumer smoke builds a disposable workspace, retires the
+catalog-derived objects through the production drop steps, validates the
+completed ledger and attempts the normal workspace open. Its required cases
+come from the consumer audit, and an absent case blocks retirement. Status
+and plan report the smoke version and running executable SHA-256. A
+successful smoke is required before the journal records that version and
+hash. The startup smoke confirms the serving refusal. The other 14 required
+runtime cases remain open. Focused fixture tests and copied-workspace parity
+qualify the behavior they exercise. Retirement and post-drop serving remain
+blocked pending runtime qualification.
+
+Recovery restores the verified pre-drop backup into a fresh workspace.
+Idempotency receipts committed before that recovery point accompany their
+mutations. Later writes require retained requests and content for resubmission.
+The backup and restore sequence and measurements from the zhc-derived
+retirement fixture are in the [runbook](../../../runbooks/private-access-release-b.md).
 
 ## Running the offline oracle
 

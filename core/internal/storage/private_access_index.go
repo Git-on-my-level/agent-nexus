@@ -59,6 +59,9 @@ CREATE TABLE ra_private_change_log(
 `
 
 func installPrivateAccessIndex(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, privateAccessIndependentSchema+privateAccessCutoverEvidenceSchema+privateAccessDropJournal); err != nil {
+		return err
+	}
 	exists, err := sqliteTableExists(ctx, tx, "ra_private_control")
 	if err != nil {
 		return err
@@ -67,7 +70,10 @@ func installPrivateAccessIndex(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, privateAccessReadIndexes); err != nil {
 			return err
 		}
-		return upgradePrivateAccessHistoryTriggers(ctx, tx)
+		if err := upgradePrivateAccessHistoryTriggers(ctx, tx); err != nil {
+			return err
+		}
+		return upgradePrivateAccessIndependentMatcher(ctx, tx)
 	}
 	if _, err := tx.ExecContext(ctx, privateAccessIndexSchema+privateAccessReadIndexes); err != nil {
 		return err

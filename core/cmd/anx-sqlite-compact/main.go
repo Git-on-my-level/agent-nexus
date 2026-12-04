@@ -131,7 +131,7 @@ func parseConfig(args []string) (config, error) {
 	source := fs.String("source", "", "stopped workspace state.sqlite")
 	destination := fs.String("destination", "", "new verified database file (must not exist)")
 	reserve := fs.Int64("reserve-bytes", storage.DefaultCompactReserveBytes, "free space to leave on the destination filesystem after live pages")
-	requireStableAccess := fs.Bool("require-stable-access", false, "require certified stable compact-access raw edge identities")
+	requireStableAccess := fs.Bool("require-stable-access", false, "require certified legacy edge identities or completed private-index retirement")
 
 	timeoutDefault := defaultCompactTimeout
 	timeoutEnvValue, timeoutEnvSet, timeoutEnvErr := envDuration(timeoutEnv)

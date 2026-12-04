@@ -16,7 +16,7 @@ func NewEscalationReadCheck(store *primitives.Store) func(context.Context, strin
 		if strings.TrimSpace(principalID) == "" {
 			return false
 		}
-		scoped := primitives.WithRequestAccessScope(ctx, primitives.AccessScope{ActorID: principalID})
+		scoped := DeliveryAccessContext(ctx, principalID)
 		return store.CanAccessResource(scoped, "event", askID)
 	}
 }

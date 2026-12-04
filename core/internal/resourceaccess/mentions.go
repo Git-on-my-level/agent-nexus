@@ -40,14 +40,14 @@ func mentionBuckets(atom string) []string {
 	}
 	text := strings.TrimPrefix(atom, textReferencePrefix)
 	seen := map[string]bool{}
-	for _, loc := range embeddedRefStart.FindAllStringSubmatchIndex(text, -1) {
-		kind := strings.ToLower(text[loc[2]:loc[3]])
+	visitReferenceStarts(text, func(loc referenceStart) bool {
+		kind := strings.ToLower(text[loc.kindStart:loc.kindEnd])
 		if kind == "doc" {
 			kind = "document"
 		}
 		// Conservative candidates are harmless: the complete matcher checks both
 		// boundaries, including paired Markdown underscores and malformed bytes.
-		bucket := mentionBucket(text[loc[1]:])
+		bucket := mentionBucket(text[loc.end:])
 		// At most eight prefixes. Short IDs followed by paired Markdown
 		// underscores share a bucket; the exact matcher rejects false prefixes.
 		for end := range bucket {
@@ -58,7 +58,8 @@ func mentionBuckets(atom string) []string {
 		if bucket != "" {
 			seen[kind+":"+bucket] = true
 		}
-	}
+		return true
+	})
 	buckets := make([]string, 0, len(seen))
 	for b := range seen {
 		buckets = append(buckets, b)

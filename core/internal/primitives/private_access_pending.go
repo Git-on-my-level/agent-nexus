@@ -22,10 +22,23 @@ WHERE s.phase=0 OR s.phase=1 AND (s.last_kind IS NULL OR (s.last_kind,s.last_id)
 // Exact source labels are written synchronously. A reached source is still
 // fenced until its seed cursor and its own spelling job have passed it;
 // incoming edges have already contributed their labels in the writer.
-func privateAccessPendingVertex(kind, id string) string {
-	return `CASE WHEN NOT COALESCE(` + resourceaccess.CompactReaderSQL + `,0) THEN 0
+func privateAccessPendingVertex(scope AccessScope, kind, id string) string {
+	independent := privateAccessPendingLegacyOwnerVisible(scope, kind, id)
+	if kind == "'event'" {
+		independent = `CASE WHEN ` + privateAccessPendingEventDenied(scope, id) + ` THEN 0 ELSE ` + independent + ` END`
+	}
+	return `CASE WHEN ` + privateAccessIndependent + ` THEN ` + independent + `
+WHEN NOT COALESCE(` + resourceaccess.CompactReaderSQL + `,0) THEN 0
 WHEN NOT (` + privateAccessReached(kind, id) + `) THEN 1
 ELSE (` + privateAccessSeeded(kind, id) + ` AND NOT (` + privateAccessUnprovenSource(kind, id) + `)) END`
+}
+
+// Keep the released row proof during independent comparison. The independent
+// scan and writer use canonical inputs even while this serving fence is active.
+func privateAccessPendingLegacyOwnerVisible(scope AccessScope, kind, id string) string {
+	return `NOT EXISTS(SELECT 1 FROM main.resource_access_admission_owners o
+WHERE o.ledger=2 AND (o.kind,o.id)=(` + kind + `,CAST(` + id + ` AS TEXT))
+AND (` + candidateRootConstraintSQL(scope, "o") + `))`
 }
 
 func privateAccessUnprovenSource(kind, id string) string {
@@ -35,17 +48,19 @@ WHERE (j.kind,j.id)=(` + kind + `,CAST(` + id + ` AS TEXT)) AND j.stage<3)`
 
 // Enumerate only dirty sources after seeding. The membership branch covers
 // incomplete installs, including a workspace previously switched on mid-seed.
-func privateAccessPendingRows() string {
+func privateAccessPendingRows(scope AccessScope) string {
 	const pending = privateAccessOn + ` AND NOT (` + privateAccessReady + `)`
 	const compact = `COALESCE(` + resourceaccess.CompactReaderSQL + `,0)`
 	return `SELECT kind,id FROM (
-WITH pending AS MATERIALIZED (SELECT 1 WHERE ` + pending + `),
+WITH pending AS MATERIALIZED (SELECT 1 WHERE ` + pending + ` AND NOT (` + privateAccessIndependent + `)),
 unseeded AS MATERIALIZED (
 SELECT 1 FROM pending WHERE NOT ` + compact + ` OR EXISTS(SELECT 1 FROM main.ra_private_pending_scan WHERE phase<2))
 SELECT j.kind,j.id FROM pending CROSS JOIN main.ra_private_change_log j INDEXED BY ra_private_unproven
 WHERE j.stage<3 AND ` + privateAccessReached("j.kind", "j.id") + `
 UNION ALL SELECT a.kind,a.id FROM unseeded CROSS JOIN main.resource_access_admission_owners a
-WHERE a.ledger=2 AND (NOT ` + compact + ` OR NOT (` + privateAccessSeeded("a.kind", "a.id") + `)))`
+WHERE a.ledger=2 AND (NOT ` + compact + ` OR NOT (` + privateAccessSeeded("a.kind", "a.id") + `))
+UNION ALL SELECT o.kind,o.id FROM (SELECT 1 WHERE ` + pending + ` AND ` + privateAccessIndependent + `)
+CROSS JOIN main.resource_access_admission_owners o WHERE o.ledger=2 AND (` + candidateRootConstraintSQL(scope, "o") + `))`
 }
 
 // Historical wakeups can inherit via canonical parents that predate graph
@@ -65,10 +80,12 @@ AND ` + privateAccessReached("'event'", trigger) + `)`
 // spelling indexes to test the bounded candidates, including spellings that
 // the private scan has yet to publish. Any exhausted budget denies the row.
 func privateAccessPendingSpelling(scope AccessScope, alias string) string {
-	return `(` + privateAccessReached(alias+".kind", alias+".id") + ` AND (
+	return `CASE WHEN ` + privateAccessIndependent + ` THEN NOT (` +
+		privateAccessPendingLegacyOwnerVisible(scope, alias+".kind", alias+".id") + `)
+ELSE (` + privateAccessReached(alias+".kind", alias+".id") + ` AND (
 NOT (` + privateAccessSeeded(alias+".kind", alias+".id") + `)
 OR ` + privateAccessUnprovenSource(alias+".kind", alias+".id") + `
-OR NOT (` + privateAccessOwnerVisible(scope, alias+".kind", alias+".id") + `)))`
+OR NOT (` + privateAccessOwnerVisible(scope, alias+".kind", alias+".id") + `))) END`
 }
 
 func privateAccessBoundedSpellings(from, hit string) string {

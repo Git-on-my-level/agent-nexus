@@ -147,6 +147,14 @@ pages. The other knobs are
 `ANX_SQLITE_WAL_WATCHDOG=false` disables online reclaim. To convert a mode-0
 database, see [per-workspace SQLite compaction](../../deploy/sqlite-compaction.md).
 
+### Private access index retirement draft
+
+Use the local `anx-core storage-maintenance drop-legacy-access-index status`
+and `plan` commands to inspect readiness, verified backup evidence, and
+reclaim estimates. Keep independent matching in qualification on copied
+workspaces. The draft reports its remaining reader dependencies and refuses
+retirement. See the [Release B runbook](../../runbooks/private-access-release-b.md).
+
 ### Workspace storage compression
 
 Phase 1 ships readers for both storage formats and keeps the v0.13.86 schema
@@ -156,12 +164,13 @@ supports `--status`. Workspaces that have only used Phase 1 and earlier releases
 can roll back directly to v0.13.86, including new incremental auto-vacuum
 databases and databases the watchdog has vacuumed.
 
-Phase 2 runs migration 164 in every compression mode. The `on` mode then
+Phase 2 runs migration 168 in every compression mode. The `on` mode then
 enables packed writes and background backfill. Verify a pre-upgrade backup
-and decoder-capable restore tooling before that rollout. Once migration 164
-runs, Phase 2 is forward-only relative to v0.13.86. A Phase 1 binary can serve
-the migrated schema and read packed values. To return to v0.13.86, restore a
-backup from before migration 164. See the
+and decoder-capable restore tooling before that rollout. Once migration 168
+runs, Phase 2 is forward-only relative to v0.13.86. Phase 1 can decode packed
+values. The authority loader in Phase 1 rejects unknown ledger versions on
+format-fenced workspaces. To return to v0.13.86, restore a
+backup from before migration 168. See the
 [storage compression reference](storage-compression.md) for formats, progress,
 and offline operation.
 

@@ -101,20 +101,25 @@ func existingSourceColumns(ctx context.Context, tx *sql.Tx, source resourceacces
 // still matches. A shared document-revision artifact is excluded so its own
 // document-history set is never rebuilt from a pruned manifest.
 func artifactManifestUpdateTriggerSQL(clear, insert string, hasCardRevisions, hasDocumentRevisions bool) string {
-	prune := "0"
-	oldManifest := resourceaccess.ManifestColumnSQL("OLD.", "content_refs_json")
-	newManifest := resourceaccess.ManifestColumnSQL("NEW.", "content_refs_json")
-	if hasCardRevisions {
-		prune = `NEW.id IS OLD.id AND NEW.refs_json IS OLD.refs_json AND NEW.metadata_json IS OLD.metadata_json AND NEW.trash_reason IS OLD.trash_reason AND NEW.content_hash IS OLD.content_hash AND OLD.content_refs_json IS NOT NULL AND NEW.content_refs_json IS NOT NULL AND ` + newManifest + ` = anx_resource_without_prose(CAST(` + oldManifest + ` AS BLOB)) AND EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=OLD.id AND cr.content_hash=NEW.content_hash)`
-		if hasDocumentRevisions {
-			prune += ` AND NOT EXISTS(SELECT 1 FROM document_revisions dr WHERE dr.artifact_id=OLD.id)`
-		}
-	}
+	prune := artifactManifestPruneCondition(hasCardRevisions, hasDocumentRevisions)
 	when := "NOT (" + prune + ")"
 	if storagecodec.StorageCompressionPhase2 {
 		when = "NOT (" + artifactManifestEncodingOnly + ") AND " + when
 	}
 	return `CREATE TRIGGER IF NOT EXISTS access_artifacts_update AFTER UPDATE OF id,refs_json,metadata_json,content_refs_json,trash_reason ON artifacts WHEN ` + when + ` BEGIN ` + clear + insert + ` END`
+}
+
+func artifactManifestPruneCondition(hasCardRevisions, hasDocumentRevisions bool) string {
+	if !hasCardRevisions {
+		return "0"
+	}
+	oldManifest := resourceaccess.ManifestColumnSQL("OLD.", "content_refs_json")
+	newManifest := resourceaccess.ManifestColumnSQL("NEW.", "content_refs_json")
+	prune := `NEW.id IS OLD.id AND NEW.refs_json IS OLD.refs_json AND NEW.metadata_json IS OLD.metadata_json AND NEW.trash_reason IS OLD.trash_reason AND NEW.content_hash IS OLD.content_hash AND OLD.content_refs_json IS NOT NULL AND NEW.content_refs_json IS NOT NULL AND ` + newManifest + ` = anx_resource_without_prose(CAST(` + oldManifest + ` AS BLOB)) AND EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=OLD.id AND cr.content_hash=NEW.content_hash)`
+	if hasDocumentRevisions {
+		prune += ` AND NOT EXISTS(SELECT 1 FROM document_revisions dr WHERE dr.artifact_id=OLD.id)`
+	}
+	return prune
 }
 
 // MaintainCardManifestBatch prunes one bounded batch of card revision

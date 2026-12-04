@@ -8,19 +8,19 @@ every mode. Core treats `ANX_STORAGE_COMPRESSION=on` as `read-only` and logs
 that packing is disabled. The online backfill is paused. The offline
 `anx-storage-compress` command refuses packing and accepts `--status`.
 
-Phase 1 can roll back directly to v0.13.86 for workspaces that have only used
-those releases. New databases start in SQLite incremental auto-vacuum mode.
-Existing databases retain their mode, and the watchdog reclaims a bounded
-batch of pages on databases already in incremental mode. v0.13.86 can open
-and write to a database in either mode after Phase 1 has run.
+The Phase 1 rollback scenario covers databases at schema 163 with raw
+writes. The historical Phase 1 test is skipped in the Phase 2 build.
+New databases start in SQLite incremental auto-vacuum mode. Existing
+databases retain their mode, and the watchdog reclaims a bounded batch
+of pages on databases already in incremental mode.
 
 **Phase 2** flips the build-time `StorageCompressionPhase2` switch. It applies
-migration 164 in every compression mode and enables packing and backfill
+migration 168 in every compression mode and enables packing and backfill
 with `ANX_STORAGE_COMPRESSION=on`. The default remains `read-only`.
-Phase 2 is forward-only relative to v0.13.86 as soon as migration 164 runs.
-A rollback to Phase 1 can serve the migrated workspace and read packed
-values. The migration and packed data stay in place, so returning from there
-to v0.13.86 requires restoring a verified backup from before migration 164.
+Phase 2 is forward-only relative to v0.13.86 as soon as migration 168 runs.
+Phase 1 can read packed values. Its authority loader rejects unknown ledger
+versions on format-fenced workspaces. Returning to v0.13.86 requires a verified
+backup from before migration 168.
 
 ## Formats and readers
 
@@ -46,7 +46,7 @@ to v0.13.86 requires restoring a verified backup from before migration 164.
   valid frame after the marker. `Stat` uses the frame header's content size
   when present. Directory usage reports bytes on disk.
 
-Migration 164 updates existing SQLite triggers and views and verifies that
+Migration 168 updates existing SQLite triggers and views and verifies that
 readers use the decoders. The atom decoder
 serves mention insertion, late identity matches, sentinel promotion,
 receipt-stream prose checks, fallback access graph reads and atom digest
@@ -81,7 +81,7 @@ renames the file over it. A hardlinked backup keeps the old inode.
 ## Phase 2 operations
 
 Verify a pre-upgrade backup and decoder-capable restore tooling before
-enabling Phase 2. Backups taken after migration 164 require a decoder-capable
+enabling Phase 2. Backups taken after migration 168 require a decoder-capable
 core.
 The OSS backup and restore scripts copy the SQLite and file bytes and
 verify physical bundle checksums. Both `anx-sqlite-compact` and
@@ -91,8 +91,8 @@ by the local blob decoder.
 
 Build and run the offline command with core stopped. It acquires the
 serving lease and SQLite's exclusive lock. The workspace must already
-have completed migration 163. The command installs and records the verified
-migration 164 before backfill. Use `--blob-root` for a custom local store.
+have completed migration 165. The command installs and records the verified
+migration 168 before backfill. Use `--blob-root` for a custom local store.
 
 ```sh
 cd core
@@ -113,7 +113,7 @@ command. Blob progress is tied to the configured absolute root. Changing that
 root starts a new blob pass. Raw values written after a pass finished remain
 raw.
 
-`--status` reports `storage compression not installed` before migration 164.
+`--status` reports `storage compression not installed` before migration 168.
 Afterward, it reads the small progress table and checks a bounded primary-key
 window for remaining rows. A capped value is a lower bound. While online,
 look for `storage compression` log entries with class, rows visited,

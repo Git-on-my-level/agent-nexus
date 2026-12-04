@@ -274,6 +274,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 0 # The storage rollback test builds the reader from v0.13.86.
 
       - name: Setup Go
         uses: ./.github/actions/setup-go

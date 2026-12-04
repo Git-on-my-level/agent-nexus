@@ -151,14 +151,25 @@ func applyAuthorityMigrations(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	known := map[int]bool{}
-	for _, m := range migrations {
-		known[m.Version] = true
+	if err := validateScopeMigrationVersions(applied, privateAccessRetirementVersion); err != nil {
+		return err
 	}
-	for version := range applied {
-		if !known[version] {
-			return fmt.Errorf("unsupported scope migration version %d", version)
+	if applied[privateAccessRetirementVersion] {
+		var phase string
+		if err := tx.QueryRowContext(ctx, `SELECT phase FROM ra_private_retirement WHERE singleton=1`).Scan(&phase); err != nil {
+			return fmt.Errorf("private access retirement journal missing; restore a verified pre-drop backup: %w", err)
 		}
+		if phase != "complete" {
+			return errors.New("private access index retirement is incomplete; rerun storage-maintenance drop-legacy-access-index drop with core stopped")
+		}
+		retired, err := verifyCompactionRetirement(ctx, tx)
+		if err != nil {
+			return fmt.Errorf("validate retired workspace format: %w", err)
+		}
+		if !retired {
+			return errors.New("completed retirement has no verified scope format")
+		}
+		return errors.New("this build cannot serve a workspace with the legacy index retired; restore the verified pre-drop backup into a separate workspace")
 	}
 	// Validate the fence and all recorded postconditions before starting any
 	// chunks. Every chunk commits independently; only a complete migration may
@@ -178,6 +189,22 @@ func applyAuthorityMigrations(ctx context.Context, db *sql.DB) error {
 			if err := applyMigrationToLedger(ctx, db, m, "scope_schema_migrations"); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+func validateScopeMigrationVersions(applied map[int]bool, retirementVersion int) error {
+	known := map[int]bool{}
+	for _, m := range migrations {
+		known[m.Version] = true
+	}
+	if retirementVersion != 0 {
+		known[retirementVersion] = true
+	}
+	for version := range applied {
+		if !known[version] {
+			return fmt.Errorf("unsupported scope migration version %d", version)
 		}
 	}
 	return nil

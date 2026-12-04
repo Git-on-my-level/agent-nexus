@@ -28,7 +28,11 @@ func (b *adaptiveMaintenanceBatch) run(ctx context.Context, requested int, chunk
 }
 
 func (b *adaptiveMaintenanceBatch) runFor(ctx context.Context, requested int, lease time.Duration, chunk func(context.Context, int) (bool, error)) (bool, error) {
-	b.limit.CompareAndSwap(0, 200)
+	return b.runWithCeiling(ctx, requested, 200, lease, chunk)
+}
+
+func (b *adaptiveMaintenanceBatch) runWithCeiling(ctx context.Context, requested, ceiling int, lease time.Duration, chunk func(context.Context, int) (bool, error)) (bool, error) {
+	b.limit.CompareAndSwap(0, min(200, int64(ceiling)))
 	limit := min(requested, int(b.limit.Load()))
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -47,12 +51,11 @@ func (b *adaptiveMaintenanceBatch) runFor(ctx context.Context, requested int, le
 			}
 		}
 	} else if err == nil && ctx.Err() == nil && elapsed < lease/2 && int64(limit) == b.limit.Load() {
-		// Recover from transient host contention. Keep the same 200-row ceiling
-		// and require sixteen genuinely fast successful chunks before each rise.
+		// Require sixteen genuinely fast successful chunks before each rise.
 		if b.fast.Add(1) >= 16 {
 			b.fast.Store(0)
 			current := b.limit.Load()
-			b.limit.CompareAndSwap(current, min(200, current*2))
+			b.limit.CompareAndSwap(current, min(int64(ceiling), current*2))
 		}
 	} else {
 		b.fast.Store(0)

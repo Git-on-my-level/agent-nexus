@@ -13,9 +13,17 @@ type pinnedDenialKey struct{}
 var errOverviewSnapshotUnavailable = errors.New("Overview snapshot epoch unavailable")
 
 type pinnedDenial struct {
-	db       resourceaccess.QueryRower
-	snapshot *denialSnapshot
-	scope    AccessScope
+	db        resourceaccess.QueryRower
+	snapshot  *denialSnapshot
+	scope     AccessScope
+	privateDB *resourceaccess.DB
+}
+
+func (s *Store) pinnedPrivateAccessSettled(ctx context.Context) bool {
+	pin, pinned := ctx.Value(pinnedDenialKey{}).(pinnedDenial)
+	scope, scoped := accessScopeFrom(ctx)
+	return pinned && scoped && pin.scope == scope && pin.privateDB != nil && pin.privateDB == s.db &&
+		privateAccessReader(ctx) && !s.db.InWriteTransaction(ctx)
 }
 
 // BeginResourceRead pins a read-only resource page and uses constant-time
@@ -41,6 +49,13 @@ func (s *Store) BeginOverviewRead(ctx context.Context) (context.Context, func(),
 	var pointToken int64
 	next, close, err := s.db.PinReads(ctx, func(ctx context.Context, db resourceaccess.QueryRower) (context.Context, error) {
 		scope, _ := accessScopeFrom(ctx)
+		if read := privateAccessReadContext(ctx, db); privateAccessSettledRead(read) && !s.db.InWriteTransaction(ctx) {
+			// The transaction pins the private index and epoch. The row
+			// compiler can seek labels lazily without capturing any legacy set.
+			return context.WithValue(ctx, pinnedDenialKey{}, pinnedDenial{
+				db: db, snapshot: &denialSnapshot{candidates: true}, scope: scope, privateDB: s.db,
+			}), nil
+		}
 		inventory, _ := ctx.Value(inventoryAdmissionKey{}).(bool)
 		if inventory && !s.db.InWriteTransaction(ctx) {
 			snapshot := &denialSnapshot{inventory: true, epochTable: "resource_access_epoch"}
@@ -56,7 +71,7 @@ func (s *Store) BeginOverviewRead(ctx context.Context) (context.Context, func(),
 			pointToken = pointSnapshotSequence.Add(1)
 			snapshot.pointToken = pointToken
 			pointSnapshots.Store(pointToken, snapshot)
-			return context.WithValue(ctx, pinnedDenialKey{}, pinnedDenial{db, snapshot, scope}), nil
+			return context.WithValue(ctx, pinnedDenialKey{}, pinnedDenial{db: db, snapshot: snapshot, scope: scope}), nil
 		}
 		cached := denialSnapshotFrom(ctx)
 		state, _ := ctx.Value(denialRequestKey{}).(*denialRequestState)
@@ -74,7 +89,7 @@ func (s *Store) BeginOverviewRead(ctx context.Context) (context.Context, func(),
 			pointToken = pointSnapshotSequence.Add(1)
 			snapshot.pointToken = pointToken
 			pointSnapshots.Store(pointToken, snapshot)
-			return context.WithValue(ctx, pinnedDenialKey{}, pinnedDenial{db, snapshot, scope}), nil
+			return context.WithValue(ctx, pinnedDenialKey{}, pinnedDenial{db: db, snapshot: snapshot, scope: scope}), nil
 		}
 		if cached == nil || (cached.epochTable != "" && cached.epochTable != "resource_access_epoch") {
 			return ctx, errOverviewSnapshotUnavailable
@@ -104,12 +119,12 @@ func (s *Store) BeginOverviewRead(ctx context.Context) (context.Context, func(),
 			snapshot.preparePointIndex()
 		}
 		if snapshot.pointIndex == nil {
-			return context.WithValue(ctx, pinnedDenialKey{}, pinnedDenial{db, snapshot, scope}), nil
+			return context.WithValue(ctx, pinnedDenialKey{}, pinnedDenial{db: db, snapshot: snapshot, scope: scope}), nil
 		}
 		pointToken = pointSnapshotSequence.Add(1)
 		snapshot.pointToken = pointToken
 		pointSnapshots.Store(pointToken, snapshot)
-		return context.WithValue(ctx, pinnedDenialKey{}, pinnedDenial{db, snapshot, scope}), nil
+		return context.WithValue(ctx, pinnedDenialKey{}, pinnedDenial{db: db, snapshot: snapshot, scope: scope}), nil
 	})
 	if errors.Is(err, errOverviewSnapshotUnavailable) {
 		return ctx, func() {}, nil

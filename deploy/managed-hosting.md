@@ -112,9 +112,10 @@ Phase 1 ships the readers and incremental vacuum changes. It keeps schema
 version 163 and writes raw values, so a workspace that has only used Phase 1
 and earlier releases can roll back directly to v0.13.86.
 
-Verify a pre-upgrade backup before Phase 2. Migration 164 rewrites SQLite
+Verify a pre-upgrade backup before Phase 2. Migration 168 rewrites SQLite
 triggers to use functions registered since Phase 1 in every compression mode.
-After migration 164, Phase 1 is the rollback target for the live workspace.
+Phase 1 can decode packed values. Its authority loader rejects migration 168
+on format-fenced workspaces.
 Returning to v0.13.86 requires a verified pre-migration backup. See the
 [storage compression reference](../core/docs/storage-compression.md).
 

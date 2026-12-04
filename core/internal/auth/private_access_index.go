@@ -24,6 +24,7 @@ type PrivateAccessIndexState struct {
 	PendingGeneration *int64                      `json:"pending_generation"`
 	Scan              *PrivateAccessIndexScan     `json:"scan"`
 	ProvenancePhase   int                         `json:"provenance_phase"`
+	independent       bool
 }
 
 type PrivateAccessIndexReadiness struct {
@@ -76,6 +77,9 @@ func SetPrivateAccessIndexMode(ctx context.Context, db *sql.DB, mode string) (Pr
 				return fmt.Errorf("%w: compare requires ready.roots and ready.closure", ErrPrivateAccessIndexNotReady)
 			}
 		case "on":
+			if current.independent {
+				return fmt.Errorf("%w: independent projection requires Release B qualification", ErrPrivateAccessIndexNotReady)
+			}
 			if !current.Ready.Roots || !current.Ready.Closure || !current.Ready.Scan || !current.Ready.Provenance {
 				return fmt.Errorf("%w: on requires ready.roots, ready.closure, ready.scan, and ready.provenance", ErrPrivateAccessIndexNotReady)
 			}
@@ -113,14 +117,15 @@ func readPrivateAccessIndexState(ctx context.Context, q resourceaccess.QueryRowe
 )
 SELECT c.mode,CASE WHEN p.singleton IS NOT NULL THEN c.generation END,p.phase,
 	m.phase,COALESCE(p.batches_completed,0),
-	CASE WHEN p.phase=2 THEN COALESCE(t.cursor_started,0) ELSE p.last_kind IS NOT NULL END,
-	CASE WHEN p.phase=2 THEN t.stage END
+	CASE WHEN i.enabled THEN i.cursor1 IS NOT NULL WHEN p.phase=2 THEN COALESCE(t.cursor_started,0) ELSE p.last_kind IS NOT NULL END,
+	CASE WHEN i.enabled THEN i.stage WHEN p.phase=2 THEN t.stage END,i.enabled
 FROM ra_private_control c
 CROSS JOIN ra_private_migration m
+CROSS JOIN ra_private_independent i
 LEFT JOIN ra_private_pending_scan p ON p.singleton=c.singleton
 LEFT JOIN target t ON p.phase=2
 WHERE c.singleton=1`).Scan(&status.Mode, &generation, &phase, &status.ProvenancePhase,
-		&scan.BatchesCompleted, &scan.CursorStarted, &targetStage)
+		&scan.BatchesCompleted, &scan.CursorStarted, &targetStage, &status.independent)
 	if err != nil {
 		return status, err
 	}
@@ -128,7 +133,11 @@ WHERE c.singleton=1`).Scan(&status.Mode, &generation, &phase, &status.Provenance
 		Roots:      !phase.Valid || phase.Int64 >= 1,
 		Closure:    !phase.Valid || phase.Int64 >= 2,
 		Scan:       !generation.Valid,
-		Provenance: status.ProvenancePhase == 3,
+		Provenance: status.ProvenancePhase == resourceaccess.PrivateAccessProvenanceComplete,
+	}
+	if status.independent {
+		status.Ready.Roots = targetStage.Valid && targetStage.Int64 >= 2
+		status.Ready.Closure = !phase.Valid
 	}
 	if generation.Valid {
 		status.PendingGeneration = &generation.Int64

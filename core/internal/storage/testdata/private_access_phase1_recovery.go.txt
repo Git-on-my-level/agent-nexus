@@ -1,0 +1,50 @@
+// Build inside the historical core/cmd module, where the internal imports
+// select the old reader and codec.
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"agent-nexus-core/internal/storage"
+)
+
+func main() {
+	if err := recoveryFixture(os.Args[1], os.Args[2]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func recoveryFixture(action, root string) error {
+	ctx := context.Background()
+	ws, err := storage.InitializeWorkspace(ctx, root)
+	if err != nil {
+		return err
+	}
+	defer ws.Close()
+	if action == "seed" {
+		_, err := ws.DB().ExecContext(ctx, `INSERT INTO threads(id,handle,updated_at,updated_by,body_json)
+VALUES('recovery-thread','recovery-thread','now','owner','{"pm_actor_id":"owner"}');
+INSERT INTO artifacts(id,kind,created_at,created_by,content_type,content_hash,content_refs_json)
+VALUES('recovery-artifact','note','2026-01-01T00:00:00Z','owner','text/plain','fixture-hash','["thread:recovery-thread"]')`)
+		return err
+	}
+	if err := ws.Ping(ctx); err != nil {
+		return err
+	}
+	var manifest string
+	if err := ws.DB().QueryRowContext(ctx, `SELECT content_refs_json FROM artifacts WHERE id='recovery-artifact'`).Scan(&manifest); err != nil {
+		return err
+	}
+	var owner string
+	if err := ws.DB().QueryRowContext(ctx, `SELECT owner FROM resource_access_admission_owners
+WHERE kind='artifact' AND id='recovery-artifact' AND owner='owner' LIMIT 1`).Scan(&owner); err != nil {
+		return err
+	}
+	if manifest != `["thread:recovery-thread"]` || owner != "owner" {
+		return fmt.Errorf("unexpected restored manifest or owner: %q %q", manifest, owner)
+	}
+	return nil
+}

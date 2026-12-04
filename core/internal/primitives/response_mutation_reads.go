@@ -34,6 +34,10 @@ func withResponseMutationReads(ctx context.Context) (context.Context, func()) {
 	state := &responseMutationProof{}
 	ctx = context.WithValue(ctx, responseMutationReadKey{}, state)
 	policy.TransactionRead = func(ctx context.Context, q resourceaccess.QueryRower, query string, args []any) (string, []any) {
+		read := privateAccessReadContext(ctx, q)
+		if privateAccessSettledRead(read) && canCompileSettledPrivateAccess(query) {
+			return scopeRead(read, query), args
+		}
 		if scoped, bound, ok := responseMutationRead(ctx, q, query, args); ok {
 			return scoped, bound
 		}

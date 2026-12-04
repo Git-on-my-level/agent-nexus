@@ -9,7 +9,8 @@ import (
 	"agent-nexus-core/internal/resourceaccess"
 )
 
-const compressionVersion = 164
+// Leave 166 and 167 free for the Release A journal and the stacked alias work.
+const compressionVersion = 168
 
 var storageCompressionMigration = migration{Version: compressionVersion, AfterApply: installStorageCompression, Verify: verifyStorageCompression}
 
@@ -40,13 +41,23 @@ func installStorageCompression(ctx context.Context, tx *sql.Tx) error {
 	type definition struct{ kind, name, table, original, replacement string }
 	var definitions []definition
 	changedTables := map[string]bool{}
+	// Release A introduced these programs after Phase 2 originally branched.
+	// Regenerate them with manifest decoding before verifying the schema.
+	historyPrograms := map[string]string{}
+	for _, program := range privateAccessHistoryTriggers() {
+		historyPrograms[strings.Fields(program)[2]] = program
+	}
 	for rows.Next() {
 		var d definition
 		if err := rows.Scan(&d.kind, &d.name, &d.table, &d.original); err != nil {
 			rows.Close()
 			return err
 		}
-		d.replacement, err = compressionSchemaSQL(d.name, d.original)
+		if program, ok := historyPrograms[d.name]; ok && d.kind == "trigger" {
+			d.replacement = program
+		} else {
+			d.replacement, err = compressionSchemaSQL(d.name, d.original)
+		}
 		if err != nil {
 			rows.Close()
 			return err

@@ -28,9 +28,27 @@ type compressionTable struct {
 
 // The digest primary key is stable in the WITHOUT ROWID atom table. Artifacts
 // also use their declared primary key so VACUUM INTO cannot invalidate a cursor.
+var artifactManifestCompression = compressionTable{"artifacts", "id", "content_refs_json"}
+
 var compressionTables = []compressionTable{
 	{"resource_access_atom_bodies", "atom_key", "body"},
-	{"artifacts", "id", "content_refs_json"},
+	artifactManifestCompression,
+}
+
+func activeCompressionTables(ctx context.Context, db *sql.DB) ([]compressionTable, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	retired, err := verifyCompactionRetirement(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if retired {
+		return []compressionTable{artifactManifestCompression}, nil
+	}
+	return compressionTables, nil
 }
 
 type CompressionProgress struct {
@@ -351,14 +369,18 @@ func (t compressionTable) quarantine(ctx context.Context, db *sql.DB, previous a
 	return true, nil
 }
 
-// StorageCompressionStatus returns an empty slice when migration 164 is absent.
+// StorageCompressionStatus returns an empty slice when migration 168 is absent.
 func StorageCompressionStatus(ctx context.Context, db *sql.DB) ([]CompressionProgress, error) {
 	installed, err := sqliteTableExists(ctx, db, "storage_compression_state")
 	if err != nil || !installed {
 		return nil, err
 	}
+	tables, err := activeCompressionTables(ctx, db)
+	if err != nil {
+		return nil, err
+	}
 	var status []CompressionProgress
-	for _, table := range compressionTables {
+	for _, table := range tables {
 		progress := CompressionProgress{Class: table.table}
 		err := db.QueryRowContext(ctx, `SELECT done,visited,rewritten,bytes_before,bytes_after FROM storage_compression_state WHERE class=?`, table.table).
 			Scan(&progress.Done, &progress.Visited, &progress.Rewritten, &progress.BytesBefore, &progress.BytesAfter)

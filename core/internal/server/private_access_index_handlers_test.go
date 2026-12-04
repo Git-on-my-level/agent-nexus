@@ -13,15 +13,12 @@ import (
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/resourceaccess"
+	"agent-nexus-core/internal/testutil/privateaccessfixture"
 )
 
 func TestPrivateAccessIndexStatusRequiresHumanSessionAndRejectsPut(t *testing.T) {
 	ctx := context.Background()
-	ws, err := initializeTestWorkspace(ctx, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ws.Close()
+	ws := privateaccessfixture.Open(ctx, t)
 	db := ws.DB()
 	exec := func(query string, args ...any) {
 		t.Helper()

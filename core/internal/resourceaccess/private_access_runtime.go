@@ -22,26 +22,49 @@ func EnablePrivateAccessReleaseA() { privateAccessReleaseA = true }
 func PrivateAccessReleaseAEnabled() bool { return privateAccessReleaseA }
 
 const PrivateAccessModeSQL = `SELECT mode FROM main.ra_private_control WHERE singleton=1`
+const PrivateAccessReadModeSQL = `SELECT CASE WHEN mode='on' AND i.enabled
+AND NOT EXISTS(SELECT 1 FROM main.ra_private_pending_scan) THEN 'independent' ELSE mode END
+FROM main.ra_private_control c CROSS JOIN main.ra_private_independent i WHERE c.singleton=1 AND i.singleton=1`
 
-type privateAccessOffReadKey struct{}
+// These ordinals are persisted in the private provenance journal.
+const (
+	PrivateAccessProvenanceAtoms = iota
+	PrivateAccessProvenanceWakeups
+	PrivateAccessProvenanceTombstones
+	PrivateAccessProvenanceComplete
+)
+
+type privateAccessReadVariantsKey struct{}
+
+type PrivateAccessReadVariants struct {
+	Off, Settled func() string
+}
 
 func planRead(ctx context.Context, q QueryRower, query string, args []any) (context.Context, string, []any) {
 	scoped, bound := readOnDB(ctx, q, query, args)
 	if _, pooled := q.(*sql.DB); !pooled || len(args) != len(bound) || scoped == strings.TrimSpace(query) {
 		return ctx, scoped, bound
 	}
-	if p, ok := PolicyFrom(ctx); ok && p.PrivateAccessOffRead != nil {
-		off := func() string { return p.PrivateAccessOffRead(ctx, query) }
-		return context.WithValue(ctx, privateAccessOffReadKey{}, off), scoped, bound
+	if p, ok := PolicyFrom(ctx); ok {
+		var variants PrivateAccessReadVariants
+		if p.PrivateAccessOffRead != nil {
+			variants.Off = func() string { return p.PrivateAccessOffRead(ctx, query) }
+		}
+		if p.PrivateAccessSettledRead != nil {
+			variants.Settled = func() string { return p.PrivateAccessSettledRead(ctx, query) }
+		}
+		if variants.Off != nil || variants.Settled != nil {
+			return context.WithValue(ctx, privateAccessReadVariantsKey{}, variants), scoped, bound
+		}
 	}
 	return ctx, scoped, bound
 }
 
-// PrivateAccessOffRead returns the optional released SQL for a pooled read.
-// Storage must probe the mode and consume this SQL in the same snapshot.
-func PrivateAccessOffRead(ctx context.Context) func() string {
-	off, _ := ctx.Value(privateAccessOffReadKey{}).(func() string)
-	return off
+// ScopedReadVariants returns optional reader SQL for a pooled read. Storage
+// must probe the mode and consume the selected SQL in the same snapshot.
+func ScopedReadVariants(ctx context.Context) PrivateAccessReadVariants {
+	variants, _ := ctx.Value(privateAccessReadVariantsKey{}).(PrivateAccessReadVariants)
+	return variants
 }
 
 type PrivateAccessCompareStatus struct {

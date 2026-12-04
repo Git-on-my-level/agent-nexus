@@ -44,3 +44,31 @@ UPDATE ra_private_control SET mode='on'`)
 	assertPrivateAccessLabels(t, ws)
 	check("a,c")
 }
+
+func TestReceiptStreamPendingScanKeepsReleasedThreadDenial(t *testing.T) {
+	ctx := context.Background()
+	ws, err := initializeTestWorkspace(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	if err := ws.InitializePrivateAccessIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an in-flight scan with a canonical private root whose derived
+	// labels are still missing. A label miss must not admit the thread.
+	privateAccessExec(t, ws, `
+INSERT INTO threads(id,handle,updated_at,updated_by,body_json)
+VALUES('unseeded','unseeded','now','owner','{"pm_actor_id":"owner"}');
+DELETE FROM resource_access_admission_owners WHERE ledger=2 AND kind='thread' AND id='unseeded';
+DELETE FROM ra_private_closure WHERE kind='thread' AND id='unseeded';
+UPDATE ra_private_independent SET enabled=1;
+UPDATE ra_private_control SET mode='on';`)
+	store := NewTestStore(ws.DB(), "")
+	request := WithRequestAccessScope(WithPrivateAccessIndex(ctx), AccessScope{ActorID: "stranger"})
+	cursor := ReceiptStreamCursor{VisibilityKnown: true, VisibilityEpoch: -1}
+	page, err := store.ListReceiptStreamPage(request, "unseeded", cursor)
+	if err != nil || !page.AccessChanged || !page.ThreadDenied {
+		t.Fatalf("receipt thread admission during seeding: changed=%t denied=%t err=%v", page.AccessChanged, page.ThreadDenied, err)
+	}
+}

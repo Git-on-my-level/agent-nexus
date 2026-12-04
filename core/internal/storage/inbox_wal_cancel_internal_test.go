@@ -28,10 +28,11 @@ import (
 // result cursor is live rather than before the query starts.
 type cancelAfterFirstNextDriver struct {
 	driver.Driver
-	table  string
-	cancel context.CancelFunc
-	armed  *atomic.Bool
-	fired  *atomic.Bool
+	table     string
+	cancel    context.CancelFunc
+	armed     *atomic.Bool
+	fired     *atomic.Bool
+	exhausted *atomic.Bool
 }
 
 func (d *cancelAfterFirstNextDriver) Open(name string) (driver.Conn, error) {
@@ -128,6 +129,9 @@ type cancelAfterFirstNextRows struct {
 
 func (r *cancelAfterFirstNextRows) Next(dest []driver.Value) error {
 	err := r.Rows.Next(dest)
+	if err == io.EOF && r.driver.exhausted != nil {
+		r.driver.exhausted.Store(true)
+	}
 	if err == nil {
 		r.once.Do(func() {
 			r.driver.fired.Store(true)
@@ -274,16 +278,19 @@ func TestInboxCancellationReleasesWALSnapshot(t *testing.T) {
 			defer cancel()
 			armed := &atomic.Bool{}
 			fired := &atomic.Bool{}
+			exhausted := &atomic.Bool{}
 			ws := storage.OpenWorkspaceWithDriverForTest(t, t.TempDir(), func(d driver.Driver) driver.Driver {
-				return &cancelAfterFirstNextDriver{Driver: d, table: table, cancel: cancel, armed: armed, fired: fired}
+				return &cancelAfterFirstNextDriver{
+					Driver: d, table: table, cancel: cancel, armed: armed, fired: fired, exhausted: exhausted,
+				}
 			})
 			seedWALInboxFixture(t, ctx, ws)
 			pool := openWALCheckpointPool(t, ws)
 			truncateWAL(t, pool)
 
 			// Hold one connection so the handler's first read must open a second
-			// connection. The canceled read fully consumes its single-row cursor, so
-			// the connection is safe to return to the pool and keeps its lease.
+			// connection. Cancellation can close the cursor before the driver
+			// reports EOF, even when the caller has received the only row.
 			held, err := ws.DB().Conn(ctx)
 			if err != nil {
 				t.Fatal(err)
@@ -315,12 +322,14 @@ func TestInboxCancellationReleasesWALSnapshot(t *testing.T) {
 			if logFrames != checkpointed {
 				t.Errorf("WAL snapshot still pinned: log=%d checkpointed=%d", logFrames, checkpointed)
 			}
-			// Quarantined on macOS only (agent-nexus#540): there the pool
-			// sometimes closes the fully consumed connection instead of keeping
-			// it, so the count is one lower. Linux CI still asserts it, and the
-			// WAL checkpoint assertions above run everywhere.
-			if got := storage.LeaseRefsForTest(ws); got != beforeRefs+1 && runtime.GOOS != "darwin" {
-				t.Errorf("process lease refs after fully consumed canceled read = %d, want %d", got, beforeRefs+1)
+			wantRefs := beforeRefs
+			if exhausted.Load() {
+				wantRefs++
+			}
+			// macOS can close even a fully consumed connection (agent-nexus#540).
+			got := storage.LeaseRefsForTest(ws)
+			if got != wantRefs && !(runtime.GOOS == "darwin" && exhausted.Load() && got == beforeRefs) {
+				t.Errorf("process lease refs after canceled read = %d, want %d (driver exhausted: %t)", got, wantRefs, exhausted.Load())
 			}
 		})
 	}

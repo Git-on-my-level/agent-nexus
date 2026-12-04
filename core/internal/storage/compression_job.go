@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -25,7 +24,11 @@ type compressionJob struct {
 
 func newCompressionJob(ctx context.Context, db *sql.DB, blobRoot string, logf func(string, ...any)) (*compressionJob, error) {
 	job := &compressionJob{db: db, logf: logf}
-	for _, table := range compressionTables {
+	tables, err := activeCompressionTables(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	for _, table := range tables {
 		done, err := compressionClassDone(ctx, db, table.table)
 		if err != nil {
 			return nil, err
@@ -242,12 +245,24 @@ func localBlobCompressionStatus(ctx context.Context, db *sql.DB) (CompressionPro
 }
 
 func verifyQuickCheck(ctx context.Context, db *sql.DB) error {
-	var check string
-	if err := db.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&check); err != nil {
+	return verifySQLiteCheck(ctx, db, "PRAGMA quick_check")
+}
+
+func verifySQLiteCheck(ctx context.Context, db *sql.DB, pragma string) error {
+	rows, err := db.QueryContext(ctx, pragma)
+	if err != nil {
 		return err
 	}
-	if check != "ok" {
-		return fmt.Errorf("sqlite quick_check: %s", check)
+	defer rows.Close()
+	var check string
+	if !rows.Next() {
+		return errors.Join(errors.New("SQLite check returned no result"), rows.Err())
 	}
-	return nil
+	if err := rows.Scan(&check); err != nil {
+		return err
+	}
+	if check != "ok" || rows.Next() {
+		return errors.New("SQLite check reported corruption")
+	}
+	return rows.Err()
 }

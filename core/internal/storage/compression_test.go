@@ -23,7 +23,7 @@ import (
 func requireStorageCompressionPhase2(t *testing.T) {
 	t.Helper()
 	if !storagecodec.StorageCompressionPhase2 {
-		t.Skip("storage packing and migration 164 ship in phase 2")
+		t.Skip("storage packing and migration 168 ship in phase 2")
 	}
 }
 
@@ -227,7 +227,7 @@ func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
 	requireStorageCompressionPhase2(t)
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
-	db := mainHistoryDatabase(t, t.TempDir(), compressionVersion-1)
+	db := mainHistoryDatabase(t, t.TempDir(), accessRequestsMigration.Version)
 	defer db.Close()
 	installReleasedCompressionSchema(t, db)
 	verify := func() error {
@@ -412,7 +412,7 @@ func TestStorageCompressionMigrationRejectsUnrewrittenReaders(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			db := mainHistoryDatabase(t, t.TempDir(), compressionVersion-1)
+			db := mainHistoryDatabase(t, t.TempDir(), accessRequestsMigration.Version)
 			defer db.Close()
 			if _, err := db.ExecContext(ctx, tc.query); err != nil {
 				t.Fatal(err)
@@ -431,17 +431,17 @@ func TestStorageCompressionMigrationRejectsUnrewrittenReaders(t *testing.T) {
 
 func TestOfflineStorageCompressionRequiresAndRecordsMigrations(t *testing.T) {
 	requireStorageCompressionPhase2(t)
-	for _, version := range []int{compressionVersion - 2, compressionVersion - 1} {
+	for _, version := range []int{admissionLedger1Version, accessRequestsMigration.Version} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			ctx := context.Background()
 			db := mainHistoryDatabase(t, t.TempDir(), version)
 			defer db.Close()
 			progress, err := StorageCompressionStatus(ctx, db)
 			if err != nil || len(progress) != 0 {
-				t.Fatalf("status before migration 164 = %v, %v", progress, err)
+				t.Fatalf("status before migration 168 = %v, %v", progress, err)
 			}
 			err = configureOfflineCompression(ctx, db)
-			if version < compressionVersion-1 {
+			if version < accessRequestsMigration.Version {
 				if err == nil {
 					t.Fatal("offline compression accepted an older migration ledger")
 				}

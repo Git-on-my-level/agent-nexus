@@ -333,6 +333,18 @@ func (s *Store) loadVisibleReceipts(ctx context.Context, threadID string, ids []
 		return nil, nil
 	}
 	keys, _ := json.Marshal(ids)
+	if privateAccessReader(ctx) {
+		readCtx, close, independent, err := s.pinIndependentReceiptRead(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if independent {
+			defer close()
+			// The scoped relation seeks each receipt's settled owner labels
+			// in the pinned snapshot.
+			return s.readReceiptPayloads(readCtx, threadID, ids, keys)
+		}
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT p.wakeup_id,p.thread_id,p.trigger_event_id,
   COALESCE((SELECT json_group_array(lower(hex(c.target_key))) FROM resource_access_edges e JOIN resource_access_compact_edges c ON c.edge_id=e.rowid WHERE e.source_kind='wakeup' AND e.source_id=p.wakeup_id),'[]'),
   COALESCE((SELECT json_group_array(json_array(i.kind,i.resource_id)) FROM resource_access_edges e
@@ -398,7 +410,11 @@ func (s *Store) loadVisibleReceipts(ctx context.Context, threadID string, ids []
 	}
 	// Scope shadows agent_wakeups and validates resource_access_epoch in this
 	// statement, falling back to the canonical graph on ANY intervening write.
-	rows, err = s.db.QueryContext(readCtx, `SELECT `+agentWakeupSelectList+` FROM json_each(?) wanted
+	return s.readReceiptPayloads(readCtx, threadID, ids, keys)
+}
+
+func (s *Store) readReceiptPayloads(ctx context.Context, threadID string, ids []string, keys []byte) ([]AgentWakeup, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+agentWakeupSelectList+` FROM json_each(?) wanted
   CROSS JOIN agent_wakeups ON agent_wakeups.wakeup_id=wanted.value
   WHERE agent_wakeups.thread_id=? AND NOT EXISTS (SELECT 1 FROM receipt_trigger_positions e
    WHERE e.id=agent_wakeups.trigger_event_id AND COALESCE(e.trashed_at,'')<>'')`, string(keys), threadID)
@@ -478,6 +494,19 @@ func (s *Store) receiptThreadDenied(ctx context.Context, threadID string) (bool,
 	if !scoped {
 		return false, nil
 	}
+	if privateAccessReader(ctx) {
+		readCtx, close, independent, err := s.pinIndependentReceiptRead(ctx)
+		if err != nil {
+			return false, err
+		}
+		if independent {
+			defer close()
+			var visible bool
+			err := s.db.QueryRowContext(readCtx, `SELECT EXISTS(SELECT 1 FROM threads WHERE id=?)`, threadID).Scan(&visible)
+			return !visible, err
+		}
+		ctx = readCtx
+	}
 	snap, err := s.receiptDenial(ctx)
 	if err != nil {
 		return false, err
@@ -486,12 +515,38 @@ func (s *Store) receiptThreadDenied(ctx context.Context, threadID string) (bool,
 	if !ok {
 		return false, errors.New("receipt thread access snapshot unavailable")
 	}
-	readCtx := WithRequestAccessScope(ctx, scope)
+	readCtx := withRequestAccessEpoch(ctx, scope, "receipt_access_epoch")
 	state, _ := readCtx.Value(denialRequestKey{}).(*denialRequestState)
 	state.snapshot = &denialSnapshot{epoch: snap.epoch, epochTable: "receipt_access_epoch", rows: rows}
 	var visible bool
 	err = s.db.QueryRowContext(readCtx, `SELECT EXISTS(SELECT 1 FROM threads WHERE id=?)`, threadID).Scan(&visible)
 	return !visible, err
+}
+
+func (s *Store) pinIndependentReceiptRead(ctx context.Context) (context.Context, func(), bool, error) {
+	var independent, seeded bool
+	readCtx, close, err := s.db.PinReads(ctx, func(ctx context.Context, q resourceaccess.QueryRower) (context.Context, error) {
+		err := q.QueryRowContext(ctx, `SELECT c.mode='on' AND i.enabled,
+NOT EXISTS(SELECT 1 FROM ra_private_pending_scan WHERE singleton=1)
+FROM ra_private_control c CROSS JOIN ra_private_independent i WHERE c.singleton=1 AND i.singleton=1`).Scan(&independent, &seeded)
+		return ctx, err
+	})
+	if err != nil {
+		return ctx, nil, false, err
+	}
+	if !independent || !seeded {
+		close()
+		if independent {
+			// Thread admission uses the released epoch-bound ancestry while
+			// receipt payload reads retain their scoped wakeup fences.
+			ctx = withReleasedAccessReader(ctx)
+		}
+		return ctx, nil, false, nil
+	}
+	if scope, ok := accessScopeFrom(readCtx); ok {
+		readCtx = WithRequestAccessScope(readCtx, scope)
+	}
+	return readCtx, close, true, nil
 }
 
 func receiptStreamWakeupID(lastEventID string) (string, string, bool) {

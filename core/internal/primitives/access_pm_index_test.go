@@ -4,11 +4,77 @@ import (
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/testutil/perfguard"
+	"agent-nexus-core/internal/testutil/privateaccessfixture"
 	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 )
+
+func TestIndependentPMInstallAndReadsWithoutLegacyMirror(t *testing.T) {
+	ctx := context.Background()
+	ws := privateaccessfixture.Open(ctx, t)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := ws.DB().ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO threads(id,handle,updated_at,updated_by,body_json)
+VALUES('private','private','now','owner','{"pm_actor_id":"owner"}')`)
+	if err := ws.InitializePrivateAccessIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
+	drain := func(batch func(context.Context) (bool, error)) {
+		t.Helper()
+		for range 1000 {
+			done, err := batch(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if done {
+				return
+			}
+		}
+		t.Fatal("PM fixture failed to settle")
+	}
+	drain(ws.MaintainPrivateAccessProvenanceBatch)
+	drain(ws.MaintainPrivateAccessBatch)
+	privateaccessfixture.Prepare(t, ws)
+	drain(ws.MaintainPrivateAccessBatch)
+	exec(`UPDATE ra_private_control SET mode='on'`)
+	privateaccessfixture.DropLegacy(ctx, t, ws)
+	if err := perfguard.InstallLegacyPM(ctx, ws.DB()); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO pm_records VALUES
+('decision','protected-decision','ws','owner','',1,'{"ref":"thread:private"}'),
+('action','dependent-action','ws','owner','',1,'{"decision_id":"protected-decision"}'),
+('decision','public-decision','ws','owner','',1,'{"text":"public"}')`)
+	drain(ws.MaintainPrivateAccessBatch)
+	db := resourceaccess.NewDB(ws.DB())
+	check := func(actor string, want int) {
+		t.Helper()
+		scope := primitives.WithRequestAccessScope(primitives.WithPrivateAccessIndex(ctx), primitives.AccessScope{ActorID: actor})
+		var count int
+		if err := db.QueryRowContext(scope, `SELECT count(*) FROM pm_records WHERE workspace_id='ws'`).Scan(&count); err != nil || count != want {
+			t.Fatalf("actor=%s visible=%d want=%d err=%v", actor, count, want, err)
+		}
+	}
+	check("stranger", 1)
+	check("owner", 3)
+	exec(`UPDATE pm_records SET body='{"text":"public"}' WHERE id='protected-decision'`)
+	drain(ws.MaintainPrivateAccessBatch)
+	check("stranger", 3)
+	var legacy bool
+	if err := ws.DB().QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='resource_access_pm_refs')`).Scan(&legacy); err != nil || legacy {
+		t.Fatalf("late PM initialization recreated legacy references: present=%t err=%v", legacy, err)
+	}
+	exec(`UPDATE ra_private_independent SET enabled=0`)
+	if err := perfguard.InstallLegacyPM(ctx, ws.DB()); err == nil || !strings.Contains(err.Error(), "workspace PM access writer is missing") {
+		t.Fatalf("PM opened a workspace with no authorization writer: %v", err)
+	}
+}
 
 func TestResourceAccessPMWriteIndex(t *testing.T) {
 	t.Parallel()

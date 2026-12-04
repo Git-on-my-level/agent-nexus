@@ -3,20 +3,34 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 
 	"agent-nexus-core/internal/resourceaccess"
 )
 
-const privateAccessRetainHistory = `(EXISTS(SELECT 1 FROM ra_private_roots)
+func privateAccessRetainHistory() string {
+	return `(EXISTS(SELECT 1 FROM ra_private_roots)
 OR EXISTS(SELECT 1 FROM ra_private_closure)
-OR NOT EXISTS(SELECT 1 FROM ra_private_migration WHERE phase=3))`
+OR NOT EXISTS(SELECT 1 FROM ra_private_migration WHERE phase=` +
+		strconv.Itoa(len(privateAccessProvenancePages)) + `))`
+}
+
+var privateAccessSeriesSources = []struct{ table, state string }{
+	{"series_points", "state"},
+	{"series_daily", "last_state"},
+	{"series_live_daily", "last_state"},
+}
+
+func privateAccessSeriesAtoms(row, state string) string {
+	return resourceaccess.ReferenceSQLAtoms("json_array(json("+row+".labels),"+row+"."+state+")", true)
+}
 
 // Replace only Release A's own triggers when upgrading an early build.
 func upgradePrivateAccessHistoryTriggers(ctx context.Context, tx *sql.Tx) error {
 	var upgraded bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema
-WHERE name='ra_private_history_series_points_delete' AND instr(sql,?)>0)`, privateAccessRetainHistory).Scan(&upgraded); err != nil || upgraded {
+WHERE name='ra_private_history_series_points_delete' AND instr(sql,?)>0)`, privateAccessRetainHistory()).Scan(&upgraded); err != nil || upgraded {
 		return err
 	}
 	for _, trigger := range privateAccessHistoryTriggers() {
@@ -36,13 +50,8 @@ WHERE name='ra_private_history_series_points_delete' AND instr(sql,?)>0)`, priva
 // released writer still determines the lifetime of the aggregate edge.
 func privateAccessHistoryTriggers() []string {
 	var triggers []string
-	for _, series := range []struct{ table, state string }{
-		{"series_points", "state"},
-		{"series_daily", "last_state"},
-		{"series_live_daily", "last_state"},
-	} {
-		value := `json_array(json(OLD.labels),OLD.` + series.state + `)`
-		capture := retainPrivateAccessAtoms("series", `json_array(OLD.series,OLD.labels)`, resourceaccess.ReferenceSQLAtoms(value, true))
+	for _, series := range privateAccessSeriesSources {
+		capture := retainPrivateAccessAtoms("series", `json_array(OLD.series,OLD.labels)`, privateAccessSeriesAtoms("OLD", series.state))
 		for _, change := range []struct{ op, guard string }{
 			{"DELETE", ""},
 			{"UPDATE OF series,labels," + series.state,
@@ -50,7 +59,7 @@ func privateAccessHistoryTriggers() []string {
 		} {
 			op, _, _ := strings.Cut(change.op, " ")
 			triggers = append(triggers, `CREATE TRIGGER ra_private_history_`+series.table+"_"+strings.ToLower(op)+
-				` BEFORE `+change.op+` ON `+series.table+` WHEN `+privateAccessRetainHistory+change.guard+` BEGIN `+capture+` END`)
+				` BEFORE `+change.op+` ON `+series.table+` WHEN `+privateAccessRetainHistory()+change.guard+` BEGIN `+capture+` END`)
 		}
 	}
 
@@ -69,13 +78,13 @@ func privateAccessHistoryTriggers() []string {
 		}
 	}
 	triggers = append(triggers, `CREATE TRIGGER ra_private_history_revision_delete BEFORE DELETE ON document_revisions WHEN `+
-		privateAccessRetainHistory+` BEGIN `+strings.Join(revision, "\n")+` END`)
+		privateAccessRetainHistory()+` BEGIN `+strings.Join(revision, "\n")+` END`)
 
 	oldManifest := resourceaccess.ManifestColumnSQL("OLD.", "content_refs_json")
 	newManifest := resourceaccess.ManifestColumnSQL("NEW.", "content_refs_json")
 	triggers = append(triggers, `CREATE TRIGGER ra_private_history_card_prune
 BEFORE UPDATE OF content_refs_json ON artifacts
-WHEN CASE WHEN `+privateAccessRetainHistory+` THEN (
+WHEN CASE WHEN `+privateAccessRetainHistory()+` THEN (
 OLD.content_refs_json IS NOT NULL AND NEW.content_refs_json IS NOT NULL
 AND instr(`+oldManifest+`,'$anx-ref-text$')>0 AND instr(`+newManifest+`,'$anx-ref-text$')=0
 AND EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=OLD.id AND cr.content_hash=OLD.content_hash)

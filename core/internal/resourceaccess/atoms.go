@@ -18,7 +18,10 @@ import (
 
 // Scan explicit references in both structured content and prose/Markdown. The
 // complete string is retained too, for bare IDs, aliases and external URLs.
-var embeddedRef = regexp.MustCompile(`(?i)\b(thread|board|card|topic|document|doc|event|artifact|card_revision|document_revision|wakeup|plan|inbox|run)[\s\p{Z}\x{85}\x{0B}]*:[\s\p{Z}\x{85}\x{0B}]*[^\s\p{Z}\x{85}\x{0B}<>()\[\]{}"'` + "`" + `,;!?]+`)
+const referenceKinds = `(thread|board|card|topic|document|doc|event|artifact|card_revision|document_revision|wakeup|plan|inbox|run)`
+const referenceSpace = `[\s\p{Z}\x{85}\x{0B}]*`
+
+var embeddedRef = regexp.MustCompile(`(?i)\b` + referenceKinds + referenceSpace + ":" + referenceSpace + `[^\s\p{Z}\x{85}\x{0B}<>()\[\]{}"'` + "`" + `,;!?]+`)
 
 // Legacy document IDs admit punctuation and internal whitespace, so prose has
 // no unambiguous closing delimiter. Keep one text candidate instead of emitting
@@ -26,7 +29,46 @@ var embeddedRef = regexp.MustCompile(`(?i)\b(thread|board|card|topic|document|do
 // time, including resources created after the text was written.
 const textReferencePrefix = "$anx-ref-text$"
 
-var embeddedRefStart = regexp.MustCompile(`(?i)(?:^|[^[:alnum:]])(thread|board|card|topic|document|doc|event|artifact|card_revision|document_revision|wakeup|plan|inbox|run)[\s\p{Z}\x{85}\x{0B}]*:[\s\p{Z}\x{85}\x{0B}]*`)
+const referenceKindStart = `(?i)(?:^|[^[:alnum:]])` + referenceKinds
+
+var (
+	embeddedRefStart = regexp.MustCompile(referenceKindStart + referenceSpace + ":" + referenceSpace)
+	kindBeforeColon  = regexp.MustCompile(referenceKindStart + "$")
+)
+
+type referenceStart struct{ start, end, kindStart, kindEnd int }
+
+// A typed reference must contain a colon. Seek colons and run the kind
+// matcher only on their short prefixes, even for very large prose atoms.
+func visitReferenceStarts(text string, visit func(referenceStart) bool) {
+	const kindWindow = len("document_revision")*utf8.UTFMax + utf8.UTFMax
+	nextStart := 0
+	for offset := 0; offset < len(text); {
+		colon := strings.IndexByte(text[offset:], ':')
+		if colon < 0 {
+			return
+		}
+		colon += offset
+		offset = colon + 1
+		before := strings.TrimRightFunc(text[:colon], unicode.IsSpace)
+		if len(before) == 0 {
+			continue
+		}
+		// No kind ends in a letter with non-ASCII Unicode fold partners.
+		if !strings.ContainsRune("dctnpxDCTNPX", rune(before[len(before)-1])) {
+			continue
+		}
+		tail := max(0, len(before)-kindWindow)
+		loc := kindBeforeColon.FindStringSubmatchIndex(before[tail:])
+		if loc == nil || tail+loc[0] < nextStart {
+			continue
+		}
+		nextStart = len(text) - len(strings.TrimLeftFunc(text[offset:], unicode.IsSpace))
+		if !visit(referenceStart{tail + loc[0], nextStart, tail + loc[2], tail + loc[3]}) {
+			return
+		}
+	}
+}
 
 // Only identifier continuations suppress a boundary. Controls (including NUL),
 // punctuation, symbols and malformed UTF-8 all separate identifiers.
@@ -43,31 +85,35 @@ func textHasReference(atom, target string) bool {
 		return false
 	}
 	text := strings.TrimPrefix(atom, textReferencePrefix)
-	for _, loc := range embeddedRefStart.FindAllStringSubmatchIndex(text, -1) {
-		found := text[loc[2]:loc[3]]
+	matched := false
+	visitReferenceStarts(text, func(loc referenceStart) bool {
+		found := text[loc.kindStart:loc.kindEnd]
 		if strings.EqualFold(found, "doc") {
 			found = "document"
 		}
-		if strings.EqualFold(found, kind) && len(text)-loc[1] >= len(id) && strings.EqualFold(text[loc[1]:loc[1]+len(id)], id) {
-			end := loc[1] + len(id)
+		if strings.EqualFold(found, kind) && len(text)-loc.end >= len(id) && strings.EqualFold(text[loc.end:loc.end+len(id)], id) {
+			end := loc.end + len(id)
 			// Paired underscores are Markdown wrappers, not identifier bytes.
-			markupUnderscore := loc[2] > 0 && text[loc[2]-1] == '_' && end < len(text) && text[end] == '_'
-			if loc[2] > 0 {
-				prev, _ := utf8.DecodeLastRuneInString(text[:loc[2]])
+			markupUnderscore := loc.kindStart > 0 && text[loc.kindStart-1] == '_' && end < len(text) && text[end] == '_'
+			if loc.kindStart > 0 {
+				prev, _ := utf8.DecodeLastRuneInString(text[:loc.kindStart])
 				if referenceIdentifierRune(prev) && !markupUnderscore {
-					continue
+					return true
 				}
 			}
 			if end == len(text) {
-				return true
+				matched = true
+				return false
 			}
 			next, _ := utf8.DecodeRuneInString(text[end:])
 			if !referenceIdentifierRune(next) || markupUnderscore {
-				return true
+				matched = true
+				return false
 			}
 		}
-	}
-	return false
+		return true
+	})
+	return matched
 }
 
 // TextHasReference is the Go form of anx_resource_text_has_ref. Callers that
@@ -136,25 +182,34 @@ func referenceAtoms(value string, structured bool) []string {
 			// candidate would force every denied identity to rescan them, making
 			// large private event collections quadratic. Keep the fallback for
 			// punctuation/whitespace legacy IDs and refs embedded in actual text.
-			if embeddedRefStart.MatchString(v) && !exactModernReference.MatchString(strings.TrimSpace(v)) {
-				seen[textReferencePrefix+v] = true
+			typed := false
+			visitReferenceStarts(v, func(referenceStart) bool {
+				typed = true
+				return false
+			})
+			if typed {
+				if !exactModernReference.MatchString(strings.TrimSpace(v)) {
+					seen[textReferencePrefix+v] = true
+				}
+				for _, ref := range embeddedRef.FindAllString(v, -1) {
+					add(ref)
+					add(strings.TrimRight(ref, "."))
+				}
 			}
 			// Generic JSON envelopes (notably series label/state arrays) can contain
 			// encoded structured values. Preserve their bare IDs as well as typed refs.
-			var nested any
-			if json.Unmarshal([]byte(v), &nested) == nil {
-				switch nested.(type) {
-				case map[string]any, []any:
+			container := strings.TrimLeft(v, " \t\r\n")
+			if len(container) != 0 && (container[0] == '{' || container[0] == '[') {
+				var nested any
+				if json.Unmarshal([]byte(v), &nested) == nil {
 					walk(nested)
 				}
 			}
-			for _, ref := range embeddedRef.FindAllString(v, -1) {
-				add(ref)
-				add(strings.TrimRight(ref, "."))
-			}
-			for _, ref := range embeddedURL.FindAllString(v, -1) {
-				add(ref)
-				add(strings.TrimRight(ref, ".,;!?"))
+			if strings.Contains(v, "://") {
+				for _, ref := range embeddedURL.FindAllString(v, -1) {
+					add(ref)
+					add(strings.TrimRight(ref, ".,;!?"))
+				}
 			}
 		case []any:
 			for _, item := range v {

@@ -135,7 +135,7 @@ func TestRevisionLifecycleUsesIndexedIdentityCandidates(t *testing.T) {
 				if strings.Contains(detail, "SCAN access_revision") {
 					t.Fatalf("workspace revision scan: %s", detail)
 				}
-				if strings.Contains(detail, "idx_access_identity_key") {
+				if strings.Contains(detail, "idx_"+kind+"_revisions_routing_id") {
 					indexed = true
 				}
 			}
@@ -144,7 +144,7 @@ func TestRevisionLifecycleUsesIndexedIdentityCandidates(t *testing.T) {
 			}
 			rows.Close()
 			if !indexed {
-				t.Fatal("revision lookup omitted fixed-key identity index")
+				t.Fatal("revision lookup omitted the canonical revision ID index")
 			}
 		}
 	}

@@ -56,8 +56,8 @@ type CompactPhaseObserver func(phase CompactPhase, elapsed time.Duration)
 // generic mode: no compact-access certification precondition, the default
 // reserve, full verification, and the serving lease.
 type CompactOptions struct {
-	// RequireStableAccess keeps the compact-access reclaim precondition: the
-	// source must have certified stable raw edge identities.
+	// RequireStableAccess requires certified raw edge identities or a
+	// completed retirement of the legacy index.
 	RequireStableAccess bool
 	// ReserveBytes is free space that must remain after the live pages are
 	// copied. Zero selects DefaultCompactReserveBytes.
@@ -191,14 +191,8 @@ func CompactSQLiteOffline(ctx context.Context, source, destination string, optio
 			}
 		}
 	}
-	if options.RequireStableAccess {
-		var stable, pk int
-		if err = conn.QueryRowContext(ctx, `SELECT stable FROM resource_access_compact_control WHERE singleton=1`).Scan(&stable); err != nil {
-			return result, err
-		}
-		if err = conn.QueryRowContext(ctx, `SELECT pk FROM pragma_table_info('resource_access_edges') WHERE name='edge_id' AND type='INTEGER'`).Scan(&pk); err != nil || stable != 1 || pk != 1 {
-			return result, errors.New("raw edge identity is not certified stable")
-		}
+	if err = checkCompactionAccessFormat(ctx, conn, options.RequireStableAccess); err != nil {
+		return result, err
 	}
 
 	var pageSize, pageCount, freelistCount int64

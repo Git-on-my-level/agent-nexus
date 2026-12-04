@@ -3,16 +3,42 @@ package resourceaccess
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
+
+var independentPMWriter func(context.Context, *sql.Tx) (bool, error)
+
+// RegisterIndependentPMWriter connects storage's optional matcher to PM
+// schema installation. Storage registers it during package initialization.
+func RegisterIndependentPMWriter(install func(context.Context, *sql.Tx) (bool, error)) {
+	independentPMWriter = install
+}
 
 // InstallPMAccess runs on the schema/write connection. PM can also be used with
 // a standalone database; only canonical workspaces have the authorization ledger.
 // A record's complete body is parsed once at a write, never during point reads.
 func InstallPMAccess(ctx context.Context, tx *sql.Tx, rebuild bool) error {
-	var ready bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='resource_access_edges') AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='pm_records')`).Scan(&ready); err != nil || !ready {
+	var independent bool
+	if independentPMWriter != nil {
+		var err error
+		independent, err = independentPMWriter(ctx, tx)
+		if err != nil {
+			return err
+		}
+	}
+	var hasPM, legacy, workspace bool
+	if err := tx.QueryRowContext(ctx, `SELECT
+EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='pm_records'),
+EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='resource_access_edges'),
+EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='resource_access_epoch')`).Scan(&hasPM, &legacy, &workspace); err != nil {
 		return err
+	}
+	if !hasPM || !legacy {
+		if hasPM && workspace && !independent {
+			return errors.New("workspace PM access writer is missing")
+		}
+		return nil
 	}
 	var installed bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='access_pm_records_insert')`).Scan(&installed); err != nil {
