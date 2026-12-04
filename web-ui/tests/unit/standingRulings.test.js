@@ -258,7 +258,11 @@ it("keeps another matcher mode and legacy confirmations open for review", async 
     }),
   };
   for (const body of [
-    { mode: "shadow", expected_content_digest: digest },
+    {
+      mode: "shadow",
+      expected_content_digest: digest,
+      expected_status: "proposed",
+    },
     { mode: "live" },
   ]) {
     await expect(
@@ -270,5 +274,6 @@ it("keeps another matcher mode and legacy confirmations open for review", async 
       rulingReview: { status: "active", mode: "live" },
     });
   }
+  expect(client.rulingsConfirm).toHaveBeenCalledTimes(1);
   expect(client.getBriefDecision).toHaveBeenCalledWith(`ruling:${id}`);
 });

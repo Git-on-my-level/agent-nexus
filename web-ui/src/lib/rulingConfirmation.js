@@ -44,6 +44,7 @@ export async function reconcileRulingConfirmation(client, id, body, error) {
     const mode = body.mode || (current.matcher ? "shadow" : undefined);
     if (
       body.expected_content_digest &&
+      body.expected_status &&
       (current.matcher?.mode || undefined) === mode
     )
       return { ruling: current };
@@ -53,7 +54,7 @@ export async function reconcileRulingConfirmation(client, id, body, error) {
     throw reviewError("This proposal is closed.", current);
   if (
     ["ruling_relation_changed", "needs_relation"].includes(
-      error.body?.error?.code,
+      error?.body?.error?.code,
     )
   )
     throw reviewError(

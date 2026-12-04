@@ -235,6 +235,9 @@ export async function sendStandingMutation(client, entry, checkpoint) {
     return sendSkipMany(client, entry, checkpoint);
   if (entry.operation === RULING_CONFIRM) {
     const { id, body } = entry.request;
+    // A saved request from an older UI cannot identify the proposal it showed.
+    if (!body.expected_content_digest || !body.expected_status)
+      return reconcileRulingConfirmation(client, id, body);
     try {
       const result = await client.rulingsConfirm(id, body);
       if (
