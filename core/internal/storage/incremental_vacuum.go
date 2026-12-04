@@ -12,6 +12,7 @@ import (
 
 const (
 	defaultIncrementalVacuumMinFreelistBytes   int64 = 64 * 1024 * 1024
+	defaultIncrementalVacuumThresholdCapBytes  int64 = 256 * 1024 * 1024
 	defaultIncrementalVacuumMinFreelistPercent       = 10
 	defaultIncrementalVacuumPages                    = 512
 	maxAdaptiveVacuumPages                           = 4096
@@ -26,6 +27,7 @@ type incrementalVacuumConfig struct {
 	enabled            bool
 	minFreelistBytes   int64
 	minFreelistPercent int
+	thresholdCapBytes  int64
 	pages              int
 	adaptive           bool
 	busyTimeout        time.Duration
@@ -42,8 +44,12 @@ func (c incrementalVacuumConfig) shouldReclaim(stats incrementalVacuumStats) boo
 	if !c.enabled || stats.autoVacuum != 2 || stats.pageSize <= 0 || stats.freelistCount <= 0 {
 		return false
 	}
-	if stats.freelistCount*stats.pageSize < c.minFreelistBytes {
+	freelistBytes := stats.freelistCount * stats.pageSize
+	if freelistBytes < c.minFreelistBytes {
 		return false
+	}
+	if c.thresholdCapBytes > 0 && freelistBytes >= c.thresholdCapBytes {
+		return true
 	}
 	return stats.freelistCount*100 >= stats.pageCount*int64(c.minFreelistPercent)
 }

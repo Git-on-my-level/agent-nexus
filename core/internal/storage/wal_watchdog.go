@@ -58,6 +58,7 @@ func loadSQLiteMaintenanceConfig() (sqliteMaintenanceConfig, error) {
 			enabled:            true,
 			minFreelistBytes:   defaultIncrementalVacuumMinFreelistBytes,
 			minFreelistPercent: defaultIncrementalVacuumMinFreelistPercent,
+			thresholdCapBytes:  defaultIncrementalVacuumThresholdCapBytes,
 			pages:              defaultIncrementalVacuumPages,
 			adaptive:           true,
 			busyTimeout:        defaultIncrementalVacuumBusyTimeout,
@@ -166,6 +167,8 @@ func loadSQLiteMaintenanceConfig() (sqliteMaintenanceConfig, error) {
 			return config, fmt.Errorf("invalid ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT: must be an integer from 0 to 100")
 		}
 		config.incrementalVacuum.minFreelistPercent = parsed
+		// An explicit share preserves the operator's two-threshold policy.
+		config.incrementalVacuum.thresholdCapBytes = 0
 	}
 	if value, ok := os.LookupEnv("ANX_SQLITE_INCREMENTAL_VACUUM_PAGES"); ok {
 		parsed, err := strconv.Atoi(strings.TrimSpace(value))
