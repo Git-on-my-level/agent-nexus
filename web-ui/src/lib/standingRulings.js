@@ -11,7 +11,9 @@ import { refreshBrief } from "$lib/briefStore.js";
 import {
   enqueueLocalMutation,
   mutationConfirmations,
+  mutationOutbox,
 } from "$lib/mutationOutbox.js";
+import { needsRulingReview } from "$lib/rulingConfirmation.js";
 import { randomUUID } from "$lib/replayPolicy.js";
 import {
   NOT_A_DECISION,
@@ -96,6 +98,7 @@ export function enqueueRulingConfirm({
   id,
   question,
   href,
+  contentDigest,
   mode = "",
   promote = false,
 }) {
@@ -109,7 +112,16 @@ export function enqueueRulingConfirm({
     preview: question,
     request: {
       id,
-      body: { idempotency_key: key, ...(mode ? { mode } : {}) },
+      body: {
+        idempotency_key: key,
+        ...(mode ? { mode } : {}),
+        ...(contentDigest
+          ? {
+              expected_content_digest: contentDigest,
+              expected_status: promote ? "active" : "proposed",
+            }
+          : {}),
+      },
     },
   });
 }
@@ -196,21 +208,32 @@ export function watchStandingAnswers() {
   const seen = new Set();
   const prefix = notADecisionTarget("");
   const stopConfirmed = mutationConfirmations.subscribe((rows) => {
-    for (const target of Object.keys(rows ?? {})) {
+    for (const [target, entry] of Object.entries(rows ?? {})) {
+      const key = entry.key || target;
       if (
         (!target.startsWith(prefix) &&
           !target.startsWith(confirmRulingTarget("")) &&
+          !target.startsWith(liveRulingTarget("")) &&
           !target.startsWith(revokeTarget(""))) ||
-        seen.has(target)
+        seen.has(key)
       )
         continue;
-      seen.add(target);
+      seen.add(key);
+      void refreshBrief()?.catch?.(() => {});
+    }
+  });
+  const reviewed = new Set();
+  const stopReview = mutationOutbox.subscribe((rows) => {
+    for (const entry of rows) {
+      if (!needsRulingReview(entry) || reviewed.has(entry.key)) continue;
+      reviewed.add(entry.key);
       void refreshBrief()?.catch?.(() => {});
     }
   });
   stopListening = () => {
     stopCommitted();
     stopConfirmed();
+    stopReview();
   };
 }
 

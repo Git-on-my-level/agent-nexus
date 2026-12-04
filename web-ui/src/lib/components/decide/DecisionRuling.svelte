@@ -75,6 +75,7 @@
       const options = {
         id: ruling.ruling_id,
         question: ruling.question,
+        contentDigest: ruling.content_digest,
         href,
         mode,
       };
@@ -146,13 +147,14 @@
       {/each}
     </ul>
   {/if}
-  {#if target}
-    <MutationSendStatus {target} />
-  {:else if !open}
+  {#if !open}
     <p class="text-fg-muted" data-ruling-closed={status}>{statusCopy}</p>
-  {:else if crossWorkspace}
+  {/if}
+  {#if target && (!$mutationConfirmations[target] || open)}
+    <MutationSendStatus {target} />
+  {:else if open && crossWorkspace}
     <a class="ui-btn-secondary" {href}>Open in Decide</a>
-  {:else if canDecide}
+  {:else if open && canDecide}
     <div class="flex flex-wrap gap-2">
       <button
         type="button"

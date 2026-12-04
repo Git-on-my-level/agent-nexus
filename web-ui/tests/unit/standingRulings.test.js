@@ -12,6 +12,7 @@ const outbox = await vi.hoisted(async () => {
   return {
     enqueueLocalMutation: vi.fn(async (entry) => entry),
     mutationConfirmations: writable({}),
+    mutationOutbox: writable([]),
   };
 });
 vi.mock("$lib/mutationOutbox.js", () => outbox);
@@ -212,10 +213,15 @@ it("persists the confirmation key and requires a matching committed receipt", as
     id: "R-20261127-01",
     question: "Use the new routing rule",
     href: "/decide/ruling:R-20261127-01",
+    contentDigest: "R-20261127-01@1234567890abcdef",
   });
   const entry = outbox.enqueueLocalMutation.mock.calls[0][0];
   expect(entry.operation).toBe(RULING_CONFIRM);
   expect(entry.request.body.idempotency_key).toBe(entry.key);
+  expect(entry.request.body.expected_content_digest).toBe(
+    "R-20261127-01@1234567890abcdef",
+  );
+  expect(entry.request.body.expected_status).toBe("proposed");
   const client = {
     rulingsConfirm: vi
       .fn()
@@ -234,4 +240,35 @@ it("persists the confirmation key and requires a matching committed receipt", as
     [entry.request.id, entry.request.body],
     [entry.request.id, entry.request.body],
   ]);
+});
+
+it("keeps another matcher mode and legacy confirmations open for review", async () => {
+  const id = "R-20261127-01";
+  const digest = `${id}@1234567890abcdef`;
+  const ruling = {
+    ruling_id: id,
+    status: "active",
+    content_digest: digest,
+    matcher: { mode: "live" },
+  };
+  const client = {
+    rulingsConfirm: vi.fn().mockRejectedValue({ status: 409 }),
+    getBriefDecision: vi.fn().mockResolvedValue({
+      decision: { ruling_proposal: ruling },
+    }),
+  };
+  for (const body of [
+    { mode: "shadow", expected_content_digest: digest },
+    { mode: "live" },
+  ]) {
+    await expect(
+      sendStandingMutation(client, {
+        operation: RULING_CONFIRM,
+        request: { id, body },
+      }),
+    ).rejects.toMatchObject({
+      rulingReview: { status: "active", mode: "live" },
+    });
+  }
+  expect(client.getBriefDecision).toHaveBeenCalledWith(`ruling:${id}`);
 });

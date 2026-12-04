@@ -329,9 +329,6 @@ func recordMatcherHitsTx(ctx context.Context, tx *accessTx, id string, hits []ma
 }
 
 func (s *Store) confirmRulingMatcher(ctx context.Context, tx *accessTx, r *OperatingRuling, actor string, decision OperatingRulingDecision, now time.Time) (bool, error) {
-	if err := readRulingMatcher(ctx, tx, r); err != nil {
-		return false, err
-	}
 	if r.Matcher == nil {
 		if decision.Mode != "" {
 			return false, workInvalid("mode is only available for rulings with a matcher")

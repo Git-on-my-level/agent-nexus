@@ -2761,7 +2761,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Make the proposed rule authoritative.
 - Concepts: `inbox`, `write`
-- Error codes: `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `needs_relation`
+- Error codes: `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `needs_relation`, `ruling_changed`, `ruling_already_decided`, `ruling_relation_changed`
 - Output: Returns `{ ruling }`.
 - Agent notes: File one anx ask listing each ruling's content_digest with proposals "Confirm all" and "Hold"; after the human answers Confirm all, pass --decision event:<ask-id>.
 
