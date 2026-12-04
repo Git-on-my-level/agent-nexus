@@ -19,13 +19,13 @@ function reviewError(message, ruling = null) {
 
 /** Reconcile from the scoped decision lookup. A status code alone proves
  * neither delivery nor that the proposal has left Decide. */
-async function reconcile(client, id, body, error) {
+export async function reconcileRulingConfirmation(client, id, body, error) {
   let current;
   try {
     const result = await client.getBriefDecision(`ruling:${id}`);
     current = result?.decision?.ruling_proposal;
   } catch (readError) {
-    if (readError.status === 404)
+    if (readError?.status === 404)
       throw reviewError("This proposal is no longer available.");
   }
   if (current?.ruling_id !== id)
@@ -64,19 +64,4 @@ async function reconcile(client, id, body, error) {
     "This proposal is still open. Review it before confirming again.",
     current,
   );
-}
-
-export async function sendRulingConfirmation(client, { id, body }) {
-  try {
-    const result = await client.rulingsConfirm(id, body);
-    if (
-      result?.ruling?.ruling_id !== id ||
-      !["active", "revoked", "superseded"].includes(result.ruling.status)
-    )
-      throw new Error("Ruling confirmation receipt is incomplete.");
-    return result;
-  } catch (error) {
-    if (error.status !== 409 && error.status !== 404) throw error;
-    return reconcile(client, id, body, error);
-  }
 }

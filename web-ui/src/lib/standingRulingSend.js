@@ -22,7 +22,7 @@
 import { sendAskPolicyMutation } from "$lib/askPolicySend.js";
 import {
   RULING_CONFIRM,
-  sendRulingConfirmation,
+  reconcileRulingConfirmation,
 } from "$lib/rulingConfirmation.js";
 
 export const NOT_A_DECISION = "asks.not_a_decision";
@@ -233,8 +233,21 @@ export async function sendStandingMutation(client, entry, checkpoint) {
   if (entry.operation === SKIP) return sendSkip(client, entry.request);
   if (entry.operation === SKIP_MANY)
     return sendSkipMany(client, entry, checkpoint);
-  if (entry.operation === RULING_CONFIRM)
-    return sendRulingConfirmation(client, entry.request);
+  if (entry.operation === RULING_CONFIRM) {
+    const { id, body } = entry.request;
+    try {
+      const result = await client.rulingsConfirm(id, body);
+      if (
+        result?.ruling?.ruling_id !== id ||
+        !["active", "revoked", "superseded"].includes(result.ruling.status)
+      )
+        throw new Error("Ruling confirmation receipt is incomplete.");
+      return result;
+    } catch (error) {
+      if (error?.status !== 409 && error?.status !== 404) throw error;
+      return reconcileRulingConfirmation(client, id, body, error);
+    }
+  }
   if (entry.operation === RULING_REVOKE) {
     const result = await client.rulingsRevoke(entry.request.id);
     if (!result?.ruling?.id) throw new Error("Revoke receipt is incomplete.");
