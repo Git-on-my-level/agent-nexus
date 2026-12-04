@@ -53,7 +53,7 @@ func RunPrivateAccessCopyParity(ctx context.Context, source, state string, repor
 	if err := report(PrivateAccessCopyParityProgress{Phase: "workspace_migrations"}); err != nil {
 		return err
 	}
-	ws, err := initializeWorkspace(ctx, root, true)
+	ws, err := initializeWorkspace(ctx, root, workspaceInitOptions{offline: true})
 	if err != nil {
 		return err
 	}

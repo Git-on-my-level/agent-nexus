@@ -55,11 +55,23 @@ func NewLayout(root string) Layout {
 	}
 }
 
-func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace, error) {
-	return initializeWorkspace(ctx, workspaceRoot, false)
+type workspaceInitOptions struct {
+	offline            bool
+	requireRecoveryPin bool
 }
 
-func initializeWorkspace(ctx context.Context, workspaceRoot string, offline bool) (*Workspace, error) {
+// InitializeServingWorkspace is the core startup entry point. Existing
+// workspaces must have a verified rollback point before installing Phase 2.
+func InitializeServingWorkspace(ctx context.Context, workspaceRoot string) (*Workspace, error) {
+	return initializeWorkspace(ctx, workspaceRoot, workspaceInitOptions{requireRecoveryPin: true})
+}
+
+// InitializeWorkspace initializes disposable fixtures and migration tests.
+func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace, error) {
+	return initializeWorkspace(ctx, workspaceRoot, workspaceInitOptions{})
+}
+
+func initializeWorkspace(ctx context.Context, workspaceRoot string, options workspaceInitOptions) (*Workspace, error) {
 	if _, err := storagecodec.Environment(); err != nil {
 		return nil, err
 	}
@@ -67,7 +79,7 @@ func initializeWorkspace(ctx context.Context, workspaceRoot string, offline bool
 	if err != nil {
 		return nil, err
 	}
-	if offline {
+	if options.offline {
 		maintenanceConfig.enabled = false
 		maintenanceConfig.maxOpenConns = 1
 		maintenanceConfig.maxIdleConns = 1
@@ -118,6 +130,12 @@ func initializeWorkspace(ctx context.Context, workspaceRoot string, offline bool
 		_ = db.Close()
 		return nil, err
 	}
+	if options.requireRecoveryPin && storagecodec.StorageCompressionPhase2 {
+		if err := requirePre168RecoveryPin(ctx, db, true); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+	}
 	if err := applyWorkspaceMigrations(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -138,7 +156,7 @@ func initializeWorkspace(ctx context.Context, workspaceRoot string, offline bool
 		return nil, err
 	}
 
-	w := &Workspace{layout: layout, db: db, processLock: processLock, offline: offline}
+	w := &Workspace{layout: layout, db: db, processLock: processLock, offline: options.offline}
 	if err := w.initializeCompactAccessMetadata(ctx); err != nil {
 		_ = db.Close()
 		return nil, err

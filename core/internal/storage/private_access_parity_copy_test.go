@@ -30,7 +30,7 @@ VALUES('private','private','now','owner','{"pm_actor_id":"owner"}')`)
 	defer cleanup()
 	report := func(PrivateAccessCopyParityProgress) error { return nil }
 	scopeMust(t, stagePrivateAccessParitySource(ctx, source, root, report))
-	copyWS, err := initializeWorkspace(ctx, root, true)
+	copyWS, err := initializeWorkspace(ctx, root, workspaceInitOptions{offline: true})
 	scopeMust(t, err)
 	if copyWS.walWatchdog != nil || copyWS.db.Stats().MaxOpenConnections != 1 {
 		t.Fatal("qualification must use a single writer and no serving watchdog")

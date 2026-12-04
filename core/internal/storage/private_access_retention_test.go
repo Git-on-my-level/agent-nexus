@@ -108,8 +108,17 @@ func TestIndependentSeriesRetentionSkipsPublicDeletesAfterProvenance(t *testing.
 		_, err := ws.DB().Exec("DROP TRIGGER " + quoteSQLiteIdent(name) + "; " + unguarded)
 		scopeMust(t, err)
 	}
+	_, err := ws.DB().Exec(`UPDATE ra_private_independent
+SET legacy_parity_epoch=(SELECT version FROM resource_access_epoch WHERE singleton=1)`)
+	scopeMust(t, err)
 	scopeMust(t, ws.InitializePrivateAccessIndex(ctx))
-	_, err := ws.DB().Exec(`DELETE FROM ra_private_provenance_atoms WHERE source_kind='series'`)
+	var cleared, settled bool
+	scopeMust(t, ws.DB().QueryRow(`SELECT legacy_parity_epoch IS NULL,
+NOT EXISTS(SELECT 1 FROM ra_private_pending_scan) FROM ra_private_independent WHERE singleton=1`).Scan(&cleared, &settled))
+	if !cleared || !settled {
+		t.Fatalf("guard-only matcher upgrade must invalidate parity without rewinding the scan: cleared=%t settled=%t", cleared, settled)
+	}
+	_, err = ws.DB().Exec(`DELETE FROM ra_private_provenance_atoms WHERE source_kind='series'`)
 	scopeMust(t, err)
 	checkPrivateAccessRetentionDelete(t, ws)
 	_, err = ws.DB().Exec(`INSERT INTO series_daily(series,labels,day,n,last_ts,last_state)

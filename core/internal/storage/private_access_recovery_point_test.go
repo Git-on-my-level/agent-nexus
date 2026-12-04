@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,78 @@ import (
 	"testing"
 	"time"
 )
+
+func TestStartupRequiresRecordedPre168RecoveryPin(t *testing.T) {
+	ctx := context.Background()
+	for _, ledger := range []string{"schema_migrations", "scope_schema_migrations"} {
+		t.Run(ledger, func(t *testing.T) {
+			root := t.TempDir()
+			db := mainHistoryDatabase(t, root, compressionVersion-1)
+			_, err := db.Exec(`CREATE TABLE workspace_backup_runs(id TEXT PRIMARY KEY, offsite_status TEXT);
+INSERT INTO workspace_backup_runs VALUES('r2-snapshot','succeeded')`)
+			scopeMust(t, err)
+			if ledger == "scope_schema_migrations" {
+				tx, err := db.BeginTx(ctx, nil)
+				scopeMust(t, err)
+				scopeMust(t, InstallScopeMigration(ctx, tx))
+				scopeMust(t, tx.Commit())
+				ws := &Workspace{db: db, layout: NewLayout(root), processLock: &scopeProcessLease{refs: 1}}
+				scopeMust(t, ws.InstallScopeFormatFence(ctx))
+				scopeMust(t, ws.Close())
+			} else {
+				scopeMust(t, db.Close())
+			}
+			recovery := privateAccessRecoveryPointPath(root)
+			testPrivateAccessWorkspaceBackup(t, root, recovery, false)
+
+			for _, mode := range []string{"read-only", "off", "on"} {
+				t.Setenv("ANX_STORAGE_COMPRESSION", mode)
+				ws, err := InitializeServingWorkspace(ctx, root)
+				if !errors.Is(err, errPre168RecoveryUnpinned) {
+					if ws != nil {
+						ws.Close()
+					}
+					t.Fatalf("startup in %s with a bundle and offsite record but no pin: %v", mode, err)
+				}
+			}
+			db, err = openPrivateAccessDropPlanDB(root)
+			scopeMust(t, err)
+			var applied, installed bool
+			scopeMust(t, db.QueryRow(`SELECT EXISTS(SELECT 1 FROM `+ledger+` WHERE version=?),
+EXISTS(SELECT 1 FROM sqlite_schema WHERE name='storage_compression_state')`, compressionVersion).Scan(&applied, &installed))
+			scopeMust(t, db.Close())
+			if applied || installed {
+				t.Fatal("startup changed the Phase 2 schema before checking the pin")
+			}
+			scopeMust(t, RunPrivateAccessPreDrop(ctx, root, "pin-recovery", "", DefaultPrivateAccessBackupMaxAge))
+			// Serving relies on the recorded evidence. Operators can keep the
+			// verified bundle offline until prepare or drop needs it again.
+			scopeMust(t, os.Rename(recovery, recovery+"-offline"))
+			ws, err := InitializeServingWorkspace(ctx, root)
+			scopeMust(t, err)
+			scopeMust(t, ws.DB().QueryRow(`SELECT EXISTS(SELECT 1 FROM `+ledger+` WHERE version=?)`, compressionVersion).Scan(&applied))
+			if !applied {
+				t.Fatal("startup did not record migration 168 after pinning")
+			}
+			scopeMust(t, ws.Close())
+		})
+	}
+}
+
+func TestServingStartupBootstrapsEmptyWorkspace(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	for range 2 {
+		ws, err := InitializeServingWorkspace(ctx, root)
+		scopeMust(t, err)
+		var applied bool
+		scopeMust(t, ws.DB().QueryRow(`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=?)`, compressionVersion).Scan(&applied))
+		scopeMust(t, ws.Close())
+		if !applied {
+			t.Fatal("serving startup did not bootstrap migration 168")
+		}
+	}
+}
 
 func TestPrivateAccessPre168RecoveryOpensWithHistoricalReader(t *testing.T) {
 	binary := buildPrivateAccessHistoricalReader(t)
@@ -27,7 +100,7 @@ func TestPrivateAccessPre168RecoveryOpensWithHistoricalReader(t *testing.T) {
 	testPrivateAccessWorkspaceBackup(t, source, bundle, false)
 	before := privateAccessBackupTree(t, bundle)
 	scopeMust(t, RunPrivateAccessPreDrop(ctx, source, "pin-recovery", "", DefaultPrivateAccessBackupMaxAge))
-	upgraded, err := InitializeWorkspace(ctx, source)
+	upgraded, err := InitializeServingWorkspace(ctx, source)
 	scopeMust(t, err)
 	scopeMust(t, upgraded.Close())
 	db, err := openPrivateAccessDropPlanDB(source)

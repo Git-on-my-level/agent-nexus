@@ -56,7 +56,8 @@ FROM ra_private_independent WHERE singleton=1`, privateAccessRetainIndependentSe
 		}
 	}
 	if matcher && series && revision {
-		return nil
+		_, err := tx.ExecContext(ctx, `UPDATE ra_private_independent SET legacy_parity_epoch=NULL WHERE singleton=1`)
+		return err
 	}
 	// Start with fresh roots and spellings, including parents renamed by the
 	// previous binary. Compare remains authoritative while this scan runs.

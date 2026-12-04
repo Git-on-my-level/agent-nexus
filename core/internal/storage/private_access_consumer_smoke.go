@@ -37,6 +37,8 @@ var privateAccessSmokeCases = [...]privateAccessSmokeCase{
 	{name: "Ad hoc selectors and pending read proofs"},
 	{name: "Board summaries, reference projections and delivery"},
 	{name: "Document search and consumer tools"},
+	// Keep this case missing until a post-drop proof covers protected
+	// dependents of public targets that the sparse graph never reached.
 	{name: "Purge and handle reservation"},
 	{name: "Live series and full adapter deletion"},
 	{name: "Historical wakeups, revision content and pruned artifact manifests"},
@@ -151,7 +153,7 @@ func privateAccessSmokeBinarySHA256(ctx context.Context) (string, error) {
 }
 
 func retirePrivateAccessSmokeWorkspace(ctx context.Context, root, dir string) error {
-	ws, err := initializeWorkspace(ctx, root, true)
+	ws, err := initializeWorkspace(ctx, root, workspaceInitOptions{offline: true})
 	if err != nil {
 		return err
 	}
@@ -254,7 +256,7 @@ func openPrivateAccessSmokeWorkspace(ctx context.Context, root string) error {
 	if !retired {
 		return errors.New("consumer smoke fixture has no verified retirement fence")
 	}
-	ws, err := InitializeWorkspace(ctx, root)
+	ws, err := InitializeServingWorkspace(ctx, root)
 	if err != nil {
 		return err
 	}

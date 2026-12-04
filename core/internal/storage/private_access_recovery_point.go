@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -50,7 +51,47 @@ func pinPrivateAccessRecoveryPoint(ctx context.Context, db *sql.DB, root string)
 
 var errPre168RecoveryUnpinned = errors.New("no verified pre-168 recovery point is pinned in the workspace (run pin-recovery before Phase 2 schema is installed)")
 
-func verifyPrivateAccessRecoveryPoint(ctx context.Context, root string, live *sql.Tx) (PrivateAccessBackup, error) {
+// Startup trusts the receipt recorded by the offline pin command in this
+// database. Full restore verification belongs to offline maintenance, where
+// the operator can provide sufficient scratch space.
+func requirePre168RecoveryPin(ctx context.Context, db *sql.DB, allowEmpty bool) error {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if allowEmpty {
+		var empty bool
+		if err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS(SELECT 1 FROM sqlite_schema)`).Scan(&empty); err != nil || empty {
+			return err
+		}
+	}
+	ledger := "schema_migrations"
+	fenced, err := sqliteTableExists(ctx, tx, "scope_schema_migrations")
+	if err != nil {
+		return err
+	}
+	if fenced {
+		ledger = "scope_schema_migrations"
+	}
+	exists, err := sqliteTableExists(ctx, tx, ledger)
+	if err != nil {
+		return err
+	}
+	if exists {
+		var applied bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+ledger+` WHERE version=?)`, compressionVersion).Scan(&applied); err != nil || applied {
+			return err
+		}
+	}
+	_, err = readPrivateAccessRecoveryPin(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("migration %d: %w", compressionVersion, err)
+	}
+	return nil
+}
+
+func readPrivateAccessRecoveryPin(ctx context.Context, live *sql.Tx) (PrivateAccessBackup, error) {
 	var pinned PrivateAccessBackup
 	exists, err := sqliteTableExists(ctx, live, "ra_private_cutover_evidence")
 	if err != nil {
@@ -59,20 +100,36 @@ func verifyPrivateAccessRecoveryPoint(ctx context.Context, root string, live *sq
 	if !exists {
 		return pinned, errPre168RecoveryUnpinned
 	}
-	err = live.QueryRowContext(ctx, `SELECT backup_manifest_sha256,backup_sha256,snapshot_sha256
+	err = live.QueryRowContext(ctx, `SELECT backup_id,backup_manifest_sha256,backup_sha256,snapshot_sha256
 FROM ra_private_cutover_evidence WHERE step=?`, pre168RecoveryStep).
-		Scan(&pinned.ManifestSHA256, &pinned.SHA256, &pinned.SnapshotSHA256)
+		Scan(&pinned.ID, &pinned.ManifestSHA256, &pinned.SHA256, &pinned.SnapshotSHA256)
 	if errors.Is(err, sql.ErrNoRows) {
 		return pinned, errPre168RecoveryUnpinned
 	}
 	if err != nil {
 		return pinned, err
 	}
+	if pinned.ID == "" {
+		return PrivateAccessBackup{}, errors.New("invalid pre-168 recovery pin: missing backup ID")
+	}
+	for _, digest := range []string{pinned.ManifestSHA256, pinned.SHA256, pinned.SnapshotSHA256} {
+		if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != 32 {
+			return PrivateAccessBackup{}, errors.New("invalid pre-168 recovery pin: invalid backup digest")
+		}
+	}
+	return pinned, nil
+}
+
+func verifyPrivateAccessRecoveryPoint(ctx context.Context, root string, live *sql.Tx) (PrivateAccessBackup, error) {
+	pinned, err := readPrivateAccessRecoveryPin(ctx, live)
+	if err != nil {
+		return PrivateAccessBackup{}, err
+	}
 	proof, err := readPrivateAccessRecoveryBundle(ctx, root, nil)
 	if err != nil {
 		return proof, err
 	}
-	if proof.ManifestSHA256 != pinned.ManifestSHA256 || proof.SHA256 != pinned.SHA256 || proof.SnapshotSHA256 != pinned.SnapshotSHA256 {
+	if proof.ID != pinned.ID || proof.ManifestSHA256 != pinned.ManifestSHA256 || proof.SHA256 != pinned.SHA256 || proof.SnapshotSHA256 != pinned.SnapshotSHA256 {
 		return PrivateAccessBackup{}, errors.New("verified pre-168 recovery point does not match the workspace's pinned backup")
 	}
 	return proof, nil

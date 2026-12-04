@@ -22,15 +22,22 @@ func (w *Workspace) VerifyPrivateAccessLegacyParity(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, pair := range privateAccessParityRelations {
-		if err := verifyPrivateAccessParityRelation(ctx, tx, pair.name, pair.legacy, pair.independent); err != nil {
-			return err
-		}
+	if err := verifyPrivateAccessParityRelations(ctx, tx); err != nil {
+		return err
 	}
 	if err := recordPrivateAccessParity(ctx, tx, epoch); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func verifyPrivateAccessParityRelations(ctx context.Context, tx *sql.Tx) error {
+	for _, pair := range privateAccessParityRelations {
+		if err := verifyPrivateAccessParityRelation(ctx, tx, pair.name, pair.legacy, pair.independent); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func privateAccessParityEpoch(ctx context.Context, tx *sql.Tx) (int64, error) {

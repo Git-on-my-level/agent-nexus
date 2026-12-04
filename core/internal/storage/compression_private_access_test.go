@@ -26,7 +26,7 @@ func TestStorageCompressionUpgradesReleaseAHistoryTriggers(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "DROP TRIGGER "+name+";"+program); err != nil {
 		t.Fatal(err)
 	}
-	if err := configureOfflineCompression(ctx, db); err != nil {
+	if err := applyMigration(ctx, db, storageCompressionMigration); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRowContext(ctx, "SELECT sql FROM sqlite_schema WHERE name=?", name).Scan(&program); err != nil {

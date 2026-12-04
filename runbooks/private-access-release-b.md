@@ -40,6 +40,16 @@ alongside a hosted-style `workspace/` directory or under a standalone
 workspace. Supply `--backup` to use a specific bundle. The default age limit
 is 24 hours. A rejected newest bundle remains a blocker.
 
+For a compressed bundle, verification first counts the decoded SQLite bytes
+without writing them. The scratch volume must have room for the decoded
+database plus 8 GiB. Set `ANX_BACKUP_VERIFY_TMPDIR` to an existing directory
+on a large volume for `pin-recovery`, `plan`, `prepare` or `drop`. The default
+is the operating system's temp directory. Use private scratch outside the
+workspace and its backup bundles. Verification removes the decoded copy when
+it finishes or handles an interrupt. After a hard kill, the next compressed
+verification using that scratch directory removes the abandoned copy before
+checking available space.
+
 ## Qualify a disposable copy
 
 1. Stop workspace writers and take a verified backup before any Phase 2
@@ -56,13 +66,15 @@ is 24 hours. A rejected newest bundle remains a blocker.
 
    The command verifies the bundle at the fixed path and compares all SQLite
    schema and rows with the stopped workspace. It stores the matching hashes
-   in that database. Keep writers stopped until upgrading the copy. Plan,
-   prepare and new or resumed drop verify the historical bundle against those
-   pinned hashes. Migration 168 runs in every compression mode. A copy
-   upgraded without a pin stays blocked. If needed, start qualification again
-   in a fresh directory from a retained source that predates both the Release B
-   independent index and Phase 2 storage. Keep the separate current backup
-   for each cutover step.
+   in that database. Keep writers stopped until upgrading the copy. Serving
+   startup requires this record before applying migration 168 to an existing
+   workspace in any compression mode. A rolling or offsite backup alone cannot
+   satisfy the gate. A newly created, empty workspace can bootstrap directly.
+   Plan, prepare and new or resumed drop verify the historical bundle against
+   the pinned hashes. If a previous draft already upgraded a copy without a
+   pin, start qualification again from a retained source that predates both
+   the Release B independent index and Phase 2 storage. Keep the separate
+   current backup for each cutover step.
 
 2. Complete the Release A scan and provenance phases. Use `compare` and
    exercise ownership, selectors, streams and purge on the copy.
@@ -82,9 +94,12 @@ is 24 hours. A rejected newest bundle remains a blocker.
    separately checks row visibility against the released reader.
 5. The draft holds independent workspaces in compare mode. The eventual
    `drop` gate requires **on**, complete roots, closure, scans and provenance,
-   and parity at the current authorization epoch. Promotion changes the
-   epoch, so certify again in `on`. Take a second matching online backup
-   after certification and use it within the configured maximum age.
+   and parity at the current authorization epoch for roots, ledger-2 owners
+   and selector spellings. Promotion changes the epoch, so certify again in
+   `on`. Purge still blocks the consumer smoke until a proof covers protected
+   descendants of public targets the sparse graph never reached. Take a
+   second matching online backup after certification and use it within the
+   configured maximum age.
 6. The retirement job holds the serving lease throughout. Stop all other
    workspace writers, including older binaries that lack the lease.
    The first commit records the scope ledger marker 170 and the current

@@ -9,7 +9,6 @@ import (
 	"agent-nexus-core/internal/resourceaccess"
 )
 
-// Leave 166 and 167 free for the Release A journal and the stacked alias work.
 const compressionVersion = 168
 
 var storageCompressionMigration = migration{Version: compressionVersion, AfterApply: installStorageCompression, Verify: verifyStorageCompression}

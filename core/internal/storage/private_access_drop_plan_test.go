@@ -47,6 +47,7 @@ VALUES('private','private','now','owner','{"pm_actor_id":"owner"}')`)
 
 func TestPrivateAccessDropPlanPreservesRecoveryPoints(t *testing.T) {
 	ctx := context.Background()
+	t.Setenv(privateAccessBackupTempEnv, t.TempDir())
 	workspace := scopeFixture(t)
 	scopeMust(t, workspace.InitializePrivateAccessIndex(ctx))
 	root := workspace.Layout().RootDir
@@ -69,6 +70,55 @@ INSERT INTO workspace_backup_runs VALUES('keep','succeeded')`)
 	scopeMust(t, workspace.DB().QueryRow(`SELECT status FROM workspace_backup_runs WHERE id='keep'`).Scan(&record))
 	if record != "succeeded" {
 		t.Fatalf("recorded recovery point changed: %q", record)
+	}
+}
+
+func TestPrivateAccessDropStructuralParityLeavesPurgeBlocked(t *testing.T) {
+	ctx := context.Background()
+	ws := scopeFixture(t)
+	scopeMust(t, ws.InitializePrivateAccessIndex(ctx))
+	drainPrivateAccessMatcher(t, ws, true)
+	scopeMust(t, ws.preparePrivateAccessScratch(ctx))
+	drainPrivateAccessMatcher(t, ws, true)
+	db := ws.DB()
+	_, err := db.Exec(`UPDATE ra_private_control SET mode='on'`)
+	scopeMust(t, err)
+
+	for _, tc := range []struct{ relation, table, values string }{
+		{"root", "ra_private_roots", "'thread','test-parity',0,'owner'"},
+		{"closure", "ra_private_closure", "'thread','test-parity',0,'owner'"},
+		{"selector", "ra_private_spellings", "'thread','test-parity','selector','thread:test-parity',1,X'00',X'00'"},
+	} {
+		t.Run(tc.relation, func(t *testing.T) {
+			tx, err := db.BeginTx(ctx, nil)
+			scopeMust(t, err)
+			defer tx.Rollback()
+			_, err = tx.Exec("INSERT INTO " + tc.table + " VALUES(" + tc.values + ")")
+			scopeMust(t, err)
+			if err := verifyPrivateAccessParityRelations(ctx, tx); err == nil || !strings.Contains(err.Error(), tc.relation+" parity mismatch") {
+				t.Fatalf("certification accepted mismatched %s relation: %v", tc.relation, err)
+			}
+		})
+	}
+	scopeMust(t, ws.VerifyPrivateAccessLegacyParity(ctx))
+	status, err := readPrivateAccessDropStatus(ctx, db)
+	scopeMust(t, err)
+	if !status.LegacyParity || len(status.BlockedBy) != 0 {
+		t.Fatalf("three matching relations did not satisfy structural gate: %+v", status)
+	}
+	root := ws.Layout().RootDir
+	scopeMust(t, ws.Close())
+	_, err = RunPrivateAccessDrop(ctx, root, "", DefaultPrivateAccessBackupMaxAge)
+	if err == nil || !strings.Contains(err.Error(), "Purge and handle reservation: smoke case missing") {
+		t.Fatalf("structural parity did not leave the purge gate closed: %v", err)
+	}
+	raw, err := openPrivateAccessDropPlanDB(root)
+	scopeMust(t, err)
+	defer raw.Close()
+	var started bool
+	scopeMust(t, raw.QueryRow(`SELECT EXISTS(SELECT 1 FROM ra_private_retirement)`).Scan(&started))
+	if started {
+		t.Fatal("drop wrote its retirement journal without purge coverage")
 	}
 }
 
@@ -98,6 +148,7 @@ func TestPrivateAccessPinRejectsWorkspaceWithReleaseASchemaBefore168(t *testing.
 
 func TestPrivateAccessPrepareRequiresCurrentBackupAndRecordsEvidence(t *testing.T) {
 	ctx := context.Background()
+	t.Setenv(privateAccessBackupTempEnv, t.TempDir())
 	root := t.TempDir()
 	const age = DefaultPrivateAccessBackupMaxAge
 	pre168 := mainHistoryDatabase(t, root, 119)

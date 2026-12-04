@@ -16,8 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/klauspost/compress/zstd"
 )
 
 const DefaultPrivateAccessBackupMaxAge = 24 * time.Hour
@@ -313,33 +311,6 @@ func privateAccessFileDigest(ctx context.Context, path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
-}
-
-func privateAccessBackupSQLite(ctx context.Context, path string) (string, func(), error) {
-	if !strings.HasSuffix(path, ".zst") {
-		return path, func() {}, nil
-	}
-	source, err := openPrivateAccessBackupFile(path)
-	if err != nil {
-		return "", nil, err
-	}
-	defer source.Close()
-	reader, err := zstd.NewReader(privateAccessBackupReader{ctx, source}, zstd.WithDecoderConcurrency(1))
-	if err != nil {
-		return "", nil, err
-	}
-	defer reader.Close()
-	file, err := os.CreateTemp("", "anx-backup-verification-*.sqlite")
-	if err != nil {
-		return "", nil, err
-	}
-	cleanup := func() { _ = os.Remove(file.Name()) }
-	_, copyErr := io.Copy(file, privateAccessBackupReader{ctx, reader})
-	if err := errors.Join(copyErr, file.Close()); err != nil {
-		cleanup()
-		return "", nil, err
-	}
-	return file.Name(), cleanup, nil
 }
 
 func checkPrivateAccessBackupSidecars(path string) error {

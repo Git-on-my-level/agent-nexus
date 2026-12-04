@@ -181,6 +181,9 @@ func configureOfflineCompression(ctx context.Context, db *sql.DB) error {
 	if !applied {
 		return fmt.Errorf("workspace must have completed migration %d", accessRequestsMigration.Version)
 	}
+	if err := requirePre168RecoveryPin(ctx, db, false); err != nil {
+		return err
+	}
 	return applyMigrationToLedger(ctx, db, storageCompressionMigration, ledger)
 }
 
