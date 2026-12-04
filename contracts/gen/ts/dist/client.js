@@ -12124,7 +12124,10 @@ export const commandRegistry = [
             "not_found",
             "conflict",
             "idempotency_conflict",
-            "needs_relation"
+            "needs_relation",
+            "ruling_changed",
+            "ruling_already_decided",
+            "ruling_relation_changed"
         ],
         "concepts": [
             "inbox",
@@ -12144,6 +12147,18 @@ export const commandRegistry = [
                 {
                     "name": "decision_ref",
                     "type": "string"
+                },
+                {
+                    "name": "expected_content_digest",
+                    "type": "string"
+                },
+                {
+                    "name": "expected_status",
+                    "type": "string",
+                    "enum_values": [
+                        "active",
+                        "proposed"
+                    ]
                 },
                 {
                     "name": "mode",

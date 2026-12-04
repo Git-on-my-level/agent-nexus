@@ -111,6 +111,7 @@ const CLEAN_ASK = ask({ created_at: at(-1), age_seconds: 86_400 });
 const MATCHER_RULING = {
   id: "ruling-pending",
   ruling_id: "R-20261128-02",
+  content_digest: "R-20261128-02@8a6e4bc10f2d79c3",
   ref: "ruling:R-20261128-02",
   kind: "operating",
   status: "proposed",
@@ -293,6 +294,7 @@ const RULINGS = [
   {
     id: "R-20261125-03",
     ruling_id: "R-20261125-03",
+    content_digest: "R-20261125-03@28ad61fc7b3e9450",
     ref: "ruling:R-20261125-03",
     kind: "operating",
     status: "active",
@@ -710,13 +712,21 @@ test.describe("ask policy writes", () => {
     );
     await page.getByRole("button", { name: "Confirm as shadow only" }).click();
     await expect.poll(() => requests.rulingConfirm.length).toBe(1);
-    expect(requests.rulingConfirm[0]).toMatchObject({ mode: "shadow" });
+    expect(requests.rulingConfirm[0]).toMatchObject({
+      mode: "shadow",
+      expected_content_digest: MATCHER_RULING.content_digest,
+      expected_status: "proposed",
+    });
 
     await page.locator("[data-standing-rulings-toggle]").click();
     const shadow = page.locator(`[data-standing-ruling="${RULINGS[1].id}"]`);
     await shadow.locator("[data-standing-ruling-live]").click();
     await expect.poll(() => requests.rulingConfirm.length).toBe(2);
-    expect(requests.rulingConfirm[1]).toMatchObject({ mode: "live" });
+    expect(requests.rulingConfirm[1]).toMatchObject({
+      mode: "live",
+      expected_content_digest: RULINGS[1].content_digest,
+      expected_status: "active",
+    });
     await expect(shadow).toHaveAttribute("data-ruling-mode", "live");
   });
 
@@ -731,7 +741,13 @@ test.describe("ask policy writes", () => {
     await page.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect
       .poll(() => requests.rulingConfirm)
-      .toMatchObject([{ mode: "live" }]);
+      .toMatchObject([
+        {
+          mode: "live",
+          expected_content_digest: MATCHER_RULING.content_digest,
+          expected_status: "proposed",
+        },
+      ]);
     await page.locator("[data-standing-rulings-toggle]").click();
     await expect(
       page.locator(`[data-standing-ruling="${MATCHER_RULING.id}"]`),

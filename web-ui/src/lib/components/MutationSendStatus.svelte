@@ -13,6 +13,7 @@
     olderTabKeys,
   } from "$lib/outboxOperations.js";
   import { policyEditConflict } from "$lib/askPolicySend.js";
+  import { needsRulingReview } from "$lib/rulingConfirmation.js";
   import Time from "$lib/time/Time.svelte";
   import { attachmentFile } from "$lib/attachmentWork.js";
   let { target = "", entry: provided = null } = $props();
@@ -103,6 +104,38 @@
         Preferences changed before this request could be saved.
       </p>
       <a class="ui-prose-link" href={entry.href}>Review the latest</a>
+    {:else if needsRulingReview(entry)}
+      {@const current = entry.failure?.rulingReview}
+      <p class="mt-1 text-fg-muted">
+        {entry.failure?.status === 409
+          ? "Review the current ruling before confirming again."
+          : entry.failure?.message}
+      </p>
+      {#if current}
+        <p class="mt-2 text-fg">
+          {current.title} · <span class="capitalize">{current.status}</span>
+          {#if current.mode}
+            · {current.mode}{/if}
+          {#if current.supersededBy}
+            · replaced by {current.supersededBy}{/if}
+        </p>
+        <p class="mt-1 whitespace-pre-wrap break-words text-fg-muted">
+          {current.body}
+        </p>
+      {:else if entry.text}
+        <p class="mt-2 text-fg">{entry.text}</p>
+      {/if}
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <a class="ui-prose-link" href={entry.href} data-sveltekit-reload
+          >Review latest ruling</a
+        >
+        <button type="button" class="ui-btn-secondary" onclick={keepInDecide}
+          >Discard saved confirmation</button
+        >
+      </div>
+      {#if localError}<p class="mt-1 text-danger-text" role="alert">
+          {localError}
+        </p>{/if}
     {:else if entry.state !== "sent" && isSkip}
       <p class="mt-1 text-fg-muted">
         {olderTab

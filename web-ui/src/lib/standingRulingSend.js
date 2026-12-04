@@ -20,9 +20,13 @@
  * its own adapters. Ask policy edits and decisions are in `askPolicySend.js`.
  */
 import { sendAskPolicyMutation } from "$lib/askPolicySend.js";
+import {
+  RULING_CONFIRM,
+  reconcileRulingConfirmation,
+} from "$lib/rulingConfirmation.js";
 
 export const NOT_A_DECISION = "asks.not_a_decision";
-export const RULING_CONFIRM = "rulings.confirm";
+export { RULING_CONFIRM };
 export const RULING_CREATE = "rulings.create";
 export const RULING_REVOKE = "rulings.revoke";
 export const SKIP = "inbox.skip";
@@ -231,13 +235,21 @@ export async function sendStandingMutation(client, entry, checkpoint) {
     return sendSkipMany(client, entry, checkpoint);
   if (entry.operation === RULING_CONFIRM) {
     const { id, body } = entry.request;
-    const result = await client.rulingsConfirm(id, body);
-    if (
-      result?.ruling?.ruling_id !== id ||
-      !["active", "revoked", "superseded"].includes(result.ruling.status)
-    )
-      throw new Error("Ruling confirmation receipt is incomplete.");
-    return result;
+    // A saved request from an older UI cannot identify the proposal it showed.
+    if (!body.expected_content_digest || !body.expected_status)
+      return reconcileRulingConfirmation(client, id, body);
+    try {
+      const result = await client.rulingsConfirm(id, body);
+      if (
+        result?.ruling?.ruling_id !== id ||
+        !["active", "revoked", "superseded"].includes(result.ruling.status)
+      )
+        throw new Error("Ruling confirmation receipt is incomplete.");
+      return result;
+    } catch (error) {
+      if (error?.status !== 409 && error?.status !== 404) throw error;
+      return reconcileRulingConfirmation(client, id, body, error);
+    }
   }
   if (entry.operation === RULING_REVOKE) {
     const result = await client.rulingsRevoke(entry.request.id);

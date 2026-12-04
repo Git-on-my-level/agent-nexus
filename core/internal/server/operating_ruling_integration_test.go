@@ -162,6 +162,75 @@ func TestOperatingRulingDecideAndProjection(t *testing.T) {
 	hostStatus(t, status, 409, denied)
 }
 
+func TestGuardedOperatingRulingConfirmation(t *testing.T) {
+	requireIntegrationTest(t)
+	env := newAuthIntegrationEnv(t, authIntegrationOptions{bootstrapToken: testBootstrapToken})
+	ctx := context.Background()
+	human := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "ruling-human", "ruling-human-actor", "ruling-human", "ruling-human-token")
+	agent := seedNotificationTestAgent(t, env, "ruling.guard")
+	const id = "R-20261128-01"
+	propose := func(key, body string) string {
+		t.Helper()
+		status, result := hostHTTP(t, "POST", env.server.URL+"/rulings/propose", agent.AccessToken, map[string]any{
+			"ruling_id": id, "title": "Routing rule", "topic": "routing", "scope": "workspace",
+			"body": body, "source_quote": "The original source.", "idempotency_key": key,
+		})
+		hostStatus(t, status, 201, result)
+		return result["ruling"].(map[string]any)["content_digest"].(string)
+	}
+	confirm := func(key, digest string) (int, map[string]any) {
+		t.Helper()
+		return hostHTTP(t, "POST", env.server.URL+"/rulings/"+id+"/confirm", human.AccessToken, map[string]any{
+			"idempotency_key": key, "expected_content_digest": digest, "expected_status": "proposed",
+		})
+	}
+	expectError := func(status int, body map[string]any, wantStatus int, code string) {
+		t.Helper()
+		hostStatus(t, status, wantStatus, body)
+		if body["error"].(map[string]any)["code"] != code {
+			t.Fatalf("wanted error %s, got %v", code, body)
+		}
+	}
+	original := propose("original", "Use the old host.")
+	status, result := hostHTTP(t, "POST", env.server.URL+"/rulings/withdraw", agent.AccessToken, map[string]any{
+		"ruling_ids": []string{id}, "idempotency_key": "withdraw",
+	})
+	hostStatus(t, status, 200, result)
+	status, result = confirm("withdrawn", original)
+	expectError(status, result, 404, "not_found")
+	status, result = hostHTTP(t, "GET", env.server.URL+"/brief/decisions/ruling:"+id, human.AccessToken, nil)
+	expectError(status, result, 404, "not_found")
+
+	current := propose("replacement", "Use the new host.")
+	status, result = confirm("stale", original)
+	expectError(status, result, 409, "ruling_changed")
+	status, result = hostHTTP(t, "GET", env.server.URL+"/brief", human.AccessToken, nil)
+	hostStatus(t, status, 200, result)
+	if rows := result["decisions"].([]any); len(rows) != 1 {
+		t.Fatalf("replacement should still be pending: %v", rows)
+	}
+	status, recorded := confirm("current", current)
+	hostStatus(t, status, 200, recorded)
+	status, result = confirm("current", current)
+	hostStatus(t, status, 200, result)
+	if !reflect.DeepEqual(recorded, result) {
+		t.Fatalf("guarded confirmation must replay its receipt: %v", result)
+	}
+	status, result = confirm("other-key", current)
+	expectError(status, result, 409, "ruling_already_decided")
+	status, result = hostHTTP(t, "GET", env.server.URL+"/brief/decisions/ruling:"+id, human.AccessToken, nil)
+	hostStatus(t, status, 200, result)
+	ruling := result["decision"].(map[string]any)["ruling_proposal"].(map[string]any)
+	if ruling["status"] != "active" || ruling["content_digest"] != current {
+		t.Fatalf("wanted current ruling for reconciliation, got %v", ruling)
+	}
+	status, result = hostHTTP(t, "GET", env.server.URL+"/brief/decisions?limit=0", human.AccessToken, nil)
+	hostStatus(t, status, 200, result)
+	if result["total"] != float64(0) {
+		t.Fatalf("confirmed ruling counted as pending: %v", result)
+	}
+}
+
 func TestOperatingRulingPageAndConcurrentAliases(t *testing.T) {
 	requireIntegrationTest(t)
 	env := newAuthIntegrationEnv(t, authIntegrationOptions{bootstrapToken: testBootstrapToken})

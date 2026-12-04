@@ -6220,7 +6220,7 @@ paths:
       x-anx-streaming: {mode: none}
       x-anx-concepts: [inbox, write]
       x-anx-stability: beta
-      x-anx-error-codes: [invalid_request, human_required, not_found, conflict, idempotency_conflict, needs_relation]
+      x-anx-error-codes: [invalid_request, human_required, not_found, conflict, idempotency_conflict, needs_relation, ruling_changed, ruling_already_decided, ruling_relation_changed]
       parameters:
         - { name: ruling_id, in: path, required: true, schema: { $ref: '#/components/schemas/OperatingRulingID' } }
       requestBody:
@@ -6235,6 +6235,8 @@ paths:
                 idempotency_key: { type: string, minLength: 1, maxLength: 256 }
                 mode: {type: string, enum: [shadow, live], description: A human may confirm a matcher in shadow or live when workspace policy permits its effect. An already confirmed shadow matcher can also be promoted to live.}
                 decision_ref: { type: string, maxLength: 256, description: "event:<ask-id> of an ask listing this ruling's content_digest that a human answered Confirm all or Confirm <ruling_id>. Required for agents." }
+                expected_content_digest: { type: string, maxLength: 64, description: The content_digest shown to the reader. A different digest returns ruling_changed before confirmation. }
+                expected_status: { type: string, enum: [proposed, active], description: The state shown to the reader. A different state returns ruling_already_decided. Use proposed for confirmation and active for promotion. }
       responses:
         '200':
           description: The confirmed ruling.
