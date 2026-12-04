@@ -27,7 +27,10 @@ type Policy struct {
 	// released reader. The storage connector may use it after proving mode
 	// off inside the consuming read snapshot.
 	PrivateAccessOffRead func(context.Context, string) string
-	Check                func(context.Context, QueryRower, any) error
+	// PrivateAccessSettledRead compiles the independent reader after the
+	// connector pins mode on and a settled projection in the read snapshot.
+	PrivateAccessSettledRead func(context.Context, string) string
+	Check                    func(context.Context, QueryRower, any) error
 }
 type policyKey struct{}
 

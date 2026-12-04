@@ -22,6 +22,7 @@ import (
 	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/storage"
 	"agent-nexus-core/internal/storagecodec"
+	"agent-nexus-core/internal/testutil/privateaccessfixture"
 )
 
 type accessInventory struct {
@@ -265,7 +266,7 @@ func TestResourceAccessInventoryTracksHelperWriters(t *testing.T) {
 
 func TestResourceAccessStorageInventory(t *testing.T) {
 	ctx := context.Background()
-	ws, err := storage.InitializeWorkspace(ctx, t.TempDir())
+	ws, err := storage.InitializeWorkspace(ctx, privateaccessfixture.NewPinnedRoot(ctx, t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,6 +309,25 @@ func TestResourceAccessStorageInventory(t *testing.T) {
 	}
 	if err = ws.CutoverCompactAccess(cutover, proof); err != nil {
 		t.Fatal(err)
+	}
+	for done := false; !done; {
+		done, err = ws.MaintainPrivateAccessProvenanceBatch(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for done := false; !done; {
+		done, err = ws.MaintainPrivateAccessBatch(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	privateaccessfixture.Prepare(t, ws)
+	for done := false; !done; {
+		done, err = ws.MaintainPrivateAccessBatch(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	for table, cols := range liveAccessColumns(t, ws.DB()) {
 		for _, col := range cols {

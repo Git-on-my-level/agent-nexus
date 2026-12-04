@@ -305,6 +305,9 @@ func withRequestAccessPolicy(ctx context.Context, scope AccessScope, epochTable 
 	}
 	p.ReadOnDB = func(c context.Context, db resourceaccess.QueryRower, query string, args []any) (string, []any) {
 		c = privateAccessReadContext(c, db)
+		if privateAccessSettledRead(c) && canCompileSettledPrivateAccess(query) {
+			return scopeRead(c, query), args
+		}
 		if pin, ok := c.Value(pinnedDenialKey{}).(pinnedDenial); ok && (!candidates || pin.snapshot.inventory) && !pin.snapshot.candidates && pin.db == db && pin.scope == scope && epochTable == "resource_access_epoch" && resourceaccess.AnonymousSQLParameters(query) {
 			scoped, needsBinding := scopedReadSnapshotQuery(c, query, pin.snapshot, true)
 			if !needsBinding {
@@ -326,6 +329,10 @@ func withRequestAccessPolicy(ctx context.Context, scope AccessScope, epochTable 
 			if !usesScope {
 				return scoped, args
 			}
+			visit, _ := c.Value(overviewVisitValidationKey{}).(bool)
+			if privateAccessReader(c) && !visit {
+				return scoped, args
+			}
 			state.Lock()
 			if !state.candidatePrepared {
 				var epoch int64
@@ -339,7 +346,7 @@ func withRequestAccessPolicy(ctx context.Context, scope AccessScope, epochTable 
 			}
 			empty := state.snapshot
 			state.Unlock()
-			if visit, _ := c.Value(overviewVisitValidationKey{}).(bool); visit && empty != nil {
+			if visit && empty != nil {
 				return scopeReadWithSnapshot(c, query, empty), append([]any{empty.rows}, args...)
 			}
 			return scoped, args

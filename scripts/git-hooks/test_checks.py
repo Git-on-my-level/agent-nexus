@@ -242,6 +242,7 @@ class RepoTest(unittest.TestCase):
         self.assertIn(("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./..."), self.fast_commands({"VERSION"}))
 
     def test_prepush_contract_and_hook_changes_keep_focused_checks(self):
+        self.write("contracts/reviewlinks/links.go", "package reviewlinks\n")
         changed = {"contracts/visualreport/chart.go", "scripts/git-hooks/checks.py",
                    "web-ui/src/lib/visualReportCharts.js", "Makefile"}
         with patch.object(checks, "run") as run, patch.object(checks, "contract_drift") as drift, \

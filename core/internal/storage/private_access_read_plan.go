@@ -10,14 +10,14 @@ import (
 
 // Pooled scoped reads hold a deferred snapshot through the result cursor.
 // An independent mode probe could choose legacy SQL after a cutover raced it.
-func (c *scopeConnection) privateAccessReadSnapshot(ctx context.Context, conn driver.QueryerContext) (driver.Tx, bool, error) {
+func (c *scopeConnection) privateAccessReadSnapshot(ctx context.Context, conn driver.QueryerContext) (driver.Tx, string, error) {
 	snapshot, err := c.BeginTx(ctx, driver.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, false, err
+		return nil, "", err
 	}
-	rows, err := conn.QueryContext(ctx, resourceaccess.PrivateAccessModeSQL, nil)
+	rows, err := conn.QueryContext(ctx, resourceaccess.PrivateAccessReadModeSQL, nil)
 	if err != nil {
-		return snapshot, false, err
+		return snapshot, "", err
 	}
 	var mode [1]driver.Value
 	err = rows.Next(mode[:])
@@ -25,7 +25,8 @@ func (c *scopeConnection) privateAccessReadSnapshot(ctx context.Context, conn dr
 		c.invalidate()
 		err = errors.Join(err, closeErr)
 	}
-	return snapshot, mode[0] == "off", err
+	s, _ := mode[0].(string)
+	return snapshot, s, err
 }
 
 func (c *scopeConnection) finishPrivateAccessRead(snapshot driver.Tx, err error) error {

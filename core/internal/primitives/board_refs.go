@@ -66,7 +66,7 @@ func loadBoardTypedRefStringsByBoardIDs(ctx context.Context, q sqlRowsQuerier, b
 // from materializing every membership.
 const boardListCardRefCap = 20
 
-func loadBoardCardRefPreview(ctx context.Context, q sqlRowsQuerier, boardIDs []string, cap int) (map[string][]string, map[string]bool, error) {
+func loadBoardCardRefPreview(ctx context.Context, q sqlRowsQuerier, boardIDs []string, cap int, settled bool) (map[string][]string, map[string]bool, error) {
 	out := make(map[string][]string, len(boardIDs))
 	truncated := map[string]bool{}
 	if cap < 1 {
@@ -79,8 +79,12 @@ func loadBoardCardRefPreview(ctx context.Context, q sqlRowsQuerier, boardIDs []s
 		query := `SELECT target_id FROM main.ref_edges
 			WHERE source_type='board' AND source_id=? AND edge_type=? AND target_type='card'`
 		if scope, scoped := accessScopeFrom(ctx); scoped && privateAccessReader(ctx) {
-			next := privateAccessVisible(scope, "'card'", "target_id")
-			query += " AND " + privateAccessInlineDecision("CASE WHEN "+privateAccessOn+" THEN ("+next+") ELSE 1 END")
+			if settled {
+				query += " AND " + privateAccessOwnerVisible(scope, "'card'", "target_id")
+			} else {
+				next := privateAccessVisible(scope, "'card'", "target_id")
+				query += " AND " + privateAccessInlineDecision("CASE WHEN "+privateAccessOn+" THEN ("+next+") ELSE 1 END")
+			}
 		}
 		rows, err := q.QueryContext(ctx, query+` ORDER BY target_id LIMIT ?`, boardID, refEdgeTypeBoardCard, cap+1)
 		if err != nil {
@@ -110,7 +114,7 @@ func loadBoardCardRefPreview(ctx context.Context, q sqlRowsQuerier, boardIDs []s
 		}
 		out[boardID] = uniqueSortedStrings(refs)
 	}
-	if err := dropDeniedBoardCardRefs(ctx, q, out, truncated); err != nil {
+	if err := dropDeniedBoardCardRefs(ctx, q, out, settled); err != nil {
 		return nil, nil, err
 	}
 	return out, truncated, nil
@@ -118,7 +122,7 @@ func loadBoardCardRefPreview(ctx context.Context, q sqlRowsQuerier, boardIDs []s
 
 // dropDeniedBoardCardRefs removes preview refs whose card id is denied to this
 // reader. The probe seeks admission owners by id and does not scan membership.
-func dropDeniedBoardCardRefs(ctx context.Context, q sqlRowsQuerier, out map[string][]string, _ map[string]bool) error {
+func dropDeniedBoardCardRefs(ctx context.Context, q sqlRowsQuerier, out map[string][]string, settled bool) error {
 	scope, ok := accessScopeFrom(ctx)
 	if !ok {
 		return nil
@@ -166,7 +170,7 @@ func dropDeniedBoardCardRefs(ctx context.Context, q sqlRowsQuerier, out map[stri
 		  AND r.id IN (SELECT value FROM json_each(?)) AND ` + constraint
 	if privateAccessReader(ctx) {
 		var denied string
-		denied, args = cardDenialSQL(ctx, "j.value")
+		denied, args = cardDenialSQL(ctx, "j.value", settled)
 		query = `SELECT j.value FROM json_each(?) j WHERE ` + denied
 	}
 	rows, err := q.QueryContext(ctx, query, append([]any{string(encoded)}, args...)...)

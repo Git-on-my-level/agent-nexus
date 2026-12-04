@@ -5,12 +5,16 @@ This runbook describes the repository-level release and verification process for
 Control-plane SaaS operations and release gates live in the private
 `agent-nexus-saas/controlplane` repo.
 
-Storage compression Phase 1 can roll back directly to v0.13.86 on workspaces
-that have only used those releases. It ships readers and vacuum changes while
-keeping schema version 163 and raw writes. Phase 2 introduces migration 164
-in every mode, so a live rollback can use Phase 1. Returning to v0.13.86 after
-migration 164 requires a verified pre-migration backup. See the
+Storage compression Phase 1 shipped readers and vacuum changes while
+keeping schema version 163 and raw writes. Its historical v0.13.86 rollback
+test is skipped by the Phase 2 build. Phase 2 introduces migration 168
+in every mode. Phase 1 can decode packed values and rejects migration 168
+on format-fenced workspaces. Returning to v0.13.86 after
+migration 168 requires a verified pre-migration backup. See the
 [storage compression reference](../core/docs/storage-compression.md).
+
+Use the [private access index Release B checklist](private-access-release-b.md)
+for workspace qualification and the forward-only maintenance gate.
 
 ## Pre-release checks
 

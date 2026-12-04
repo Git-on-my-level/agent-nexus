@@ -11,16 +11,20 @@ import (
 
 type resourceAccessCheckKey struct{}
 
+func workspacePrivateAccessContext(ctx context.Context) context.Context {
+	if resourceaccess.PrivateAccessReleaseAEnabled() {
+		return primitives.WithPrivateAccessIndex(ctx)
+	}
+	return ctx
+}
+
 func attachResourceAccessScope(r *http.Request, opts handlerOptions) {
 	scope := primitives.AccessScope{}
 	if principal, ok := cachedAuthenticatedPrincipal(r); ok {
 		scope.ActorID = principal.ActorID
 		scope.AuthAdmin = isAuthAdminPrincipal(principal)
 	}
-	parent := r.Context()
-	if resourceaccess.PrivateAccessReleaseAEnabled() {
-		parent = primitives.WithPrivateAccessIndex(parent)
-	}
+	parent := workspacePrivateAccessContext(r.Context())
 	ctx := primitives.WithAccessScope(parent, scope)
 	if (r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/stream/")) || (r.Method == http.MethodPost && (r.URL.Path == "/refs/resolve" || r.URL.Path == "/inbox/responses" || strings.HasPrefix(r.URL.Path, "/inbox/") && strings.HasSuffix(r.URL.Path, "/respond"))) {
 		ctx = primitives.WithRequestAccessScope(parent, scope)

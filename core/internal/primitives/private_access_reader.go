@@ -9,6 +9,7 @@ import (
 )
 
 type privateAccessReaderKey struct{}
+type privateAccessSettledReadKey struct{}
 
 // WithPrivateAccessIndex enables the installed workspace's reader switch.
 // Keep this on the parent context so rebinding a principal or opening a
@@ -30,21 +31,44 @@ func privateAccessReadContext(ctx context.Context, q resourceaccess.QueryRower) 
 	if _, inTx := q.(*sql.Tx); inTx && privateAccessReader(ctx) {
 		// Probe in the same transaction as the consuming read.
 		var mode string
-		if q.QueryRowContext(ctx, resourceaccess.PrivateAccessModeSQL).Scan(&mode) == nil && mode == "off" {
-			return withReleasedAccessReader(ctx)
+		if q.QueryRowContext(ctx, resourceaccess.PrivateAccessReadModeSQL).Scan(&mode) == nil {
+			switch mode {
+			case "off":
+				return withReleasedAccessReader(ctx)
+			case "independent":
+				return withSettledPrivateAccessReader(ctx)
+			}
 		}
 	}
 	return ctx
 }
 
-const privateAccessSettingsCTE = `_anx_private_settings(mode,pending,seeded) AS MATERIALIZED (
-SELECT mode,p.singleton IS NOT NULL,COALESCE(p.phase>=2,1)
-FROM main.ra_private_control c LEFT JOIN main.ra_private_pending_scan p USING(singleton)
-WHERE c.singleton=1)`
+func withSettledPrivateAccessReader(ctx context.Context) context.Context {
+	return context.WithValue(ctx, privateAccessSettledReadKey{}, true)
+}
+
+func privateAccessSettledRead(ctx context.Context) bool {
+	settled, _ := ctx.Value(privateAccessSettledReadKey{}).(bool)
+	return settled && privateAccessReader(ctx)
+}
+
+func canCompileSettledPrivateAccess(query string) bool {
+	query = strings.ToLower(query)
+	return !strings.Contains(query, "_anx_") && !strings.Contains(query, "resource_access_external_edges")
+}
+
+const privateAccessSettingsCTE = `_anx_private_settings(mode,pending,seeded,independent) AS MATERIALIZED (
+SELECT mode,p.singleton IS NOT NULL,COALESCE(p.phase>=2,1),i.enabled
+FROM main.ra_private_control c
+CROSS JOIN main.ra_private_independent i
+LEFT JOIN main.ra_private_pending_scan p ON p.singleton=c.singleton
+WHERE c.singleton=1 AND i.singleton=1)`
 
 const privateAccessOn = `(SELECT mode FROM _anx_private_settings)='on'`
 const privateAccessReady = `(SELECT pending FROM _anx_private_settings)=0`
+const privateAccessIndependent = `(SELECT independent FROM _anx_private_settings)=1`
 const privateAccessClosureSeeded = `(SELECT seeded FROM _anx_private_settings)`
+const privateAccessSettled = `(SELECT mode='on' AND independent AND NOT pending FROM _anx_private_settings)=1`
 
 func choosePrivateAccess(kind, old, next string) string {
 	return privateAccessDecision(kind, old, next, next, privateAccessReady)
@@ -72,7 +96,7 @@ func privateAccessDuringScan(ready, pending string) string {
 // Search the specified vertex's owner key. SQLite's owner column has no
 // affinity, preserving legacy numeric-owner semantics.
 func privateAccessVisible(scope AccessScope, kind, id string) string {
-	return "(" + privateAccessOwnerVisible(scope, kind, id) + " AND " + privateAccessDuringScan("1", privateAccessPendingVertex(kind, id)) + ")"
+	return "(" + privateAccessOwnerVisible(scope, kind, id) + " AND " + privateAccessDuringScan("1", privateAccessPendingVertex(scope, kind, id)) + ")"
 }
 
 func privateAccessOwnerVisible(scope AccessScope, kind, id string) string {
@@ -93,13 +117,18 @@ func privateAccessActive(scope AccessScope) string {
 }
 
 func privateAccessCleanRef(scope AccessScope, value string, folded bool) string {
+	ready := privateAccessSettledRef(scope, value, folded)
+	return privateAccessDuringScan(ready, privateAccessPendingRef(scope, value, folded)+
+		` AND (NOT (`+privateAccessIndependent+`) OR (`+ready+`))`)
+}
+
+func privateAccessSettledRef(scope AccessScope, value string, folded bool) string {
 	match := `p.ref=` + value
 	if folded {
 		match = `p.atom=unhex(` + resourceaccess.AtomKeySQL(value) + `)`
 	}
-	ready := `NOT EXISTS(SELECT 1 FROM main.ra_private_spellings p WHERE ` + match +
+	return `NOT EXISTS(SELECT 1 FROM main.ra_private_spellings p WHERE ` + match +
 		` AND p.mode='selector' AND p.is_ref=1 AND NOT (` + privateAccessOwnerVisible(scope, "p.kind", "p.id") + `))`
-	return privateAccessDuringScan(ready, privateAccessPendingRef(scope, value, folded))
 }
 
 func privateAccessCleanAtom(scope AccessScope, atom string) string {
@@ -117,13 +146,17 @@ WHERE CASE WHEN ` + resourceaccess.TextReferenceMatchSQL(atom, "p.ref") + ` THEN
 }
 
 func privateAccessCleanAtoms(scope AccessScope, atoms string, input ...string) string {
-	ready := `CASE WHEN ` + privateAccessActive(scope) + ` THEN NOT EXISTS(
-SELECT 1 FROM json_each(` + atoms + `) j WHERE NOT (` + privateAccessCleanAtom(scope, "j.value") + `)) ELSE 1 END`
-	pending := privateAccessPendingAtoms(scope, atoms)
+	ready := privateAccessSettledAtoms(scope, atoms)
+	pending := privateAccessPendingAtoms(scope, atoms) + ` AND (NOT (` + privateAccessIndependent + `) OR (` + ready + `))`
 	if len(input) != 0 {
 		pending = `CASE WHEN length(CAST(` + input[0] + ` AS BLOB))>262144 THEN 0 ELSE ` + pending + ` END`
 	}
 	return privateAccessDuringScan(ready, pending)
+}
+
+func privateAccessSettledAtoms(scope AccessScope, atoms string) string {
+	return `CASE WHEN ` + privateAccessActive(scope) + ` THEN NOT EXISTS(
+SELECT 1 FROM json_each(` + atoms + `) j WHERE NOT (` + privateAccessCleanAtom(scope, "j.value") + `)) ELSE 1 END`
 }
 
 // The three disjoint index ranges skip labels the reader is allowed to see.
@@ -143,7 +176,17 @@ func privateAccessDeniedCTEs(scope AccessScope, released string) string {
 	return privateAccessSettingsCTE + ", " + released + `, _anx_denied(kind,id) AS MATERIALIZED (
 SELECT kind,id FROM _anx_released_denied WHERE NOT (` + privateAccessOn + `)
 UNION SELECT kind,id FROM (` + privateAccessDeniedLabels(scope) + `)
-UNION ` + privateAccessPendingRows() + `)`
+UNION ` + privateAccessPendingRows(scope) + `)`
+}
+
+const privateAccessAtomInput = "(SELECT atoms FROM _anx_private_input)"
+const privateAccessAtomInputCTE = "_anx_private_input(atoms) AS (VALUES(?))"
+
+func privateAccessSettledValuesAllowed(ctx context.Context, q queryRower, scope AccessScope, atoms string) (bool, error) {
+	var allowed bool
+	err := q.QueryRowContext(ctx, "WITH RECURSIVE "+privateAccessAtomInputCTE+
+		" SELECT "+privateAccessSettledAtoms(scope, privateAccessAtomInput), atoms).Scan(&allowed)
+	return allowed, err
 }
 
 func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessScope, atoms string, candidate bool) (bool, error) {
@@ -161,12 +204,23 @@ func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessS
 		}
 		return allowed, tx.Commit()
 	}
-	const atomInput = "(SELECT atoms FROM _anx_private_input)"
-	cte := "_anx_private_input(atoms) AS (VALUES(?))"
+	const atomInput = privateAccessAtomInput
+	cte := privateAccessAtomInputCTE
 	var mode string
-	if _, inTx := q.(*sql.Tx); candidate || inTx {
+	_, inTx := q.(*sql.Tx)
+	if candidate || inTx {
 		if err := q.QueryRowContext(ctx, resourceaccess.PrivateAccessModeSQL).Scan(&mode); err != nil {
 			return false, err
+		}
+		// Off and compare need only the released mode probe. Check independent
+		// readiness for on in the same snapshot before choosing private SQL.
+		if mode == "on" && inTx {
+			if err := q.QueryRowContext(ctx, resourceaccess.PrivateAccessReadModeSQL).Scan(&mode); err != nil {
+				return false, err
+			}
+			if mode == "independent" {
+				return privateAccessSettledValuesAllowed(ctx, q, scope, atoms)
+			}
 		}
 	}
 	var legacy string
@@ -197,7 +251,7 @@ WHERE j.value=d.ref COLLATE NOCASE OR (` + resourceaccess.TextReferenceCandidate
 		if mode != "off" {
 			legacy = "CASE WHEN EXISTS (" + deniedRootSQL(scope) + ") THEN " + legacy + " ELSE 1 END"
 		}
-		cte += ", " + accessReaderCTEs(scope, legacy, nil, false, false, mode != "off")
+		cte += ", " + accessReaderCTEs(scope, legacy, nil, false, false, mode != "off", false)
 	}
 	var allowed bool
 	decision := legacy
@@ -209,14 +263,17 @@ WHERE j.value=d.ref COLLATE NOCASE OR (` + resourceaccess.TextReferenceCandidate
 	return allowed, err
 }
 
-func privateAccessSeriesDefinition(scope AccessScope) string {
+func privateAccessSeriesDefinition(scope AccessScope, settled bool) string {
 	const prefix = `substr(json_array(def.name),1,length(json_array(def.name))-1)||','`
 	const seriesRange = `p.kind='series' AND p.id>=` + prefix + `||'"' AND p.id<` + prefix + `||'#'`
 	unknown := privateAccessSeriesUnknownActive(scope) + ` AND EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name)`
 	denied := `EXISTS(SELECT 1 FROM main.ra_private_closure p WHERE ` + seriesRange +
 		` AND (` + candidateRootConstraintSQL(scope, "p") + `))`
+	if settled {
+		return "(" + denied + " OR " + unknown + ")"
+	}
 	pending := `NOT COALESCE(` + resourceaccess.CompactReaderSQL + `,0) OR
-EXISTS(SELECT 1 FROM (` + privateAccessPendingRows() + `) p WHERE ` + seriesRange + `)`
+EXISTS(SELECT 1 FROM (` + privateAccessPendingRows(scope) + `) p WHERE ` + seriesRange + `)`
 	return `((` + unknown + `) OR (` + denied + `) OR ` + privateAccessDuringScan("0", pending) + `)`
 }
 

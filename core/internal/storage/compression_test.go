@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,7 +24,7 @@ import (
 func requireStorageCompressionPhase2(t *testing.T) {
 	t.Helper()
 	if !storagecodec.StorageCompressionPhase2 {
-		t.Skip("storage packing and migration 164 ship in phase 2")
+		t.Skip("storage packing and migration 168 ship in phase 2")
 	}
 }
 
@@ -227,7 +228,7 @@ func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
 	requireStorageCompressionPhase2(t)
 	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
 	ctx := context.Background()
-	db := mainHistoryDatabase(t, t.TempDir(), compressionVersion-1)
+	db := mainHistoryDatabase(t, t.TempDir(), accessRequestsMigration.Version)
 	defer db.Close()
 	installReleasedCompressionSchema(t, db)
 	verify := func() error {
@@ -267,8 +268,8 @@ func TestStorageCompressionPreservesArtifactOwnershipOnUpgrade(t *testing.T) {
 		return snapshot
 	}
 	originalEdges := artifactEdges()
-	// Use the same schema-only upgrade as the offline tool.
-	if err := configureOfflineCompression(ctx, db); err != nil {
+	// Exercise the schema rewrite in isolation from the operator's backup gate.
+	if err := applyMigration(ctx, db, storageCompressionMigration); err != nil {
 		t.Fatal(err)
 	}
 	if err := verify(); err != nil {
@@ -412,7 +413,7 @@ func TestStorageCompressionMigrationRejectsUnrewrittenReaders(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			db := mainHistoryDatabase(t, t.TempDir(), compressionVersion-1)
+			db := mainHistoryDatabase(t, t.TempDir(), accessRequestsMigration.Version)
 			defer db.Close()
 			if _, err := db.ExecContext(ctx, tc.query); err != nil {
 				t.Fatal(err)
@@ -431,25 +432,33 @@ func TestStorageCompressionMigrationRejectsUnrewrittenReaders(t *testing.T) {
 
 func TestOfflineStorageCompressionRequiresAndRecordsMigrations(t *testing.T) {
 	requireStorageCompressionPhase2(t)
-	for _, version := range []int{compressionVersion - 2, compressionVersion - 1} {
+	for _, version := range []int{admissionLedger1Version, accessRequestsMigration.Version} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			ctx := context.Background()
-			db := mainHistoryDatabase(t, t.TempDir(), version)
+			root := t.TempDir()
+			db := mainHistoryDatabase(t, root, version)
 			defer db.Close()
 			progress, err := StorageCompressionStatus(ctx, db)
 			if err != nil || len(progress) != 0 {
-				t.Fatalf("status before migration 164 = %v, %v", progress, err)
+				t.Fatalf("status before migration 168 = %v, %v", progress, err)
 			}
 			err = configureOfflineCompression(ctx, db)
-			if version < compressionVersion-1 {
+			if version < accessRequestsMigration.Version {
 				if err == nil {
 					t.Fatal("offline compression accepted an older migration ledger")
 				}
 				return
 			}
-			if err != nil {
-				t.Fatal(err)
+			if !errors.Is(err, errPre168RecoveryUnpinned) {
+				t.Fatalf("offline compression accepted a missing recovery pin: %v", err)
 			}
+			scopeMust(t, db.Close())
+			testPrivateAccessWorkspaceBackup(t, root, privateAccessRecoveryPointPath(root), false)
+			scopeMust(t, RunPrivateAccessPreDrop(ctx, root, "pin-recovery", "", DefaultPrivateAccessBackupMaxAge))
+			db, err = sql.Open("sqlite", sqliteDSN(NewLayout(root).DatabasePath))
+			scopeMust(t, err)
+			defer db.Close()
+			scopeMust(t, configureOfflineCompression(ctx, db))
 			var recorded bool
 			if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=?)`, compressionVersion).Scan(&recorded); err != nil || !recorded {
 				t.Fatalf("offline compression did not record migration: %t, %v", recorded, err)

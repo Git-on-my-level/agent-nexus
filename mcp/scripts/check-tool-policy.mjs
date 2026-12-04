@@ -36,7 +36,8 @@ function unquote(value) {
 function parsePolicy(text) {
   const commands = new Map();
   const hostedDefaultCommands = [];
-  let inCommands = false;
+  const localCoreCommands = new Map();
+  let commandSection = null;
   let inHostedDefaultCommands = false;
   let currentID = "";
 
@@ -45,14 +46,14 @@ function parsePolicy(text) {
     if (!line || line.trimStart().startsWith("#")) {
       continue;
     }
-    if (line === "commands:") {
-      inCommands = true;
+    if (line === "commands:" || line === "local_core_commands:") {
+      commandSection = line === "commands:" ? commands : localCoreCommands;
       inHostedDefaultCommands = false;
       continue;
     }
     if (line === "hosted_default_commands:") {
       inHostedDefaultCommands = true;
-      inCommands = false;
+      commandSection = null;
       currentID = "";
       continue;
     }
@@ -64,30 +65,30 @@ function parsePolicy(text) {
       }
       inHostedDefaultCommands = false;
     }
-    if (!inCommands) {
+    if (!commandSection) {
       continue;
     }
 
     const commandMatch = line.match(/^  "([^"]+)":\s*$/);
     if (commandMatch) {
       currentID = commandMatch[1];
-      if (commands.has(currentID)) {
+      if (commandSection.has(currentID)) {
         throw new Error(`duplicate policy command ${currentID}`);
       }
-      commands.set(currentID, {});
+      commandSection.set(currentID, {});
       continue;
     }
 
     const fieldMatch = line.match(/^    ([a-z_]+):\s*(.+)$/);
     if (fieldMatch && currentID) {
-      commands.get(currentID)[fieldMatch[1]] = unquote(fieldMatch[2]);
+      commandSection.get(currentID)[fieldMatch[1]] = unquote(fieldMatch[2]);
       continue;
     }
 
     throw new Error(`unsupported policy YAML line: ${rawLine}`);
   }
 
-  return { commands, hostedDefaultCommands };
+  return { commands, hostedDefaultCommands, localCoreCommands };
 }
 
 function commandGroup(command) {
@@ -112,47 +113,70 @@ function markdownTable(headers, rows) {
 }
 
 function isStandaloneExposed(classification) {
-  return classification === "exposed_read" || classification === "exposed_write" || classification === "adapted";
+  return (
+    classification === "exposed_read" ||
+    classification === "exposed_write" ||
+    classification === "adapted"
+  );
 }
 
-function buildReport(metadata, policy, hostedDefaultSet) {
+function buildReport(metadata, policy, hostedDefaultSet, localCoreCommands) {
   const commands = metadata.commands.map((command) => ({
     ...command,
     group: commandGroup(command),
     policy: policy.get(command.command_id),
   }));
 
-  const groupRows = countBy(commands, (command) => command.group).map(([group, count]) => [
-    group,
-    String(count),
-  ]);
-  const classificationRows = countBy(commands, (command) => command.policy.classification).map(
-    ([classification, count]) => [classification, String(count)],
+  const groupRows = countBy(commands, (command) => command.group).map(
+    ([group, count]) => [group, String(count)],
   );
+  const classificationRows = countBy(
+    commands,
+    (command) => command.policy.classification,
+  ).map(([classification, count]) => [classification, String(count)]);
   const surfaceRows = [
     [
       "standalone default",
-      String(commands.filter((command) => isStandaloneExposed(command.policy.classification)).length),
+      String(
+        commands.filter((command) =>
+          isStandaloneExposed(command.policy.classification),
+        ).length,
+      ),
       "exposed_read + exposed_write + adapted",
     ],
     [
       "hosted default",
-      String(commands.filter((command) => hostedDefaultSet.has(command.command_id)).length),
+      String(
+        commands.filter((command) => hostedDefaultSet.has(command.command_id))
+          .length,
+      ),
       "explicit read-only private-app allowlist",
     ],
     [
       "gated",
-      String(commands.filter((command) => command.policy.classification.startsWith("gated_")).length),
+      String(
+        commands.filter((command) =>
+          command.policy.classification.startsWith("gated_"),
+        ).length,
+      ),
       "requires explicit admin/sensitive policy scope",
     ],
     [
       "adapted",
-      String(commands.filter((command) => command.policy.classification === "adapted").length),
+      String(
+        commands.filter(
+          (command) => command.policy.classification === "adapted",
+        ).length,
+      ),
       "provider compatibility adapters",
     ],
     [
       "unsupported",
-      String(commands.filter((command) => command.policy.classification.startsWith("unsupported_")).length),
+      String(
+        commands.filter((command) =>
+          command.policy.classification.startsWith("unsupported_"),
+        ).length,
+      ),
       "not represented as direct MCP tools in v1",
     ],
   ];
@@ -168,6 +192,11 @@ function buildReport(metadata, policy, hostedDefaultSet) {
       command.policy.reason,
     ]);
 
+  const localCoreRows = [...localCoreCommands].map(([command, entry]) => [
+    command,
+    entry.classification,
+    entry.reason,
+  ]);
   return `# MCP Tool Coverage
 
 Generated from \`contracts/gen/meta/commands.json\` and \`mcp/policy/default_tool_policy.yaml\`.
@@ -191,6 +220,10 @@ ${markdownTable(["Surface", "Commands", "Rule"], surfaceRows)}
 ## Command Inventory
 
 ${markdownTable(["Command", "Group", "Method", "Path", "Classification", "Reason"], commandRows)}
+
+## Local core commands
+
+${markdownTable(["Command", "Classification", "Reason"], localCoreRows)}
 `;
 }
 
@@ -211,7 +244,9 @@ function main() {
     );
   }
 
-  const metadataIDs = new Set(metadata.commands.map((command) => command.command_id));
+  const metadataIDs = new Set(
+    metadata.commands.map((command) => command.command_id),
+  );
   for (const command of metadata.commands) {
     const entry = policy.get(command.command_id);
     if (!entry) {
@@ -219,7 +254,9 @@ function main() {
       continue;
     }
     if (!validClassifications.has(entry.classification)) {
-      errors.push(`${command.command_id} has invalid classification ${entry.classification || ""}`);
+      errors.push(
+        `${command.command_id} has invalid classification ${entry.classification || ""}`,
+      );
     }
     if (!entry.reason || entry.reason.length < 8) {
       errors.push(`${command.command_id} needs a stable reason`);
@@ -227,17 +264,34 @@ function main() {
   }
   for (const policyID of policy.keys()) {
     if (!metadataIDs.has(policyID)) {
-      errors.push(`policy entry ${policyID} is not in generated command metadata`);
+      errors.push(
+        `policy entry ${policyID} is not in generated command metadata`,
+      );
+    }
+  }
+  for (const [command, entry] of parsedPolicy.localCoreCommands) {
+    if (
+      !command.startsWith("anx-core ") ||
+      entry.classification !== "gated_admin" ||
+      (entry.reason || "").length < 8
+    ) {
+      errors.push(
+        `local core command ${command} requires gated_admin and a stable reason`,
+      );
     }
   }
   for (const commandID of hostedDefaultSet) {
     if (!metadataIDs.has(commandID)) {
-      errors.push(`hosted default command ${commandID} is not in generated command metadata`);
+      errors.push(
+        `hosted default command ${commandID} is not in generated command metadata`,
+      );
       continue;
     }
     const entry = policy.get(commandID);
     if (!entry || entry.classification !== "exposed_read") {
-      errors.push(`hosted default command ${commandID} must be classified exposed_read`);
+      errors.push(
+        `hosted default command ${commandID} must be classified exposed_read`,
+      );
     }
   }
 
@@ -248,16 +302,27 @@ function main() {
     process.exit(1);
   }
 
-  const report = buildReport(metadata, policy, hostedDefaultSet);
+  const report = buildReport(
+    metadata,
+    policy,
+    hostedDefaultSet,
+    parsedPolicy.localCoreCommands,
+  );
   if (writeReport) {
     fs.writeFileSync(reportPath, report);
-  } else if (fs.existsSync(reportPath) && fs.readFileSync(reportPath, "utf8") !== report) {
-    console.error("tool policy error: mcp/docs/tool-coverage.md is stale; run with --write-report");
+  } else if (
+    fs.existsSync(reportPath) &&
+    fs.readFileSync(reportPath, "utf8") !== report
+  ) {
+    console.error(
+      "tool policy error: mcp/docs/tool-coverage.md is stale; run with --write-report",
+    );
     process.exit(1);
   }
 
-  const classifications = countBy(metadata.commands, (command) =>
-    policy.get(command.command_id).classification,
+  const classifications = countBy(
+    metadata.commands,
+    (command) => policy.get(command.command_id).classification,
   )
     .map(([classification, count]) => `${classification}=${count}`)
     .join(" ");

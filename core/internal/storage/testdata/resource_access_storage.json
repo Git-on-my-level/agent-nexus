@@ -1350,6 +1350,11 @@
       "resource_id": "scope:resource-alias",
       "resource_type": "scope:resource-alias"
     },
+    "revision_alias_positions": {
+      "alias_handle": "internal:reader-cursor",
+      "resource_id": "internal:reader-cursor",
+      "resource_type": "internal:reader-cursor"
+    },
     "router_message_positions": {
       "event_id": "internal:reader-cursor",
       "sort_time": "internal:reader-cursor"

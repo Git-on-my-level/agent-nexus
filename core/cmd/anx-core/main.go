@@ -222,7 +222,7 @@ func main() {
 	}
 	defer tempLease.Close()
 	sqlite3.Xsqlite3_temp_directory = tempLease.NativePath
-	workspace, err := storage.InitializeWorkspace(context.Background(), workspaceRoot)
+	workspace, err := storage.InitializeServingWorkspace(context.Background(), workspaceRoot)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to initialize workspace storage: %v\n", err)
 		os.Exit(1)

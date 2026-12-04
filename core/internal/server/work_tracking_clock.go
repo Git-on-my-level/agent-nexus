@@ -208,5 +208,5 @@ func trackingDeliveryPayload(n primitives.TrackingNotice, title, text, workspace
 
 // DeliveryAccessContext starts a fresh recipient boundary on every queue read.
 func DeliveryAccessContext(ctx context.Context, principal string) context.Context {
-	return primitives.WithRequestAccessScope(ctx, primitives.AccessScope{ActorID: principal})
+	return primitives.WithRequestAccessScope(workspacePrivateAccessContext(ctx), primitives.AccessScope{ActorID: principal})
 }

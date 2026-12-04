@@ -72,6 +72,25 @@ hosted_default_commands:
   - "work.ungrouped"
   - "work.observations.list"
   - "work.refresh.get"
+local_core_commands:
+  "anx-core storage-maintenance drop-legacy-access-index":
+    classification: gated_admin
+    reason: "Local workspace database maintenance requires filesystem access, a human operator, and an explicit action."
+  "anx-core storage-maintenance drop-legacy-access-index status":
+    classification: gated_admin
+    reason: "Reports local workspace retirement readiness to a human operator."
+  "anx-core storage-maintenance drop-legacy-access-index plan":
+    classification: gated_admin
+    reason: "Checks the current backup and the pre-168 recovery point and reports local retirement readiness."
+  "anx-core storage-maintenance drop-legacy-access-index prepare":
+    classification: gated_admin
+    reason: "Switches the local projection under the serving lease after parity and verification of both recovery points."
+  "anx-core storage-maintenance drop-legacy-access-index verify-parity":
+    classification: gated_admin
+    reason: "Records a parity proof under the serving lease or qualifies a checkpointed read-only source with a dedicated scratch copy."
+  "anx-core storage-maintenance drop-legacy-access-index drop":
+    classification: gated_admin
+    reason: "Explicit forward-only local retirement requires a stopped workspace, the current binary's consumer smoke and both verified recovery points."
 commands:
   "sync.enable":
     classification: unsupported_shell_shaped

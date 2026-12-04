@@ -158,10 +158,21 @@ func TestPublicRevisionBatchResolvesHandleWhenIdentityMisses(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := plan.String()
-	if strings.Contains(text, "SCAN _row") || strings.Contains(text, "SCAN r") || strings.Contains(text, "SCAN route") || !strings.Contains(text, "idx_access_identity_key") || !strings.Contains(text, "(document_id=? AND revision_number=?)") {
-		t.Fatalf("revision routing lost bounded indexes: %s", text)
+	if strings.Contains(text, "SCAN _row") || strings.Contains(text, "SCAN r") {
+		t.Fatalf("revision routing scanned a canonical relation: %s", text)
 	}
-
+	for _, seek := range []string{
+		"idx_document_revisions_routing_id (revision_id=?)",
+		"idx_documents_revision_routing_id (id=?)",
+		"idx_documents_revision_routing_handle (handle=?)",
+		"idx_resource_handle_aliases_routing (resource_type=? AND alias_handle=?)",
+		"idx_resource_access_tombstones_kind_ref (kind=? AND ref=?)",
+		"(document_id=? AND revision_number=?)",
+	} {
+		if !strings.Contains(text, seek) {
+			t.Fatalf("revision routing lost index seek %q: %s", seek, text)
+		}
+	}
 }
 
 func TestEventRefBatchUsesIndexedIDAndHandleSelectors(t *testing.T) {

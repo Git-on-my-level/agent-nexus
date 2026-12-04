@@ -120,7 +120,7 @@ func (s *Store) ListBoards(ctx context.Context, filter BoardListFilter) ([]Board
 	if err != nil {
 		return nil, "", err
 	}
-	cardByBoard, cardRefsTruncated, err := loadBoardCardRefPreview(ctx, s.db, boardIDs, boardListCardRefCap)
+	cardByBoard, cardRefsTruncated, err := loadBoardCardRefPreview(ctx, s.db, boardIDs, boardListCardRefCap, s.pinnedPrivateAccessSettled(ctx))
 	if err != nil {
 		return nil, "", err
 	}

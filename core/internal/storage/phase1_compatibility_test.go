@@ -26,12 +26,12 @@ func TestPhase1WorkspaceSchemaMatchesV01386(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	var version, mode, compression164 int
+	var version, mode, compression168 int
 	if err := w.DB().QueryRowContext(ctx, "SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 167 {
 		t.Fatalf("migration version = %d, %v", version, err)
 	}
-	if err := w.DB().QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations WHERE version=164").Scan(&compression164); err != nil || compression164 != 0 {
-		t.Fatalf("phase 2 migration 164 applied = %d, %v", compression164, err)
+	if err := w.DB().QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations WHERE version=168").Scan(&compression168); err != nil || compression168 != 0 {
+		t.Fatalf("phase 2 migration 168 applied = %d, %v", compression168, err)
 	}
 	if err := w.DB().QueryRowContext(ctx, "PRAGMA auto_vacuum").Scan(&mode); err != nil || mode != 2 {
 		t.Fatalf("auto_vacuum = %d, %v", mode, err)

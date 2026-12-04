@@ -76,7 +76,7 @@ func verifyCompressionProgram(kind, name, program string) error {
 			program = triggerUpdateOf.ReplaceAllString(head, "on ") + " begin " + rest
 		}
 	}
-	if name == "access_artifacts_update" {
+	if name == "access_artifacts_update" || name == "ra_private_pruned_artifact_replace" {
 		// The exact encoding-change guard intentionally compares physical bytes.
 		program = strings.Replace(program, normalizeCompressionSQL(artifactManifestEncodingOnly), "1", 1)
 	}

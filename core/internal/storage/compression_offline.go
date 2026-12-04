@@ -42,7 +42,7 @@ func ReadStorageCompressionStatus(ctx context.Context, workspaceRoot string) ([]
 
 // CompressStorageOffline shares the serving worker's rewrites and takes the
 // serving lease and an exclusive SQLite connection. It installs and records
-// only the compression migration, after verifying the preceding ledger entry.
+// only the compression migration, after verifying the required access requests migration.
 func CompressStorageOffline(ctx context.Context, workspaceRoot, blobRoot string, vacuum bool) (OfflineCompressionResult, error) {
 	mode, err := storagecodec.RequestedMode()
 	result := OfflineCompressionResult{Mode: mode}
@@ -89,7 +89,11 @@ func CompressStorageOffline(ctx context.Context, workspaceRoot, blobRoot string,
 	if err := configureOfflineCompression(ctx, db); err != nil {
 		return result, err
 	}
-	result.Classes, err = compressionSizes(ctx, db, blobRoot)
+	tables, err := activeCompressionTables(ctx, db)
+	if err != nil {
+		return result, err
+	}
+	result.Classes, err = compressionSizes(ctx, db, blobRoot, tables)
 	if err != nil {
 		return result, err
 	}
@@ -119,7 +123,7 @@ func CompressStorageOffline(ctx context.Context, workspaceRoot, blobRoot string,
 	if err := verifyQuickCheck(ctx, db); err != nil {
 		return result, err
 	}
-	after, err := compressionSizes(ctx, db, blobRoot)
+	after, err := compressionSizes(ctx, db, blobRoot, tables)
 	if err != nil {
 		return result, err
 	}
@@ -146,13 +150,39 @@ func configureOfflineCompression(ctx context.Context, db *sql.DB) error {
 	}
 	if fenced {
 		ledger = "scope_schema_migrations"
+		tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		retired, err := verifyCompactionRetirement(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if retired {
+			var applied bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM scope_schema_migrations WHERE version=?)`,
+				compressionVersion).Scan(&applied); err != nil {
+				return err
+			}
+			if !applied {
+				return fmt.Errorf("retired workspace is missing compression migration %d", compressionVersion)
+			}
+			return verifyStorageCompression(ctx, tx)
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
 	}
 	var applied bool
-	if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM "+ledger+" WHERE version=?)", compressionVersion-1).Scan(&applied); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM "+ledger+" WHERE version=?)", accessRequestsMigration.Version).Scan(&applied); err != nil {
 		return err
 	}
 	if !applied {
-		return fmt.Errorf("workspace must have completed migration %d", compressionVersion-1)
+		return fmt.Errorf("workspace must have completed migration %d", accessRequestsMigration.Version)
+	}
+	if err := requirePre168RecoveryPin(ctx, db, false); err != nil {
+		return err
 	}
 	return applyMigrationToLedger(ctx, db, storageCompressionMigration, ledger)
 }
@@ -183,9 +213,9 @@ func drainOfflineFreelist(ctx context.Context, db *sql.DB) (int64, error) {
 	return reclaimed, nil
 }
 
-func compressionSizes(ctx context.Context, db *sql.DB, root string) ([]CompressionBytes, error) {
+func compressionSizes(ctx context.Context, db *sql.DB, root string, tables []compressionTable) ([]CompressionBytes, error) {
 	var sizes []CompressionBytes
-	for _, table := range compressionTables {
+	for _, table := range tables {
 		size := CompressionBytes{Class: table.table}
 		q := "SELECT coalesce(sum(length(CAST(" + table.payload + " AS BLOB))),0) FROM " + table.table
 		if err := db.QueryRowContext(ctx, q).Scan(&size.PayloadBefore); err != nil {

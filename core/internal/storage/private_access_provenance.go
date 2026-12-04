@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"agent-nexus-core/internal/sqliteutil"
+	"agent-nexus-core/internal/resourceaccess"
 )
 
 // Keep this additive migration outside the authority ledger. The previous
@@ -84,7 +84,8 @@ func initializePrivateAccessIndexAtVersion(ctx context.Context, db *sql.DB, rele
 		if err := tx.QueryRowContext(ctx, `SELECT version FROM ra_private_migration`).Scan(&version); err != nil {
 			return err
 		}
-		if version != privateAccessPreviewVersion && version != releaseVersion {
+		if version != privateAccessPreviewVersion && version != releaseVersion &&
+			!(version == privateAccessIndependentVersion && releaseVersion == privateAccessReleaseAVersion) {
 			return fmt.Errorf("unsupported private access journal version %d; open this workspace with an Agent Nexus build that supports that journal version", version)
 		}
 		if err := installPrivateAccessIndex(ctx, tx); err != nil {
@@ -124,7 +125,7 @@ func (w *Workspace) MaintainPrivateAccessProvenanceBatch(ctx context.Context) (b
 }
 
 func (w *Workspace) maintainPrivateAccessProvenance(ctx context.Context, limit int) (bool, error) {
-	tx, cleanup, err := sqliteutil.BeginMaintenanceChunk(ctx, w.db)
+	tx, cleanup, err := w.beginPrivateAccessBatch(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -140,14 +141,13 @@ type privateProvenancePage struct {
 	table, key, insert string
 }
 
-var privateAccessProvenancePages = []privateProvenancePage{
-	{"resource_access_edges", "rowid", ""},
-	// The origin-leading unique index can scan all historical wakeups for
-	// every page. Use the integer primary key to bound the filtered copy.
-	{"resource_access_admission_keys", "key_id", `INSERT INTO ra_private_provenance_wakeups
+var privateAccessProvenancePages = [resourceaccess.PrivateAccessProvenanceComplete]privateProvenancePage{
+	resourceaccess.PrivateAccessProvenanceAtoms: {"resource_access_edges", "rowid", ""},
+	// Seek the integer primary key to bound the filtered copy per page.
+	resourceaccess.PrivateAccessProvenanceWakeups: {"resource_access_admission_keys", "key_id", `INSERT INTO ra_private_provenance_wakeups
 SELECT id,ref,navigation,atom FROM resource_access_admission_keys NOT INDEXED
 WHERE origin='historical_wakeup' AND key_id BETWEEN ? AND ? ON CONFLICT DO NOTHING`},
-	{"resource_access_tombstones", "rowid", `INSERT INTO ra_private_provenance_tombstones
+	resourceaccess.PrivateAccessProvenanceTombstones: {"resource_access_tombstones", "rowid", `INSERT INTO ra_private_provenance_tombstones
 SELECT kind,id,ref,owner FROM resource_access_tombstones WHERE rowid BETWEEN ? AND ? ON CONFLICT DO NOTHING`},
 }
 

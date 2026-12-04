@@ -18,6 +18,9 @@ func (w *Workspace) initializeCompactAccessMetadata(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
+	if retired, err := verifyCompactionRetirement(ctx, tx); err != nil || retired {
+		return err
+	}
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS resource_access_compact_control(singleton INTEGER PRIMARY KEY CHECK(singleton=1), reader INTEGER NOT NULL DEFAULT 0 CHECK(reader IN (0,1,2)), stable INTEGER NOT NULL DEFAULT 0, generation INTEGER NOT NULL DEFAULT 0, raw_cursor INTEGER, raw_done INTEGER NOT NULL DEFAULT 0, force_legacy INTEGER NOT NULL DEFAULT 0 CHECK(force_legacy IN (0,1)))`,
 		`INSERT INTO resource_access_compact_control(singleton) VALUES(1) ON CONFLICT DO NOTHING`,
@@ -61,6 +64,9 @@ func (w *Workspace) InitializeCompactAccessShadow(ctx context.Context) (err erro
 		return err
 	}
 	defer cleanup()
+	if retired, err := verifyCompactionRetirement(ctx, tx); err != nil || retired {
+		return err
+	}
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS resource_access_compact_edges (
  edge_id INTEGER PRIMARY KEY, target_key BLOB NOT NULL CHECK(typeof(target_key)='blob' AND length(target_key)=32))`,
@@ -125,6 +131,9 @@ func (w *Workspace) maintainCompactAccessChunk(ctx context.Context, limit int) (
 		return false, err
 	}
 	defer cleanup()
+	if retired, err := verifyCompactionRetirement(ctx, tx); err != nil || retired {
+		return retired, err
+	}
 	var cursor sql.NullInt64
 	var done bool
 	if err = tx.QueryRowContext(ctx, `SELECT cursor,done FROM resource_access_compact_job WHERE singleton=1`).Scan(&cursor, &done); err != nil {

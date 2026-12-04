@@ -366,3 +366,14 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | workspace.dashboard.pins.list | workspace | GET | /workspace/dashboard/pins | exposed_read | Read only the requesting principal's ordered dashboard pins. |
 | workspace.dashboard.pins.set | workspace | PUT | /workspace/dashboard/pins | exposed_write | Reversibly replace only the requesting principal's dashboard pins. |
 | workspace.dashboard.set | workspace | PUT | /workspace/dashboard | exposed_write | Reversible workspace dashboard document pin. |
+
+## Local core commands
+
+| Command | Classification | Reason |
+| --- | --- | --- |
+| anx-core storage-maintenance drop-legacy-access-index | gated_admin | Local workspace database maintenance requires filesystem access, a human operator, and an explicit action. |
+| anx-core storage-maintenance drop-legacy-access-index status | gated_admin | Reports local workspace retirement readiness to a human operator. |
+| anx-core storage-maintenance drop-legacy-access-index plan | gated_admin | Checks the current backup and the pre-168 recovery point and reports local retirement readiness. |
+| anx-core storage-maintenance drop-legacy-access-index prepare | gated_admin | Switches the local projection under the serving lease after parity and verification of both recovery points. |
+| anx-core storage-maintenance drop-legacy-access-index verify-parity | gated_admin | Records a parity proof under the serving lease or qualifies a checkpointed read-only source with a dedicated scratch copy. |
+| anx-core storage-maintenance drop-legacy-access-index drop | gated_admin | Explicit forward-only local retirement requires a stopped workspace, the current binary's consumer smoke and both verified recovery points. |

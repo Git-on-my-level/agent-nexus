@@ -12,9 +12,9 @@ filesystem in bounded `PRAGMA incremental_vacuum(N)` slices. An existing
 with this procedure.
 
 Phase 1 can roll back to v0.13.86 on workspaces that have only used those
-releases. Once Phase 2 applies migration 164, use Phase 1 or newer to open
+releases. Once Phase 2 applies migration 168, use Phase 1 or newer to open
 the workspace. Returning to v0.13.86 then requires a verified backup from
-before migration 164. See the
+before migration 168. See the
 [storage compression reference](../core/docs/storage-compression.md).
 
 ## Admission ledger cleanup

@@ -88,6 +88,51 @@ func BenchmarkPrivateAccessRetentionDelete(b *testing.B) {
 
 func TestPrivateAccessRetentionSkipsPublicDeletesAfterProvenance(t *testing.T) {
 	ws := seedPrivateAccessRetention(t)
+	checkPrivateAccessRetentionDelete(t, ws)
+}
+
+func TestIndependentSeriesRetentionSkipsPublicDeletesAfterProvenance(t *testing.T) {
+	ctx := context.Background()
+	ws := seedPrivateAccessRetention(t)
+	drainPrivateAccessMatcher(t, ws, false)
+	scopeMust(t, ws.preparePrivateAccessScratch(ctx))
+	drainPrivateAccessMatcher(t, ws, false)
+	// Exercise an upgrade from the previously installed unguarded program.
+	for _, program := range privateAccessSeriesMatcherTriggers() {
+		name := strings.Fields(program)[2]
+		if !strings.HasSuffix(name, "_delete") && !strings.HasSuffix(name, "_before_update") {
+			continue
+		}
+		unguarded := strings.Replace(program, " WHEN "+privateAccessRetainIndependentSeriesHistory()+" AND ", " WHEN ", 1)
+		unguarded = strings.Replace(unguarded, " WHEN "+privateAccessRetainIndependentSeriesHistory()+" BEGIN ", " BEGIN ", 1)
+		_, err := ws.DB().Exec("DROP TRIGGER " + quoteSQLiteIdent(name) + "; " + unguarded)
+		scopeMust(t, err)
+	}
+	_, err := ws.DB().Exec(`UPDATE ra_private_independent
+SET legacy_parity_epoch=(SELECT version FROM resource_access_epoch WHERE singleton=1)`)
+	scopeMust(t, err)
+	scopeMust(t, ws.InitializePrivateAccessIndex(ctx))
+	var cleared, settled bool
+	scopeMust(t, ws.DB().QueryRow(`SELECT legacy_parity_epoch IS NULL,
+NOT EXISTS(SELECT 1 FROM ra_private_pending_scan) FROM ra_private_independent WHERE singleton=1`).Scan(&cleared, &settled))
+	if !cleared || !settled {
+		t.Fatalf("guard-only matcher upgrade must invalidate parity without rewinding the scan: cleared=%t settled=%t", cleared, settled)
+	}
+	_, err = ws.DB().Exec(`DELETE FROM ra_private_provenance_atoms WHERE source_kind='series'`)
+	scopeMust(t, err)
+	checkPrivateAccessRetentionDelete(t, ws)
+	_, err = ws.DB().Exec(`INSERT INTO series_daily(series,labels,day,n,last_ts,last_state)
+SELECT series,labels,0,1,ts,state FROM series_points WHERE ts=1`)
+	scopeMust(t, err)
+	var atoms int
+	scopeMust(t, ws.DB().QueryRow(`SELECT count(*) FROM ra_private_provenance_atoms WHERE source_kind='series'`).Scan(&atoms))
+	if atoms != 0 {
+		t.Fatalf("retention rollup re-extracted %d atoms from its raw point", atoms)
+	}
+}
+
+func checkPrivateAccessRetentionDelete(t *testing.T, ws *Workspace) {
+	t.Helper()
 	db, capture, err := perfguard.Open("file:" + ws.Layout().DatabasePath)
 	if err != nil {
 		t.Fatal(err)

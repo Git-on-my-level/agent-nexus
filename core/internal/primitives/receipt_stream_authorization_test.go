@@ -11,6 +11,7 @@ import (
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/storage"
 	"agent-nexus-core/internal/testsql"
+	"agent-nexus-core/internal/testutil/privateaccessfixture"
 )
 
 func TestReceiptStreamCanonicalReferenceChanges(t *testing.T) {
@@ -93,6 +94,121 @@ func TestReceiptStreamNewLeavesUseCanonicalReferenceIndexes(t *testing.T) {
 	}
 	if len(page.Wakeups) != 0 {
 		t.Fatalf("new restricted leaves escaped: %+v", page.Wakeups)
+	}
+}
+
+func TestIndependentReceiptStreamMatchesReleasedPage(t *testing.T) {
+	ctx := context.Background()
+	ws := privateaccessfixture.Open(ctx, t)
+	store := seedReceiptAuthorizationFixture(t, ws)
+	hidden := receiptWakeup("hidden", "public", "2026-01-01T00:00:02Z")
+	hidden.TriggerText = "See **thread:private-alias**."
+	if _, err := store.UpsertAgentWakeup(ctx, hidden); err != nil {
+		t.Fatal(err)
+	}
+	dependent := receiptWakeup("dependent", "public", "2026-01-01T00:00:03Z")
+	dependent.TriggerText = "wakeup:hidden"
+	if _, err := store.UpsertAgentWakeup(ctx, dependent); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.InitializePrivateAccessIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
+	drain := func(run func(context.Context) (bool, error)) {
+		t.Helper()
+		for range 1000 {
+			done, err := run(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if done {
+				return
+			}
+		}
+		t.Fatal("private access maintenance did not complete")
+	}
+	drain(ws.MaintainPrivateAccessProvenanceBatch)
+	drain(ws.MaintainPrivateAccessBatch)
+	privateaccessfixture.Prepare(t, ws)
+	drain(ws.MaintainPrivateAccessBatch)
+	if _, err := ws.DB().Exec(`UPDATE ra_private_control SET mode='on'`); err != nil {
+		t.Fatal(err)
+	}
+	type replayFixture struct {
+		reader context.Context
+		cursor primitives.ReceiptStreamCursor
+		want   int
+	}
+	var replays []replayFixture
+	for _, test := range []struct {
+		actor string
+		want  int
+	}{{"stranger", 1}, {"owner", 3}} {
+		legacy := primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: test.actor})
+		private := primitives.WithPrivateAccessIndex(legacy)
+		page := func(read context.Context) primitives.ReceiptStreamPage {
+			t.Helper()
+			cursor, err := store.ReceiptStreamCursor(read, "public", "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page, err := store.ListReceiptStreamPage(read, "public", cursor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return page
+		}
+		a, b := page(legacy), page(private)
+		if len(a.Wakeups) != test.want || len(b.Wakeups) != len(a.Wakeups) {
+			t.Fatalf("actor %s: legacy=%+v independent=%+v", test.actor, a.Wakeups, b.Wakeups)
+		}
+		for i, wake := range a.Wakeups {
+			if wake.WakeupID != b.Wakeups[i].WakeupID {
+				t.Fatalf("actor %s: legacy=%+v independent=%+v", test.actor, a.Wakeups, b.Wakeups)
+			}
+		}
+		cursor, err := store.ReceiptStreamCursor(private, "public", "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		replays = append(replays, replayFixture{reader: private, cursor: cursor, want: test.want})
+	}
+	if _, err := ws.DB().Exec(`INSERT INTO ra_private_pending_scan(singleton,phase) VALUES(1,2)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, replay := range replays {
+		page, err := store.ListReceiptStreamPage(replay.reader, "public", replay.cursor)
+		if err != nil || len(page.Wakeups) != replay.want {
+			t.Fatalf("pending receipt page = %+v, want %d wakeups: %v", page, replay.want, err)
+		}
+	}
+	drain(ws.MaintainPrivateAccessBatch)
+	// A target reclassification after all catalog objects are gone must
+	// re-admit the dependent and invalidate its snapshot.
+	privateaccessfixture.DropLegacy(ctx, t, ws)
+	if _, err := ws.DB().Exec(`DROP TRIGGER receipt_access_replay;
+UPDATE agent_wakeups SET trigger_text='public again' WHERE wakeup_id='hidden';`); err != nil {
+		t.Fatal(err)
+	}
+	drain(ws.MaintainPrivateAccessBatch)
+	for _, replay := range replays {
+		seen := map[string]bool{}
+		for attempt := range 6 {
+			page, err := store.ListReceiptStreamPage(replay.reader, "public", replay.cursor)
+			if err != nil || attempt == 0 && !page.AccessChanged || page.ThreadDenied {
+				t.Fatalf("settled receipt replay: changed=%t denied=%t err=%v", page.AccessChanged, page.ThreadDenied, err)
+			}
+			for _, wakeup := range page.Wakeups {
+				seen[wakeup.WakeupID] = true
+			}
+			if !page.HasMore {
+				break
+			}
+			replay.cursor = page.Cursor
+		}
+		if !seen["wake"] || !seen["hidden"] || !seen["dependent"] {
+			t.Fatalf("replay missed receipts after cross-receipt reclassification: %+v", seen)
+		}
 	}
 }
 
@@ -313,19 +429,24 @@ func receiptAuthorizationFixture(t *testing.T) (*storage.Workspace, *primitives.
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ws.Close() })
+	return ws, seedReceiptAuthorizationFixture(t, ws)
+}
+
+func seedReceiptAuthorizationFixture(t *testing.T, ws *storage.Workspace) *primitives.Store {
+	t.Helper()
 	for _, q := range []string{
 		`INSERT INTO threads(id,handle,updated_at,updated_by,body_json) VALUES('public','public','now','owner','{}'),('private','private-alias','now','owner','{"pm_actor_id":"owner"}')`,
 		`INSERT INTO events(id,type,ts,actor_id,thread_id,refs_json,payload_json) VALUES('trigger','message_posted','now','owner','public','[]','{}'),('unrelated','message_posted','now','owner','private','[]','{}')`,
 	} {
-		if _, err = ws.DB().Exec(q); err != nil {
+		if _, err := ws.DB().Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 	store := primitives.NewTestStore(ws.DB(), "")
 	wake := receiptWakeup("wake", "public", "2026-01-01T00:00:01Z")
 	wake.TriggerEventID = "trigger"
-	if _, err = store.UpsertAgentWakeup(ctx, wake); err != nil {
+	if _, err := store.UpsertAgentWakeup(context.Background(), wake); err != nil {
 		t.Fatal(err)
 	}
-	return ws, store
+	return store
 }

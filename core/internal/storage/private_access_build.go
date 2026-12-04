@@ -5,8 +5,15 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	"agent-nexus-core/internal/sqliteutil"
+)
+
+const (
+	privateAccessOfflineMaxRows = 2048
+	privateAccessOfflineBudget  = 250 * time.Millisecond
+	privateAccessOfflineBusy    = 50 * time.Millisecond
 )
 
 // MaintainPrivateAccessBatch performs a single bounded build or scan chunk.
@@ -16,18 +23,46 @@ func (w *Workspace) MaintainPrivateAccessBatch(ctx context.Context) (bool, error
 		return false, err
 	}
 	var pending bool
-	if err := w.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ra_private_pending_scan)`).Scan(&pending); err != nil || !pending {
+	if err := w.db.QueryRowContext(ctx, `SELECT CASE WHEN EXISTS(SELECT 1 FROM ra_private_pending_scan) THEN 1
+WHEN enabled THEN (`+missingPrivateAccessPMMatcher+`) ELSE 0 END
+FROM ra_private_independent WHERE singleton=1`).Scan(&pending); err != nil || !pending {
 		return err == nil, err
+	}
+	if w.offline {
+		return w.privateAccessScanBatch.runWithCeiling(ctx, privateAccessOfflineMaxRows, privateAccessOfflineMaxRows,
+			privateAccessOfflineBudget, w.maintainPrivateAccessScan)
 	}
 	return w.privateAccessScanBatch.runFor(ctx, privateAccessChunk, privateAccessWorkBudget, w.maintainPrivateAccessScan)
 }
 
+func (w *Workspace) beginPrivateAccessBatch(ctx context.Context) (*sql.Tx, func(), error) {
+	if w.offline {
+		return sqliteutil.BeginMaintenanceChunkWithBusyWait(ctx, w.db, privateAccessOfflineBusy)
+	}
+	return sqliteutil.BeginMaintenanceChunk(ctx, w.db)
+}
+
 func (w *Workspace) maintainPrivateAccessScan(ctx context.Context, limit int) (bool, error) {
-	tx, cleanup, err := sqliteutil.BeginMaintenanceChunk(ctx, w.db)
+	tx, cleanup, err := w.beginPrivateAccessBatch(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer cleanup()
+	var independent bool
+	if err := tx.QueryRowContext(ctx, `SELECT enabled FROM ra_private_independent WHERE singleton=1`).Scan(&independent); err != nil {
+		return false, err
+	}
+	if independent {
+		hasPM, err := ensurePrivateAccessPM(ctx, tx)
+		if err != nil {
+			return false, err
+		}
+		done, err := scanPrivateAccessIndependent(ctx, tx, limit, hasPM)
+		if err != nil {
+			return false, err
+		}
+		return done, tx.Commit()
+	}
 	var phase int
 	var cursor [4]any
 	err = tx.QueryRowContext(ctx, `SELECT phase,last_kind,last_id,last_unconditional,last_owner FROM ra_private_pending_scan`).

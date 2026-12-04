@@ -2,6 +2,7 @@ package primitives
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,6 +47,9 @@ func WithAccessScope(ctx context.Context, scope AccessScope) context.Context {
 		policy.PrivateAccessOffRead = func(c context.Context, q string) string {
 			return scopeRead(withReleasedAccessReader(c), q)
 		}
+		policy.PrivateAccessSettledRead = func(c context.Context, q string) string {
+			return scopeRead(withSettledPrivateAccessReader(c), q)
+		}
 	}
 	return resourceaccess.WithPolicy(ctx, policy)
 }
@@ -82,9 +86,9 @@ func accessCTEsWithSnapshot(scope AccessScope, query string, snapshot *denialSna
 	return accessSnapshotCTEs(scope, query, snapshot, false)
 }
 func accessSnapshotCTEs(scope AccessScope, query string, snapshot *denialSnapshot, pinned bool, pointReads ...bool) string {
-	return accessReaderCTEs(scope, query, snapshot, pinned, len(pointReads) > 0 && pointReads[0], false)
+	return accessReaderCTEs(scope, query, snapshot, pinned, len(pointReads) > 0 && pointReads[0], false, false)
 }
-func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot, pinned, pointReads, private bool) string {
+func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot, pinned, pointReads, private, settled bool) string {
 	needed := map[string]bool{}
 	for _, token := range sqlIdentifiers.FindAllString(query, -1) {
 		needed[strings.ToLower(token)] = true
@@ -102,6 +106,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	pointPredicates := map[string]string{}
 
 	visible := func(kind, id string) string {
+		if settled {
+			return privateAccessOwnerVisible(scope, kind, id)
+		}
 		canonical := "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind=" + kind + " AND id=" + id + ")"
 		if snapshot != nil && snapshot.candidates {
 			canonical = candidateVisibleSQL(scope, kind, id, snapshot)
@@ -124,6 +131,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		// Buckets are conservative candidates; the full boundary matcher remains
 		// authoritative for legacy punctuation, whitespace and Unicode identities.
 		atoms := resourceaccess.ReferenceSQLAtoms(column, strings.HasSuffix(column, "_json") || column == "_row.body" || column == "_row.labels")
+		if settled {
+			return privateAccessSettledAtoms(scope, atoms)
+		}
 		// CASE skips atom extraction when the consuming statement's epoch-checked
 		// denial relation is empty, including a cached empty request snapshot.
 		canonical := "CASE WHEN EXISTS (SELECT 1 FROM _anx_denied) THEN NOT EXISTS (SELECT 1 FROM json_each(" + atoms + ") j WHERE EXISTS (SELECT 1 FROM _anx_denied_atoms d WHERE d.ref=j.value COLLATE NOCASE) OR EXISTS (SELECT 1 FROM json_each(anx_resource_mention_buckets(CAST(j.value AS BLOB))) b JOIN _anx_denied_prose d ON d.bucket=" + resourceaccess.MentionRefBucketSQL("b.value") + " WHERE " + resourceaccess.TextReferenceMatchSQL("j.value", "d.ref") + ")) ELSE 1 END"
@@ -136,6 +146,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		return canonical
 	}
 	cleanRef := func(value string) string {
+		if settled {
+			return privateAccessSettledRef(scope, value, false)
+		}
 		canonical := `NOT EXISTS(SELECT 1 FROM _anx_denied_refs WHERE ref=` + value + `)`
 		if snapshot != nil && snapshot.candidates {
 			canonical = `CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 OR ` + value + ` IS NULL OR ` + value + `='' THEN 1 ELSE ` + candidateCleanRefSQL(scope, value, snapshot) + ` END`
@@ -155,8 +168,13 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		if !needed[table] {
 			return
 		}
+		if settled {
+			where = privateAccessSettled + " AND (" + where + ")"
+		}
 		materialization := ""
-		if snapshot != nil && snapshot.candidates || table == "document_search_postings" || table == "series_points" || strings.HasPrefix(table, "brief_") || table == "attention_placements" || table == "standing_rulings" || table == "ask_skip_signals" || table == "ask_lint_findings" || table == "ruling_matchers" {
+		revisionRouting := needed["anx_stored_revision_handle"] && (table == "cards" || table == "documents" ||
+			table == "card_revisions" || table == "document_revisions")
+		if revisionRouting || snapshot != nil && snapshot.candidates || table == "document_search_postings" || table == "series_points" || strings.HasPrefix(table, "brief_") || table == "attention_placements" || table == "standing_rulings" || table == "ask_skip_signals" || table == "ask_lint_findings" || table == "ruling_matchers" {
 			// Repeated endpoint and projection probes must retain indexed seeks
 			// through the privacy predicate. Materializing these shadows would
 			// copy workspace relations before candidate selection.
@@ -205,7 +223,11 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	// consuming statement emits booleans in place of its identity and title.
 	if needed["ask_lint_peer_candidates"] {
 		visible := denied("event", "_row.ask_id")
-		graph += ", ask_lint_peer_candidates AS NOT MATERIALIZED (SELECT _row.*, (" + visible + ") AS visible FROM main.brief_asks _row)"
+		graph += ", ask_lint_peer_candidates AS NOT MATERIALIZED (SELECT _row.*, (" + visible + ") AS visible FROM main.brief_asks _row"
+		if settled {
+			graph += " WHERE " + privateAccessSettled
+		}
+		graph += ")"
 	}
 	add("ask_lint_findings", denied("event", "_row.ask_id"))
 	add("ask_skip_signals", denied("event", "_row.ask_id")+" AND "+cleanJSON("_row.reason"))
@@ -229,7 +251,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	add("work_participants", denied("card", "_row.card_id")+" AND "+denied("participant", "_row.id"))
 	add("card_plans", denied("plan", "_row.card_id"))
 	wakeupVisible := denied("wakeup", "_row.wakeup_id")
-	if private {
+	if private && !settled {
 		wakeupVisible += " AND CASE WHEN " + privateAccessOn + " AND NOT (" + privateAccessReady + ") THEN " +
 			privateAccessPendingWakeup("_row.wakeup_id", "_row.thread_id", "_row.trigger_event_id", "_row.created_at", "_row.rowid") + " ELSE 1 END"
 	}
@@ -248,7 +270,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	// merely redacted, to a principal who cannot see its members.
 	batchMember := "substr(COALESCE(json_extract(ans.value,'$.ask_ref'),''), 7)"
 	batchMemberVisible := "NOT EXISTS (SELECT 1 FROM _anx_denied d WHERE d.kind='event' AND d.id=" + batchMember + ")"
-	if private {
+	if settled {
+		batchMemberVisible = denied("event", batchMember)
+	} else if private {
 		batchMemberVisible = choosePrivateAccessVertex(scope, "'event'", "'event'", batchMember, batchMemberVisible)
 	}
 	add("human_attention_batch_response_claims", denied("inbox", "_row.inbox_item_id")+" AND "+cleanJSON("_row.response_json")+
@@ -258,6 +282,10 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	}
 	add("topic_projection_refresh_status", denied("thread", "_row.thread_id")+" AND "+cleanJSON("_row.last_error"))
 	childrenVisible := func(table, kind, parent string) string {
+		if settled {
+			return "CASE WHEN NOT " + privateAccessActive(scope) + " THEN 1 ELSE NOT EXISTS (SELECT 1 FROM main." +
+				table + " child WHERE " + parent + " AND NOT (" + denied(kind, "child.id") + ")) END"
+		}
 		legacy := "NOT EXISTS (SELECT 1 FROM main." + table + " child JOIN _anx_denied d ON d.kind='" + kind + "' AND d.id=child.id WHERE " + parent + ")"
 		if !private {
 			return legacy
@@ -279,6 +307,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	}
 	add("runs", denied("run", "_row.id"))
 	foldedRef := func(value string) string {
+		if settled {
+			return privateAccessSettledRef(scope, value, true)
+		}
 		canonical := "NOT EXISTS (SELECT 1 FROM _anx_denied_refs WHERE ref=" + value + " COLLATE NOCASE)"
 		if private {
 			return choosePrivateAccess("'selector'", canonical, privateAccessCleanRef(scope, value, true))
@@ -327,11 +358,13 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 				owner += " OR r.owner<>'" + strings.ReplaceAll(scope.ActorID, "'", "''") + "'"
 			}
 			privateDefinition = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 0 WHEN (SELECT ledger FROM _anx_admission_ledger)=-2 THEN 1 ELSE EXISTS (SELECT 1 FROM main.resource_access_admission_owners r WHERE r.ledger=(SELECT ledger FROM _anx_admission_ledger) AND r.kind='series' AND r.id>=" + prefix + "||'\"' AND r.id<" + prefix + "||'#' AND (" + owner + ")) OR EXISTS (SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name) END"
-		} else {
+		} else if !settled {
 			graph += ", _anx_private_series(series,labels) AS MATERIALIZED (SELECT json_extract(id,'$[0]'),json_extract(id,'$[1]') FROM _anx_denied WHERE kind='series' UNION SELECT series,labels FROM main.resource_access_series_unknown WHERE EXISTS (SELECT 1 FROM _anx_denied))"
 		}
-		if private {
-			privateDefinition = choosePrivateAccess("'series'", privateDefinition, privateAccessSeriesDefinition(scope))
+		if settled {
+			privateDefinition = privateAccessSeriesDefinition(scope, true)
+		} else if private {
+			privateDefinition = choosePrivateAccess("'series'", privateDefinition, privateAccessSeriesDefinition(scope, false))
 		}
 		if needed["series_adapters"] {
 			columns := "name,description,agent_id,host_id,expected_interval,created_at,revoked_at,deleted_at,CASE WHEN EXISTS (SELECT 1 FROM main.series_definitions def WHERE def.adapter=_row.name AND (" + privateDefinition + " OR NOT (" + denied("filter/series_definitions", "def.name") + "))) THEN NULL ELSE last_push END AS last_push"
@@ -346,7 +379,10 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			// exactly as the canonical EXISTS(_anx_denied) guard decides.
 			privateSeries = candidateVisibleSQL(scope, "'series'", "json_array(_row.series,_row.labels)", snapshot) + " AND CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS (SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels) END"
 		}
-		if private {
+		if settled {
+			privateSeries = privateAccessOwnerVisible(scope, "'series'", "json_array(_row.series,_row.labels)") +
+				" AND (NOT (" + privateAccessActive(scope) + ") OR NOT EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels))"
+		} else if private {
 			shadowSeries := privateAccessVisible(scope, "'series'", "json_array(_row.series,_row.labels)") +
 				" AND (NOT (" + privateAccessSeriesUnknownActive(scope) + ") OR NOT EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels))"
 			privateSeries = choosePrivateAccess("'series'", privateSeries, shadowSeries)
@@ -354,6 +390,12 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		for _, table := range []string{"series_labels", "series_points", "series_daily", "series_live_daily"} {
 			add(table, "CASE WHEN _row.labels='{}' THEN 1 ELSE ("+cleanJSON("_row.labels")+") END"+" AND "+privateSeries)
 		}
+	}
+	if settled {
+		if graph == "" {
+			return ""
+		}
+		return privateAccessSettingsCTE + graph
 	}
 	// An unused ownership graph does not filter any row, but SQLite still has
 	// to parse it. Keep graph-only callers and explicit internal dependencies.
@@ -507,7 +549,8 @@ func scopedReadSnapshotQuery(ctx context.Context, query string, snapshot *denial
 	}
 	upper := strings.ToUpper(q)
 	pointReads, _ := ctx.Value(summaryPointReadKey{}).(bool)
-	graph := accessReaderCTEs(scope, q, snapshot, pinned, pointReads, privateAccessReader(ctx))
+	settled := privateAccessSettledRead(ctx) && canCompileSettledPrivateAccess(q)
+	graph := accessReaderCTEs(scope, q, snapshot, pinned, pointReads, privateAccessReader(ctx), settled)
 	prefix := "WITH RECURSIVE " + graph
 	if fields := strings.Fields(upper); len(fields) > 0 {
 		switch fields[0] {
@@ -603,6 +646,20 @@ func requireAccessibleValues(ctx context.Context, q queryRower, values any) erro
 		}
 		return nil
 	}
+	visit, _ := ctx.Value(overviewVisitValidationKey{}).(bool)
+	if _, inTx := q.(*sql.Tx); mutation && visit && inTx && privateAccessReader(ctx) {
+		var mode string
+		if err := q.QueryRowContext(ctx, resourceaccess.PrivateAccessReadModeSQL).Scan(&mode); err != nil {
+			return err
+		}
+		if mode == "independent" {
+			allowed, err := privateAccessSettledValuesAllowed(ctx, q, scope, atoms)
+			if err == nil && !allowed {
+				return ErrNotFound
+			}
+			return err
+		}
+	}
 	// This check uses the mutation's own transaction snapshot. Without denied
 	// roots there can be no denied descendants; skip constructing the expensive
 	// closure, never cache this answer across statements or requests.
@@ -639,7 +696,6 @@ func requireAccessibleValues(ctx context.Context, q queryRower, values any) erro
 			return nil
 		}
 	}
-	visit, _ := ctx.Value(overviewVisitValidationKey{}).(bool)
 	useSnapshot := !mutation || visit && denialSnapshotFrom(ctx) != nil
 	if policy, ok := resourceaccess.PolicyFrom(ctx); useSnapshot && ok && policy.ReadOnDB != nil {
 		// Read selector checks share the request closure, still validating its

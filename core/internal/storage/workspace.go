@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/storagecodec"
 
 	_ "modernc.org/sqlite"
@@ -36,6 +37,7 @@ type Workspace struct {
 	privateAccessHistoryBatch adaptiveMaintenanceBatch
 	privateAccessHistoryKeys  privateAccessProvenanceCache
 	walWatchdog               *walWatchdog
+	offline                   bool
 	closeErr                  error
 }
 
@@ -53,13 +55,36 @@ func NewLayout(root string) Layout {
 	}
 }
 
+type workspaceInitOptions struct {
+	offline            bool
+	requireRecoveryPin bool
+}
+
+// InitializeServingWorkspace is the core startup entry point. Existing
+// workspaces must have a verified rollback point before installing Phase 2.
+func InitializeServingWorkspace(ctx context.Context, workspaceRoot string) (*Workspace, error) {
+	return initializeWorkspace(ctx, workspaceRoot, workspaceInitOptions{requireRecoveryPin: true})
+}
+
+// InitializeWorkspace initializes disposable fixtures and migration tests.
 func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace, error) {
+	return initializeWorkspace(ctx, workspaceRoot, workspaceInitOptions{})
+}
+
+func initializeWorkspace(ctx context.Context, workspaceRoot string, options workspaceInitOptions) (*Workspace, error) {
 	if _, err := storagecodec.Environment(); err != nil {
 		return nil, err
 	}
 	maintenanceConfig, err := loadSQLiteMaintenanceConfig()
 	if err != nil {
 		return nil, err
+	}
+	if options.offline {
+		maintenanceConfig.enabled = false
+		maintenanceConfig.maxOpenConns = 1
+		maintenanceConfig.maxIdleConns = 1
+		maintenanceConfig.connMaxLifetime = 0
+		maintenanceConfig.connMaxIdleTime = 0
 	}
 	layout := NewLayout(workspaceRoot)
 	if err := ensureLayout(layout); err != nil {
@@ -81,6 +106,11 @@ func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace,
 	if err := initializeWorkspaceDatabase(ctx, databasePath); err != nil {
 		return nil, err
 	}
+	if resourceaccess.PrivateAccessReleaseAEnabled() {
+		if err := processLock.activate(filepath.Join(filepath.Dir(databasePath), ".scope-serving.lock")); err != nil {
+			return nil, err
+		}
+	}
 	db, err := openScopeDatabase(sqliteDSNWithJournalLimit(databasePath, maintenanceConfig.journalSizeLimit), processLock)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database: %w", err)
@@ -100,6 +130,12 @@ func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace,
 		_ = db.Close()
 		return nil, err
 	}
+	if options.requireRecoveryPin && storagecodec.StorageCompressionPhase2 {
+		if err := requirePre168RecoveryPin(ctx, db, true); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+	}
 	if err := applyWorkspaceMigrations(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -115,8 +151,12 @@ func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace,
 		_ = db.Close()
 		return nil, err
 	}
+	if err := ensureCanonicalRevisionRouting(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 
-	w := &Workspace{layout: layout, db: db, processLock: processLock}
+	w := &Workspace{layout: layout, db: db, processLock: processLock, offline: options.offline}
 	if err := w.initializeCompactAccessMetadata(ctx); err != nil {
 		_ = db.Close()
 		return nil, err

@@ -144,12 +144,12 @@ if [[ -n "$BOOTSTRAP_TOKEN" && "$BOOTSTRAP_TOKEN" != "$HOSTED_BOOTSTRAP_PLACEHOL
   fi
 fi
 
-ARTIFACT_COUNT="$(sqlite_scalar "$DB_PATH" "SELECT COUNT(*) FROM artifacts;")"
-AGENT_COUNT="$(sqlite_scalar "$DB_PATH" "SELECT COUNT(*) FROM agents;")"
-INVITE_COUNT="$(sqlite_scalar "$DB_PATH" "SELECT COUNT(*) FROM auth_invites;")"
-DOCUMENT_COUNT="$(sqlite_scalar "$DB_PATH" "SELECT COUNT(*) FROM documents;")"
-DOCUMENT_REVISION_COUNT="$(sqlite_scalar "$DB_PATH" "SELECT COUNT(*) FROM document_revisions;")"
-BLOB_HASH_COUNT="$(sqlite_scalar "$DB_PATH" "SELECT COUNT(DISTINCT content_hash) FROM artifacts WHERE TRIM(content_hash) <> '';")"
+ARTIFACT_COUNT="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "SELECT COUNT(*) FROM artifacts;")"
+AGENT_COUNT="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "SELECT COUNT(*) FROM agents;")"
+INVITE_COUNT="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "SELECT COUNT(*) FROM auth_invites;")"
+DOCUMENT_COUNT="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "SELECT COUNT(*) FROM documents;")"
+DOCUMENT_REVISION_COUNT="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "SELECT COUNT(*) FROM document_revisions;")"
+BLOB_HASH_COUNT="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "SELECT COUNT(DISTINCT content_hash) FROM artifacts WHERE TRIM(content_hash) <> '';")"
 if [[ "$ACTIVE_BLOB_STORAGE_MODE" == "local" ]]; then
   BLOB_FILE_COUNT="$(count_files "$ACTIVE_LOCAL_BLOB_ROOT")"
   BLOB_TOTAL_BYTES="$(directory_size_bytes "$ACTIVE_LOCAL_BLOB_ROOT")"
@@ -158,11 +158,11 @@ else
   BLOB_TOTAL_BYTES="0"
 fi
 SQLITE_BACKUP_SHA256="$(sha256_file "${BACKUP_DB_DIR}/state.sqlite")"
-SQLITE_SCHEMA_VERSION="$(sqlite_scalar "$DB_PATH" "PRAGMA schema_version;")"
-SQLITE_USER_VERSION="$(sqlite_scalar "$DB_PATH" "PRAGMA user_version;")"
-VERIFY_ARTIFACT_ID="$(sqlite_scalar "$DB_PATH" "SELECT COALESCE(id, '') FROM artifacts ORDER BY created_at ASC, id ASC LIMIT 1;")"
-VERIFY_DOCUMENT_ID="$(sqlite_scalar "$DB_PATH" "SELECT COALESCE(id, '') FROM documents ORDER BY created_at ASC, id ASC LIMIT 1;")"
-VERIFY_DOCUMENT_REVISION_ID="$(sqlite_scalar "$DB_PATH" "SELECT COALESCE(head_revision_id, '') FROM documents ORDER BY created_at ASC, id ASC LIMIT 1;")"
+SQLITE_SCHEMA_VERSION="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "PRAGMA schema_version;")"
+SQLITE_USER_VERSION="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "PRAGMA user_version;")"
+VERIFY_ARTIFACT_ID="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "SELECT COALESCE(id, '') FROM artifacts ORDER BY created_at ASC, id ASC LIMIT 1;")"
+VERIFY_DOCUMENT_ID="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "SELECT COALESCE(id, '') FROM documents ORDER BY created_at ASC, id ASC LIMIT 1;")"
+VERIFY_DOCUMENT_REVISION_ID="$(sqlite_scalar "${BACKUP_DB_DIR}/state.sqlite" "SELECT COALESCE(head_revision_id, '') FROM documents ORDER BY created_at ASC, id ASC LIMIT 1;")"
 
 if [[ "$INCLUDE_CONFIG_SECRETS" -eq 1 && -f "$ENV_FILE" ]]; then
   CONFIG_INCLUDED="true"
