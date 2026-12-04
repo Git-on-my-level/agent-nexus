@@ -11,7 +11,7 @@ import (
 func TestWorkspaceDatabaseUsesCreationUmask(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "state.sqlite")
-	if err := initializeWorkspaceDatabase(context.Background(), path); err != nil {
+	if _, err := initializeWorkspaceDatabase(context.Background(), path); err != nil {
 		t.Fatal(err)
 	}
 	reference := filepath.Join(root, "reference")
@@ -41,7 +41,7 @@ func TestWorkspaceDatabaseInitializesWithoutHardlinks(t *testing.T) {
 		attempted = true
 		return os.ErrPermission
 	}
-	if err := initializeWorkspaceDatabaseWithLink(ctx, path, link); err != nil {
+	if _, err := initializeWorkspaceDatabaseWithLink(ctx, path, link); err != nil {
 		t.Fatal(err)
 	}
 	if !attempted {

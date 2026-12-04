@@ -77,6 +77,10 @@ type CompactOptions struct {
 	// testAfterVacuumInto is a test-only hook invoked after VACUUM INTO and
 	// before verification. Production callers must not set it.
 	testAfterVacuumInto func(destination string) error
+	// testBeforeSync is a test-only hook invoked after verification and before
+	// the output is flushed. A failure must not publish the copy. Production
+	// callers must not set it.
+	testBeforeSync func() error
 }
 
 // CompactResult reports the verified output and the space decision.
@@ -407,6 +411,11 @@ func CompactSQLiteOffline(ctx context.Context, source, destination string, optio
 	}
 
 	phases.begin(CompactPhaseFSync)
+	if options.testBeforeSync != nil {
+		if err = options.testBeforeSync(); err != nil {
+			return result, err
+		}
+	}
 	// Flush the artifact itself before reporting success; publication stays an
 	// explicit maintenance-window action, with the original file retained.
 	output, err := os.OpenFile(destination, os.O_RDWR, 0)

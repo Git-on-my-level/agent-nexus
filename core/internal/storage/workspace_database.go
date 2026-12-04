@@ -10,60 +10,66 @@ import (
 	"path/filepath"
 )
 
-func initializeWorkspaceDatabase(ctx context.Context, path string) error {
+func initializeWorkspaceDatabase(ctx context.Context, path string) (bool, error) {
 	return initializeWorkspaceDatabaseWithLink(ctx, path, os.Link)
 }
 
-func initializeWorkspaceDatabaseWithLink(ctx context.Context, path string, link func(string, string) error) error {
+// The bool reports that this call published a new empty header. Callers may
+// replace that file before the first connection opens; an existing database
+// is left untouched.
+func initializeWorkspaceDatabaseWithLink(ctx context.Context, path string, link func(string, string) error) (bool, error) {
 	info, err := os.Stat(path)
 	if err == nil && info.Size() > 0 || err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
 	dir := filepath.Dir(path)
 	// Serialize creation with another core while a fallback destination is
 	// visible with an empty header. Existing databases take no extra lock.
 	lease, err := acquireScopeProcessLock(filepath.Join(dir, ".scope-serving.lock"))
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer lease.Close()
 	info, err = os.Stat(path)
 	if err == nil {
 		if info.Size() == 0 {
-			return initializeWorkspaceHeader(ctx, path)
+			return true, initializeWorkspaceHeader(ctx, path)
 		}
-		return nil
+		return false, nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
 
 	draftDir, err := os.MkdirTemp(dir, ".state-new-*")
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer os.RemoveAll(draftDir)
 	draft := filepath.Join(draftDir, filepath.Base(path))
 	if err := createEmptyWorkspaceDatabase(draft); err != nil {
-		return err
+		return false, err
 	}
 	if err := initializeWorkspaceHeader(ctx, draft); err != nil {
-		return err
+		return false, err
 	}
 	// Publish without overwriting a database created by a concurrent opener.
 	linkErr := link(draft, path)
-	if linkErr == nil || errors.Is(linkErr, os.ErrExist) {
-		return nil
+	if errors.Is(linkErr, os.ErrExist) {
+		return false, nil
+	}
+	if linkErr == nil {
+		return true, nil
 	}
 	// Some filesystems refuse hardlinks. Keep the same creation mode (0644 before umask, as SQLite itself creates it) and
 	// reserve the destination exclusively before initializing it in place.
 	if err := createEmptyWorkspaceDatabase(path); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return nil
+			return false, nil
 		}
-		return fmt.Errorf("publish initialized sqlite database: %w", errors.Join(linkErr, err))
+		return false, fmt.Errorf("publish initialized sqlite database: %w", errors.Join(linkErr, err))
 	}
-	return initializeWorkspaceHeader(ctx, path)
+	return true, initializeWorkspaceHeader(ctx, path)
 }
 
 func createEmptyWorkspaceDatabase(path string) error {
