@@ -40,9 +40,13 @@ func TestDogfoodPromiseCreateAndNoCardHookAgainstCore(t *testing.T) {
 		t.Fatal("obsolete promise clear warning", cleared.Stdout)
 	}
 	h.runCLIExpectOK(t, "worker", nil, "note", ref, "Follow up", "--next", "1d", "Verify tomorrow")
-	// Brief facts are folded asynchronously. Establish projection readiness
-	// before testing the one-shot hook, rather than relying on CLI startup time.
-	deadline := time.Now().Add(5 * time.Second)
+	// The note text is visible as soon as the write commits. The promise is
+	// filled later by RunBriefMaintenance, which yields on SQLITE_BUSY and
+	// doubles its wait from 250ms up to 5s. A 5s poll expires during that
+	// backoff on a loaded core, while the cadence loop (folded on an earlier
+	// pass) already looks ready. Wait through one full backoff chain and the
+	// following successful fold.
+	deadline := time.Now().Add(20 * time.Second)
 	for {
 		oriented := h.runCLIExpectOK(t, "worker", nil, "orient")
 		ready, loopTracked := false, false
