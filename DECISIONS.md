@@ -27,7 +27,7 @@ an ask `possibly_moot`. The flag is evidence. It does not close the ask.
 
 Published policies that omit `quality` start enforcing the new checks and
 review links. Set `lint.quality` to `warn` to keep them non-blocking.
-Migration 168 indexes existing notes that carry `decided_by` once, then
+Migration 169 indexes existing notes that carry `decided_by` once, then
 keeps the index current with a trigger.
 
 ## 2026-12-01 — Marked compression for workspace storage

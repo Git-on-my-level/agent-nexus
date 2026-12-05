@@ -213,9 +213,15 @@ var accessRequestsMigration = migration{Version: 165, AfterApply: upgradeAccessR
 // Take the next free number when rebasing; keep it in this one place.
 var askPolicyMigration = migration{Version: 167, AfterApply: installAskPolicy}
 
-// Version 168: indexed human decisions on a card, so Decide can flag an ask
-// as possibly moot without scanning event payloads.
-var cardDecisionMigration = migration{Version: 168, Statements: []string{
+// cardDecisionVersion is the only place this ledger number is chosen.
+// Release B (#600) owns 168 for phase-2 compression and refuses that version
+// without a verified pre-168 pin. The runner applies each unrecorded version
+// in list order and already allows gaps, so 169 is the next free number.
+const cardDecisionVersion = 169
+
+// Indexed human decisions on a card, so Decide can flag an ask as possibly
+// moot without scanning event payloads.
+var cardDecisionMigration = migration{Version: cardDecisionVersion, Statements: []string{
 	`CREATE TABLE IF NOT EXISTS card_human_decisions(
 		subject_ref TEXT NOT NULL,
 		event_id TEXT NOT NULL,

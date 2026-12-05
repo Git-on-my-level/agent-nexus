@@ -155,7 +155,7 @@
     "../server/resource_access.go:attachResourceAccessScope": "a935fd043de8b562fc0f70d812ae9ef28ca5df7c90d62697c251a273eb8047c7",
     "../storage/compact_access_retired.go:*Workspace:RunCompactAccessRetiredMaintenance": "aae4a3e3860cfade3eec7bf2df298051698396e382bf3f57a4e3120c2054fa5d",
     "../storage/maintenance_database.go:OpenMaintenanceDatabase": "0081f4812b53df8f3011b0ff02ec791fbc91e83d20c1a1687122f13c92ff759e",
-    "../storage/migrations_recent.go:cardDecisionMigration": "7b64d2008d8d45e5cecb3b3092874fa075d71584f469bac64ba933caecf18855",
+    "../storage/migrations_recent.go:cardDecisionMigration": "49694946f5adf375b98188d4e419e52fe98ce8660faabfc4726431c0586ff90d",
     "../storage/migrations_recent.go:recentMigrations": "3270d65260cc53e510657852685a29721642080747e6a9d0c832bc973f4a46e0",
     "../storage/private_access_build.go:*Workspace:MaintainPrivateAccessBatch": "9ab1c25431e0832587b71300d1034b8c0990f856cd47ad28a903dba68325fb51",
     "../storage/private_access_build.go:*Workspace:maintainPrivateAccessScan": "1af437b6ed15aa006652dd82e781b485466bb50467f0ae1d0109fd552003c298",
