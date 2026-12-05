@@ -62,6 +62,7 @@ func (s *Store) prepareAskFilingTx(ctx context.Context, tx *accessTx, actor, sub
 			return nil, nil, nil
 		}
 	}
+	routeOpsHygiene(policy.Rules, payload, requester)
 	if err := deriveAskReviewLinks(payload); err != nil {
 		return nil, nil, err
 	}

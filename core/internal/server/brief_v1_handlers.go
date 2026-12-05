@@ -53,6 +53,13 @@ func handleGetBriefV1(w http.ResponseWriter, r *http.Request, opts handlerOption
 	if p, ok := cachedAuthenticatedPrincipal(r); ok && p != nil && reader.Kind == "agent" {
 		brief["grants"] = append([]string{}, p.Grants...)
 	}
+	if decisions, ok := brief["decisions"].([]map[string]any); ok {
+		if canonical, ok := opts.primitiveStore.(*primitives.Store); ok {
+			if err := canonical.AnnotateDecisionMoot(ctx, decisions); err != nil {
+				log.Printf("anx-core: decision moot annotation unavailable: %s", serverFaultClass(err))
+			}
+		}
+	}
 	if reader.Kind == "human" {
 		if lapsed, ok := brief["lapsed_asks"].([]map[string]any); ok && len(lapsed) > 0 && opts.authStore != nil {
 			if granted, err := opts.authStore.HasAgentGrants(r.Context()); err == nil {

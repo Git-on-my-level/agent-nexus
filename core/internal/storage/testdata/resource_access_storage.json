@@ -500,6 +500,12 @@
       "card_id": "scope:progress",
       "ref": "scope:progress"
     },
+    "card_human_decisions": {
+      "decided_at": "scope:request-event",
+      "decided_by": "scope:request-event",
+      "event_id": "scope:request-event",
+      "subject_ref": "scope:request-event"
+    },
     "card_leases": {
       "acquired_at": "parent:card",
       "card_id": "parent:card",

@@ -112,8 +112,8 @@ func TestReviewLinksHTTP(t *testing.T) {
 
 	t.Setenv("ANX_ASK_REVIEW_LINKS", "")
 	review := map[string]any{"kind": "review"}
-	defaultWarned := file(agent, "Approve the unlinked screen?", review, 201)
-	checkWarnings(defaultWarned, defaultWarned["event"])
+	// Quality lint enforces review links when the env is unset.
+	file(agent, "Approve the unlinked screen?", review, 422)
 
 	t.Setenv("ANX_ASK_REVIEW_LINKS", "enforce")
 	missing := file(agent, "Approve PR #10?", review, 422)

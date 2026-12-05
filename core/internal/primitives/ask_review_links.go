@@ -34,9 +34,9 @@ func deriveAskReviewLinks(payload map[string]any) error {
 	return nil
 }
 
-// askReviewLinksMode is warn by default so the first release reports missing
-// links without rejecting agent-filed asks. Set ANX_ASK_REVIEW_LINKS=enforce
-// to reject, or off to stay silent. Unknown values stay fail-closed.
+// askReviewLinksMode is warn when ANX_ASK_REVIEW_LINKS is unset. Quality lint
+// raises that to enforce unless a workspace rule or the env says otherwise.
+// Unknown values stay fail-closed.
 func askReviewLinksMode() string {
 	switch mode := os.Getenv("ANX_ASK_REVIEW_LINKS"); mode {
 	case "enforce", "warn", "off":

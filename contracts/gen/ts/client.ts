@@ -2018,6 +2018,14 @@ export const commandRegistry: CommandSpec[] = [
           "type": "integer"
         },
         {
+          "name": "rules.ask.provenance",
+          "type": "string",
+          "enum_values": [
+            "off",
+            "require"
+          ]
+        },
+        {
           "name": "rules.ask.require",
           "type": "list\u003cstring\u003e"
         },
@@ -2056,7 +2064,33 @@ export const commandRegistry: CommandSpec[] = [
           "type": "list\u003cstring\u003e"
         },
         {
+          "name": "rules.lint.hook.mode",
+          "type": "string",
+          "enum_values": [
+            "enforce",
+            "off",
+            "warn"
+          ]
+        },
+        {
+          "name": "rules.lint.hook.timeout_ms",
+          "type": "integer"
+        },
+        {
+          "name": "rules.lint.hook.url",
+          "type": "string"
+        },
+        {
           "name": "rules.lint.mode",
+          "type": "string",
+          "enum_values": [
+            "enforce",
+            "off",
+            "warn"
+          ]
+        },
+        {
+          "name": "rules.lint.quality",
           "type": "string",
           "enum_values": [
             "enforce",
@@ -2071,6 +2105,10 @@ export const commandRegistry: CommandSpec[] = [
         {
           "name": "rules.lint.waivable",
           "type": "object"
+        },
+        {
+          "name": "rules.routing.ops_agent",
+          "type": "string"
         },
         {
           "name": "rules.rulings.auto_resolve",
@@ -8472,7 +8510,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/events",
     "operation_id": "createEvent",
     "summary": "Create event",
-    "description": "The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.",
+    "description": "The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review are rejected with HTTP 422 when they lack a link or valid waiver, unless the workspace sets lint.quality to warn or off or ANX_ASK_REVIEW_LINKS=warn. ANX_ASK_REVIEW_LINKS=off accepts them silently. ANX_ASK_REVIEW_LINKS=enforce also returns HTTP 422. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.",
     "why": "Append an event that links first-class resources and evidence through typed refs.",
     "input_mode": "json-body",
     "streaming": {
@@ -10540,6 +10578,10 @@ export const commandRegistry: CommandSpec[] = [
         {
           "name": "inbox_item_id",
           "type": "string"
+        },
+        {
+          "name": "item_verdicts",
+          "type": "list\u003cobject\u003e"
         },
         {
           "name": "notify_mode",
@@ -12663,7 +12705,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/rulings/withdraw",
     "operation_id": "withdrawOperatingRulings",
     "summary": "Withdraw unconfirmed operating ruling proposals",
-    "description": "Removes proposals that were never confirmed, with their names, so a merged ruling can carry those names as aliases. Each withdrawn row is archived whole. An agent withdraws only its own proposals; a human may withdraw any. The set is atomic. A remaining ruling that still relates to one in the set fails the request. Active and retired rulings cannot be withdrawn.",
+    "description": "Removes proposals that were never confirmed, with their names, so a merged ruling can carry those names as aliases. Each withdrawn row is archived whole. An agent withdraws only its own proposals, unless it is the workspace ops agent and names the active ruling that superseded them plus a reason. A human may withdraw any. The set is atomic. A remaining ruling that still relates to one in the set fails the request. Active and retired rulings cannot be withdrawn.",
     "why": "Clear proposals that a merged ruling replaces.",
     "input_mode": "json-body",
     "streaming": {
@@ -12693,6 +12735,16 @@ export const commandRegistry: CommandSpec[] = [
         {
           "name": "ruling_ids",
           "type": "list\u003cany\u003e"
+        }
+      ],
+      "optional": [
+        {
+          "name": "reason",
+          "type": "string"
+        },
+        {
+          "name": "superseded_by",
+          "type": "string"
         }
       ]
     },

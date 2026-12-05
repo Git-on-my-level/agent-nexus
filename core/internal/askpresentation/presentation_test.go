@@ -21,6 +21,9 @@ func TestValidateAdditiveAskPresentation(t *testing.T) {
 		{"alternatives type", map[string]any{"alternatives": "Wait"}, true},
 		{"consequence", map[string]any{"alternatives": []any{map[string]any{"action": "Wait"}}}, true},
 		{"cap", map[string]any{"alternatives": make([]any, 6)}, true},
+		{"checklist", map[string]any{"items": []any{map[string]any{"id": "pay-1", "label": "Pay the vendor", "recommendation": "approve"}}}, false},
+		{"checklist id", map[string]any{"items": []any{map[string]any{"id": "Pay 1", "label": "Pay"}}}, true},
+		{"sources", map[string]any{"checked_sources": []any{map[string]any{"ref": "card:budget"}}, "missing_context": "The export is private."}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := Validate(tc.payload)

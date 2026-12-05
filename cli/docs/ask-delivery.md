@@ -123,9 +123,9 @@ We will keep the current queue and capacity, and continue checking that every re
 If a human has to look at something to decide (a PR, preview, screenshot, doc
 or card), attach it with `--review-link 'Label=URL'` or YAML
 `review_links: [{label: Change, url: "https://github.com/example/checkout/pull/123", kind: pr}]`.
-Repeat the flag for up to eight links. The kind is optional. Core warns by
-default when an agent files a review ask without a link. A server configured
-with `ANX_ASK_REVIEW_LINKS=enforce` returns HTTP 422. Use
+Repeat the flag for up to eight links. The kind is optional. Quality lint
+returns HTTP 422 for a review ask with no link unless `lint.quality` is `warn`
+or `off`, or `ANX_ASK_REVIEW_LINKS=warn`. Use
 `--no-review-link --reason "…"` with a reason of at least 10 characters, or give
 that reason as `review_links_waived` in the file.
 The same minimum applies when `--force --reason` supplies a review-link waiver.

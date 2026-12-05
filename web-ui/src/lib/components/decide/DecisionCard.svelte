@@ -36,6 +36,7 @@
     retryInboxResponse,
   } from "$lib/inboxResponseQueue.js";
   import { refreshBrief } from "$lib/briefStore.js";
+  import { itemVerdicts } from "$lib/decisionChecklist.js";
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
   import { formatShortcut } from "$lib/keyboardHints.js";
@@ -137,7 +138,14 @@
       item: { id: itemId, kind: decision.kind, title: decision.title },
       binding: binding ?? captureInboxResponseBinding(),
       crossWorkspace: Boolean(binding),
-      request: { response_text: body, outcome, notify_mode: notifyMode },
+      request: {
+        response_text: body,
+        outcome,
+        notify_mode: notifyMode,
+        ...(itemVerdicts(itemId)
+          ? { item_verdicts: itemVerdicts(itemId) }
+          : {}),
+      },
       message: who ? `Sent to ${who}` : "Answer sent",
       restore: { origin: "decide", reply, chosen: body },
     });

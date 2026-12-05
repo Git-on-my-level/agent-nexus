@@ -28,6 +28,10 @@ type askPresentation struct {
 	Details           string             `json:"details,omitempty" yaml:"details"`
 	ReviewLinks       []map[string]any   `json:"review_links,omitempty" yaml:"review_links"`
 	ReviewLinksWaived string             `json:"review_links_waived,omitempty" yaml:"review_links_waived"`
+	Items             []map[string]any   `json:"items,omitempty" yaml:"items"`
+	CheckedSources    []map[string]any   `json:"checked_sources,omitempty" yaml:"checked_sources"`
+	MissingContext    string             `json:"missing_context,omitempty" yaml:"missing_context"`
+	Category          string             `json:"category,omitempty" yaml:"category"`
 }
 
 func (p askPresentation) forPayload() askPresentation {

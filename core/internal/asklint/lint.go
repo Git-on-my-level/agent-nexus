@@ -65,9 +65,11 @@ type Waiver struct {
 
 type Ask struct {
 	Title, Body, ReaderText, Details, Topic, Default, Recommendation, WhyDifferent string
+	Subject, MissingContext                                                        string
 	By                                                                             time.Time
 	ExplicitBy, Irreversible, Again, ReviewRequired, ReviewWaived                  bool
-	Alternatives                                                                   int
+	Alternatives, Items                                                            int
+	CheckedSources                                                                 int
 	Links                                                                          []reviewlinks.Link
 	Waivers                                                                        []Waiver
 }
@@ -110,6 +112,9 @@ func Lint(r askpolicy.Rules, a Ask, facts Facts, opts Options) Result {
 			f.Level = opts.ReviewLevel
 		default:
 			base := r.Lint.Mode
+			if slices.Contains(askpolicy.QualityCodes, f.Code) {
+				base = r.Lint.QualityBase()
+			}
 			if f.Code == "already_ruled" && opts.Version == 0 {
 				base = askpolicy.Warn
 			}
@@ -182,6 +187,7 @@ func Lint(r askpolicy.Rules, a Ask, facts Facts, opts Options) Result {
 	batch.Severity = "warn"
 	batch.Fix["command"] = []string{"anx", "ask", "batch", "--help"}
 	add(batch, r.Ask.Batching.MinGroup > 0 && len(facts.BatchRefs)+1 >= r.Ask.Batching.MinGroup)
+	addQuality(add, r, a)
 	return out
 }
 
