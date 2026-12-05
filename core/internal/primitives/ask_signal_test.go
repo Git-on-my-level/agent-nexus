@@ -139,3 +139,61 @@ func TestDecisionMootFromLaterNote(t *testing.T) {
 		t.Fatal(item["possibly_moot"])
 	}
 }
+
+func TestPrivateDecisionNoteDoesNotFlagPublicCard(t *testing.T) {
+	ctx := context.Background()
+	ws, err := initializeTestWorkspace(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	s := NewTestStore(ws.DB(), ws.Layout().ArtifactContentDir)
+	publicBoard, err := s.CreateBoard(ctx, "owner", map[string]any{"title": "Public"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := s.CreateWork(ctx, "owner", workString(publicBoard["id"]), map[string]any{"title": "Budget"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateBoard, err := s.CreateBoard(ctx, "owner", map[string]any{"title": "Private"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.PatchThread(ctx, "owner", workString(privateBoard["thread_id"]), map[string]any{"pm_actor_id": "owner"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	private, err := s.CreateWork(ctx, "owner", workString(privateBoard["id"]), map[string]any{"title": "Secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicRef := workString(public["ref"])
+	if _, err = s.AppendEvent(ctx, "owner", map[string]any{
+		"type":      "message_posted",
+		"thread_id": workString(private["thread_id"]),
+		"refs":      []string{publicRef, workString(private["ref"])},
+		"payload":   map[string]any{"decided_by": "ada", "text": "Approved in private"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	item := map[string]any{
+		"created_at": "2020-01-01T00:00:00Z",
+		"subject":    map[string]any{"ref": publicRef},
+		"event_ref":  "event:ask-public",
+	}
+	stranger := WithAccessScope(ctx, AccessScope{ActorID: "stranger"})
+	if err = s.AnnotateDecisionMoot(stranger, []map[string]any{item}); err != nil {
+		t.Fatal(err)
+	}
+	if item["possibly_moot"] != nil {
+		t.Fatalf("private note leaked onto the public card: %+v", item["possibly_moot"])
+	}
+	owner := WithAccessScope(ctx, AccessScope{ActorID: "owner"})
+	if err = s.AnnotateDecisionMoot(owner, []map[string]any{item}); err != nil {
+		t.Fatal(err)
+	}
+	flag, _ := item["possibly_moot"].(map[string]any)
+	if flag["flagged"] != true || flag["code"] != "subject_decided" || flag["ask_ref"] == "event:" {
+		t.Fatalf("owner lost the visible decision: %+v", item["possibly_moot"])
+	}
+}

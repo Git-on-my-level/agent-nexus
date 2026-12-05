@@ -85,7 +85,13 @@ func newerCardDecisions(ctx context.Context, q decisionQuery, subjects map[strin
 		return out, nil
 	}
 	raw, _ := json.Marshal(mapKeys(subjects))
-	rows, err := q.QueryContext(ctx, `SELECT subject_ref, decided_by, decided_at, event_id FROM card_human_decisions WHERE subject_ref IN (SELECT value FROM json_each(?)) ORDER BY decided_at DESC LIMIT 200`, string(raw))
+	// The index is a projection of events. Keep only notes the reader can
+	// already open, and do that before the newest-first limit.
+	rows, err := q.QueryContext(ctx, `SELECT subject_ref, decided_by, decided_at, event_id
+		FROM card_human_decisions
+		WHERE subject_ref IN (SELECT value FROM json_each(?))
+		  AND EXISTS (SELECT 1 FROM events e WHERE e.id=card_human_decisions.event_id)
+		ORDER BY decided_at DESC LIMIT 200`, string(raw))
 	if err != nil {
 		return nil, err
 	}

@@ -1,9 +1,36 @@
 <script>
-  import { setItemVerdicts } from "$lib/decisionChecklist.js";
+  import { durableForm } from "$lib/actions/durableForm.js";
+  import {
+    checklistDraftTarget,
+    setItemVerdicts,
+  } from "$lib/decisionChecklist.js";
 
   let { items = [], itemId = "" } = $props();
   let chosen = $state({});
   let notes = $state({});
+
+  function draft() {
+    return { chosen, notes };
+  }
+
+  function restoreDraft(value, reason) {
+    if (
+      !value ||
+      typeof value !== "object" ||
+      reason === "privacy" ||
+      reason === "confirmed"
+    ) {
+      chosen = {};
+      notes = {};
+      return;
+    }
+    chosen =
+      value.chosen && typeof value.chosen === "object"
+        ? { ...value.chosen }
+        : {};
+    notes =
+      value.notes && typeof value.notes === "object" ? { ...value.notes } : {};
+  }
 
   $effect(() => {
     const verdicts = items
@@ -26,7 +53,16 @@
   }
 </script>
 
-<div class="space-y-2" data-decision-checklist>
+<div
+  class="space-y-2"
+  data-decision-checklist
+  use:durableForm={{
+    target: checklistDraftTarget(itemId),
+    value: draft(),
+    read: draft,
+    onRestore: restoreDraft,
+  }}
+>
   <div class="flex items-center justify-between gap-2">
     <h4 class="font-semibold">Checklist</h4>
     <button type="button" class="ui-prose-link" onclick={acceptRecommended}
