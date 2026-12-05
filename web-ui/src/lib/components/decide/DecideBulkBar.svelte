@@ -15,6 +15,7 @@
     undoSkip,
     watchPendingSkips,
   } from "$lib/decideSkip.js";
+  import { enqueueRulingRevoke } from "$lib/standingRulings.js";
 
   /**
    * Select several decisions, or none, and skip them without deciding. When
@@ -37,6 +38,13 @@
   } = $props();
 
   let skippable = $derived(decisions.filter(canSkip));
+  let proposals = $derived(
+    decisions.filter(
+      (decision) =>
+        decision.kind === "ruling_proposal" &&
+        selected.has(decision.inboxItemId),
+    ),
+  );
   let picked = $derived(skippable.filter((d) => selected.has(d.inboxItemId)));
   let held = $derived(decisions.length - skippable.length);
   let all = $derived(
@@ -66,6 +74,17 @@
     selected = all
       ? new Set()
       : new Set(skippable.map((decision) => decision.inboxItemId));
+  }
+
+  async function dismissProposals() {
+    for (const decision of proposals) {
+      await enqueueRulingRevoke({
+        id: decision.rulingProposal.ruling_id,
+        question: decision.title,
+        href,
+      });
+    }
+    done();
   }
 
   function skip(list) {
@@ -103,7 +122,7 @@
   });
 </script>
 
-{#if skippable.length || $pendingSkip || stuck.length || $skipSaveFailures}
+{#if skippable.length || proposals.length || $pendingSkip || stuck.length || $skipSaveFailures}
   <div
     class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-line-subtle bg-panel px-3 py-2 text-meta {compact &&
     choosing
@@ -174,6 +193,15 @@
           {#if held}{held} {held === 1 ? "needs" : "need"} an answer here.{/if}
         </span>
       {/if}
+    {/if}
+    {#if proposals.length}
+      <button
+        type="button"
+        class="ui-btn-secondary"
+        data-decide-dismiss-selected
+        onclick={() => void dismissProposals()}
+        >Dismiss selected proposals</button
+      >
     {/if}
     {#if stuck.length}
       <div

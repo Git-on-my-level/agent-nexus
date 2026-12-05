@@ -1,3 +1,5 @@
+import { closedConflictReason } from "$lib/inboxClosedConflict.js";
+
 /** Never put an upstream response body in ordinary user-facing copy. */
 export function mutationFailure(error, subject = "response") {
   if (error?.localPersistence || error?.publicMessage) {
@@ -119,26 +121,30 @@ export function mutationFailure(error, subject = "response") {
       422: "This assignment needs a correction before it can be sent.",
     });
   }
+  const closedReason =
+    subject === "response" ? closedConflictReason(error) : "";
   return {
     state: retryable ? "retrying" : "attention",
-    message: retryable
-      ? subject === "inbox action"
-        ? "The service could not confirm the inbox request. Its original action and versions are saved on this device."
-        : subject === "file"
-          ? "The service could not confirm the upload. Your file is kept on this device."
-          : subject === "move"
-            ? "The service could not confirm the move. Your destination and evidence are kept on this device."
-            : subject === "assignment"
-              ? "The service could not confirm the assignment. Your selection is kept on this device."
-              : subject === "document action"
-                ? "The service could not confirm the document request. Its original actions and versions are kept on this device."
-                : subject === "topic edit"
-                  ? "The service could not confirm the project edits. Your title and summary are kept on this device."
-                  : subject === "grouping change"
-                    ? "The service could not confirm the grouping change. It is kept on this device and will be sent again."
-                    : "The service could not confirm your response. Your text is kept on this device."
-      : messages[status] ||
-        "This response needs your attention. Your text is kept on this device.",
+    message:
+      closedReason ||
+      (retryable
+        ? subject === "inbox action"
+          ? "The service could not confirm the inbox request. Its original action and versions are saved on this device."
+          : subject === "file"
+            ? "The service could not confirm the upload. Your file is kept on this device."
+            : subject === "move"
+              ? "The service could not confirm the move. Your destination and evidence are kept on this device."
+              : subject === "assignment"
+                ? "The service could not confirm the assignment. Your selection is kept on this device."
+                : subject === "document action"
+                  ? "The service could not confirm the document request. Its original actions and versions are kept on this device."
+                  : subject === "topic edit"
+                    ? "The service could not confirm the project edits. Your title and summary are kept on this device."
+                    : subject === "grouping change"
+                      ? "The service could not confirm the grouping change. It is kept on this device and will be sent again."
+                      : "The service could not confirm your response. Your text is kept on this device."
+        : messages[status] ||
+          "This response needs your attention. Your text is kept on this device."),
     // A bounded diagnostic, rendered only behind a disclosure as plain text.
     detail: String(error?.message || error || "Unknown send error").slice(
       0,

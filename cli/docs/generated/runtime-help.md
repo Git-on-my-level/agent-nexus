@@ -306,7 +306,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `rulings pull` (local-helper): Refresh the local projection, even within its TTL.
 - `rulings check` (local-helper): Check local citations. Exit 0 for clean, 1 for findings, and 2 for usage or index errors.
 - `rulings propose` (local-helper): Send an operating ruling for human confirmation in Decide.
-- `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+- `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; the workspace ops agent may withdraw another agent's proposal with --superseded-by and --reason. Humans may withdraw any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
 - `rulings confirm` (local-helper): Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. A human can use --mode shadow to observe matches or --mode live to apply effects allowed by workspace policy.
 - `rulings import` (local-helper): Import a rulings index as proposals for human review in Decide.
 - `policy` (local-helper): Read, initialize, edit or propose a workspace ask policy.
@@ -342,7 +342,7 @@ Alternatives (--alternative): give real choices and their consequences.
 If no answer (--if-no-answer): say what happens or stays blocked, when known.
 Explain what the work does before naming its implementation. Write connected paragraphs showing why the facts lead to the decision, not terse labelled fragments. Use enough context to explain the choice; do not compress it into a tight word quota. Preserve uncertainty, conditions and numbers. Never invent facts, urgency, costs, approvals or a default. Preserve the original choices and conditions; later progress is dated context, not approval or proof that a gate passed. Use only stated facts and clearly conditional consequences; do not turn an unexplained technical term into an assumed mechanism. For an existing ask, preserve its decision conditions and answer choices without adding new choices, deadlines or dependencies. A next-step promise is not an ask deadline. Omit unused optional fields instead of padding them with "Not specified".
 Required by CLI lint: --situation, --impact, --recommend and --why. A decision also requires --alt: pass --recommend and at least one --alt (two distinct choices). With fewer than two choices, core posts a tell instead of an ask; re-run with --alt "<other option>" to ask for a decision. Optional: --alternative "Plain action=consequence" (repeatable), --if-no-answer, --details. Use plain sentences for --recommend and --alt answer buttons. Technical identifiers, code and internal history belong in collapsed --details and --evidence Label=URL.
-If a human has to look at something to decide (PR, preview, screenshot, doc, card), attach it with --review-link "Label=URL" (repeatable) or frontmatter review_links: [{label, url, kind}]. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422. Waive it with --no-review-link --reason "<at least 10 characters>".
+If a human has to look at something to decide (PR, preview, screenshot, doc, card), attach it with --review-link "Label=URL" (repeatable) or frontmatter review_links: [{label, url, kind}]. Quality lint rejects a review ask with no link (HTTP 422) unless the workspace sets lint.quality to warn or off, or ANX_ASK_REVIEW_LINKS=warn. Waive one ask with --no-review-link --reason "<at least 10 characters>". A checklist is --items-file items.json. Name what you checked with --checked-source and what you could not see with --missing-context.
 Use a one-line question or decision near 80 characters (hard maximum 160). Soft lint warns above 250 situation words or below 40 words for situation plus impact: add the baseline, what changed and why it matters.
 anx ask --template decision > ask.md prints a fictional narrative proposal of about 300 words with YAML frontmatter; edit it, then use --from-file ask.md. The example explains why reports that used to arrive in 10 minutes now take 45, and recommends measuring queue wait before buying capacity. See cli/docs/ask-delivery.md for the same example as friendly sections.
 ask|review|escalate share these flags. --preview prints Decide copy plus all lint results, completely locally and without creating anything (JSON includes preview, rendered and lint). --dry-run validates and prints the API request without sending it. --force --reason <explanation> records an authoring override; it cannot bypass hard limits.
@@ -396,7 +396,7 @@ Selection rules:
 - Use work (`anx work list` / `anx work get`) for the operator Tasks projection over those same rows (freshness, observations, annotations). Layered, not a duplicate of cards.
 - Use events for immutable facts.
 - Use inbox only for the operator human-attention queue; agents use `anx notifications`. `anx ask|review|escalate` is the way to put something in Inbox. A PM decision is part of a PM conversation and is not an operator request.
-- If a human has to inspect a PR, preview, screenshot, doc or card to decide, attach it with `anx ask --review-link Label=URL` or `review_links` in the ask payload. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422.
+- If a human has to inspect a PR, preview, screenshot, doc or card to decide, attach it with `anx ask --review-link Label=URL` or `review_links` in the ask payload. Quality lint returns HTTP 422 for a review ask with no link unless the workspace sets lint.quality to warn or off, or ANX_ASK_REVIEW_LINKS=warn.
 - Use draft when you want a local review checkpoint before a risky, broad, or human-delegated write.
 - Use threads for backing-thread diagnostics and timeline inspection, never as a coordination surface; write to a thread only for bridge/wake routing when no typed subject exists.
 
@@ -500,7 +500,7 @@ Work tree
 - Top-level goals are a human's to set. Create or promote one only when a human asked, and name them: `anx work create --title <outcome> --initiative --requested-by <human>` or `anx mv <card> --root --reason <why> --requested-by <human>`. Without a named human a new card lands in Unsorted; group it under a goal or propose it with an ask.
 - Give a goal the number it is judged by: `anx work measure <card> --label "<plain name>" --direction up|down --target <n> --series series:<name>`. Publish readings with `anx series push`; Watch shows the latest value against the target. A measure does not make the card recurring work.
 - `anx plan` is a power verb for checklists with external and legacy card steps and after dependencies. Plans never establish parentage. Children are ordered by creation time.
-- Ask only for decisions owned by the human. Recommend one answer, offer 2–3 alternatives, and batch related decisions. If the reader needs to inspect something, attach it with `--review-link Label=URL`. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422. Keep next_actor on the agent; do not also block the card for the same ask. Advance with the answer as evidence: `anx done <card> --evidence event:<response_event_id>`.
+- Ask only for decisions owned by the human. Recommend one answer, offer 2–3 alternatives, and batch related decisions. If the reader needs to inspect something, attach it with `--review-link Label=URL`. Quality lint returns HTTP 422 for a review ask with no link unless the workspace sets lint.quality to warn or off, or ANX_ASK_REVIEW_LINKS=warn. Keep next_actor on the agent; do not also block the card for the same ask. Advance with the answer as evidence: `anx done <card> --evidence event:<response_event_id>`.
 
 
 Asking for decisions
@@ -10337,11 +10337,11 @@ Send an operating ruling for human confirmation in Decide.
 
 ## `rulings withdraw`
 
-Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+Withdraw unconfirmed proposals and free their names. Agents withdraw their own; the workspace ops agent may withdraw another agent's proposal with --superseded-by and --reason. Humans may withdraw any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
 
 ```text
-anx rulings withdraw R-YYYYMMDD-NN...
-Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+anx rulings withdraw R-YYYYMMDD-NN... [--superseded-by R-YYYYMMDD-NN --reason text]
+Withdraw unconfirmed proposals and free their names. Agents withdraw their own; the workspace ops agent may withdraw another agent's proposal with --superseded-by and --reason. Humans may withdraw any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
 To merge proposals, withdraw them, then propose the merged ruling with --alias for each withdrawn date ID and legacy name.
 ```
 

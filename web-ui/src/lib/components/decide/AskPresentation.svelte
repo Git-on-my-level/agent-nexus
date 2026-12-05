@@ -1,7 +1,9 @@
 <script>
   import LinkedAskText from "./LinkedAskText.svelte";
+  import DecisionChecklist from "./DecisionChecklist.svelte";
   import { safeSourceHref } from "$lib/work/presentation.js";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
+  import { skipDecisions } from "$lib/decideSkip.js";
   let {
     decision,
     organizationSlug,
@@ -94,6 +96,29 @@
             >{:else}{evidence.label || evidence.url || "Evidence"}{/if}
         </p>{/each}
     </details>
+  {/if}
+  {#if shown.items?.length}
+    <DecisionChecklist items={shown.items} itemId={decision.inboxItemId} />
+  {/if}
+  {#if shown.checkedSources?.length || shown.missingContext}
+    <details data-ask-provenance>
+      <summary>Verified by agent / Not visible to agent</summary>
+      {#each shown.checkedSources ?? [] as source}
+        <p>Checked {source.ref}{source.note ? ` — ${source.note}` : ""}</p>
+      {/each}
+      {#if shown.missingContext}<p>Not visible: {shown.missingContext}</p>{/if}
+    </details>
+  {/if}
+  {#if decision.possiblyMoot?.flagged}
+    <p data-possibly-moot>
+      {decision.possiblyMoot.reason || "This ask may already be decided."}
+      <button
+        type="button"
+        class="ui-prose-link"
+        data-mark-moot
+        onclick={() => skipDecisions([decision])}>Mark moot</button
+      >
+    </p>
   {/if}
 </div>
 

@@ -18,6 +18,9 @@ func Relaxes(before, after Rules) bool {
 	}
 
 	if Rank(after.Lint.Mode) < Rank(before.Lint.Mode) ||
+		Rank(after.Lint.QualityBase()) < Rank(before.Lint.QualityBase()) ||
+		Rank(after.Lint.Hook.Mode) < Rank(before.Lint.Hook.Mode) ||
+		(before.Ask.Provenance == "require" && after.Ask.Provenance != "require") ||
 		after.Lint.EnforceAfter > before.Lint.EnforceAfter ||
 		removed(before.Ask.Require, after.Ask.Require) ||
 		removed(before.Ask.ApprovalTopics, after.Ask.ApprovalTopics) ||

@@ -193,7 +193,7 @@ var recentMigrations = append([]migration{
 			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
 	}},
 	{Version: admissionLedger1Version, AfterApply: prepareAdmissionLedger1Retirement, Verify: verifyAdmissionLedger1Retired},
-}, append(compressionMigrations(), accessRequestsMigration, askPolicyMigration)...)
+}, append(compressionMigrations(), accessRequestsMigration, askPolicyMigration, cardDecisionMigration)...)
 
 func compressionMigrations() []migration {
 	if storagecodec.StorageCompressionPhase2 {
@@ -212,6 +212,36 @@ var accessRequestsMigration = migration{Version: 165, AfterApply: upgradeAccessR
 // Version 167: ask policy, lint findings, ruling matchers and skip signals.
 // Take the next free number when rebasing; keep it in this one place.
 var askPolicyMigration = migration{Version: 167, AfterApply: installAskPolicy}
+
+// Version 168: indexed human decisions on a card, so Decide can flag an ask
+// as possibly moot without scanning event payloads.
+var cardDecisionMigration = migration{Version: 168, Statements: []string{
+	`CREATE TABLE IF NOT EXISTS card_human_decisions(
+		subject_ref TEXT NOT NULL,
+		event_id TEXT NOT NULL,
+		decided_by TEXT NOT NULL,
+		decided_at TEXT NOT NULL,
+		PRIMARY KEY(subject_ref, event_id)
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_card_human_decisions_subject ON card_human_decisions(subject_ref, decided_at DESC)`,
+	`CREATE INDEX IF NOT EXISTS idx_standing_rulings_source ON standing_rulings(source, decided_at) WHERE status='active' AND source<>''`,
+	`CREATE TRIGGER IF NOT EXISTS card_human_decision_insert AFTER INSERT ON events
+	 WHEN NEW.type='message_posted' AND COALESCE(json_extract(NEW.payload_json,'$.payload.decided_by'),'')<>''
+	 BEGIN
+	   INSERT OR IGNORE INTO card_human_decisions(subject_ref, event_id, decided_by, decided_at)
+	   SELECT value, NEW.id, json_extract(NEW.payload_json,'$.payload.decided_by'), NEW.ts
+	   FROM json_each(NEW.refs_json) WHERE value LIKE 'card:%';
+	   INSERT OR IGNORE INTO card_human_decisions(subject_ref, event_id, decided_by, decided_at)
+	   SELECT json_extract(NEW.payload_json,'$.payload.subject_ref'), NEW.id,
+	     json_extract(NEW.payload_json,'$.payload.decided_by'), NEW.ts
+	   WHERE json_extract(NEW.payload_json,'$.payload.subject_ref') LIKE 'card:%';
+	 END`,
+	// One-time read of existing notes. Later notes are maintained by the trigger.
+	`INSERT OR IGNORE INTO card_human_decisions(subject_ref, event_id, decided_by, decided_at)
+	 SELECT value, e.id, json_extract(e.payload_json,'$.payload.decided_by'), e.ts
+	 FROM events e, json_each(e.refs_json)
+	 WHERE e.type='message_posted' AND COALESCE(json_extract(e.payload_json,'$.payload.decided_by'),'')<>'' AND value LIKE 'card:%'`,
+}}
 
 func upgradeAccessRequests(ctx context.Context, tx *sql.Tx) error {
 	for _, name := range []string{"access_requests_v164", "access_requests_v165"} {

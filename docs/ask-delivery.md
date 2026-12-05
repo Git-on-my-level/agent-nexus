@@ -53,9 +53,9 @@ Every ask result prints:
 
 If a human has to look at something to decide (a PR, preview, screenshot, doc
 or card), attach it as `review_links` or repeat `--review-link 'Label=URL'`.
-Core accepts agent-filed review asks without a link and returns a
-`review_link_required` warning by default. Set `ANX_ASK_REVIEW_LINKS=enforce`
-on the server to reject them with HTTP 422, or `off` to accept them silently.
+Quality lint rejects a review ask with no link (HTTP 422) unless the workspace
+sets `lint.quality` to `warn` or `off`, or the server sets
+`ANX_ASK_REVIEW_LINKS=warn`. `ANX_ASK_REVIEW_LINKS=off` accepts them silently.
 Use `--no-review-link --reason "…"` with a reason of at least 10 characters to
 record an exception.
 

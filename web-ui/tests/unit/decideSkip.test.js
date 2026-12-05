@@ -53,6 +53,7 @@ import {
   SKIP_MANY,
   SKIP_REASON,
   SKIP_UNDO_MS,
+  canPick,
   canSkip,
   PENDING_KIND,
   flushSkip,
@@ -111,6 +112,17 @@ describe("which decisions can be skipped", () => {
       { ...agentAsk, accessRequestId: "ar1" },
     ])
       expect(canSkip(other)).toBe(false);
+  });
+
+  it("selects ruling proposals for dismiss without treating them as skips", () => {
+    const proposal = {
+      kind: "ruling_proposal",
+      inboxItemId: "ruling:R-20261205-01",
+      rulingProposal: { ruling_id: "R-20261205-01" },
+    };
+    expect(canPick(proposal)).toBe(true);
+    expect(canSkip(proposal)).toBe(false);
+    expect(canPick(agentAsk)).toBe(true);
   });
 });
 

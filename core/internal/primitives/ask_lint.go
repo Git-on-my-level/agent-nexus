@@ -98,6 +98,14 @@ func readAskLintPayload(payload map[string]any, now time.Time) (asklint.Ask, err
 	if get("batch_id") != "" {
 		a.Links = append(a.Links, reviewlinks.Effective(asMapValue(payload["batch_context"]))...)
 	}
+	a.Subject = get("subject_ref")
+	a.MissingContext = get("missing_context")
+	if sources, ok := payload["checked_sources"].([]any); ok {
+		a.CheckedSources = len(sources)
+	}
+	if items, ok := payload["items"].([]any); ok {
+		a.Items = len(items)
+	}
 	return a, nil
 }
 
@@ -134,7 +142,19 @@ func applyLintPolicy(ctx context.Context, p AskPolicyVersion, a asklint.Ask, pay
 			}
 		}
 	}
+	if reviewEligible && p.Rules.Lint.QualityBase() == askpolicy.Enforce && os.Getenv("ANX_ASK_REVIEW_LINKS") == "" &&
+		askpolicy.Rank(level) < askpolicy.Rank(askpolicy.Enforce) && !explicitReviewRule(p.Rules) {
+		// Approval links follow lint.quality (enforce unless the workspace
+		// set quality or this rule lower). ANX_ASK_REVIEW_LINKS still wins.
+		raised := p.Rules.Lint.Effective(reviewlinks.RequiredCode, askpolicy.Enforce, now, askLintEnvCap())
+		if askpolicy.Rank(raised) > askpolicy.Rank(level) {
+			level = raised
+		}
+	}
 	result := asklint.Lint(p.Rules, a, facts, asklint.Options{Version: p.Version, Now: now, Cap: askLintEnvCap(), ReviewLevel: level, Exempt: !eligible})
+	if eligible {
+		result = mergeHookFindings(ctx, p.Rules.Lint.Hook, a, result)
+	}
 	if len(result.Findings) > 0 && p.Version > 0 {
 		result.Policy = p.brief(now, askLintEnvCap())
 	}
@@ -366,6 +386,26 @@ func lintError(err error) (asklint.Result, bool) {
 		return lint.Result, true
 	}
 	return asklint.Result{}, false
+}
+
+func explicitReviewRule(r askpolicy.Rules) bool {
+	_, ok := r.Lint.Rules[reviewlinks.RequiredCode]
+	return ok
+}
+
+func mergeHookFindings(ctx context.Context, hook askpolicy.Hook, a asklint.Ask, result asklint.Result) asklint.Result {
+	extra := asklint.CallHook(ctx, hook, a)
+	if len(extra) == 0 {
+		return result
+	}
+	for _, f := range extra {
+		if f.Level == askpolicy.Off {
+			continue
+		}
+		result.Blocked = result.Blocked || f.Severity == "error" && f.Level == askpolicy.Enforce
+		result.Findings = append(result.Findings, f)
+	}
+	return result
 }
 
 func emptyAskLint() asklint.Result {

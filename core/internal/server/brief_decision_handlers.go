@@ -38,6 +38,10 @@ func handleGetBriefDecision(w http.ResponseWriter, r *http.Request, opts handler
 		writeBriefDecisionError(w, err)
 		return
 	}
+	if err := store.AnnotateDecisionMoot(ctx, []map[string]any{decision}); err != nil {
+		writeBriefDecisionError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"decision": decision})
 }
 
@@ -67,6 +71,10 @@ func handleListBriefDecisions(w http.ResponseWriter, r *http.Request, opts handl
 	}
 	if items == nil {
 		items = []map[string]any{}
+	}
+	if err := store.AnnotateDecisionMoot(ctx, items); err != nil {
+		writeBriefDecisionError(w, err)
+		return
 	}
 	body := map[string]any{"decisions": items, "total": total}
 	if next != "" {

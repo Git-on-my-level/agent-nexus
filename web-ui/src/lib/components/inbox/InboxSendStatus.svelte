@@ -1,5 +1,6 @@
 <script>
   import Time from "$lib/time/Time.svelte";
+  import { refreshBrief } from "$lib/briefStore.js";
   import {
     inboxUnsentResponses,
     inboxResponseFailures,
@@ -80,7 +81,14 @@
             type="button"
             class="ui-btn-secondary"
             data-inbox-discard
-            onclick={() => discardInboxResponse(itemId)}>Discard</button
+            onclick={() => discardInboxResponse(itemId)}
+            >Discard my unsent response</button
+          >
+          <button
+            type="button"
+            class="ui-btn-secondary"
+            data-inbox-reload
+            onclick={() => refreshBrief()}>Reload latest state</button
           >
         {:else}
           <button

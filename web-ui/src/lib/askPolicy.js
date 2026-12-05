@@ -152,6 +152,10 @@ const CODES = [
   "recently_skipped",
   "already_ruled",
   "batchable",
+  "external_without_link",
+  "circular_recommendation",
+  "vague_plural",
+  "unchecked_sources",
 ];
 
 const isObject = (value) =>
@@ -264,6 +268,7 @@ const ruleFields = {
     default_after: duration,
     max_by: duration,
     tone: oneOf("", "plain", "terse", "detailed"),
+    provenance: oneOf("", "off", "require"),
     batching: {
       min_group: range(0, 64),
       group_by: distinct("by", "topic", "title_key", "subject"),
@@ -272,6 +277,22 @@ const ruleFields = {
   },
   lint: {
     mode: oneOf(...LEVELS),
+    quality: oneOf("", ...LEVELS),
+    hook: {
+      url: (value) =>
+        value === "" ||
+        (typeof value === "string" &&
+          value.startsWith("https://") &&
+          value.length <= 200)
+          ? ""
+          : "Enter an https URL of at most 200 characters.",
+      mode: oneOf("", ...LEVELS),
+      timeout_ms: (value) =>
+        value === "" ||
+        (Number.isInteger(value) && value >= 100 && value <= 3000)
+          ? ""
+          : "Enter a whole number from 100 to 3000.",
+    },
     enforce_after: date,
     rules: codeMap(oneOf(...LEVELS)),
     waivable: codeMap(boolean),
@@ -290,6 +311,12 @@ const ruleFields = {
     max_active_matchers: range(1, 200),
   },
   learning: { agents_may_propose: boolean },
+  routing: {
+    ops_agent: (value) =>
+      typeof value === "string" && value.length <= 200 && !/[\s]/.test(value)
+        ? ""
+        : "Enter an actor id with no spaces.",
+  },
 };
 
 function validateFields(value, fields, path = "") {
@@ -373,13 +400,21 @@ const OMIT_EMPTY = [
   "ask.default_after",
   "ask.max_by",
   "ask.tone",
+  "ask.provenance",
   "ask.batching.min_group",
   "ask.batching.group_by",
   "ask.batching.level",
+  "lint.quality",
+  "lint.hook",
+  "lint.hook.url",
+  "lint.hook.mode",
+  "lint.hook.timeout_ms",
   "lint.enforce_after",
   "lint.rules",
   "lint.waivable",
   "lint.exempt_requesters",
+  "routing.ops_agent",
+  "routing",
 ];
 
 function overlay(base, value) {
