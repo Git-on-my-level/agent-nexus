@@ -5321,7 +5321,7 @@ export const commandRegistry = [
         "path": "/brief/decisions/{ask_id}",
         "operation_id": "getBriefDecision",
         "summary": "Read one ask as a Decide decision",
-        "description": "The decision card for one ask, whether or not it is inside the 50-item brief. `ask_id` is an event id, `event:\u003cid\u003e`, or the ask's inbox item id. A visible ask that is no longer open returns 409 not_open and no card. An unknown ask, or one that is not a decision for this caller, returns 404. An open batch member returns the group, so answering the permalink answers every open member.",
+        "description": "The decision card for one ask, whether or not it is inside the 50-item brief. `ask_id` is an event id, `event:\u003cid\u003e`, or the ask's inbox ref or legacy item id. A visible ask that is no longer open returns 409 not_open and no card. An unknown ask, or one that is not a decision for this caller, returns 404. An open batch member returns the group, so answering the permalink answers every open member.",
         "why": "A permalink must open an ask the brief cap left out, and must not call a still-open ask closed.",
         "input_mode": "none",
         "streaming": {

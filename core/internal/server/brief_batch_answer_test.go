@@ -102,6 +102,14 @@ func testBriefFiledBatchAnswer(t *testing.T) {
 	if anyString(decision["inbox_item_id"]) != wantID || anyString(decision["ref"]) != wantID {
 		t.Fatalf("brief respond id = %v %v, want %s", decision["inbox_item_id"], decision["ref"], wantID)
 	}
+	ref := anyString(decision["inbox_ref"])
+	if !strings.HasPrefix(ref, "inbox:ix-") {
+		t.Fatalf("brief batch ref = %q", ref)
+	}
+	direct := readAuthed(t, env.server.URL+"/brief/decisions/"+url.PathEscape(ref), human.AccessToken, http.StatusOK)
+	if got := anyString(asMap(direct["decision"])["inbox_item_id"]); got != wantID {
+		t.Fatalf("short batch permalink returned %q, want %s", got, wantID)
+	}
 	members, _ := decision["batch"].(map[string]any)["members"].([]any)
 	if len(members) != 3 {
 		t.Fatalf("members: %#v", decision["batch"])

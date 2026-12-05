@@ -1,5 +1,15 @@
 # Architectural decisions
 
+## 2026-12-05 — Durable inbox handles
+
+Inbox items expose a stored, workspace-local `inbox:<handle>`. The allocator uses the
+legacy identity to select a lowercase, grouped token without confusable digits.
+A unique index reserves the spelling even when a projection is removed or rebuilt.
+Legacy IDs remain accepted and continue to key response claims, retries and drafts.
+Handle lookup leads to the original record's authorization and lifecycle checks.
+Migration 169 backfills in bounded transactions and leaves source rows intact.
+Existing resource handles and dated ruling IDs keep their current spelling.
+
 ## 2026-12-01 — Marked compression for workspace storage
 
 Store eligible authorization atom bodies, artifact reference manifests and

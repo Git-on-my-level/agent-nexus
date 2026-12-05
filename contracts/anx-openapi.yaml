@@ -4963,7 +4963,7 @@ paths:
       summary: Read one ask as a Decide decision
       description: >
         The decision card for one ask, whether or not it is inside the 50-item
-        brief. `ask_id` is an event id, `event:<id>`, or the ask's inbox item id.
+        brief. `ask_id` is an event id, `event:<id>`, or the ask's inbox ref or legacy item id.
         A visible ask that is no longer open returns 409 not_open and no card.
         An unknown ask, or one that is not a decision for this caller, returns 404.
         An open batch member returns the group, so answering the permalink answers
@@ -4989,7 +4989,7 @@ paths:
           in: path
           required: true
           schema: { type: string }
-          description: Event id, event:<id>, or the ask's inbox item id.
+          description: Event id, event:<id>, or the ask's inbox ref or legacy item ID.
       responses:
         '200':
           description: The ask rendered as a decision for this caller.
@@ -9765,6 +9765,7 @@ components:
       name: inbox_id
       required: true
       schema: { type: string }
+      description: Stored inbox ref (inbox:<handle>), bare handle, or legacy inbox item ID.
     SecretID:
       in: path
       name: secret_id
@@ -12821,6 +12822,8 @@ components:
       description: Open human attention requests remain actionable until response or withdrawal, independently of linked subject lifecycle. Thread privacy still applies.
       type: object
       properties:
+        handle: { type: string, description: Stored case-insensitive inbox handle. }
+        ref: { $ref: '#/components/schemas/TypedRef' }
         batch:
           type: object
           required: [id, asks]
@@ -15130,6 +15133,7 @@ components:
           items: { $ref: '#/components/schemas/AskLintWaiver' }
           description: The filer's waiver requests and reasons, shown when there are findings or an explanation of what changed.
         ref: { type: string, description: "Same value as inbox_item_id." }
+        inbox_ref: { $ref: '#/components/schemas/TypedRef' }
         inbox_item_id:
           type: string
           description: >
@@ -15632,6 +15636,8 @@ components:
       type: object
       description: Human attention item closed by human_attention_responded; list/get history row.
       properties:
+        handle: { type: string, description: Stored case-insensitive inbox handle. }
+        ref: { $ref: '#/components/schemas/TypedRef' }
         id:
           type: string
           description: Stable id formatted as completed:<response_event_id>.

@@ -375,7 +375,11 @@ export async function resolveRefRoute(raw, client) {
         // Inbox item ids carry their own `inbox:` prefix; core accepts both.
         const { item } = (await client.getInboxItem(ref)) ?? {};
         if (!item) return notFound(ref);
-        const id = isSafeRefValue(asText(item.id)) ? asText(item.id) : ref;
+        const id = isSafeRefValue(asText(item.ref))
+          ? asText(item.ref)
+          : isSafeRefValue(asText(item.id))
+            ? asText(item.id)
+            : ref;
         return redirectTo(ref, `/decide/${segment(id)}`);
       }
       case "ruling": {

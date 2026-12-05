@@ -328,6 +328,11 @@ func handleGetCompletedInbox(w http.ResponseWriter, r *http.Request, opts handle
 		return
 	}
 
+	if err := addInboxRefs(r.Context(), opts.primitiveStore, payloadItems); err != nil {
+		writeReadInternalError(w, r, err, "failed to load inbox refs")
+		return
+	}
+
 	// Materialization is complete. Network backpressure must not retain the
 	// SQLite connection, denial token or WAL snapshot. Deferred cleanup still
 	// covers every earlier exit.
@@ -362,15 +367,15 @@ func handleGetCompletedInboxItem(w http.ResponseWriter, r *http.Request, opts ha
 
 	ev, err := opts.primitiveStore.GetEvent(r.Context(), respEventID)
 	if err != nil || ev == nil {
-		writeError(w, http.StatusNotFound, "not_found", "completed inbox item not found")
+		denyPMNotFound(w, "inbox item")
 		return
 	}
 	if strings.TrimSpace(anyString(ev["type"])) != humanAttentionRespondedEventType {
-		writeError(w, http.StatusNotFound, "not_found", "completed inbox item not found")
+		denyPMNotFound(w, "inbox item")
 		return
 	}
 	if strings.TrimSpace(anyString(ev["trashed_at"])) != "" {
-		writeError(w, http.StatusNotFound, "not_found", "completed inbox item not found")
+		denyPMNotFound(w, "inbox item")
 		return
 	}
 	if !requireAccessibleEvent(w, r, opts, ev) {
@@ -385,6 +390,10 @@ func handleGetCompletedInboxItem(w http.ResponseWriter, r *http.Request, opts ha
 		return
 	}
 
+	if err := addInboxRefs(r.Context(), opts.primitiveStore, []map[string]any{item}); err != nil {
+		writeReadInternalError(w, r, err, "failed to load inbox ref")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"item":         item,
 		"generated_at": now.Format(time.RFC3339Nano),

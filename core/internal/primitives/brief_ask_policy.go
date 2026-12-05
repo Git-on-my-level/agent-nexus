@@ -81,7 +81,10 @@ func (b *briefBuild) yourAsks() ([]map[string]any, bool, error) {
 		return nil, false, err
 	}
 	items, _, truncated, err := b.renderAsks(rows, len(rows) == briefAskCandidates, true)
-	return items, truncated, err
+	if err != nil {
+		return nil, false, err
+	}
+	return items, truncated, b.s.AddInboxRefs(b.ctx, items, "inbox_item_id", "inbox_ref")
 }
 
 type briefAskDetails struct {

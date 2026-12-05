@@ -345,7 +345,11 @@
     const match = /^card:(.+)$/.exec(ref);
     if (match) void goto(href(`/initiatives/${encodeURIComponent(match[1])}`));
     else if (selected)
-      void goto(href(`/decide/${encodeURIComponent(selected.inboxItemId)}`));
+      void goto(
+        href(
+          `/decide/${encodeURIComponent(selected.inboxRef || selected.inboxItemId)}`,
+        ),
+      );
   }
 
   /** X ticks the highlighted row for a bulk skip, as in a mail client. */
@@ -621,7 +625,7 @@
                 class="flex min-h-[52px] min-w-0 flex-1 flex-col justify-center gap-0.5 border-l-2 px-3 py-2 {isSelected
                   ? 'border-transparent hover:bg-panel-hover lg:border-accent lg:bg-bg-soft'
                   : 'border-transparent hover:bg-panel-hover'}"
-                href={itemHref(decision.inboxItemId)}
+                href={itemHref(decision.inboxRef || decision.inboxItemId)}
                 data-decide-row={decision.inboxItemId}
                 aria-current={isSelected ? "true" : undefined}
                 onclick={(event) => {
@@ -714,8 +718,9 @@
             >
             <a
               class="ml-auto hover:text-fg"
-              href={href(`/decide/${encodeURIComponent(selected.inboxItemId)}`)}
-              >Open on its own page</a
+              href={href(
+                `/decide/${encodeURIComponent(selected.inboxRef || selected.inboxItemId)}`,
+              )}>Open on its own page</a
             >
           </div>
           <div class="min-w-0 flex-1">

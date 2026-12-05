@@ -66,7 +66,14 @@ func (s *Store) BriefDecision(ctx context.Context, reader BriefReader, now time.
 		return lookupOperatingRulingDecision(s, ctx, now, id)
 	}
 	b := newBriefBuild(s, ctx, reader, now)
+	rawID, err := s.InboxLookupID(ctx, rawID)
+	if err != nil {
+		return nil, err
+	}
 	row, err := b.lookupDecisionAsk(rawID)
+	if errors.Is(err, ErrBriefDecisionNotFound) && strings.HasPrefix(rawID, "inbox:") {
+		row, err = b.lookupProjectedBatchDecision(rawID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -215,6 +222,23 @@ func (b *briefBuild) lookupDecisionAsk(raw string) (briefAskRow, error) {
 	return briefAskRow{}, ErrBriefDecisionNotFound
 }
 
+// The batch's inbox ID belongs to the projection, while brief_asks stores
+// each member's legacy ID. The projection identifies a live member even after
+// the original anchor has been answered.
+func (b *briefBuild) lookupProjectedBatchDecision(id string) (briefAskRow, error) {
+	item, err := b.s.GetOpenDerivedInboxItem(b.ctx, id)
+	if errors.Is(err, ErrNotFound) {
+		return briefAskRow{}, ErrBriefDecisionNotFound
+	}
+	if err != nil {
+		return briefAskRow{}, err
+	}
+	if batch, ok := item.Data["batch"].(map[string]any); !ok || batch == nil || item.SourceEventID == "" {
+		return briefAskRow{}, ErrBriefDecisionNotFound
+	}
+	return b.lookupDecisionAsk("event:" + item.SourceEventID)
+}
+
 func preferOpenAsk(rows []briefAskRow) (briefAskRow, bool) {
 	for _, row := range rows {
 		if row.State == "open" {
@@ -307,7 +331,10 @@ func (b *briefBuild) renderReaderDecisions(rows []briefAskRow, candidatesTruncat
 		return nil, false, err
 	}
 	items, err = b.collapseBatches(items, metas)
-	return items, truncated, err
+	if err != nil {
+		return nil, false, err
+	}
+	return items, truncated, b.s.AddInboxRefs(b.ctx, items, "inbox_item_id", "inbox_ref")
 }
 
 func (b *briefBuild) queryIndexedAsks(index, where string, args ...any) ([]briefAskRow, error) {

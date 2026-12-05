@@ -49,10 +49,12 @@ func (a *App) runInboxCommand(ctx context.Context, args []string, cfg config.Res
 			return nil, "inbox respond", errnorm.Usage("invalid_request", "inbox_item_id is required")
 		}
 		resolvedInboxItemID := inboxItemID
-		if match, err := a.resolveInboxItemFromList(ctx, cfg, inboxItemID); err == nil {
+		if looksLikeInboxAlias(inboxItemID) {
+			match, err := a.resolveInboxItemFromList(ctx, cfg, inboxItemID)
+			if err != nil {
+				return nil, "inbox respond", err
+			}
 			resolvedInboxItemID = match.ID
-		} else if looksLikeInboxAlias(inboxItemID) {
-			return nil, "inbox respond", err
 		}
 		apiBody := make(map[string]any, len(bodyMap))
 		for k, v := range bodyMap {
@@ -249,13 +251,12 @@ func (a *App) runInboxGet(ctx context.Context, args []string, cfg config.Resolve
 		return &commandResult{Data: map[string]any{"ask_id": rawID, "event": event}}, "inbox get", nil
 	}
 
-	listResult, err := a.invokeTypedJSON(ctx, cfg, "inbox list", "inbox.list", nil, nil, nil)
-	if err != nil {
-		return nil, "inbox get", err
-	}
-	match, err := resolveInboxItemFromListResult(listResult, rawID)
-	if err != nil {
-		return nil, "inbox get", err
+	if looksLikeInboxAlias(rawID) {
+		match, err := a.resolveInboxItemFromList(ctx, cfg, rawID)
+		if err != nil {
+			return nil, "inbox get", err
+		}
+		rawID = match.ID
 	}
 
 	result, callErr := a.invokeTypedJSON(
@@ -263,7 +264,7 @@ func (a *App) runInboxGet(ctx context.Context, args []string, cfg config.Resolve
 		cfg,
 		"inbox get",
 		"inbox.get",
-		map[string]string{"inbox_item_id": match.ID},
+		map[string]string{"inbox_id": rawID},
 		nil,
 		nil,
 	)
