@@ -3570,6 +3570,7 @@ Inputs:
   - body `answers` (list<any>)
   - body `idempotency_key` (string)
   - body `inbox_item_id` (string)
+  - body `item_verdicts` (list<object>)
   - body `notify_mode` (string)
   - body `notify_target_actor_id` (string)
   - body `notify_target_agent_id` (string)

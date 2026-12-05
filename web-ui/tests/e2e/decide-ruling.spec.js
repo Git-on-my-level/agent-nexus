@@ -74,7 +74,7 @@ test("one tap confirms a ruling and retries the saved key after a lost receipt",
   const button = page.getByRole("button", { name: "Confirm ruling" });
   await expect(button).toBeVisible();
   await expect(page.getByRole("blockquote")).toContainText(ruling.source_quote);
-  await expect(page.locator("[data-decide-pick]")).toHaveCount(0);
+  await expect(page.locator(`[data-decide-pick="${ref}"]`)).toHaveCount(1);
   await testInfo.attach("ruling-decision", {
     body: await page.screenshot(),
     contentType: "image/png",
