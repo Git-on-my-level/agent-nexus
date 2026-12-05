@@ -37,9 +37,15 @@ func TestAddressedHandoffAcrossEnrollmentsAndBridgeRestart(t *testing.T) {
 	calls := filepath.Join(dir, "calls")
 	interrupt := filepath.Join(dir, "interrupt")
 	script := filepath.Join(dir, "receive.sh")
+	// This host runtime also receives ordinary wakes. Count and acknowledge
+	// addressed handoffs only so their replay assertion measures that path.
 	callback := fmt.Sprintf(`#!/bin/sh
 set -eu
 read -r intro
+case "$intro" in
+  "Agent Nexus handoff "*) ;;
+  *) cat >/dev/null; exit 0 ;;
+esac
 set -- $intro
 id="$4"
 cat >/dev/null
