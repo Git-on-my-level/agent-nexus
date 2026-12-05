@@ -351,6 +351,20 @@ describe("resolveRefRoute", () => {
     expect(client.getInboxItem).toHaveBeenCalledWith(id);
   });
 
+  it("routes legacy and short inbox refs to the stored handle", async () => {
+    const id = "inbox:ask:thread:source:source";
+    const ref = "inbox:ix-abcdef-ghjkmn";
+    const item = { id, ref };
+    const client = clientFor({
+      getInboxItem: { [id]: { item }, [ref]: { item } },
+    });
+    for (const input of [id, ref]) {
+      expect((await resolveRefRoute(input, client)).path).toBe(
+        `/decide/${encodeURIComponent(ref)}`,
+      );
+    }
+  });
+
   it("opens a ruling as its Decide permalink", async () => {
     const ref = "ruling:R-20261130-02";
     const client = clientFor({

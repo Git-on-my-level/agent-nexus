@@ -102,6 +102,7 @@ export function normalizeDecision(raw) {
   return {
     ref,
     kind,
+    ...(text(raw.inbox_ref) ? { inboxRef: text(raw.inbox_ref) } : {}),
     inboxItemId:
       text(raw.inbox_item_id) || text(raw.inboxItemId) || text(raw.id) || ref,
     ...(eventRef ? { eventRef } : {}),
@@ -743,6 +744,12 @@ function itemMatchesTarget(item, wanted) {
 }
 
 function decisionMatchesId(decision, wanted) {
+  if (
+    decision.inboxRef &&
+    (decision.inboxRef === wanted.toLowerCase() ||
+      decision.inboxRef === `inbox:${wanted.toLowerCase()}`)
+  )
+    return true;
   if (itemMatchesTarget(decision, wanted)) return true;
   return (decision.batch?.members ?? []).some((member) =>
     itemMatchesTarget(member, wanted),

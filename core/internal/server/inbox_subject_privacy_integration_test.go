@@ -135,8 +135,14 @@ func TestArchivedInboxAsksEnforceSubjectCardAndBoardPrivacy(t *testing.T) {
 					if _, ok := want[ask.ID]; ok {
 						status = http.StatusOK
 					}
-					resp := getJSONExpectStatusWithAuth(t, env.server.URL+"/inbox/"+url.PathEscape(ask.ID), token, status)
-					resp.Body.Close()
+					var handle string
+					if err := db.QueryRow(`SELECT handle FROM inbox_handles WHERE inbox_id=?`, ask.ID).Scan(&handle); err != nil {
+						t.Fatal(err)
+					}
+					for _, ref := range []string{ask.ID, "inbox:" + handle} {
+						resp := getJSONExpectStatusWithAuth(t, env.server.URL+"/inbox/"+url.PathEscape(ref), token, status)
+						resp.Body.Close()
+					}
 				}
 			}
 			assertReads()

@@ -404,7 +404,9 @@ test("a reply draft survives moving between the list and the permalink", async (
   );
   await pane.locator("[data-decision-reply]").fill(TEXT);
   await page.getByRole("link", { name: "Open on its own page" }).click();
-  await expect(page).toHaveURL(/\/decide\/ask-91$/);
+  await expect(page).toHaveURL(
+    (url) => decodeURIComponent(url.pathname) === `${LIST}/${MERGE.inbox_ref}`,
+  );
   await expect(page.locator("[data-decision-reply]")).toHaveValue(TEXT);
   await page.goBack();
   await page.locator(`[data-decide-row="${MERGE.inbox_item_id}"]`).click();

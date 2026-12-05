@@ -343,7 +343,7 @@ func loadVisibleInboxItemsFiltered(r *http.Request, opts handlerOptions, notific
 	if err := enrichAskPresentations(r, opts, payloadItems); err != nil {
 		return nil, err
 	}
-	return payloadItems, nil
+	return payloadItems, addInboxRefs(r.Context(), opts.primitiveStore, payloadItems)
 }
 
 func handleGetInboxItem(w http.ResponseWriter, r *http.Request, opts handlerOptions, inboxItemID string) {
@@ -358,7 +358,14 @@ func handleGetInboxItem(w http.ResponseWriter, r *http.Request, opts handlerOpti
 		return
 	}
 
+	inboxItemID, ok := resolveInboxHandle(w, r, opts.primitiveStore, inboxItemID)
+	if !ok {
+		return
+	}
 	now := time.Now().UTC()
+	if strings.HasPrefix(inboxItemID, "inbox:completed:") {
+		inboxItemID = strings.TrimPrefix(inboxItemID, "inbox:")
+	}
 	if strings.HasPrefix(inboxItemID, "completed:") {
 		handleGetCompletedInboxItem(w, r, opts, inboxItemID, now)
 		return
@@ -385,7 +392,7 @@ func handleGetInboxItem(w http.ResponseWriter, r *http.Request, opts handlerOpti
 		}
 	}
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "Inbox item not found")
+		denyPMNotFound(w, "inbox item")
 		return
 	}
 	payload := payloadFromDerivedInboxItem(item)
@@ -408,6 +415,10 @@ func handleGetInboxItem(w http.ResponseWriter, r *http.Request, opts handlerOpti
 	enrichAccessRequestInboxItem(r.Context(), opts, payload)
 	if err := enrichInboxCardSummaries(r, opts, []map[string]any{payload}); err != nil {
 		workStoreError(w, r, err)
+		return
+	}
+	if err := addInboxRefs(r.Context(), opts.primitiveStore, []map[string]any{payload}); err != nil {
+		writeReadInternalError(w, r, err, "failed to load inbox ref")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -484,6 +495,10 @@ func handleGetInboxSummary(w http.ResponseWriter, r *http.Request, opts handlerO
 	asks := make([]map[string]any, 0, len(projected))
 	for _, item := range projected {
 		asks = append(asks, payloadFromDerivedInboxItem(item))
+	}
+	if err := addInboxRefs(r.Context(), opts.primitiveStore, asks); err != nil {
+		writeReadInternalError(w, r, err, "failed to load inbox refs")
+		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"open_ask_count": count, "asks": asks, "generated_at": time.Now().UTC().Format(time.RFC3339Nano)})

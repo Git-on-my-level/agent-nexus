@@ -973,6 +973,10 @@
       "response_status": "scope:replay",
       "scope": "scope:replay"
     },
+    "inbox_handles": {
+      "handle": "scope:inbox",
+      "inbox_id": "scope:inbox"
+    },
     "inbox_hidden_subject_refs": {
       "owner_id": "internal:reader-snapshot",
       "owner_kind": "internal:reader-snapshot",

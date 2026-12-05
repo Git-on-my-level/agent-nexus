@@ -11,6 +11,7 @@
       "ref": "inbox:ask-91",
       "kind": "ask",
       "inbox_item_id": "ask-91",
+      "inbox_ref": "inbox:ix-abcdef-ghjkmn",
       "event_ref": "event:ask-91",
       "title": "Merge battery-v2 calibration?",
       "body": "Calibration drift is under 2% on all six rigs. Merging unblocks the two PRs below.",

@@ -271,9 +271,19 @@ func TestInboxStreamContinuationSeeksIndex(t *testing.T) {
 	if err != nil || len(rows) != 200 || !page.More {
 		t.Fatalf("continuation: %v rows=%d page=%+v", err, len(rows), page)
 	}
-	statements := counter.Statements()
-	selector := statements[len(statements)-1]
-	plan, err := db.Query("EXPLAIN QUERY PLAN "+selector.SQL, selector.Args...)
+	var selectorSQL string
+	var selectorArgs []any
+	for _, statement := range counter.Statements() {
+		if strings.Contains(statement.SQL, "SELECT id, thread_id, category, trigger_at") &&
+			strings.Contains(statement.SQL, " UNION ALL ") {
+			selectorSQL, selectorArgs = statement.SQL, statement.Args
+			break
+		}
+	}
+	if selectorSQL == "" {
+		t.Fatal("no inbox continuation selector")
+	}
+	plan, err := db.Query("EXPLAIN QUERY PLAN "+selectorSQL, selectorArgs...)
 	if err != nil {
 		t.Fatal(err)
 	}

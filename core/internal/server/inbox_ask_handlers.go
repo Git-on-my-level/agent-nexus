@@ -140,6 +140,19 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 		release := opts.readAdmission.answer()
 		defer release()
 	}
+	effectiveItemID, ok = resolveInboxHandle(w, r, opts.primitiveStore, effectiveItemID)
+	if !ok {
+		return
+	}
+	if bodyItemID != "" && bodyItemID != effectiveItemID {
+		// Keep legacy callers' exact replay hash. New handles hash to the
+		// canonical ID so the same request can retry with the old spelling.
+		resolvedBody, ok := resolveInboxHandle(w, r, opts.primitiveStore, bodyItemID)
+		if !ok {
+			return
+		}
+		req.InboxItemID = resolvedBody
+	}
 	// A batch item answers every member in one atomic pass. Intercept before
 	// the single-ask validations, which require flat response fields.
 	if respondInboxBatchIfNeeded(w, r, opts, effectiveItemID, actorID, req) {
