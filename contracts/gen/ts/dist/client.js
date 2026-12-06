@@ -4066,7 +4066,7 @@ export const commandRegistry = [
         "path": "/auth/token",
         "operation_id": "issueAuthToken",
         "summary": "Exchange host assertion or refresh auth tokens",
-        "description": "grant_type=host_assertion requires host_id, key_id, agent_name, signed_at, signature. Sign UTF-8 bytes of `anx-host-agent-token|\u003chost_id\u003e|\u003ckey_id\u003e|\u003cagent_name\u003e|\u003csigned_at\u003e` with the host Ed25519 key and send base64 signature. signed_at is RFC3339 UTC, within 5 minutes of server time. Core atomically records a hash of message and signature; replay fails. The name is lowercase `[a-z][a-z0-9-]*` (1–32 characters). Discovered adapters use claude, codex, cursor, omp, or generic; other names are explicit personas. The returned agent handle is `\u003cagent_name\u003e.\u003chost_slug\u003e`. Missing agents are created lazily with stable actor ID. Excluded names, manually archived names (agent_archived; a human restores them on the Access page), revoked agents, and revoked hosts receive no token; a manually archived name is never silently re-created. A name the inactivity sweep archived (archived_reason inactive) is only hidden: this assertion unarchives it for the same principal, records one `host_agent_unarchived` audit event with reason reused, clears any grant the principal still held, and mints normally. When a call creates a new persona, the response sets `registered: true` and lists up to five active names on the same host that share its stem (trailing `-rN`, `-vN` or `-N` removed) in `similar_names`. Host grants return only a short-lived agent access token, no refresh token. Existing grants apply only to their existing eligible principals; agent-key assertion cannot mint derived agents. grant_type=workspace_human_grant and workspace_managed_agent_grant exchange a signed grant from the configured trusted issuer; send issue_refresh_token=false to receive an access token without a refresh token. Grant exchanges are rate limited per caller address (each attempt reserves a request before signature work; grants that verify and are unused return it) and per principal and grant type for grants that verify (issuer and subject for humans; issuer, workspace, organization and slot for managed agents); replays never spend the principal budget. Both return 429 with Retry-After. SQLite writer contention returns a recoverable 503 busy error with Retry-After; retry signed requests with a fresh proof.",
+        "description": "grant_type=host_assertion requires host_id, key_id, agent_name, signed_at, signature. Sign UTF-8 bytes of `anx-host-agent-token|\u003chost_id\u003e|\u003ckey_id\u003e|\u003cagent_name\u003e|\u003csigned_at\u003e` with the host Ed25519 key and send base64 signature. signed_at is RFC3339 UTC, within 5 minutes of server time. Core atomically records a hash of message and signature; replay fails. The name is lowercase `[a-z][a-z0-9-]*` (1–32 characters). Discovered adapters use claude, codex, cursor, omp, or generic; other names are explicit personas. The returned agent handle is `\u003cagent_name\u003e.\u003chost_slug\u003e`. Missing agents are created lazily with a stable actor ID unless create is false, which returns persona_unknown and inserts nothing. Excluded names, manually archived names (agent_archived; a human restores them on the Access page), revoked agents, and revoked hosts receive no token; a manually archived name is never silently re-created. A name the inactivity sweep archived (archived_reason inactive) is only hidden: this assertion unarchives it for the same principal, records one `host_agent_unarchived` audit event with reason reused, clears any grant the principal still held, and mints normally. When a call creates a new persona, the response sets `registered: true` and lists up to five active names on the same host that share its stem (trailing `-rN`, `-vN` or `-N` removed) in `similar_names`. Host grants return only a short-lived agent access token, no refresh token. Existing grants apply only to their existing eligible principals; agent-key assertion cannot mint derived agents. grant_type=workspace_human_grant and workspace_managed_agent_grant exchange a signed grant from the configured trusted issuer; send issue_refresh_token=false to receive an access token without a refresh token. Grant exchanges are rate limited per caller address (each attempt reserves a request before signature work; grants that verify and are unused return it) and per principal and grant type for grants that verify (issuer and subject for humans; issuer, workspace, organization and slot for managed agents); replays never spend the principal budget. Both return 429 with Retry-After. SQLite writer contention returns a recoverable 503 busy error with Retry-After; retry signed requests with a fresh proof.",
         "why": "Assertion or refresh-token exchange for bearer access.",
         "input_mode": "json-body",
         "streaming": {
@@ -4082,6 +4082,7 @@ export const commandRegistry = [
             "agent_archived",
             "agent_handle_taken",
             "agent_revoked",
+            "persona_unknown",
             "rate_limited",
             "auth_unavailable",
             "busy"
@@ -4117,6 +4118,10 @@ export const commandRegistry = [
                 {
                     "name": "assertion",
                     "type": "string"
+                },
+                {
+                    "name": "create",
+                    "type": "boolean"
                 },
                 {
                     "name": "host_id",
@@ -5392,9 +5397,10 @@ export const commandRegistry = [
         "streaming": {
             "mode": "none"
         },
-        "output_envelope": "HTTP returns bare brief.v1. CLI orient --json preserves it verbatim in result and adds a separate top-level workspace field (alias, base_url, source, other_aliases).",
+        "output_envelope": "HTTP returns bare brief.v1. rollup=summary compacts each initiatives[] and loops[] rollup (counts kept; at most 10 children, past_promise then needs_viewer then existing order, nested rollup null, workstreams []); full is the default. CLI orient --json requests rollup=summary unless --full and preserves the response verbatim in result, plus a separate top-level workspace field (alias, base_url, source, other_aliases). Text mode omits rollup.",
         "error_codes": [
             "auth_required",
+            "invalid_request",
             "invalid_token"
         ],
         "concepts": [
@@ -10645,7 +10651,7 @@ export const commandRegistry = [
         "streaming": {
             "mode": "none"
         },
-        "output_envelope": "Returns `{ open_ask_count, asks, generated_at }`; shared human asks visible to the caller, not agent answer notifications.",
+        "output_envelope": "Returns `{ open_ask_count, asks, truncated, generated_at }`; shared human asks visible to the caller, not agent answer notifications. truncated is true when open_ask_count is greater than the returned asks page.",
         "error_codes": [
             "auth_required",
             "invalid_request",

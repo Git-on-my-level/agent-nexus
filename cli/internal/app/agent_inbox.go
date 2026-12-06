@@ -8,6 +8,7 @@ import (
 
 	"agent-nexus-cli/internal/config"
 	"agent-nexus-cli/internal/errnorm"
+	"agent-nexus-cli/internal/output"
 )
 
 func (a *App) runFirstClassInboxCommand(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, string, error) {
@@ -254,5 +255,25 @@ func (a *App) runInboxSummary(ctx context.Context, args []string, cfg config.Res
 	if err != nil {
 		return nil, err
 	}
-	return a.invokeTypedJSON(ctx, cfg, "inbox summary", "inbox.summary", nil, []queryParam{{name: "limit", values: []string{fmt.Sprint(limit)}}}, nil)
+	result, err := a.invokeTypedJSON(ctx, cfg, "inbox summary", "inbox.summary", nil, []queryParam{{name: "limit", values: []string{fmt.Sprint(limit)}}}, nil)
+	if err != nil {
+		return nil, err
+	}
+	body := commandResultBody(result)
+	truncated, _ := body["truncated"].(bool)
+	if !truncated {
+		return result, nil
+	}
+	shown := len(asSlice(body["asks"]))
+	total := intValue(body["open_ask_count"])
+	result.Warnings = append(result.Warnings, output.Warning{
+		Code:    "inbox_summary_truncated",
+		Message: fmt.Sprintf("showing %d of %d open asks", shown, total),
+	})
+	if total > 50 {
+		result.NextActions = append(result.NextActions, action("Page the human inbox", "anx", "debug", "inbox", "list"))
+	} else {
+		result.NextActions = append(result.NextActions, action("Show up to 50 open asks", "anx", "inbox", "summary", "--limit", "50"))
+	}
+	return result, nil
 }

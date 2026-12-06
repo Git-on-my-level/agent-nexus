@@ -15,10 +15,13 @@ import (
 
 // Persona sprawl guard.
 //
-// Every unknown --as/ANX_AS name becomes a new persona on its host the first
-// time it is used, and nothing removes it. The CLI stays non-interactive and
-// never blocks registration; instead it points agents at names the host
-// already has, and warns when a new name looks like a revision of one.
+// An explicit --as or ANX_AS name on an ordinary command is not registered
+// unless --create-persona is set, once this host already has a persona.
+// auth whoami registers the explicit name, and the first name on a host
+// with none yet registers too. Inferred harness names may still be
+// registered on first use. The CLI points an unresolved identity at names
+// this machine has already used, and warns when a newly registered name
+// looks like a revision of one.
 
 const maxListedHostNames = 12
 
@@ -26,7 +29,7 @@ const maxListedHostNames = 12
 // shares a stem with an existing persona on the same host.
 const personaNameSimilarCode = "persona_name_similar"
 
-const unresolvedIdentityRepair = "pass --as <agent-name> or set ANX_AS=<agent-name>: reuse a name already used on this host when one fits, otherwise use the lowercase name of the agent tool you are running in. A new name becomes a new persona on its first call, so never invent one per task. Stop only if you cannot tell which agent tool you are running in"
+const unresolvedIdentityRepair = "pass --as <agent-name> or set ANX_AS=<agent-name>: reuse a name already used on this host when one fits, otherwise use the lowercase name of the agent tool you are running in. A new name becomes a new persona on its first call only with --create-persona, so never invent one per task. Stop only if you cannot tell which agent tool you are running in"
 
 // unresolvedIdentityRepairFor adds the names known on this machine when there
 // are any. They come from local token caches, so they are names this machine

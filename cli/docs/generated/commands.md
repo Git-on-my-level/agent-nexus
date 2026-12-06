@@ -961,7 +961,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Assertion or refresh-token exchange for bearer access.
 - Concepts: `auth`
-- Error codes: `invalid_request`, `invalid_token`, `key_mismatch`, `host_revoked`, `agent_excluded`, `agent_archived`, `agent_handle_taken`, `agent_revoked`, `rate_limited`, `auth_unavailable`, `busy`
+- Error codes: `invalid_request`, `invalid_token`, `key_mismatch`, `host_revoked`, `agent_excluded`, `agent_archived`, `agent_handle_taken`, `agent_revoked`, `persona_unknown`, `rate_limited`, `auth_unavailable`, `busy`
 - Output: Host assertion returns `{ agent, tokens: { access_token, token_type, expires_in } }`; other grants retain their existing `{ tokens }` envelope.
 
 ## `boards.archive`
@@ -1273,8 +1273,8 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `none`
 - Why: One brief for the human surfaces and the agent orient loop.
 - Concepts: `home`, `inbox`, `cards`
-- Error codes: `auth_required`, `invalid_token`
-- Output: HTTP returns bare brief.v1. CLI orient --json preserves it verbatim in result and adds a separate top-level workspace field (alias, base_url, source, other_aliases).
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`
+- Output: HTTP returns bare brief.v1. rollup=summary compacts each initiatives[] and loops[] rollup (counts kept; at most 10 children, past_promise then needs_viewer then existing order, nested rollup null, workstreams []); full is the default. CLI orient --json requests rollup=summary unless --full and preserves the response verbatim in result, plus a separate top-level workspace field (alias, base_url, source, other_aliases). Text mode omits rollup.
 - Agent notes: Principal-scoped passive read. Bounded per request — materialized facts, indexed lookups and at most 50 rows per section; durations are computed at read time. Counts and refs are filtered by the caller's access.
 
 ## `cards.archive`
@@ -2310,7 +2310,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Why: Cheap workspace-local human attention read for UI fan-out across existing workspace sessions.
 - Concepts: `inbox`
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
-- Output: Returns `{ open_ask_count, asks, generated_at }`; shared human asks visible to the caller, not agent answer notifications.
+- Output: Returns `{ open_ask_count, asks, truncated, generated_at }`; shared human asks visible to the caller, not agent answer notifications. truncated is true when open_ask_count is greater than the returned asks page.
 - Agent notes: Uses current workspace permissions; limit 0 returns the count only. No cross-workspace identity.
 
 ## `integrations.bind`

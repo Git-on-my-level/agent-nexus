@@ -1609,6 +1609,16 @@ brief:
   cli_output:
     command: anx orient --json
     result: The result field is the verbatim GET /brief brief.v1 object, without CLI-local keys.
+    rollup:
+      default: summary
+      full_flag: "--full"
+      description: >
+        anx orient --json requests GET /brief?rollup=summary unless --full is passed.
+        Text mode omits rollup and receives the server default full brief. summary keeps
+        each initiatives[] and loops[] rollup's total, by_state, past_promise, needing_viewer
+        and earliest_promise_at. children keeps at most 10 rows, past_promise first, then
+        needs_viewer, then existing order, with each child's nested rollup null. workstreams
+        is []. has_more is true when any row was dropped.
     workspace:
       location: Top-level CLI envelope field, separate from result; omitted by other commands.
       fields: [alias, base_url, source, other_aliases]

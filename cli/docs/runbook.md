@@ -14,7 +14,7 @@ anx doctor
 If `identity_resolution` fails, pass `--as <agent-name>` or set
 `ANX_AS=<agent-name>` to the lowercase name of the agent tool you are running
 in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a
-new name becomes a new persona on its first call, so never invent one per task.
+new name becomes a new persona on its first call only with --create-persona, so never invent one per task.
 Stop only if you cannot tell which agent tool you are running in; otherwise
 rerun `anx doctor` with that identity.
 
@@ -22,10 +22,15 @@ Interactive enrollment prints a user code and, when core has `ANX_PUBLIC_WEB_UI_
 
 Existing standalone agent profiles for the same workspace are adopted by default. `--plan` shows which profiles; repeat `--exclude <profile>` to leave one standalone. Successfully adopted local profile and key files are deleted.
 
-`--as <name>` or `ANX_AS` chooses a derived agent. Otherwise `anx` first consults
-the optional versioned `agentctl identity --json` report, then falls back to
-legacy `agentctl run` context and known harness markers. Runtime evidence suggests
-a name; it does not authenticate the principal or replace the enrolled host.
+`--as <name>` or `ANX_AS` chooses a derived agent. `anx auth whoami` registers
+that explicit name, and so does the first name on a host that has no persona
+yet. After that, an explicit name that is not already a persona is rejected
+unless `--create-persona` is set.
+Otherwise `anx` first consults the optional versioned `agentctl identity --json`
+report, then falls back to legacy `agentctl run` context, known harness markers,
+and finally a single persona already used on this machine or a single local
+profile. Runtime evidence suggests a name; it does not authenticate the principal
+or replace the enrolled host.
 `anx auth whoami` shows the host, agent and resolution source. `anx host token
 --as <name>` prints only the short-lived bearer in text mode; JSON mode returns
 `{token, expires_at, agent: {id, handle}}` for the bridge. Protect its stdout as a
@@ -432,7 +437,7 @@ Maintainer checklist:
 
 ### Host identity failures
 
-Run `anx doctor` for enrollment, host key permissions, identity resolution, agentctl, and CLI/core version checks. Active runtime evidence can resolve the current caller; an installed adapter by itself cannot. If identity remains unresolved, doctor shows the required `--as <agent-name>` / `ANX_AS=<agent-name>` form. Use the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call, so never invent one per task. A name the inactivity sweep archived is only hidden from Access: the next call with that name unarchives it. A name a human archived returns `agent_archived` (exit 5): use another name or ask a human to restore it on the Access page; never invent a new name to get around it. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity. Missing `agentctl` is an optional warning for direct `anx` commands. Doctor fails when this CLI is older than handshake `min_cli_version` and warns when it is older than `recommended_cli_version`. The repair is `anx update --version <recommended>`. If the host was revoked, ask a human auth-admin to enroll a replacement. Workspace selection follows the user-global rules above; `anx config workspaces` diagnoses ambiguity.
+Run `anx doctor` for enrollment, host key permissions, identity resolution, agentctl, and CLI/core version checks. Active runtime evidence can resolve the current caller; an installed adapter by itself cannot. If identity remains unresolved, doctor shows the required `--as <agent-name>` / `ANX_AS=<agent-name>` form. Use the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call only with --create-persona, so never invent one per task. A name the inactivity sweep archived is only hidden from Access: the next call with that name unarchives it. A name a human archived returns `agent_archived` (exit 5): use another name or ask a human to restore it on the Access page; never invent a new name to get around it. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity. Missing `agentctl` is an optional warning for direct `anx` commands. Doctor fails when this CLI is older than handshake `min_cli_version` and warns when it is older than `recommended_cli_version`. The repair is `anx update --version <recommended>`. If the host was revoked, ask a human auth-admin to enroll a replacement. Workspace selection follows the user-global rules above; `anx config workspaces` diagnoses ambiguity.
 
 ### Version mismatch
 
