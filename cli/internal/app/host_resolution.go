@@ -81,6 +81,12 @@ func (a *App) identityName(cfg config.Resolved) (string, string, error) {
 	if managedContext {
 		return "", "", errnorm.Usage("identity_unresolved", "managed runtime identity is incomplete; pass --as <name> or set ANX_AS")
 	}
+	// Grok tool shells export GROK_AGENT=1 (observed in T3 Code on 2026-12-05).
+	// Parent markers such as CLAUDECODE are inherited in that nest and must not
+	// rename the process that is actually running.
+	if a.Getenv("GROK_AGENT") == "1" {
+		return "grok", "harness:grok", nil
+	}
 	if a.ambiguousNativeHarness() {
 		return "", "", errnorm.Usage("identity_unresolved", "multiple inherited harness markers are present; pass --as <name> or set ANX_AS")
 	}

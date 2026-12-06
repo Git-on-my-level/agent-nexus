@@ -17,6 +17,8 @@ func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, comman
 	var first *commandResult
 	var cards []any
 	seen := map[string]struct{}{}
+	resume := ""
+	capped := false
 	for page := 0; page < cardListPageCap; page++ {
 		result, err := a.invokeTypedJSON(ctx, cfg, commandName, commandID, pathParams, query, nil)
 		if err != nil {
@@ -29,23 +31,35 @@ func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, comman
 			first = result
 		}
 		if cursor == "" {
+			resume = ""
 			if page == 0 {
 				return result, nil
 			}
 			break
 		}
 		if _, dup := seen[cursor]; dup {
+			resume = ""
 			break
 		}
 		seen[cursor] = struct{}{}
+		resume = cursor
 		query = withQueryValue(query, "cursor", cursor)
+		if page == cardListPageCap-1 {
+			capped = true
+		}
 	}
 	body := commandResultBody(first)
 	if body == nil {
 		return first, nil
 	}
 	body["cards"] = cards
-	delete(body, "next_cursor")
+	// Hitting the page cap used to delete next_cursor, so a full cap looked complete.
+	if capped && resume != "" {
+		body["next_cursor"] = resume
+		body["list_truncated"] = true
+	} else {
+		delete(body, "next_cursor")
+	}
 	status := intValue(asMap(first.Data)["status_code"])
 	first.Text = formatTypedCommandText(commandID, status, headerValues(asMap(first.Data)["headers"]), body, cfg.Verbose, cfg.Headers)
 	return first, nil
