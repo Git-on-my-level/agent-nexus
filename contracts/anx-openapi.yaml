@@ -10514,7 +10514,7 @@ components:
           description: 'Only for workspace_human_grant and workspace_managed_agent_grant. false issues an access token alone: the response has no refresh_token and core stores no refresh session. Callers that exchange a fresh grant whenever they need access should send false. Rejected with invalid_request for other grant types.'
         create:
           type: boolean
-          description: 'host_assertion only. Omit or true keeps lazy registration of a missing name. false returns 404 persona_unknown when that name is not already a persona on the host and does not insert one. An archived name still exists and follows agent_archived or unarchive rules. The CLI sends false for an explicit --as or ANX_AS unless --create-persona is set.'
+          description: 'host_assertion only. Omit or true keeps lazy registration of a missing name. false returns 404 persona_unknown when that name is not already a persona on the host and does not insert one. An archived name still exists and follows agent_archived or unarchive rules. The CLI sends false for an explicit --as or ANX_AS on an ordinary command unless --create-persona is set. auth whoami and host token register the named persona.'
       required: [grant_type]
     AuthTokenResponse:
       type: object

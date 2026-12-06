@@ -218,6 +218,59 @@ func TestExplicitUnknownPersonaRequiresCreateFlag(t *testing.T) {
 	}
 }
 
+func TestHostTokenRegistersExplicitNameWhenPersonaExists(t *testing.T) {
+	var create *bool
+	var agentName string
+	a, out, _ := personaTestApp(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/auth/token":
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			agentName = anyString(body["agent_name"])
+			if value, ok := body["create"].(bool); ok {
+				create = &value
+			} else {
+				create = nil
+			}
+			if create != nil && !*create {
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprintf(w, `{"error":{"code":"persona_unknown","message":"agent name \"%s\" is not a persona on this host; pass --create-persona to register it"}}`, agentName)
+				return
+			}
+			fmt.Fprintf(w, `{"agent":{"id":"agent-3","actor_id":"actor-3","handle":"%s.host"},"registered":true,"tokens":{"access_token":"minted-token","expires_in":900}}`, agentName)
+		case "/topics":
+			fmt.Fprint(w, `{"topics":[]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	a.runtimeIdentity = nil
+	// The fixture host already has a persona. host token --as still mints one.
+	if exit := a.Run([]string{"--json", "host", "token", "--as", "hosted-agent-3"}); exit != 0 {
+		t.Fatalf("host token rejected a new name: %s", out.String())
+	}
+	if create != nil || agentName != "hosted-agent-3" {
+		t.Fatalf("host token create=%v agent=%q body=%s", create, agentName, out.String())
+	}
+	result := asMap(dailyJSON(t, out)["result"])
+	if anyString(result["token"]) != "minted-token" || anyString(asMap(result["agent"])["handle"]) != "hosted-agent-3.host" {
+		t.Fatalf("host token result: %s", out.String())
+	}
+	// The guard stays on ordinary commands, including after that registration.
+	out.Reset()
+	create = nil
+	agentName = ""
+	if exit := a.Run([]string{"--json", "--as", "hosted-agent-9", "topics", "list"}); exit == 0 {
+		t.Fatalf("ordinary command registered an unknown persona: %s", out.String())
+	}
+	failure := asMap(dailyJSON(t, out)["error"])
+	if create == nil || *create || anyString(failure["code"]) != "persona_unknown" || !strings.Contains(anyString(failure["message"]), "--create-persona") {
+		t.Fatalf("ordinary create=%v failure=%#v", create, failure)
+	}
+}
+
 func TestFirstExplicitNameOnEmptyHostRegisters(t *testing.T) {
 	var create *bool
 	a, out, _ := personaTestApp(t, func(w http.ResponseWriter, r *http.Request) {
