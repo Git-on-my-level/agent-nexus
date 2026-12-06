@@ -240,3 +240,46 @@ func TestCompactSQLiteOfflineRemovesFailedOutput(t *testing.T) {
 		t.Fatalf("retry after failed cleanup: %v", err)
 	}
 }
+
+func TestCompactSQLiteOfflineSyncFailureRemovesUnpublishedCopy(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "state.sqlite")
+	destination := filepath.Join(dir, "state.compact.sqlite")
+	db := openCompactTestDB(t, source)
+	if _, err := db.Exec(`CREATE TABLE items(id INTEGER PRIMARY KEY, body TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO items(id, body) VALUES(1, 'keep')`); err != nil {
+		t.Fatal(err)
+	}
+	var vacuumBefore int
+	if err := db.QueryRow(`PRAGMA auto_vacuum`).Scan(&vacuumBefore); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, err := CompactSQLiteOffline(context.Background(), source, destination, CompactOptions{
+		ReserveBytes: 1,
+		testBeforeSync: func() error {
+			return errors.New("simulated fsync failure")
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "simulated fsync failure") {
+		t.Fatalf("expected fsync failure, got %v", err)
+	}
+	if _, statErr := os.Stat(destination); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("unpublished compact copy retained: %v", statErr)
+	}
+	// Exclusive locking and the output auto_vacuum pragma can rewrite the
+	// source header. The rows and the source vacuum mode must stay put.
+	reopened := openCompactTestDB(t, source)
+	var body string
+	var vacuumAfter int
+	if err := reopened.QueryRow(`SELECT body FROM items WHERE id=1`).Scan(&body); err != nil || body != "keep" {
+		t.Fatalf("source row after failed compact: %q %v", body, err)
+	}
+	if err := reopened.QueryRow(`PRAGMA auto_vacuum`).Scan(&vacuumAfter); err != nil || vacuumAfter != vacuumBefore {
+		t.Fatalf("source auto_vacuum %d -> %d err=%v", vacuumBefore, vacuumAfter, err)
+	}
+}

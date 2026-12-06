@@ -10,8 +10,23 @@ import (
 	"agent-nexus-core/internal/sqliteutil"
 )
 
+// scriptedLeaseClock reports a fixed elapsed time for every chunk. The first
+// call of a run is the start, and the second call is the end.
+func scriptedLeaseClock(elapsed time.Duration) func() time.Time {
+	now := time.Unix(0, 0)
+	end := false
+	return func() time.Time {
+		if end {
+			now = now.Add(elapsed)
+		}
+		end = !end
+		return now
+	}
+}
+
 func TestAdaptiveMaintenanceBatchOverrunAndMinimum(t *testing.T) {
 	var batch adaptiveMaintenanceBatch
+	batch.now = scriptedLeaseClock(maintenanceChunkLease + time.Millisecond)
 	done, err := batch.run(context.Background(), 3, func(ctx context.Context, limit int) (bool, error) {
 		if limit != 3 {
 			t.Fatalf("initial limit=%d", limit)
@@ -19,7 +34,6 @@ func TestAdaptiveMaintenanceBatchOverrunAndMinimum(t *testing.T) {
 		if _, ok := ctx.Deadline(); ok || ctx.Done() != nil {
 			t.Fatal("chunk context can be cancelled")
 		}
-		time.Sleep(maintenanceChunkLease + 20*time.Millisecond)
 		return true, nil
 	})
 	if err != nil || !done || batch.limit.Load() != 1 {
@@ -49,6 +63,7 @@ func TestAdaptiveMaintenanceBatchOverrunAndMinimum(t *testing.T) {
 
 func TestAdaptiveMaintenanceSmallCallerDoesNotLowerCap(t *testing.T) {
 	var batch adaptiveMaintenanceBatch
+	batch.now = scriptedLeaseClock(0)
 	for _, requested := range []int{1, 200} {
 		_, err := batch.run(context.Background(), requested, func(ctx context.Context, limit int) (bool, error) {
 			if limit != requested {
@@ -79,6 +94,7 @@ func TestAdaptiveMaintenanceLeaseExpiryKeepsDatabaseWritable(t *testing.T) {
 		t.Fatal(err)
 	}
 	var batch adaptiveMaintenanceBatch
+	batch.now = scriptedLeaseClock(maintenanceChunkLease + time.Millisecond)
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	_, err = batch.run(parent, 200, func(ctx context.Context, limit int) (bool, error) {
@@ -90,8 +106,7 @@ func TestAdaptiveMaintenanceLeaseExpiryKeepsDatabaseWritable(t *testing.T) {
 		if _, err = tx.ExecContext(ctx, `INSERT INTO maintenance_lease_probe VALUES(1)`); err != nil {
 			return false, err
 		}
-		time.Sleep(maintenanceChunkLease + 20*time.Millisecond)
-		// A heavy statement after the lease has expired.
+		// The lease clock already reports expiry. The statement still commits.
 		if _, err = tx.ExecContext(ctx, `WITH RECURSIVE n(v) AS (VALUES(2) UNION ALL SELECT v+1 FROM n WHERE v<20000) INSERT INTO maintenance_lease_probe SELECT v FROM n`); err != nil {
 			return false, err
 		}
@@ -126,10 +141,10 @@ func TestAdaptiveMaintenanceLeaseExpiryKeepsDatabaseWritable(t *testing.T) {
 
 func TestAdaptiveMaintenanceBusyDoesNotReduceCap(t *testing.T) {
 	var batch adaptiveMaintenanceBatch
+	batch.now = scriptedLeaseClock(maintenanceChunkLease + time.Millisecond)
 	_, err := batch.run(context.Background(), 200, func(context.Context, int) (bool, error) {
 		// Pool/schema admission can itself take longer than a chunk's lease. It
 		// is not evidence that processing 200 rows exceeded the writer budget.
-		time.Sleep(maintenanceChunkLease + 20*time.Millisecond)
 		return false, maintenanceBusyError{}
 	})
 	if err == nil || batch.limit.Load() != 200 {
@@ -144,10 +159,11 @@ func (maintenanceBusyError) Code() int     { return 5 }
 
 func TestAdaptiveMaintenanceRecoversAfterTransientSlowChunk(t *testing.T) {
 	var batch adaptiveMaintenanceBatch
+	batch.now = scriptedLeaseClock(maintenanceChunkLease + time.Millisecond)
 	_, _ = batch.run(context.Background(), 200, func(context.Context, int) (bool, error) {
-		time.Sleep(maintenanceChunkLease + 20*time.Millisecond)
 		return false, nil
 	})
+	batch.now = scriptedLeaseClock(0)
 	if batch.limit.Load() != 100 {
 		t.Fatal(batch.limit.Load())
 	}
