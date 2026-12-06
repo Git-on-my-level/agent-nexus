@@ -4826,6 +4826,11 @@ paths:
       operationId: createEvent
       summary: Create event
       description: The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
+      x-anx-agent-notes: >-
+        Use anx ask withdraw <event:ask-id> --reason <text> to withdraw your own open ask.
+        The authenticated requesting agent must match the ask. The server records a withdrawal
+        with that actor and reason, closes the Decide item, and preserves the original request
+        and any human answer. Keyed withdrawals commit their replay receipt with the withdrawal.
       tags: [events]
       x-anx-surface: canonical
       x-anx-command-id: events.create
@@ -4834,7 +4839,7 @@ paths:
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
       x-anx-output-envelope: "Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling."
-      x-anx-error-codes: [auth_required, invalid_request, invalid_token, quota_exceeded, ask_title_invalid, ask_title_too_long, ask_body_invalid, review_link_required, ask_lint_failed, busy]
+      x-anx-error-codes: [auth_required, invalid_request, invalid_token, quota_exceeded, ask_title_invalid, ask_title_too_long, ask_body_invalid, review_link_required, ask_lint_failed, agent_required, forbidden, not_found, conflict, busy]
       x-anx-concepts: [events, write]
       x-anx-stability: beta
       requestBody:
@@ -4871,6 +4876,10 @@ paths:
         '400':
           $ref: '#/components/responses/ErrorResponse'
         '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
           $ref: '#/components/responses/ErrorResponse'
         '422':
           $ref: '#/components/responses/ErrorResponse'

@@ -1807,8 +1807,9 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Append an event that links first-class resources and evidence through typed refs.
 - Concepts: `events`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `busy`
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `agent_required`, `forbidden`, `not_found`, `conflict`, `busy`
 - Output: Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling.
+- Agent notes: Use anx ask withdraw <event:ask-id> --reason <text> to withdraw your own open ask. The authenticated requesting agent must match the ask. The server records a withdrawal with that actor and reason, closes the Decide item, and preserves the original request and any human answer. Keyed withdrawals commit their replay receipt with the withdrawal.
 
 ## `events.get`
 

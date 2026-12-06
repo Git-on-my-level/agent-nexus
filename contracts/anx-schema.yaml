@@ -953,6 +953,7 @@ reference_conventions:
         decided_for: {type: string, description: "Human actor for whom the answer was recorded."}
 
     human_attention_withdrawn:
+      description: Requester withdrawal closes an open ask without recording a human response. Core derives the withdrawal actor and request refs.
       refs_must_include: ["event:<request_event_id>"]
       payload_must_include: ["request_event_id", "request_event_ref", "withdrawn_by_actor_id", "reason"]
 

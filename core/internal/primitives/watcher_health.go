@@ -42,19 +42,53 @@ func (s *Store) watcherWriteTransaction(ctx context.Context, run func(context.Co
 
 // MaintainLoopHealth walks indexed loop identities and existing alarm rows in
 // pages of 25. The durable cursor rotates, so an unhealthy prefix cannot starve
-// later loops. Each card is evaluated and changed in one writer snapshot.
+// later loops. Card savepoints isolate evaluation failures within one sweep.
 func (s *Store) MaintainLoopHealth(ctx context.Context, now time.Time, cfg WatcherHealthConfig) error {
+	var failures []error
+	err := s.watcherWriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
+		// Acquire the writer before reading the cursor. Concurrent sweeps
+		// must observe the same alarm membership as the cursor they advance.
+		if _, err := tx.ExecContext(ctx, `UPDATE watcher_health_cursor SET after_card_id=after_card_id WHERE singleton=1`); err != nil {
+			return err
+		}
+		cardIDs, err := watcherSweepCards(ctx, tx)
+		if err != nil {
+			return err
+		}
+		var changes []watcherRecoveryChange
+		for _, id := range cardIDs {
+			var change watcherRecoveryChange
+			if err = s.maintainWatcherLoop(ctx, id, now, cfg, &change); err != nil {
+				failures = append(failures, err)
+				continue
+			}
+			changes = append(changes, change)
+		}
+		if err = s.reconcileWatcherRecovery(ctx, tx, changes); err != nil {
+			return err
+		}
+		after := ""
+		if len(cardIDs) == 25 {
+			after = cardIDs[len(cardIDs)-1]
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE watcher_health_cursor SET after_card_id=? WHERE singleton=1`, after)
+		return err
+	})
+	return errors.Join(append(failures, err)...)
+}
+
+func watcherSweepCards(ctx context.Context, tx *accessTx) ([]string, error) {
 	var after string
-	if err := s.db.QueryRowContext(ctx, `SELECT after_card_id FROM watcher_health_cursor WHERE singleton=1`).Scan(&after); err != nil {
-		return err
+	if err := tx.QueryRowContext(ctx, `SELECT after_card_id FROM watcher_health_cursor WHERE singleton=1`).Scan(&after); err != nil {
+		return nil, err
 	}
-	ids, err := queryStrings(ctx, s.db, `SELECT card_id FROM watcher_loop_candidates WHERE card_id>? ORDER BY card_id LIMIT 25`, after)
+	ids, err := queryStrings(ctx, tx, `SELECT card_id FROM watcher_loop_candidates WHERE card_id>? ORDER BY card_id LIMIT 25`, after)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	active, err := queryStrings(ctx, s.db, `SELECT card_id FROM watcher_health INDEXED BY idx_watcher_health_card WHERE card_id<>'' AND card_id>? ORDER BY card_id LIMIT 25`, after)
+	active, err := queryStrings(ctx, tx, `SELECT card_id FROM watcher_health INDEXED BY idx_watcher_health_card WHERE card_id<>'' AND card_id>? ORDER BY card_id LIMIT 25`, after)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ids = append(ids, active...)
 	sort.Strings(ids)
@@ -64,23 +98,7 @@ func (s *Store) MaintainLoopHealth(ctx context.Context, now time.Time, cfg Watch
 			unique = append(unique, id)
 		}
 	}
-	if len(unique) > 25 {
-		unique = unique[:25]
-	}
-	var failures []error
-	for _, id := range unique {
-		if err = s.maintainWatcherLoop(ctx, id, now, cfg); err != nil {
-			failures = append(failures, err)
-		}
-		// A failed card rolls back its own episode, but cannot pin the cursor
-		// and indefinitely suppress alarms for the rest of the workspace.
-		after = id
-	}
-	if len(unique) < 25 {
-		after = ""
-	}
-	_, err = s.db.ExecContext(ctx, `UPDATE watcher_health_cursor SET after_card_id=? WHERE singleton=1`, after)
-	return errors.Join(append(failures, err)...)
+	return unique[:min(25, len(unique))], nil
 }
 
 func loadWatcherAlarm(ctx context.Context, tx *accessTx, key, card string) (watcherAlarm, error) {
@@ -100,15 +118,26 @@ func saveWatcherAlarm(ctx context.Context, tx *accessTx, a watcherAlarm) error {
 	return err
 }
 
-func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watcherAlarm, level, recipient, askKind string, thread, subject, reason string, evidence []string, now time.Time, cfg WatcherHealthConfig) error {
+func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watcherAlarm, level, recipient, askKind string, thread, subject, reason string, evidence []string, now time.Time, cfg WatcherHealthConfig, change *watcherRecoveryChange) error {
 	ask := askKind != ""
-	if level == "" {
-		if a.Ask != "" {
-			_, err := s.AppendHumanAttentionWithdrawal(CanonicalMaintenanceContext(ctx), actors.SystemActorID, a.Ask, map[string]any{"payload": map[string]any{"reason": "Watcher health recovered or monitoring ended."}})
-			if err != nil && !errors.Is(err, ErrHumanAttentionAlreadyResponded) && !errors.Is(err, ErrNotFound) {
-				return err
-			}
+	var previousAskKind string
+	if a.Ask != "" {
+		err := tx.QueryRowContext(CanonicalMaintenanceContext(ctx), `SELECT COALESCE(json_extract(payload_json,'$.payload.watcher_health_kind'),'') FROM events WHERE id=?`, a.Ask).Scan(&previousAskKind)
+		if errors.Is(err, sql.ErrNoRows) {
+			a.Ask = ""
+		} else if err != nil {
+			return err
 		}
+	}
+	if a.Ask != "" && (level == "" || !ask || a.Recipient != recipient || previousAskKind != askKind) {
+		if previousAskKind == "recover" {
+			change.detachedAsk, change.detachedRecipient = a.Ask, a.Recipient
+		} else if err := s.withdrawWatcherAsk(ctx, a.Ask, "Watcher health recovered, monitoring ended, or responsibility changed."); err != nil {
+			return err
+		}
+		a.Ask = ""
+	}
+	if level == "" {
 		if a.Since != "" || a.Level != "" || a.Ask != "" {
 			a.Episode++
 		}
@@ -123,21 +152,11 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 	if a.Since == "" {
 		a.Since = loopTS(now)
 	}
-	var previousAskKind string
-	if a.Ask != "" {
-		if err := tx.QueryRowContext(CanonicalMaintenanceContext(ctx), `SELECT COALESCE(json_extract(payload_json,'$.payload.watcher_health_kind'),'') FROM events WHERE id=?`, a.Ask).Scan(&previousAskKind); err != nil {
-			return err
-		}
-	}
-	if a.Ask != "" && (!ask || a.Recipient != recipient || previousAskKind != askKind) {
-		_, err := s.AppendHumanAttentionWithdrawal(CanonicalMaintenanceContext(ctx), actors.SystemActorID, a.Ask, map[string]any{"payload": map[string]any{"reason": "The stop condition or responsible human changed."}})
-		if err != nil && !errors.Is(err, ErrHumanAttentionAlreadyResponded) && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-		a.Ask = ""
-	}
 	due := a.Level != level || a.Recipient != recipient || a.Next == "" || !parseWatcherTime(a.Next).After(now) || ask && a.Ask == ""
 	if !due {
+		if askKind == "recover" {
+			change.recipient = recipient
+		}
 		return saveWatcherAlarm(ctx, tx, a)
 	}
 	key := fmt.Sprintf("%s:%d:%d", a.Key, a.Episode, a.Raises)
@@ -150,18 +169,17 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 			a.Ask = ""
 		}
 	}
-	if ask && a.Ask == "" {
-		a.Ask = uuid.NewString()
-		title := "Restore reliable loop runs?"
-		proposals := []string{"Fix the loop and resume reliable runs", "Hand off the loop to an active owner"}
-		if askKind == "stop" {
-			title = "Retire or resume this loop?"
-			proposals = []string{"Resume after fixing the loop", "Retire the loop"}
-		} else if loopTitle, titleErr := watcherLoopTitle(ctx, tx, a.Card); titleErr != nil {
-			return titleErr
-		} else if loopTitle != "" {
-			title = fmt.Sprintf("Restore reliable runs of %q?", loopTitle)
+	if askKind == "recover" {
+		// Reconciliation also folds any legacy singleton recovery asks
+		// still open for this recipient.
+		change.recipient = recipient
+		if a.Ask == "" {
+			change.member = &watcherRecoveryMember{Card: a.Card, Thread: thread, Reason: reason, Evidence: evidence}
 		}
+	} else if ask && a.Ask == "" {
+		a.Ask = uuid.NewString()
+		title := "Retire or resume this loop?"
+		proposals := []string{"Resume after fixing the loop", "Retire the loop"}
 		_, err := s.AppendEvent(ctx, actors.SystemActorID, map[string]any{"id": a.Ask, "type": "human_attention_requested", "thread_id": thread, "refs": append([]string{"thread:" + thread, subject}, evidence...), "summary": title, "payload": map[string]any{"kind": "ask", "title": title, "subject_ref": subject, "requester_actor_id": actors.SystemActorID, "recipient_actor_id": recipient, "response_proposals": proposals, "situation": reason, "impact": "The watcher cannot provide reliable follow-through until it recovers.", "recommendation": map[string]any{"action": proposals[0], "why": "Restore follow-through or explicitly end the monitoring expectation."}, "request_key": key, "watcher_health_kind": askKind}})
 		if err != nil {
 			return err
