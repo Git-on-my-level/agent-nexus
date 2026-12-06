@@ -448,6 +448,10 @@ func (a *App) hostToken(ctx context.Context, args []string, cfg config.Resolved)
 		cfg.As = name.value
 		cfg.IdentitySource = "flag:--as"
 	}
+	// host token mints a derived-agent bearer. Like auth whoami, an explicit
+	// --as or ANX_AS name is registered here even when this host already has
+	// a persona. Ordinary commands still refuse that name unless --create-persona.
+	cfg.CreatePersona = true
 	auth, err := a.resolveHostAgent(ctx, cfg)
 	if err != nil {
 		return nil, err
