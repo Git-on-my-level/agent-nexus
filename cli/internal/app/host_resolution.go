@@ -245,7 +245,10 @@ func (a *App) resolveHostAgent(ctx context.Context, cfg config.Resolved) (config
 			signed := time.Now().UTC().Format(time.RFC3339Nano)
 			msg := "anx-host-agent-token|" + host.ID + "|" + host.KeyID + "|" + name + "|" + signed
 			bodyMap := map[string]any{"grant_type": "host_assertion", "host_id": host.ID, "key_id": host.KeyID, "agent_name": name, "signed_at": signed, "signature": base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(msg)))}
-			if explicitIdentitySource(source) && !cfg.CreatePersona {
+			// An explicit name is a typo guard once this host already has a
+			// persona. The first name (no token cache yet) is registration:
+			// auth whoami after enroll, and the same for a fresh host.
+			if explicitIdentitySource(source) && !cfg.CreatePersona && len(a.knownHostPersonaNames(cfg)) > 0 {
 				bodyMap["create"] = false
 			}
 			body, _ := json.Marshal(bodyMap)
@@ -354,6 +357,11 @@ func saveHostTokenCache(path string, cached tokenCache) error {
 }
 
 func (a *App) runHostWhoAmI(ctx context.Context, cfg config.Resolved) (*commandResult, error) {
+	// whoami is the identity and registration command. An explicit --as or
+	// ANX_AS name is established here, including the first persona after
+	// enroll. Ordinary commands still refuse a name this host has not used
+	// unless --create-persona is set.
+	cfg.CreatePersona = true
 	auth, err := a.resolveHostAgent(ctx, cfg)
 	if err != nil {
 		return nil, err

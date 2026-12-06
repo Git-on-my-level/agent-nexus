@@ -15,10 +15,13 @@ import (
 
 // Persona sprawl guard.
 //
-// An explicit --as or ANX_AS name is not registered unless --create-persona
-// is set. Inferred harness names may still be registered on first use. The
-// CLI points an unresolved identity at names this machine has already used,
-// and warns when a newly registered name looks like a revision of one.
+// An explicit --as or ANX_AS name on an ordinary command is not registered
+// unless --create-persona is set, once this host already has a persona.
+// auth whoami registers the explicit name, and the first name on a host
+// with none yet registers too. Inferred harness names may still be
+// registered on first use. The CLI points an unresolved identity at names
+// this machine has already used, and warns when a newly registered name
+// looks like a revision of one.
 
 const maxListedHostNames = 12
 
