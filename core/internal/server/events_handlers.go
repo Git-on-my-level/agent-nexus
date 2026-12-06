@@ -199,7 +199,19 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 			writeError(w, http.StatusServiceUnavailable, "primitives_unavailable", "human attention withdrawal store is not configured")
 			return
 		}
-		stored, err = withdrawalStore.AppendHumanAttentionWithdrawal(r.Context(), actorID, requestEventID, req.Event)
+		withdraw := func(ctx context.Context) (map[string]any, error) {
+			event, err := withdrawalStore.AppendHumanAttentionWithdrawal(ctx, actorID, requestEventID, req.Event)
+			if err != nil {
+				return nil, err
+			}
+			return hygiene.attach(map[string]any{"event": event}), nil
+		}
+		status, response, withdrawErr := executeAtomicMutation(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, withdraw)
+		err = withdrawErr
+		if err == nil {
+			atomicReplay = &primitives.IdempotencyReplay{Status: status, Response: response}
+			stored, _ = response["event"].(map[string]any)
+		}
 	} else if typeValue == humanAttentionRequestedEventType {
 		store, ok := opts.primitiveStore.(interface {
 			AppendTaskAttentionEvent(context.Context, string, map[string]any) (map[string]any, error)

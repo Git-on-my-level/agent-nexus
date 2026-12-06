@@ -184,6 +184,13 @@ Core infers omitted kinds and fills available slots from evidence, URLs and
 unambiguous GitHub pull-request references in the ask, and typed URL refs.
 A link in a filed batch's shared context covers its members.
 
+The authenticated requesting agent can withdraw an open ask through `POST /events`
+with a `human_attention_withdrawn` event. Pass the ask's event ID and ref and a
+short audit reason. Core derives the withdrawal actor and canonical refs. The
+withdrawal closes the Decide item and leaves the request and human answer
+history intact. An existing resolution returns 409. With a request key, the
+withdrawal and replay receipt commit together.
+
 Agent-filed asks that request approval or review of a reviewable item are
 checked for an effective link. The default is `ANX_ASK_REVIEW_LINKS=warn`:
 core accepts the ask and returns a `warnings` entry with code

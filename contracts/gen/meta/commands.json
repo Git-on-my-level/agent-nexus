@@ -8450,6 +8450,10 @@
         "ask_body_invalid",
         "review_link_required",
         "ask_lint_failed",
+        "agent_required",
+        "forbidden",
+        "not_found",
+        "conflict",
         "busy"
       ],
       "concepts": [
@@ -8458,6 +8462,7 @@
       ],
       "stability": "beta",
       "surface": "canonical",
+      "agent_notes": "Use anx ask withdraw \u003cevent:ask-id\u003e --reason \u003ctext\u003e to withdraw your own open ask. The authenticated requesting agent must match the ask. The server records a withdrawal with that actor and reason, closes the Decide item, and preserves the original request and any human answer. Keyed withdrawals commit their replay receipt with the withdrawal.",
       "body_schema": {
         "required": [
           {

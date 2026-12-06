@@ -277,6 +277,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `host bridge wake complete` (local-helper): Complete a claimed wake for this host.
 - `host bridge wake fail` (local-helper): Record a failed claimed wake for this host.
 - `runs ingest` (local-helper): Ingest an agentctl callback or execution envelope.
+- `ask withdraw` (local-helper): Withdraw your own open ask and record why.
 - `import scan` (local-helper): Scan a folder or zip archive into a normalized inventory with text cache, repo-root hints, and cluster hints.
 - `import dedupe` (local-helper): Create exact and probable duplicate reports from a scan inventory with conservative skip recommendations.
 - `import plan` (local-helper): Build a conservative import plan that prefers collector threads, hub docs, dedupe-first writes, and low orphan rates.
@@ -3268,8 +3269,9 @@ Generated Help: events create
 - Input mode: `json-body`
 - Why: Append an event that links first-class resources and evidence through typed refs.
 - Output: Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling.
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `busy`
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `agent_required`, `forbidden`, `not_found`, `conflict`, `busy`
 - Concepts: `events`, `write`
+- Agent notes: Use anx ask withdraw <event:ask-id> --reason <text> to withdraw your own open ask. The authenticated requesting agent must match the ask. The server records a withdrawal with that actor and reason, closes the Decide item, and preserves the original request and any human answer. Keyed withdrawals commit their replay receipt with the withdrawal.
 - Adjacent commands: `debug events archive`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
 
 Inputs:
@@ -9666,6 +9668,29 @@ Local Help: runs ingest
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx runs ingest ... ; anx --json runs ingest ... ; anx runs ingest ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
+## `ask withdraw`
+
+Withdraw your own open ask and record why.
+
+```text
+Local Help: ask withdraw
+
+- Kind: `local helper`
+- Side effect class: `remote_coordination_write`
+- Summary: Withdraw your own open ask and record why.
+- Quick start: anx ask withdraw <event:ask-id> --reason <text>
+
+Flags:
+  --reason <text>              Required audit reason.
+  --dry-run                    Preview without submitting.
+
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx ask withdraw ... ; anx --json ask withdraw ... ; anx ask withdraw ... --json (last two: JSON envelope on stdout)
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 

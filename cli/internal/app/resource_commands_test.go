@@ -574,6 +574,16 @@ func TestHumanAskCommandCreatesHumanAttentionRequestedEvent(t *testing.T) {
 	}
 }
 
+func TestAskWithdrawHasStandaloneHelp(t *testing.T) {
+	home := t.TempDir()
+	for _, args := range [][]string{{"help", "ask", "withdraw"}, {"ask", "withdraw", "--help"}} {
+		output := runCLIForTest(t, home, nil, nil, args)
+		if !strings.Contains(output, "anx ask withdraw <event:ask-id> --reason") {
+			t.Fatalf("%v: %s", args, output)
+		}
+	}
+}
+
 func TestAskWithdrawCommandRecordsDistinctWithdrawalEvent(t *testing.T) {
 	t.Parallel()
 
