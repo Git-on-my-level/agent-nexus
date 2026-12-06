@@ -103,6 +103,9 @@ func (a *App) identityName(cfg config.Resolved) (string, string, error) {
 	if a.Getenv("AGENT") == "1" && a.hasOMPAncestor != nil && a.hasOMPAncestor() {
 		return "omp", "harness:omp", nil
 	}
+	if name, source, ok := a.configuredIdentity(cfg); ok {
+		return name, source, nil
+	}
 	return "", "", unresolvedIdentityError("cannot resolve agent identity")
 }
 
@@ -241,7 +244,11 @@ func (a *App) resolveHostAgent(ctx context.Context, cfg config.Resolved) (config
 		resp, err := client.HostAssertion(ctx, func() []byte {
 			signed := time.Now().UTC().Format(time.RFC3339Nano)
 			msg := "anx-host-agent-token|" + host.ID + "|" + host.KeyID + "|" + name + "|" + signed
-			body, _ := json.Marshal(map[string]any{"grant_type": "host_assertion", "host_id": host.ID, "key_id": host.KeyID, "agent_name": name, "signed_at": signed, "signature": base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(msg)))})
+			bodyMap := map[string]any{"grant_type": "host_assertion", "host_id": host.ID, "key_id": host.KeyID, "agent_name": name, "signed_at": signed, "signature": base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(msg)))}
+			if explicitIdentitySource(source) && !cfg.CreatePersona {
+				bodyMap["create"] = false
+			}
+			body, _ := json.Marshal(bodyMap)
 			return body
 		})
 		if err != nil {

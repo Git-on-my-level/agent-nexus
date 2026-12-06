@@ -2,10 +2,12 @@ package primitives
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"agent-nexus-core/internal/actors"
@@ -155,6 +157,10 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 		if askKind == "stop" {
 			title = "Retire or resume this loop?"
 			proposals = []string{"Resume after fixing the loop", "Retire the loop"}
+		} else if loopTitle, titleErr := watcherLoopTitle(ctx, tx, a.Card); titleErr != nil {
+			return titleErr
+		} else if loopTitle != "" {
+			title = fmt.Sprintf("Restore reliable runs of %q?", loopTitle)
 		}
 		_, err := s.AppendEvent(ctx, actors.SystemActorID, map[string]any{"id": a.Ask, "type": "human_attention_requested", "thread_id": thread, "refs": append([]string{"thread:" + thread, subject}, evidence...), "summary": title, "payload": map[string]any{"kind": "ask", "title": title, "subject_ref": subject, "requester_actor_id": actors.SystemActorID, "recipient_actor_id": recipient, "response_proposals": proposals, "situation": reason, "impact": "The watcher cannot provide reliable follow-through until it recovers.", "recommendation": map[string]any{"action": proposals[0], "why": "Restore follow-through or explicitly end the monitoring expectation."}, "request_key": key, "watcher_health_kind": askKind}})
 		if err != nil {
@@ -178,6 +184,15 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 	a.Next = loopTS(now.Add(interval))
 	return saveWatcherAlarm(ctx, tx, a)
 }
+func watcherLoopTitle(ctx context.Context, tx *accessTx, cardID string) (string, error) {
+	var title string
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(title,'') FROM cards WHERE id=?`, cardID).Scan(&title)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return strings.TrimSpace(title), err
+}
+
 func parseWatcherTime(v string) time.Time { t, _ := time.Parse(time.RFC3339Nano, v); return t }
 
 // Only numeric state and scoped receipt facts cross this boundary.

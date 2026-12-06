@@ -128,6 +128,83 @@ func TestArchivedNameErrorNamesItAndTheHostsOtherNames(t *testing.T) {
 	}
 }
 
+func TestSingleConfiguredPersonaInfersIdentity(t *testing.T) {
+	grants := 0
+	a, out, _ := personaTestApp(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/auth/token":
+			grants++
+			http.NotFound(w, r)
+		case "/agents/me":
+			fmt.Fprint(w, `{"agent":{"id":"agent-0","handle":"codex-spkfinal.host"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	a.runtimeIdentity = nil
+	home, err := a.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(home, ".config", "anx", "hosts", "ws_test", "token-worker.json")); err != nil {
+		t.Fatal(err)
+	}
+	if exit := a.Run([]string{"--json", "auth", "whoami"}); exit != 0 {
+		t.Fatalf("single persona should infer: %s", out.String())
+	}
+	result := asMap(dailyJSON(t, out)["result"])
+	if anyString(result["resolution"]) != "config:host-persona" || grants != 0 {
+		t.Fatalf("resolution=%#v grants=%d", result, grants)
+	}
+}
+
+func TestExplicitUnknownPersonaRequiresCreateFlag(t *testing.T) {
+	var create *bool
+	a, out, _ := personaTestApp(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/auth/token":
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			if value, ok := body["create"].(bool); ok {
+				create = &value
+			} else {
+				create = nil
+			}
+			if create != nil && !*create {
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, `{"error":{"code":"persona_unknown","message":"agent name \"brand-new\" is not a persona on this host; pass --create-persona to register it"}}`)
+				return
+			}
+			fmt.Fprint(w, `{"agent":{"id":"agent-9","actor_id":"actor-9","handle":"brand-new.host"},"registered":true,"tokens":{"access_token":"new","expires_in":900}}`)
+		case "/agents/me":
+			fmt.Fprint(w, `{"agent":{"id":"agent-9","handle":"brand-new.host"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	a.runtimeIdentity = nil
+	if exit := a.Run([]string{"--json", "--as", "brand-new", "auth", "whoami"}); exit == 0 {
+		t.Fatalf("unknown persona was created: %s", out.String())
+	}
+	failure := asMap(dailyJSON(t, out)["error"])
+	if create == nil || *create || anyString(failure["code"]) != "persona_unknown" || !strings.Contains(anyString(failure["message"]), "--create-persona") {
+		t.Fatalf("create=%v failure=%#v", create, failure)
+	}
+	out.Reset()
+	create = nil
+	if exit := a.Run([]string{"--json", "--as", "brand-new", "auth", "whoami", "--create-persona"}); exit != 0 {
+		t.Fatalf("create-persona rejected: %s", out.String())
+	}
+	if create != nil {
+		t.Fatalf("create-persona sent create=%v", *create)
+	}
+	if anyString(asMap(dailyJSON(t, out)["result"])["resolution"]) != "flag:--as" {
+		t.Fatalf("created persona: %s", out.String())
+	}
+}
+
 func TestUnresolvedIdentityRepairListsNamesOnThisHost(t *testing.T) {
 	a, out, _ := personaTestApp(t, func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	a.runtimeIdentity = nil
