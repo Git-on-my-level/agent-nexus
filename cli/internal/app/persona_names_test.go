@@ -180,28 +180,87 @@ func TestExplicitUnknownPersonaRequiresCreateFlag(t *testing.T) {
 			fmt.Fprint(w, `{"agent":{"id":"agent-9","actor_id":"actor-9","handle":"brand-new.host"},"registered":true,"tokens":{"access_token":"new","expires_in":900}}`)
 		case "/agents/me":
 			fmt.Fprint(w, `{"agent":{"id":"agent-9","handle":"brand-new.host"}}`)
+		case "/topics":
+			fmt.Fprint(w, `{"topics":[]}`)
 		default:
 			http.NotFound(w, r)
 		}
 	})
 	a.runtimeIdentity = nil
-	if exit := a.Run([]string{"--json", "--as", "brand-new", "auth", "whoami"}); exit == 0 {
+	// This host already has personas. An ordinary command must not mint a typo.
+	if exit := a.Run([]string{"--json", "--as", "brand-new", "topics", "list"}); exit == 0 {
 		t.Fatalf("unknown persona was created: %s", out.String())
 	}
 	failure := asMap(dailyJSON(t, out)["error"])
 	if create == nil || *create || anyString(failure["code"]) != "persona_unknown" || !strings.Contains(anyString(failure["message"]), "--create-persona") {
 		t.Fatalf("create=%v failure=%#v", create, failure)
 	}
+	// auth whoami is registration. It establishes an explicit name, including
+	// the first one after enroll, and does not send create:false.
 	out.Reset()
 	create = nil
-	if exit := a.Run([]string{"--json", "--as", "brand-new", "auth", "whoami", "--create-persona"}); exit != 0 {
+	if exit := a.Run([]string{"--json", "--as", "brand-new", "auth", "whoami"}); exit != 0 {
+		t.Fatalf("auth whoami rejected a name: %s", out.String())
+	}
+	if create != nil {
+		t.Fatalf("auth whoami sent create=%v", *create)
+	}
+	if anyString(asMap(dailyJSON(t, out)["result"])["resolution"]) != "flag:--as" {
+		t.Fatalf("whoami persona: %s", out.String())
+	}
+	out.Reset()
+	create = nil
+	if exit := a.Run([]string{"--json", "--as", "another-name", "topics", "list", "--create-persona"}); exit != 0 {
 		t.Fatalf("create-persona rejected: %s", out.String())
 	}
 	if create != nil {
 		t.Fatalf("create-persona sent create=%v", *create)
 	}
-	if anyString(asMap(dailyJSON(t, out)["result"])["resolution"]) != "flag:--as" {
-		t.Fatalf("created persona: %s", out.String())
+}
+
+func TestFirstExplicitNameOnEmptyHostRegisters(t *testing.T) {
+	var create *bool
+	a, out, _ := personaTestApp(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/auth/token":
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			if value, ok := body["create"].(bool); ok {
+				create = &value
+			} else {
+				create = nil
+			}
+			fmt.Fprint(w, `{"agent":{"id":"agent-1","actor_id":"actor-1","handle":"smoke-agent.host"},"registered":true,"tokens":{"access_token":"new","expires_in":900}}`)
+		case "/topics":
+			fmt.Fprint(w, `{"topics":[]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	a.runtimeIdentity = nil
+	home, err := a.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, ".config", "anx", "hosts", "ws_test")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "token-") && strings.HasSuffix(entry.Name(), ".json") {
+			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if exit := a.Run([]string{"--json", "--as", "smoke-agent", "topics", "list"}); exit != 0 {
+		t.Fatalf("first persona on an empty host should register: %s", out.String())
+	}
+	if create != nil {
+		t.Fatalf("empty host sent create=%v", *create)
 	}
 }
 

@@ -22,8 +22,10 @@ Interactive enrollment prints a user code and, when core has `ANX_PUBLIC_WEB_UI_
 
 Existing standalone agent profiles for the same workspace are adopted by default. `--plan` shows which profiles; repeat `--exclude <profile>` to leave one standalone. Successfully adopted local profile and key files are deleted.
 
-`--as <name>` or `ANX_AS` chooses a derived agent. An explicit name that is not
-already a persona on the host is rejected unless `--create-persona` is set.
+`--as <name>` or `ANX_AS` chooses a derived agent. `anx auth whoami` registers
+that explicit name, and so does the first name on a host that has no persona
+yet. After that, an explicit name that is not already a persona is rejected
+unless `--create-persona` is set.
 Otherwise `anx` first consults the optional versioned `agentctl identity --json`
 report, then falls back to legacy `agentctl run` context, known harness markers,
 and finally a single persona already used on this machine or a single local
