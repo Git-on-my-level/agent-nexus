@@ -538,9 +538,8 @@ func enrichInvalidRequestByMessage(msg string) (string, map[string]any) {
 	case "limit must be between 1 and 1000":
 		return "List `limit` must be between 1 and 1000. Adjust `--limit` (or the JSON `limit` field) and retry.",
 			map[string]any{"kind": "invalid_pagination", "field": "limit", "min": 1, "max": 1000}
-	case "cursor is invalid":
-		return "Pagination `cursor` must be the opaque string from a previous list response (or omit it to start from the beginning). Do not invent or truncate cursor values.",
-			map[string]any{"kind": "invalid_pagination", "field": "cursor"}
+	case "cursor is invalid", "invalid cursor", "invalid card cursor", "invalid dashboard cursor", "invalid inbox stream cursor", "That page cursor is not valid.":
+		return invalidCursorRecovery()
 	case "resolution_refs require resolution":
 		return "You sent `resolution_refs` without a valid move to the done column. Add evidence refs, move the card to `done`, or clear `resolution_refs`. See `anx cards create --help` / `anx cards patch --help`.",
 			map[string]any{"kind": "resolution_workflow", "field": "resolution_refs", "help_cli": "anx cards patch --help"}
@@ -590,6 +589,27 @@ func enrichInvalidRequestByMessage(msg string) (string, map[string]any) {
 	}
 	if hint, recovery := enrichCardPatchNotWritable(msg); hint != "" {
 		return hint, recovery
+	}
+	if hint, recovery := invalidCursorPhrase(msg); hint != "" {
+		return hint, recovery
+	}
+	return "", nil
+}
+
+func invalidCursorRecovery() (string, map[string]any) {
+	return "Pagination `cursor` must be the opaque string from a previous list response (or omit it to start from the beginning). Do not invent or truncate cursor values.",
+		map[string]any{"kind": "invalid_pagination", "field": "cursor"}
+}
+
+// invalidCursorPhrase catches cursor rejections whose wording is not the canonical
+// "cursor is invalid" string (decision pages, home, cards).
+func invalidCursorPhrase(msg string) (string, map[string]any) {
+	lower := strings.ToLower(strings.TrimSpace(msg))
+	if !strings.Contains(lower, "cursor") {
+		return "", nil
+	}
+	if strings.Contains(lower, "invalid") || strings.Contains(lower, "not valid") {
+		return invalidCursorRecovery()
 	}
 	return "", nil
 }
