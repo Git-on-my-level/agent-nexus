@@ -78,15 +78,21 @@ func (a *App) knownHostPersonaNames(cfg config.Resolved) []string {
 // lists the names known on this machine.
 func (a *App) withKnownHostNames(cfg config.Resolved, err error) error {
 	var typed *errnorm.Error
-	if !errors.As(err, &typed) || typed.Code != "identity_unresolved" || !strings.Contains(typed.Message, unresolvedIdentityRepair) {
-		return err
-	}
-	names := a.knownHostPersonaNames(cfg)
-	if len(names) == 0 {
+	if !errors.As(err, &typed) || typed.Code != "identity_unresolved" {
 		return err
 	}
 	copy := *typed
-	copy.Message = strings.Replace(typed.Message, unresolvedIdentityRepair, unresolvedIdentityRepairFor(names), 1)
+	if !strings.Contains(copy.Message, unresolvedIdentityRepair) {
+		copy.Message = strings.TrimRight(copy.Message, " .") + "; " + unresolvedIdentityRepair
+	}
+	names := a.knownHostPersonaNames(cfg)
+	if len(names) == 0 {
+		if copy.Message == typed.Message {
+			return err
+		}
+		return &copy
+	}
+	copy.Message = strings.Replace(copy.Message, unresolvedIdentityRepair, unresolvedIdentityRepairFor(names), 1)
 	return &copy
 }
 
