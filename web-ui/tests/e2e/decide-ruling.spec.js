@@ -99,6 +99,70 @@ const rulingDecision = (current) => ({
   ruling_proposal: current,
 });
 
+test("a dismissed ruling stays out of Decide when reloading before the brief refresh finishes", async ({
+  page,
+  context,
+}) => {
+  await setup(context, (route) => route.abort());
+  await context.route("**/auth/session", (route) =>
+    json(route, {
+      authenticated: true,
+      agent: {
+        agent_id: "agent-durable-e2e",
+        actor_id: ACTOR,
+        username: "reader",
+        principal_kind: "human",
+        auth_method: "passkey",
+      },
+    }),
+  );
+  let revoked = false;
+  let finishReads;
+  const resumeReads = new Promise((resolve) => {
+    finishReads = resolve;
+  });
+  await context.route(
+    (url) => url.pathname === "/brief",
+    async (route) => {
+      if (revoked) {
+        await resumeReads;
+        return json(route, BRIEF);
+      }
+      return json(route, {
+        ...BRIEF,
+        decisions: [BRIEF.decisions[0], rulingDecision(ruling)],
+      });
+    },
+  );
+  await context.route(`**/rulings/${id}/revoke`, (route) => {
+    expect(route.request().method()).toBe("POST");
+    revoked = true;
+    return json(route, { ruling: { ...ruling, id, status: "revoked" } });
+  });
+
+  try {
+    await page.goto(`${LIST}?item=${encodeURIComponent(ref)}`);
+    const proposal = page.locator(`[data-decision-ref="${ref}"]`);
+    await expect(proposal).toBeVisible();
+    const refreshing = page.waitForRequest(
+      (request) => revoked && new URL(request.url()).pathname === "/brief",
+    );
+    await page.getByRole("button", { name: "Dismiss proposal" }).click();
+    await refreshing;
+    await page.reload();
+    await expect(page.getByText(BRIEF.decisions[0].title)).toBeVisible();
+    await expect(proposal).toHaveCount(0);
+    const refreshed = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/brief",
+    );
+    finishReads();
+    await refreshed;
+    await expect(proposal).toHaveCount(0);
+  } finally {
+    finishReads();
+  }
+});
+
 const conflicts = [
   {
     name: "an equivalent answer",

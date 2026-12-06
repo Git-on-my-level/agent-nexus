@@ -1,3 +1,4 @@
+import { get } from "svelte/store";
 import { coreClient } from "$lib/coreClient";
 import { normalizeBrief } from "$lib/brief.js";
 import { recoverInboxResponses } from "$lib/inboxResponseQueue.js";
@@ -140,6 +141,24 @@ export function mountBrief() {
 }
 
 /** Force a refresh, for a confirmed mutation. */
-export function refreshBrief() {
-  return briefStore().refresh({ force: true, replace: true });
+export function refreshBrief({ revokedRuling } = {}) {
+  const store = briefStore();
+  if (
+    revokedRuling?.status === "revoked" &&
+    revokedRuling.ruling_id &&
+    revokedRuling.content_digest
+  ) {
+    const { data } = get(store);
+    if (data) {
+      const decisions = data.decisions.filter(
+        ({ rulingProposal }) =>
+          rulingProposal?.ruling_id !== revokedRuling.ruling_id ||
+          rulingProposal.content_digest !== revokedRuling.content_digest,
+      );
+      // Persist the receipt's effect before a reload can restore this brief.
+      if (decisions.length !== data.decisions.length)
+        store.setData({ ...data, decisions });
+    }
+  }
+  return store.refresh({ force: true, replace: true });
 }

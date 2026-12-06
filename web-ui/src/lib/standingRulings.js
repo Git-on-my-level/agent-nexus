@@ -219,7 +219,9 @@ export function watchStandingAnswers() {
       )
         continue;
       seen.add(key);
-      void refreshBrief()?.catch?.(() => {});
+      const revokedRuling =
+        entry.operation === RULING_REVOKE ? entry.result?.ruling : undefined;
+      void refreshBrief({ revokedRuling })?.catch?.(() => {});
     }
   });
   const reviewed = new Set();
