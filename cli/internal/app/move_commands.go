@@ -107,7 +107,7 @@ func (a *App) moveDestinationConfig(ctx context.Context, source config.Resolved,
 	}
 	name, identitySource, err := a.identityName(source)
 	if err != nil {
-		return config.Resolved{}, err
+		return config.Resolved{}, a.withKnownHostNames(source, err)
 	}
 	dest := source
 	dest.BaseURL = strings.TrimRight(base, "/")

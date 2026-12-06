@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"agent-nexus-cli/internal/config"
+	"agent-nexus-cli/internal/output"
 )
 
 const cardListPageSize = "50"
@@ -53,12 +55,17 @@ func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, comman
 		return first, nil
 	}
 	body["cards"] = cards
-	// Hitting the page cap used to delete next_cursor, so a full cap looked complete.
+	// Card list commands do not accept --cursor, so never emit next_cursor
+	// (which would synthesize an unrunnable `--cursor` next_action). When the
+	// page cap is reached with more pages remaining, surface list_truncated
+	// and a warning instead of making the inventory look complete.
+	delete(body, "next_cursor")
 	if capped && resume != "" {
-		body["next_cursor"] = resume
 		body["list_truncated"] = true
-	} else {
-		delete(body, "next_cursor")
+		first.Warnings = append(first.Warnings, output.Warning{
+			Code:    "list_truncated",
+			Message: fmt.Sprintf("showing %d cards; reached the %d-page limit", len(cards), cardListPageCap),
+		})
 	}
 	status := intValue(asMap(first.Data)["status_code"])
 	first.Text = formatTypedCommandText(commandID, status, headerValues(asMap(first.Data)["headers"]), body, cfg.Verbose, cfg.Headers)

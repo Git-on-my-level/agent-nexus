@@ -167,7 +167,7 @@ func (a *App) runHookIntegration(ctx context.Context, args []string, cfg config.
 	if agent == "" {
 		agent, _, e = a.identityName(routed)
 		if e != nil && o.verb != "disable" {
-			return nil, name, e
+			return nil, name, a.withKnownHostNames(routed, e)
 		}
 	}
 	if o.verb == "bind" || o.verb == "map" {

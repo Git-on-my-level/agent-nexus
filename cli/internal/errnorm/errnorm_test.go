@@ -252,6 +252,7 @@ func TestEnrichCursorRejectionsShareRecovery(t *testing.T) {
 		"invalid dashboard cursor",
 		"invalid inbox stream cursor",
 		"That page cursor is not valid.",
+		"cursor is not valid for this workspace",
 	} {
 		err := FromHTTPFailure(400, []byte(fmt.Sprintf(`{"error":{"code":"invalid_request","message":%q,"recoverable":true}}`, msg)))
 		if !strings.Contains(err.Hint, "Do not invent or truncate cursor values") {
