@@ -44,6 +44,7 @@ ADVISORY_RUN = ('^Test.*(Performance|Latency)'
 
 def other_packages(packages):
     return [p for p in packages if not p.endswith('/internal/server')
+            and not p.endswith('/internal/storage')
             and not re.search(r'/internal/primitives(/|$)', p)]
 
 
@@ -73,7 +74,7 @@ def discover(package):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('partition', choices=['server', 'primitives', 'other', 'advisory'])
+    parser.add_argument('partition', choices=['server', 'primitives', 'storage', 'other', 'advisory'])
     parser.add_argument('--shard', type=int, default=1)
     parser.add_argument('--count', type=int, default=3)
     parser.add_argument('--plan', action='store_true')
@@ -96,17 +97,38 @@ def main():
                    '-run', ADVISORY_RUN,
                    '-skip', '^TestPerformanceRoutes$']
     elif args.partition == 'primitives':
-        command = ['go', 'test', '-parallel=2', '-timeout=25m', './internal/primitives/...', '-skip', ADVISORY]
+        # One package, so -p cannot overlap it with other work. Hash shards
+        # the same way as server and storage. CI keeps GOMAXPROCS=2 per shard;
+        # raising it made this package slower.
+        names = [name for name in discover('./internal/primitives') if not re.search(ADVISORY, name)]
+        if not names:
+            raise RuntimeError('primitives discovery returned no tests')
+        plan = [shard_names(names, index, args.count) for index in range(1, args.count + 1)]
+        if any(not shard for shard in plan):
+            raise RuntimeError('empty primitives shard')
+        print(json.dumps({'counts': [len(shard) for shard in plan], 'names': plan}, indent=2), flush=True)
+        command = ['go', 'test', '-parallel=2', '-timeout=20m', './internal/primitives',
+                   '-run', '^(' + '|'.join(plan[args.shard - 1]) + ')$', '-skip', ADVISORY]
+    elif args.partition == 'storage':
+        # Storage is its own package, so the other lane's -p flag cannot overlap
+        # it with anything else. Hash the same way as server: new tests cannot
+        # fall out of CI, and three shards run at once.
+        names = [name for name in discover('./internal/storage') if not re.search(ADVISORY, name)]
+        if not names:
+            raise RuntimeError('storage discovery returned no tests')
+        plan = [shard_names(names, index, args.count) for index in range(1, args.count + 1)]
+        if any(not shard for shard in plan):
+            raise RuntimeError('empty storage shard')
+        print(json.dumps({'counts': [len(shard) for shard in plan], 'names': plan}, indent=2), flush=True)
+        command = ['go', 'test', '-parallel=2', '-timeout=20m', './internal/storage',
+                   '-run', '^(' + '|'.join(plan[args.shard - 1]) + ')$', '-skip', ADVISORY]
     else:
         packages = subprocess.check_output(['go', 'list', './...'], text=True).splitlines()
         packages = other_packages(packages)
-        # The storage package already takes ~21m on a slow runner on main
-        # (run 44331725824). Migrations 150 and 156 added bounded upgrade cost;
-        # after 156, main CI timed out at 1800.03s on 3eda5c49 and 7f2f5214
-        # while remaining storage tests were still running. Keep the blocking
-        # lane at 45m so runner variance does not fail a correct change; the
-        # measured fixtures above stay in the advisory lane.
-        command = ['go', 'test', '-parallel=2', '-timeout=45m', *packages, '-skip', ADVISORY]
+        # Storage is sharded on its own. The next longest packages in this lane
+        # (delivery, series, auth) finish within a few minutes on main; 20m
+        # leaves room for a slow runner without hiding a hang.
+        command = ['go', 'test', '-parallel=2', '-timeout=20m', *packages, '-skip', ADVISORY]
     print(' '.join(command), flush=True)
     if not args.plan:
         subprocess.run(command, check=True)
