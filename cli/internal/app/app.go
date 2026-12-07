@@ -430,16 +430,17 @@ func (a *App) renderError(identity machineCommandIdentity, jsonMode bool, err er
 func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
 	fs := newSilentFlagSet("anx")
 	var (
-		jsonFlag      trackedBool
-		baseURLFlag   trackedString
-		workspaceFlag trackedString
-		asFlag        trackedString
-		configDirFlag trackedString
-		noColorFlag   trackedBool
-		verboseFlag   trackedBool
-		headersFlag   trackedBool
-		timeoutFlag   trackedDuration
-		versionFlag   trackedBool
+		jsonFlag          trackedBool
+		baseURLFlag       trackedString
+		workspaceFlag     trackedString
+		asFlag            trackedString
+		configDirFlag     trackedString
+		noColorFlag       trackedBool
+		verboseFlag       trackedBool
+		headersFlag       trackedBool
+		timeoutFlag       trackedDuration
+		versionFlag       trackedBool
+		createPersonaFlag trackedBool
 	)
 	fs.Var(&jsonFlag, "json", "Emit JSON envelope output")
 	fs.Var(&baseURLFlag, "base-url", "Core base URL")
@@ -451,6 +452,7 @@ func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
 	fs.Var(&headersFlag, "headers", "Include response status and headers in default text output (non-JSON)")
 	fs.Var(&timeoutFlag, "timeout", "Total HTTP exchange budget including retries (default 120s; default read attempt 40s, at least 30s; connect/TLS at most 10s each)")
 	fs.Var(&versionFlag, "version", "Print CLI/runtime version details")
+	fs.Var(&createPersonaFlag, "create-persona", "Register an explicit --as or ANX_AS name that is not yet a persona")
 
 	var helpRequested bool
 	if err := fs.Parse(args); err != nil {
@@ -487,6 +489,9 @@ func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
 	}
 	if timeoutFlag.set {
 		overrides.Timeout = &timeoutFlag.value
+	}
+	if createPersonaFlag.set {
+		overrides.CreatePersona = &createPersonaFlag.value
 	}
 	protectedValues := globalScanValueTokens(fs.Args())
 	captureTrailingJSONOverride(fs.Args(), &overrides, protectedValues)
@@ -659,7 +664,7 @@ func normalizeTrailingGlobalFlags(args []string, overrides *config.Overrides, pr
 				return nil, errnorm.Usage("invalid_flags", fmt.Sprintf("invalid value for --timeout: %s", err.Error()))
 			}
 			overrides.Timeout = &parsed
-		case "no-color", "verbose", "headers":
+		case "no-color", "verbose", "headers", "create-persona":
 			flagValue := true
 			if hasValue {
 				parsed, err := strconvParseBool(value)
@@ -675,6 +680,8 @@ func normalizeTrailingGlobalFlags(args []string, overrides *config.Overrides, pr
 				overrides.Verbose = &flagValue
 			case "headers":
 				overrides.Headers = &flagValue
+			case "create-persona":
+				overrides.CreatePersona = &flagValue
 			}
 		default:
 			filtered = append(filtered, token)

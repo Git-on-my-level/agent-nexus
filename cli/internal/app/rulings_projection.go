@@ -318,7 +318,7 @@ func (a *App) rulingCacheIdentity(cfg config.Resolved) (string, string, error) {
 	}
 	name, _, err := a.identityName(cfg)
 	if err != nil {
-		return "", "", err
+		return "", "", a.withKnownHostNames(cfg, err)
 	}
 	return hostidentity.WorkspaceKey(host.WorkspaceID, cfg.BaseURL), "host:" + host.ID + ":" + host.KeyID + ":" + name, nil
 }

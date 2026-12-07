@@ -10,6 +10,7 @@
     olderTabKeys,
   } from "$lib/outboxOperations.js";
   import { policyEditConflict } from "$lib/askPolicySend.js";
+  import { needsRulingReview } from "$lib/rulingConfirmation.js";
   import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import InboxSendStatus from "./InboxSendStatus.svelte";
   import { workspacePath } from "$lib/workspacePaths.js";
@@ -57,7 +58,10 @@
    */
   let attention = $derived(
     $mutationOutbox.filter(
-      (entry) => entry.state === "attention" && !policyEditConflict(entry),
+      (entry) =>
+        entry.state === "attention" &&
+        !policyEditConflict(entry) &&
+        !needsRulingReview(entry),
     ),
   );
   let retryingAll = $state(false);

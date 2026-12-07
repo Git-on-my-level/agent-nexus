@@ -76,8 +76,16 @@ type OperatingRuling struct {
 type OperatingRulingDecision struct {
 	Ref, DecidedFor, Shown string
 	HumanActor, Mode       string
+	ExpectedDigest         string
+	ExpectedStatus         string
 	Principal              auth.Principal
 }
+
+var (
+	ErrRulingChanged         = fmt.Errorf("%w: proposal content changed", ErrConflict)
+	ErrRulingAlreadyDecided  = fmt.Errorf("%w: ruling is no longer in the expected state", ErrConflict)
+	ErrRulingRelationChanged = fmt.Errorf("%w: a ruling this proposal replaces is no longer eligible", ErrConflict)
+)
 
 // ContentDigest names a ruling's exact content as "<id>@<16 hex>". A
 // confirmation ask lists it, so a reproposed ID with other text needs a new ask.
@@ -370,6 +378,15 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 	if err != nil {
 		return r, err
 	}
+	if err := readRulingMatcher(ctx, tx, &r); err != nil {
+		return r, err
+	}
+	if decision.ExpectedDigest != "" && decision.ExpectedDigest != r.ContentDigest() {
+		return r, ErrRulingChanged
+	}
+	if decision.ExpectedStatus != "" && decision.ExpectedStatus != r.Status {
+		return r, ErrRulingAlreadyDecided
+	}
 	changed, err := s.confirmRulingMatcher(ctx, tx, &r, actor, decision, now)
 	if err != nil {
 		return r, err
@@ -387,7 +404,7 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 		return r, nil
 	}
 	if r.Status != "proposed" {
-		return r, ErrConflict
+		return r, ErrRulingAlreadyDecided
 	}
 	if err := checkOperatingRulingCoverage(ctx, tx, r.OperatingRulingProposal); err != nil {
 		return r, err
@@ -410,7 +427,7 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 		}
 		importedPredecessor := status == "proposed" && hint == "superseded" && successorHint == id
 		if scope != r.Scope || (status != "active" && !importedPredecessor) {
-			return r, fmt.Errorf("%w: superseded target %s must be active and have the same scope", ErrConflict, rel.RulingID)
+			return r, ErrRulingRelationChanged
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE standing_rulings SET status='superseded',superseded_by=?,decided_by=COALESCE(NULLIF(decided_by,''),?),decided_at=COALESCE(NULLIF(decided_at,''),?) WHERE ruling_id=?`, id, actor, decidedAt, rel.RulingID); err != nil {
 			return r, err

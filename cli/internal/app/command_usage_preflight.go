@@ -190,7 +190,8 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 	}
 	switch args[0] {
 	case "orient":
-		return "orient", parseOrientArgs(args[1:])
+		_, err := parseOrientArgs(args[1:])
+		return "orient", err
 	case "note":
 		_, err := parseNoteArgs(args[1:], time.Now())
 		return "note", err

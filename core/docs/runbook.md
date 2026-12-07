@@ -125,8 +125,11 @@ hydrate related records while holding an outer cursor; do not set
 ### SQLite incremental vacuum
 
 New workspaces initialize SQLite with `auto_vacuum=INCREMENTAL` before
-creating any tables. The watchdog reclaims pages in mode 2 once the freelist
-meets both thresholds (64 MiB and 10% by default). A busy checkpoint, an
+creating any tables. By default, the watchdog reclaims pages in mode 2 when
+the freelist has at least 64 MiB and reaches either 10% of the page count or
+256 MiB. Setting `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT`
+explicitly requires that share along with the configured byte floor.
+A busy checkpoint, an
 oversized WAL, or a previously pinned watchdog sample defers the work.
 A small uncheckpointed tail can coexist with reclamation. Each attempt has
 a one-second work budget. SQLite uses the configured busy timeout, which

@@ -1002,7 +1002,6 @@ func (s *Store) RevokeHost(ctx context.Context, id string, admin Principal) (Hos
 			return h, err
 		}
 	}
-
 	if err = s.recordAuthAuditEventTx(ctx, tx, AuthAuditEventInput{EventType: "host_revoked", ActorAgentID: admin.AgentID, ActorActorID: admin.ActorID, Metadata: map[string]any{"host_id": h.ID}}); err != nil {
 		return h, err
 	}
@@ -1065,6 +1064,9 @@ func (s *Store) IssueHostAgentToken(ctx context.Context, hostID, keyID, name, si
 	var agentRevoked, archived, archiveReason sql.NullString
 	var similar []string // non-nil (maybe empty) only when this call registers the name
 	err = tx.QueryRowContext(ctx, `SELECT a.id,a.actor_id,ha.identity_kind,a.revoked_at,ha.archived_at,ha.archived_reason FROM host_agents ha JOIN agents a ON a.id=ha.agent_id WHERE ha.host_id=? AND ha.name=?`, id, name).Scan(&agentID, &actorID, &kind, &agentRevoked, &archived, &archiveReason)
+	if errors.Is(err, sql.ErrNoRows) && refuseNewHostPersona(ctx) {
+		return HostAgent{}, TokenBundle{}, &PersonaUnknownError{Name: name}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		handle := name + "." + slug
 		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM agents WHERE username=?`, handle).Scan(&count); err != nil {
@@ -1151,13 +1153,11 @@ func (s *Store) AgentHost(ctx context.Context, id string) (string, error) {
 	}
 	return host, err
 }
-
 func (s *Store) HostOwnsActor(ctx context.Context, hostID, actorID string) (bool, error) {
 	var count int
 	err := resourceaccess.NewDB(s.db).QueryRowContext(ctx, `SELECT COUNT(*) FROM host_agents ha JOIN agents a ON a.id=ha.agent_id JOIN hosts h ON h.id=ha.host_id WHERE h.id=? AND h.revoked_at IS NULL AND a.revoked_at IS NULL AND a.actor_id=?`, hostID, actorID).Scan(&count)
 	return count == 1, err
 }
-
 func (s *Store) GetDerivedAgent(ctx context.Context, agentID string) (HostAgent, error) {
 	hostID, err := s.AgentHost(ctx, agentID)
 	if err != nil {

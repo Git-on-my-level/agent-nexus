@@ -961,7 +961,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Assertion or refresh-token exchange for bearer access.
 - Concepts: `auth`
-- Error codes: `invalid_request`, `invalid_token`, `key_mismatch`, `host_revoked`, `agent_excluded`, `agent_archived`, `agent_handle_taken`, `agent_revoked`, `rate_limited`, `auth_unavailable`, `busy`
+- Error codes: `invalid_request`, `invalid_token`, `key_mismatch`, `host_revoked`, `agent_excluded`, `agent_archived`, `agent_handle_taken`, `agent_revoked`, `persona_unknown`, `rate_limited`, `auth_unavailable`, `busy`
 - Output: Host assertion returns `{ agent, tokens: { access_token, token_type, expires_in } }`; other grants retain their existing `{ tokens }` envelope.
 
 ## `boards.archive`
@@ -1273,8 +1273,8 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `none`
 - Why: One brief for the human surfaces and the agent orient loop.
 - Concepts: `home`, `inbox`, `cards`
-- Error codes: `auth_required`, `invalid_token`
-- Output: HTTP returns bare brief.v1. CLI orient --json preserves it verbatim in result and adds a separate top-level workspace field (alias, base_url, source, other_aliases).
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`
+- Output: HTTP returns bare brief.v1. rollup=summary compacts each initiatives[] and loops[] rollup (counts kept; at most 10 children, past_promise then needs_viewer then existing order, nested rollup null, workstreams []); full is the default. CLI orient --json requests rollup=summary unless --full and preserves the response verbatim in result, plus a separate top-level workspace field (alias, base_url, source, other_aliases). Text mode omits rollup.
 - Agent notes: Principal-scoped passive read. Bounded per request — materialized facts, indexed lookups and at most 50 rows per section; durations are computed at read time. Counts and refs are filtered by the caller's access.
 
 ## `cards.archive`
@@ -1807,8 +1807,9 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Append an event that links first-class resources and evidence through typed refs.
 - Concepts: `events`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `busy`
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `agent_required`, `forbidden`, `not_found`, `conflict`, `busy`
 - Output: Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling.
+- Agent notes: Use anx ask withdraw <event:ask-id> --reason <text> to withdraw your own open ask. The authenticated requesting agent must match the ask. The server records a withdrawal with that actor and reason, closes the Decide item, and preserves the original request and any human answer. Keyed withdrawals commit their replay receipt with the withdrawal.
 
 ## `events.get`
 
@@ -2310,7 +2311,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Why: Cheap workspace-local human attention read for UI fan-out across existing workspace sessions.
 - Concepts: `inbox`
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
-- Output: Returns `{ open_ask_count, asks, generated_at }`; shared human asks visible to the caller, not agent answer notifications.
+- Output: Returns `{ open_ask_count, asks, truncated, generated_at }`; shared human asks visible to the caller, not agent answer notifications. truncated is true when open_ask_count is greater than the returned asks page.
 - Agent notes: Uses current workspace permissions; limit 0 returns the count only. No cross-workspace identity.
 
 ## `integrations.bind`
@@ -2761,7 +2762,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Make the proposed rule authoritative.
 - Concepts: `inbox`, `write`
-- Error codes: `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `needs_relation`
+- Error codes: `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `needs_relation`, `ruling_changed`, `ruling_already_decided`, `ruling_relation_changed`
 - Output: Returns `{ ruling }`.
 - Agent notes: File one anx ask listing each ruling's content_digest with proposals "Confirm all" and "Hold"; after the human answers Confirm all, pass --decision event:<ask-id>.
 

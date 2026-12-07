@@ -103,15 +103,21 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 		return
 	}
 	var body struct {
-		RequestKey  string `json:"idempotency_key"`
-		DecisionRef string `json:"decision_ref"`
-		Mode        string `json:"mode"`
+		RequestKey     string `json:"idempotency_key"`
+		DecisionRef    string `json:"decision_ref"`
+		Mode           string `json:"mode"`
+		ExpectedDigest string `json:"expected_content_digest"`
+		ExpectedStatus string `json:"expected_status"`
 	}
 	if !decodeJSONBody(w, r, &body) || !requireRulingRequestKey(w, body.RequestKey) {
 		return
 	}
 	if !primitives.ValidOperatingRulingID(id) {
 		writeError(w, http.StatusBadRequest, "invalid_request", "confirmation requires a ruling date ID")
+		return
+	}
+	if len(body.ExpectedDigest) > 64 || (body.ExpectedStatus != "" && body.ExpectedStatus != "proposed" && body.ExpectedStatus != "active") {
+		writeError(w, http.StatusBadRequest, "invalid_request", "invalid ruling confirmation precondition")
 		return
 	}
 	human := isHumanPrincipal(principal)
@@ -130,6 +136,12 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 	if body.Mode != "" {
 		request["mode"] = body.Mode
 	}
+	if body.ExpectedDigest != "" {
+		request["expected_content_digest"] = body.ExpectedDigest
+	}
+	if body.ExpectedStatus != "" {
+		request["expected_status"] = body.ExpectedStatus
+	}
 	status, payload, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.confirm", principal.ActorID, body.RequestKey, request, http.StatusOK, func(ctx context.Context) (map[string]any, error) {
 		var decision primitives.OperatingRulingDecision
 		if ref != "" {
@@ -140,6 +152,7 @@ func handleConfirmOperatingRuling(w http.ResponseWriter, r *http.Request, opts h
 			}
 		}
 		decision.Mode, decision.Principal = body.Mode, *principal
+		decision.ExpectedDigest, decision.ExpectedStatus = body.ExpectedDigest, body.ExpectedStatus
 		ruling, err := store.ConfirmOperatingRuling(ctx, principal.ActorID, id, decision, time.Now())
 		if err != nil {
 			return nil, err
@@ -264,6 +277,12 @@ func writeOperatingRulingResult(w http.ResponseWriter, r *http.Request, status i
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 	case errors.Is(err, primitives.ErrMutationReplayConflict):
 		writeError(w, http.StatusConflict, "idempotency_conflict", "request key conflicts with an existing receipt")
+	case errors.Is(err, primitives.ErrRulingChanged):
+		writeError(w, http.StatusConflict, "ruling_changed", "proposal content changed")
+	case errors.Is(err, primitives.ErrRulingAlreadyDecided):
+		writeError(w, http.StatusConflict, "ruling_already_decided", "ruling is no longer in the expected state")
+	case errors.Is(err, primitives.ErrRulingRelationChanged):
+		writeError(w, http.StatusConflict, "ruling_relation_changed", "a ruling this proposal replaces is no longer eligible")
 	case errors.Is(err, primitives.ErrConflict):
 		writeError(w, http.StatusConflict, "conflict", "the ruling, alias, relation state or request key conflicts")
 	default:

@@ -207,8 +207,9 @@ workspaces into one maintenance action.
 ## Online reclaim after compaction
 
 The watchdog reclaims free pages online on mode-2 databases, including newly
-created workspaces and compacted workspaces. The defaults require 64 MiB and
-10% free, a nonbusy checkpoint, a WAL at or below the warning threshold, and
+created workspaces and compacted workspaces. The default free-page trigger is
+64 MiB with at least 10% free, or 256 MiB at any share. The watchdog also
+requires a nonbusy checkpoint, a WAL at or below the warning threshold, and
 no pinned WAL on the prior watchdog sample. The adaptive budget starts at 512
 pages and grows after fast batches up to 4,096 pages. A busy tick yields to
 workspace traffic.

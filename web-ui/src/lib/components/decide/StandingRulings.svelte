@@ -138,6 +138,7 @@
       await enqueueRulingConfirm({
         id: ruling.ruling_id,
         question: ruling.question,
+        contentDigest: ruling.content_digest,
         href,
         mode: "live",
         promote: true,

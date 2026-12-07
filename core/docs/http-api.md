@@ -42,6 +42,7 @@ The schema of objects is defined by `../contracts/anx-schema.yaml`.
   - Authenticated callers MAY omit `actor_id`; core infers it from the bearer token principal.
   - If authenticated callers provide `actor_id`, it MUST match the authenticated principal mapping.
 - Decide endpoints use core authentication: missing credentials return `401 auth_required`; malformed, expired, invalid, or revoked tokens return `401 invalid_token`, with the standard `recoverable` and `hint` fields. Authorization failures remain `403`.
+- `POST /rulings/{ruling_id}/confirm` accepts optional `expected_content_digest` and `expected_status` preconditions. Core checks them inside the write transaction and returns `409 ruling_changed` for revised content or `409 ruling_already_decided` for a different lifecycle state. A changed supersession target returns `409 ruling_relation_changed`. A matching request key still replays its original success. Use `GET /brief/decisions/ruling:{ruling_id}` to review the current ruling after a conflict.
 - Decide `work.phase` done proposals require every `payload.resolution_refs` entry to resolve to a non-trashed record in this workspace, plus at least one artifact or event. Missing evidence returns `400 invalid_request` naming the ref. Dispatch repeats validation; vanished evidence produces a durable failed action with a cause in `receipt.detail` and no `attempts.sent_at`. Canonical card create/update/move also validate evidence inside the write transaction. Revision refs require a live parent and content artifact; archived records remain valid.
 - Decision responses include read-only `payload.resolution: [{ref, kind, title_or_summary, exists}]`. This is a current read projection, never accepted as input or persisted as approval parameters. Sending it returns `400 invalid_request` naming `payload.resolution is read-only; send payload.resolution_refs`; request schemas and generated help expose only phase and resolution_refs. Missing/trashed evidence has an empty summary and `exists: false`; unavailable lookups conservatively project the same result. Titles/summaries are bounded to 240 characters plus an ellipsis.
 - `POST /pm/actions/{action_id}/acknowledge` with `{}` lets only the decision's human actor handle a failed action, an unknown action whose current read-back is unavailable or inconclusive, or a `pending_delivery` action with `deliverable: false`. Closing an undelivered pending request retains the approval, sets `closed_without_delivery: true`, and records `Closed without delivery: no delivery path is configured for GitHub; nothing was sent.` in `receipt.detail` (substituting the actual source). Transient preflight errors cannot establish that nothing was sent. This action remains undeliverable even if routing becomes available; only a fresh proposal and approval can deliver it. A read-back that can advance returns `409 conflict` and requires reconciliation first; other ineligible states also return `409`. Acknowledgement sets visible status `acknowledged`, `acknowledged_by`, and `acknowledged_at`, is idempotent, and preserves the receipt and attempts. Later reconcile calls preserve this human handling. Clients group it under Handled; it does not assert source delivery.
@@ -182,6 +183,13 @@ HTTP(S) URL without credentials or a same-origin path starting with `/o/`.
 Core infers omitted kinds and fills available slots from evidence, URLs and
 unambiguous GitHub pull-request references in the ask, and typed URL refs.
 A link in a filed batch's shared context covers its members.
+
+The authenticated requesting agent can withdraw an open ask through `POST /events`
+with a `human_attention_withdrawn` event. Pass the ask's event ID and ref and a
+short audit reason. Core derives the withdrawal actor and canonical refs. The
+withdrawal closes the Decide item and leaves the request and human answer
+history intact. An existing resolution returns 409. With a request key, the
+withdrawal and replay receipt commit together.
 
 Agent-filed asks that request approval or review of a reviewable item are
 checked for an effective link. The default is `ANX_ASK_REVIEW_LINKS=warn`:

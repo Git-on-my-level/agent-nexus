@@ -21,11 +21,11 @@ const (
 
 // BriefReader is the principal a brief is computed for.
 type BriefReader struct {
-	ActorID string
-	Kind    string // human | agent | service
-	Display string
-	// Visible applies the PM-private thread rule on top of the scoped SQL
-	// relations; nil admits every row the scoped SQL returned.
+	ActorID       string
+	Kind          string // human | agent | service
+	Display       string
+	RollupSummary bool // summary compacts initiative and loop rollups
+	// Visible applies the PM-private thread rule; nil admits every scoped row.
 	Visible func(threadID, privateOwner string) bool
 }
 
@@ -828,7 +828,7 @@ func (b *briefBuild) initiativeSection(loopsOnly bool) ([]map[string]any, bool, 
 	}
 	// Every admitted card can have stored children, independently of its checklist.
 	hierarchy := out
-	if err = b.s.EnrichWorkHierarchy(b.groupingContext(), hierarchy, b.reader.ActorID, b.reader.human(), b.now); err != nil {
+	if err = enrichBriefHierarchy(b, hierarchy); err != nil {
 		return nil, false, err
 	}
 	for _, item := range out {
