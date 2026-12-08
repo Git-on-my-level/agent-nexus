@@ -100,6 +100,7 @@ export class InboxThreadsStore {
   #listSeq = 0;
   #rosterLoaded = new Set();
   #pickerAgents = $state({});
+  #pickerTotals = $state({});
   #detailGeneration = new Map();
   #denials = new Map();
   #writes = 0;
@@ -146,6 +147,36 @@ export class InboxThreadsStore {
     return (fromList?.length ? fromList : detailAgents) ?? [];
   }
 
+  /** `{ total, truncated }` from the picker roster, or null (older core). */
+  pickerTotalsFor(workspaceKey) {
+    return this.#pickerTotals[workspaceKey] ?? null;
+  }
+
+  /**
+   * Server-side picker search (`agents=all&agent_q=`) for rosters past the
+   * 100-agent cap. Read-only: the cached roster and lists stay untouched.
+   */
+  async searchAgents(workspaceKey, q, { signal } = {}) {
+    const client = this.workspace(String(workspaceKey ?? "").trim())?.client;
+    const term = String(q ?? "").trim();
+    if (!client?.list || !term) return null;
+    const body = await client.list({
+      limit: 1,
+      agents: "all",
+      agent_q: term,
+      signal,
+    });
+    const agents = Array.isArray(body?.agents) ? body.agents : null;
+    if (!agents) return null;
+    return {
+      agents: agents.map((agent, pickerRank) => ({ ...agent, pickerRank })),
+      total: Number.isInteger(body?.agents_total)
+        ? body.agents_total
+        : agents.length,
+      truncated: body?.agents_truncated === true,
+    };
+  }
+
   /** Fetch the full bounded agent roster (?agents=all) for recipient pickers. */
   async ensureAllAgents(workspaceKey) {
     const key = String(workspaceKey ?? "").trim();
@@ -166,6 +197,14 @@ export class InboxThreadsStore {
         ...this.#pickerAgents,
         [key]: agents.map((agent, pickerRank) => ({ ...agent, pickerRank })),
       };
+      if (Number.isInteger(body?.agents_total))
+        this.#pickerTotals = {
+          ...this.#pickerTotals,
+          [key]: {
+            total: body.agents_total,
+            truncated: body?.agents_truncated === true,
+          },
+        };
       const cur = this.perWorkspace[key] ?? {};
       this.perWorkspace = {
         ...this.perWorkspace,
@@ -398,6 +437,7 @@ export class InboxThreadsStore {
     this.reading = false;
     this.rows = this.waitingPreview = [];
     this.details = this.perWorkspace = this.#pickerAgents = {};
+    this.#pickerTotals = {};
     this.counts = { ...EMPTY_COUNTS };
     this.pending =
       this.transitions =

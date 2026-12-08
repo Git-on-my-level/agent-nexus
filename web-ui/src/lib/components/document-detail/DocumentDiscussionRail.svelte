@@ -57,6 +57,14 @@
     }
   });
 
+  /**
+   * Phones (< 768px) start with the discussion collapsed so the document gets
+   * the whole screen; it stays one tap away, and a reader's own open/close
+   * choice (stored per document) still wins.
+   */
+  const PHONE_QUERY = "(max-width: 767.98px)";
+  const phone = browser && window.matchMedia?.(PHONE_QUERY).matches === true;
+
   let drawerSideTab = $derived(
     docSidePanel === "revisions" ? "secondary" : "messages",
   );
@@ -65,6 +73,7 @@
 {#if threadId && docId}
   <DiscussionDrawer
     {...surface}
+    defaultOpen={surface.defaultOpen && !phone}
     postRouteScopeId={docId}
     {workspaceId}
     {workspaceSlug}

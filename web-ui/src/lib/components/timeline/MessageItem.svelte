@@ -425,7 +425,10 @@
             >
               {actorDisplayLine}
             </span>
-            {#if speaker.host}<HostTag host={speaker.host} />{/if}
+            {#if speaker.host}<HostTag
+                host={speaker.host}
+                display={speaker.hostLabel}
+              />{/if}
             <Time
               value={message.ts}
               fallback="—"

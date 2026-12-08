@@ -226,7 +226,8 @@
             <span class="to-label">To</span>
             <i class="dot {presence.dot}"></i>
             <span class="composer-to-name" translate="no">{who.name}</span>
-            {#if who.host}<span class="host"><HostTag host={who.host} /></span
+            {#if who.host}<span class="host"
+                ><HostTag host={who.host} display={who.hostLabel} /></span
               >{/if}
             <Icon name="chevD" />
           </button>

@@ -589,6 +589,7 @@
           oncreatetoken={access.createToken}
           onrevoketoken={access.revokeToken}
           onexclusions={access.saveExclusions}
+          onrename={access.renameHost}
           onrevoke={access.revokeHostAccess}
           onshowagents={showHostAgents}
         />

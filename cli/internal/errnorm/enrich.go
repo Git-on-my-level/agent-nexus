@@ -93,7 +93,7 @@ func EnrichForCommand(e *Error, commandID string) {
 		return
 	}
 	hostDetails, _ := e.Details.(map[string]any)
-	if (commandID == "host.exclude" || commandID == "host.include") && e.Code == "auth_required" && hostDetails["status"] == 401 {
+	if (commandID == "host.exclude" || commandID == "host.include" || commandID == "host.rename") && e.Code == "auth_required" && hostDetails["status"] == 401 {
 		// These commands have already authenticated their read, then send a
 		// host-key proof without a bearer. A session-only server can refuse that
 		// proof; repeating machine enrollment cannot supply a human session.

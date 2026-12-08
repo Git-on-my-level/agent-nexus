@@ -355,11 +355,19 @@ export class AccessPageData {
     ]);
   };
 
-  saveExclusions = async (host, names) => {
+  saveExclusions = (host, names) =>
+    this.#applyHostPatch(host, { excluded_names: names });
+
+  // An empty name restores the slug; core trims and bounds it.
+  renameHost = async (host, displayName) => {
+    await this.#applyHostPatch(host, { display_name: displayName });
+    const label = displayName.trim() || host.slug;
+    this.notice = `${host.slug} now shows as ${label}.`;
+  };
+
+  #applyHostPatch = async (host, patch) => {
     const epoch = this.decisions.current();
-    const result = await coreClient.patchHost(host.id, {
-      excluded_names: names,
-    });
+    const result = await coreClient.patchHost(host.id, patch);
     if (this.decisions.isStale(epoch)) return;
     const updated = result?.host;
     if (updated) {

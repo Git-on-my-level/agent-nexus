@@ -95,6 +95,7 @@
   <span class="pg-row-tags">
     {#if showHost && identity.host}<HostTag
         host={identity.host}
+        display={identity.hostLabel}
         strong={strongHost}
       />{/if}
     {#if showHandle}<span class="pg-tag" data-agent-handle

@@ -176,7 +176,10 @@
           {#if chosen && chosenId}
             <i class="dot {presenceOf(chosen).dot}" aria-hidden="true"></i>
             <span class="picker-name" translate="no">{chosenId.name}</span>
-            {#if chosenId.host}<HostTag host={chosenId.host} />{/if}
+            {#if chosenId.host}<HostTag
+                host={chosenId.host}
+                display={chosenId.hostLabel}
+              />{/if}
           {:else}
             <span class="placeholder"
               >{workspaceKey

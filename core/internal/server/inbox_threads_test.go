@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -241,8 +242,24 @@ func TestInboxThreadsComposeSettingsAndAskContinuation(t *testing.T) {
 			t.Fatalf("%s: agents=%#v counts=%#v", query, agents, counts)
 		}
 	}
+	// The picker roster carries an exact eligible total; agent_q narrows both.
+	status, picker := hostHTTP(t, "GET", base+"/inbox/threads?mailbox=done&agents=all", human, nil)
+	hostStatus(t, status, 200, picker)
+	if total, _ := picker["agents_total"].(float64); total < 1 || picker["agents_truncated"] != false {
+		t.Fatalf("picker total: %#v %#v", picker["agents_total"], picker["agents_truncated"])
+	}
+	status, picker = hostHTTP(t, "GET", base+"/inbox/threads?mailbox=done&agents=all&agent_q=no-such-agent", human, nil)
+	hostStatus(t, status, 200, picker)
+	if agents, _ := picker["agents"].([]any); len(agents) != 0 || picker["agents_total"] != float64(0) {
+		t.Fatalf("agent_q must narrow the picker roster: %#v total=%#v", agents, picker["agents_total"])
+	}
+	status, picker = hostHTTP(t, "GET", base+"/inbox/threads?agents=all&agent_q="+strings.Repeat("x", 101), human, nil)
+	hostStatus(t, status, 400, picker)
 	status, bad := hostHTTP(t, "GET", base+"/inbox/threads?mailbox=done", human, nil)
 	hostStatus(t, status, 200, bad)
+	if _, ok := bad["agents_total"]; ok {
+		t.Fatal("agents_total belongs only to the agents=all picker roster")
+	}
 	if agents, _ := bad["agents"].([]any); len(agents) != 1 {
 		t.Fatalf("empty done page should name only the default recipient: %#v", agents)
 	}

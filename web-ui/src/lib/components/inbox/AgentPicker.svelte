@@ -1,8 +1,13 @@
 <script>
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import HostTag from "$lib/components/page/HostTag.svelte";
-  import { pickerGroups } from "$lib/agentPickerModel.js";
+  import {
+    PICKER_SEARCH_DEBOUNCE_MS,
+    mergeSearchHits,
+    pickerGroups,
+    searchNote,
+  } from "$lib/agentPickerModel.js";
   import { ambiguousNames, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { presenceOf } from "$lib/inboxThreadModel.js";
 
@@ -10,6 +15,8 @@
    * The compact agent picker: one 32px row per agent (dot · short name ·
    * quiet host tag), online first, offline folded into one row, a filter
    * once the roster is long, and an honest note when the server capped it.
+   * Past the cap (`truncated`), typing also searches the whole roster on the
+   * server through `search` after a short pause.
    *
    * `mode="list"` is the `To` menu and the New thread recipient field.
    * `mode="mention"` is the `@` menu: the textarea drives the query and the
@@ -25,6 +32,9 @@
    *   activeIndex?: number,
    *   onPick: (id: string) => void,
    *   footer?: import("svelte").Snippet,
+   *   total?: number | null,
+   *   truncated?: boolean,
+   *   search?: ((q: string, opts: { signal: AbortSignal }) => Promise<{ agents: any[], total: number, truncated: boolean } | null>) | null,
    * }}
    */
   let {
@@ -37,15 +47,60 @@
     activeIndex = 0,
     onPick,
     footer,
+    total = null,
+    truncated = false,
+    search = null,
   } = $props();
 
   let q = $state("");
+  /** @type {{ q: string, agents: any[], total: number, truncated: boolean } | null} */
+  let remote = $state(null);
+  const needle = $derived(q.trim());
+  const searching = $derived(
+    mode !== "mention" && Boolean(search) && truncated && Boolean(needle),
+  );
+  const hits = $derived(searching && remote?.q === needle ? remote : null);
+
+  $effect(() => {
+    const term = needle;
+    if (!searching || untrack(() => remote?.q) === term) return;
+    const abort = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const found = await search?.(term, { signal: abort.signal });
+        if (!abort.signal.aborted && found) remote = { q: term, ...found };
+      } catch {
+        // The cached roster still filters locally; a failed search adds nothing.
+      }
+    }, PICKER_SEARCH_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  });
   let showOffline = $state(false);
   let filterEl = $state(null);
   let root = $state(null);
 
   const model = $derived(
-    pickerGroups(agents, { q, pinnedId: selectedId, ownerId, showOffline }),
+    pickerGroups(hits ? mergeSearchHits(agents, hits.agents) : agents, {
+      q,
+      pinnedId: selectedId,
+      ownerId,
+      showOffline,
+      total: hits ? null : total,
+    }),
+  );
+  const note = $derived(
+    !searching
+      ? model.truncated
+      : searchNote({
+          pending: !hits,
+          count: hits?.agents.length ?? 0,
+          total: hits?.total ?? 0,
+          truncated: hits?.truncated ?? false,
+          rosterTotal: total,
+        }),
   );
   const mentionRows = $derived.by(() => {
     if (mode !== "mention") return [];
@@ -102,7 +157,11 @@
   >
     <i class="dot {presenceOf(row.agent).dot}" aria-hidden="true"></i>
     <span class="picker-name" translate="no">{row.name}</span>
-    {#if row.host}<HostTag host={row.host} strong={row.strong} />{/if}
+    {#if row.host}<HostTag
+        host={row.host}
+        display={row.hostLabel}
+        strong={row.strong}
+      />{/if}
     <span class="picker-trail">
       {#if row.agent?.active_run}<span class="picker-working">working</span
         >{/if}
@@ -163,11 +222,15 @@
         {/if}
       {:else}
         <p class="picker-empty">
-          {q ? `No agent matches “${q}”.` : "No agents yet."}
+          {searching && !hits
+            ? "Searching…"
+            : q
+              ? `No agent matches “${q}”.`
+              : "No agents yet."}
         </p>
       {/each}
     </div>
-    {#if model.truncated}<p class="picker-foot">{model.truncated}</p>{/if}
+    {#if note}<p class="picker-foot" aria-live="polite">{note}</p>{/if}
   {/if}
   {@render footer?.()}
 </div>

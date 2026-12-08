@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   matchesAgent,
   mentionMatches,
+  mergeSearchHits,
   pickerGroups,
   rankAgents,
+  searchNote,
   truncationNote,
 } from "../../src/lib/agentPickerModel.js";
 
@@ -104,5 +106,46 @@ describe("filter and mentions", () => {
     expect(truncationNote(100)).toBe(
       "Showing the first 100 agents · type to narrow",
     );
+  });
+
+  it("states the exact total when the server sends one", () => {
+    expect(truncationNote(100, 825)).toBe(
+      "Showing 100 of 825 · type to search",
+    );
+    expect(truncationNote(42, 42)).toBe("");
+    expect(truncationNote(100, 100)).toBe("");
+  });
+
+  it("describes a pending or partial server search", () => {
+    expect(searchNote({ pending: true, rosterTotal: 825 })).toBe(
+      "Searching all 825 agents…",
+    );
+    expect(searchNote({ pending: true })).toBe("Searching all agents…");
+    expect(searchNote({ count: 100, total: 240, truncated: true })).toBe(
+      "Showing 100 of 240 matches · keep typing",
+    );
+    expect(searchNote({ count: 3, total: 3 })).toBe("");
+  });
+
+  it("adds server search hits the cached roster lacks", () => {
+    const cached = [agent("a", "codex", "m5", "online")];
+    const hits = [
+      agent("a", "codex", "m5", "online"),
+      agent("z", "zeta", "m1", "offline"),
+    ];
+    expect(mergeSearchHits(cached, hits).map((a) => a.id)).toEqual(["a", "z"]);
+    expect(
+      pickerGroups(mergeSearchHits(cached, hits), { q: "zeta" }).visible.map(
+        (r) => r.id,
+      ),
+    ).toEqual(["z"]);
+  });
+
+  it("matches and labels a host by its friendly display name", () => {
+    const renamed = agent("r", "codex", "davids-macbook-pro-local", "online", {
+      host_display: "m5-mbp",
+    });
+    expect(matchesAgent(renamed, "m5-mbp")).toBe(true);
+    expect(pickerGroups([renamed]).visible[0].hostLabel).toBe("m5-mbp");
   });
 });

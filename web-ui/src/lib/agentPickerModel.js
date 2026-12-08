@@ -12,6 +12,8 @@ export const PICKER_FILTER_MIN = 8;
 export const ROSTER_CAP = 100;
 /** The @ menu stays short; typing narrows it. */
 export const MENTION_LIMIT = 8;
+/** Pause after typing before searching the whole roster on the server. */
+export const PICKER_SEARCH_DEBOUNCE_MS = 200;
 
 const RANK = { online: 0, answer_only: 1, offline: 2 };
 
@@ -83,12 +85,18 @@ export function matchesAgent(agent, q) {
  * `strong` host tags so they can be told apart.
  *
  * @param {any[]} agents
- * @param {{ q?: string, pinnedId?: string, ownerId?: string, showOffline?: boolean }} [opts]
+ * @param {{ q?: string, pinnedId?: string, ownerId?: string, showOffline?: boolean, total?: number | null }} [opts]
  * @returns {{ groups: PickerGroup[], visible: PickerRow[], total: number, offlineCount: number, showFilter: boolean, truncated: string }}
  */
 export function pickerGroups(
   agents,
-  { q = "", pinnedId = "", ownerId = "", showOffline = false } = {},
+  {
+    q = "",
+    pinnedId = "",
+    ownerId = "",
+    showOffline = false,
+    total = null,
+  } = {},
 ) {
   const all = agents ?? [];
   const ambiguous = ambiguousNames(all);
@@ -142,19 +150,58 @@ export function pickerGroups(
     total: all.length,
     offlineCount: buckets.offline.length,
     showFilter: all.length > PICKER_FILTER_MIN,
-    truncated: truncationNote(all.length),
+    truncated: truncationNote(all.length, total),
   };
 }
 
 /**
- * Honest footer when the roster may be cut off by the server's cap. The
- * response carries no total, so it says "first N" rather than inventing one.
+ * Honest footer when the roster is cut off by the server's cap. With the
+ * server's exact `agents_total` it says "N of M"; an older server sends no
+ * total, so it says "first N" rather than inventing one.
  * @param {number} count
+ * @param {number | null} [total]
  */
-export function truncationNote(count) {
+export function truncationNote(count, total = null) {
+  if (Number.isInteger(total))
+    return Number(total) > count
+      ? `Showing ${count} of ${total} · type to search`
+      : "";
   return count >= ROSTER_CAP
     ? `Showing the first ${count} agents · type to narrow`
     : "";
+}
+
+/**
+ * Footer while the filter has gone to the server: pending, or how much of
+ * the server's match set came back.
+ * @param {{ pending?: boolean, count?: number, total?: number, truncated?: boolean, rosterTotal?: number | null }} state
+ */
+export function searchNote({
+  pending = false,
+  count = 0,
+  total = 0,
+  truncated = false,
+  rosterTotal = null,
+} = {}) {
+  if (pending)
+    return Number.isInteger(rosterTotal)
+      ? `Searching all ${rosterTotal} agents…`
+      : "Searching all agents…";
+  return truncated ? `Showing ${count} of ${total} matches · keep typing` : "";
+}
+
+/**
+ * The cached roster plus server search hits it lacks, by actor id, keeping
+ * roster order first. Server hits keep their own `pickerRank`.
+ * @param {any[]} agents
+ * @param {any[]} hits
+ */
+export function mergeSearchHits(agents, hits) {
+  const seen = new Set((agents ?? []).map((a) => text(a?.id)));
+  return [
+    ...(agents ?? []),
+    ...(hits ?? []).filter((a) => text(a?.id) && !seen.has(text(a.id))),
+  ];
 }
 
 /**

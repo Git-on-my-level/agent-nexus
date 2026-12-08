@@ -49,15 +49,24 @@ func requireInboxThreadStore(w http.ResponseWriter, opts handlerOptions) (inboxT
 
 // inboxAgent is one roster entry with the fields the inbox needs.
 type inboxAgent struct {
-	ActorID, Display, Handle, Host, WakeState string
-	ActiveRun                                 map[string]any
+	ActorID, Display, Handle, Host, HostDisplay, WakeState string
+	LastSignalAt                                           *string
+	ActiveRun                                              map[string]any
 }
 
 type inboxRoster struct {
 	agents  []inboxAgent
 	byActor map[string]inboxAgent
 	names   map[string]string
+	// total counts every eligible picker recipient matching the search (only
+	// for agents=all); truncated is true when agents holds fewer of them.
+	total     int
+	truncated bool
 }
+
+// inboxPicker asks for the ranked workspace recipient roster (agents=all),
+// optionally narrowed by agent_q.
+type inboxPicker struct{ q string }
 
 const inboxAnswerOnlyWindow = 7 * 24 * time.Hour
 
@@ -66,17 +75,19 @@ const inboxRosterCap = 100
 
 // loadInboxRoster reads liveness for the named agents only, by index seeks
 // through commandcenter.RosterForActors, so its cost follows the page and
-// never the workspace roster. all=true (agents=all, for recipient pickers)
-// reads the bounded (100) command-center collection roster instead.
-func loadInboxRoster(ctx context.Context, opts handlerOptions, now time.Time, actorIDs []string, all bool) inboxRoster {
+// never the workspace roster. A picker (agents=all) instead reads the ranked,
+// bounded (100) recipient roster, narrowed by its search text, and counts the
+// eligible matches.
+func loadInboxRoster(ctx context.Context, opts handlerOptions, now time.Time, actorIDs []string, picker *inboxPicker) inboxRoster {
 	roster := inboxRoster{agents: []inboxAgent{}, byActor: map[string]inboxAgent{}, names: map[string]string{}}
 	if opts.runStore == nil {
 		return roster
 	}
 	var summaries []commandcenter.Summary
 	var err error
-	if all {
-		summaries, err = opts.runStore.RecipientRoster(ctx, now, inboxRosterCap)
+	if picker != nil {
+		summaries, roster.total, err = opts.runStore.RecipientRosterPage(ctx, now, inboxRosterCap, picker.q)
+		roster.truncated = roster.total > len(summaries)
 	} else {
 		summaries, err = opts.runStore.RosterForActors(ctx, inboxActorSet(actorIDs), inboxRosterCap, now)
 	}
@@ -87,9 +98,12 @@ func loadInboxRoster(ctx context.Context, opts handlerOptions, now time.Time, ac
 		if s.RevokedAt != nil || strings.TrimSpace(s.ActorID) == "" {
 			continue
 		}
-		agent := inboxAgent{ActorID: s.ActorID, Display: firstNonEmptyString(s.DisplayName, s.Handle, s.Name), Handle: s.Handle, WakeState: inboxWakeState(s, now)}
+		agent := inboxAgent{ActorID: s.ActorID, Display: firstNonEmptyString(s.DisplayName, s.Handle, s.Name), Handle: s.Handle, WakeState: inboxWakeState(s, now), LastSignalAt: s.LastSignalAt}
 		if s.HostSlug != nil {
 			agent.Host = *s.HostSlug
+		}
+		if s.HostDisplay != nil {
+			agent.HostDisplay = *s.HostDisplay
 		}
 		if s.ActiveRun != nil {
 			agent.ActiveRun = inboxActiveRun(s.ActiveRun, now)
@@ -97,7 +111,7 @@ func loadInboxRoster(ctx context.Context, opts handlerOptions, now time.Time, ac
 		roster.agents = append(roster.agents, agent)
 		roster.byActor[agent.ActorID] = agent
 	}
-	if !all {
+	if picker == nil {
 		sort.SliceStable(roster.agents, func(i, j int) bool { return roster.agents[i].Display < roster.agents[j].Display })
 	}
 	return roster
@@ -159,7 +173,16 @@ func (a inboxAgent) recipient() map[string]any {
 	if a.ActiveRun != nil {
 		run = a.ActiveRun
 	}
-	return map[string]any{"id": a.ActorID, "display": a.Display, "host": a.Host, "wake_state": a.WakeState, "active_run": run}
+	out := map[string]any{"id": a.ActorID, "display": a.Display, "host": a.Host, "wake_state": a.WakeState, "active_run": run}
+	for key, value := range map[string]string{"host_display": a.HostDisplay, "handle": a.Handle} {
+		if value != "" {
+			out[key] = value
+		}
+	}
+	if a.LastSignalAt != nil {
+		out["last_signal_at"] = *a.LastSignalAt
+	}
+	return out
 }
 
 func (r inboxRoster) recipients() []map[string]any {

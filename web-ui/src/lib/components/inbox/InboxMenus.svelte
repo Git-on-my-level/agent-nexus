@@ -24,6 +24,12 @@
         : [],
   );
   const PICKERS = new Set(["to", "mention", "compose-to"]);
+  const pickerKey = $derived(data.workspaceKey || row?.workspaceKey || "");
+  const pickerTotals = $derived(
+    pickerKey ? (store.pickerTotalsFor?.(pickerKey) ?? null) : null,
+  );
+  const searchAgents = (q, opts) =>
+    store.searchAgents?.(pickerKey, q, opts) ?? Promise.resolve(null);
   const recipient = $derived(row ? store.recipientFor(row.key) : null);
   const FILTERS = [
     { id: "unread", label: "Unread", sub: "" },
@@ -128,6 +134,9 @@
         {agents}
         selectedId={recipient?.id ?? ""}
         ownerId={row.owner_agent?.id ?? ""}
+        total={pickerTotals?.total ?? null}
+        truncated={pickerTotals?.truncated ?? false}
+        search={searchAgents}
         onPick={setTo}
       >
         {#snippet footer()}
@@ -154,6 +163,9 @@
       <AgentPicker
         {agents}
         selectedId={data.selectedId ?? ""}
+        total={pickerTotals?.total ?? null}
+        truncated={pickerTotals?.truncated ?? false}
+        search={searchAgents}
         onPick={(id) => {
           data.onPick?.(id);
           closeMenu(true);

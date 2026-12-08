@@ -46,3 +46,49 @@ func TestRecipientRosterRanksBeforeLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestRecipientRosterPageSearchesAndCounts(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	for _, q := range []string{
+		`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<150) INSERT INTO actors(id,display_name,tags_json,created_at,metadata_json) SELECT printf('actor-%03d',i),'agent','[]','2026-01-01','{}' FROM n`,
+		`INSERT INTO agents(id,username,actor_id,created_at,updated_at,metadata_json) SELECT id,id,id,'2026-01-01','2026-01-01','{}' FROM actors WHERE id LIKE 'actor-%'`,
+		`INSERT INTO hosts(id,slug,display_name,os_user,hostname,discovered_adapters_json,created_at) VALUES('h','davids-macbook-pro-local','m5-mbp','test','host','[]','2026-01-01')`,
+		`INSERT INTO host_agents(host_id,name,agent_id,identity_kind) VALUES('h','codex','actor-150','derived'),('h','claude','actor-149','derived')`,
+		`UPDATE host_agents SET archived_at='2026-12-01' WHERE name='claude'`,
+		`UPDATE agents SET revoked_at='2026-12-01' WHERE id='actor-001'`,
+	} {
+		if _, err := s.DB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, total, err := s.RecipientRosterPage(ctx, now, 100, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 150 agents less one revoked and one archived.
+	if len(rows) != 100 || total != 148 {
+		t.Fatalf("unfiltered page: rows=%d total=%d", len(rows), total)
+	}
+	for _, q := range []string{"  M5-MBP ", "macbook", "codex"} {
+		rows, total, err = s.RecipientRosterPage(ctx, now, 100, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 1 || total != 1 || rows[0].ID != "actor-150" || rows[0].HostDisplay == nil || *rows[0].HostDisplay != "m5-mbp" {
+			t.Fatalf("%q: rows=%v total=%d", q, rows, total)
+		}
+	}
+	rows, total, err = s.RecipientRosterPage(ctx, now, 100, "actor-14")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// actor-140..148 match; actor-149 is archived.
+	if len(rows) != 9 || total != 9 {
+		t.Fatalf("substring: rows=%d total=%d", len(rows), total)
+	}
+	if rows, total, err = s.RecipientRosterPage(ctx, now, 100, "no-such-agent"); err != nil || len(rows) != 0 || total != 0 {
+		t.Fatalf("no match: rows=%v total=%d err=%v", rows, total, err)
+	}
+}

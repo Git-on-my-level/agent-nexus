@@ -247,9 +247,11 @@
     {#each quietPage.groups as group (group.host || "standalone")}
       <div data-agents-machine={group.host || "standalone"}>
         <div class="mb-0.5 flex items-center gap-2 px-2">
-          {#if group.host}<HostTag host={group.host} strong />{:else}<span
-              class="text-xs text-tertiary">No machine</span
-            >{/if}
+          {#if group.host}<HostTag
+              host={group.host}
+              display={group.agents[0]?.host_display ?? ""}
+              strong
+            />{:else}<span class="text-xs text-tertiary">No machine</span>{/if}
           <span class="pg-section-count">{group.agents.length}</span>
         </div>
         <div class="pg-list">

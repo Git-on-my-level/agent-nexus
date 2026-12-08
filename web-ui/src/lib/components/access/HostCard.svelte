@@ -10,6 +10,7 @@
   } from "$lib/localWorkStore.js";
   import HostBridgeBadge from "$lib/components/agents/HostBridgeBadge.svelte";
   import Button from "$lib/components/Button.svelte";
+  import HostRenameForm from "$lib/components/access/HostRenameForm.svelte";
   import CopyableId from "$lib/components/CopyableId.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import Time from "$lib/time/Time.svelte";
@@ -18,7 +19,7 @@
    * One enrolled machine, as one line until it is opened: its name, where
    * it runs, how many agents it carries and whether its bridge is up. Its
    * agents live in the Agents directory above (`onshowagents` filters it to
-   * this host). Exclusions and revocation are edited in the opened card;
+   * this host). Renaming, exclusions and revocation are edited in the opened card;
    * revoking asks for the host name first because every agent on the
    * machine loses access with it.
    */
@@ -30,6 +31,7 @@
     counts = null,
     now = Date.now(),
     onexclusions = async () => {},
+    onrename = async () => {},
     onrevoke = async () => {},
     onshowagents = undefined,
   } = $props();
@@ -74,12 +76,13 @@
     exclusionsError = "";
   }
 
+  let renaming = $state(false);
   let revoking = $state(false);
   let revokeTyped = $state("");
   let revokeBusy = $state(false);
   let revokeError = $state("");
   // A restored exclusion draft or a revoke in progress must stay in view.
-  let expanded = $derived(open || editing || revoking);
+  let expanded = $derived(open || editing || renaming || revoking);
 
   let nameError = $derived(
     newName.trim() && !NAME_PATTERN.test(newName.trim())
@@ -305,18 +308,38 @@
               onclick={() => (editing = true)}>Edit</button
             >
           {/if}
-          {#if canManage && !revoking}
-            <button
-              class="ml-auto text-danger-text hover:underline"
-              type="button"
-              onclick={() => {
-                revoking = true;
-                revokeTyped = "";
-                revokeError = "";
-              }}>Revoke host…</button
-            >
+          {#if canManage && !(renaming && revoking)}
+            <span class="ml-auto flex items-center gap-3">
+              {#if !renaming}
+                <button
+                  class="text-secondary hover:text-primary hover:underline"
+                  type="button"
+                  data-host-rename={host.slug}
+                  onclick={() => (renaming = true)}>Rename</button
+                >
+              {/if}
+              {#if !revoking}
+                <button
+                  class="text-danger-text hover:underline"
+                  type="button"
+                  onclick={() => {
+                    revoking = true;
+                    revokeTyped = "";
+                    revokeError = "";
+                  }}>Revoke host…</button
+                >
+              {/if}
+            </span>
           {/if}
         </div>
+
+        {#if renaming && canManage}
+          <HostRenameForm
+            {host}
+            {onrename}
+            onclose={() => (renaming = false)}
+          />
+        {/if}
 
         {#if editing && canManage}
           <form

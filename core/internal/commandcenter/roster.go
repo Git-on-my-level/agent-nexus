@@ -42,7 +42,7 @@ func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args 
 	rows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, `SELECT a.id,a.username,a.actor_id,a.metadata_json,
 		COALESCE(x.display_name,a.username),COALESCE(a.revoked_at,''),
 		COALESCE(ha.name,''),COALESCE(ha.identity_kind,''),
-		COALESCE(h.id,''),COALESCE(h.slug,''),
+		COALESCE(h.id,''),COALESCE(h.slug,''),COALESCE(h.display_name,''),
 		CASE WHEN bj.actor_id IS NOT NULL THEN COALESCE(bp.last_seen_at,'') ELSE '' END,CASE WHEN bj.enabled=1 AND bj.ready=1 THEN COALESCE(bp.expires_at,'') ELSE '' END,
 		COALESCE(h.revoked_at,''),CASE WHEN hx.name IS NULL THEN 0 ELSE 1 END,
 		COALESCE(ha.archived_at,''),COALESCE(ha.archived_reason,''),
@@ -66,7 +66,7 @@ func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args 
 		var meta, hostRevoked string
 		var excluded int
 		if e = rows.Scan(&v.AgentID, &v.Handle, &v.ActorID, &meta, &v.DisplayName, &v.RevokedAt,
-			&v.Name, &v.Kind, &v.HostID, &v.HostSlug, &v.BridgeCheckedInAt, &v.BridgeExpiresAt,
+			&v.Name, &v.Kind, &v.HostID, &v.HostSlug, &v.HostDisplay, &v.BridgeCheckedInAt, &v.BridgeExpiresAt,
 			&hostRevoked, &excluded, &v.ArchivedAt, &v.ArchivedReason, &v.LastUsedAt); e != nil {
 			return nil, e
 		}
@@ -135,12 +135,15 @@ type OpenAsk struct {
 	RequesterAgentID *string `json:"requester_agent_id,omitempty"`
 }
 type Summary struct {
-	Grants           *[]string  `json:"grants,omitempty"`
-	ID               string     `json:"id"`
-	Ref              string     `json:"ref"`
-	ActorID          string     `json:"actor_id"`
-	HostID           *string    `json:"host_id"`
-	HostSlug         *string    `json:"host_slug"`
+	Grants   *[]string `json:"grants,omitempty"`
+	ID       string    `json:"id"`
+	Ref      string    `json:"ref"`
+	ActorID  string    `json:"actor_id"`
+	HostID   *string   `json:"host_id"`
+	HostSlug *string   `json:"host_slug"`
+	// HostDisplay is the host's friendly display name, when it differs from
+	// the slug (renamed with PATCH /hosts/{host_id}).
+	HostDisplay      *string    `json:"host_display,omitempty"`
 	Name             string     `json:"name"`
 	Handle           string     `json:"handle"`
 	DisplayName      string     `json:"display_name"`
@@ -262,6 +265,9 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	for i, v := range identities {
 		out[i] = Summary{ID: v.AgentID, Ref: "actor:" + v.ActorID, ActorID: v.ActorID, HostID: stringPtr(v.HostID), HostSlug: stringPtr(v.HostSlug), Name: v.Name, Handle: v.Handle, DisplayName: v.DisplayName, IdentityKind: v.Kind, State: "stale", RevokedAt: stringPtr(v.RevokedAt), BridgeOnline: bridgeOnline(v.BridgeExpiresAt, now)}
 		out[i].LastSignalAt = stringPtr(v.BridgeCheckedInAt)
+		if v.HostDisplay != v.HostSlug {
+			out[i].HostDisplay = stringPtr(v.HostDisplay)
+		}
 		out[i].LastUsedAt, out[i].ArchivedAt, out[i].ArchivedReason = stringPtr(v.LastUsedAt), stringPtr(v.ArchivedAt), stringPtr(v.ArchivedReason)
 		index[v.AgentID] = i
 	}

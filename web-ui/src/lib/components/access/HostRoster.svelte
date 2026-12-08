@@ -12,6 +12,7 @@
     canManage = false,
     now = Date.now(),
     onexclusions = async () => {},
+    onrename = async () => {},
     onrevoke = async () => {},
     onshowagents = undefined,
   } = $props();
@@ -28,6 +29,7 @@
         counts={countsByHost.get(host.id) ?? null}
         {now}
         {onexclusions}
+        {onrename}
         {onrevoke}
         {onshowagents}
       />

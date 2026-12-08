@@ -7245,7 +7245,8 @@ paths:
         snoozed_until has passed. agents carries live wake state for the agents this page
         names (thread owners, explicit recipients, owners of waiting threads and the default
         recipient; at most 100, read by index). agents=all instead returns the bounded (at
-        most 100) workspace agent roster for a To or default-recipient picker; request it
+        most 100) workspace agent roster for a To or default-recipient picker, ranked online
+        first, with the exact eligible total; agent_q narrows it by name or host. Request it
         only when a picker opens.
       tags: [inbox]
       x-anx-surface: projection
@@ -7254,7 +7255,7 @@ paths:
       x-anx-why: One bounded read gives the human (or a hosted fan-out) the active conversations, mailbox counts, recipients and the default recipient.
       x-anx-input-mode: none
       x-anx-streaming: { mode: none }
-      x-anx-output-envelope: "Returns `{ threads, counts, default_recipient_actor_id, agents, next_cursor }`."
+      x-anx-output-envelope: "Returns `{ threads, counts, default_recipient_actor_id, agents, next_cursor }`, plus `agents_total` and `agents_truncated` with agents=all."
       x-anx-error-codes: [auth_required, invalid_token, invalid_request]
       x-anx-concepts: [inbox]
       x-anx-stability: beta
@@ -7292,7 +7293,15 @@ paths:
           name: agents
           required: false
           schema: { type: string, enum: [all] }
-          description: all returns the bounded workspace agent roster (for pickers) instead of only the agents this page names.
+          description: all returns the bounded workspace agent roster (for pickers) instead of only the agents this page names, with agents_total and agents_truncated.
+        - in: query
+          name: agent_q
+          required: false
+          schema: { type: string, maxLength: 100 }
+          description: >
+            With agents=all, a case-insensitive substring of the agent handle, name or display
+            name, or of its host slug or host display name. Keeps the online-first ranking;
+            ignored without agents=all.
       responses:
         '200':
           description: One page of threads in the mailbox
@@ -8441,7 +8450,7 @@ paths:
       tags: [hosts]
       x-anx-surface: canonical
       x-anx-command-id: hosts.patch
-      x-anx-cli-path: host patch
+      x-anx-cli-path: host rename
       x-anx-why: Name a host or block agent names on it.
       x-anx-input-mode: json-body
       x-anx-streaming: {mode: none}
@@ -11016,7 +11025,7 @@ components:
       additionalProperties: false
       description: 'A human auth-admin sends a bearer token. For host self-access, send X-ANX-Host-Key-Id, X-ANX-Host-Signed-At, X-ANX-Host-Signature. Sign UTF-8 `anx-host-patch|<host_id>|<signed_at>|<base64url(SHA256(raw request body))>` with the host Ed25519 key. Timestamp skew is at most 5 minutes and message/signature replay is rejected.'
       properties:
-        display_name: {type: string, minLength: 1, maxLength: 120}
+        display_name: {type: string, maxLength: 120, description: Friendly machine name shown instead of the slug. Surrounding whitespace is trimmed; an empty value restores the host slug.}
         excluded_names: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/AgentName'}}
       minProperties: 1
     HostBridgeJob:
@@ -11208,6 +11217,7 @@ components:
         actor_id: {type: string}
         host_id: {type: string, nullable: true}
         host_slug: {type: string, nullable: true}
+        host_display: {type: string, description: "The host's friendly display name (set with PATCH /hosts/{host_id}). Present only when it differs from host_slug."}
         name: {type: string, description: Derived agents use AgentName rules; excluded legacy standalone agents retain their previous username.}
         handle: {type: string, description: Derived agents use `<name>.<host_slug>`.}
         display_name: {type: string}
@@ -14451,7 +14461,10 @@ components:
       properties:
         id: { type: string, description: "Agent actor id." }
         display: { type: string }
-        host: { type: string }
+        host: { type: string, description: "Host slug for host-derived agents." }
+        host_display: { type: string, description: "The host's friendly display name. Present only when it differs from host." }
+        handle: { type: string }
+        last_signal_at: { type: string, description: "Latest bridge check-in or presence signal, when known." }
         wake_state:
           type: string
           enum: [online, answer_only, offline]
@@ -14677,7 +14690,9 @@ components:
         threads: { type: array, items: { $ref: '#/components/schemas/InboxThreadSummary' } }
         counts: { $ref: '#/components/schemas/InboxThreadCounts' }
         default_recipient_actor_id: { type: string, description: "Empty when unset." }
-        agents: { type: array, items: { $ref: '#/components/schemas/InboxAgentRecipient' }, description: "Agents this page names, or the bounded workspace roster with agents=all. Sorted by display." }
+        agents: { type: array, items: { $ref: '#/components/schemas/InboxAgentRecipient' }, description: "Agents this page names (sorted by display), or with agents=all the ranked picker roster: online agents first, at most 100, narrowed by agent_q." }
+        agents_total: { type: integer, minimum: 0, description: "agents=all only: every eligible (unrevoked, unarchived) agent matching agent_q, so a picker can say how many it is not showing." }
+        agents_truncated: { type: boolean, description: "agents=all only: true when agents holds fewer than agents_total; search with agent_q to reach the rest." }
         next_cursor: { type: string, description: "Empty on the last page." }
 
     InboxComposeRequest:

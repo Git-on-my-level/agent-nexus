@@ -77,7 +77,7 @@
       >
       <span class="byline-who" translate="no" title={who.full}>{name}</span>
       {#if showHost && who.host}<span class="byline-host"
-          ><HostTag host={who.host} /></span
+          ><HostTag host={who.host} display={who.hostLabel} /></span
         >{/if}
     {/if}
     {#if what}<span class="byline-what">{what}</span>{/if}

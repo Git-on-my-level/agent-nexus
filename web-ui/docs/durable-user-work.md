@@ -671,6 +671,12 @@ call remains in the allowlist, now under `lib/accessPageData.svelte.js`, where
 the Access page's reads and writes moved unchanged when the page was split; a
 restored exclusion draft opens its host row so the text is in view.
 
+The machine rename field (`HostRenameForm.svelte`) follows the same rules under
+`host:<canonical-host-id>:rename`: it checkpoints before its single
+`patchHost` attempt (through the same `accessPageData` call), keeps the text on
+failure, clears only a matching confirmed draft, and restores when the Rename
+editor reopens. An empty name restores the host slug.
+
 `PATCH /hosts/{host_id}` has no `request_key` or optimistic base in
 `HostPatchRequest`. It replaces exclusions and invalidates sessions; retrying a
 stale replacement could overwrite intervening administrator changes. Follow-up:

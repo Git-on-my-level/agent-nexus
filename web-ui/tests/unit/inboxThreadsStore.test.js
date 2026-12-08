@@ -141,6 +141,37 @@ describe("threaded inbox store", () => {
     expect(store.defaultRecipient(WS)).toBe(claude.id);
   });
 
+  it("keeps the picker's exact total and searches past the roster cap", async () => {
+    const core = fakeCore([thread("a")]);
+    const list = core.client.list;
+    core.client.list = vi.fn(async (args) => {
+      const body = await list(args);
+      if (args.agents !== "all") return body;
+      return args.agent_q
+        ? { ...body, agents: [codex], agents_total: 1, agents_truncated: false }
+        : { ...body, agents_total: 825, agents_truncated: true };
+    });
+    const store = makeStore(core);
+    await store.refresh();
+    expect(store.pickerTotalsFor(WS)).toBeNull();
+    await store.ensureAllAgents(WS);
+    expect(store.pickerTotalsFor(WS)).toEqual({ total: 825, truncated: true });
+    const found = await store.searchAgents(WS, "  cod ");
+    expect(core.client.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ agents: "all", agent_q: "cod", limit: 1 }),
+    );
+    expect(found).toEqual({
+      agents: [{ ...codex, pickerRank: 0 }],
+      total: 1,
+      truncated: false,
+    });
+    // Searching never replaces the cached roster.
+    expect(store.agentsFor(WS).map((a) => a.id)).toEqual([claude.id, codex.id]);
+    expect(await store.searchAgents(WS, "  ")).toBeNull();
+    store.clearReader();
+    expect(store.pickerTotalsFor(WS)).toBeNull();
+  });
+
   it("marks a thread read when it is opened and loads its detail", async () => {
     const core = fakeCore([thread("a", { unread: true })]);
     const store = makeStore(core);

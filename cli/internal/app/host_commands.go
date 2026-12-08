@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -173,7 +172,7 @@ func adoptionProofs(candidates []localAdoption, nonce, public string) ([]any, er
 
 func (a *App) runHost(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, string, error) {
 	if len(args) == 0 {
-		return nil, "host", errnorm.Usage("subcommand_required", "use anx host enroll|status|list|token|exclude|include|enrollments|tokens|revoke")
+		return nil, "host", errnorm.Usage("subcommand_required", "use anx host enroll|status|list|token|rename|exclude|include|enrollments|tokens|revoke")
 	}
 	switch args[0] {
 	case "enrollments":
@@ -248,6 +247,9 @@ func (a *App) runHost(ctx context.Context, args []string, cfg config.Resolved) (
 	case "exclude", "include":
 		r, e := a.hostExclusion(ctx, args[0], args[1:], cfg)
 		return r, "host " + args[0], e
+	case "rename":
+		r, e := a.hostRename(ctx, args[1:], cfg)
+		return r, "host rename", e
 	default:
 		return nil, "host", errnorm.Usage("unknown_subcommand", "unknown host command")
 	}
@@ -470,8 +472,7 @@ func (a *App) hostExclusion(ctx context.Context, verb string, args []string, cfg
 	if cfg.Sources["base_url"] == "default" {
 		cfg.BaseURL = host.BaseURL
 	}
-	key, err := hostidentity.Key(host)
-	if err != nil {
+	if _, err := hostidentity.Key(host); err != nil {
 		return nil, err
 	}
 	var auth config.Resolved
@@ -506,26 +507,8 @@ func (a *App) hostExclusion(ctx context.Context, verb string, args []string, cfg
 	}
 	sort.Strings(sorted)
 	body, _ := json.Marshal(map[string]any{"excluded_names": sorted})
-	signed := time.Now().UTC().Format(time.RFC3339Nano)
-	sum := sha256.Sum256(body)
-	msg := "anx-host-patch|" + host.ID + "|" + signed + "|" + base64.RawURLEncoding.EncodeToString(sum[:])
-	bare := cfg
-	bare.AccessToken = ""
-	client, err := httpclient.New(bare)
+	result, err := a.signedHostPatch(ctx, cfg, host, body, "host."+verb)
 	if err != nil {
-		return nil, err
-	}
-	resp, err := client.RawCall(ctx, httpclient.RawRequest{Method: "PATCH", Path: "/hosts/" + url.PathEscape(host.ID), Body: body, Headers: map[string]string{"X-ANX-Host-Key-Id": host.KeyID, "X-ANX-Host-Signed-At": signed, "X-ANX-Host-Signature": base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(msg)))}})
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode >= 400 {
-		failure := errnorm.FromHTTPFailure(resp.StatusCode, resp.Body)
-		errnorm.EnrichForCommand(failure, "host."+verb)
-		return nil, failure
-	}
-	var result map[string]any
-	if err := json.Unmarshal(resp.Body, &result); err != nil {
 		return nil, err
 	}
 	_ = os.Remove(filepath.Join(filepath.Dir(host.PrivateKeyPath), "token-"+args[0]+".json"))

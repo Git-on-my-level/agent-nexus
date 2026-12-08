@@ -113,7 +113,7 @@
     >
     <span class="byline-who" translate="no" title={who.full}>{who.name}</span>
     {#if showHost && who.host}<span class="byline-host"
-        ><HostTag host={who.host} /></span
+        ><HostTag host={who.host} display={who.hostLabel} /></span
       >{/if}
     <span class="byline-what">{verb}</span>
     <time datetime={entry.created_at}>{stampTime(entry.created_at, now)}</time>

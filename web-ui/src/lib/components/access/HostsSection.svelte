@@ -32,6 +32,7 @@
     oncreatetoken = async () => {},
     onrevoketoken = async () => {},
     onexclusions = async () => {},
+    onrename = async () => {},
     onrevoke = async () => {},
     onshowagents = undefined,
   } = $props();
@@ -113,6 +114,7 @@
       {canManage}
       {now}
       {onexclusions}
+      {onrename}
       {onrevoke}
       {onshowagents}
     />

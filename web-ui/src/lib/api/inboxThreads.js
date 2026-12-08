@@ -178,7 +178,7 @@ export function createInboxThreadsClient(options = {}) {
 
   return {
     basePrefix,
-    /** @param {{ mailbox?: string, q?: string, filter?: string, subject_ref?: string, limit?: number, cursor?: string, signal?: AbortSignal }} [args] */
+    /** @param {{ mailbox?: string, q?: string, filter?: string, subject_ref?: string, limit?: number, cursor?: string, agents?: "all", agent_q?: string, signal?: AbortSignal }} [args] */
     list({ signal, ...query } = {}) {
       return request("GET", "/inbox/threads", { query, signal });
     },

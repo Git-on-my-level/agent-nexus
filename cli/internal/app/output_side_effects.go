@@ -163,7 +163,7 @@ func commandSideEffectClass(command string) string {
 	if command == "host token" {
 		return "local_operational_write"
 	}
-	if command == "host enroll" || command == "host exclude" || command == "host include" || command == "runs ingest" {
+	if command == "host enroll" || command == "host exclude" || command == "host include" || command == "host rename" || command == "runs ingest" {
 		return "remote_coordination_write"
 	}
 	if strings.HasPrefix(command, "host bridge ") {

@@ -895,7 +895,7 @@ func (s *Store) PatchHost(ctx context.Context, id string, display *string, exclu
 	if display == nil && excluded == nil {
 		return h, ErrInvalidRequest
 	}
-	if display != nil && (strings.TrimSpace(*display) == "" || len(*display) > 120) {
+	if display != nil && !normalizeHostDisplayName(display, h.Slug) {
 		return h, ErrInvalidRequest
 	}
 	if excluded != nil {

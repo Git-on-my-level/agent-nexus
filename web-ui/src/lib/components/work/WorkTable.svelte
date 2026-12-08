@@ -291,7 +291,11 @@
   /* The phone row: title, then status and the last read on one line. */
   @media (max-width: 767px) {
     .work-row {
-      grid-template-columns: 20px minmax(0, max-content) minmax(0, 1fr);
+      /* The last read keeps its own width; a long status gives way first. */
+      grid-template-columns: 20px minmax(0, max-content) minmax(
+          max-content,
+          1fr
+        );
       row-gap: var(--space-2);
       align-items: start;
     }

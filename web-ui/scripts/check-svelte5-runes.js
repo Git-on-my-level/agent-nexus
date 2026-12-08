@@ -53,8 +53,10 @@ function stripSvelteScriptForBraceDepth(script) {
   if (!script) return script;
   let t = String(script);
   t = t.replace(/`(?:\\.|[^`\\])*`/g, (m) => m.replace(/[^\n]/g, " "));
-  t = t.replace(/"(?:\\.|[^"\\])*"/g, (m) => m.replace(/[^\n]/g, " "));
-  t = t.replace(/'(?:\\.|[^'\\])*'/g, (m) => m.replace(/[^\n]/g, " "));
+  // Quoted strings cannot span lines, so an apostrophe in a comment never
+  // pairs with a quote on a later line.
+  t = t.replace(/"(?:\\.|[^"\\\n])*"/g, (m) => m.replace(/[^\n]/g, " "));
+  t = t.replace(/'(?:\\.|[^'\\\n])*'/g, (m) => m.replace(/[^\n]/g, " "));
   t = t.replace(/\/(?:\\.|[^/\\\n])+\/[gimsuy]*/g, (m) =>
     m.replace(/[^\n]/g, " "),
   );

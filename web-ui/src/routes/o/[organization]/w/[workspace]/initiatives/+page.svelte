@@ -136,10 +136,9 @@
     humanOnly || initiativesOnly || Object.values(filters).some(Boolean),
   );
   /*
-   * "N marked blocked", not "N blocked". The link opens `?phase=blocked`,
-   * which core filters by the stored phase, so the count has to describe the
-   * same rows the filter will return — and the word says which of the two
-   * things a row's status line now distinguishes it is counting.
+   * "N blocked" counts the stored phase, matching the Blocked column label.
+   * The link opens `?phase=blocked`, which core filters by that same phase,
+   * so the count describes exactly the rows the filter will return.
    */
   let blockedCount = $derived(
     visible.filter((work) => work.phase === "blocked").length,
@@ -565,7 +564,7 @@
         >{#if blockedCount}<span class="list-sep">·</span><a
             class="list-meta-link is-warn"
             href={queryHref({ phase: "blocked" })}
-            >{blockedCount}{nextCursor ? "+" : ""} marked blocked</a
+            >{blockedCount}{nextCursor ? "+" : ""} blocked</a
           >{/if}{#if neverCheckedCount}<span class="list-sep">·</span><a
             class="list-meta-link"
             href={queryHref({ freshness: "unknown" })}
