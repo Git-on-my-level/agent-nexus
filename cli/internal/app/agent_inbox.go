@@ -134,7 +134,7 @@ func (a *App) resolveOwnAsksActor(ctx context.Context, cfg config.Resolved) (con
 	}
 	actorID := strings.TrimSpace(anyString(agent["actor_id"]))
 	if actorID == "" {
-		return cfg, "", errnorm.Usage("identity_unresolved", "active agent has no actor id")
+		return cfg, "", a.withKnownHostNames(cfg, errnorm.Usage("identity_unresolved", "active agent has no actor id"))
 	}
 	return cfg, actorID, nil
 }
@@ -151,7 +151,7 @@ func (a *App) fetchOwnAsksPage(ctx context.Context, cfg config.Resolved, cursor 
 func (a *App) fetchOwnAsksPageForActor(ctx context.Context, cfg config.Resolved, actorID, cursor string, limit int) ([]map[string]any, string, error) {
 	actorID = strings.TrimSpace(actorID)
 	if actorID == "" {
-		return nil, "", errnorm.Usage("identity_unresolved", "active agent has no actor id")
+		return nil, "", a.withKnownHostNames(cfg, errnorm.Usage("identity_unresolved", "active agent has no actor id"))
 	}
 	if limit < 1 || limit > 200 {
 		limit = 200
