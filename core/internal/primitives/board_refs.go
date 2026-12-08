@@ -61,6 +61,146 @@ func loadBoardTypedRefStringsByBoardIDs(ctx context.Context, q sqlRowsQuerier, b
 	return out, nil
 }
 
+// boardListCardRefCap is the membership preview on a board list row. The
+// complete collection is the paged card read. The cap keeps a list of boards
+// from materializing every membership.
+const boardListCardRefCap = 20
+
+func loadBoardCardRefPreview(ctx context.Context, q sqlRowsQuerier, boardIDs []string, cap int) (map[string][]string, map[string]bool, error) {
+	out := make(map[string][]string, len(boardIDs))
+	truncated := map[string]bool{}
+	if cap < 1 {
+		cap = boardListCardRefCap
+	}
+	for _, boardID := range uniqueNormalizedStrings(boardIDs) {
+		// Index range on (source_type, source_id, edge_type, target_type, target_id).
+		// main.ref_edges avoids materializing the workspace edge shadow. The
+		// caller drops refs the reader cannot see from this bounded preview.
+		query := `SELECT target_id FROM main.ref_edges
+			WHERE source_type='board' AND source_id=? AND edge_type=? AND target_type='card'`
+		if scope, scoped := accessScopeFrom(ctx); scoped && privateAccessReader(ctx) {
+			next := privateAccessVisible(scope, "'card'", "target_id")
+			query += " AND " + privateAccessInlineDecision("CASE WHEN "+privateAccessOn+" THEN ("+next+") ELSE 1 END")
+		}
+		rows, err := q.QueryContext(ctx, query+` ORDER BY target_id LIMIT ?`, boardID, refEdgeTypeBoardCard, cap+1)
+		if err != nil {
+			return nil, nil, fmt.Errorf("query board card ref preview: %w", err)
+		}
+		refs := []string{}
+		for rows.Next() {
+			var cardID string
+			if err := rows.Scan(&cardID); err != nil {
+				rows.Close()
+				return nil, nil, fmt.Errorf("scan board card ref preview: %w", err)
+			}
+			cardID = strings.TrimSpace(cardID)
+			if cardID == "" {
+				continue
+			}
+			refs = append(refs, makeTypedRef("card", cardID))
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		rows.Close()
+		if len(refs) > cap {
+			truncated[boardID] = true
+			refs = refs[:cap]
+		}
+		out[boardID] = uniqueSortedStrings(refs)
+	}
+	if err := dropDeniedBoardCardRefs(ctx, q, out, truncated); err != nil {
+		return nil, nil, err
+	}
+	return out, truncated, nil
+}
+
+// dropDeniedBoardCardRefs removes preview refs whose card id is denied to this
+// reader. The probe seeks admission owners by id and does not scan membership.
+func dropDeniedBoardCardRefs(ctx context.Context, q sqlRowsQuerier, out map[string][]string, _ map[string]bool) error {
+	scope, ok := accessScopeFrom(ctx)
+	if !ok {
+		return nil
+	}
+	if !privateAccessReader(ctx) {
+		constraint := "unconditional=1"
+		rootArgs := []any{}
+		if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
+			constraint = "(unconditional=1 OR owner<>?)"
+			rootArgs = append(rootArgs, scope.ActorID)
+		}
+		rootRows, err := q.QueryContext(ctx, `SELECT 1 FROM main.resource_access_admission_root_owners WHERE `+constraint+` LIMIT 1`, rootArgs...)
+		if err != nil {
+			return fmt.Errorf("board card ref denial roots: %w", err)
+		}
+		hides := rootRows.Next()
+		rootErr := rootRows.Err()
+		rootRows.Close()
+		if rootErr != nil || !hides {
+			return rootErr
+		}
+	}
+	ids := []string{}
+	for _, refs := range out {
+		for _, ref := range refs {
+			id := strings.TrimPrefix(ref, "card:")
+			if id != "" {
+				ids = append(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	constraint, args := cardDenialConstraint(ctx)
+	if constraint == "" {
+		return nil
+	}
+	query := `SELECT DISTINCT r.id FROM main.resource_access_admission_owners r
+		WHERE r.ledger = (` + admissionLedgerSQL + `) AND r.kind = 'card'
+		  AND r.id IN (SELECT value FROM json_each(?)) AND ` + constraint
+	if privateAccessReader(ctx) {
+		var denied string
+		denied, args = cardDenialSQL(ctx, "j.value")
+		query = `SELECT j.value FROM json_each(?) j WHERE ` + denied
+	}
+	rows, err := q.QueryContext(ctx, query, append([]any{string(encoded)}, args...)...)
+	if err != nil {
+		return fmt.Errorf("filter board card ref preview: %w", err)
+	}
+	defer rows.Close()
+	denied := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		denied[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(denied) == 0 {
+		return nil
+	}
+	for boardID, refs := range out {
+		kept := make([]string, 0, len(refs))
+		for _, ref := range refs {
+			if denied[strings.TrimPrefix(ref, "card:")] {
+				continue
+			}
+			kept = append(kept, ref)
+		}
+		out[boardID] = kept
+	}
+	return nil
+}
+
 func loadBoardCardRefStringsByBoardIDs(ctx context.Context, q sqlRowsQuerier, boardIDs []string) (map[string][]string, error) {
 	out := make(map[string][]string)
 	if len(boardIDs) == 0 {
@@ -214,18 +354,6 @@ func replaceTypedRefs(refs []string, targetType string, values []string) []strin
 
 func replaceBoardPinnedRefs(refs []string, values []string) []string {
 	return append(refs, values...)
-}
-
-func removeTypedRefPrefix(refs []string, targetType string) []string {
-	targetType = strings.TrimSpace(targetType)
-	out := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		if _, refTargetType, ok := normalizeTypedRef(ref); ok && refTargetType == targetType {
-			continue
-		}
-		out = append(out, strings.TrimSpace(ref))
-	}
-	return uniqueSortedStrings(out)
 }
 
 func boardDocumentRefsFromRefs(refs []string) []string {

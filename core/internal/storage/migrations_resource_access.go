@@ -123,7 +123,7 @@ func accessSourceInsert(source resourceaccess.OwnershipSource, columns []string)
 	return func(prefix, from string) string {
 		var parts []string
 		for _, column := range columns {
-			value := prefix + column
+			value := resourceaccess.ManifestColumnSQL(prefix, column)
 			// Imported inbox parents can use handles/aliases. Preserve the
 			// typed spelling checked by the former per-item HTTP guard.
 			if source.Table == "derived_inbox_items" {

@@ -140,7 +140,7 @@ func (a *App) bridgeRegistration(ctx context.Context, cfg config.Resolved) (host
 		return w, agent, e
 	}
 	if cfg.ActorID == "" || workspaceID == "" {
-		return w, agent, errnorm.Local("identity_unresolved", "enrolled workspace and actor required")
+		return w, agent, a.withKnownHostNames(cfg, errnorm.Local("identity_unresolved", "enrolled workspace and actor required"))
 	}
 	w = hostbridge.Workspace{ID: workspaceID, BaseURL: strings.TrimRight(cfg.BaseURL, "/"), HostID: h.ID, ConfigDir: dir}
 	registry := filepath.Join(dir, "answer-resumes", hostbridge.Namespace(w.BaseURL, cfg.ActorID))

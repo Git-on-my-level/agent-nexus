@@ -51,6 +51,9 @@ func TestAccessRequestHumanDecisionAndReplay(t *testing.T) {
 	if request["principal_id"] != agent.AgentID || request["status"] != "pending" {
 		t.Fatalf("wrong request: %#v", request)
 	}
+	if request["grant"] != "auth-admin" || fmt.Sprint(request["grants"]) != "[access.admin]" {
+		t.Fatalf("wrong legacy or canonical grant: %#v", request)
+	}
 	status, p = hostHTTP(t, "POST", base+"/auth/access-requests", agent.AccessToken, map[string]any{"grant": "auth-admin", "reason": "Different retry"})
 	hostStatus(t, status, 200, p)
 	if p["request"].(map[string]any)["id"] != id || p["request"].(map[string]any)["reason"] != request["reason"] {
@@ -71,7 +74,7 @@ func TestAccessRequestHumanDecisionAndReplay(t *testing.T) {
 			if fmt.Sprint(item["allowed_response_outcomes"]) != "[approved rejected]" {
 				t.Fatalf("unsafe outcomes: %#v", item)
 			}
-			if item["access_request_id"] != id || item["requested_grant"] != "auth-admin" {
+			if item["access_request_id"] != id || item["requested_grant"] != "auth-admin" || fmt.Sprint(item["requested_grants"]) != "[access.admin]" {
 				t.Fatalf("correlation: %#v", item)
 			}
 		}
@@ -395,12 +398,16 @@ func TestInboxSummaryRanksProjectedAskSeverity(t *testing.T) {
 			"refs": []string{"thread:" + threadID}, "summary": "Summary ranking",
 			"payload": map[string]any{"again": true, "kind": "ask", "title": "Summary ranking", "body": "A decision is needed", "severity": severity,
 				"requester_actor_id": agent.ActorID, "requester_agent_id": agent.AgentID,
-				"subject_ref": card["ref"], "related_refs": []string{"thread:" + threadID}, "response_proposals": []string{"Proceed"}},
+				"subject_ref": card["ref"], "related_refs": []string{"thread:" + threadID}, "response_proposals": []string{"Proceed", "Wait"}},
 			"provenance": eventProvenance(),
 		}
 		status, p = hostHTTP(t, "POST", env.server.URL+"/events", agent.AccessToken, map[string]any{"event": event})
 		hostStatus(t, status, 201, p)
-		ids = append(ids, p["event"].(map[string]any)["id"].(string))
+		stored := p["event"].(map[string]any)
+		if stored["type"] != "human_attention_requested" || p["redirected"] != nil {
+			t.Fatalf("expected a filed ask: %#v", p)
+		}
+		ids = append(ids, stored["id"].(string))
 	}
 	status, p = hostHTTP(t, "POST", env.server.URL+"/derived/rebuild", human, map[string]any{})
 	hostStatus(t, status, 200, p)

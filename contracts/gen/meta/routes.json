@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "route_count": 260,
+  "route_count": 259,
   "routes": [
     {
       "method": "GET",
@@ -36,6 +36,21 @@
       "method": "POST",
       "path": "/adapters/{name}/token",
       "access_class": "authenticated_principal_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/agent-handoffs",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "GET",
+      "path": "/agent-handoffs/{handoff_id}",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/agent-handoffs/{handoff_id}/ack",
+      "access_class": "workspace_business_surface"
     },
     {
       "method": "POST",
@@ -154,6 +169,41 @@
     },
     {
       "method": "POST",
+      "path": "/ask-lint",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "GET",
+      "path": "/ask-policy",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "PUT",
+      "path": "/ask-policy",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/ask-policy/propose",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "GET",
+      "path": "/ask-policy/versions",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/ask-policy/{version}/confirm",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/ask-policy/{version}/reject",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
       "path": "/asks/batch",
       "access_class": "workspace_business_surface"
     },
@@ -174,6 +224,11 @@
     },
     {
       "method": "POST",
+      "path": "/asks/{ask_id}/resolve",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
       "path": "/asks/{ask_id}/retire",
       "access_class": "workspace_business_surface"
     },
@@ -188,38 +243,13 @@
       "access_class": "workspace_business_surface"
     },
     {
-      "method": "GET",
-      "path": "/attention/agent",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "PUT",
-      "path": "/attention/agent",
+      "method": "POST",
+      "path": "/asks/{ask_id}/triage",
       "access_class": "workspace_business_surface"
     },
     {
       "method": "GET",
       "path": "/attention/changes",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/attention/feedback",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/attention/feedback",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/attention/items",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/attention/placements",
       "access_class": "workspace_business_surface"
     },
     {
@@ -245,6 +275,11 @@
     {
       "method": "POST",
       "path": "/auth/access-requests/{request_id}/deny",
+      "access_class": "authenticated_principal_surface"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/access/index",
       "access_class": "authenticated_principal_surface"
     },
     {
@@ -378,6 +413,11 @@
       "access_class": "authenticated_principal_surface"
     },
     {
+      "method": "PUT",
+      "path": "/auth/principals/{principal_id}/grants",
+      "access_class": "authenticated_principal_surface"
+    },
+    {
       "method": "POST",
       "path": "/auth/principals/{principal_id}/revoke",
       "access_class": "authenticated_principal_surface"
@@ -460,6 +500,16 @@
     {
       "method": "GET",
       "path": "/brief",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "GET",
+      "path": "/brief/decisions",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "GET",
+      "path": "/brief/decisions/{ask_id}",
       "access_class": "workspace_business_surface"
     },
     {
@@ -564,31 +614,6 @@
     },
     {
       "method": "GET",
-      "path": "/curation/candidates",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/curation/metrics",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/curation/proposals",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/curation/run",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/curation/ungroup",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
       "path": "/deliveries",
       "access_class": "authenticated_principal_surface"
     },
@@ -615,6 +640,11 @@
     {
       "method": "POST",
       "path": "/docs",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/docs/lifecycle",
       "access_class": "workspace_business_surface"
     },
     {
@@ -718,6 +748,11 @@
       "access_class": "workspace_business_surface"
     },
     {
+      "method": "POST",
+      "path": "/events/lifecycle",
+      "access_class": "workspace_business_surface"
+    },
+    {
       "method": "GET",
       "path": "/events/{event_id}",
       "access_class": "workspace_business_surface"
@@ -803,6 +838,11 @@
       "access_class": "workspace_business_surface"
     },
     {
+      "method": "POST",
+      "path": "/inbox/responses",
+      "access_class": "workspace_business_surface"
+    },
+    {
       "method": "GET",
       "path": "/inbox/summary",
       "access_class": "workspace_business_surface"
@@ -884,56 +924,6 @@
     },
     {
       "method": "GET",
-      "path": "/pm/actions",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/pm/actions/{action_id}",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/pm/actions/{action_id}/acknowledge",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/pm/actions/{action_id}/reconcile",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/pm/context",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/pm/decisions",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/pm/decisions",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
-      "path": "/pm/decisions/{decision_id}",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/pm/decisions/{decision_id}/answer",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/pm/decisions/{decision_id}/dispatch",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "GET",
       "path": "/readyz",
       "access_class": "always_public"
     },
@@ -963,8 +953,28 @@
       "access_class": "workspace_business_surface"
     },
     {
+      "method": "GET",
+      "path": "/rulings/projection",
+      "access_class": "workspace_business_surface"
+    },
+    {
       "method": "POST",
-      "path": "/rulings/{ruling_id}/applied",
+      "path": "/rulings/propose",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/rulings/withdraw",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/rulings/{ruling_id}/confirm",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/rulings/{ruling_id}/matcher/test",
       "access_class": "workspace_business_surface"
     },
     {
@@ -1229,11 +1239,6 @@
     },
     {
       "method": "POST",
-      "path": "/work/{card_ref}/group",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
       "path": "/work/{card_ref}/move",
       "access_class": "workspace_business_surface"
     },
@@ -1258,11 +1263,6 @@
       "access_class": "authenticated_principal_surface"
     },
     {
-      "method": "POST",
-      "path": "/work/{card_ref}/promote",
-      "access_class": "workspace_business_surface"
-    },
-    {
       "method": "GET",
       "path": "/work/{card_ref}/refresh",
       "access_class": "workspace_business_surface"
@@ -1270,11 +1270,6 @@
     {
       "method": "POST",
       "path": "/work/{card_ref}/refresh",
-      "access_class": "workspace_business_surface"
-    },
-    {
-      "method": "POST",
-      "path": "/work/{card_ref}/retire",
       "access_class": "workspace_business_surface"
     },
     {

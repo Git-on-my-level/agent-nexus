@@ -1,8 +1,9 @@
 <script>
   import AskPresentation from "./AskPresentation.svelte";
   import DecisionBatch from "./DecisionBatch.svelte";
+  import DecisionRuling from "./DecisionRuling.svelte";
   import DecisionStanding from "./DecisionStanding.svelte";
-  import StakesBadges from "./StakesBadges.svelte";
+  import DecisionHeader from "./DecisionHeader.svelte";
   import { editable, outcomeFor, reducedMotion } from "$lib/decideCard.js";
   import * as standing from "$lib/standingRulings.js";
   let showOriginal = $state(false);
@@ -13,18 +14,16 @@
           ...decision.presentationRewrite.original,
           body: decision.body,
           evidence: decision.evidence,
+          review_links: decision.review_links,
+          related_refs: decision.related_refs,
+          related_cards: decision.related_cards,
         }
       : decision,
   );
   import { page } from "$app/stores";
   import { durableDraft } from "$lib/actions/durableDraft.js";
   import { copyText } from "$lib/clipboard.js";
-  import {
-    DECISION_KIND_LABELS,
-    ageSeconds,
-    decisionDeadline,
-    formatSpan,
-  } from "$lib/brief.js";
+  import { ageSeconds, decisionDeadline } from "$lib/brief.js";
   import {
     captureInboxResponseBinding,
     discardInboxResponse,
@@ -36,16 +35,9 @@
     resendInboxResponse,
     retryInboxResponse,
   } from "$lib/inboxResponseQueue.js";
-  import {
-    enqueuePmDecisionAnswer,
-    mutationOutbox,
-  } from "$lib/mutationOutbox.js";
-  import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import { refreshBrief } from "$lib/briefStore.js";
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
-  import RefLink from "$lib/components/RefLink.svelte";
-  import SignalBadge from "$lib/components/work/SignalBadge.svelte";
   import { formatShortcut } from "$lib/keyboardHints.js";
   /**
    * The one rendering of a decision: Decide's list, its permalink and the
@@ -86,12 +78,7 @@
   let full = $derived(variant === "full");
   /** Decide's detail pane: the old Inbox reading pane, no card chrome. */
   let pane = $derived(variant === "pane");
-  /**
-   * Decide on a phone: one card in a scrollable stack. The whole decision is
-   * on the card (a long body folds behind "Show more"), suggestions are full
-   * width tap targets and one tap answers; Reply opens a composer that pins
-   * above the bottom nav and the on-screen keyboard.
-   */
+  /** On phones, render a stack and pin the reply composer above the keyboard. */
   let stack = $derived(variant === "stack");
   /** Variants that read the whole decision rather than a summary row. */
   let rich = $derived(pane || full || stack);
@@ -119,33 +106,13 @@
     Boolean(overlay && overlay.status !== "failed") || Boolean(unsent),
   );
 
-  /**
-   * How this kind is answered. Asks, reviews, access requests and curation
-   * proposals (`pm_proposal`, an ask whose first proposal is "do it") are
-   * inbox items: POST /inbox/{id}/respond. A proposal that carries a PM
-   * decision record answers through the durable PM decision route instead.
-   * A host enrollment is approved on Access, whose routes need the
-   * enrollment record, so it opens there.
-   */
-  let structured = $derived(decision.kind === "access");
-  let pmAnswer = $derived(
-    decision.kind === "pm_proposal" && Boolean(decision.pmDecision),
-  );
-  let pmTarget = $derived(
-    decision.pmDecision ? `pm-decision:${decision.pmDecision.id}` : "",
-  );
-  /** An unconfirmed PM answer stays in the outbox across reloads. */
-  let pmQueued = $derived(
-    Boolean(pmTarget) &&
-      ($mutationOutbox ?? []).some((entry) => entry.target === pmTarget),
+  let structured = $derived(
+    decision.kind === "access" || decision.kind === "ruling_proposal",
   );
   let elsewhere = $derived(decision.kind === "host");
   let elsewhereHref = $derived(href("/access"));
-  /** Approving access hands over authority, so it asks once more. */
   let confirming = $state("");
-  let pmSent = $state(false);
-  let saveError = $state("");
-  /** "Always answer this way": the answer becomes a ruling once it is sent. */
+  /** "Make this a ruling": the answer becomes a ruling once it is sent. */
   let always = $state(false);
   standing.watchStandingAnswers();
 
@@ -179,30 +146,7 @@
     onAnswered?.(answeredDecision);
   }
 
-  async function choose(proposal, index) {
-    if (pmAnswer) {
-      saveError = "";
-      const answeredDecision = decision;
-      try {
-        // Persisted before it is sent; a storage failure stops the send.
-        await enqueuePmDecisionAnswer({
-          decisionId: decision.pmDecision.id,
-          revision: decision.pmDecision.revision,
-          approve: index === 0,
-          text: proposal,
-          target: pmTarget,
-          href: href(`/decide/${encodeURIComponent(itemId)}`),
-          title: decision.title,
-          preview: proposal,
-        });
-        pmSent = true;
-        onAnswered?.(answeredDecision);
-      } catch {
-        saveError =
-          "Couldn’t save your answer on this device, so it was not sent.";
-      }
-      return;
-    }
+  function choose(proposal) {
     const outcome = outcomeFor(structured, proposal);
     if (structured && outcome === "approved" && confirming !== proposal) {
       confirming = proposal;
@@ -247,9 +191,9 @@
   let canChoose = $derived(
     !answered &&
       !filedBatch &&
+      decision.kind !== "ruling_proposal" &&
       !elsewhere &&
-      !confirming &&
-      !(pmAnswer && (pmSent || pmQueued)),
+      !confirming,
   );
 
   function commit(index) {
@@ -258,14 +202,14 @@
     if (proposal === undefined) return;
     armed = index;
     if (reducedMotion()) {
-      void choose(proposal, index);
+      void choose(proposal);
       return;
     }
     flashing = index;
     clearTimeout(flashTimer);
     flashTimer = setTimeout(() => {
       flashing = -1;
-      void choose(proposal, index);
+      void choose(proposal);
     }, FLASH_MS);
   }
 
@@ -295,8 +239,7 @@
 
   /** `r`: open the composer and put the caret in it. */
   export async function focusReply() {
-    if (structured || pmAnswer || elsewhere || answered || filedBatch)
-      return false;
+    if (structured || elsewhere || answered || filedBatch) return false;
     replying = true;
     await Promise.resolve();
     replyEl?.focus();
@@ -436,72 +379,20 @@
   onkeydown={onKeydown}
   aria-label={shownDecision.title}
 >
-  <header class="space-y-1.5">
-    <p
-      class="flex flex-wrap items-center gap-x-2 gap-y-1 text-micro text-fg-muted"
-    >
-      <span class="ui-label mb-0"
-        >{DECISION_KIND_LABELS[decision.kind] ?? decision.kind}</span
-      >
-      {#if decision.requestedBy}
-        <span aria-hidden="true">·</span>
-        <span data-author-chip title={decision.requestedBy.id}
-          >from <span class="text-fg">{decision.requestedBy.display}</span
-          ></span
-        >
-      {/if}
-      {#if workspace}<span aria-hidden="true">·</span><span>{workspace}</span
-        >{/if}
-      {#if age !== null}
-        <span aria-hidden="true">·</span>
-        <span class="tabular-nums">waiting {formatSpan(age)}</span>
-      {/if}
-      {#if deadline}
-        <span aria-hidden="true">·</span>
-        <span
-          class={deadline.overdue ? "font-medium text-danger-text" : ""}
-          data-source={`computed:${deadline.field}`}>{deadline.text}</span
-        >
-      {/if}
-      {#if decision.priority}
-        <SignalBadge
-          tone={decision.priority === "p0" || decision.priority === "p1"
-            ? "warn"
-            : "neutral"}
-          ><span data-source="computed:decisions.priority"
-            >{decision.priority.toUpperCase()}</span
-          ></SignalBadge
-        >
-      {/if}
-      <StakesBadges stakes={decision.stakes} />
-    </p>
-    <h3
-      class="{rich
-        ? 'text-subtitle'
-        : 'text-body font-medium'} text-fg [overflow-wrap:anywhere]"
-      data-decision-title
-    >
-      {#if full || pane}
-        {shownDecision.title}
-      {:else}
-        <a
-          class="hover:underline"
-          href={href(`/decide/${encodeURIComponent(itemId)}`)}
-          data-decision-link>{shownDecision.title}</a
-        >
-      {/if}
-    </h3>
-    {#if decision.blocksCount}
-      <p
-        class="text-meta text-fg-muted [overflow-wrap:anywhere]"
-        data-source="computed:decisions.blocks"
-      >
-        Blocks {decision.blocksCount}{#if decision.blocks.length}: {decision.blocks
-            .map((block) => block.title || block.ref)
-            .join(", ")}{/if}
-      </p>
-    {/if}
-  </header>
+  <DecisionHeader
+    {decision}
+    {shownDecision}
+    {workspace}
+    {age}
+    {deadline}
+    {rich}
+    {full}
+    {pane}
+    {filedBatch}
+    organizationSlug={organizationSlug || $page.params.organization}
+    workspaceSlug={workspaceSlug || $page.params.workspace}
+    permalink={href(`/decide/${encodeURIComponent(itemId)}`)}
+  />
 
   {#if filedBatch}
     <!-- Every question of a filed batch carries its own copy below. -->
@@ -556,31 +447,10 @@
     {/if}
   {/if}
 
-  {#if decision.curation}
-    <div
-      class="rounded-md border border-line-subtle bg-bg-soft px-3 py-2 text-meta text-fg-muted {rich
-        ? ''
-        : 'mt-2'}"
-      data-decision-curation
-    >
-      {#if decision.curation.action}<span class="font-medium text-fg"
-          >Proposes: {decision.curation.action}</span
-        >{/if}
-      {#if decision.curation.targets.length}
-        <ul class="mt-1 flex flex-wrap gap-1" data-decision-curation-targets>
-          {#each decision.curation.targets as target (target.ref)}
-            <li>
-              <RefLink
-                refValue={target.ref}
-                labelHints={target.title ? { [target.ref]: target.title } : {}}
-                humanize
-                showRaw={false}
-              />
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
+  {#if decision.defaultAnswer && decision.decideBy}
+    <p class="mt-2 text-meta text-fg-muted">
+      At the deadline, the answer will be “{decision.defaultAnswer}”.
+    </p>
   {/if}
 
   {#if decision.batch}
@@ -588,17 +458,12 @@
       {decision}
       {itemId}
       {rich}
-      {href}
       {binding}
       {onAnswered}
       disabled={answered}
       organizationSlug={organizationSlug || $page.params.organization}
       workspaceSlug={workspaceSlug || $page.params.workspace}
     />
-  {/if}
-
-  {#if saveError}
-    <p class="text-meta text-danger-text" role="alert">{saveError}</p>
   {/if}
 
   {#if failure}
@@ -662,14 +527,13 @@
   {/if}
 
   <div class={rich ? "space-y-3" : "mt-3 space-y-2"}>
-    {#if pmAnswer && (pmSent || pmQueued)}
-      {#if pmQueued}
-        <MutationSendStatus target={pmTarget} />
-      {:else}
-        <p class="text-meta text-fg-muted" data-decision-answered>
-          Answer sent.
-        </p>
-      {/if}
+    {#if decision.rulingProposal}
+      <DecisionRuling
+        ruling={decision.rulingProposal}
+        href={href(`/decide/${encodeURIComponent(itemId)}`)}
+        workspaceHref={href}
+        crossWorkspace={Boolean(binding)}
+      />
     {:else if elsewhere}
       <a class="ui-btn-secondary" href={elsewhereHref} data-decision-open
         >Review in Access</a
@@ -770,7 +634,6 @@
         answered ||
         filedBatch ||
         structured ||
-        pmAnswer ||
         elsewhere}
       onsubmit={sendReply}
       onfocusin={onComposerFocusIn}
@@ -826,7 +689,7 @@
     </form>
   </div>
   <div class="flex flex-wrap items-center gap-2 {rich ? '' : 'mt-2'}">
-    {#if !(pane || full) && !(stack && replying) && !answered && !filedBatch && !structured && !pmAnswer && !elsewhere && !confirming}
+    {#if !(pane || full) && !(stack && replying) && !answered && !filedBatch && !structured && !elsewhere && !confirming}
       <button
         type="button"
         class="inline-flex items-center text-meta text-fg-muted hover:text-fg max-lg:min-h-11 {stack

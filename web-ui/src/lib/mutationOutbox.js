@@ -23,7 +23,19 @@ import {
   uploadedAttachments,
 } from "$lib/attachmentWork.js";
 import { commitInboxView } from "$lib/inboxViewCache.js";
-import { mutationFailure } from "$lib/mutationStatus.js";
+import { failureSubject, mutationFailure } from "$lib/mutationStatus.js";
+import {
+  claimSend,
+  forgetSend,
+  isKnownOperation,
+  attentionFailure,
+  requestRetry,
+  retryInLock,
+  retryRequested,
+  sendableAttention,
+  stampFailure,
+} from "$lib/outboxOperations.js";
+import { recoveredReceipts } from "$lib/outboxReceipts.js";
 import {
   MAX_DASHBOARD_PINS,
   PINS_OPERATION,
@@ -36,12 +48,19 @@ import {
   expiredReplayError,
   intentFingerprint,
   freshRequest,
-  autoApplyStageKey,
   randomUUID,
 } from "$lib/replayPolicy.js";
-import { removeGroupedStep, sendTopLevel } from "$lib/groupingPlan.js";
+import {
+  groupingSendBody,
+  removeGroupedStep,
+  sendTopLevel,
+} from "$lib/groupingPlan.js";
+import { policyEditConflict } from "$lib/askPolicySend.js";
 import { sendStandingMutation } from "$lib/standingRulingSend.js";
-
+import {
+  isLifecycleOperation,
+  sendLifecycle,
+} from "$lib/lifecycleBatchSend.js";
 export const mutationOutbox = writable([]);
 export const mutationConfirmations = writable({});
 const volatile = new Map();
@@ -89,30 +108,13 @@ async function send(entry, lease = null) {
         case "archive":
           result = await client.archiveCard(item.id, item.body);
           break;
-        case "dispatch":
-          result = await client.dispatchPmDecision(item.id, item.body);
-          break;
-        case "reconcile":
-          result = await client.reconcilePmAction(item.id, item.body);
-          break;
-        case "acknowledge":
-          result = await client.acknowledgePmAction(item.id, item.body);
-          break;
         default:
           throw Object.assign(new Error("Unknown inbox control"), {
             status: 400,
           });
       }
-      if (
-        item.action === "read"
-          ? !result.ok
-          : item.action === "archive"
-            ? !result.card?.id
-            : result.id !== item.id && item.action !== "dispatch"
-      )
+      if (item.action === "read" ? !result.ok : !result.card?.id)
         throw new Error("Inbox control receipt is incomplete.");
-      if (item.action === "dispatch" && !result.id)
-        throw new Error("Delivery admission receipt is incomplete.");
       if (entry.epoch !== localWorkEpoch(entry.scope))
         throw new Error("The submitting identity is no longer active.");
       if (item.action === "archive" && item.ref)
@@ -138,111 +140,19 @@ async function send(entry, lease = null) {
     }
     return entry.receipt;
   }
-  if (entry.operation === "events.lifecycle") {
-    const methods = {
-      archive: "archiveEvent",
-      unarchive: "unarchiveEvent",
-      trash: "trashEvent",
-      restore: "restoreEvent",
-    };
-    if (!entry.request.selected_bases && entry.request.items.length > 1)
-      throw Object.assign(
-        new Error(
-          "This saved bulk request predates reply version checking. Edit the saved request before sending it.",
-        ),
-        {
-          publicMessage:
-            "Review and edit this saved bulk request before sending it; its selected reply versions need to be protected.",
-        },
-      );
-    for (const item of entry.request.items) {
-      if (entry.receipt?.events?.some((done) => done.id === item.id)) continue;
-      if (!active(entry))
-        throw new Error("The submitting identity is no longer active.");
-      const method = methods[item.action];
-      if (!method)
-        throw Object.assign(new Error("Unknown event action"), { status: 400 });
-      const result = await client[method](
-        item.id,
-        entry.request.selected_bases
-          ? { ...item.body, selected_bases: entry.request.selected_bases }
-          : item.body,
-      );
-      if (result.event?.id !== item.id)
-        throw new Error("Event lifecycle receipt is incomplete.");
-      if (!active(entry))
-        throw new Error("The submitting identity is no longer active.");
-      const covered = entry.request.items.filter(
-        (candidate) =>
-          candidate.action === item.action &&
-          (candidate.id === item.id ||
-            result.affected_event_ids?.includes(candidate.id)),
-      );
-      entry.receipt = {
-        events: [
-          ...(entry.receipt?.events || []),
-          ...covered
-            .filter(
-              (candidate) =>
-                !entry.receipt?.events?.some(
-                  (done) => done.id === candidate.id,
-                ),
-            )
-            .map((candidate) => ({ id: candidate.id, result })),
-        ],
-      };
-      await persist(entry, lease);
-      mutationOutbox.update((rows) =>
-        rows.map((row) => (row.key === entry.key ? snapshot(entry) : row)),
-      );
-      window.dispatchEvent(
-        new CustomEvent("anx:mutation-progress", { detail: snapshot(entry) }),
-      );
-    }
-    return entry.receipt;
-  }
-  if (entry.operation === "docs.lifecycle") {
-    const methods = {
-      archive: "archiveDocument",
-      unarchive: "unarchiveDocument",
-      trash: "trashDocument",
-      restore: "restoreDocument",
-    };
-    for (const item of entry.request.items) {
-      if (entry.receipt?.documents?.some((done) => done.id === item.id))
-        continue;
-      if (!active(entry))
-        throw new Error("The submitting identity is no longer active.");
-      const method = methods[item.action];
-      if (!method)
-        throw Object.assign(new Error("Unknown document action"), {
-          status: 400,
-        });
-      const result = await client[method](item.id, item.body);
-      if (
-        result.document?.id !== item.id ||
-        !result.document?.updated_at ||
-        !result.revision
-      )
-        throw new Error("Document lifecycle receipt is incomplete.");
-      if (!active(entry))
-        throw new Error("The submitting identity is no longer active.");
-      entry.receipt = {
-        documents: [
-          ...(entry.receipt?.documents || []),
-          { id: item.id, result },
-        ],
-      };
-      await persist(entry, lease);
-      mutationOutbox.update((rows) =>
-        rows.map((row) => (row.key === entry.key ? snapshot(entry) : row)),
-      );
-      window.dispatchEvent(
-        new CustomEvent("anx:mutation-progress", { detail: snapshot(entry) }),
-      );
-    }
-    return entry.receipt;
-  }
+  if (isLifecycleOperation(entry.operation))
+    return sendLifecycle(client, entry, {
+      active: () => active(entry),
+      checkpoint: async () => {
+        await persist(entry, lease);
+        mutationOutbox.update((rows) =>
+          rows.map((row) => (row.key === entry.key ? snapshot(entry) : row)),
+        );
+        window.dispatchEvent(
+          new CustomEvent("anx:mutation-progress", { detail: snapshot(entry) }),
+        );
+      },
+    });
   if (entry.operation === "notifications.settings.set") {
     const result = await client.setNotificationSettings(entry.request.body);
     if (!Array.isArray(result?.channels))
@@ -301,18 +211,19 @@ async function send(entry, lease = null) {
       throw new Error("Pins receipt is incomplete.");
     return result;
   }
-  const standing = await sendStandingMutation(client, entry);
+  const standing = await sendStandingMutation(client, entry, (receipt) => {
+    entry.receipt = receipt;
+    return persist(entry, lease);
+  });
   if (standing !== undefined) return standing;
-  if (entry.operation === "curation.ungroup") {
-    const result = await client.ungroupCurationBatch(entry.request.body);
-    if (typeof result?.ungrouped !== "boolean")
-      throw new Error("Ungroup receipt is incomplete.");
+  if (entry.operation === "asks.reopen") {
+    const result = await client.asksRetire(
+      entry.request.id,
+      entry.request.body,
+    );
+    if (result?.status !== "open")
+      throw new Error("Reopen receipt is incomplete.");
     return result;
-  }
-  if (entry.operation === "pm.decisions.create") {
-    const decision = await client.createPmDecision(entry.request.body);
-    if (!decision.id) throw new Error("Proposal receipt is incomplete.");
-    return { decision };
   }
   if (entry.operation === "cards.patch") {
     const result = await client.updateBoardCard(
@@ -336,15 +247,13 @@ async function send(entry, lease = null) {
       entry.operation,
     )
   ) {
-    const { ref, body } = entry.request;
-    const result =
-      entry.operation === "work.move"
-        ? await client.moveWork(ref, body)
-        : entry.operation === "work.group"
-          ? await client.groupWork(ref, body)
-          : entry.operation === "work.fold"
-            ? await client.foldWork(ref, body)
-            : await client.unfoldWork(ref, body);
+    const { ref } = entry.request;
+    const body = groupingSendBody(entry);
+    const result = ["work.move", "work.group"].includes(entry.operation)
+      ? await client.moveWork(ref, body)
+      : entry.operation === "work.fold"
+        ? await client.foldWork(ref, body)
+        : await client.unfoldWork(ref, body);
     if (!result.work?.ref) throw new Error("Grouping receipt is incomplete.");
     return result;
   }
@@ -419,79 +328,6 @@ async function send(entry, lease = null) {
   }
   if (entry.operation === "events.create")
     return client.createEvent(entry.request);
-  if (entry.operation === "pm.decision.answer") {
-    const decision =
-      entry.receipt?.decision ||
-      (await client.answerPmDecision(
-        entry.request.decision_id,
-        entry.request.answer,
-      ));
-    if (!decision.id) throw new Error("Decision receipt is incomplete.");
-    entry.receipt = { ...entry.receipt, decision };
-    await persist(entry, lease);
-    commitInboxView(entry.scope, { decision });
-    if (!entry.request.autoApply) return { decision };
-    if (!active(entry))
-      throw new Error("The submitting identity is no longer active.");
-    // Persist each stage's original key and base before sending. A replayed
-    // dispatch receipt describes admission, so read the current action once to
-    // capture the separate read-back base; never refresh an already saved base.
-    if (!entry.request.autoDispatch) {
-      const base = await client.getPmAction(decision.action_id);
-      if (
-        base.id !== decision.action_id ||
-        !Number.isInteger(base.revision) ||
-        !Number.isInteger(decision.revision)
-      )
-        throw new Error("Delivery base is incomplete.");
-      if (!active(entry))
-        throw new Error("The submitting identity is no longer active.");
-      entry.request.autoDispatch = {
-        request_key: await autoApplyStageKey(entry, "autoDispatch"),
-        if_revision: decision.revision,
-        if_action_revision: base.revision,
-      };
-      await persist(entry, lease);
-    }
-    let action = entry.receipt.dispatchedAction;
-    if (!action) {
-      action = await client.dispatchPmDecision(
-        decision.id,
-        entry.request.autoDispatch,
-      );
-      if (action.id !== decision.action_id)
-        throw new Error("Action receipt is incomplete.");
-      entry.receipt = { ...entry.receipt, dispatchedAction: action };
-      await persist(entry, lease);
-    }
-    if (action.status !== "failed") {
-      if (!active(entry))
-        throw new Error("The submitting identity is no longer active.");
-      if (!entry.request.autoReconcile) {
-        const base = await client.getPmAction(action.id);
-        if (base.id !== action.id || !Number.isInteger(base.revision))
-          throw new Error("Read-back base is incomplete.");
-        if (!active(entry))
-          throw new Error("The submitting identity is no longer active.");
-        entry.request.autoReconcile = {
-          request_key: await autoApplyStageKey(entry, "autoReconcile"),
-          if_revision: base.revision,
-        };
-        await persist(entry, lease);
-      }
-      action =
-        entry.receipt.reconciledAction ||
-        (await client.reconcilePmAction(
-          action.id,
-          entry.request.autoReconcile,
-        ));
-      if (action.id !== decision.action_id)
-        throw new Error("Read-back receipt is incomplete.");
-      entry.receipt = { ...entry.receipt, reconciledAction: action };
-      await persist(entry, lease);
-    }
-    return { decision, action };
-  }
   throw Object.assign(new Error("Unknown saved operation"), { status: 400 });
 }
 
@@ -500,9 +336,7 @@ async function send(entry, lease = null) {
  * receipt recovered later keeps its own time instead of looking new.
  */
 function confirm(entry, result = null, confirmedAt = null) {
-  const decision = result?.decision || entry.receipt?.decision;
-  if (entry.operation === "pm.decision.answer" && decision)
-    commitInboxView(entry.scope, { decision });
+  forgetSend(entry.key);
   mutationOutbox.update((rows) =>
     rows.filter((row) => row.key !== entry.key || row.scope !== entry.scope),
   );
@@ -591,64 +425,6 @@ export function enqueueAuthoring({ operation, body, id = "", ...options }) {
         actor_id: JSON.parse(get(localWorkScope))[3],
       },
     },
-  });
-}
-
-export function inboxControlLabel(action) {
-  return (
-    {
-      read: "Mark read",
-      archive: "Archive initiative",
-      dispatch: "Deliver approved instruction",
-      reconcile: "Check source receipt",
-      acknowledge: "Acknowledge delivery",
-    }[action] || "Inbox action"
-  );
-}
-
-export function enqueueInboxControls({ draft, ...options }) {
-  if (!draft?.items?.length || draft.items.length > 100)
-    throw new Error("Select at most 100 inbox controls.");
-  const items = draft.items.map((item) => {
-    if (
-      !item.id ||
-      !["read", "archive", "dispatch", "reconcile", "acknowledge"].includes(
-        item.action,
-      )
-    )
-      throw new Error("Review the saved inbox control.");
-    const body = { ...item.body, request_key: randomUUID() };
-    if (
-      item.action === "read"
-        ? body.group_ref !== item.id ||
-          !body.expected_newest_event_cursor?.id ||
-          !body.expected_newest_event_cursor?.ts
-        : item.action === "archive"
-          ? !Number.isInteger(body.if_version) ||
-            body.if_version < 0 ||
-            !body.if_lifecycle ||
-            !("archived_at" in body.if_lifecycle) ||
-            !("trashed_at" in body.if_lifecycle) ||
-            typeof body.if_latest_observation_id !== "string"
-          : !Number.isInteger(body.if_revision) ||
-            body.if_revision < 1 ||
-            (item.action === "dispatch" &&
-              (!Number.isInteger(body.if_action_revision) ||
-                body.if_action_revision < 1))
-    )
-      throw new Error("Load the current inbox item before saving this action.");
-    return { ...item, body };
-  });
-  return enqueueLocalMutation({
-    ...options,
-    key: randomUUID(),
-    operation: "inbox.controls",
-    request: { items },
-    draft,
-    title: "Inbox request",
-    preview: items
-      .map((item) => `${inboxControlLabel(item.action)}: ${item.title}`)
-      .join("\n"),
   });
 }
 
@@ -783,34 +559,6 @@ export async function enqueueAttachment({ file, refs, target, href }) {
   }
 }
 
-export function enqueuePmDecisionAnswer({
-  decisionId,
-  revision,
-  approve,
-  text,
-  autoApply = false,
-  ...options
-}) {
-  const key = randomUUID();
-  const actor_id = JSON.parse(get(localWorkScope))[3];
-  return enqueueLocalMutation({
-    ...options,
-    key,
-    operation: "pm.decision.answer",
-    request: {
-      decision_id: decisionId,
-      autoApply,
-      ...(autoApply
-        ? {
-            autoDispatchKey: randomUUID(),
-            autoReconcileKey: randomUUID(),
-          }
-        : {}),
-      answer: { request_key: key, actor_id, revision, approve, text },
-    },
-  });
-}
-
 export const DASHBOARD_PINS_TARGET = "workspace:dashboard-pins";
 
 // Same-tab edits made in one millisecond still keep the order they were made.
@@ -832,16 +580,6 @@ export function enqueueDashboardPin({ op, ref, ...options }) {
     target: DASHBOARD_PINS_TARGET,
     operation: PINS_OPERATION,
     request: { op, ref, order: lastPinOrder, request_key: key },
-  });
-}
-
-/** Undo an accepted batch; ungrouping by key is idempotent, so replay-safe. */
-export function enqueueCurationUngroup({ key: batchKey, ...options }) {
-  return enqueueLocalMutation({
-    ...options,
-    key: randomUUID(),
-    operation: "curation.ungroup",
-    request: { body: { key: batchKey } },
   });
 }
 
@@ -986,8 +724,11 @@ async function attempt(entry) {
       return;
     }
     const saved = latest.value;
-    if (saved.state === "attention" || saved.nextAt > Date.now()) return;
-    entry = saved;
+    // Revive and send under one lock hold, so an older tab waiting on the lock
+    // finds the row sent rather than failing it again.
+    const due = saved.nextAt <= Date.now() || retryRequested(saved);
+    if (!due || !claimSend(saved)) return;
+    entry = saved.state === "attention" ? { ...saved, failure: null } : saved;
     if (replayExpired(entry.createdAt)) throw expiredReplayError();
     const fingerprint = await intentFingerprint(entry.request);
     const records = await listLocalWork(entry.scope, "mutation", {
@@ -1129,30 +870,9 @@ async function attempt(entry) {
       volatile.delete(entry.key);
       return;
     }
-    entry.failure = mutationFailure(
-      error,
-      entry.operation === "artifacts.attachments.create"
-        ? "file"
-        : ["cards.move", "work.move", "pm.decisions.create"].includes(
-              entry.operation,
-            )
-          ? "move"
-          : entry.operation === "cards.patch"
-            ? "assignment"
-            : entry.operation === "inbox.controls"
-              ? "inbox action"
-              : entry.operation === "events.lifecycle"
-                ? "event action"
-                : entry.operation === "docs.lifecycle"
-                  ? "document action"
-                  : entry.operation === "topics.patch"
-                    ? "topic edit"
-                    : entry.operation === "notifications.settings.set"
-                      ? "notification settings"
-                      : entry.operation.startsWith("work.") &&
-                          entry.operation !== "work.create"
-                        ? "grouping change"
-                        : "response",
+    entry.failure = stampFailure(
+      mutationFailure(error, failureSubject(entry.operation)),
+      entry.key,
     );
     entry.state = entry.failure.state;
     entry.nextAt =
@@ -1201,59 +921,9 @@ export async function recoverMutations() {
       });
       if (scope !== get(localWorkScope) || !canUseLocalWorkScope(scope))
         continue;
-      // A tab can mount after a batch already confirmed elsewhere. Recover
-      // its delivery display from the persisted receipt, without replaying
-      // confirmation events, clearing drafts or issuing historical refreshes.
-      mutationConfirmations.update((previous) => {
-        const next = { ...previous };
-        for (const record of records) {
-          const receipt = record.confirmation;
-          const submitted = record.submission;
-          if (!record.deleted || record.deletionReason !== "confirmed")
-            continue;
-          const current = next[submitted?.target];
-          if (
-            (current?.confirmedAt ?? current?.createdAt ?? 0) >
-            submitted?.confirmedAt
-          )
-            continue;
-          // Another tab's pin edit landed: its receipt is core's newer set.
-          if (
-            submitted?.operation === PINS_OPERATION &&
-            Array.isArray(receipt?.document_refs)
-          ) {
-            next[submitted.target] = {
-              key: record.target,
-              scope,
-              epoch: record.epoch,
-              target: submitted.target,
-              operation: submitted.operation,
-              state: "sent",
-              confirmedAt: submitted.confirmedAt,
-              result: receipt,
-            };
-            continue;
-          }
-          if (
-            submitted?.operation !== "docs.lifecycle" ||
-            !Array.isArray(receipt?.documents)
-          )
-            continue;
-          next[submitted.target] = {
-            key: record.target,
-            scope,
-            epoch: record.epoch,
-            target: submitted.target,
-            operation: submitted.operation,
-            state: "sent",
-            confirmedAt: submitted.confirmedAt,
-            receipt,
-            result: receipt,
-            request: { items: receipt.documents.map(({ id }) => ({ id })) },
-          };
-        }
-        return next;
-      });
+      mutationConfirmations.update((previous) =>
+        recoveredReceipts(previous, records, scope),
+      );
       const rows = new Map(
         records
           .filter(
@@ -1269,7 +939,10 @@ export async function recoverMutations() {
         else rows.set(key, entry);
       }
       for (const entry of get(mutationOutbox)) {
-        if (!active(entry) || rows.has(entry.key)) continue;
+        if (!active(entry)) continue;
+        const row = rows.get(entry.key);
+        if (row && visible(row)) continue;
+        forgetSend(entry.key);
         const latest = await loadLocalWorkRecord(scope, "mutation", entry.key);
         if (latest?.deleted && latest.deletionReason === "confirmed")
           confirm(entry, latest.confirmation, latest.submission?.confirmedAt);
@@ -1278,9 +951,13 @@ export async function recoverMutations() {
         .filter((entry) => active(entry) && visible(entry))
         .sort((a, b) => a.createdAt - b.createdAt);
       for (const entry of entries) {
-        if (replayExpired(entry.createdAt) && !entry.failure?.expired) {
+        const failure = attentionFailure(
+          entry,
+          replayExpired(entry.createdAt) && expiredReplayError(),
+        );
+        if (failure) {
           entry.state = "attention";
-          entry.failure = mutationFailure(expiredReplayError());
+          entry.failure = failure;
           volatile.set(entry.key, entry);
           try {
             await persist(entry);
@@ -1297,18 +974,31 @@ export async function recoverMutations() {
       if (navigator.onLine !== false) {
         const due = entries.find(
           (entry) =>
-            entry.state !== "attention" &&
-            entry.nextAt <= Date.now() &&
+            (entry.state !== "attention" || sendableAttention(entry)) &&
+            isKnownOperation(entry.operation) &&
+            (entry.nextAt <= Date.now() || retryRequested(entry)) &&
             !pinEditWaits(entry, entries),
         );
         if (due) {
-          await attempt(due);
+          try {
+            await attempt(due);
+          } catch (error) {
+            // Never stop draining silently: say so, and try again shortly.
+            console.error("Outbox send failed unexpectedly.", error);
+            requested = false;
+            timer = setTimeout(requestRecovery, 5_000);
+            break;
+          }
           requested = true;
           continue;
         }
       }
       const next = entries
-        .filter((entry) => entry.state !== "attention")
+        .filter(
+          (e) =>
+            (e.state !== "attention" || sendableAttention(e)) &&
+            isKnownOperation(e.operation),
+        )
         .map((entry) => entry.nextAt);
       if (next.length && navigator.onLine !== false)
         timer = setTimeout(
@@ -1322,34 +1012,9 @@ export async function recoverMutations() {
   }
 }
 
-/**
- * Retire a saved mutation after its replacement is already persisted.
- * The record stays as `superseded` so a crash cannot drop the only copy
- * before the new intent is durable.
- */
-export async function supersedeLocalMutation(
-  key,
-  { replacementKey = "" } = {},
-) {
-  const entry = get(mutationOutbox).find((row) => row.key === key);
-  if (!entry || !active(entry) || entry.state === "superseded") return false;
-  const saved = {
-    ...snapshot(entry),
-    state: "superseded",
-    ...(replacementKey ? { replacementKey } : {}),
-  };
-  await persist(saved);
-  volatile.delete(key);
-  mutationOutbox.update((rows) =>
-    rows.filter((row) => row.key !== key || row.scope !== entry.scope),
-  );
-  requestRecovery();
-  return true;
-}
-
 export async function retryMutation(key, { asNew = false } = {}) {
   const entry = get(mutationOutbox).find((row) => row.key === key);
-  if (!entry || !active(entry)) return;
+  if (!entry || !active(entry) || policyEditConflict(entry)) return;
   if (replayExpired(entry.createdAt)) {
     if (!asNew) {
       requestRecovery();
@@ -1387,6 +1052,10 @@ export async function retryMutation(key, { asNew = false } = {}) {
     requestRecovery();
     return;
   }
+  if (retryInLock(entry)) {
+    requestRetry(key);
+    return requestRecovery();
+  }
   entry.state = "pending";
   entry.nextAt = Date.now();
   volatile.set(key, entry);
@@ -1399,6 +1068,16 @@ export async function retryMutation(key, { asNew = false } = {}) {
       Object.assign(error, { localPersistence: true }),
     );
   }
+  requestRecovery();
+}
+
+/** Drop a saved request the reader no longer wants sent (kept as history). */
+export async function discardMutation(key) {
+  const entry = get(mutationOutbox).find((row) => row.key === key);
+  if (!entry || !active(entry) || entry.state !== "attention") return;
+  await persist({ ...entry, state: "superseded", discarded: true });
+  forgetSend(key);
+  volatile.delete(key);
   requestRecovery();
 }
 

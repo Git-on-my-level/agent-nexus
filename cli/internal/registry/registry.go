@@ -273,19 +273,19 @@ func parseHelp(content []byte) (HelpRegistry, error) {
 }
 
 func sideEffectClass(cmd Command) string {
-	if cmd.CommandID == "asks.presentation.get" {
+	if cmd.CommandID == "asks.presentation.get" || cmd.CommandID == "asks.lint" || cmd.CommandID == "rulings.test" {
 		return "read_only"
 	}
 	if cmd.CommandID == "asks.revise" || cmd.CommandID == "asks.retire" {
 		return "remote_coordination_write"
 	}
-	if cmd.CLIPath == "work move" || strings.HasPrefix(cmd.CLIPath, "initiative ") {
+	if cmd.CLIPath == "work move" {
 		return "remote_coordination_write"
 	}
 	if cmd.CLIPath == "work cadence" || cmd.CLIPath == "work goal" || cmd.CLIPath == "work receipt" {
 		return "remote_coordination_write"
 	}
-	if cmd.CLIPath == "pm card" || cmd.CLIPath == "pm context" || cmd.CommandID == "refs.resolve" || cmd.CommandID == "series.query" || cmd.CommandID == "series.show" || cmd.CommandID == "series.list" || cmd.CommandID == "adapters.list" {
+	if cmd.CommandID == "refs.resolve" || cmd.CommandID == "series.query" || cmd.CommandID == "series.show" || cmd.CommandID == "series.list" || cmd.CommandID == "adapters.list" {
 		return "read_only"
 	}
 	if strings.HasPrefix(cmd.CLIPath, "config ") {

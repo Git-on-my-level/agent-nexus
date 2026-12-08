@@ -4,8 +4,7 @@ Work context is a deterministic projection, not a scheduler or a second task
 store. `anx context <card> --brief` (also `anx work briefing <card>`) reads one
 visible commitment, its latest stored source observation, freshness and current
 attributed checkpoint. It does not contact the upstream system or scan history.
-Use `anx pm context --work-ref <card>` for decisions; the briefing explicitly
-states that decision history is not included and grants no approval.
+Use `anx orient` for asks and answers that need your attention.
 
 ## Sources and portability
 

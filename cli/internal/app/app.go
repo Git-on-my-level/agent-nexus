@@ -252,7 +252,8 @@ func (a *App) Run(args []string) int {
 		a.writeUpdateFollowUpWarnings(a.attributionWarnings)
 		a.attributionWarnings = nil
 	}
-	if (!isGoTestBinary() || a.runScheduledMaintenanceInTests) && cmdPeek != "integrations" && cmdPeek != "git" && cmdPeek != "sync" {
+	skipMaintenance := result != nil && result.SkipScheduledMaintenance
+	if !skipMaintenance && (!isGoTestBinary() || a.runScheduledMaintenanceInTests) && cmdPeek != "integrations" && cmdPeek != "git" && cmdPeek != "sync" {
 		if !strings.HasPrefix(identity.Command, "update") {
 			a.maybeScheduleSkillsRefresh(identity.Command, result, resolved.ConfigDir)
 		}
@@ -268,7 +269,7 @@ func (a *App) Run(args []string) int {
 	}
 
 	if result != nil && result.RawWritten {
-		return 0
+		return result.ExitCode
 	}
 	var value any
 	if result != nil {
@@ -319,28 +320,20 @@ func (a *App) Run(args []string) int {
 	if result != nil {
 		actions = append(result.NextActions, actions...)
 	}
-	a.writeAskAutoCreatedWarning(warnings)
 	openURL := a.decorateWebURL(resolved, identity.Command, value)
 	if root, ok := value.(map[string]any); ok {
 		if ref := ensureCreatedRef(identity.Command, root); ref != "" && !resolved.JSON {
 			a.writeOutput(a.Stdout, ref+"\n")
 		}
 	}
+	exitCode := 0
+	if result != nil {
+		exitCode = result.ExitCode
+	}
 	if err := a.renderEnvelope(a.Stdout, resolved.JSON, output.Envelope{OK: true, Command: identity.Command, Result: value, Workspace: commandWorkspace(result), Warnings: warnings, NextActions: actions, OpenURL: openURL}, resolved.Verbose || resolved.Headers); err != nil {
 		return 1
 	}
-	return 0
-}
-
-func (a *App) writeAskAutoCreatedWarning(warnings []output.Warning) {
-	if a == nil || a.Stderr == nil {
-		return
-	}
-	for _, warning := range warnings {
-		if warning.Code == askAutoCreatedCardCode {
-			fmt.Fprintf(a.Stderr, "warning: %s\n", warning.Message)
-		}
-	}
+	return exitCode
 }
 
 func needsAgentIdentity(args []string) bool {
@@ -360,9 +353,11 @@ func needsAgentIdentity(args []string) bool {
 		return false
 	}
 	switch args[0] {
+	case "rulings":
+		return false // Resolve auth during refresh, after checking the local projection.
 	case "api":
 		return len(args) > 1 && args[1] != "call" && !isHelpToken(args[1])
-	case "help", "version", "doctor", "config", "update", "install", "skills", "integrations", "git", "sync", "hook", "bridge", "concepts", "primitives", "meta", "host", "runs", "auth", "link":
+	case "help", "version", "doctor", "config", "update", "install", "skills", "integrations", "git", "sync", "hook", "bridge", "concepts", "primitives", "meta", "host", "runs", "auth", "access", "link":
 		return false
 	}
 	return true
@@ -390,12 +385,14 @@ func (a *App) renderEnvelope(w io.Writer, jsonMode bool, envelope output.Envelop
 }
 
 type commandResult struct {
-	Workspace   any
-	Data        any
-	Text        string
-	RawWritten  bool
-	Warnings    []output.Warning
-	NextActions []output.NextAction
+	ExitCode                 int
+	Workspace                any
+	Data                     any
+	Text                     string
+	RawWritten               bool
+	Warnings                 []output.Warning
+	NextActions              []output.NextAction
+	SkipScheduledMaintenance bool
 }
 
 func (a *App) renderError(identity machineCommandIdentity, jsonMode bool, err error) int {
@@ -433,16 +430,17 @@ func (a *App) renderError(identity machineCommandIdentity, jsonMode bool, err er
 func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
 	fs := newSilentFlagSet("anx")
 	var (
-		jsonFlag      trackedBool
-		baseURLFlag   trackedString
-		workspaceFlag trackedString
-		asFlag        trackedString
-		configDirFlag trackedString
-		noColorFlag   trackedBool
-		verboseFlag   trackedBool
-		headersFlag   trackedBool
-		timeoutFlag   trackedDuration
-		versionFlag   trackedBool
+		jsonFlag          trackedBool
+		baseURLFlag       trackedString
+		workspaceFlag     trackedString
+		asFlag            trackedString
+		configDirFlag     trackedString
+		noColorFlag       trackedBool
+		verboseFlag       trackedBool
+		headersFlag       trackedBool
+		timeoutFlag       trackedDuration
+		versionFlag       trackedBool
+		createPersonaFlag trackedBool
 	)
 	fs.Var(&jsonFlag, "json", "Emit JSON envelope output")
 	fs.Var(&baseURLFlag, "base-url", "Core base URL")
@@ -454,6 +452,7 @@ func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
 	fs.Var(&headersFlag, "headers", "Include response status and headers in default text output (non-JSON)")
 	fs.Var(&timeoutFlag, "timeout", "Total HTTP exchange budget including retries (default 120s; default read attempt 40s, at least 30s; connect/TLS at most 10s each)")
 	fs.Var(&versionFlag, "version", "Print CLI/runtime version details")
+	fs.Var(&createPersonaFlag, "create-persona", "Register an explicit --as or ANX_AS name that is not yet a persona")
 
 	var helpRequested bool
 	if err := fs.Parse(args); err != nil {
@@ -490,6 +489,9 @@ func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
 	}
 	if timeoutFlag.set {
 		overrides.Timeout = &timeoutFlag.value
+	}
+	if createPersonaFlag.set {
+		overrides.CreatePersona = &createPersonaFlag.value
 	}
 	protectedValues := globalScanValueTokens(fs.Args())
 	captureTrailingJSONOverride(fs.Args(), &overrides, protectedValues)
@@ -662,7 +664,7 @@ func normalizeTrailingGlobalFlags(args []string, overrides *config.Overrides, pr
 				return nil, errnorm.Usage("invalid_flags", fmt.Sprintf("invalid value for --timeout: %s", err.Error()))
 			}
 			overrides.Timeout = &parsed
-		case "no-color", "verbose", "headers":
+		case "no-color", "verbose", "headers", "create-persona":
 			flagValue := true
 			if hasValue {
 				parsed, err := strconvParseBool(value)
@@ -678,6 +680,8 @@ func normalizeTrailingGlobalFlags(args []string, overrides *config.Overrides, pr
 				overrides.Verbose = &flagValue
 			case "headers":
 				overrides.Headers = &flagValue
+			case "create-persona":
+				overrides.CreatePersona = &flagValue
 			}
 		default:
 			filtered = append(filtered, token)

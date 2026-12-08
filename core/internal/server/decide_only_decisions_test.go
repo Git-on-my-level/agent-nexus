@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"testing"
 
@@ -109,22 +110,15 @@ func TestDecideHoldsOnlyDecisions(t *testing.T) {
 	if list["rulings"].([]any)[0].(map[string]any)["uses"].(float64) != 2 {
 		t.Fatalf("a retried covered ask must count once: %v", list)
 	}
-	// A client that applied the ruling before filing reports the use.
-	status, p = hostHTTP(t, "POST", env.server.URL+"/rulings/"+rulingID+"/applied", asker.AccessToken, map[string]any{})
-	hostStatus(t, status, 200, p)
-	status, list = hostHTTP(t, "GET", env.server.URL+"/rulings", asker.AccessToken, nil)
-	if list["rulings"].([]any)[0].(map[string]any)["uses"].(float64) != 3 {
-		t.Fatalf("an applied use must be counted: %v", list)
-	}
 	// --again reaches the human even when a ruling exists: the facts changed.
 	status, again := file("Rerun the counts-only diagnostic?", map[string]any{"again": true})
 	hostStatus(t, status, 201, again)
 	status, p = hostHTTP(t, "POST", env.server.URL+"/rulings/"+rulingID+"/revoke", human.AccessToken, map[string]any{})
 	hostStatus(t, status, 200, p)
 
-	// "Not a decision" binds the requester and the dated pattern: the next
-	// day's digest is told, not asked.
-	status, digest := file("Daily digest 2026-11-12: change any priorities?", nil)
+	// A not_a_decision ruling is scoped to the requester and exact title.
+	digestTitle := "Daily digest 2026-11-12: change any priorities?"
+	status, digest := file(digestTitle, nil)
 	hostStatus(t, status, 201, digest)
 	digestID := anyString(digest["event"].(map[string]any)["id"])
 	// A ruling is made from an ask the human has dealt with, never an open one.
@@ -134,18 +128,32 @@ func TestDecideHoldsOnlyDecisions(t *testing.T) {
 	hostStatus(t, status, 200, p)
 	status, p = hostHTTP(t, "POST", env.server.URL+"/rulings", human.AccessToken, map[string]any{"ask_ref": "event:" + digestID, "kind": "not_a_decision"})
 	hostStatus(t, status, 201, p)
+	notADecisionID := p["ruling"].(map[string]any)["id"]
+
 	before := len(brief(human.AccessToken)["decisions"].([]any))
-	status, told := file("Daily digest 2026-11-13: change any priorities?", nil)
-	hostStatus(t, status, 200, told)
-	if told["redirected"] != "tell" {
-		t.Fatalf("the next digest must be redirected: %v", told)
+	// The next date is a different title now that digit folding is gone.
+	status, next := file("Daily digest 2026-11-13: change any priorities?", nil)
+	hostStatus(t, status, http.StatusCreated, next)
+	nextEvent := next["event"].(map[string]any)
+	if next["redirected"] != nil || nextEvent["type"] != "human_attention_requested" || nextEvent["payload"].(map[string]any)["kind"] != "ask" {
+		t.Fatalf("the next digest must file a new ask: %v", next)
+	}
+	if got := len(brief(human.AccessToken)["decisions"].([]any)); got != before+1 {
+		t.Fatalf("decisions grew from %d to %d, want %d", before, got, before+1)
+	}
+
+	status, told := file(digestTitle, nil)
+	hostStatus(t, status, http.StatusCreated, told)
+	toldEvent := told["event"].(map[string]any)
+	if told["redirected"] != "tell" || toldEvent["type"] != "message_posted" || toldEvent["payload"].(map[string]any)["redirected_by_ruling"] != "ruling:"+anyString(notADecisionID) {
+		t.Fatalf("the matching digest must be redirected by its ruling: %v", told)
 	}
 	after := brief(human.AccessToken)
-	if got := len(after["decisions"].([]any)); got != before {
-		t.Fatalf("decisions grew from %d to %d", before, got)
+	if got := len(after["decisions"].([]any)); got != before+1 {
+		t.Fatalf("redirect changed the decision count to %d, want %d", got, before+1)
 	}
 	fyi := after["fyi"].([]any)
-	if len(fyi) != 1 || anyString(fyi[0].(map[string]any)["title"]) != "Daily digest 2026-11-13: change any priorities?" || anyString(fyi[0].(map[string]any)["text"]) != "The nightly report ran." {
+	if len(fyi) != 1 || anyString(fyi[0].(map[string]any)["title"]) != digestTitle || anyString(fyi[0].(map[string]any)["text"]) != "The nightly report ran." {
 		t.Fatalf("fyi=%v", fyi)
 	}
 }

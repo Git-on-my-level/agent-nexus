@@ -17,70 +17,71 @@ repo and live in the private `agent-nexus-saas/controlplane` repo.
 `anx-core` reads configuration from flags (highest priority) and environment
 variables.
 
-The `--compact-access-migration` / `ANX_COMPACT_ACCESS_MIGRATION` worker is
-on by default; readers switch only after workspace certification.
 `--compact-access-legacy-reads` / `ANX_COMPACT_ACCESS_LEGACY_READS` forces legacy
-reads before serving on restart; the linked runbook also gives the immediate
-SQL rollback for a running core. See [compact access shadow migration](compact-access-shadow.md)
-for certified reader cutover, stable edge IDs, verified file reclamation and
-rollback. Default activation awaits the documented retention decision.
+reads before serving on restart. Migration 150 retires the legacy exact-edge
+ledger, so after a workspace reaches 150 the compact ledger is the only reader
+and rollback is restore-only. The switch is a no-op once the legacy ledger is
+gone; it never writes `force_legacy` after 150. See
+[compact access shadow migration](compact-access-shadow.md) for stable edge IDs,
+verified file reclamation and rollback.
 
-| Purpose                                                                                                                                                                           | Flag                            | Env                                       | Default                                                                    |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------- |
-| Workspace root (SQLite + artifacts)                                                                                                                                               | `--workspace-root`              | `ANX_WORKSPACE_ROOT`                      | `.anx-workspace`                                                           |
-| Blob backend selector                                                                                                                                                             | `--blob-backend`                | `ANX_BLOB_BACKEND`                        | `filesystem`                                                               |
-| Filesystem/object blob root                                                                                                                                                       | `--blob-root`                   | `ANX_BLOB_ROOT`                           | workspace `artifacts/content/`                                             |
-| Listen host                                                                                                                                                                       | `--host`                        | `ANX_HOST`                                | `127.0.0.1`                                                                |
-| Listen port                                                                                                                                                                       | `--port`                        | `ANX_PORT`                                | `8000`                                                                     |
-| Full listen address (overrides host+port)                                                                                                                                         | `--listen-addr`                 | `ANX_LISTEN_ADDR`                         | unset                                                                      |
-| Schema path                                                                                                                                                                       | `--schema-path`                 | `ANX_SCHEMA_PATH`                         | `../contracts/anx-schema.yaml`                                             |
-| Core instance identifier                                                                                                                                                          | `--core-instance-id`            | `ANX_CORE_INSTANCE_ID`                    | `core-local`                                                               |
-| Core base URL for wake-packet links                                                                                                                                               | n/a                             | `ANX_CORE_BASE_URL`                       | derived from listen address                                                |
-| Public workspace web UI URL for host enrollment (for example `https://example.com/o/acme/w/main`)                                                                                 | `--public-web-ui-workspace-url` | `ANX_PUBLIC_WEB_UI_WORKSPACE_URL`         | unset; enrollment returns the code without a link                          |
-| Workspace web UI root for browser links, advertised as `web_url` in `/meta/handshake` (for example `https://example.com/o/acme/w/main`); clients link refs as `<web_url>/r/<ref>` | `--web-base-url`                | `ANX_WEB_BASE_URL`                        | `ANX_PUBLIC_WEB_UI_WORKSPACE_URL` when set; otherwise `web_url` is omitted |
-| Durable workspace id for wake routing                                                                                                                                             | n/a                             | `ANX_WORKSPACE_ID`                        | `ws_main`                                                                  |
-| Workspace display name for wake packets                                                                                                                                           | n/a                             | `ANX_WORKSPACE_NAME`                      | `Main`                                                                     |
-| Answer wake quiet window per requesting agent                                                                                                                                     | n/a                             | `ANX_ANSWER_WAKE_QUIET_WINDOW`            | `60s`                                                                      |
-| Flush answer wake when no asks remain                                                                                                                                             | n/a                             | `ANX_ANSWER_WAKE_FLUSH_WHEN_NO_OPEN_ASKS` | `true`                                                                     |
-| Enable embedded wake-routing sidecar                                                                                                                                              | n/a                             | `ANX_SIDECAR_ROUTER_ENABLED`              | `true`                                                                     |
-| Embedded router state path                                                                                                                                                        | n/a                             | `ANX_SIDECAR_ROUTER_STATE_PATH`           | `<workspace-root>/router/router-state.json`                                |
-| Embedded router poll interval                                                                                                                                                     | n/a                             | `ANX_SIDECAR_ROUTER_POLL_INTERVAL`        | `1s`                                                                       |
-| Embedded router principal cache TTL                                                                                                                                               | n/a                             | `ANX_SIDECAR_ROUTER_PRINCIPAL_CACHE_TTL`  | `60s`                                                                      |
-| Bootstrap token for first principal registration                                                                                                                                  | n/a                             | `ANX_BOOTSTRAP_TOKEN`                     | unset                                                                      |
-| WebAuthn RP ID                                                                                                                                                                    | n/a                             | `ANX_WEBAUTHN_RPID`                       | derived from browser origin host                                           |
-| WebAuthn origin                                                                                                                                                                   | n/a                             | `ANX_WEBAUTHN_ORIGIN`                     | derived from browser request origin                                        |
-| WebAuthn allowed origins                                                                                                                                                          | n/a                             | `ANX_WEBAUTHN_ALLOWED_ORIGINS`            | unset                                                                      |
-| WebAuthn RP display name                                                                                                                                                          | n/a                             | `ANX_WEBAUTHN_RP_DISPLAY_NAME`            | `Agent Nexus`                                                              |
-| CORS allowed origins                                                                                                                                                              | n/a                             | `ANX_CORS_ALLOWED_ORIGINS`                | unset (CORS disabled)                                                      |
-| Enforce local workspace quotas on writes                                                                                                                                          | `--enforce-local-quotas`        | `ANX_ENFORCE_LOCAL_QUOTAS`                | `false`                                                                    |
-| Workspace storage quota (blob bytes plus canonical row content when measurable)                                                                                                   | n/a                             | `ANX_WORKSPACE_MAX_BLOB_BYTES`            | `1073741824`                                                               |
-| Workspace artifact quota                                                                                                                                                          | n/a                             | `ANX_WORKSPACE_MAX_ARTIFACTS`             | `100000`                                                                   |
-| Workspace document quota                                                                                                                                                          | n/a                             | `ANX_WORKSPACE_MAX_DOCUMENTS`             | `50000`                                                                    |
-| Workspace revision quota                                                                                                                                                          | n/a                             | `ANX_WORKSPACE_MAX_REVISIONS`             | `250000`                                                                   |
-| Max upload size per workspace write                                                                                                                                               | n/a                             | `ANX_WORKSPACE_MAX_UPLOAD_BYTES`          | `8388608`                                                                  |
-| Default JSON request body cap                                                                                                                                                     | n/a                             | `ANX_REQUEST_BODY_LIMIT_BYTES`            | `1048576`                                                                  |
-| Auth request body cap                                                                                                                                                             | n/a                             | `ANX_AUTH_REQUEST_BODY_LIMIT_BYTES`       | `262144`                                                                   |
-| Large content request body cap                                                                                                                                                    | n/a                             | `ANX_CONTENT_REQUEST_BODY_LIMIT_BYTES`    | `8388608`                                                                  |
-| Auth route rate limit per minute                                                                                                                                                  | n/a                             | `ANX_AUTH_ROUTE_RATE_LIMIT_PER_MINUTE`    | `600`                                                                      |
-| Auth route burst                                                                                                                                                                  | n/a                             | `ANX_AUTH_ROUTE_RATE_BURST`               | `100`                                                                      |
-| Write route rate limit per minute                                                                                                                                                 | n/a                             | `ANX_WRITE_ROUTE_RATE_LIMIT_PER_MINUTE`   | `1200`                                                                     |
-| Write route burst                                                                                                                                                                 | n/a                             | `ANX_WRITE_ROUTE_RATE_BURST`              | `200`                                                                      |
-| Graceful shutdown timeout                                                                                                                                                         | n/a                             | `ANX_SHUTDOWN_TIMEOUT`                    | `15s`                                                                      |
-| Enable the sequential SQLite WAL watchdog                                                                                                                                         | n/a                             | `ANX_SQLITE_WAL_WATCHDOG`                 | `true`                                                                     |
-| Delay between completed WAL watchdog runs                                                                                                                                         | n/a                             | `ANX_SQLITE_WAL_WATCHDOG_INTERVAL`        | `5m`                                                                       |
-| WAL-size threshold for the pinned-run streak                                                                                                                                      | n/a                             | `ANX_SQLITE_WAL_WARN_BYTES`               | `536870912` (512 MiB)                                                      |
-| Consecutive qualifying runs before one pinned WARN                                                                                                                                | n/a                             | `ANX_SQLITE_WAL_PINNED_RUNS`              | `3`                                                                        |
-| Connection-local busy timeout for conditional TRUNCATE                                                                                                                            | n/a                             | `ANX_SQLITE_WAL_TRUNCATE_BUSY_TIMEOUT`    | `250ms`                                                                    |
-| Per-connection SQLite `journal_size_limit`                                                                                                                                        | n/a                             | `ANX_SQLITE_JOURNAL_SIZE_LIMIT_BYTES`     | `67108864` (64 MiB)                                                        |
-| Maximum open workspace SQLite connections | n/a | `ANX_SQLITE_MAX_OPEN_CONNS` | `64`                                                                                                                                                                                                                                                         |
-| Maximum idle workspace SQLite connections | n/a | `ANX_SQLITE_MAX_IDLE_CONNS` | `8`                                                                                                                                                                                                                                                          |
-| Maximum lifetime of a recycled workspace SQLite connection | n/a | `ANX_SQLITE_CONN_MAX_LIFETIME` | `30m`                                                                                                                                                                                                                                    |
-| Maximum idle time of a recycled workspace SQLite connection | n/a | `ANX_SQLITE_CONN_MAX_IDLE_TIME` | `5m`                                                                                                                                                                                                                                   |
-| Enable bounded online incremental vacuum                                                                                                                                          | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM`           | `true`                                                                     |
-| Minimum freelist bytes before incremental vacuum                                                                                                                                  | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_BYTES` | `67108864` (64 MiB)                                               |
-| Minimum freelist share of page count before incremental vacuum                                                                                                                    | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT` | `10`                                                              |
-| Pages reclaimed per incremental-vacuum tick                                                                                                                                       | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_PAGES`     | `2048` (8 MiB at 4 KiB pages; maximum `65536`)                             |
-| Connection-local busy timeout for incremental vacuum                                                                                                                              | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_BUSY_TIMEOUT` | `250ms`                                                                 |
+| Purpose                                                                                                                                                                           | Flag                            | Env                                                  | Default                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------- |
+| Workspace root (SQLite + artifacts)                                                                                                                                               | `--workspace-root`              | `ANX_WORKSPACE_ROOT`                                 | `.anx-workspace`                                                           |
+| Blob backend selector                                                                                                                                                             | `--blob-backend`                | `ANX_BLOB_BACKEND`                                   | `filesystem`                                                               |
+| Filesystem/object blob root                                                                                                                                                       | `--blob-root`                   | `ANX_BLOB_ROOT`                                      | workspace `artifacts/content/`                                             |
+| Listen host                                                                                                                                                                       | `--host`                        | `ANX_HOST`                                           | `127.0.0.1`                                                                |
+| Listen port                                                                                                                                                                       | `--port`                        | `ANX_PORT`                                           | `8000`                                                                     |
+| Full listen address (overrides host+port)                                                                                                                                         | `--listen-addr`                 | `ANX_LISTEN_ADDR`                                    | unset                                                                      |
+| Schema path                                                                                                                                                                       | `--schema-path`                 | `ANX_SCHEMA_PATH`                                    | `../contracts/anx-schema.yaml`                                             |
+| Core instance identifier                                                                                                                                                          | `--core-instance-id`            | `ANX_CORE_INSTANCE_ID`                               | `core-local`                                                               |
+| Core base URL for wake-packet links                                                                                                                                               | n/a                             | `ANX_CORE_BASE_URL`                                  | derived from listen address                                                |
+| Public workspace web UI URL for host enrollment (for example `https://example.com/o/acme/w/main`)                                                                                 | `--public-web-ui-workspace-url` | `ANX_PUBLIC_WEB_UI_WORKSPACE_URL`                    | unset; enrollment returns the code without a link                          |
+| Workspace web UI root for browser links, advertised as `web_url` in `/meta/handshake` (for example `https://example.com/o/acme/w/main`); clients link refs as `<web_url>/r/<ref>` | `--web-base-url`                | `ANX_WEB_BASE_URL`                                   | `ANX_PUBLIC_WEB_UI_WORKSPACE_URL` when set; otherwise `web_url` is omitted |
+| Durable workspace id for wake routing                                                                                                                                             | n/a                             | `ANX_WORKSPACE_ID`                                   | `ws_main`                                                                  |
+| Workspace display name for wake packets                                                                                                                                           | n/a                             | `ANX_WORKSPACE_NAME`                                 | `Main`                                                                     |
+| Answer wake quiet window per requesting agent                                                                                                                                     | n/a                             | `ANX_ANSWER_WAKE_QUIET_WINDOW`                       | `60s`                                                                      |
+| Flush answer wake when no asks remain                                                                                                                                             | n/a                             | `ANX_ANSWER_WAKE_FLUSH_WHEN_NO_OPEN_ASKS`            | `true`                                                                     |
+| Enable embedded wake-routing sidecar                                                                                                                                              | n/a                             | `ANX_SIDECAR_ROUTER_ENABLED`                         | `true`                                                                     |
+| Embedded router state path                                                                                                                                                        | n/a                             | `ANX_SIDECAR_ROUTER_STATE_PATH`                      | `<workspace-root>/router/router-state.json`                                |
+| Embedded router poll interval                                                                                                                                                     | n/a                             | `ANX_SIDECAR_ROUTER_POLL_INTERVAL`                   | `1s`                                                                       |
+| Embedded router principal cache TTL                                                                                                                                               | n/a                             | `ANX_SIDECAR_ROUTER_PRINCIPAL_CACHE_TTL`             | `60s`                                                                      |
+| Bootstrap token for first principal registration                                                                                                                                  | n/a                             | `ANX_BOOTSTRAP_TOKEN`                                | unset                                                                      |
+| WebAuthn RP ID                                                                                                                                                                    | n/a                             | `ANX_WEBAUTHN_RPID`                                  | derived from browser origin host                                           |
+| WebAuthn origin                                                                                                                                                                   | n/a                             | `ANX_WEBAUTHN_ORIGIN`                                | derived from browser request origin                                        |
+| WebAuthn allowed origins                                                                                                                                                          | n/a                             | `ANX_WEBAUTHN_ALLOWED_ORIGINS`                       | unset                                                                      |
+| WebAuthn RP display name                                                                                                                                                          | n/a                             | `ANX_WEBAUTHN_RP_DISPLAY_NAME`                       | `Agent Nexus`                                                              |
+| CORS allowed origins                                                                                                                                                              | n/a                             | `ANX_CORS_ALLOWED_ORIGINS`                           | unset (CORS disabled)                                                      |
+| Enforce local workspace quotas on writes                                                                                                                                          | `--enforce-local-quotas`        | `ANX_ENFORCE_LOCAL_QUOTAS`                           | `false`                                                                    |
+| Workspace storage quota (blob bytes plus canonical row content when measurable)                                                                                                   | n/a                             | `ANX_WORKSPACE_MAX_BLOB_BYTES`                       | `1073741824`                                                               |
+| Workspace artifact quota                                                                                                                                                          | n/a                             | `ANX_WORKSPACE_MAX_ARTIFACTS`                        | `100000`                                                                   |
+| Workspace document quota                                                                                                                                                          | n/a                             | `ANX_WORKSPACE_MAX_DOCUMENTS`                        | `50000`                                                                    |
+| Workspace revision quota                                                                                                                                                          | n/a                             | `ANX_WORKSPACE_MAX_REVISIONS`                        | `250000`                                                                   |
+| Max upload size per workspace write                                                                                                                                               | n/a                             | `ANX_WORKSPACE_MAX_UPLOAD_BYTES`                     | `8388608`                                                                  |
+| Default JSON request body cap                                                                                                                                                     | n/a                             | `ANX_REQUEST_BODY_LIMIT_BYTES`                       | `1048576`                                                                  |
+| Auth request body cap                                                                                                                                                             | n/a                             | `ANX_AUTH_REQUEST_BODY_LIMIT_BYTES`                  | `262144`                                                                   |
+| Large content request body cap                                                                                                                                                    | n/a                             | `ANX_CONTENT_REQUEST_BODY_LIMIT_BYTES`               | `8388608`                                                                  |
+| Auth route rate limit per minute                                                                                                                                                  | n/a                             | `ANX_AUTH_ROUTE_RATE_LIMIT_PER_MINUTE`               | `600`                                                                      |
+| Auth route burst                                                                                                                                                                  | n/a                             | `ANX_AUTH_ROUTE_RATE_BURST`                          | `100`                                                                      |
+| Write route rate limit per minute                                                                                                                                                 | n/a                             | `ANX_WRITE_ROUTE_RATE_LIMIT_PER_MINUTE`              | `1200`                                                                     |
+| Write route burst                                                                                                                                                                 | n/a                             | `ANX_WRITE_ROUTE_RATE_BURST`                         | `200`                                                                      |
+| Graceful shutdown timeout                                                                                                                                                         | n/a                             | `ANX_SHUTDOWN_TIMEOUT`                               | `15s`                                                                      |
+| Enable the sequential SQLite WAL watchdog                                                                                                                                         | n/a                             | `ANX_SQLITE_WAL_WATCHDOG`                            | `true`                                                                     |
+| Delay between completed WAL watchdog runs                                                                                                                                         | n/a                             | `ANX_SQLITE_WAL_WATCHDOG_INTERVAL`                   | `5m`                                                                       |
+| WAL-size threshold for the pinned-run streak                                                                                                                                      | n/a                             | `ANX_SQLITE_WAL_WARN_BYTES`                          | `536870912` (512 MiB)                                                      |
+| Consecutive qualifying runs before one pinned WARN                                                                                                                                | n/a                             | `ANX_SQLITE_WAL_PINNED_RUNS`                         | `3`                                                                        |
+| Connection-local busy timeout for conditional TRUNCATE                                                                                                                            | n/a                             | `ANX_SQLITE_WAL_TRUNCATE_BUSY_TIMEOUT`               | `250ms`                                                                    |
+| Per-connection SQLite `journal_size_limit`                                                                                                                                        | n/a                             | `ANX_SQLITE_JOURNAL_SIZE_LIMIT_BYTES`                | `67108864` (64 MiB)                                                        |
+| Maximum open workspace SQLite connections                                                                                                                                         | n/a                             | `ANX_SQLITE_MAX_OPEN_CONNS`                          | `64`                                                                       |
+| Maximum idle workspace SQLite connections                                                                                                                                         | n/a                             | `ANX_SQLITE_MAX_IDLE_CONNS`                          | `8`                                                                        |
+| Maximum lifetime of a recycled workspace SQLite connection                                                                                                                        | n/a                             | `ANX_SQLITE_CONN_MAX_LIFETIME`                       | `30m`                                                                      |
+| Maximum idle time of a recycled workspace SQLite connection                                                                                                                       | n/a                             | `ANX_SQLITE_CONN_MAX_IDLE_TIME`                      | `5m`                                                                       |
+| Enable bounded online incremental vacuum                                                                                                                                          | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM`                      | `true`                                                                     |
+| Minimum freelist bytes before incremental vacuum                                                                                                                                  | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_BYTES`   | `67108864` (64 MiB)                                                        |
+| Minimum freelist share of page count before incremental vacuum                                                                                                                    | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT` | `10`                                                                       |
+| Pages reclaimed per incremental-vacuum tick                                                                                                                                       | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_PAGES`                | `512` initially, adaptive up to `4096`                                     |
+| Connection-local busy timeout for incremental vacuum                                                                                                                              | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_BUSY_TIMEOUT`         | `250ms`                                                                    |
+| Pack eligible atom bodies, artifact manifests and local blobs                                                                                                                     | n/a                             | `ANX_STORAGE_COMPRESSION`                            | `read-only`                                                                |
 
 ### SQLite WAL watchdog
 
@@ -123,28 +124,46 @@ hydrate related records while holding an outer cursor; do not set
 
 ### SQLite incremental vacuum
 
-The same watchdog tick can reclaim free pages online, but only on databases
-built with `auto_vacuum=INCREMENTAL` (the offline compaction helper produces
-that format). On an `auto_vacuum=NONE` database it is a no-op. When
-`freelist_count * page_size` is at least the absolute threshold **and**
-`freelist_count` is at least the configured percentage of `page_count`, the
-worker runs `PRAGMA incremental_vacuum(N)` with a short connection-local busy
-timeout. It reclaims at most `N` pages per tick, so writers are not held for a
-long transaction. A busy tick logs a maintenance failure and is retried on the
-next interval; it does not hold writers or retain partial work.
+New workspaces initialize SQLite with `auto_vacuum=INCREMENTAL` before
+creating any tables. By default, the watchdog reclaims pages in mode 2 when
+the freelist has at least 64 MiB and reaches either 10% of the page count or
+256 MiB. Setting `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT`
+explicitly requires that share along with the configured byte floor.
+A busy checkpoint, an
+oversized WAL, or a previously pinned watchdog sample defers the work.
+A small uncheckpointed tail can coexist with reclamation. Each attempt has
+a one-second work budget. SQLite uses the configured busy timeout, which
+defaults to 250 ms.
 
-`ANX_SQLITE_INCREMENTAL_VACUUM=false` disables the worker and ignores its
-tuning values. It runs on the WAL watchdog tick, so
-`ANX_SQLITE_WAL_WATCHDOG=false` also disables it and ignores these values. The
-thresholds and page budget are
-`ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_BYTES` (default 64 MiB),
-`ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT` (default 10),
-`ANX_SQLITE_INCREMENTAL_VACUUM_PAGES` (default 2048, maximum 65536) and
-`ANX_SQLITE_INCREMENTAL_VACUUM_BUSY_TIMEOUT` (default 250 ms). Reclaimed pages
-are logged as `stage=incremental_vacuum pages_reclaimed=...`. This online path
-does not replace the offline compaction needed to convert an existing
-`auto_vacuum=NONE` file; see
-[per-workspace SQLite compaction](../../deploy/sqlite-compaction.md).
+The adaptive budget starts at 512 pages per tick, grows after fast batches
+up to 4,096 pages, and shrinks after slow batches. Setting
+`ANX_SQLITE_INCREMENTAL_VACUUM_PAGES` chooses a fixed budget up to 65,536
+pages. The other knobs are
+`ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_BYTES`,
+`ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT` and
+`ANX_SQLITE_INCREMENTAL_VACUUM_BUSY_TIMEOUT`. The watchdog logs
+`stage=incremental_vacuum pages_reclaimed=...` on progress. Either
+`ANX_SQLITE_INCREMENTAL_VACUUM=false` or
+`ANX_SQLITE_WAL_WATCHDOG=false` disables online reclaim. To convert a mode-0
+database, see [per-workspace SQLite compaction](../../deploy/sqlite-compaction.md).
+
+### Workspace storage compression
+
+Phase 1 ships readers for both storage formats and keeps the v0.13.86 schema
+through migration 163. It writes raw values, treats `ANX_STORAGE_COMPRESSION=on`
+as `read-only`, and disables backfill and offline packing. The offline tool
+supports `--status`. Workspaces that have only used Phase 1 and earlier releases
+can roll back directly to v0.13.86, including new incremental auto-vacuum
+databases and databases the watchdog has vacuumed.
+
+Phase 2 runs migration 164 in every compression mode. The `on` mode then
+enables packed writes and background backfill. Verify a pre-upgrade backup
+and decoder-capable restore tooling before that rollout. Once migration 164
+runs, Phase 2 is forward-only relative to v0.13.86. A Phase 1 binary can serve
+the migrated schema and read packed values. To return to v0.13.86, restore a
+backup from before migration 164. See the
+[storage compression reference](storage-compression.md) for formats, progress,
+and offline operation.
 
 ### Browser links (`ANX_WEB_BASE_URL`)
 
@@ -308,6 +327,46 @@ Rollback:
   non-destructive, but there is no in-place downgrade.
 - Migrations 139 (v0.13.65), 142 and 147 are forward-only. A rollback to an
   older release requires restoring the backup taken before the first of them.
+
+## Migration 150: retire the legacy access ledger
+
+Migration 150 completes the compact-access contraction. It verifies the compact
+ledger against the legacy exact ledger and independently hashed raw edges in
+both `EXCEPT` directions, stabilizes raw edge identities, verifies both
+admission ledgers against the compact ledger, and then drops
+`resource_access_exact_edges` and `resource_access_admission_compact_atoms`.
+The compact ledger becomes the only exact-edge ledger. A divergence aborts the
+upgrade; the migration never repairs or guesses.
+
+Prerequisites:
+
+- Take a fresh, verified per-workspace backup before upgrading. This is
+  mandatory, not advisory: the migration drops tables and rewrites triggers,
+  and a failed upgrade may leave the workspace unopenable by the previous
+  release. Complete the deployment's restore drill on an isolated copy before
+  starting the new binary.
+- Reserve free space on the state volume for the raw-edge staging copy and the
+  verification temp b-trees. The peak additional requirement is approximately
+  one times the current `state.sqlite` size, plus WAL headroom. The migration
+  commits bounded phases and checkpoints the WAL between them, so WAL is bounded
+  by one index build, not the database size. The checked-in 100k-edge,
+  300k-admission-link measurement (`TestMigration150DenseFixtureWALBound` in
+  `core/internal/storage`) records a peak WAL of about 12 MiB against a 386 MB
+  database.
+- Do not run the old and new binaries against the same workspace. Stop the old
+  core before starting the release that contains 150. If the migration is
+  interrupted, the workspace carries a format fence that the previous release
+  refuses to open; restart the new release to resume the bounded phases.
+
+Rollback:
+
+- Restore the verified pre-upgrade backup. Do not start an older binary against
+  a 150+ workspace: the old `ExactEdgeTerms`/`SelectedLedger` SQL references
+  `resource_access_exact_edges`, which no longer exists, so authorization
+  statements fail at prepare time. The failure is loud and non-destructive, but
+  there is no in-place downgrade and no reader switch that recreates the table.
+- If the migration aborts on a ledger mismatch, restore the backup, let the
+  previous release finish compact certification, and retry the upgrade.
 
 ## Local development run
 

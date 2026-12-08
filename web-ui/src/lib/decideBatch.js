@@ -11,6 +11,7 @@
  * Pure helpers: `normalizeBatch` takes brief.js's own normalizers so the two
  * files cannot drift, and `batchAnswers` builds the respond body.
  */
+import { askLintFields } from "$lib/askLint.js";
 
 function text(value) {
   return String(value ?? "").trim();
@@ -23,6 +24,7 @@ function normalizeContext(raw) {
     situation: text(raw.situation),
     impact: text(raw.impact),
     details: text(raw.details),
+    review_links: raw.review_links,
     evidence: (Array.isArray(raw.evidence) ? raw.evidence : [])
       .filter((link) => link && text(link.url))
       .map((link) => ({ label: text(link.label), url: text(link.url) })),
@@ -53,6 +55,7 @@ export function normalizeBatch(raw, { normalizeAskPresentation, refTitle }) {
         ...(eventRef ? { eventRef } : {}),
         title: text(member.title),
         ...normalizeAskPresentation(member),
+        ...askLintFields(member),
         subjectRef: text(member.subject_ref) || text(member.subjectRef),
         blocks: (Array.isArray(member.blocks) ? member.blocks : [])
           .map(refTitle)

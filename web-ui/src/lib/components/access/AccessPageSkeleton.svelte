@@ -7,9 +7,9 @@
   import SkeletonList from "$lib/components/state/SkeletonList.svelte";
 
   const SECTIONS = [
-    { title: "Hosts", rows: 2, rowClass: "h-[88px]" },
-    { title: "Administrators", rows: 2, rowClass: "h-[52px]" },
-    { title: "People", rows: 3, rowClass: "h-[52px]" },
+    { title: "Agents", rows: 4, rowClass: "h-[40px]" },
+    { title: "Hosts", rows: 2, rowClass: "h-[52px]" },
+    { title: "People", rows: 2, rowClass: "h-[52px]" },
   ];
 </script>
 

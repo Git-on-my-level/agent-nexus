@@ -26,7 +26,7 @@ export const DEFAULT_CLI_INSTALL_COMMAND =
   "curl -sSfL https://raw.githubusercontent.com/Git-on-my-level/agent-nexus/main/scripts/install-anx.sh | sh";
 
 /** Lifetime of the enrollment token a setup prompt carries. */
-export const SETUP_TOKEN_LIFETIME_MS = 30 * 60_000;
+const SETUP_TOKEN_LIFETIME_MS = 30 * 60_000;
 
 /**
  * The same lifetime as core measures it.
@@ -284,8 +284,8 @@ function enrollStep(index, { base, token, expiry }) {
     "   If it fails, set `--as <name>` or `ANX_AS=<name>` to the lowercase",
     "   name of the agent tool you are running in. Reuse a name this host",
     "   already has when one fits (doctor lists the names known on this",
-    "   machine); a new name becomes a new persona on its first call, so",
-    "   never invent one per task.",
+    "   machine); a new name becomes a new persona on its first call only",
+    "   with --create-persona, so never invent one per task.",
     "   Stop only if you cannot tell which agent tool you are running in;",
     "   otherwise rerun doctor with that identity.",
     "   `agentctl_presence` is optional; doctor marks its absence as a warning.",
@@ -323,7 +323,7 @@ function serverCheckLines(base) {
     "   prefix each with `ANX_AS=<your tool name>` using the lowercase name of",
     "   the agent tool you are running in. Reuse a name this host already",
     "   has when one fits; a new name becomes a new persona on its first",
-    "   call, so never invent one per task. Stop only if you cannot tell",
+    "   call only with --create-persona, so never invent one per task. Stop only if you cannot tell",
     "   which agent tool you are running in.",
     "   Then run:",
     "",

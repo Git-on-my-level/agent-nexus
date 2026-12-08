@@ -6,6 +6,7 @@ export function mutationFailure(error, subject = "response") {
       message: error.publicMessage || error.message,
       detail: error.publicMessage ? error.message : "",
       status: 400,
+      ...(error.rulingReview ? { rulingReview: error.rulingReview } : {}),
       ...(error.replayExpired ? { expired: true } : {}),
     };
   }
@@ -55,6 +56,22 @@ export function mutationFailure(error, subject = "response") {
       403: "Only people can change notification settings.",
       409: "Notification settings changed. Review your saved choices and try again.",
       422: "Check the saved notification settings before sending them.",
+    });
+  }
+  if (subject === "ask policy") {
+    Object.assign(messages, {
+      400: "These preferences need a correction before they can be saved. Your version is kept here.",
+      401: "Sign in again to save these preferences.",
+      403: "Only people can change how agents ask.",
+      409: "Someone changed these preferences after you started. Your version is kept here.",
+      422: "These preferences need a correction before they can be saved. Your version is kept here.",
+    });
+  }
+  if (subject === "policy decision") {
+    Object.assign(messages, {
+      403: "Only a person can decide this change, and only directly in Decide.",
+      404: "This proposed change is no longer available.",
+      409: "This proposed change was already decided or replaced.",
     });
   }
   if (subject === "event action") {
@@ -129,4 +146,25 @@ export function mutationFailure(error, subject = "response") {
     ),
     status,
   };
+}
+
+/** Which copy a saved operation's failure uses. */
+export function failureSubject(operation = "") {
+  if (operation === "artifacts.attachments.create") return "file";
+  if (["cards.move", "work.move"].includes(operation)) return "move";
+  const named = {
+    "cards.patch": "assignment",
+    "inbox.controls": "inbox action",
+    "events.lifecycle": "event action",
+    "docs.lifecycle": "document action",
+    "topics.patch": "topic edit",
+    "notifications.settings.set": "notification settings",
+    "asks.policy.edit": "ask policy",
+    "asks.policy.confirm": "policy decision",
+    "asks.policy.reject": "policy decision",
+  };
+  if (named[operation]) return named[operation];
+  return operation.startsWith("work.") && operation !== "work.create"
+    ? "grouping change"
+    : "response";
 }

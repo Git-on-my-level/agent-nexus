@@ -134,6 +134,40 @@ answers. Undo is the client-held delayed send in `inboxResponseQueue.js`,
 never a retraction. Copy ref is on every row, and `c` copies the focused row's
 ref (`j`/`k` move focus). Reply drafts use the durable key
 `inbox:<item-id>:reply` on every surface. `?initiative=<ref>` narrows the list.
+Rows can be selected (checkbox, or `x` on the highlighted row) and skipped
+together; with nothing selected the bar offers Skip all. Skip is not an answer:
+it records outcome `skipped` with a note that nothing was decided, makes no
+ruling, and lets the requester ask again later. Access, host and PM decisions
+cannot be skipped and stay in the list. Skips wait behind their own Undo.
+
+**How I like to be asked** (`/decide/preferences`, linked from Decide's
+header) is the workspace ask policy as a short preferences sheet: the notes
+agents read before they ask, then strictness (Off / Warn / Enforce, with an
+optional date enforcement starts), "Always require a link for approvals" and
+a word cap, then every rule in plain sentences and the raw JSON behind
+Advanced, then the version history with Restore (a new version). Version 0
+shows an empty state with a one-click solo-founder preset. Proposed policy
+versions appear at the top of Decide as items: the change as plain
+sentences, the notes as a line diff, the proposer, rationale, quote and
+evidence, Confirm change / Reject, and a mark when the change loosens what
+agents must do. A pending ruling with a matcher reads as one sentence plus
+its frozen history preview and confirms in shadow; Standing rulings show
+each matcher's sentence, effect, Shadow/Live, uses and expiry, with Go live
+for a shadow matcher the preferences allow. Decide renders a policy chip
+when the decision or batch member includes filed findings. The expanded
+chip shows the findings in plain language, any filer explanations supplied
+with the decision, and an informational note about similar skips. The
+current core projection supplies filed findings on `your_asks`. The Decide
+projection still needs findings on the reader's decisions and batch members.
+
+The preferences sheet checkpoints notes, rules, raw JSON and the base
+version in the reader's device draft. Save and restore persist the request
+before sending it through the mutation outbox. The PUT's `base_version`
+fences retries. After a 409 the sender checks whether the active version
+matches the saved request. If the version has changed again, the request
+needs review. **Review the latest** shows both versions and keeps the
+reader's draft for merging. Proposal decisions use the outbox and core
+returns the same version when it already has the requested status.
 
 **Watch** (`/watch`) is outcomes per workspace, built from the brief. The
 Initiatives list (`InitiativeRollupList`, rules in `watchList.js`) has one
@@ -333,7 +367,7 @@ A dedicated surface showing items that need operator attention. It is the only a
 
 - The first row of the current mailbox is selected automatically; the pane is never an empty placeholder while rows exist. The automatic selection stays on its row while the list refreshes, so a live update never swaps the item being answered. Below `lg` the list and the detail are separate screens and only an explicit choice (`?item=`) opens the detail.
 - The pane header says who is blocked and for how long ("Omar Reed has been blocked for 3h 12m").
-- A **context strip** shows what the item blocks — the subject task (title, phase) or doc (title, version) — and the latest progress note around it (author, age, excerpt), preferring the requester's own latest message. It reads `docs.get` and `events.list` (message events on the task's thread and the item's threads). When the requester is an agent with a presence note (`anx note`), the strip also shows that note with its age and the agent's state dot, linked to the agent page (`components/agents/AgentPresenceLine.svelte`, read from the shell roster). Threads and boards are not operator subjects and get no subject line.
+- A **context strip** shows what the item blocks — the subject task (title, phase) or doc (title, version) — and the latest progress note around it (author, age, excerpt), preferring the requester's own latest message. It reads `docs.get` and `events.list` (message events on the task's thread and the item's threads). When the requester is an agent with a presence note (`anx note`), the strip also shows that note with its age and the agent's state dot, linked to the agent page (read from the shell roster). Threads and boards are not operator subjects and get no subject line.
 - The respond surface shows agent-authored **`response_proposals`** from the backing `human_attention_requested` event, numbered 1–5. The first is marked **Recommended**. Choosing a proposal selects it and sends it; **`review`** items also offer **Approve** / **Reject**, which send fixed text. A freeform reply and **Acknowledge** complete the surface. The Inbox pane and the standalone item route (`/inbox/{id}`) share this component (`InboxRespondPanel`) and behave the same; the standalone page adds the notify-target and attachment controls.
 - Both surfaces notify the original requester by default when core can reach them (`notification_target_status.resolvable`), and nobody otherwise. Acknowledge never notifies.
 - Links from the standalone page back into the Inbox use the Inbox's own parameters (`?mailbox=handled&item=…`); `?status=` is not an Inbox parameter.
@@ -405,7 +439,7 @@ Docs are a first-class operator surface. Boards are the backing store Tasks writ
 **Tasks:**
 
 - The UI MUST present Tasks as the operator projection over work (`work.list` / `work.get`), as table or board.
-- Nexus-owned Tasks board drops MUST persist through `cards.move` with public `card:` refs. Source-owned drops MUST file a PM decision rather than silently mutating the source.
+- Nexus-owned Tasks board drops MUST persist through `cards.move` with public `card:` refs. Source-owned drops post a note on the initiative and mention the connected owner.
 - `/boards` is not an operator destination, and neither is `/work` — the operator route is `/tasks`.
 - There is no card-detail modal on a board workspace.
 - **Attention order.** The table lists open work by what needs a look first: Blocked, In progress, In review, Ready, Backlog, then phases Nexus has no name for; within a phase, `work.list` order (most recently updated first). Done and Cancelled fold into one quiet toggle under the table ("3 done"); `?closed=1` shows them (URL-backed) and filtering by Done or Cancelled shows them regardless. On the board, columns keep workflow order and cards keep their rank (rank is what a drag writes); the Done and Cancelled columns collapse to their count with the same toggle and stay drop targets.
@@ -425,7 +459,7 @@ Docs are a first-class operator surface. Boards are the backing store Tasks writ
 
 The palette (`CommandPalette.svelte`, model in `lib/commandPaletteModel.js`) is keyboard-first and takes actions, not only searches. Rows are grouped, in this order:
 
-1. **Actions on the task or doc in view.** Task: Move to… (M), Assign to… (A, Nexus-owned tasks only; source-owned assignment belongs to the source), Open in <source> (O, when the source has a URL), Copy link, Copy ref. Doc: Edit doc (E), Copy link, Copy ref. "Move to…" and "Assign to…" open a sub-list; with a query, their leaves ("Move to In review", "Assign to Leo Park") match directly. A source-owned task's moves read "Request move to … at GitHub" and file a PM decision exactly like a board drop. Done is not offered: completion needs an evidence ref, which the board's evidence form collects.
+1. **Actions on the task or doc in view.** Task: Move to… (M), Assign to… (A, Nexus-owned tasks only; source-owned assignment belongs to the source), Open in <source> (O, when the source has a URL), Copy link, Copy ref. Doc: Edit doc (E), Copy link, Copy ref. "Move to…" and "Assign to…" open a sub-list; with a query, their leaves ("Move to In review", "Assign to Leo Park") match directly. A source-owned task's moves read "Request move to … at GitHub" and post the same owner note as a board drop. Done is not offered: completion needs an evidence ref, which the board's evidence form collects.
 2. **Go to:** Overview (G O), Inbox (G I), Agents (G A), Tasks (G T), Docs (G D), then every Settings and Diagnostics destination.
 3. **Search results:** tasks (one row per source item) and docs, from two characters on.
 
@@ -435,55 +469,50 @@ Every shortcut the palette shows is bound, by the palette itself, in a capture-p
 
 ### 3.7 Access management
 
-Access (`/access`, under Settings) is where machines and people get and lose access. Sections, top to bottom:
+Access (`/access`, under Settings) is where agents, machines and people get and lose access. The title's subtitle carries computed counts only ("7 hosts · 576 agents · 91 active this week · 5 hold permissions"). Sections, top to bottom:
 
 **Waiting for you** (only while anything is waiting; **Enrollment in progress**
 when the only rows left are approved ceremonies waiting on their machines).
 Two kinds share the section, agents first, because a person decides those
 while an enrolling machine is still polling:
 
-- **Access requests** (`GET /auth/access-requests`, human only): the agent's
-  name and handle, the reason it gave, and how long it has waited.
-  **Approve…** opens an inline confirmation naming what administration allows
-  and what granting an agent on a host trusts, then calls
-  `POST /auth/access-requests/{id}/approve`, which grants `auth-admin` and
-  resolves the Inbox item in one transaction. **Deny** is one click and
-  changes nothing. After either, the Administrators list is re-read.
+- **Access requests** (`GET /auth/access-requests`, human only): one sentence
+  per request — the agent's name and host from the roster ("grok-bot-pm on
+  grok-bot-vm-52282403"; the raw handle only when the roster has no host),
+  "wants" and every requested permission in plain words, a **Highest risk**
+  mark for Manage agent access, the reason in quotes, what each permission
+  lets the agent do, how long ago it asked and when the request expires.
+  **Approve…** opens an inline confirmation naming the agent, its host and
+  what each permission allows (and that every process that can read the
+  host's shared key could claim the name), then calls
+  `POST /auth/access-requests/{id}/approve`, which merges the requested
+  grants and resolves the Inbox item in one transaction. **Deny…** takes an
+  optional reason the agent reads. After either, people, requests and the
+  roster are re-read.
 - Lists pending host enrollments (`GET /auth/hosts/enrollments/pending`): requested host name, `os_user@hostname`, requesting IP, agents found on the machine, adopted agent names, age and expiry, and the user code the machine printed, set large.
 - Approval is deliberate: **Approve…** opens an inline confirmation that repeats the code ("Approve only if J6FA-N4XI is the code printed on workstation-a.local") and says every agent running there can act in the workspace; only **Codes match, approve** calls `POST …/approve`. **Deny** is one click. An expired request cannot be approved. After a decision the page says what happens next (an approved host appears under Hosts once the machine finishes).
 - The list polls every few seconds while the page is visible, so a request shows up while the operator is looking. Host cards re-read on the roster stream (`liveAgentChanges`). Core may return a full workspace web UI verification URL ending in `/access/hosts/enroll`; that route redirects here (`#host-requests`). Without a configured URL, the CLI tells the operator to open Access → Hosts.
 
+**Agents** (whenever a live host exists): every agent on every live host as one directory, so one agent is found by name, host, permission or state rather than by opening host cards of personas.
+
+- Rows: state dot, the agent's name (its handle is the tooltip; the panel copies it), an "adapter" tag for adapter names, host, state (Working, Waiting on you, Active, Idle, Excluded, Archived, Revoked), last use (relative; exact time on hover) and permissions as chips, highest risk first (Manage agent access in amber with a shield). A pending request adds a dashed "Asked" chip. Laptop widths lay rows out under column headers; a phone stacks name, then host · state · last use, then chips, with a 44px **Edit**.
+- **Overview** (default) shows the agents that matter in two groups: **Hold permissions** (every holder, highest risk first) and **Active today or waiting** (used in the last 24 hours, working, waiting on a person, with open asks or a pending request; ten first, then Show more). **Active**, **Idle** and **Archived** (archived and revoked) hold the long tail, each with its count. Lists page at 40 rows.
+- Search matches name, handle, host and permission words ("triage", "manage access"); **All hosts** and **Any permissions** filters narrow it (held any, a specific permission, none). Tab counts follow the search and filters, and an empty result says which tab would match ("2 in Idle").
+- Grants come from the roster (`GET /hosts` returns `grants` to human and auth-admin readers), else from the principal list. When neither says, the row reads **Couldn't load** and the directory shows a "Couldn't load permissions for N agents" alert with Try again — never "no permissions".
+- **Edit** opens the access panel for that one agent (a side sheet; full screen on a phone): title and subtitle name the agent and its host, state and last use, with the handle behind a copy button and a link to the agent page. A notice says any process on that host that can read the host key can claim the name and use its permissions, naming the most recently used other agents there and how many more. Adapter names carry a notice that adapters cannot be given Manage agent access; one that already holds it keeps it and can lose it here. Each permission is a row with its plain-language effect and its risk (Moderate or Highest; Manage agent access's effect, in the warning tone, ends with "give other agents permissions, including Manage agent access", the same words its request row and confirmation use), and **Adding/Removing** marks. "Changes for <agent> on <host>" lists what the save adds and removes. **Save for <agent>** (⌘/Ctrl+S) sends `PUT /auth/principals/{id}/grants` online only, with the grants the panel showed as `expected_grants` and a `request_key` reused for a retry of the same change. Adding Manage agent access first asks "Give <agent> on <host> Manage agent access?" with the exact power. A 409 `grants_conflict` shows what changed, keeps the selection against the new current grants and re-reads; a definitive refusal says why; an unconfirmed send says so and re-reads before offering **Try again**. The unsaved selection is a device draft (`grants:<principal-id>`); closing the panel or reloading keeps it and the panel says it was restored. Escape and the backdrop close; focus stays inside while open. An agent administrator sees the panel read-only. Archived agents can lose permissions, not gain them.
+- Archive (people only, never adapters) is in the panel: an inline confirmation naming agent and host says it loses access now and its permissions are cleared. Archived rows offer **Restore** (no permissions come back); revoked rows offer nothing.
+
 **Hosts:**
 
-- One card per active host (`GET /hosts`): name, `os_user@hostname`, enrolled age, host key id behind a copy button, bridge online/offline, and its agents. Agent rows show the state dot and derived state from the host read itself, name, handle and whether it is an adapter, persona or adopted agent, and link to the agent page. Adapters found on the machine but not yet used are listed as "Also installed".
-- **Exclusions** are edited in place (`PATCH /hosts/{id}` `excluded_names`): add a name (validated against the agent-name pattern) or remove one. An excluded name cannot act from that machine; its open sessions end and its history stays.
-- **Revoke host…** opens an inline confirmation inside the card that names every agent that loses access and requires typing the host name before `DELETE /hosts/{id}`. Revoked hosts collapse behind "Show N revoked hosts".
+- One line per active host (`GET /hosts`): name, `os_user@hostname`, active / idle / archived agent counts and the bridge pill. A lone host opens by default; with several each opens on its own to show enrolled age, host key id behind a copy button, bridge setup and jobs, adapters found but not yet used ("Also installed"), and **Show its N agents in the directory**, which filters Agents to that host.
+- **Exclusions** are edited in the opened host (`PATCH /hosts/{id}` `excluded_names`): add a name (validated against the agent-name pattern) or remove one. An excluded name cannot act from that machine; its open sessions end and its history stays. A restored exclusion draft opens its host.
+- **Revoke host…** opens an inline confirmation inside the host that names the agents that lose access (the first six and how many more) and requires typing the host name before `DELETE /hosts/{id}`. Revoked hosts collapse behind "Show N revoked hosts".
 - **Enroll a machine** shows the command (`anx --base-url <core> host enroll`, with a copy button) and the headless option: create a one-time token with a label and lifetime (10 minutes to 24 hours); the token and the full `host enroll --token` command are shown once with copy buttons. Unused tokens can be revoked; used and expired ones collapse. With no hosts, this panel is open by default.
-
-**Administrators:**
-
-- Who can administer this workspace, people and agents in one list, because a
-  list of only the explicit grants would read as if nobody else could act. A
-  person holds administration implicitly from the moment they join; an agent
-  holds it only from an explicit grant (`GET /auth/admins`). Rows carry the
-  display name, the kind (Person or Agent), an agent's handle and host, and
-  the date administration started. The principal id sits behind a copy button.
-- An agent's grant date comes from the `auth_admin_granted` audit events the
-  page already loaded, because `AuthAdmin` carries no grant timestamp. Outside
-  that window the date is omitted rather than guessed at.
-- **Grant administration** takes an agent username or principal id and
-  confirms what the grant allows, naming the principal and the host whose
-  shared key can request it. **Revoke administration** confirms the same way.
-  Both are offered only to a person (`POST /auth/admins/{id}/grant|revoke` is
-  human-only); an agent administrator sees the list and no controls. A person
-  is never offered a grant — remove their authority by revoking their access
-  under People.
-- `listPrincipals` returns one page, so when it does not reach every person
-  the section says how many more administer the workspace without being shown.
 
 **People:**
 
-- Humans only, by name (actor display name, then username), with joined and last-seen age and the principal id behind a copy button. Agents are never listed here; they appear under their hosts.
+- The page reads every principal page (`GET /auth/principals`, following `next_cursor`, at most 25 pages of 200), so people and standalone agents are not cut at the first page; if the cap stops the walk the section says some may be missing.
+- Humans only, by name (actor display name, then username), with joined and last-seen age and the principal id behind a copy button. Agents are never listed here; they appear in the Agents directory.
 - **Invite a person** (self-hosted) creates a human invite and shows the one-time token with a copy button; open invites list with Revoke. Hosted workspaces invite people from Organizations instead, and the section says so.
 - Revoking a person asks for confirmation. The last active human requires break-glass: typing the principal id and a lockout reason (`allow_human_lockout`, `human_lockout_reason`). The signed-in principal cannot revoke itself.
 
@@ -495,9 +524,16 @@ workspace administrators can manage access.") instead of seven sections each
 describing an empty workspace it was not allowed to see. A 403 is that answer;
 a 401 is an expired session and stays on the error path.
 
-**Recent access events:** auth audit events as sentences with names and host names ("Maya Chen approved workstation-a", "codex on workstation-a used anx for the first time"); event ids sit behind a copy button on hover. Eight show first, then more, then older pages.
+**Recent access events:** auth audit events as sentences with names and host names ("Maya Chen approved workstation-a", "codex on workstation-a used anx for the first time"; host agents by roster name and host); event ids sit behind a copy button on hover. Eight show first, then more, then older pages.
 
 Agent identity is managed through host enrollment and host-level exclusions; there are no per-agent enrollment or wake controls. There is no Refresh button: actions re-read what they change.
+
+### Decide and Access permissions
+
+Decide groups questions by their topic. Recent default and delegated answers appear
+under “Decided for you,” with the cited ruling and a link to the asker’s discussion.
+Decide shows a count of recent lapses and lets the reader reopen them.
+Access lists permissions for each connected agent in its Agents directory. A human edits those grants in the panel for one named agent.
 
 ### 3.8 Agents
 
@@ -527,18 +563,6 @@ Waiting rows read everything from the roster: `waiting_ask` carries the ask's ti
 - **Identity** (secondary, aside): host and machine, name and kind, derived/adopted/standalone, created, agent and actor ids behind copy buttons. Auth admins can exclude the agent's name on its host (reversible; inline confirmation) or revoke the agent (permanent: for a derived agent the host can never use that name again, and the confirmation says so). Revoking every agent on a machine is done on the host in Access.
 
 ---
-
-### 3.8a Ask PM (removed)
-
-The built-in Ask PM conversation, its setup and presence surfaces, and the
-`/pm` and `/pm/setup` routes were removed in 2026-11. There is no PM runner to
-connect, no presence state to gate on, and no PM chat to open. Any ordinary
-agent can support project PM work with the `anx-pm` skill and the normal CLI (`pm.propose` and `pm.approve` remain human-only).
-
-Decide remains: Inbox still lists decisions awaiting a human answer, and the
-Inbox and Tasks surfaces still read the decision and receipt feeds. A
-source-owned task move still files a decision for a human to answer; it is not
-carried out by a built-in PM.
 
 ## 4. Grounding and restricted updates
 
@@ -609,8 +633,8 @@ Agent Nexus web UI v0 is complete when it can:
 ### Executive Overview
 
 Overview reads the core `/overview` projection shared with agents: Initiatives,
-Recent changes and Dashboard, then a collapsed More detail fold (the morning
-brief, what is waiting on you, work counts, freshness and agent presence). The
+Recent changes and Dashboard, then a collapsed More detail fold (what is
+waiting on you, work counts, freshness and agent presence). The
 cross-workspace ask read behind that fold runs when the fold is opened, not on
 every visit. Initiatives use the same live-initiatives renderer and projection
 as document reports (`progress.done/total`, `needs[]`). Rows show the first summary line, Markdown checklist

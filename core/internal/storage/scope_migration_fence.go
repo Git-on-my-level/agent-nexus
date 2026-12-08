@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+
+	"agent-nexus-core/internal/resourceaccess"
 )
 
 const scopeFenceViewSQL = `CREATE VIEW schema_migrations AS SELECT version,applied_at FROM scope_schema_migrations WHERE anx_requires_scope_format_v1()`
@@ -51,10 +53,20 @@ func (w *Workspace) InstallScopeFormatFence(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// applyWorkspaceMigrations reads the renamed ledger explicitly. It never
+func applyWorkspaceMigrations(ctx context.Context, db *sql.DB) error {
+	if err := applyAuthorityMigrations(ctx, db); err != nil {
+		return err
+	}
+	if resourceaccess.PrivateAccessReleaseAEnabled() {
+		return initializePrivateAccessIndex(ctx, db)
+	}
+	return nil
+}
+
+// applyAuthorityMigrations reads the renamed ledger explicitly. It never
 // registers the missing function or restores the old ledger: old binaries must
 // continue to refuse this database on every subsequent open.
-func applyWorkspaceMigrations(ctx context.Context, db *sql.DB) error {
+func applyAuthorityMigrations(ctx context.Context, db *sql.DB) error {
 	var ledgerType, oldType, viewSQL string
 	err := db.QueryRowContext(ctx, `SELECT type FROM sqlite_schema WHERE name='scope_schema_migrations'`).Scan(&ledgerType)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -70,7 +82,17 @@ func applyWorkspaceMigrations(ctx context.Context, db *sql.DB) error {
 				return err
 			}
 			if markers != 0 {
-				return errors.New("fenced scope migration ledger missing")
+				// Migration 150 installs this sentinel before its first
+				// destructive phase. Accept only that marker so a resumed
+				// upgrade can finish; any other marker is a fenced ledger
+				// without its ledger table.
+				var sentinel int
+				if err := db.QueryRowContext(ctx, `SELECT count(*) FROM scope_format_state WHERE singleton=1 AND ledger_digest=?`, retirementFenceDigest).Scan(&sentinel); err != nil {
+					return err
+				}
+				if sentinel != markers {
+					return errors.New("fenced scope migration ledger missing")
+				}
 			}
 		}
 		// Unknown views fail through the historical loader as well.
@@ -101,12 +123,14 @@ func applyWorkspaceMigrations(ctx context.Context, db *sql.DB) error {
 	if format != 1 || reader != "legacy" {
 		return errors.New("unsupported scope reader format")
 	}
-	digest, err := scopeLedgerDigest(ctx, tx, "scope_schema_migrations")
-	if err != nil {
-		return err
-	}
-	if digest != storedDigest {
-		return errors.New("scope migration ledger integrity mismatch")
+	if storedDigest != retirementFenceDigest {
+		digest, err := scopeLedgerDigest(ctx, tx, "scope_schema_migrations")
+		if err != nil {
+			return err
+		}
+		if digest != storedDigest {
+			return errors.New("scope migration ledger integrity mismatch")
+		}
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT version FROM scope_schema_migrations`)
 	if err != nil {

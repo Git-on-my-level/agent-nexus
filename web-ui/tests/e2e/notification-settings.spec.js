@@ -74,12 +74,18 @@ for (const viewport of AUDIT_VIEWPORTS.filter(
       await expect(fieldset.getByRole("textbox")).toHaveCount(0);
       await expect(
         fieldset.getByRole("link", {
-          name: "Change where notifications reach you",
+          name: "Choose which notifications this workspace sends",
         }),
       ).toHaveAttribute(
         "href",
         "https://app.example.com/account/notifications",
       );
+      // Another site's page opens in a new tab.
+      await expect(
+        fieldset.getByRole("link", {
+          name: "Choose which notifications this workspace sends",
+        }),
+      ).toHaveAttribute("target", "_blank");
       await expectCleanLayout(page, "principal channel on");
 
       await toggle.uncheck();

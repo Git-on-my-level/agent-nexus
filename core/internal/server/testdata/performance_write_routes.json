@@ -26,6 +26,16 @@
   },
   {
     "method": "POST",
+    "path": "/agent-handoffs",
+    "reason": "Queues one addressed wake after checking the bounded reference list."
+  },
+  {
+    "method": "POST",
+    "path": "/agent-handoffs/{handoff_id}/ack",
+    "reason": "Records the intended recipient pickup result on one existing wake."
+  },
+  {
+    "method": "POST",
     "path": "/agent-inbox/answers/read",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
@@ -195,6 +205,11 @@
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
   {
+    "method": "PUT",
+    "path": "/auth/principals/{principal_id}/grants",
+    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
+  },
+  {
     "method": "POST",
     "path": "/auth/principals/{principal_id}/revoke",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
@@ -331,6 +346,11 @@
   },
   {
     "method": "POST",
+    "path": "/docs/lifecycle",
+    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
+  },
+  {
+    "method": "POST",
     "path": "/docs/{document_id}/archive",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
@@ -382,6 +402,11 @@
   {
     "method": "POST",
     "path": "/events",
+    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
+  },
+  {
+    "method": "POST",
+    "path": "/events/lifecycle",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
   {
@@ -441,32 +466,12 @@
   },
   {
     "method": "POST",
+    "path": "/inbox/responses",
+    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
+  },
+  {
+    "method": "POST",
     "path": "/ops/blob-usage/rebuild",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/acknowledge",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/reconcile",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/answer",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/dispatch",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
   {
@@ -595,42 +600,12 @@
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
   },
   {
-    "method": "POST",
-    "path": "/curation/proposals",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/curation/run",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
-    "method": "POST",
-    "path": "/curation/ungroup",
-    "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."
-  },
-  {
     "method": "PUT",
     "path": "/workspace/dashboard/pins",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review.",
     "body": {
       "document_refs": ["{document_ref}"]
     }
-  },
-  {
-    "method": "PUT",
-    "path": "/attention/agent",
-    "reason": "Principal-scoped mutation; canonical events and replay commit atomically. Visits always use the authenticated principal."
-  },
-  {
-    "method": "POST",
-    "path": "/attention/feedback",
-    "reason": "Principal-scoped mutation; canonical events and replay commit atomically. Visits always use the authenticated principal."
-  },
-  {
-    "method": "POST",
-    "path": "/attention/placements",
-    "reason": "Principal-scoped mutation; canonical events and replay commit atomically. Visits always use the authenticated principal."
   },
   {
     "method": "POST",
@@ -640,11 +615,6 @@
   {
     "method": "POST",
     "path": "/work/{card_ref}/fold",
-    "reason": "Transactional replay-safe grouping mutation; covered by targeted atomicity and privacy tests."
-  },
-  {
-    "method": "POST",
-    "path": "/work/{card_ref}/group",
     "reason": "Transactional replay-safe grouping mutation; covered by targeted atomicity and privacy tests."
   },
   {
@@ -664,13 +634,13 @@
   },
   {
     "method": "POST",
-    "path": "/work/{card_ref}/promote",
-    "reason": "Atomic explicit initiative membership mutation; bounded advisory read covered by initiative budget."
+    "path": "/asks/{ask_id}/resolve",
+    "reason": "Transactional stale withdrawal or exact-retirement undo: indexed ask, subject, authority and claim reads; bounded evidence, audit, requester notification and replay receipt."
   },
   {
     "method": "POST",
-    "path": "/work/{card_ref}/retire",
-    "reason": "Atomic explicit initiative membership mutation; bounded advisory read covered by initiative budget."
+    "path": "/asks/{ask_id}/triage",
+    "reason": "Transactional stale withdrawal or exact-retirement undo: indexed ask, subject, authority and claim reads; bounded evidence, audit, requester notification and replay receipt."
   },
   {
     "method": "POST",
@@ -694,7 +664,37 @@
   },
   {
     "method": "POST",
-    "path": "/rulings/{ruling_id}/applied",
-    "reason": "One ruling primary-key read joined to its scoped source ask, one primary-key counter update."
+    "path": "/rulings/propose",
+    "reason": "Workspace member proposal with scoped prose references and a durable request key."
+  },
+  {
+    "method": "POST",
+    "path": "/rulings/{ruling_id}/confirm",
+    "reason": "Confirmation of a visible proposal and its visible targets by a human, or by a member citing a readable ask naming the ruling that a human answered with Confirm."
+  },
+  {
+    "method": "POST",
+    "path": "/rulings/withdraw",
+    "reason": "Proposer or human withdrawal of visible unconfirmed proposals with a durable request key."
+  },
+  {
+    "method": "PUT",
+    "path": "/ask-policy",
+    "reason": "Human policy write or evidence-backed version transition."
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/propose",
+    "reason": "Human policy write or evidence-backed version transition."
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/{version}/confirm",
+    "reason": "Human policy write or evidence-backed version transition."
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/{version}/reject",
+    "reason": "Human policy write or evidence-backed version transition."
   }
 ]

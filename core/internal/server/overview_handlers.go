@@ -9,9 +9,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"agent-nexus-core/internal/decide"
-	"agent-nexus-core/internal/resourceaccess"
 )
 
 type overviewStore interface {
@@ -135,33 +132,17 @@ func handleGetOverview(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	}
 	visitWork, _ := payload["_visit_work"].([]map[string]any)
 	delete(payload, "_visit_work")
-	/*
-	 * The morning brief rides along on the rows this handler already loads: the
-	 * visit snapshot, the needs_you rows below, the digest and the roster. It
-	 * adds no query, so it costs one pass over data already in memory and can
-	 * never see past the filters that produced it. `overview_brief.go` has the
-	 * ranking and the reasons.
-	 */
-	brief := briefInputs{now: now, work: visitWork, workAvailable: scoped, signals: map[string]briefSignal{}, dependents: briefDependents(visitWork)}
 	if scoped {
 		stage = time.Now()
 		digest, e := visitStore.OverviewChanges(r.Context(), overviewPrincipal(r), visitWork, payload["work"].(map[string]any)["truncated"] == true, planVisibility(r, opts), now)
-		if e == nil {
-			e = appendOverviewDecisions(r, opts, &digest, now)
-		}
 		if e != nil {
 			writeError(w, 500, "internal_error", "overview changes could not be loaded")
 			return
 		}
 		payload["since_you_last_looked"] = digest
-		brief.since, brief.changes, brief.changesTruncated, brief.priorPhases = digest.Since, digest.Items, digest.Truncated, digest.PriorPhases
 		addServerTiming(w, "changes", stage)
 	}
 	work := payload["work"].(map[string]any)
-	brief.workTruncated = work["truncated"] == true
-	if initiatives, ok := payload["initiatives"].(map[string]any); ok {
-		brief.initiatives, _ = initiatives["items"].([]map[string]any)
-	}
 	items := work["items"].([]map[string]any)
 	public := make([]map[string]any, 0, len(items))
 	for _, item := range items {
@@ -190,7 +171,6 @@ func handleGetOverview(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	needs := payload["needs_you"].(map[string]any)
 	needs["truncated"] = work["truncated"] == true
 	rows := needs["rows"].([]map[string]any)
-	brief.recordWorkSignals(visitWork)
 	stage = time.Now()
 	inbox, inboxPartial, err := loadOverviewInboxItems(r, opts)
 	addServerTiming(w, "inbox", stage)
@@ -199,90 +179,14 @@ func handleGetOverview(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		needs["status"] = "unavailable"
 		needs["message"] = "Needs you could not be loaded."
 	} else {
-		brief.newAsks = inbox
 		for _, item := range inbox {
 			id := "inbox:" + anyString(item["id"])
-			brief.signals[id] = briefSignal{Kind: "ask", At: firstNonEmptyString(item["created_at"], item["updated_at"]), Priority: anyString(item["severity"])}
 			rows = append([]map[string]any{{"id": id, "title": firstNonEmptyString(anyString(item["title"]), "Request"), "source": anyString(item["requester_label"]), "waiting_since": firstNonEmptyString(item["trigger_at"], item["created_at"]), "href": "/inbox?mailbox=needs-you&item=" + url.QueryEscape(id)}}, rows...)
 		}
 	}
-	stage = time.Now()
-	if opts.decideRuntime != nil && opts.decideRuntime.Service != nil {
-		if principal, ok := cachedAuthenticatedPrincipal(r); ok {
-			p := decide.Principal{WorkspaceID: opts.decideRuntime.cfg.Decide.WorkspaceID, ActorID: principal.ActorID, Human: principal.PrincipalKind == "human"}
-			decisions, actions, partial, e := opts.decideRuntime.Service.OverviewDecisions(r.Context(), p)
-			needs["truncated"] = needs["truncated"] == true || partial
-			hidden := map[string]bool{}
-			if resolver, ok := opts.primitiveStore.(planStore); ok && e == nil {
-				refs := []string{}
-				_, canonical := opts.primitiveStore.(*primitives.Store)
-				for _, d := range decisions {
-					// Awaiting decisions already carry the scoped live snapshot
-					// used by PM presentation. Only historical action context
-					// needs the broader archived-but-readable ref projection.
-					if !canonical || d.Status != decide.AwaitingAnswer {
-						refs = append(refs, d.WorkRef)
-					}
-				}
-				visible := planVisibility(r, opts)
-				if _, canonical := opts.primitiveStore.(*primitives.Store); canonical {
-					if _, scoped := resourceaccess.PolicyFrom(r.Context()); scoped {
-						visible = nil
-					}
-				}
-				previews, err := resolver.ResolveRefs(r.Context(), refs, visible, now)
-				if err != nil {
-					e = err
-				} else {
-					for i, preview := range previews {
-						if !preview.Resolvable {
-							hidden[refs[i]] = true
-						}
-					}
-				}
-			}
-			if e != nil {
-				needs["status"] = "unavailable"
-				needs["message"] = "Decisions could not be loaded."
-			} else {
-				for _, d := range decisions {
-					if hidden[d.WorkRef] || (d.Status == decide.AwaitingAnswer && (d.WorkMissing || (d.AlreadyAtTarget != nil && *d.AlreadyAtTarget) || (d.TargetCurrent != nil && !*d.TargetCurrent))) {
-						continue
-					}
-					actionable := d.Status == decide.AwaitingAnswer && d.CanAnswer
-					for _, a := range actions[d.ID] {
-						if a.DecisionID != d.ID || d.Status != decide.Answered {
-							continue
-						}
-						if a.Status == decide.Failed {
-							actionable = true
-						}
-						if (a.Status == decide.Pending || a.Status == "pending") && a.Deliverable && d.ActorID == p.ActorID {
-							sent := false
-							for _, attempt := range a.Attempts {
-								if attempt.SentAt != nil {
-									sent = true
-								}
-							}
-							if !sent {
-								actionable = true
-							}
-						}
-					}
-					if actionable {
-						id := "decision:" + d.ID
-						brief.signals[id] = briefSignal{Kind: "decision", At: d.CreatedAt.Format(time.RFC3339Nano), Blocks: brief.dependents[d.WorkRef]}
-						rows = append(rows, map[string]any{"id": id, "title": firstNonEmptyString(d.Instruction, "Decision"), "source": "Decision", "waiting_since": d.CreatedAt.UTC().Format(time.RFC3339Nano), "href": "/inbox?mailbox=needs-you&item=" + url.QueryEscape(id)})
-					}
-				}
-			}
-		}
-	}
-	addServerTiming(w, "decisions", stage)
 	sortNeedsByWaiting(rows)
 	needs["rows"] = rows
 	needs["count"] = len(rows)
-	brief.needsRows, brief.needsOK, brief.needsTruncated = rows, needs["status"] == "ok", needs["truncated"] == true
 	payload["agents"] = map[string]any{"status": "unavailable", "message": "Agents could not be loaded."}
 	stage = time.Now()
 	if opts.runStore != nil {
@@ -290,15 +194,11 @@ func handleGetOverview(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		if e == nil {
 			roster = rosterForReader(r.Context(), roster)
 			payload["agents"] = map[string]any{"status": "ok", "items": roster, "truncated": partial}
-			brief.roster, brief.rosterOK, brief.rosterTruncated = roster, true, partial
 		}
 	}
 	addServerTiming(w, "roster", stage)
 	closeRead()
 	r = writeRequest
-	stage = time.Now()
-	payload["brief"] = buildOverviewBrief(brief)
-	addServerTiming(w, "brief", stage)
 	if scoped && r.URL.Path == "/overview" {
 		stage = time.Now()
 		if err = visitStore.RecordOverviewVisit(r.Context(), overviewPrincipal(r), visitWork, now); err != nil {

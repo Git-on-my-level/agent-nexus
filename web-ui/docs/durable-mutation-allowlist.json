@@ -1,4 +1,24 @@
 {
+  "lib/accessPageData.svelte.js": {
+    "classification": "stage-2",
+    "reason": "TODO: the Access page's writes moved here from its route unchanged. Host exclusion text is drafted, but unkeyed host patches and approval/enrollment/invite/principal writes still need atomic replay and private-result audits. Persona archive/restore are idempotent one-click state toggles with no drafted text.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "approveAccessRequest": 1,
+      "approveHostEnrollment": 1,
+      "archiveHostAgent": 1,
+      "createHostEnrollmentToken": 1,
+      "createInvite": 1,
+      "denyAccessRequest": 1,
+      "denyHostEnrollment": 1,
+      "patchHost": 1,
+      "restoreHostAgent": 1,
+      "revokeHost": 1,
+      "revokeHostEnrollmentToken": 1,
+      "revokeInvite": 1,
+      "revokePrincipal": 1
+    }
+  },
   "lib/anxCoreClient.js": {
     "classification": "transport",
     "reason": "Generated SDK adapter, default detached browser fetch and direct upload/read transport; entrypoints counted, not safe-retry exemptions.",
@@ -11,6 +31,16 @@
       "transport:invokeDirectRaw": 6
     }
   },
+  "lib/askPolicySend.js": {
+    "classification": "outbox",
+    "reason": "Persisted ask policy edits use a base_version fence and read back the active version after conflicts. Proposal decisions use the version and requested status as their replay fence.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "confirmAskPolicy": 1,
+      "putAskPolicy": 1,
+      "rejectAskPolicy": 1
+    }
+  },
   "lib/authSession.js": {
     "classification": "stage-2",
     "reason": "TODO: authentication/session refresh and sign-out require a separate credential replay and privacy audit; never queue credentials blindly.",
@@ -20,13 +50,12 @@
       "transport:requestJSON": 2
     }
   },
-  "lib/components/access/AuthAdminGrants.svelte": {
-    "classification": "stage-2",
-    "reason": "TODO: audit grant/revoke authorization and original receipts, then durable intent recovery.",
+  "lib/components/access/AgentPermissions.svelte": {
+    "classification": "online-only",
+    "reason": "Deliberately online-only: an authority change must never replay later from a device outbox. The unsaved selection in the grant panel is a device-only durable draft; the write is a compare-and-set on expected_grants (409 grants_conflict on a stale read), a retry of the same change reuses its request key, and failures keep the selection with a visible error.",
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
-      "grantAuthAdmin": 1,
-      "revokeAuthAdmin": 1
+      "setPrincipalGrants": 1
     }
   },
   "lib/components/onboarding/WorkspaceTour.svelte": {
@@ -89,36 +118,39 @@
       "getHostBridgeStatus": 1
     }
   },
-  "lib/mutationOutbox.js": {
+  "lib/lifecycleBatchSend.js": {
     "classification": "outbox",
-    "reason": "Audited persisted-request adapters, including finite document lifecycle method selection; not a direct form sender.",
+    "reason": "Audited persisted-request senders for bulk event and document lifecycle: chunks through the batch lifecycle routes with frozen per-item request keys and per-chunk receipts, or finite single-route method selection on a core without them; called only by the mutation outbox.",
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
-      "answerPmDecision": 1,
-      "computed-dispatch": 2,
+      "changeDocumentsLifecycle": 1,
+      "changeEventsLifecycle": 1,
+      "computed-dispatch": 2
+    }
+  },
+  "lib/mutationOutbox.js": {
+    "classification": "outbox",
+    "reason": "Audited persisted-request adapters; not a direct form sender.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
       "createArtifactAttachment": 1,
       "createDocument": 1,
       "createEvent": 1,
-      "createPmDecision": 1,
       "createWork": 1,
-      "dispatchPmDecision": 2,
       "moveBoardCard": 1,
       "patchDocument": 1,
-      "reconcilePmAction": 2,
       "setNotificationSettings": 1,
       "updateBoardCard": 1,
       "updateDocument": 1,
-      "ungroupCurationBatch": 1,
       "updateTopic": 1,
-      "acknowledgePmAction": 1,
       "archiveCard": 1,
       "markHomeRead": 1,
       "setDashboardPins": 1,
-      "groupWork": 1,
       "foldWork": 1,
       "unfoldWork": 1,
       "setCardPlan": 1,
-      "moveWork": 1
+      "moveWork": 1,
+      "asksRetire": 1
     }
   },
   "lib/refRoute.js": {
@@ -139,10 +171,13 @@
   },
   "lib/standingRulingSend.js": {
     "classification": "outbox",
-    "reason": "Audited persisted-request senders for sending an ask back and for making or revoking a standing ruling; called only by the mutation outbox.",
+    "reason": "Audited persisted-request senders for sending an ask back, making or revoking a standing ruling, and skipping one or many decisions (inbox respond, or the batch inbox responses route, with frozen per-item idempotency keys and per-item receipts); called only by the mutation outbox.",
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
       "asksRetire": 1,
+      "respondInboxItem": 2,
+      "respondInboxItems": 1,
+      "rulingsConfirm": 1,
       "rulingsCreate": 2,
       "rulingsRevoke": 1
     }
@@ -171,26 +206,6 @@
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
       "createActor": 2
-    }
-  },
-  "routes/o/[organization]/w/[workspace]/access/+page.svelte": {
-    "classification": "stage-2",
-    "reason": "TODO: host exclusion text is drafted, but unkeyed host patches and approval/enrollment/invite/principal writes still need atomic replay and private-result audits. Persona archive/restore are idempotent one-click state toggles with no drafted text.",
-    "followup": "durable-user-work.md#stage-2-handoff",
-    "references": {
-      "approveAccessRequest": 1,
-      "approveHostEnrollment": 1,
-      "archiveHostAgent": 1,
-      "createHostEnrollmentToken": 1,
-      "createInvite": 1,
-      "denyAccessRequest": 1,
-      "denyHostEnrollment": 1,
-      "patchHost": 1,
-      "restoreHostAgent": 1,
-      "revokeHost": 1,
-      "revokeHostEnrollmentToken": 1,
-      "revokeInvite": 2,
-      "revokePrincipal": 1
     }
   },
   "routes/o/[organization]/w/[workspace]/agents/[agentId]/+page.svelte": {

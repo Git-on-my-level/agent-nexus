@@ -137,9 +137,13 @@ func TestSummaryBundlesBoundCandidatesAndLegacyArchiveIsComplete(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	archive := workGetJSON(t, h.baseURL+"/cards?state=archived&limit=1", 200)
+	archive := workGetJSON(t, h.baseURL+"/cards?state=archived", 200)
 	if len(archive["cards"].([]any)) != len(cards) {
 		t.Fatalf("archive disappeared: %d of %d", len(archive["cards"].([]any)), len(cards))
+	}
+	limitedArchive := workGetJSON(t, h.baseURL+"/cards?state=archived&limit=1", 200)
+	if len(limitedArchive["cards"].([]any)) != 1 || anyString(limitedArchive["next_cursor"]) == "" {
+		t.Fatalf("archived inventory ignored limit: %#v", limitedArchive)
 	}
 	assertLegacyCardShape(t, archive)
 	archivedTimeline := workGetJSON(t, h.baseURL+"/cards/"+anyString(cards[0]["id"])+"/timeline?summary=1", 200)

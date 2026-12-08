@@ -8,6 +8,10 @@
     "milliseconds": 293
   },
   {
+    "key": "GET /agent-handoffs/{handoff_id}",
+    "milliseconds": 1000
+  },
+  {
     "key": "GET /agent-inbox/asks",
     "milliseconds": 3549
   },
@@ -46,6 +50,10 @@
   {
     "key": "GET /auth/access-requests",
     "milliseconds": 229
+  },
+  {
+    "key": "GET /auth/access/index",
+    "milliseconds": 10
   },
   {
     "key": "GET /auth/access/summary",
@@ -108,6 +116,14 @@
     "milliseconds": 20000
   },
   {
+    "key": "GET /brief/decisions",
+    "milliseconds": 4500
+  },
+  {
+    "key": "GET /brief/decisions/{ask_id}",
+    "milliseconds": 2500
+  },
+  {
     "key": "GET /cards",
     "milliseconds": 26163
   },
@@ -138,14 +154,6 @@
   {
     "key": "GET /cards/{card_id}/timeline",
     "milliseconds": 5269
-  },
-  {
-    "key": "GET /curation/candidates",
-    "milliseconds": 20000
-  },
-  {
-    "key": "GET /curation/metrics",
-    "milliseconds": 20000
   },
   {
     "key": "GET /deliveries",
@@ -266,26 +274,6 @@
   {
     "key": "GET /overview/changes [returning-visit]",
     "milliseconds": 53496
-  },
-  {
-    "key": "GET /pm/actions",
-    "milliseconds": 87875
-  },
-  {
-    "key": "GET /pm/actions/{action_id}",
-    "milliseconds": 4280
-  },
-  {
-    "key": "GET /pm/context",
-    "milliseconds": 4667
-  },
-  {
-    "key": "GET /pm/decisions",
-    "milliseconds": 119111
-  },
-  {
-    "key": "GET /pm/decisions/{decision_id}",
-    "milliseconds": 4305
   },
   {
     "key": "GET /readyz",
@@ -492,19 +480,7 @@
     "milliseconds": 25359
   },
   {
-    "key": "GET /attention/agent",
-    "milliseconds": 10000
-  },
-  {
     "key": "GET /attention/changes",
-    "milliseconds": 10000
-  },
-  {
-    "key": "GET /attention/feedback",
-    "milliseconds": 10000
-  },
-  {
-    "key": "GET /attention/items",
     "milliseconds": 10000
   },
   {
@@ -530,5 +506,25 @@
   {
     "key": "GET /rulings",
     "milliseconds": 4000
+  },
+  {
+    "key": "GET /rulings/projection",
+    "milliseconds": 150
+  },
+  {
+    "key": "GET /ask-policy",
+    "milliseconds": 500
+  },
+  {
+    "key": "GET /ask-policy/versions",
+    "milliseconds": 500
+  },
+  {
+    "key": "POST /ask-lint",
+    "milliseconds": 800
+  },
+  {
+    "key": "POST /rulings/{ruling_id}/matcher/test",
+    "milliseconds": 800
   }
 ]

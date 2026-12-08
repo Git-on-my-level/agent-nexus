@@ -51,6 +51,35 @@ export interface InvokeResult {
 
 export const commandRegistry: CommandSpec[] = [
   {
+    "command_id": "access.index.status",
+    "cli_path": "access index status",
+    "group": "access",
+    "method": "GET",
+    "path": "/auth/access/index",
+    "operation_id": "getPrivateAccessIndexStatus",
+    "summary": "Read the private access index status",
+    "description": "Requires a human session with access.admin. Returns the workspace mode, readiness by phase, pending scan progress, and comparison counters since core started.",
+    "why": "Check scan readiness and reader parity for a workspace.",
+    "input_mode": "none",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns `PrivateAccessIndexStatus`.",
+    "error_codes": [
+      "auth_required",
+      "invalid_token",
+      "human_required"
+    ],
+    "concepts": [
+      "auth"
+    ],
+    "stability": "beta",
+    "surface": "utility",
+    "agent_notes": "Use a human bearer session. Compare counters reset when core restarts.",
+    "go_method": "AccessIndexStatus",
+    "ts_method": "accessIndexStatus"
+  },
+  {
     "command_id": "actors.create",
     "cli_path": "actors create",
     "group": "actors",
@@ -366,6 +395,165 @@ export const commandRegistry: CommandSpec[] = [
     "ts_method": "adaptersToken"
   },
   {
+    "command_id": "agent.handoffs.ack",
+    "cli_path": "agent handoffs ack",
+    "group": "agent",
+    "method": "POST",
+    "path": "/agent-handoffs/{handoff_id}/ack",
+    "operation_id": "acknowledgeAgentHandoff",
+    "summary": "Record recipient pickup",
+    "why": "Attest that the recipient checked every reference, or record the first inaccessible reference.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns the current handoff receipt.",
+    "error_codes": [
+      "agent_required",
+      "invalid_request",
+      "not_found",
+      "conflict",
+      "ref_unavailable"
+    ],
+    "concepts": [
+      "agents"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Use the authorized source tooling for each ref. Only the intended recipient can acknowledge pickup.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "outcome",
+          "type": "string",
+          "enum_values": [
+            "ref_blocked",
+            "refs_verified"
+          ]
+        }
+      ],
+      "optional": [
+        {
+          "name": "blocked_ref",
+          "type": "string"
+        }
+      ]
+    },
+    "path_params": [
+      "handoff_id"
+    ],
+    "adjacent_commands": [
+      "agent.handoffs.get",
+      "agent.handoffs.send",
+      "agent.inbox.answers.read",
+      "agent.inbox.asks.list",
+      "agent.inbox.subscribe",
+      "agent.notifications.dismiss",
+      "agent.notifications.list",
+      "agent.notifications.read",
+      "agent.wakeups.stream"
+    ],
+    "go_method": "AgentHandoffsAck",
+    "ts_method": "agentHandoffsAck"
+  },
+  {
+    "command_id": "agent.handoffs.get",
+    "cli_path": "agent handoffs get",
+    "group": "agent",
+    "method": "GET",
+    "path": "/agent-handoffs/{handoff_id}",
+    "operation_id": "getAgentHandoff",
+    "summary": "Read a handoff receipt",
+    "why": "Read transport delivery and recipient pickup independently.",
+    "input_mode": "none",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns the current handoff receipt.",
+    "error_codes": [
+      "agent_required",
+      "not_found"
+    ],
+    "concepts": [
+      "agents"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Only the sender and recipient can read a receipt. Delivery and pickup do not change task state.",
+    "path_params": [
+      "handoff_id"
+    ],
+    "adjacent_commands": [
+      "agent.handoffs.ack",
+      "agent.handoffs.send",
+      "agent.inbox.answers.read",
+      "agent.inbox.asks.list",
+      "agent.inbox.subscribe",
+      "agent.notifications.dismiss",
+      "agent.notifications.list",
+      "agent.notifications.read",
+      "agent.wakeups.stream"
+    ],
+    "go_method": "AgentHandoffsGet",
+    "ts_method": "agentHandoffsGet"
+  },
+  {
+    "command_id": "agent.handoffs.send",
+    "cli_path": "agent handoffs send",
+    "group": "agent",
+    "method": "POST",
+    "path": "/agent-handoffs",
+    "operation_id": "queueAgentHandoff",
+    "summary": "Queue a handoff for a registered agent",
+    "why": "Address a workspace agent by actor identity with portable references.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns the current handoff receipt.",
+    "error_codes": [
+      "agent_required",
+      "invalid_request",
+      "not_found",
+      "ref_unavailable"
+    ],
+    "concepts": [
+      "agents"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Use a registered workspace actor ID and an explicit deadline within seven days. Canonical refs are event:\u003cid\u003e, multica:issue:\u003cuuid\u003e, and GitHub issue, pull request or full commit URLs. Replay the same refs, recipient and deadline for the original record.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "expires_at",
+          "type": "datetime"
+        },
+        {
+          "name": "recipient_actor_id",
+          "type": "string"
+        },
+        {
+          "name": "refs",
+          "type": "list\u003cstring\u003e"
+        }
+      ]
+    },
+    "adjacent_commands": [
+      "agent.handoffs.ack",
+      "agent.handoffs.get",
+      "agent.inbox.answers.read",
+      "agent.inbox.asks.list",
+      "agent.inbox.subscribe",
+      "agent.notifications.dismiss",
+      "agent.notifications.list",
+      "agent.notifications.read",
+      "agent.wakeups.stream"
+    ],
+    "go_method": "AgentHandoffsSend",
+    "ts_method": "agentHandoffsSend"
+  },
+  {
     "command_id": "agent.inbox.answers.read",
     "cli_path": "agent inbox answers read",
     "group": "agent",
@@ -402,6 +590,9 @@ export const commandRegistry: CommandSpec[] = [
       ]
     },
     "adjacent_commands": [
+      "agent.handoffs.ack",
+      "agent.handoffs.get",
+      "agent.handoffs.send",
       "agent.inbox.asks.list",
       "agent.inbox.subscribe",
       "agent.notifications.dismiss",
@@ -439,6 +630,9 @@ export const commandRegistry: CommandSpec[] = [
     "surface": "projection",
     "agent_notes": "Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline.",
     "adjacent_commands": [
+      "agent.handoffs.ack",
+      "agent.handoffs.get",
+      "agent.handoffs.send",
       "agent.inbox.answers.read",
       "agent.inbox.subscribe",
       "agent.notifications.dismiss",
@@ -500,6 +694,9 @@ export const commandRegistry: CommandSpec[] = [
       ]
     },
     "adjacent_commands": [
+      "agent.handoffs.ack",
+      "agent.handoffs.get",
+      "agent.handoffs.send",
       "agent.inbox.answers.read",
       "agent.inbox.asks.list",
       "agent.notifications.dismiss",
@@ -565,6 +762,9 @@ export const commandRegistry: CommandSpec[] = [
     "stability": "beta",
     "surface": "projection",
     "adjacent_commands": [
+      "agent.handoffs.ack",
+      "agent.handoffs.get",
+      "agent.handoffs.send",
       "agent.inbox.answers.read",
       "agent.inbox.asks.list",
       "agent.inbox.subscribe",
@@ -600,6 +800,9 @@ export const commandRegistry: CommandSpec[] = [
     "stability": "beta",
     "surface": "projection",
     "adjacent_commands": [
+      "agent.handoffs.ack",
+      "agent.handoffs.get",
+      "agent.handoffs.send",
       "agent.inbox.answers.read",
       "agent.inbox.asks.list",
       "agent.inbox.subscribe",
@@ -638,6 +841,9 @@ export const commandRegistry: CommandSpec[] = [
     "stability": "beta",
     "surface": "projection",
     "adjacent_commands": [
+      "agent.handoffs.ack",
+      "agent.handoffs.get",
+      "agent.handoffs.send",
       "agent.inbox.answers.read",
       "agent.inbox.asks.list",
       "agent.inbox.subscribe",
@@ -673,6 +879,9 @@ export const commandRegistry: CommandSpec[] = [
     "surface": "canonical",
     "agent_notes": "Current resource access applies on every poll.",
     "adjacent_commands": [
+      "agent.handoffs.ack",
+      "agent.handoffs.get",
+      "agent.handoffs.send",
       "agent.inbox.answers.read",
       "agent.inbox.asks.list",
       "agent.inbox.subscribe",
@@ -840,7 +1049,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -1414,13 +1622,15 @@ export const commandRegistry: CommandSpec[] = [
     "streaming": {
       "mode": "none"
     },
-    "output_envelope": "Returns `{ batch_id, events }`.",
+    "output_envelope": "Returns `{ batch_id, events, ask_lint }`.",
     "error_codes": [
       "auth_required",
       "invalid_request",
       "invalid_token",
       "conflict",
-      "quota_exceeded"
+      "quota_exceeded",
+      "review_link_required",
+      "ask_lint_failed"
     ],
     "concepts": [
       "inbox",
@@ -1428,7 +1638,7 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "stability": "beta",
     "surface": "canonical",
-    "agent_notes": "Cost is bounded by the batch size (hard cap 10). Each ask passes the same validation as POST /events for human_attention_requested, including requester identity, title rules, markdown hygiene and reference conventions.",
+    "agent_notes": "Cost is bounded by the batch size (hard cap 10). Each ask passes the same validation as POST /events for human_attention_requested, including requester identity, title rules, markdown hygiene and reference conventions. A review link in shared context covers all members.",
     "body_schema": {
       "required": [
         {
@@ -1454,6 +1664,10 @@ export const commandRegistry: CommandSpec[] = [
           "type": "string"
         },
         {
+          "name": "context.review_links",
+          "type": "list\u003cany\u003e"
+        },
+        {
           "name": "context.situation",
           "type": "string"
         },
@@ -1468,9 +1682,12 @@ export const commandRegistry: CommandSpec[] = [
       ]
     },
     "adjacent_commands": [
+      "asks.lint",
       "asks.presentation.get",
+      "asks.resolve",
       "asks.retire",
-      "asks.revise"
+      "asks.revise",
+      "asks.triage"
     ],
     "go_method": "AsksBatchCreate",
     "ts_method": "asksBatchCreate"
@@ -1576,6 +1793,520 @@ export const commandRegistry: CommandSpec[] = [
     "ts_method": "asksGet"
   },
   {
+    "command_id": "asks.lint",
+    "cli_path": "ask lint",
+    "group": "ask",
+    "method": "POST",
+    "path": "/ask-lint",
+    "operation_id": "lintAsk",
+    "summary": "Check an ask without filing it",
+    "why": "Check an ask without filing it.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns AskLintEnvelope.",
+    "error_codes": [
+      "auth_required",
+      "invalid_request",
+      "human_required",
+      "not_found",
+      "conflict",
+      "idempotency_conflict",
+      "quota_exceeded"
+    ],
+    "concepts": [
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Returns findings without filing or recording a match.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "event.actor_id",
+          "type": "string"
+        },
+        {
+          "name": "event.provenance.sources",
+          "type": "list\u003cstring\u003e"
+        },
+        {
+          "name": "event.refs",
+          "type": "list\u003cany\u003e"
+        },
+        {
+          "name": "event.summary",
+          "type": "string"
+        },
+        {
+          "name": "event.type",
+          "type": "string"
+        }
+      ],
+      "optional": [
+        {
+          "name": "event.payload",
+          "type": "object"
+        },
+        {
+          "name": "event.provenance.by_field",
+          "type": "object"
+        },
+        {
+          "name": "event.provenance.notes",
+          "type": "string"
+        },
+        {
+          "name": "event.thread_ref",
+          "type": "string"
+        }
+      ]
+    },
+    "adjacent_commands": [
+      "asks.batch.create",
+      "asks.presentation.get",
+      "asks.resolve",
+      "asks.retire",
+      "asks.revise",
+      "asks.triage"
+    ],
+    "go_method": "AsksLint",
+    "ts_method": "asksLint"
+  },
+  {
+    "command_id": "asks.policy.confirm",
+    "cli_path": "policy confirm",
+    "group": "policy",
+    "method": "POST",
+    "path": "/ask-policy/{version}/confirm",
+    "operation_id": "confirmAskPolicy",
+    "summary": "Confirm a proposed ask policy",
+    "why": "Confirm a proposed ask policy.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns AskPolicyVersion.",
+    "error_codes": [
+      "auth_required",
+      "invalid_request",
+      "human_required",
+      "not_found",
+      "conflict",
+      "idempotency_conflict",
+      "quota_exceeded"
+    ],
+    "concepts": [
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Relaxing proposals require direct human confirmation.",
+    "body_schema": {
+      "optional": [
+        {
+          "name": "decision_ref",
+          "type": "string"
+        }
+      ]
+    },
+    "path_params": [
+      "version"
+    ],
+    "adjacent_commands": [
+      "asks.policy.edit",
+      "asks.policy.history",
+      "asks.policy.propose",
+      "asks.policy.reject",
+      "asks.policy.show"
+    ],
+    "go_method": "AsksPolicyConfirm",
+    "ts_method": "asksPolicyConfirm"
+  },
+  {
+    "command_id": "asks.policy.edit",
+    "cli_path": "policy edit",
+    "group": "policy",
+    "method": "PUT",
+    "path": "/ask-policy",
+    "operation_id": "putAskPolicy",
+    "summary": "Replace the workspace ask policy as a human",
+    "why": "Replace the workspace ask policy as a human.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns AskPolicyVersion.",
+    "error_codes": [
+      "auth_required",
+      "invalid_request",
+      "human_required",
+      "not_found",
+      "conflict",
+      "idempotency_conflict",
+      "quota_exceeded"
+    ],
+    "concepts": [
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Use the current active version as base_version.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "base_version",
+          "type": "integer"
+        },
+        {
+          "name": "rules.schema",
+          "type": "integer",
+          "enum_values": [
+            "1"
+          ]
+        }
+      ],
+      "optional": [
+        {
+          "name": "change_note",
+          "type": "string"
+        },
+        {
+          "name": "notes_md",
+          "type": "string"
+        },
+        {
+          "name": "rules.ask.approval_topics",
+          "type": "list\u003cstring\u003e"
+        },
+        {
+          "name": "rules.ask.batching.group_by",
+          "type": "list\u003cstring\u003e"
+        },
+        {
+          "name": "rules.ask.batching.level",
+          "type": "string",
+          "enum_values": [
+            "enforce",
+            "off",
+            "warn"
+          ]
+        },
+        {
+          "name": "rules.ask.batching.min_group",
+          "type": "integer"
+        },
+        {
+          "name": "rules.ask.default_after",
+          "type": "string"
+        },
+        {
+          "name": "rules.ask.max_alternatives",
+          "type": "integer"
+        },
+        {
+          "name": "rules.ask.max_by",
+          "type": "string"
+        },
+        {
+          "name": "rules.ask.max_title_chars",
+          "type": "integer"
+        },
+        {
+          "name": "rules.ask.max_words",
+          "type": "integer"
+        },
+        {
+          "name": "rules.ask.require",
+          "type": "list\u003cstring\u003e"
+        },
+        {
+          "name": "rules.ask.review_link.accept_kinds",
+          "type": "list\u003cstring\u003e"
+        },
+        {
+          "name": "rules.ask.review_link.required_for",
+          "type": "string",
+          "enum_values": [
+            "all",
+            "approval",
+            "none"
+          ]
+        },
+        {
+          "name": "rules.ask.tone",
+          "type": "string",
+          "enum_values": [
+            "detailed",
+            "plain",
+            "terse"
+          ]
+        },
+        {
+          "name": "rules.learning.agents_may_propose",
+          "type": "boolean"
+        },
+        {
+          "name": "rules.lint.enforce_after",
+          "type": "string"
+        },
+        {
+          "name": "rules.lint.exempt_requesters",
+          "type": "list\u003cstring\u003e"
+        },
+        {
+          "name": "rules.lint.mode",
+          "type": "string",
+          "enum_values": [
+            "enforce",
+            "off",
+            "warn"
+          ]
+        },
+        {
+          "name": "rules.lint.rules",
+          "type": "object"
+        },
+        {
+          "name": "rules.lint.waivable",
+          "type": "object"
+        },
+        {
+          "name": "rules.rulings.auto_resolve",
+          "type": "string",
+          "enum_values": [
+            "answer_reversible",
+            "off",
+            "tell"
+          ]
+        },
+        {
+          "name": "rules.rulings.max_active_matchers",
+          "type": "integer"
+        },
+        {
+          "name": "rules.rulings.max_history_share",
+          "type": "number"
+        },
+        {
+          "name": "rules.rulings.min_agreement",
+          "type": "number"
+        }
+      ]
+    },
+    "adjacent_commands": [
+      "asks.policy.confirm",
+      "asks.policy.history",
+      "asks.policy.propose",
+      "asks.policy.reject",
+      "asks.policy.show"
+    ],
+    "go_method": "AsksPolicyEdit",
+    "ts_method": "asksPolicyEdit"
+  },
+  {
+    "command_id": "asks.policy.history",
+    "cli_path": "policy history",
+    "group": "policy",
+    "method": "GET",
+    "path": "/ask-policy/versions",
+    "operation_id": "listAskPolicyVersions",
+    "summary": "Read ask policy version history",
+    "why": "Read ask policy version history.",
+    "input_mode": "none",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns AskPolicyHistory.",
+    "error_codes": [
+      "auth_required",
+      "invalid_request",
+      "human_required",
+      "not_found",
+      "conflict",
+      "idempotency_conflict",
+      "quota_exceeded"
+    ],
+    "concepts": [
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Pass next_before to continue paging.",
+    "adjacent_commands": [
+      "asks.policy.confirm",
+      "asks.policy.edit",
+      "asks.policy.propose",
+      "asks.policy.reject",
+      "asks.policy.show"
+    ],
+    "go_method": "AsksPolicyHistory",
+    "ts_method": "asksPolicyHistory"
+  },
+  {
+    "command_id": "asks.policy.propose",
+    "cli_path": "policy propose",
+    "group": "policy",
+    "method": "POST",
+    "path": "/ask-policy/propose",
+    "operation_id": "proposeAskPolicy",
+    "summary": "Propose a policy merge patch for human review",
+    "why": "Propose a policy merge patch for human review.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns AskPolicyVersion.",
+    "error_codes": [
+      "auth_required",
+      "invalid_request",
+      "human_required",
+      "not_found",
+      "conflict",
+      "idempotency_conflict",
+      "quota_exceeded"
+    ],
+    "concepts": [
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Include readable event evidence and reuse the key on retry.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "base_version",
+          "type": "integer"
+        },
+        {
+          "name": "evidence",
+          "type": "list\u003cstring\u003e"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "string"
+        },
+        {
+          "name": "patch",
+          "type": "object"
+        },
+        {
+          "name": "rationale",
+          "type": "string"
+        },
+        {
+          "name": "source_quote",
+          "type": "string"
+        }
+      ],
+      "optional": [
+        {
+          "name": "notes_md",
+          "type": "string"
+        }
+      ]
+    },
+    "adjacent_commands": [
+      "asks.policy.confirm",
+      "asks.policy.edit",
+      "asks.policy.history",
+      "asks.policy.reject",
+      "asks.policy.show"
+    ],
+    "go_method": "AsksPolicyPropose",
+    "ts_method": "asksPolicyPropose"
+  },
+  {
+    "command_id": "asks.policy.reject",
+    "cli_path": "policy reject",
+    "group": "policy",
+    "method": "POST",
+    "path": "/ask-policy/{version}/reject",
+    "operation_id": "rejectAskPolicy",
+    "summary": "Reject a proposed ask policy",
+    "why": "Reject a proposed ask policy.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns AskPolicyVersion.",
+    "error_codes": [
+      "auth_required",
+      "invalid_request",
+      "human_required",
+      "not_found",
+      "conflict",
+      "idempotency_conflict",
+      "quota_exceeded"
+    ],
+    "concepts": [
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "A human can reject a pending proposal.",
+    "body_schema": {
+      "optional": [
+        {
+          "name": "decision_ref",
+          "type": "string"
+        }
+      ]
+    },
+    "path_params": [
+      "version"
+    ],
+    "adjacent_commands": [
+      "asks.policy.confirm",
+      "asks.policy.edit",
+      "asks.policy.history",
+      "asks.policy.propose",
+      "asks.policy.show"
+    ],
+    "go_method": "AsksPolicyReject",
+    "ts_method": "asksPolicyReject"
+  },
+  {
+    "command_id": "asks.policy.show",
+    "cli_path": "policy show",
+    "group": "policy",
+    "method": "GET",
+    "path": "/ask-policy",
+    "operation_id": "getAskPolicy",
+    "summary": "Read the workspace ask policy",
+    "why": "Read the workspace ask policy.",
+    "input_mode": "none",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns AskPolicyResponse.",
+    "error_codes": [
+      "auth_required",
+      "invalid_request",
+      "human_required",
+      "not_found",
+      "conflict",
+      "idempotency_conflict",
+      "quota_exceeded"
+    ],
+    "concepts": [
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Version zero uses the built-in policy.",
+    "adjacent_commands": [
+      "asks.policy.confirm",
+      "asks.policy.edit",
+      "asks.policy.history",
+      "asks.policy.propose",
+      "asks.policy.reject"
+    ],
+    "go_method": "AsksPolicyShow",
+    "ts_method": "asksPolicyShow"
+  },
+  {
     "command_id": "asks.presentation.get",
     "cli_path": "ask presentation",
     "group": "ask",
@@ -1605,11 +2336,68 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "adjacent_commands": [
       "asks.batch.create",
+      "asks.lint",
+      "asks.resolve",
       "asks.retire",
-      "asks.revise"
+      "asks.revise",
+      "asks.triage"
     ],
     "go_method": "AsksPresentationGet",
     "ts_method": "asksPresentationGet"
+  },
+  {
+    "command_id": "asks.resolve",
+    "cli_path": "ask resolve",
+    "group": "ask",
+    "method": "POST",
+    "path": "/asks/{ask_id}/resolve",
+    "operation_id": "resolveAsk",
+    "summary": "Answer an ask under a ruling",
+    "description": "A live asks.answer_under_ruling grant permits a verbatim proposed answer on a reversible ask, citing a readable active ruling.",
+    "why": "Answer an ask under a ruling.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns the updated ask metadata or the answer event.",
+    "error_codes": [
+      "auth_required",
+      "grant_required",
+      "invalid_request",
+      "not_found",
+      "conflict"
+    ],
+    "concepts": [
+      "asks"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Core checks the grant and current ask in the write transaction.",
+    "body_schema": {
+      "optional": [
+        {
+          "name": "answer",
+          "type": "string"
+        },
+        {
+          "name": "under",
+          "type": "string"
+        }
+      ]
+    },
+    "path_params": [
+      "ask_id"
+    ],
+    "adjacent_commands": [
+      "asks.batch.create",
+      "asks.lint",
+      "asks.presentation.get",
+      "asks.retire",
+      "asks.revise",
+      "asks.triage"
+    ],
+    "go_method": "AsksResolve",
+    "ts_method": "asksResolve"
   },
   {
     "command_id": "asks.retire",
@@ -1671,8 +2459,11 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "adjacent_commands": [
       "asks.batch.create",
+      "asks.lint",
       "asks.presentation.get",
-      "asks.revise"
+      "asks.resolve",
+      "asks.revise",
+      "asks.triage"
     ],
     "go_method": "AsksRetire",
     "ts_method": "asksRetire"
@@ -1761,8 +2552,11 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "adjacent_commands": [
       "asks.batch.create",
+      "asks.lint",
       "asks.presentation.get",
-      "asks.retire"
+      "asks.resolve",
+      "asks.retire",
+      "asks.triage"
     ],
     "go_method": "AsksRevise",
     "ts_method": "asksRevise"
@@ -1864,92 +2658,68 @@ export const commandRegistry: CommandSpec[] = [
     "ts_method": "asksSubscribe"
   },
   {
-    "command_id": "attention.agent.get",
-    "cli_path": "attention agent get",
-    "group": "attention",
-    "method": "GET",
-    "path": "/attention/agent",
-    "operation_id": "getAttentionAgent",
-    "summary": "Read the designated workspace attention agent",
-    "why": "Read the designated workspace attention agent",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns workspace-local attention records.",
-    "error_codes": [
-      "auth_required",
-      "forbidden",
-      "invalid_request",
-      "not_found",
-      "conflict"
-    ],
-    "concepts": [
-      "attention",
-      "cards"
-    ],
-    "stability": "beta",
-    "surface": "projection",
-    "agent_notes": "Pure records and deterministic rules. Reads never advance human visits.",
-    "adjacent_commands": [
-      "attention.agent.set",
-      "attention.changes",
-      "attention.feedback.create",
-      "attention.feedback.list",
-      "attention.items",
-      "attention.place",
-      "attention.visits"
-    ],
-    "go_method": "AttentionAgentGet",
-    "ts_method": "attentionAgentGet"
-  },
-  {
-    "command_id": "attention.agent.set",
-    "cli_path": "attention agent set",
-    "group": "attention",
-    "method": "PUT",
-    "path": "/attention/agent",
-    "operation_id": "setAttentionAgent",
-    "summary": "Set or clear the designated attention agent as a human",
-    "why": "Set or clear the designated attention agent as a human",
+    "command_id": "asks.triage",
+    "cli_path": "ask triage",
+    "group": "ask",
+    "method": "POST",
+    "path": "/asks/{ask_id}/triage",
+    "operation_id": "triageAsk",
+    "summary": "Triage an ask",
+    "description": "A live asks.triage grant permits changes to the topic, priority or a note.",
+    "why": "Triage an ask.",
     "input_mode": "json-body",
     "streaming": {
       "mode": "none"
     },
-    "output_envelope": "Returns workspace-local attention records.",
+    "output_envelope": "Returns the updated ask metadata or the answer event.",
     "error_codes": [
       "auth_required",
-      "forbidden",
+      "grant_required",
       "invalid_request",
       "not_found",
       "conflict"
     ],
     "concepts": [
-      "attention",
-      "cards"
+      "asks"
     ],
     "stability": "beta",
-    "surface": "projection",
-    "agent_notes": "Pure records and deterministic rules. Reads never advance human visits.",
+    "surface": "canonical",
+    "agent_notes": "Core checks the grant and current ask in the write transaction.",
     "body_schema": {
-      "required": [
+      "optional": [
         {
-          "name": "attention_agent",
+          "name": "note",
+          "type": "string"
+        },
+        {
+          "name": "priority",
+          "type": "string",
+          "enum_values": [
+            "p0",
+            "p1",
+            "p2",
+            "p3"
+          ]
+        },
+        {
+          "name": "topic",
           "type": "string"
         }
       ]
     },
-    "adjacent_commands": [
-      "attention.agent.get",
-      "attention.changes",
-      "attention.feedback.create",
-      "attention.feedback.list",
-      "attention.items",
-      "attention.place",
-      "attention.visits"
+    "path_params": [
+      "ask_id"
     ],
-    "go_method": "AttentionAgentSet",
-    "ts_method": "attentionAgentSet"
+    "adjacent_commands": [
+      "asks.batch.create",
+      "asks.lint",
+      "asks.presentation.get",
+      "asks.resolve",
+      "asks.retire",
+      "asks.revise"
+    ],
+    "go_method": "AsksTriage",
+    "ts_method": "asksTriage"
   },
   {
     "command_id": "attention.changes",
@@ -1980,266 +2750,10 @@ export const commandRegistry: CommandSpec[] = [
     "surface": "projection",
     "agent_notes": "Pure records and deterministic rules. Reads never advance human visits.",
     "adjacent_commands": [
-      "attention.agent.get",
-      "attention.agent.set",
-      "attention.feedback.create",
-      "attention.feedback.list",
-      "attention.items",
-      "attention.place",
       "attention.visits"
     ],
     "go_method": "AttentionChanges",
     "ts_method": "attentionChanges"
-  },
-  {
-    "command_id": "attention.feedback.create",
-    "cli_path": "attention feedback create",
-    "group": "attention",
-    "method": "POST",
-    "path": "/attention/feedback",
-    "operation_id": "createAttentionFeedback",
-    "summary": "Record human feedback against a displayed attention item",
-    "why": "Record human feedback against a displayed attention item",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns workspace-local attention records.",
-    "error_codes": [
-      "auth_required",
-      "forbidden",
-      "invalid_request",
-      "not_found",
-      "conflict"
-    ],
-    "concepts": [
-      "attention",
-      "cards"
-    ],
-    "stability": "beta",
-    "surface": "projection",
-    "agent_notes": "Pure records and deterministic rules. Reads never advance human visits.",
-    "body_schema": {
-      "required": [
-        {
-          "name": "signal",
-          "type": "string",
-          "enum_values": [
-            "already_knew",
-            "didnt_need_me",
-            "less_like_this",
-            "more_like_this",
-            "needed_sooner",
-            "not_enough_context",
-            "not_relevant",
-            "should_be_decide",
-            "should_be_watch",
-            "snooze",
-            "wanted_to_see",
-            "wrong_person"
-          ]
-        },
-        {
-          "name": "subject_ref",
-          "type": "string"
-        },
-        {
-          "name": "surface",
-          "type": "string",
-          "enum_values": [
-            "decide",
-            "digest",
-            "routine",
-            "watch"
-          ]
-        }
-      ],
-      "optional": [
-        {
-          "name": "note",
-          "type": "string"
-        },
-        {
-          "name": "placed_by",
-          "type": "string"
-        },
-        {
-          "name": "request_key",
-          "type": "string"
-        },
-        {
-          "name": "seconds_visible",
-          "type": "number"
-        }
-      ]
-    },
-    "adjacent_commands": [
-      "attention.agent.get",
-      "attention.agent.set",
-      "attention.changes",
-      "attention.feedback.list",
-      "attention.items",
-      "attention.place",
-      "attention.visits"
-    ],
-    "go_method": "AttentionFeedbackCreate",
-    "ts_method": "attentionFeedbackCreate"
-  },
-  {
-    "command_id": "attention.feedback.list",
-    "cli_path": "attention feedback list",
-    "group": "attention",
-    "method": "GET",
-    "path": "/attention/feedback",
-    "operation_id": "listAttentionFeedback",
-    "summary": "Read human attention feedback; any human may read it, and workspace agents read all workspace feedback",
-    "why": "Read human attention feedback; any human may read it, and workspace agents read all workspace feedback",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns workspace-local attention records.",
-    "error_codes": [
-      "auth_required",
-      "forbidden",
-      "invalid_request",
-      "not_found",
-      "conflict"
-    ],
-    "concepts": [
-      "attention",
-      "cards"
-    ],
-    "stability": "beta",
-    "surface": "projection",
-    "agent_notes": "Pure records and deterministic rules. Reads never advance human visits.",
-    "adjacent_commands": [
-      "attention.agent.get",
-      "attention.agent.set",
-      "attention.changes",
-      "attention.feedback.create",
-      "attention.items",
-      "attention.place",
-      "attention.visits"
-    ],
-    "go_method": "AttentionFeedbackList",
-    "ts_method": "attentionFeedbackList"
-  },
-  {
-    "command_id": "attention.items",
-    "cli_path": "attention items",
-    "group": "attention",
-    "method": "GET",
-    "path": "/attention/items",
-    "operation_id": "listAttentionItems",
-    "summary": "Read effective attention placements and mandatory human asks",
-    "why": "Read effective attention placements and mandatory human asks",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns workspace-local attention records.",
-    "error_codes": [
-      "auth_required",
-      "forbidden",
-      "invalid_request",
-      "not_found",
-      "conflict"
-    ],
-    "concepts": [
-      "attention",
-      "cards"
-    ],
-    "stability": "beta",
-    "surface": "projection",
-    "agent_notes": "Pure records and deterministic rules. Reads never advance human visits.",
-    "adjacent_commands": [
-      "attention.agent.get",
-      "attention.agent.set",
-      "attention.changes",
-      "attention.feedback.create",
-      "attention.feedback.list",
-      "attention.place",
-      "attention.visits"
-    ],
-    "go_method": "AttentionItems",
-    "ts_method": "attentionItems"
-  },
-  {
-    "command_id": "attention.place",
-    "cli_path": "attention place",
-    "group": "attention",
-    "method": "POST",
-    "path": "/attention/placements",
-    "operation_id": "placeAttention",
-    "summary": "Place a subject on a principal attention surface",
-    "why": "Place a subject on a principal attention surface",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns workspace-local attention records.",
-    "error_codes": [
-      "auth_required",
-      "forbidden",
-      "invalid_request",
-      "not_found",
-      "conflict"
-    ],
-    "concepts": [
-      "attention",
-      "cards"
-    ],
-    "stability": "beta",
-    "surface": "projection",
-    "agent_notes": "Pure records and deterministic rules. Reads never advance human visits.",
-    "body_schema": {
-      "required": [
-        {
-          "name": "for",
-          "type": "string"
-        },
-        {
-          "name": "reason",
-          "type": "string"
-        },
-        {
-          "name": "subject_ref",
-          "type": "string"
-        },
-        {
-          "name": "to",
-          "type": "string",
-          "enum_values": [
-            "decide",
-            "digest",
-            "routine",
-            "watch"
-          ]
-        }
-      ],
-      "optional": [
-        {
-          "name": "rank",
-          "type": "integer"
-        },
-        {
-          "name": "request_key",
-          "type": "string"
-        }
-      ]
-    },
-    "adjacent_commands": [
-      "attention.agent.get",
-      "attention.agent.set",
-      "attention.changes",
-      "attention.feedback.create",
-      "attention.feedback.list",
-      "attention.items",
-      "attention.visits"
-    ],
-    "go_method": "AttentionPlace",
-    "ts_method": "attentionPlace"
   },
   {
     "command_id": "attention.visits",
@@ -2278,13 +2792,7 @@ export const commandRegistry: CommandSpec[] = [
       ]
     },
     "adjacent_commands": [
-      "attention.agent.get",
-      "attention.agent.set",
-      "attention.changes",
-      "attention.feedback.create",
-      "attention.feedback.list",
-      "attention.items",
-      "attention.place"
+      "attention.changes"
     ],
     "go_method": "AttentionVisits",
     "ts_method": "attentionVisits"
@@ -2297,7 +2805,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/access-requests/{request_id}/approve",
     "operation_id": "approveAccessRequest",
     "summary": "Approve an access request",
-    "description": "Human only. Atomically grants auth-admin using the existing grant semantics and records an approved Inbox response. Same decision retries are idempotent; opposite decisions conflict. Revoked requesters cannot be approved.",
+    "description": "Human only. Atomically adds the requested grants to the agent's current grants (never removes one) through the same validation and agent_grants_changed audit as auth.grants.set, records access_request_approved, and records an approved Inbox response. Same decision retries are idempotent and never reapply a grant revoked since; opposite decisions conflict. Revoked or archived requesters cannot be approved, and an expired request returns 409 access_request_expired.",
     "why": "Request and review explicit workspace authority.",
     "input_mode": "none",
     "streaming": {
@@ -2307,11 +2815,18 @@ export const commandRegistry: CommandSpec[] = [
     "error_codes": [
       "auth_required",
       "invalid_token",
-      "agent_required",
+      "agent_revoked",
       "human_required",
+      "invalid_json",
       "invalid_request",
+      "request_too_large",
       "not_found",
-      "conflict"
+      "conflict",
+      "access_request_expired",
+      "adapter_admin_refused",
+      "agent_archived",
+      "quota_exceeded",
+      "primitives_unavailable"
     ],
     "concepts": [
       "auth"
@@ -2332,6 +2847,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -2356,9 +2872,21 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/access-requests/{request_id}/deny",
     "operation_id": "denyAccessRequest",
     "summary": "Deny an access request",
-    "description": "Human only. Records a denied request and rejected Inbox response without granting authority. Same decision retries are idempotent; opposite decisions conflict.",
+    "description": "Human only. Records a denied request, an optional reason the requesting agent can read, access_request_denied in the auth audit log, and a rejected Inbox response, without granting authority. Same decision retries are idempotent; opposite decisions conflict. An expired request returns 409 access_request_expired. The agent may ask again afterwards.",
     "why": "Request and review explicit workspace authority.",
-    "input_mode": "none",
+    "input_mode": "flags",
+    "http_input_mode": "json-body",
+    "cli_input": {
+      "mode": "flags",
+      "body_optional": true,
+      "flags": [
+        {
+          "name": "reason",
+          "body_path": "reason",
+          "description": "Why the request was denied; the requesting agent sees it."
+        }
+      ]
+    },
     "streaming": {
       "mode": "none"
     },
@@ -2366,11 +2894,17 @@ export const commandRegistry: CommandSpec[] = [
     "error_codes": [
       "auth_required",
       "invalid_token",
-      "agent_required",
+      "agent_revoked",
+      "agent_archived",
       "human_required",
+      "invalid_json",
       "invalid_request",
+      "request_too_large",
       "not_found",
-      "conflict"
+      "conflict",
+      "access_request_expired",
+      "quota_exceeded",
+      "primitives_unavailable"
     ],
     "concepts": [
       "auth"
@@ -2378,6 +2912,14 @@ export const commandRegistry: CommandSpec[] = [
     "stability": "beta",
     "surface": "utility",
     "agent_notes": "Agents request their own grant. Humans alone decide requests and read the Access queue.",
+    "body_schema": {
+      "optional": [
+        {
+          "name": "reason",
+          "type": "string"
+        }
+      ]
+    },
     "path_params": [
       "request_id"
     ],
@@ -2391,6 +2933,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -2415,7 +2958,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/access-requests",
     "operation_id": "listAccessRequests",
     "summary": "List pending access requests",
-    "description": "Human only. Lists pending requests in creation order, including requester identity, grant, reason and Inbox correlation.",
+    "description": "Human only. Lists unexpired pending requests in creation order, including requester identity, host, requested grants, reason, expiry and Inbox correlation. A pending request expires 14 days after it was made and then stops being listed or counted.",
     "why": "Request and review explicit workspace authority.",
     "input_mode": "none",
     "streaming": {
@@ -2447,6 +2990,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -2470,8 +3014,8 @@ export const commandRegistry: CommandSpec[] = [
     "method": "POST",
     "path": "/auth/access-requests",
     "operation_id": "createAccessRequest",
-    "summary": "Request a named grant",
-    "description": "Agent only. Requests auth-admin for the authenticated principal, with a nonempty reason. Idempotent per principal and grant for the lifetime of the request; retries return the original request without changing its reason or decision. Creates a review Inbox item.",
+    "summary": "Request one or more named grants",
+    "description": "Agent only. Requests grants for the authenticated principal, with a nonempty reason. Send `grants` (one to three of access.admin, asks.triage, asks.answer_under_ruling) or the older single `grant`; auth-admin is an alias of access.admin. asks.* grants are only for host agents, and adapter names (claude, codex, cursor, omp, generic) cannot request access.admin (400 adapter_admin_refused). Grants the agent already holds are dropped; if none remain the request fails with 409 already_granted. While a pending request already covers the remaining grants, retries return it unchanged (same id, original reason). After a denial, an expiry, or a later revoke the agent may ask again. Pending requests expire after 14 days. Creates a review Inbox item and records access_request_submitted in the auth audit log.",
     "why": "Request and review explicit workspace authority.",
     "input_mode": "flags",
     "http_input_mode": "json-body",
@@ -2480,15 +3024,15 @@ export const commandRegistry: CommandSpec[] = [
       "flags": [
         {
           "name": "grant",
-          "body_path": "grant",
+          "body_path": "grants",
           "required": true,
-          "description": "Named grant; currently auth-admin."
+          "description": "Grant to request; repeat for several: access.admin, asks.triage or asks.answer_under_ruling (auth-admin is accepted for access.admin)."
         },
         {
           "name": "reason",
           "body_path": "reason",
           "required": true,
-          "description": "Why this agent needs the grant."
+          "description": "Why this agent needs the grants."
         }
       ]
     },
@@ -2502,6 +3046,8 @@ export const commandRegistry: CommandSpec[] = [
       "agent_required",
       "human_required",
       "invalid_request",
+      "adapter_admin_refused",
+      "already_granted",
       "not_found",
       "conflict"
     ],
@@ -2510,19 +3056,28 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "stability": "beta",
     "surface": "utility",
-    "agent_notes": "Agents request their own grant and await access-request:\u003cid\u003e on the existing ask stream. Humans alone decide requests and read the Access queue. Another agent cannot read the request.",
+    "agent_notes": "Agents request their own grants and await access-request:\u003cid\u003e on the existing ask stream (approved exits 0, denied 9, expired 12). Humans alone decide requests and read the Access queue. Another agent cannot read the request.",
     "body_schema": {
       "required": [
+        {
+          "name": "reason",
+          "type": "string"
+        }
+      ],
+      "optional": [
         {
           "name": "grant",
           "type": "string",
           "enum_values": [
+            "access.admin",
+            "asks.answer_under_ruling",
+            "asks.triage",
             "auth-admin"
           ]
         },
         {
-          "name": "reason",
-          "type": "string"
+          "name": "grants",
+          "type": "list\u003cany\u003e"
         }
       ]
     },
@@ -2536,6 +3091,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -2592,6 +3148,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -2616,7 +3173,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/admins/{principal_id}/grant",
     "operation_id": "grantAuthAdmin",
     "summary": "Grant agent auth-admin grants",
-    "description": "Human only. Grant or revoke fleet administration on an active agent principal. Agents may decide enrollments, manage enrollment tokens, revoke other hosts, and read inventory/audit; principal and human invite revocation remain human-only. Idempotent, audited when changed, and effective on its next request even with an existing access token.",
+    "description": "Human only. Grant or revoke fleet administration on an active agent principal. Agents may decide enrollments, manage enrollment tokens, revoke other hosts, and read inventory/audit; principal and human invite revocation remain human-only. Idempotent, audited when changed, and effective on its next request even with an existing access token. Adapter names on a host (claude, codex, cursor, omp, generic) cannot be granted (400 adapter_admin_refused) and an archived agent cannot be granted (409 agent_archived); revoking stays allowed for both.",
     "why": "Manage explicit workspace administration authority for agents.",
     "input_mode": "none",
     "streaming": {
@@ -2628,6 +3185,8 @@ export const commandRegistry: CommandSpec[] = [
       "invalid_token",
       "human_required",
       "invalid_request",
+      "adapter_admin_refused",
+      "agent_archived",
       "not_found"
     ],
     "concepts": [
@@ -2649,6 +3208,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -2702,6 +3262,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -2759,6 +3320,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.list",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -2809,6 +3371,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.list",
       "auth.admins.revoke",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -2854,6 +3417,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.list",
       "auth.admins.revoke",
       "auth.audit.list",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -2869,6 +3433,85 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "go_method": "AuthBootstrapStatus",
     "ts_method": "authBootstrapStatus"
+  },
+  {
+    "command_id": "auth.grants.set",
+    "cli_path": "auth grants set",
+    "group": "auth",
+    "method": "PUT",
+    "path": "/auth/principals/{principal_id}/grants",
+    "operation_id": "setPrincipalGrants",
+    "summary": "Set an agent's permissions",
+    "description": "A human replaces the explicit grants for a live agent and the change is audited as agent_grants_changed with the previous and new grants. Send `expected_grants` (the grants you last read) to make the write conditional: when they differ from the current grants core changes nothing and returns 409 grants_conflict with `error.details.current_grants`. Omitting it keeps the older unconditional replace. Replaying a request key returns the original result. access.admin cannot be added to an adapter name on a host (claude, codex, cursor, omp, generic): 400 adapter_admin_refused; an adapter that already holds it keeps it until a person removes it. An archived agent's grants can be removed but not added (409 agent_archived). asks.* grants need a host agent.",
+    "why": "Change which structural actions an agent is allowed to take.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns the agent principal ID, its grants and the grants it held before.",
+    "error_codes": [
+      "auth_required",
+      "human_required",
+      "invalid_request",
+      "adapter_admin_refused",
+      "agent_archived",
+      "not_found",
+      "conflict",
+      "grants_conflict"
+    ],
+    "concepts": [
+      "auth"
+    ],
+    "stability": "beta",
+    "surface": "utility",
+    "agent_notes": "Only a human can change agent permissions.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "grants",
+          "type": "list\u003cstring\u003e"
+        },
+        {
+          "name": "request_key",
+          "type": "string"
+        }
+      ],
+      "optional": [
+        {
+          "name": "expected_grants",
+          "type": "list\u003cstring\u003e"
+        }
+      ]
+    },
+    "path_params": [
+      "principal_id"
+    ],
+    "adjacent_commands": [
+      "auth.access-requests.approve",
+      "auth.access-requests.deny",
+      "auth.access-requests.list",
+      "auth.access-requests.request",
+      "auth.access-requests.summary",
+      "auth.admins.grant",
+      "auth.admins.list",
+      "auth.admins.revoke",
+      "auth.audit.list",
+      "auth.bootstrap.status",
+      "auth.invites.create",
+      "auth.invites.list",
+      "auth.invites.revoke",
+      "auth.passkey.dev.login",
+      "auth.passkey.dev.register",
+      "auth.passkey.login.options",
+      "auth.passkey.login.verify",
+      "auth.passkey.register.options",
+      "auth.passkey.register.verify",
+      "auth.principals.list",
+      "auth.principals.revoke",
+      "auth.token"
+    ],
+    "go_method": "AuthGrantsSet",
+    "ts_method": "authGrantsSet"
   },
   {
     "command_id": "auth.invites.create",
@@ -2924,6 +3567,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.list",
       "auth.invites.revoke",
       "auth.passkey.dev.login",
@@ -2973,6 +3617,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.revoke",
       "auth.passkey.dev.login",
@@ -3029,6 +3674,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.passkey.dev.login",
@@ -3080,6 +3726,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -3131,6 +3778,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -3181,6 +3829,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -3232,6 +3881,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -3282,6 +3932,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -3333,6 +3984,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -3356,7 +4008,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/principals",
     "operation_id": "listAuthPrincipals",
     "summary": "List principals",
-    "description": "Auth-admin principal inventory. Each summary includes auth_admin, the explicit metadata grant; human administration remains implicit in the human principal kind.",
+    "description": "Administrator principal inventory. Summaries include grants and the legacy auth_admin flag.",
     "why": "Operator visibility into registered principals for the workspace.",
     "input_mode": "none",
     "streaming": {
@@ -3383,6 +4035,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -3440,6 +4093,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -3463,7 +4117,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/auth/token",
     "operation_id": "issueAuthToken",
     "summary": "Exchange host assertion or refresh auth tokens",
-    "description": "grant_type=host_assertion requires host_id, key_id, agent_name, signed_at, signature. Sign UTF-8 bytes of `anx-host-agent-token|\u003chost_id\u003e|\u003ckey_id\u003e|\u003cagent_name\u003e|\u003csigned_at\u003e` with the host Ed25519 key and send base64 signature. signed_at is RFC3339 UTC, within 5 minutes of server time. Core atomically records a hash of message and signature; replay fails. The name is lowercase `[a-z][a-z0-9-]*` (1–32 characters). Discovered adapters use claude, codex, cursor, omp, or generic; other names are explicit personas. The returned agent handle is `\u003cagent_name\u003e.\u003chost_slug\u003e`. Missing agents are created lazily with stable actor ID. Excluded names, manually archived names (agent_archived; a human restores them on the Access page), revoked agents, and revoked hosts receive no token; a manually archived name is never silently re-created. A name the inactivity sweep archived (archived_reason inactive) is only hidden: this assertion unarchives it for the same principal, records one `host_agent_unarchived` audit event with reason reused, and mints normally. When a call creates a new persona, the response sets `registered: true` and lists up to five active names on the same host that share its stem (trailing `-rN`, `-vN` or `-N` removed) in `similar_names`. Host grants return only a short-lived agent access token, no refresh token. Existing grants apply only to their existing eligible principals; agent-key assertion cannot mint derived agents. grant_type=workspace_human_grant and workspace_managed_agent_grant exchange a signed grant from the configured trusted issuer; send issue_refresh_token=false to receive an access token without a refresh token. Grant exchanges are rate limited per caller address (each attempt reserves a request before signature work; grants that verify and are unused return it) and per principal and grant type for grants that verify (issuer and subject for humans; issuer, workspace, organization and slot for managed agents); replays never spend the principal budget. Both return 429 with Retry-After. SQLite writer contention returns a recoverable 503 busy error with Retry-After; retry signed requests with a fresh proof.",
+    "description": "grant_type=host_assertion requires host_id, key_id, agent_name, signed_at, signature. Sign UTF-8 bytes of `anx-host-agent-token|\u003chost_id\u003e|\u003ckey_id\u003e|\u003cagent_name\u003e|\u003csigned_at\u003e` with the host Ed25519 key and send base64 signature. signed_at is RFC3339 UTC, within 5 minutes of server time. Core atomically records a hash of message and signature; replay fails. The name is lowercase `[a-z][a-z0-9-]*` (1–32 characters). Discovered adapters use claude, codex, cursor, omp, or generic; other names are explicit personas. The returned agent handle is `\u003cagent_name\u003e.\u003chost_slug\u003e`. Missing agents are created lazily with a stable actor ID unless create is false, which returns persona_unknown and inserts nothing. Excluded names, manually archived names (agent_archived; a human restores them on the Access page), revoked agents, and revoked hosts receive no token; a manually archived name is never silently re-created. A name the inactivity sweep archived (archived_reason inactive) is only hidden: this assertion unarchives it for the same principal, records one `host_agent_unarchived` audit event with reason reused, clears any grant the principal still held, and mints normally. When a call creates a new persona, the response sets `registered: true` and lists up to five active names on the same host that share its stem (trailing `-rN`, `-vN` or `-N` removed) in `similar_names`. Host grants return only a short-lived agent access token, no refresh token. Existing grants apply only to their existing eligible principals; agent-key assertion cannot mint derived agents. grant_type=workspace_human_grant and workspace_managed_agent_grant exchange a signed grant from the configured trusted issuer; send issue_refresh_token=false to receive an access token without a refresh token. Grant exchanges are rate limited per caller address (each attempt reserves a request before signature work; grants that verify and are unused return it) and per principal and grant type for grants that verify (issuer and subject for humans; issuer, workspace, organization and slot for managed agents); replays never spend the principal budget. Both return 429 with Retry-After. SQLite writer contention returns a recoverable 503 busy error with Retry-After; retry signed requests with a fresh proof.",
     "why": "Assertion or refresh-token exchange for bearer access.",
     "input_mode": "json-body",
     "streaming": {
@@ -3479,6 +4133,7 @@ export const commandRegistry: CommandSpec[] = [
       "agent_archived",
       "agent_handle_taken",
       "agent_revoked",
+      "persona_unknown",
       "rate_limited",
       "auth_unavailable",
       "busy"
@@ -3514,6 +4169,10 @@ export const commandRegistry: CommandSpec[] = [
         {
           "name": "assertion",
           "type": "string"
+        },
+        {
+          "name": "create",
+          "type": "boolean"
         },
         {
           "name": "host_id",
@@ -3552,6 +4211,7 @@ export const commandRegistry: CommandSpec[] = [
       "auth.admins.revoke",
       "auth.audit.list",
       "auth.bootstrap.status",
+      "auth.grants.set",
       "auth.invites.create",
       "auth.invites.list",
       "auth.invites.revoke",
@@ -4711,6 +5371,70 @@ export const commandRegistry: CommandSpec[] = [
     "ts_method": ""
   },
   {
+    "command_id": "brief.decisions.get",
+    "cli_path": "",
+    "method": "GET",
+    "path": "/brief/decisions/{ask_id}",
+    "operation_id": "getBriefDecision",
+    "summary": "Read one ask as a Decide decision",
+    "description": "The decision card for one ask, whether or not it is inside the 50-item brief. `ask_id` is an event id, `event:\u003cid\u003e`, or the ask's inbox item id. A visible ask that is no longer open returns 409 not_open and no card. An unknown ask, or one that is not a decision for this caller, returns 404. An open batch member returns the group, so answering the permalink answers every open member.",
+    "why": "A permalink must open an ask the brief cap left out, and must not call a still-open ask closed.",
+    "input_mode": "none",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns `{ decision }` using the brief.v1 decision shape. 409 not_open and 404 not_found have no decision.",
+    "error_codes": [
+      "auth_required",
+      "invalid_token",
+      "not_found",
+      "not_open",
+      "brief_unavailable"
+    ],
+    "concepts": [
+      "home",
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "projection",
+    "agent_notes": "Point read. ask_id seeks brief_asks by primary key; an inbox item id seeks idx_brief_asks_inbox_item. The event and thread join by primary key. A batch loads at most 10 open siblings through idx_brief_asks_batch. No workspace scan.",
+    "path_params": [
+      "ask_id"
+    ],
+    "go_method": "BriefDecisionsGet",
+    "ts_method": "briefDecisionsGet"
+  },
+  {
+    "command_id": "brief.decisions.list",
+    "cli_path": "",
+    "method": "GET",
+    "path": "/brief/decisions",
+    "operation_id": "listBriefDecisions",
+    "summary": "Page the caller's open asks past the brief cap",
+    "description": "Open asks addressed to the caller, in the same order as brief.v1 decisions (deadline, then blocks, priority, age, id). The brief itself stops at 50. This page continues from an opaque cursor. `limit=0` returns the total and no rows, for the \"showing 50 of N\" label. A batch still counts each open member.",
+    "why": "An open ask past the 50-item brief cap must stay reachable from Decide.",
+    "input_mode": "none",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns `{ decisions, total, next_cursor? }`. next_cursor is omitted on the last page.",
+    "error_codes": [
+      "auth_required",
+      "invalid_token",
+      "invalid_request",
+      "brief_unavailable"
+    ],
+    "concepts": [
+      "home",
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "projection",
+    "agent_notes": "One equality seek per reader identity on idx_attention_asks_recipient (recipient, state), then a sort of that reader's open asks and LIMIT 50. COUNT uses the same index. Events and threads join by primary key. The page and the count are the reader's open asks, not the workspace. GET /brief is unchanged.",
+    "go_method": "BriefDecisionsList",
+    "ts_method": "briefDecisionsList"
+  },
+  {
     "command_id": "brief.get",
     "cli_path": "orient",
     "group": "orient",
@@ -4724,9 +5448,10 @@ export const commandRegistry: CommandSpec[] = [
     "streaming": {
       "mode": "none"
     },
-    "output_envelope": "HTTP returns bare brief.v1. CLI orient --json preserves it verbatim in result and adds a separate top-level workspace field (alias, base_url, source, other_aliases).",
+    "output_envelope": "HTTP returns bare brief.v1. rollup=summary compacts each initiatives[] and loops[] rollup (counts kept; at most 10 children, past_promise then needs_viewer then existing order, nested rollup null, workstreams []); full is the default. CLI orient --json requests rollup=summary unless --full and preserves the response verbatim in result, plus a separate top-level workspace field (alias, base_url, source, other_aliases). Text mode omits rollup.",
     "error_codes": [
       "auth_required",
+      "invalid_request",
       "invalid_token"
     ],
     "concepts": [
@@ -5846,233 +6571,6 @@ export const commandRegistry: CommandSpec[] = [
     "ts_method": "cardsTrash"
   },
   {
-    "command_id": "curation.candidates",
-    "cli_path": "curation candidates",
-    "group": "curation",
-    "method": "GET",
-    "path": "/curation/candidates",
-    "operation_id": "listCurationCandidates",
-    "summary": "List formula curation candidates",
-    "description": "Bounded formula review of open asks and initiatives: asks whose every observed linked source is terminal (withdraw as moot), near-duplicate initiatives (merge) and open asks sharing a subject or thread (batch). Candidates are suggestions, never actions. An unobserved source withholds a moot candidate, sources are never named, and restricted asks and initiatives are never candidates. Each pass reads at most 200 open asks, 200 open initiatives and 200 resolved refs.",
-    "why": "Let a PM review the same candidates the formula would propose, with judgment.",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `{ candidates, limitations }`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "forbidden"
-    ],
-    "concepts": [
-      "inbox"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Read only. Review suggestions; use `curation propose` with resolution apply or dismiss and a rationale.",
-    "adjacent_commands": [
-      "curation.metrics",
-      "curation.propose",
-      "curation.run",
-      "curation.ungroup"
-    ],
-    "go_method": "CurationCandidates",
-    "ts_method": "curationCandidates"
-  },
-  {
-    "command_id": "curation.metrics",
-    "cli_path": "curation metrics",
-    "group": "curation",
-    "method": "GET",
-    "path": "/curation/metrics",
-    "operation_id": "getCurationMetrics",
-    "summary": "Decision and promise health metrics",
-    "description": "Scorecard metrics folded from events in a bounded window (default 30 days, at most 90): S17 median time-to-decision weighted by blocked refs, S18 ask quality (answered with the recommended proposal, needs context, withdrawn as moot after 24h) and S20 promise calibration (met, median slip, moved twice or more). Reads at most 2000 asks and 5000 notes; `truncated` reports when the window held more.",
-    "why": "Watch whether asks, decisions and promises are getting better.",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `{ metrics }`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_request",
-      "invalid_token",
-      "forbidden"
-    ],
-    "concepts": [
-      "inbox"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Counts only; no titles or refs.",
-    "adjacent_commands": [
-      "curation.candidates",
-      "curation.propose",
-      "curation.run",
-      "curation.ungroup"
-    ],
-    "go_method": "CurationMetrics",
-    "ts_method": "curationMetrics"
-  },
-  {
-    "command_id": "curation.propose",
-    "cli_path": "curation propose",
-    "group": "curation",
-    "method": "POST",
-    "path": "/curation/proposals",
-    "operation_id": "createCurationProposal",
-    "summary": "Record or resolve an agent curation suggestion",
-    "description": "Records a quiet agent suggestion, never a human ask, inbox item or notification. Agents review current formula candidates and use resolution apply or dismiss to act with their own authority and record a receipt. Merge folds the duplicate into the kept card; batch groups delivery without a human decision. Default resolution is suggest. Repeated requests reuse the same action/targets key. Humans can read suggestions through GET /curation/candidates; a separate Watch/board affordance may show them.",
-    "why": "Let a PM post a curation proposal with its rationale.",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `{ proposal, can_apply }` with `status` created, existing, accepted or dismissed.",
-    "error_codes": [
-      "auth_required",
-      "invalid_request",
-      "invalid_token",
-      "forbidden",
-      "not_found",
-      "conflict"
-    ],
-    "concepts": [
-      "inbox",
-      "write"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Only authenticated agents may apply or dismiss suggestions. Formula passes only suggest.",
-    "body_schema": {
-      "required": [
-        {
-          "name": "action",
-          "type": "string",
-          "enum_values": [
-            "batch",
-            "merge",
-            "withdraw"
-          ]
-        },
-        {
-          "name": "rationale",
-          "type": "string"
-        },
-        {
-          "name": "targets",
-          "type": "list\u003cstring\u003e"
-        }
-      ],
-      "optional": [
-        {
-          "name": "resolution",
-          "type": "string",
-          "enum_values": [
-            "apply",
-            "dismiss",
-            "suggest"
-          ]
-        },
-        {
-          "name": "title",
-          "type": "string"
-        }
-      ]
-    },
-    "adjacent_commands": [
-      "curation.candidates",
-      "curation.metrics",
-      "curation.run",
-      "curation.ungroup"
-    ],
-    "go_method": "CurationPropose",
-    "ts_method": "curationPropose"
-  },
-  {
-    "command_id": "curation.run",
-    "cli_path": "curation run",
-    "group": "curation",
-    "method": "POST",
-    "path": "/curation/run",
-    "operation_id": "runCurationFormula",
-    "summary": "Run the formula curation pass",
-    "description": "Files every current formula candidate as a proposal from the system principal. Bounded like the candidate list; already proposed and dismissed keys are skipped. Core also runs this pass on its own schedule, so a workspace with no PM still gets proposals.",
-    "why": "Run the no-PM formula fallback now.",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `{ proposals, skipped }`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "forbidden"
-    ],
-    "concepts": [
-      "inbox",
-      "write"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Quiet suggestions only; an agent must explicitly apply or dismiss them.",
-    "adjacent_commands": [
-      "curation.candidates",
-      "curation.metrics",
-      "curation.propose",
-      "curation.ungroup"
-    ],
-    "go_method": "CurationRun",
-    "ts_method": "curationRun"
-  },
-  {
-    "command_id": "curation.ungroup",
-    "cli_path": "curation ungroup",
-    "group": "curation",
-    "method": "POST",
-    "path": "/curation/ungroup",
-    "operation_id": "ungroupCurationBatch",
-    "summary": "Undo an accepted batch proposal",
-    "description": "Removes the grouping an accepted batch proposal recorded, so its member asks show as separate decisions again. The key is the proposal key named in the batch decision and in the applied trail's undo. Nothing else changes; no ask is answered or withdrawn.",
-    "why": "Undo a delivery grouping.",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `{ ungrouped }`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_request",
-      "invalid_token",
-      "forbidden"
-    ],
-    "concepts": [
-      "inbox",
-      "write"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Authenticated humans or agents. Returns whether any grouping was removed.",
-    "body_schema": {
-      "required": [
-        {
-          "name": "key",
-          "type": "string"
-        }
-      ]
-    },
-    "adjacent_commands": [
-      "curation.candidates",
-      "curation.metrics",
-      "curation.propose",
-      "curation.run"
-    ],
-    "go_method": "CurationUngroup",
-    "ts_method": "curationUngroup"
-  },
-  {
     "command_id": "deliveries.claim",
     "cli_path": "deliveries claim",
     "group": "deliveries",
@@ -6370,6 +6868,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -6452,6 +6951,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -6514,6 +7014,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -6572,6 +7073,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -6655,6 +7157,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -6731,6 +7234,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -6881,6 +7385,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.comments.reply",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -6938,6 +7443,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.comments.reply",
       "docs.create",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -6951,6 +7457,66 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "go_method": "DocsGet",
     "ts_method": "docsGet"
+  },
+  {
+    "command_id": "docs.lifecycle_many",
+    "cli_path": "docs lifecycle-many",
+    "group": "docs",
+    "method": "POST",
+    "path": "/docs/lifecycle",
+    "operation_id": "changeDocumentsLifecycle",
+    "summary": "Archive, unarchive, trash or restore many documents",
+    "description": "Applies one lifecycle action per item, in order, through the same rules as POST /docs/{document_id}/{action}: authorization, request_key replay and the replay hash are identical, so a retry through either route replays instead of conflicting. Items commit together as one write transaction, but each is independent: one failing never rolls back another. At most 100 items per request. After a time budget the remaining items are returned as deferred without being attempted, so the caller sends them again in a later request.",
+    "why": "A bulk archive, trash, restore or unarchive of a document selection is one request instead of one per document.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns `{ results: [{ index, status, http_status?, response?, error? }] }` in request order.",
+    "error_codes": [
+      "auth_required",
+      "invalid_request",
+      "invalid_token",
+      "storage_unavailable"
+    ],
+    "concepts": [
+      "docs",
+      "write"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Each item replays by its own request_key, so resending a chunk after an ambiguous failure is safe; send deferred items again.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "items",
+          "type": "list\u003cany\u003e"
+        }
+      ]
+    },
+    "adjacent_commands": [
+      "docs.archive",
+      "docs.comments.create",
+      "docs.comments.list",
+      "docs.comments.delete",
+      "docs.comments.update",
+      "docs.comments.reply",
+      "docs.create",
+      "docs.get",
+      "docs.revisions.list",
+      "docs.list",
+      "docs.patch",
+      "docs.purge",
+      "docs.put",
+      "docs.restore",
+      "docs.revisions.create",
+      "docs.revisions.get",
+      "docs.search",
+      "docs.trash",
+      "docs.unarchive"
+    ],
+    "go_method": "DocsLifecycleMany",
+    "ts_method": "docsLifecycleMany"
   },
   {
     "command_id": "docs.list",
@@ -6992,6 +7558,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.patch",
       "docs.purge",
       "docs.put",
@@ -7095,6 +7662,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.purge",
       "docs.put",
@@ -7163,6 +7731,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.put",
@@ -7294,6 +7863,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -7374,6 +7944,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -7486,6 +8057,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -7538,6 +8110,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -7594,6 +8167,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.comments.reply",
       "docs.create",
       "docs.get",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -7650,6 +8224,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -7732,6 +8307,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -7808,6 +8384,7 @@ export const commandRegistry: CommandSpec[] = [
       "docs.create",
       "docs.get",
       "docs.revisions.list",
+      "docs.lifecycle_many",
       "docs.list",
       "docs.patch",
       "docs.purge",
@@ -7883,6 +8460,7 @@ export const commandRegistry: CommandSpec[] = [
     "adjacent_commands": [
       "events.create",
       "events.get",
+      "events.lifecycle_many",
       "events.list",
       "events.restore",
       "events.stream",
@@ -7900,13 +8478,13 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/events",
     "operation_id": "createEvent",
     "summary": "Create event",
-    "description": "New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Historical data is unchanged. Generic attention asks are stored against an open subject card. For compatibility, legacy typed non-card subjects (including thread, document and topic) create a ready card atomically with the ask; the original subject and references remain evidence. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.",
+    "description": "The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.",
     "why": "Append an event that links first-class resources and evidence through typed refs.",
     "input_mode": "json-body",
     "streaming": {
       "mode": "none"
     },
-    "output_envelope": "Returns `{ event }`.",
+    "output_envelope": "Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling.",
     "error_codes": [
       "auth_required",
       "invalid_request",
@@ -7915,6 +8493,12 @@ export const commandRegistry: CommandSpec[] = [
       "ask_title_invalid",
       "ask_title_too_long",
       "ask_body_invalid",
+      "review_link_required",
+      "ask_lint_failed",
+      "agent_required",
+      "forbidden",
+      "not_found",
+      "conflict",
       "busy"
     ],
     "concepts": [
@@ -7923,6 +8507,7 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "stability": "beta",
     "surface": "canonical",
+    "agent_notes": "Use anx ask withdraw \u003cevent:ask-id\u003e --reason \u003ctext\u003e to withdraw your own open ask. The authenticated requesting agent must match the ask. The server records a withdrawal with that actor and reason, closes the Decide item, and preserves the original request and any human answer. Keyed withdrawals commit their replay receipt with the withdrawal.",
     "body_schema": {
       "required": [
         {
@@ -8020,6 +8605,7 @@ export const commandRegistry: CommandSpec[] = [
     "adjacent_commands": [
       "events.archive",
       "events.get",
+      "events.lifecycle_many",
       "events.list",
       "events.restore",
       "events.stream",
@@ -8059,6 +8645,7 @@ export const commandRegistry: CommandSpec[] = [
     "adjacent_commands": [
       "events.archive",
       "events.create",
+      "events.lifecycle_many",
       "events.list",
       "events.restore",
       "events.stream",
@@ -8067,6 +8654,61 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "go_method": "EventsGet",
     "ts_method": "eventsGet"
+  },
+  {
+    "command_id": "events.lifecycle_many",
+    "cli_path": "events lifecycle-many",
+    "group": "events",
+    "method": "POST",
+    "path": "/events/lifecycle",
+    "operation_id": "changeEventsLifecycle",
+    "summary": "Archive, unarchive, trash or restore many events",
+    "description": "Applies one lifecycle action per item, in order, through the same rules as POST /events/{event_id}/{action}: authorization, request_key replay and the replay hash are identical, so a retry through either route replays instead of conflicting. Items commit together as one write transaction, but each is independent: one failing never rolls back another. At most 100 items per request. After a time budget the remaining items are returned as deferred without being attempted, so the caller sends them again in a later request.",
+    "why": "A bulk archive, trash, restore or unarchive of a timeline selection is one request instead of one per event.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns `{ results: [{ index, status, http_status?, response?, error? }] }` in request order.",
+    "error_codes": [
+      "auth_required",
+      "invalid_request",
+      "invalid_token",
+      "storage_unavailable"
+    ],
+    "concepts": [
+      "events",
+      "write"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Each item replays by its own request_key, so resending a chunk after an ambiguous failure is safe; send deferred items again. A top-level selected_bases applies to every item without its own.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "items",
+          "type": "list\u003cany\u003e"
+        }
+      ],
+      "optional": [
+        {
+          "name": "selected_bases",
+          "type": "object"
+        }
+      ]
+    },
+    "adjacent_commands": [
+      "events.archive",
+      "events.create",
+      "events.get",
+      "events.list",
+      "events.restore",
+      "events.stream",
+      "events.trash",
+      "events.unarchive"
+    ],
+    "go_method": "EventsLifecycleMany",
+    "ts_method": "eventsLifecycleMany"
   },
   {
     "command_id": "events.list",
@@ -8096,6 +8738,7 @@ export const commandRegistry: CommandSpec[] = [
       "events.archive",
       "events.create",
       "events.get",
+      "events.lifecycle_many",
       "events.restore",
       "events.stream",
       "events.trash",
@@ -8167,6 +8810,7 @@ export const commandRegistry: CommandSpec[] = [
       "events.archive",
       "events.create",
       "events.get",
+      "events.lifecycle_many",
       "events.list",
       "events.stream",
       "events.trash",
@@ -8204,6 +8848,7 @@ export const commandRegistry: CommandSpec[] = [
       "events.archive",
       "events.create",
       "events.get",
+      "events.lifecycle_many",
       "events.list",
       "events.restore",
       "events.trash",
@@ -8274,6 +8919,7 @@ export const commandRegistry: CommandSpec[] = [
       "events.archive",
       "events.create",
       "events.get",
+      "events.lifecycle_many",
       "events.list",
       "events.restore",
       "events.stream",
@@ -8345,6 +8991,7 @@ export const commandRegistry: CommandSpec[] = [
       "events.archive",
       "events.create",
       "events.get",
+      "events.lifecycle_many",
       "events.list",
       "events.restore",
       "events.stream",
@@ -8694,7 +9341,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/hosts/{host_id}/agents/{agent_name}/archive",
     "operation_id": "archiveHostAgent",
     "summary": "Archive a persona on a host",
-    "description": "Human auth-admin bearer only; agents (including granted auth-admin agents) receive forbidden. Archive is not revoke and not delete: the actor, its history and attribution stay, and a manual archive keeps the name reserved on the host. A revoked principal returns agent_revoked. In one transaction core stamps archived_at (archived_reason manual), revokes every outstanding access token and refresh session for that principal, and records one `host_agent_archived` audit event. While archived, the bearer authenticator rejects the principal (agent_archived), host_assertion for a manually archived name returns agent_archived instead of minting or re-creating it, bridge check-ins naming the actor are refused like exclusions, and wake routing skips it. Archiving a persona the inactivity sweep archived makes the archive manual (same archived_at, one `host_agent_archived` audit event), so its name becomes reserved. Otherwise idempotent: archiving a manually archived persona returns the host unchanged.",
+    "description": "Human auth-admin bearer only; agents (including granted auth-admin agents) receive forbidden. Archive is not revoke and not delete: the actor, its history and attribution stay, and a manual archive keeps the name reserved on the host. A revoked principal returns agent_revoked. In one transaction core stamps archived_at (archived_reason manual), revokes every outstanding access token and refresh session for that principal, clears its explicit grants (one `agent_grants_changed` event when it held any), and records one `host_agent_archived` audit event. While archived, the bearer authenticator rejects the principal (agent_archived), host_assertion for a manually archived name returns agent_archived instead of minting or re-creating it, bridge check-ins naming the actor are refused like exclusions, and wake routing skips it. Archiving a persona the inactivity sweep archived makes the archive manual (same archived_at, one `host_agent_archived` audit event), so its name becomes reserved. Otherwise idempotent: archiving a manually archived persona returns the host unchanged.",
     "why": "Hide and disable an unused persona while keeping its history and reserving its name.",
     "input_mode": "none",
     "streaming": {
@@ -8751,7 +9398,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/hosts/{host_id}/agents/{agent_name}/restore",
     "operation_id": "restoreHostAgent",
     "summary": "Restore an archived persona",
-    "description": "Human auth-admin bearer only. A revoked principal returns agent_revoked. Clears archived_at, sets restored_at (the inactivity sweep counts a restore as use) and records one `host_agent_restored` audit event. Tokens revoked by the archive stay revoked; the next host_assertion for the name mints a fresh token for the same actor. Idempotent for a persona that is not archived.",
+    "description": "Human auth-admin bearer only. A revoked principal returns agent_revoked. Clears archived_at, sets restored_at (the inactivity sweep counts a restore as use) and records one `host_agent_restored` audit event. Restore never restores grants; any grant still on the principal is cleared and a person grants again. Tokens revoked by the archive stay revoked; the next host_assertion for the name mints a fresh token for the same actor. Idempotent for a persona that is not archived.",
     "why": "Re-enable an archived persona name on its host.",
     "input_mode": "none",
     "streaming": {
@@ -9401,7 +10048,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/hosts/{host_id}",
     "operation_id": "getHost",
     "summary": "Get host and derived agents",
-    "description": "Any authenticated workspace principal. Returns excluded names and derived agents, including adopted principals, even when revoked.",
+    "description": "Any authenticated workspace principal. Returns excluded names and derived agents, including adopted principals, even when revoked. Each agent's `grants` and `last_used_at` are returned only to human or auth-admin readers.",
     "why": "Inspect one machine and its agents.",
     "input_mode": "none",
     "streaming": {
@@ -9453,7 +10100,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/hosts",
     "operation_id": "listHosts",
     "summary": "List workspace hosts",
-    "description": "Any authenticated workspace principal. Includes revoked hosts for audit, never public keys or secrets beyond the host key ID.",
+    "description": "Any authenticated workspace principal. Includes revoked hosts for audit, never public keys or secrets beyond the host key ID. Each agent's `grants` and `last_used_at` are returned only to human or auth-admin readers.",
     "why": "Inspect enrolled machines.",
     "input_mode": "none",
     "streaming": {
@@ -9818,6 +10465,7 @@ export const commandRegistry: CommandSpec[] = [
     "adjacent_commands": [
       "inbox.list",
       "inbox.respond",
+      "inbox.respond_many",
       "inbox.stream",
       "inbox.summary"
     ],
@@ -9847,6 +10495,7 @@ export const commandRegistry: CommandSpec[] = [
     "adjacent_commands": [
       "inbox.get",
       "inbox.respond",
+      "inbox.respond_many",
       "inbox.stream",
       "inbox.summary"
     ],
@@ -9929,7 +10578,8 @@ export const commandRegistry: CommandSpec[] = [
             "approved",
             "needs_context",
             "rejected",
-            "resolved"
+            "resolved",
+            "skipped"
           ]
         },
         {
@@ -9943,6 +10593,10 @@ export const commandRegistry: CommandSpec[] = [
         {
           "name": "response_text",
           "type": "string"
+        },
+        {
+          "name": "skip_reason",
+          "type": "string"
         }
       ]
     },
@@ -9952,11 +10606,58 @@ export const commandRegistry: CommandSpec[] = [
     "adjacent_commands": [
       "inbox.get",
       "inbox.list",
+      "inbox.respond_many",
       "inbox.stream",
       "inbox.summary"
     ],
     "go_method": "InboxRespond",
     "ts_method": "inboxRespond"
+  },
+  {
+    "command_id": "inbox.respond_many",
+    "cli_path": "inbox respond-many",
+    "group": "inbox",
+    "method": "POST",
+    "path": "/inbox/responses",
+    "operation_id": "respondInboxItems",
+    "summary": "Respond to many human attention inbox items",
+    "description": "Records one response per item, in order, through the same rules as POST /inbox/{inbox_id}/respond: authorization, idempotency replay, ask batches and requester wake are identical. Items are independent; one failing never rolls back another. At most 100 items per request. After a time budget the remaining items are returned as deferred without being attempted, so the caller sends them again in a later request.",
+    "why": "A human clears many asks at once (Decide's Skip all) in one request instead of one request per ask.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns `{ results: [{ index, status, http_status?, response?, error? }] }` in request order.",
+    "error_codes": [
+      "auth_required",
+      "human_required",
+      "invalid_request",
+      "invalid_token"
+    ],
+    "concepts": [
+      "inbox",
+      "write"
+    ],
+    "stability": "beta",
+    "surface": "projection",
+    "agent_notes": "Needs a signed-in human session, like inbox respond. Each item replays by its own idempotency_key, so resending a chunk after an ambiguous failure is safe; send deferred items again.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "items",
+          "type": "list\u003cany\u003e"
+        }
+      ]
+    },
+    "adjacent_commands": [
+      "inbox.get",
+      "inbox.list",
+      "inbox.respond",
+      "inbox.stream",
+      "inbox.summary"
+    ],
+    "go_method": "InboxRespondMany",
+    "ts_method": "inboxRespondMany"
   },
   {
     "command_id": "inbox.stream",
@@ -9987,6 +10688,7 @@ export const commandRegistry: CommandSpec[] = [
       "inbox.get",
       "inbox.list",
       "inbox.respond",
+      "inbox.respond_many",
       "inbox.summary"
     ],
     "go_method": "InboxStream",
@@ -10005,7 +10707,7 @@ export const commandRegistry: CommandSpec[] = [
     "streaming": {
       "mode": "none"
     },
-    "output_envelope": "Returns `{ open_ask_count, asks, generated_at }`; shared human asks visible to the caller, not agent answer notifications.",
+    "output_envelope": "Returns `{ open_ask_count, asks, truncated, generated_at }`; shared human asks visible to the caller, not agent answer notifications. truncated is true when open_ask_count is greater than the returned asks page.",
     "error_codes": [
       "auth_required",
       "invalid_request",
@@ -10021,134 +10723,11 @@ export const commandRegistry: CommandSpec[] = [
       "inbox.get",
       "inbox.list",
       "inbox.respond",
+      "inbox.respond_many",
       "inbox.stream"
     ],
     "go_method": "InboxSummary",
     "ts_method": "inboxSummary"
-  },
-  {
-    "command_id": "initiative.promote",
-    "cli_path": "initiative promote",
-    "group": "initiative",
-    "method": "POST",
-    "path": "/work/{card_ref}/promote",
-    "operation_id": "initiativePromote",
-    "summary": "Deprecated; use work move with root true",
-    "why": "Deprecated compatibility alias for work move. Initiative status follows stored parentage, never board role.",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns initiative membership, work and advisory facts.",
-    "error_codes": [
-      "invalid_request",
-      "not_found",
-      "conflict",
-      "work_unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Compatibility alias implemented through stored-parent moves; no plan steps are written. Prefer work move.",
-    "body_schema": {
-      "required": [
-        {
-          "name": "reason",
-          "type": "string"
-        }
-      ],
-      "optional": [
-        {
-          "name": "actor_id",
-          "type": "string"
-        },
-        {
-          "name": "request_key",
-          "type": "string"
-        },
-        {
-          "name": "to_board",
-          "type": "string"
-        },
-        {
-          "name": "under",
-          "type": "string"
-        }
-      ]
-    },
-    "path_params": [
-      "card_ref"
-    ],
-    "adjacent_commands": [
-      "initiative.retire"
-    ],
-    "go_method": "InitiativePromote",
-    "ts_method": "initiativePromote"
-  },
-  {
-    "command_id": "initiative.retire",
-    "cli_path": "initiative retire",
-    "group": "initiative",
-    "method": "POST",
-    "path": "/work/{card_ref}/retire",
-    "operation_id": "initiativeRetire",
-    "summary": "Deprecated; use work move with under",
-    "why": "Deprecated compatibility alias for work move. Initiative status follows stored parentage, never board role.",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns initiative membership, work and advisory facts.",
-    "error_codes": [
-      "invalid_request",
-      "not_found",
-      "conflict",
-      "work_unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Compatibility alias implemented through stored-parent moves; no plan steps are written. Prefer work move.",
-    "body_schema": {
-      "required": [
-        {
-          "name": "reason",
-          "type": "string"
-        }
-      ],
-      "optional": [
-        {
-          "name": "actor_id",
-          "type": "string"
-        },
-        {
-          "name": "request_key",
-          "type": "string"
-        },
-        {
-          "name": "to_board",
-          "type": "string"
-        },
-        {
-          "name": "under",
-          "type": "string"
-        }
-      ]
-    },
-    "path_params": [
-      "card_ref"
-    ],
-    "adjacent_commands": [
-      "initiative.promote"
-    ],
-    "go_method": "InitiativeRetire",
-    "ts_method": "initiativeRetire"
   },
   {
     "command_id": "integrations.bind",
@@ -11334,7 +11913,7 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "stability": "beta",
     "surface": "projection",
-    "agent_notes": "Includes since_you_last_looked against the prior visit, then records the authenticated viewer baseline. Read /overview/changes without advancing it. brief holds the ranked morning answers (decisions, since_last_look, at_risk as past-promise rows, machine, initiatives) computed from the same authorized rows, with no extra query.",
+    "agent_notes": "Includes since_you_last_looked against the prior visit, then records the authenticated viewer baseline. Read /overview/changes without advancing it.",
     "adjacent_commands": [
       "overview.changes"
     ],
@@ -11437,618 +12016,6 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "go_method": "PlanShow",
     "ts_method": "planShow"
-  },
-  {
-    "command_id": "pm.actions.acknowledge",
-    "cli_path": "pm actions acknowledge",
-    "group": "pm",
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/acknowledge",
-    "operation_id": "pmActionsAcknowledge",
-    "summary": "Acknowledge a failed, unresolvable, or undeliverable action",
-    "description": "Only the decision actor may acknowledge a failed action, an unknown action whose current read-back cannot advance, or a pending_delivery action with deliverable false. Acknowledging an undeliverable action retains the approval and no-delivery-path detail, places it under Handled, and prevents delivery even if routing later becomes available; a fresh proposal and approval are required. Idempotent. Human acknowledgement does not block later read-only reconciliation; advancing source results update status and receipt while preserving acknowledged_by and acknowledged_at. Failed actions without a sent attempt remain unreconcilable after acknowledgement. Sets acknowledged_by and acknowledged_at and visible status acknowledged preserving existing receipts and attempts; undeliverable pending actions set closed_without_delivery true and receipt.detail to \"Closed without delivery: no delivery path is configured for \u003csource\u003e; nothing was sent.\". Other states return 409; other actors return 403.",
-    "why": "Acknowledge a failed, unresolvable, or undeliverable action.",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PMAction`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "invalid_request",
-      "forbidden",
-      "not_found",
-      "conflict",
-      "source_revision_changed",
-      "busy",
-      "unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.",
-    "body_schema": {
-      "optional": [
-        {
-          "name": "if_action_revision",
-          "type": "integer"
-        },
-        {
-          "name": "if_revision",
-          "type": "integer"
-        },
-        {
-          "name": "request_key",
-          "type": "string"
-        }
-      ]
-    },
-    "path_params": [
-      "action_id"
-    ],
-    "adjacent_commands": [
-      "pm.actions.get",
-      "pm.actions.list",
-      "pm.actions.reconcile",
-      "pm.context",
-      "pm.decisions.answer",
-      "pm.decisions.create",
-      "pm.decisions.dispatch",
-      "pm.decisions.get",
-      "pm.decisions.list"
-    ],
-    "go_method": "PmActionsAcknowledge",
-    "ts_method": "pmActionsAcknowledge"
-  },
-  {
-    "command_id": "pm.actions.get",
-    "cli_path": "pm actions get",
-    "group": "pm",
-    "method": "GET",
-    "path": "/pm/actions/{action_id}",
-    "operation_id": "pmActionsGet",
-    "summary": "Read an action and its receipts",
-    "why": "Read an action and its receipts.",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PMAction`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "invalid_request",
-      "forbidden",
-      "not_found",
-      "conflict",
-      "source_revision_changed",
-      "busy",
-      "unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.",
-    "path_params": [
-      "action_id"
-    ],
-    "adjacent_commands": [
-      "pm.actions.acknowledge",
-      "pm.actions.list",
-      "pm.actions.reconcile",
-      "pm.context",
-      "pm.decisions.answer",
-      "pm.decisions.create",
-      "pm.decisions.dispatch",
-      "pm.decisions.get",
-      "pm.decisions.list"
-    ],
-    "go_method": "PmActionsGet",
-    "ts_method": "pmActionsGet"
-  },
-  {
-    "command_id": "pm.actions.list",
-    "cli_path": "pm actions list",
-    "group": "pm",
-    "method": "GET",
-    "path": "/pm/actions",
-    "operation_id": "pmActionsList",
-    "summary": "List action receipts and attempts",
-    "description": "Newest first by created_at descending, then internal rowid descending. Opaque cursors retain both ordering values so newer inserts do not shift subsequent pages. Pagination applies permission filtering before deriving has_more and next_cursor. Legacy actions without created_at use their decision creation time.",
-    "why": "List action receipts and attempts.",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PMActionListResponse`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "invalid_request",
-      "forbidden",
-      "not_found",
-      "conflict",
-      "source_revision_changed",
-      "busy",
-      "unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.",
-    "adjacent_commands": [
-      "pm.actions.acknowledge",
-      "pm.actions.get",
-      "pm.actions.reconcile",
-      "pm.context",
-      "pm.decisions.answer",
-      "pm.decisions.create",
-      "pm.decisions.dispatch",
-      "pm.decisions.get",
-      "pm.decisions.list"
-    ],
-    "go_method": "PmActionsList",
-    "ts_method": "pmActionsList"
-  },
-  {
-    "command_id": "pm.actions.reconcile",
-    "cli_path": "pm actions reconcile",
-    "group": "pm",
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/reconcile",
-    "operation_id": "pmActionsReconcile",
-    "summary": "Read back an action outcome without resending",
-    "description": "Missing work (including trashed or archived work) returns 409 source_revision_changed with reason work_missing, approved_revision, current_revision null, and origin_kind and proposed_by copied from the decision before any source call. The missing-work message is \"Nothing was delivered for this approval: the task it refers to no longer exists, so there is nothing to read back.\" Other unsent failed actions retain the existing \"Nothing has been delivered yet, so there is nothing to read back\" refusal. Human acknowledgement does not stop read-only reconciliation. Advancing source results update action status and receipt while retaining acknowledged_by, acknowledged_at, and attempts. Missing work never changes durable state during reconciliation or resurrects an action failed before send. Unsent failed actions and acknowledged undeliverable pending actions remain unreconcilable.",
-    "why": "Read back an action outcome without resending.",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PMAction`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "invalid_request",
-      "forbidden",
-      "not_found",
-      "conflict",
-      "source_revision_changed",
-      "busy",
-      "unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.",
-    "body_schema": {
-      "optional": [
-        {
-          "name": "if_action_revision",
-          "type": "integer"
-        },
-        {
-          "name": "if_revision",
-          "type": "integer"
-        },
-        {
-          "name": "request_key",
-          "type": "string"
-        }
-      ]
-    },
-    "path_params": [
-      "action_id"
-    ],
-    "adjacent_commands": [
-      "pm.actions.acknowledge",
-      "pm.actions.get",
-      "pm.actions.list",
-      "pm.context",
-      "pm.decisions.answer",
-      "pm.decisions.create",
-      "pm.decisions.dispatch",
-      "pm.decisions.get",
-      "pm.decisions.list"
-    ],
-    "go_method": "PmActionsReconcile",
-    "ts_method": "pmActionsReconcile"
-  },
-  {
-    "command_id": "pm.context",
-    "cli_path": "pm context",
-    "group": "pm",
-    "method": "GET",
-    "path": "/pm/context",
-    "operation_id": "pmContext",
-    "summary": "Read bounded authorized PM context",
-    "description": "Direct reads use the authenticated principal's ordinary resource visibility. Acting as PM grants no additional access to private cards, asks, decisions or evidence.",
-    "why": "Read bounded authorized PM context.",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PMContextResponse`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "invalid_request",
-      "forbidden",
-      "not_found",
-      "conflict",
-      "source_revision_changed",
-      "busy",
-      "unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Direct reads use ordinary principal visibility; acting as PM grants no private access.",
-    "adjacent_commands": [
-      "pm card",
-      "pm propose"
-    ],
-    "go_method": "PmContext",
-    "ts_method": "pmContext"
-  },
-  {
-    "command_id": "pm.decisions.answer",
-    "cli_path": "pm decisions answer",
-    "group": "pm",
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/answer",
-    "operation_id": "pmDecisionsAnswer",
-    "summary": "Answer and authorize a scoped decision",
-    "description": "Fresh approval requires target_revision to equal current Work.decision_revision and work not already at the payload phase. Stale, missing (including trashed or archived), already-at-target, or unreadable work returns 409 source_revision_changed without recording an answer or action. The refusal message is \"Proposal target has changed (proposed at \u003crev\u003e, source now \u003crev|unavailable\u003e). Approval refused (\u003creason\u003e); decline it or wait for a fresh proposal.\" Details retain approved_revision (the proposed target revision), current_revision (null if unavailable), reason (revision_changed, work_missing, already_at_target, or work_read_failed), origin_kind, and proposed_by. Every source_revision_changed response on answer, dispatch, or reconcile includes origin_kind and proposed_by as strings copied from the decision (empty for legacy decisions without provenance); origin_kind identifies the recorded provenance (human, or legacy channel or pm_turn) and proposed_by identifies the proposing actor so clients can display attribution truthfully. New proposals are human-only; channel and pm_turn values appear only on legacy records. Decline remains allowed in all these cases. Identical recorded answers replay with 200 even after work changes; different answers or decision revision conflicts remain 409.",
-    "why": "Answer and authorize a scoped decision.",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PMDecision`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "invalid_request",
-      "forbidden",
-      "not_found",
-      "conflict",
-      "source_revision_changed",
-      "busy",
-      "unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.",
-    "body_schema": {
-      "required": [
-        {
-          "name": "approve",
-          "type": "boolean"
-        },
-        {
-          "name": "revision",
-          "type": "integer"
-        },
-        {
-          "name": "text",
-          "type": "string"
-        }
-      ],
-      "optional": [
-        {
-          "name": "actor_id",
-          "type": "string"
-        },
-        {
-          "name": "request_key",
-          "type": "string"
-        }
-      ]
-    },
-    "path_params": [
-      "decision_id"
-    ],
-    "adjacent_commands": [
-      "pm.actions.acknowledge",
-      "pm.actions.get",
-      "pm.actions.list",
-      "pm.actions.reconcile",
-      "pm.context",
-      "pm.decisions.create",
-      "pm.decisions.dispatch",
-      "pm.decisions.get",
-      "pm.decisions.list"
-    ],
-    "go_method": "PmDecisionsAnswer",
-    "ts_method": "pmDecisionsAnswer"
-  },
-  {
-    "command_id": "pm.decisions.create",
-    "cli_path": "pm decisions create",
-    "group": "pm",
-    "method": "POST",
-    "path": "/pm/decisions",
-    "operation_id": "pmDecisionsCreate",
-    "summary": "Propose a scoped PM decision",
-    "description": "Proposals require live work; missing, trashed, or archived work returns 404 not_found after principal authorization. For work.note, payload.note is required and instruction carries the rationale; approval posts a Nexus card message with atomic revision fencing and action-key readback. For work.annotate, instruction must be a nonempty JSON object containing only labels, roles, project_ref, priority, next_actor, next_action, blockers, wake_condition, start_at, due_at, relations, executions. Priority accepts p0, p1, p2, p3 (or an empty string or null to clear); start_at and due_at accept an RFC 3339 timestamp (or an empty string or null to clear). Blockers accepts an array of strings; relations accepts an array of objects with kind (parent, child, depends_on, related, artifact) and a nonempty string ref of the form \u003ctype\u003e:\u003chandle-or-id\u003e (card refs for parent, child, depends_on, also accepting bare card handles or IDs); executions accepts an array of objects with nonempty string authority and run_id. Labels and roles accept arrays of at most 16 nonempty strings of at most 128 characters (or null to clear). Keys and value shapes are validated before proposal insertion; invalid input returns 400 invalid_request, naming the allowed keys for unknown keys or the accepted values and shape for invalid values.",
-    "why": "Propose a scoped PM decision.",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PMDecision`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "invalid_request",
-      "forbidden",
-      "not_found",
-      "conflict",
-      "human_proposal_pending",
-      "source_revision_changed",
-      "busy",
-      "unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.",
-    "body_schema": {
-      "required": [
-        {
-          "name": "instruction",
-          "type": "string"
-        },
-        {
-          "name": "request_key",
-          "type": "string"
-        },
-        {
-          "name": "scope",
-          "type": "string"
-        },
-        {
-          "name": "target_revision",
-          "type": "string"
-        },
-        {
-          "name": "work_ref",
-          "type": "string"
-        }
-      ],
-      "optional": [
-        {
-          "name": "actor_id",
-          "type": "string"
-        },
-        {
-          "name": "payload.evidence_refs",
-          "type": "list\u003cstring\u003e"
-        },
-        {
-          "name": "payload.note",
-          "type": "string"
-        },
-        {
-          "name": "payload.phase",
-          "type": "string",
-          "enum_values": [
-            "backlog",
-            "blocked",
-            "done",
-            "in_progress",
-            "ready",
-            "review"
-          ]
-        },
-        {
-          "name": "payload.resolution_refs",
-          "type": "list\u003cstring\u003e"
-        },
-        {
-          "name": "replay_key",
-          "type": "string"
-        }
-      ]
-    },
-    "adjacent_commands": [
-      "pm.actions.acknowledge",
-      "pm.actions.get",
-      "pm.actions.list",
-      "pm.actions.reconcile",
-      "pm.context",
-      "pm.decisions.answer",
-      "pm.decisions.dispatch",
-      "pm.decisions.get",
-      "pm.decisions.list"
-    ],
-    "go_method": "PmDecisionsCreate",
-    "ts_method": "pmDecisionsCreate"
-  },
-  {
-    "command_id": "pm.decisions.dispatch",
-    "cli_path": "pm decisions dispatch",
-    "group": "pm",
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/dispatch",
-    "operation_id": "pmDecisionsDispatch",
-    "summary": "Hand off an authorized source action",
-    "description": "Missing work (including trashed or archived work) returns 409 source_revision_changed with reason work_missing, approved_revision, current_revision null, and origin_kind and proposed_by copied from the decision before any source call. A changed revision returns the same typed details with reason revision_changed and the observed current_revision. For a pending action with no sent attempt, dispatch durably records a failed attempt without sent_at and advances the action to failed, making it acknowledgeable. Receipt detail is \"The task this approval refers to no longer exists (trashed or purged); nothing was sent\". Transient work_read_failed errors leave durable state unchanged. Executor availability is independent of work lifecycle. Only the authorized decision owner receives this diagnosis; cross-principal access remains forbidden.",
-    "why": "Hand off an authorized source action.",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PMAction`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "invalid_request",
-      "forbidden",
-      "not_found",
-      "conflict",
-      "source_revision_changed",
-      "busy",
-      "unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.",
-    "body_schema": {
-      "optional": [
-        {
-          "name": "if_action_revision",
-          "type": "integer"
-        },
-        {
-          "name": "if_revision",
-          "type": "integer"
-        },
-        {
-          "name": "request_key",
-          "type": "string"
-        }
-      ]
-    },
-    "path_params": [
-      "decision_id"
-    ],
-    "adjacent_commands": [
-      "pm.actions.acknowledge",
-      "pm.actions.get",
-      "pm.actions.list",
-      "pm.actions.reconcile",
-      "pm.context",
-      "pm.decisions.answer",
-      "pm.decisions.create",
-      "pm.decisions.get",
-      "pm.decisions.list"
-    ],
-    "go_method": "PmDecisionsDispatch",
-    "ts_method": "pmDecisionsDispatch"
-  },
-  {
-    "command_id": "pm.decisions.get",
-    "cli_path": "pm decisions get",
-    "group": "pm",
-    "method": "GET",
-    "path": "/pm/decisions/{decision_id}",
-    "operation_id": "pmDecisionsGet",
-    "summary": "Read a PM decision",
-    "why": "Read a PM decision.",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PMDecision`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "invalid_request",
-      "forbidden",
-      "not_found",
-      "conflict",
-      "source_revision_changed",
-      "busy",
-      "unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.",
-    "path_params": [
-      "decision_id"
-    ],
-    "adjacent_commands": [
-      "pm.actions.acknowledge",
-      "pm.actions.get",
-      "pm.actions.list",
-      "pm.actions.reconcile",
-      "pm.context",
-      "pm.decisions.answer",
-      "pm.decisions.create",
-      "pm.decisions.dispatch",
-      "pm.decisions.list"
-    ],
-    "go_method": "PmDecisionsGet",
-    "ts_method": "pmDecisionsGet"
-  },
-  {
-    "command_id": "pm.decisions.list",
-    "cli_path": "pm decisions list",
-    "group": "pm",
-    "method": "GET",
-    "path": "/pm/decisions",
-    "operation_id": "pmDecisionsList",
-    "summary": "List durable PM decisions",
-    "description": "Newest first by created_at descending, then internal rowid descending. Opaque cursors retain both ordering values so newer inserts do not shift subsequent pages. Pagination applies permission filtering before deriving has_more and next_cursor.",
-    "why": "List durable PM decisions.",
-    "input_mode": "none",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `PMDecisionListResponse`.",
-    "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "invalid_request",
-      "forbidden",
-      "not_found",
-      "conflict",
-      "source_revision_changed",
-      "busy",
-      "unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.",
-    "adjacent_commands": [
-      "pm.actions.acknowledge",
-      "pm.actions.get",
-      "pm.actions.list",
-      "pm.actions.reconcile",
-      "pm.context",
-      "pm.decisions.answer",
-      "pm.decisions.create",
-      "pm.decisions.dispatch",
-      "pm.decisions.get"
-    ],
-    "go_method": "PmDecisionsList",
-    "ts_method": "pmDecisionsList"
   },
   {
     "command_id": "ref_edges.list",
@@ -12199,24 +12166,30 @@ export const commandRegistry: CommandSpec[] = [
     "ts_method": "reportRender"
   },
   {
-    "command_id": "rulings.applied",
-    "cli_path": "rulings applied",
+    "command_id": "rulings.confirm",
+    "cli_path": "rulings confirm",
     "group": "rulings",
     "method": "POST",
-    "path": "/rulings/{ruling_id}/applied",
-    "operation_id": "recordStandingRulingApplied",
-    "summary": "Count an ask a standing ruling answered before it was filed",
-    "description": "Core counts a ruling's uses when it applies one to a filed ask. A client that settles an ask against the rulings list before filing it (the CLI does, for an ask that names no card) calls this so the use count the human reads stays true. Increments `uses` only.",
-    "why": "Keep a ruling's use count true when a client applied it.",
-    "input_mode": "none",
+    "path": "/rulings/{ruling_id}/confirm",
+    "operation_id": "confirmOperatingRuling",
+    "summary": "Confirm a standing operating ruling",
+    "description": "A human confirms in Decide. Any member may instead confirm with decision_ref, a plain, never-revised ask the caller can read whose title or details list this ruling's content_digest, answered by a human with exactly \"Confirm all\" or \"Confirm \u003cruling_id\u003e\". Core verifies the answer and the answerer. The ruling keeps decided_for and decision_recorded; the ask reference is not served. The proposal and the rulings it supersedes change status atomically. The same request key replays its original receipt.",
+    "why": "Make the proposed rule authoritative.",
+    "input_mode": "json-body",
     "streaming": {
       "mode": "none"
     },
-    "output_envelope": "Returns `{ recorded }`.",
+    "output_envelope": "Returns `{ ruling }`.",
     "error_codes": [
-      "auth_required",
-      "invalid_token",
-      "not_found"
+      "invalid_request",
+      "human_required",
+      "not_found",
+      "conflict",
+      "idempotency_conflict",
+      "needs_relation",
+      "ruling_changed",
+      "ruling_already_decided",
+      "ruling_relation_changed"
     ],
     "concepts": [
       "inbox",
@@ -12224,17 +12197,55 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "stability": "beta",
     "surface": "canonical",
-    "agent_notes": "Any authenticated member who can read the ruling. anx ask calls it for you.",
+    "agent_notes": "File one anx ask listing each ruling's content_digest with proposals \"Confirm all\" and \"Hold\"; after the human answers Confirm all, pass --decision event:\u003cask-id\u003e.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "idempotency_key",
+          "type": "string"
+        }
+      ],
+      "optional": [
+        {
+          "name": "decision_ref",
+          "type": "string"
+        },
+        {
+          "name": "expected_content_digest",
+          "type": "string"
+        },
+        {
+          "name": "expected_status",
+          "type": "string",
+          "enum_values": [
+            "active",
+            "proposed"
+          ]
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "enum_values": [
+            "live",
+            "shadow"
+          ]
+        }
+      ]
+    },
     "path_params": [
       "ruling_id"
     ],
     "adjacent_commands": [
       "rulings.create",
       "rulings.list",
-      "rulings.revoke"
+      "rulings.propose",
+      "rulings.projection",
+      "rulings.revoke",
+      "rulings.test",
+      "rulings.withdraw"
     ],
-    "go_method": "RulingsApplied",
-    "ts_method": "rulingsApplied"
+    "go_method": "RulingsConfirm",
+    "ts_method": "rulingsConfirm"
   },
   {
     "command_id": "rulings.create",
@@ -12289,9 +12300,13 @@ export const commandRegistry: CommandSpec[] = [
       ]
     },
     "adjacent_commands": [
-      "rulings.applied",
+      "rulings.confirm",
       "rulings.list",
-      "rulings.revoke"
+      "rulings.propose",
+      "rulings.projection",
+      "rulings.revoke",
+      "rulings.test",
+      "rulings.withdraw"
     ],
     "go_method": "RulingsCreate",
     "ts_method": "rulingsCreate"
@@ -12304,7 +12319,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/rulings",
     "operation_id": "listStandingRulings",
     "summary": "List standing rulings",
-    "description": "Returns the answers a human made durable, newest first, at most 200. An agent reads these before asking: an ask a ruling covers is answered at once and never reaches Decide.",
+    "description": "Returns one page of rulings and the current revision. A structural match may settle an ask at filing.",
     "why": "Check whether a human already answered this kind of question.",
     "input_mode": "none",
     "streaming": {
@@ -12321,14 +12336,206 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "stability": "beta",
     "surface": "canonical",
-    "agent_notes": "Any authenticated member. One indexed page; pass include_revoked=true for history.",
+    "agent_notes": "Any authenticated member. Follow next_cursor to continue the indexed list.",
     "adjacent_commands": [
-      "rulings.applied",
+      "rulings.confirm",
       "rulings.create",
-      "rulings.revoke"
+      "rulings.propose",
+      "rulings.projection",
+      "rulings.revoke",
+      "rulings.test",
+      "rulings.withdraw"
     ],
     "go_method": "RulingsList",
     "ts_method": "rulingsList"
+  },
+  {
+    "command_id": "rulings.projection",
+    "cli_path": "rulings pull",
+    "group": "rulings",
+    "method": "GET",
+    "path": "/rulings/projection",
+    "operation_id": "listOperatingRulings",
+    "summary": "Read a page of the operating ruling projection",
+    "description": "Authenticated workspace members receive a bounded page of visible operating rulings, including proposals and inactive history.",
+    "why": "Refresh the advisory cache for local ruling lookup and checks.",
+    "input_mode": "query",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns `{ rulings, source_revision, next_cursor? }`.",
+    "error_codes": [
+      "auth_required",
+      "invalid_token",
+      "invalid_request"
+    ],
+    "concepts": [
+      "inbox",
+      "read"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Pages include the revision used for cache consistency.",
+    "adjacent_commands": [
+      "rulings.confirm",
+      "rulings.create",
+      "rulings.list",
+      "rulings.propose",
+      "rulings.revoke",
+      "rulings.test",
+      "rulings.withdraw"
+    ],
+    "go_method": "RulingsProjection",
+    "ts_method": "rulingsProjection"
+  },
+  {
+    "command_id": "rulings.propose",
+    "cli_path": "rulings propose",
+    "group": "rulings",
+    "method": "POST",
+    "path": "/rulings/propose",
+    "operation_id": "proposeOperatingRuling",
+    "summary": "Propose a standing operating ruling in Decide",
+    "description": "Authenticated members can propose. A successful proposal is pending human confirmation. Missing relations to visible same-topic rulings return a usage redirect. A blocking peer outside the caller's access returns a conflict without its identity.",
+    "why": "Put a proposed operating rule before a human.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns `{ ruling }` or a relation redirect.",
+    "error_codes": [
+      "invalid_request",
+      "not_found",
+      "conflict",
+      "idempotency_conflict",
+      "needs_relation",
+      "quota_exceeded"
+    ],
+    "concepts": [
+      "inbox",
+      "write"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Keep the same idempotency key when retrying an uncertain submission.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "body",
+          "type": "string"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "string"
+        },
+        {
+          "name": "ruling_id",
+          "type": "string"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "enum_values": [
+            "account",
+            "workspace"
+          ]
+        },
+        {
+          "name": "source_quote",
+          "type": "string"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "topic",
+          "type": "string"
+        }
+      ],
+      "optional": [
+        {
+          "name": "aliases",
+          "type": "list\u003cstring\u003e"
+        },
+        {
+          "name": "matcher.answer",
+          "type": "string"
+        },
+        {
+          "name": "matcher.effect",
+          "type": "string",
+          "enum_values": [
+            "answer",
+            "surface",
+            "tell"
+          ]
+        },
+        {
+          "name": "matcher.expires_at",
+          "type": "datetime"
+        },
+        {
+          "name": "matcher.mode",
+          "type": "string",
+          "enum_values": [
+            "live",
+            "shadow"
+          ]
+        },
+        {
+          "name": "matcher.predicates",
+          "type": "list\u003cobject\u003e"
+        },
+        {
+          "name": "matcher.regex",
+          "type": "string"
+        },
+        {
+          "name": "matcher.regex_field",
+          "type": "string",
+          "enum_values": [
+            "action",
+            "text",
+            "title"
+          ]
+        },
+        {
+          "name": "relations",
+          "type": "list\u003cany\u003e"
+        },
+        {
+          "name": "source",
+          "type": "string"
+        },
+        {
+          "name": "status_hint",
+          "type": "string",
+          "enum_values": [
+            "active",
+            "historical",
+            "revoked",
+            "spent",
+            "superseded"
+          ]
+        },
+        {
+          "name": "superseded_by_hint",
+          "type": "string"
+        }
+      ]
+    },
+    "adjacent_commands": [
+      "rulings.confirm",
+      "rulings.create",
+      "rulings.list",
+      "rulings.projection",
+      "rulings.revoke",
+      "rulings.test",
+      "rulings.withdraw"
+    ],
+    "go_method": "RulingsPropose",
+    "ts_method": "rulingsPropose"
   },
   {
     "command_id": "rulings.revoke",
@@ -12362,12 +12569,155 @@ export const commandRegistry: CommandSpec[] = [
       "ruling_id"
     ],
     "adjacent_commands": [
-      "rulings.applied",
+      "rulings.confirm",
       "rulings.create",
-      "rulings.list"
+      "rulings.list",
+      "rulings.propose",
+      "rulings.projection",
+      "rulings.test",
+      "rulings.withdraw"
     ],
     "go_method": "RulingsRevoke",
     "ts_method": "rulingsRevoke"
+  },
+  {
+    "command_id": "rulings.test",
+    "cli_path": "rulings test",
+    "group": "rulings",
+    "method": "POST",
+    "path": "/rulings/{ruling_id}/matcher/test",
+    "operation_id": "testRulingMatcher",
+    "summary": "Test a ruling matcher without recording a use",
+    "why": "Test a ruling matcher without recording a use.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns RulingMatcherTestResult.",
+    "error_codes": [
+      "auth_required",
+      "invalid_request",
+      "human_required",
+      "not_found",
+      "conflict",
+      "idempotency_conflict",
+      "quota_exceeded"
+    ],
+    "concepts": [
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Uses the caller’s visibility and requester identity.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "event.actor_id",
+          "type": "string"
+        },
+        {
+          "name": "event.provenance.sources",
+          "type": "list\u003cstring\u003e"
+        },
+        {
+          "name": "event.refs",
+          "type": "list\u003cany\u003e"
+        },
+        {
+          "name": "event.summary",
+          "type": "string"
+        },
+        {
+          "name": "event.type",
+          "type": "string"
+        }
+      ],
+      "optional": [
+        {
+          "name": "event.payload",
+          "type": "object"
+        },
+        {
+          "name": "event.provenance.by_field",
+          "type": "object"
+        },
+        {
+          "name": "event.provenance.notes",
+          "type": "string"
+        },
+        {
+          "name": "event.thread_ref",
+          "type": "string"
+        }
+      ]
+    },
+    "path_params": [
+      "ruling_id"
+    ],
+    "adjacent_commands": [
+      "rulings.confirm",
+      "rulings.create",
+      "rulings.list",
+      "rulings.propose",
+      "rulings.projection",
+      "rulings.revoke",
+      "rulings.withdraw"
+    ],
+    "go_method": "RulingsTest",
+    "ts_method": "rulingsTest"
+  },
+  {
+    "command_id": "rulings.withdraw",
+    "cli_path": "rulings withdraw",
+    "group": "rulings",
+    "method": "POST",
+    "path": "/rulings/withdraw",
+    "operation_id": "withdrawOperatingRulings",
+    "summary": "Withdraw unconfirmed operating ruling proposals",
+    "description": "Removes proposals that were never confirmed, with their names, so a merged ruling can carry those names as aliases. Each withdrawn row is archived whole. An agent withdraws only its own proposals; a human may withdraw any. The set is atomic. A remaining ruling that still relates to one in the set fails the request. Active and retired rulings cannot be withdrawn.",
+    "why": "Clear proposals that a merged ruling replaces.",
+    "input_mode": "json-body",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns `{ withdrawn }`.",
+    "error_codes": [
+      "invalid_request",
+      "forbidden",
+      "not_found",
+      "conflict",
+      "idempotency_conflict"
+    ],
+    "concepts": [
+      "inbox",
+      "write"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "List every proposal to withdraw; a remaining proposal that relates to one in the set fails the request, so include related proposals together.",
+    "body_schema": {
+      "required": [
+        {
+          "name": "idempotency_key",
+          "type": "string"
+        },
+        {
+          "name": "ruling_ids",
+          "type": "list\u003cany\u003e"
+        }
+      ]
+    },
+    "adjacent_commands": [
+      "rulings.confirm",
+      "rulings.create",
+      "rulings.list",
+      "rulings.propose",
+      "rulings.projection",
+      "rulings.revoke",
+      "rulings.test"
+    ],
+    "go_method": "RulingsWithdraw",
+    "ts_method": "rulingsWithdraw"
   },
   {
     "command_id": "runs.get",
@@ -14212,7 +14562,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -14264,7 +14613,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -14355,7 +14703,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -14614,7 +14961,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.checkpoint",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -14691,7 +15037,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.checkpoint",
       "work.create",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -14746,7 +15091,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.checkpoint",
       "work.create",
       "work.fold",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -14764,83 +15108,6 @@ export const commandRegistry: CommandSpec[] = [
     ],
     "go_method": "WorkGet",
     "ts_method": "workGet"
-  },
-  {
-    "command_id": "work.group",
-    "cli_path": "work group",
-    "group": "work",
-    "method": "POST",
-    "path": "/work/{card_ref}/group",
-    "operation_id": "workGroup",
-    "summary": "Deprecated; use work move with under",
-    "why": "Deprecated compatibility alias for work move. Initiative status follows stored parentage, never board role.",
-    "input_mode": "json-body",
-    "streaming": {
-      "mode": "none"
-    },
-    "output_envelope": "Returns `WorkResponse`.",
-    "error_codes": [
-      "invalid_request",
-      "not_found",
-      "conflict",
-      "work_unavailable"
-    ],
-    "concepts": [
-      "cards",
-      "evidence"
-    ],
-    "stability": "beta",
-    "surface": "canonical",
-    "agent_notes": "Compatibility alias implemented through stored-parent moves; no plan steps are written. Prefer work move.",
-    "body_schema": {
-      "required": [
-        {
-          "name": "under",
-          "type": "string"
-        }
-      ],
-      "optional": [
-        {
-          "name": "actor_id",
-          "type": "string"
-        },
-        {
-          "name": "after",
-          "type": "string"
-        },
-        {
-          "name": "request_key",
-          "type": "string"
-        }
-      ]
-    },
-    "path_params": [
-      "card_ref"
-    ],
-    "adjacent_commands": [
-      "work.briefing",
-      "work.capabilities",
-      "work.checkpoint",
-      "work.create",
-      "work.fold",
-      "work.get",
-      "work.list",
-      "work.move",
-      "work.observations.list",
-      "work.observations.submit",
-      "work.participants.list",
-      "work.participants.register",
-      "work.patch",
-      "agents.me.presence",
-      "work.refresh.get",
-      "work.refresh.request",
-      "work.resolve",
-      "work.tree",
-      "work.unfold",
-      "work.ungrouped"
-    ],
-    "go_method": "WorkGroup",
-    "ts_method": "workGroup"
   },
   {
     "command_id": "work.list",
@@ -14877,7 +15144,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.move",
       "work.observations.list",
       "work.observations.submit",
@@ -14903,7 +15169,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/work/{card_ref}/move",
     "operation_id": "workMove",
     "summary": "Move a card under a parent, to top level or to Unsorted",
-    "why": "Move a card under a parent, to top level or to Unsorted",
+    "why": "Changes where a card sits in the work hierarchy. A move to top level makes an initiative and is a human's call: pass requested_by naming the human who asked, or the move is refused with 403 human_request_required. Demoting or promoting an initiative needs a reason.",
     "input_mode": "json-body",
     "streaming": {
       "mode": "none"
@@ -14933,6 +15199,13 @@ export const commandRegistry: CommandSpec[] = [
         {
           "name": "reason",
           "type": "string"
+        },
+        {
+          "name": "replay_as",
+          "type": "string",
+          "enum_values": [
+            "work.group"
+          ]
         },
         {
           "name": "request_key",
@@ -14972,7 +15245,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.observations.list",
       "work.observations.submit",
@@ -15027,7 +15299,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.submit",
@@ -15186,7 +15457,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -15245,7 +15515,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -15325,7 +15594,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -15469,7 +15737,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -15524,7 +15791,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -15588,7 +15854,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -15638,7 +15903,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -15688,7 +15952,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -15755,7 +16018,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -15804,7 +16066,6 @@ export const commandRegistry: CommandSpec[] = [
       "work.create",
       "work.fold",
       "work.get",
-      "work.group",
       "work.list",
       "work.move",
       "work.observations.list",
@@ -16092,6 +16353,10 @@ export class AnxClient {
     return { status: response.status, headers: response.headers, body };
   }
 
+  accessIndexStatus(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("access.index.status", {}, options);
+  }
+
   actorsCreate(options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("actors.create", {}, options);
   }
@@ -16118,6 +16383,18 @@ export class AnxClient {
 
   adaptersToken(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("adapters.token", pathParams, options);
+  }
+
+  agentHandoffsAck(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("agent.handoffs.ack", pathParams, options);
+  }
+
+  agentHandoffsGet(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("agent.handoffs.get", pathParams, options);
+  }
+
+  agentHandoffsSend(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("agent.handoffs.send", {}, options);
   }
 
   agentInboxAnswersRead(options: RequestOptions = {}): Promise<InvokeResult> {
@@ -16224,8 +16501,40 @@ export class AnxClient {
     return this.invoke("asks.get", pathParams, options);
   }
 
+  asksLint(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("asks.lint", {}, options);
+  }
+
+  asksPolicyConfirm(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("asks.policy.confirm", pathParams, options);
+  }
+
+  asksPolicyEdit(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("asks.policy.edit", {}, options);
+  }
+
+  asksPolicyHistory(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("asks.policy.history", {}, options);
+  }
+
+  asksPolicyPropose(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("asks.policy.propose", {}, options);
+  }
+
+  asksPolicyReject(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("asks.policy.reject", pathParams, options);
+  }
+
+  asksPolicyShow(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("asks.policy.show", {}, options);
+  }
+
   asksPresentationGet(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("asks.presentation.get", pathParams, options);
+  }
+
+  asksResolve(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("asks.resolve", pathParams, options);
   }
 
   asksRetire(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
@@ -16244,32 +16553,12 @@ export class AnxClient {
     return this.invoke("asks.subscribe", pathParams, options);
   }
 
-  attentionAgentGet(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("attention.agent.get", {}, options);
-  }
-
-  attentionAgentSet(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("attention.agent.set", {}, options);
+  asksTriage(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("asks.triage", pathParams, options);
   }
 
   attentionChanges(options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("attention.changes", {}, options);
-  }
-
-  attentionFeedbackCreate(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("attention.feedback.create", {}, options);
-  }
-
-  attentionFeedbackList(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("attention.feedback.list", {}, options);
-  }
-
-  attentionItems(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("attention.items", {}, options);
-  }
-
-  attentionPlace(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("attention.place", {}, options);
   }
 
   attentionVisits(options: RequestOptions = {}): Promise<InvokeResult> {
@@ -16314,6 +16603,10 @@ export class AnxClient {
 
   authBootstrapStatus(options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("auth.bootstrap.status", {}, options);
+  }
+
+  authGrantsSet(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("auth.grants.set", pathParams, options);
   }
 
   authInvitesCreate(options: RequestOptions = {}): Promise<InvokeResult> {
@@ -16416,6 +16709,14 @@ export class AnxClient {
     return this.invoke("boards.workspace", pathParams, options);
   }
 
+  briefDecisionsGet(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("brief.decisions.get", pathParams, options);
+  }
+
+  briefDecisionsList(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("brief.decisions.list", {}, options);
+  }
+
   briefGet(options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("brief.get", {}, options);
   }
@@ -16476,26 +16777,6 @@ export class AnxClient {
     return this.invoke("cards.trash", pathParams, options);
   }
 
-  curationCandidates(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("curation.candidates", {}, options);
-  }
-
-  curationMetrics(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("curation.metrics", {}, options);
-  }
-
-  curationPropose(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("curation.propose", {}, options);
-  }
-
-  curationRun(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("curation.run", {}, options);
-  }
-
-  curationUngroup(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("curation.ungroup", {}, options);
-  }
-
   deliveriesClaim(options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("deliveries.claim", {}, options);
   }
@@ -16542,6 +16823,10 @@ export class AnxClient {
 
   docsGet(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("docs.get", pathParams, options);
+  }
+
+  docsLifecycleMany(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("docs.lifecycle_many", {}, options);
   }
 
   docsList(options: RequestOptions = {}): Promise<InvokeResult> {
@@ -16598,6 +16883,10 @@ export class AnxClient {
 
   eventsGet(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("events.get", pathParams, options);
+  }
+
+  eventsLifecycleMany(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("events.lifecycle_many", {}, options);
   }
 
   eventsList(options: RequestOptions = {}): Promise<InvokeResult> {
@@ -16712,20 +17001,16 @@ export class AnxClient {
     return this.invoke("inbox.respond", pathParams, options);
   }
 
+  inboxRespondMany(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("inbox.respond_many", {}, options);
+  }
+
   inboxStream(options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("inbox.stream", {}, options);
   }
 
   inboxSummary(options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("inbox.summary", {}, options);
-  }
-
-  initiativePromote(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("initiative.promote", pathParams, options);
-  }
-
-  initiativeRetire(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("initiative.retire", pathParams, options);
   }
 
   leaseAcquire(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
@@ -16816,46 +17101,6 @@ export class AnxClient {
     return this.invoke("plan.show", pathParams, options);
   }
 
-  pmActionsAcknowledge(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("pm.actions.acknowledge", pathParams, options);
-  }
-
-  pmActionsGet(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("pm.actions.get", pathParams, options);
-  }
-
-  pmActionsList(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("pm.actions.list", {}, options);
-  }
-
-  pmActionsReconcile(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("pm.actions.reconcile", pathParams, options);
-  }
-
-  pmContext(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("pm.context", {}, options);
-  }
-
-  pmDecisionsAnswer(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("pm.decisions.answer", pathParams, options);
-  }
-
-  pmDecisionsCreate(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("pm.decisions.create", {}, options);
-  }
-
-  pmDecisionsDispatch(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("pm.decisions.dispatch", pathParams, options);
-  }
-
-  pmDecisionsGet(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("pm.decisions.get", pathParams, options);
-  }
-
-  pmDecisionsList(options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("pm.decisions.list", {}, options);
-  }
-
   refEdgesList(options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("ref_edges.list", {}, options);
   }
@@ -16872,8 +17117,8 @@ export class AnxClient {
     return this.invoke("report.render", pathParams, options);
   }
 
-  rulingsApplied(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("rulings.applied", pathParams, options);
+  rulingsConfirm(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("rulings.confirm", pathParams, options);
   }
 
   rulingsCreate(options: RequestOptions = {}): Promise<InvokeResult> {
@@ -16884,8 +17129,24 @@ export class AnxClient {
     return this.invoke("rulings.list", {}, options);
   }
 
+  rulingsProjection(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("rulings.projection", {}, options);
+  }
+
+  rulingsPropose(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("rulings.propose", {}, options);
+  }
+
   rulingsRevoke(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("rulings.revoke", pathParams, options);
+  }
+
+  rulingsTest(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("rulings.test", pathParams, options);
+  }
+
+  rulingsWithdraw(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("rulings.withdraw", {}, options);
   }
 
   runsGet(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
@@ -17038,10 +17299,6 @@ export class AnxClient {
 
   workGet(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("work.get", pathParams, options);
-  }
-
-  workGroup(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
-    return this.invoke("work.group", pathParams, options);
   }
 
   workList(options: RequestOptions = {}): Promise<InvokeResult> {

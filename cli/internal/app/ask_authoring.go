@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"agent-nexus-cli/internal/workspaceconfig"
+	"agent-nexus-reviewlinks"
 	"gopkg.in/yaml.v3"
 )
 
@@ -62,6 +63,7 @@ alternatives:
 if_no_answer: >-
   We will keep the current queue and capacity, and continue checking that every report arrives. The delay remains unresolved. Please choose before tomorrow’s run if you want the measurement step included; no purchase will happen without approval.
 refs: []
+review_links: []
 evidence: []
 # Fictional example. Replace it with a short proposal to a busy boss with no context.
 # What's happening: explain the baseline, what changed and the key numbers.
@@ -80,7 +82,10 @@ evidence: []
 # promise is not an ask deadline. Use clearly conditional consequences.
 # Omit unused optional fields; do not add filler.
 # Keep the title near 80 characters. Answer buttons must stand alone.
-# Put technical Markdown in frontmatter details; link evidence. Both are collapsed.
+# Attach anything the reader must inspect under review_links: [{label, url, kind}].
+# Core warns by default. A server with ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422.
+# Set review_links_waived to a reason of at least 10 characters if needed.
+# Put technical Markdown and supporting evidence in the collapsed details.
 # When asked for a draft from supplied context, use only that context without
 # research or preparation narration. Tools may only write a requested draft file
 # or run an explicitly requested local preview. Do not perform the underlying
@@ -90,7 +95,8 @@ evidence: []
 # Label=URL is an inline flag syntax, not the YAML evidence shape.
 # Every named pull request, even in details, needs its own pull-request URL;
 # a checks or commit URL does not qualify. Omit unrelated reference history.
-# Preview: anx ask --from-file ask.md --preview
+# Preview locally: anx ask --from-file ask.md --preview
+# Check workspace policy: anx ask lint --from-file ask.md
 # Publish: add subject_ref: card:<your-card> to frontmatter, then anx ask --from-file ask.md.
 ---
 `
@@ -113,6 +119,10 @@ func evidenceShapeInvalid(links []askEvidenceLink) bool {
 // lintAskAuthoring returns every evidence and grounding problem at once, not
 // the first: an ask used to be rejected once per problem, one per attempt.
 func lintAskAuthoring(body string, refs []string, links []askEvidenceLink, forges []workspaceconfig.Forge) ([]string, []string) {
+	return lintAskAuthoringWithReview(body, refs, links, forges, nil, false)
+}
+
+func lintAskAuthoringWithReview(body string, refs []string, links []askEvidenceLink, forges []workspaceconfig.Forge, review []reviewlinks.Link, waived bool) ([]string, []string) {
 	var problems []string
 	for i, link := range links {
 		if link.shape != "" {
@@ -131,6 +141,9 @@ func lintAskAuthoring(body string, refs []string, links []askEvidenceLink, forge
 	for _, link := range links {
 		evidence += " " + link.URL
 	}
+	for _, link := range review {
+		evidence += " " + link.URL
+	}
 	evidenceLinks := evidenceURLs(evidence)
 	for _, match := range askNamedPR.FindAllStringSubmatch(body, -1) {
 		satisfied := false
@@ -144,8 +157,8 @@ func lintAskAuthoring(body string, refs []string, links []askEvidenceLink, forge
 				break
 			}
 		}
-		if !satisfied {
-			problems = append(problems, fmt.Sprintf("PR #%s has no matching evidence URL; add {label: \"PR #%s\", url: <its pull-request URL>} to evidence", match[1], match[1]))
+		if !satisfied && !waived {
+			problems = append(problems, fmt.Sprintf("PR #%s has no matching evidence URL; add its pull-request URL to review_links or evidence", match[1]))
 		}
 	}
 	for _, match := range askNamedRef.FindAllStringSubmatch(body, -1) {

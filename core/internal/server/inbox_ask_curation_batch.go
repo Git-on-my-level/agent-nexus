@@ -228,6 +228,9 @@ func handleRespondCurationBatch(w http.ResponseWriter, r *http.Request, opts han
 			writeError(w, http.StatusConflict, "idempotency_conflict", "idempotency key was used for another response")
 			return
 		}
+		if writeGrantPolicyError(w, err) {
+			return
+		}
 		if errors.Is(err, primitives.ErrInvalidAccessDecision) || errors.Is(err, auth.ErrInvalidRequest) || errors.Is(err, auth.ErrAgentNotFound) {
 			writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 			return

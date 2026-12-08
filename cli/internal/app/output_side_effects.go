@@ -14,7 +14,10 @@ func commandSideEffectClass(command string) string {
 	if command == "ask presentation" {
 		return "read_only"
 	}
-	if command == "work briefing" || command == "rulings list" {
+	if command == "rulings pull" {
+		return "local_operational_write"
+	}
+	if command == "work briefing" || command == "rulings list" || command == "rulings show" || command == "rulings check" || command == "rulings test" || command == "ask lint" || command == "policy show" || command == "policy history" {
 		return "read_only"
 	}
 	if command == "work checkpoint" {
@@ -38,7 +41,7 @@ func commandSideEffectClass(command string) string {
 	if command == "pm card" || command == "pm context" {
 		return "read_only"
 	}
-	if command == "work move" || command == "mv" || command == "work group" || command == "work fold" || command == "work unfold" || strings.HasPrefix(command, "initiative ") {
+	if command == "work move" || command == "mv" || command == "work fold" || command == "work unfold" {
 		return "remote_coordination_write"
 	}
 	if command == "work tree" || command == "tree" || command == "work ls" || command == "where" || command == "work ungrouped" {
@@ -119,7 +122,7 @@ func commandSideEffectClass(command string) string {
 		return "external_side_effect"
 	}
 	if strings.HasPrefix(command, "attention ") {
-		if command == "attention place" || command == "attention agent set" || command == "attention feedback create" || command == "attention visits" {
+		if command == "attention visits" {
 			return "remote_coordination_write"
 		}
 		return "read_only"

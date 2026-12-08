@@ -24,18 +24,22 @@ func InstallPMAccess(ctx context.Context, tx *sql.Tx, rebuild bool) error {
 	// PM uses (kind,id) keys, while the historical privacy policy follows IDs
 	// across kinds. Keep each contributor separately so replacing one row never
 	// removes another row's private evidence for the shared ID.
+	var externalEdges int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM pragma_table_info('resource_access_edges') WHERE name='ref_external'`).Scan(&externalEdges); err != nil {
+		return err
+	}
 	statements := []string{
 		`CREATE TABLE IF NOT EXISTS resource_access_pm_refs(kind TEXT NOT NULL,id TEXT NOT NULL,target_ref TEXT NOT NULL COLLATE NOCASE,PRIMARY KEY(kind,id,target_ref))`,
 		`CREATE INDEX IF NOT EXISTS idx_access_pm_refs_source ON resource_access_pm_refs(id,target_ref)`,
-		`CREATE TRIGGER IF NOT EXISTS access_pm_ref_insert AFTER INSERT ON resource_access_pm_refs BEGIN INSERT INTO resource_access_edges(source_kind,source_id,target_ref) VALUES('pm',NEW.id,NEW.target_ref) ON CONFLICT DO NOTHING; END`,
-		`CREATE TRIGGER IF NOT EXISTS access_pm_ref_delete AFTER DELETE ON resource_access_pm_refs BEGIN DELETE FROM resource_access_edges WHERE source_kind='pm' AND source_id=OLD.id AND target_ref=OLD.target_ref AND NOT EXISTS(SELECT 1 FROM resource_access_pm_refs WHERE id=OLD.id AND target_ref=OLD.target_ref); END`,
-		`CREATE TRIGGER IF NOT EXISTS access_pm_ref_update AFTER UPDATE ON resource_access_pm_refs BEGIN DELETE FROM resource_access_edges WHERE source_kind='pm' AND source_id=OLD.id AND target_ref=OLD.target_ref AND NOT EXISTS(SELECT 1 FROM resource_access_pm_refs WHERE id=OLD.id AND target_ref=OLD.target_ref); INSERT INTO resource_access_edges(source_kind,source_id,target_ref) VALUES('pm',NEW.id,NEW.target_ref) ON CONFLICT DO NOTHING; END`,
+	}
+	statements = append(statements, PMRefEdgeStatements(externalEdges > 0)...)
+	statements = append(statements,
 		`DROP TRIGGER IF EXISTS access_pm_records_insert`,
 		`DROP TRIGGER IF EXISTS access_pm_records_update`,
 		`DROP TRIGGER IF EXISTS access_pm_records_delete`,
 		`DELETE FROM resource_access_pm_refs`,
 		`DELETE FROM resource_access_edges WHERE source_kind='pm'`,
-	}
+	)
 	insert := func(prefix, from string) string {
 		body := prefix + "body"
 		return `INSERT INTO resource_access_pm_refs SELECT ` + prefix + `kind,` + prefix + `id,j.value FROM ` + from + `json_each(` + ReferenceSQLAtoms(body, true) + `) j WHERE j.value<>''
@@ -58,4 +62,23 @@ func InstallPMAccess(ctx context.Context, tx *sql.Tx, rebuild bool) error {
 		}
 	}
 	return nil
+}
+
+// PMRefEdgeStatements copies PM reference atoms into the central edge ledger.
+// Externalized atoms are deleted by their original spelling, not the sentinel.
+func PMRefEdgeStatements(external bool) []string {
+	match := "target_ref=OLD.target_ref"
+	if external {
+		match = EdgeMatchesOriginalAtomSQL("target_ref", "ref_external", "OLD.target_ref")
+	}
+	insert := `INSERT INTO resource_access_edges(source_kind,source_id,target_ref) VALUES('pm',NEW.id,NEW.target_ref) ON CONFLICT DO NOTHING;`
+	del := `DELETE FROM resource_access_edges WHERE source_kind='pm' AND source_id=OLD.id AND ` + match + ` AND NOT EXISTS(SELECT 1 FROM resource_access_pm_refs WHERE id=OLD.id AND target_ref=OLD.target_ref);`
+	return []string{
+		`DROP TRIGGER IF EXISTS access_pm_ref_insert`,
+		`DROP TRIGGER IF EXISTS access_pm_ref_delete`,
+		`DROP TRIGGER IF EXISTS access_pm_ref_update`,
+		`CREATE TRIGGER access_pm_ref_insert AFTER INSERT ON resource_access_pm_refs BEGIN ` + insert + ` END`,
+		`CREATE TRIGGER access_pm_ref_delete AFTER DELETE ON resource_access_pm_refs BEGIN ` + del + ` END`,
+		`CREATE TRIGGER access_pm_ref_update AFTER UPDATE ON resource_access_pm_refs BEGIN ` + del + insert + ` END`,
+	}
 }

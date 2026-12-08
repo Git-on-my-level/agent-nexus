@@ -104,10 +104,8 @@ func (s *Store) computeBoardSummaries(ctx context.Context, boards []boardRow, ty
 	}
 
 	boardIDs := make([]string, 0, len(boards))
-	threadIDs := make([]string, 0, len(boards))
 	for _, board := range boards {
 		boardIDs = append(boardIDs, board.ID)
-		threadIDs = append(threadIDs, board.ThreadID)
 	}
 	var err error
 	if typedRefsByBoard == nil {
@@ -117,52 +115,25 @@ func (s *Store) computeBoardSummaries(ctx context.Context, boards []boardRow, ty
 		}
 	}
 
-	cardsByBoard, err := s.loadBoardCardRowsByBoardIDs(ctx, boardIDs)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(visibility) > 0 && visibility[0] != nil {
-		candidates := []map[string]any{}
-		for _, cards := range cardsByBoard {
-			for _, card := range cards {
-				candidates = append(candidates, map[string]any{"id": card.CardID})
-			}
-		}
-		readable, err := s.FilterCardAccess(ctx, candidates, visibility[0])
-		if err != nil {
-			return nil, err
-		}
-		allowed := map[string]bool{}
-		for _, card := range readable {
-			allowed[workString(card["id"])] = true
-		}
-		for boardID, cards := range cardsByBoard {
-			filtered := cards[:0]
-			for _, card := range cards {
-				if allowed[card.CardID] {
-					filtered = append(filtered, card)
-				}
-			}
-			cardsByBoard[boardID] = filtered
-		}
-	}
-	allThreadIDs := append([]string{}, threadIDs...)
-	for _, rows := range cardsByBoard {
-		for _, row := range rows {
-			if threadID := strings.TrimSpace(row.ParentThreadID.String); threadID != "" {
-				allThreadIDs = append(allThreadIDs, threadID)
-			}
-		}
-	}
-	projections, err := s.ListDerivedTopicProjections(ctx, uniqueNormalizedStrings(allThreadIDs))
-	if err != nil {
-		return nil, err
+	// Counts come from the maintained column table. A reader with denial roots
+	// subtracts admission-owner card ids instead of rehydrating every card.
+	// The optional predicate is the same PM-thread rule that admission already
+	// records for an authenticated request. Callers without a scope see every
+	// primary membership, matching an unscoped read.
+	if len(visibility) > 1 {
+		return nil, fmt.Errorf("board summary visibility accepts one predicate")
 	}
 	now := time.Now().UTC()
+	stats, err := s.aggregateBoardCardStats(ctx, boardIDs, now)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.boardSummaryThreadStats(ctx, boards, stats); err != nil {
+		return nil, err
+	}
 
 	for _, board := range boards {
-		cards := cardsByBoard[board.ID]
+		stat := stats[board.ID]
 		cardsByColumn := map[string]int{
 			"backlog":     0,
 			"ready":       0,
@@ -171,54 +142,10 @@ func (s *Store) computeBoardSummaries(ctx context.Context, boards []boardRow, ty
 			"review":      0,
 			"done":        0,
 		}
-		threadSet := map[string]struct{}{board.ThreadID: {}}
-		for _, card := range cards {
-			cardsByColumn[card.ColumnKey]++
-			if threadID := strings.TrimSpace(card.ParentThreadID.String); threadID != "" {
-				threadSet[threadID] = struct{}{}
-			}
+		for column, count := range stat.columns {
+			cardsByColumn[column] = count
 		}
-
-		unresolvedCardCount := 0
-		resolvedCardCount := 0
-		atRiskCardCount := 0
-		dueSoonCardCount := 0
-		overdueCardCount := 0
-		blockedCardCount := 0
-		staleCardCount := 0
-		documentCount := 0
-		latestActivityAt := board.UpdatedAt
-		for threadID := range threadSet {
-			projection, ok := projections[threadID]
-			if !ok {
-				continue
-			}
-			documentCount += projection.DocumentCount
-			latestActivityAt = maxRFC3339Timestamp(latestActivityAt, projection.LastActivityAt)
-		}
-		for _, card := range cards {
-			if boardCardRowCountsAsOpenWorkItem(card) {
-				unresolvedCardCount++
-				switch boardCardRowRiskState(card, now, boardSummaryRiskHorizon) {
-				case "overdue":
-					atRiskCardCount++
-					overdueCardCount++
-				case "due_soon":
-					atRiskCardCount++
-					dueSoonCardCount++
-				case "blocked":
-					atRiskCardCount++
-					blockedCardCount++
-				}
-				if projection, ok := projections[strings.TrimSpace(card.ParentThreadID.String)]; ok && projection.Stale {
-					staleCardCount++
-				}
-			} else {
-				resolvedCardCount++
-			}
-			latestActivityAt = maxRFC3339Timestamp(latestActivityAt, card.UpdatedAt)
-		}
-
+		latestActivityAt := maxRFC3339Timestamp(board.UpdatedAt, stat.latestCardActivity, stat.latestProjectionActivity)
 		refs := typedRefsByBoard[board.ID]
 		if len(refs) == 0 {
 			refs, err = decodeStoredJSONList(board.RefsJSON, "board.refs")
@@ -227,16 +154,16 @@ func (s *Store) computeBoardSummaries(ctx context.Context, boards []boardRow, ty
 			}
 		}
 		summaries[board.ID] = map[string]any{
-			"card_count":            len(cards),
+			"card_count":            stat.total,
 			"cards_by_column":       cardsByColumn,
-			"unresolved_card_count": unresolvedCardCount,
-			"resolved_card_count":   resolvedCardCount,
-			"at_risk_card_count":    atRiskCardCount,
-			"due_soon_card_count":   dueSoonCardCount,
-			"overdue_card_count":    overdueCardCount,
-			"blocked_card_count":    blockedCardCount,
-			"stale_card_count":      staleCardCount,
-			"document_count":        documentCount,
+			"unresolved_card_count": stat.unresolved,
+			"resolved_card_count":   stat.resolved,
+			"at_risk_card_count":    stat.overdue + stat.dueSoon + stat.blocked,
+			"due_soon_card_count":   stat.dueSoon,
+			"overdue_card_count":    stat.overdue,
+			"blocked_card_count":    stat.blocked,
+			"stale_card_count":      stat.stale,
+			"document_count":        stat.documentCount,
 			"latest_activity_at":    nullableBoardString(latestActivityAt),
 			"has_document_refs":     len(boardDocumentRefsFromRefs(refs)) > 0,
 		}
@@ -328,6 +255,11 @@ func maxRFC3339Timestamp(values ...string) string {
 // GetBoardSummariesVisible prevents public board rollups from exposing hidden
 // child state. Cards and plans use the same card/board visibility predicate.
 func (s *Store) GetBoardSummariesVisible(ctx context.Context, ids []string, visible func(string, string) bool) (map[string]map[string]any, error) {
+	ctx, finish, err := s.beginPrivateAccessRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
 	encoded, err := json.Marshal(ids)
 	if err != nil {
 		return nil, err

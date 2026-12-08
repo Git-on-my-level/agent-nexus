@@ -9,7 +9,6 @@ import {
   measureView,
   normalizeMeasure,
   sparklinePoints,
-  upkeepNotice,
 } from "../../src/lib/briefOutcome.js";
 import fixture from "../../../contracts/fixtures/brief/brief.v1.json";
 
@@ -128,7 +127,7 @@ describe("measure", () => {
   });
 });
 
-describe("stakes, fyi and upkeep", () => {
+describe("stakes and fyi", () => {
   it("normalizes the fixture", () => {
     expect(
       brief.decisions.find((d) => d.ref === "inbox:ask-91").stakes,
@@ -145,14 +144,7 @@ describe("stakes, fyi and upkeep", () => {
         repeats: 4,
       },
     ]);
-    expect(brief.upkeep).toEqual({
-      open: 3,
-      truncated: false,
-      oldestWaiting: 777600,
-      untended: true,
-    });
     expect(normalizeBrief({}).fyi).toEqual([]);
-    expect(normalizeBrief({}).upkeep).toBeNull();
   });
 
   it("names how many times a repeated fyi arrived", () => {
@@ -160,42 +152,8 @@ describe("stakes, fyi and upkeep", () => {
     expect(fyiRepeatText(4)).toBe("arrived 5 times");
   });
 
-  it("warns only when core reports the workspace untended", () => {
-    expect(upkeepNotice(brief.upkeep)).toEqual({ count: "3", days: 9 });
-    expect(
-      upkeepNotice({
-        open: 50,
-        truncated: true,
-        oldestWaiting: 9 * 86_400,
-        untended: true,
-      }),
-    ).toEqual({ count: "50+", days: 9 });
-    expect(
-      upkeepNotice({
-        open: 3,
-        truncated: false,
-        oldestWaiting: 3 * 86_400,
-        untended: false,
-      }),
-    ).toBeNull();
-    expect(
-      upkeepNotice({
-        open: 0,
-        truncated: false,
-        oldestWaiting: 9 * 86_400,
-        untended: true,
-      }),
-    ).toBeNull();
-    expect(upkeepNotice(null)).toBeNull();
-  });
-
   it("allows the new fields as computed sources", () => {
-    for (const field of [
-      "initiatives.measure",
-      "decisions.stakes",
-      "fyi",
-      "upkeep",
-    ])
+    for (const field of ["initiatives.measure", "decisions.stakes", "fyi"])
       expect(BRIEF_COMPUTED_FIELDS.has(field)).toBe(true);
   });
 });

@@ -1,4 +1,7 @@
 <script>
+  import DecideNotices from "$lib/components/decide/DecideNotices.svelte";
+  import DecideHistory from "$lib/components/decide/DecideHistory.svelte";
+  import { topicRows } from "$lib/decideTopics.js";
   import { onMount, tick } from "svelte";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
@@ -14,6 +17,7 @@
     sortDecisions,
     findBriefRow,
   } from "$lib/brief.js";
+  import { askCount, mergeDecisions } from "$lib/decideDirect.js";
   import {
     inboxResponseOverlay,
     inboxResponseToast,
@@ -33,7 +37,20 @@
   import DecisionCard from "$lib/components/decide/DecisionCard.svelte";
   import StakesBadges from "$lib/components/decide/StakesBadges.svelte";
   import StandingRulings from "$lib/components/decide/StandingRulings.svelte";
+  import PolicyProposals from "$lib/components/decide/PolicyProposals.svelte";
+  import AskLintChip from "$lib/components/decide/AskLintChip.svelte";
   import { sentBackItemIds } from "$lib/standingRulings.js";
+  import DecideBulkBar from "$lib/components/decide/DecideBulkBar.svelte";
+  import DecidePick from "$lib/components/decide/DecidePick.svelte";
+  import DecideMore from "$lib/components/decide/DecideMore.svelte";
+  import { DecidePages } from "$lib/decidePages.svelte.js";
+  import {
+    canSkip,
+    pendingSkip,
+    skippingItemIds,
+    toggledPick,
+    undoSkip,
+  } from "$lib/decideSkip.js";
   import {
     mutationConfirmations,
     mutationOutbox,
@@ -42,22 +59,11 @@
   import KeyboardShortcutsDialog from "$lib/components/KeyboardShortcutsDialog.svelte";
 
   /**
-   * Decide: every decision waiting on the reader, from `brief.v1`, laid out
-   * as the old Inbox triage — a list on the left, the selected decision on the
-   * right, and keys for everything (J/K, 1–5, R, O, ⌘Z, ?).
-   *
-   * Answering clears the row at once and moves to the next one; the answer
-   * waits behind the undo toast (`inboxResponseQueue.js`), and Undo puts the
-   * row back. Order is core's: decide_by, blocked count, priority, then age.
-   * `?initiative=<ref>` narrows to one initiative (Watch's badges link here).
-   * `?item=<inbox id>` is the selection, so a reload keeps the place.
-   *
-   * Below `lg` there is no list and no pane: every decision is a full card in
-   * one scrollable stack, answered with one tap. An answered card folds to a
-   * one-line "Answered · Undo" while its answer waits, then leaves. Keys that
-   * act on "the selected decision" do nothing there — a phone with a keyboard
-   * must not answer a card the reader cannot see — and `?item=` scrolls to
-   * and highlights its card instead.
+   * Decide: decisions waiting on the reader, from `brief.v1`. List and
+   * selection on a wide screen, a stack of cards below `lg`. Keys: J/K,
+   * 1–5, R, O, ⌘Z, ?. Answering clears the row; Undo puts it back.
+   * `?initiative=` narrows. `?item=` keeps the selection. Open asks past
+   * the 50-item cap stay on this list through DecideMore.
    */
   usePageTitle(() => "Decide");
 
@@ -76,11 +82,26 @@
       $page.url.searchParams.get("ref") ||
       "",
   );
+  const pages = new DecidePages();
+  $effect(() => {
+    if (!initiative && $brief.data) void pages.sync($brief.data);
+  });
   let all = $derived(
-    initiative
-      ? decisionsForInitiative($brief.data, initiative)
-      : sortDecisions($brief.data?.decisions ?? []),
+    mergeDecisions(
+      initiative
+        ? decisionsForInitiative($brief.data, initiative)
+        : sortDecisions($brief.data?.decisions ?? []),
+      initiative ? [] : pages.decisions,
+    ),
   );
+  let moreView = $derived({
+    shown: askCount(all),
+    total: pages.total,
+    truncated: !initiative && Boolean($brief.data?.truncated?.decisions),
+    loading: pages.loading,
+    done: pages.done,
+    error: pages.error,
+  });
   let selectedParam = $derived(
     requestedParam
       ? (findDecision({ decisions: all }, requestedParam)?.inboxItemId ??
@@ -102,15 +123,23 @@
         .filter((entry) => entry.state !== "attention")
         .map((entry) => entry.itemId),
       ...sentBackItemIds($mutationOutbox, $mutationConfirmations),
+      ...skippingItemIds($pendingSkip, $mutationOutbox, $mutationConfirmations),
     ]),
   );
+  /** Rows ticked for a bulk skip, by inbox item id. */
+  let picked = $state(new Set());
+  // Phone stack: checkboxes show once the reader starts selecting.
+  let selecting = $state(false);
+  const togglePick = (id) => (picked = toggledPick(picked, id));
   /*
    * Only the response queue decides: a send that fails (or needs the reader,
    * like an unreachable requester) drops back to `failed`/`attention` and the
    * row returns with Retry, Answer without notifying and Edit.
    */
   let decisions = $derived(
-    all.filter((decision) => !answeredIds.has(decision.inboxItemId)),
+    topicRows(
+      all.filter((decision) => !answeredIds.has(decision.inboxItemId)),
+    ).map(({ decision }) => decision),
   );
 
   /*
@@ -140,12 +169,9 @@
     decisions.find((decision) => decision.inboxItemId === selectedId) ?? null,
   );
   let selectedIndex = $derived(selected ? decisions.indexOf(selected) : -1);
-  // Phone: the list and the reading pane are separate screens. A link to an
-  // item that is gone shows the list, never some other decision.
   let showingDetail = $derived(
     Boolean(selectedParam && selected?.inboxItemId === selectedParam),
   );
-  /** Wide screens show both panes; a phone shows the pane only when open. */
   let wide = $state(true);
   let paneVisible = $derived(wide || showingDetail);
 
@@ -155,8 +181,6 @@
   );
   let proposalCount = $derived(Math.min(5, selected?.proposals?.length ?? 0));
 
-  // Keep a selection: the URL's, else the one we had, else the first row.
-  // An unmatched URL target shows a not-found state instead of another item.
   $effect(() => {
     if (!decisions.length) return;
     if (selectedParam === "__unmatched__") {
@@ -273,7 +297,7 @@
    * stays (showing its send status) until core confirms it.
    */
   function onAnswered(decision) {
-    if (!decision || decision.pmDecision) return;
+    if (!decision) return;
     if (!wide) folded = new Set([...folded, decision.inboxItemId]);
     selectedId = nextAfter(decision.inboxItemId)?.inboxItemId ?? "";
     const next = selectedId;
@@ -290,6 +314,16 @@
   }
 
   function onUndo() {
+    // Undo the newer of the two waiting actions: a skip or an answer.
+    const answer = $inboxResponseToast;
+    const answerNewer =
+      answer?.state === "pending" &&
+      (!$pendingSkip || answer.deadline > $pendingSkip.deadline);
+    const unskipped = answerNewer ? null : undoSkip();
+    if (unskipped) {
+      selectedId = unskipped[0] ?? selectedId;
+      return;
+    }
     const restored = undoInboxResponse();
     if (!restored) return;
     if (folded.has(restored.itemId)) {
@@ -314,6 +348,28 @@
       void goto(href(`/decide/${encodeURIComponent(selected.inboxItemId)}`));
   }
 
+  /** X ticks the highlighted row for a bulk skip, as in a mail client. */
+  function pickKey(event) {
+    if (
+      event.key !== "x" ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      !wide ||
+      !selected ||
+      !canSkip(selected) ||
+      helpOpen ||
+      otherDialogOpen() ||
+      (event.target instanceof HTMLElement &&
+        (event.target.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)))
+    )
+      return false;
+    event.preventDefault();
+    togglePick(selected.inboxItemId);
+    return true;
+  }
+
   /** Phone stack: only keys that do not act on one decision. */
   const STACK_KEYS = new Set(["help", "close-help", "undo"]);
 
@@ -324,6 +380,7 @@
     });
     if (!wide && (!action || !STACK_KEYS.has(action.type))) return;
     if (!action) {
+      if (pickKey(event)) return;
       if (
         event.key === "c" &&
         !event.metaKey &&
@@ -393,6 +450,7 @@
     ["Send the answer", [modSymbol(), "Enter"]],
     ["Open the initiative", ["O"]],
     ["Copy the ref", ["C"]],
+    ["Select for skipping", ["X"]],
     ["Undo the last answer", [modSymbol(), "Z"]],
     ["Shortcut help", ["?"]],
     ["Clear the choice, or close this help", ["Esc"]],
@@ -423,35 +481,33 @@
         {/if}
       </span>
     {/snippet}
+    {#snippet actions()}
+      <a
+        class="inline-flex items-center text-meta text-fg-muted hover:text-fg max-lg:min-h-11"
+        href={href("/decide/preferences")}>How I like to be asked</a
+      >
+    {/snippet}
   </WorkspacePageHeader>
 
-  {#if initiative}
-    <p class="text-meta text-fg-muted" data-decide-filter>
-      Only decisions for <span class="text-fg"
-        >{filterTitle || "this initiative"}</span
-      >.
-      <a class="ui-prose-link" href="?">Show all</a>
-    </p>
-  {/if}
+  <DecideNotices
+    filtered={Boolean(initiative)}
+    {filterTitle}
+    stale={Boolean($brief.error && $brief.data)}
+    {freshness}
+    retry={() => brief.refresh({ force: true })}
+  />
 
-  {#if $brief.error && $brief.data}
-    <div
-      class="flex flex-wrap items-center gap-2 rounded-md border border-warn bg-warn-soft px-3 py-2 text-meta text-fg"
-      role="status"
-      data-decide-stale
-    >
-      <span
-        >Couldn’t refresh. Showing what loaded {freshness.replace(
-          /^as of /,
-          "",
-        )}.</span
-      >
-      <button
-        type="button"
-        class="ui-prose-link"
-        onclick={() => brief.refresh({ force: true })}>Retry</button
-      >
-    </div>
+  <DecideHistory data={$brief.data} {href} />
+  <PolicyProposals {href} />
+
+  {#if $brief.data && (decisions.length || $pendingSkip)}
+    <DecideBulkBar
+      {decisions}
+      bind:selected={picked}
+      bind:selecting
+      compact={!wide}
+      href={href("/decide")}
+    />
   {/if}
 
   {#if !$brief.data && $brief.error}
@@ -488,7 +544,7 @@
     <ul class="space-y-3" aria-label="Decisions" data-decide-stack>
       {#each stack as decision (decision.ref)}
         <li
-          class="scroll-mt-4 rounded-md transition-shadow {highlighted ===
+          class="flex scroll-mt-4 items-start rounded-md transition-shadow {highlighted ===
           decision.inboxItemId
             ? 'ring-2 ring-accent'
             : ''}"
@@ -499,7 +555,7 @@
         >
           {#if folded.has(decision.inboxItemId) && !decisions.includes(decision)}
             <div
-              class="flex min-h-11 items-center gap-2 rounded-md border border-line-subtle bg-panel px-4 text-meta text-fg-muted"
+              class="flex min-h-11 flex-1 items-center gap-2 rounded-md border border-line-subtle bg-panel px-4 text-meta text-fg-muted"
               data-decide-answered
             >
               <span class="min-w-0 flex-1 truncate"
@@ -513,16 +569,22 @@
               >
             </div>
           {:else}
-            <DecisionCard {decision} variant="stack" {now} {onAnswered} />
+            {#if (selecting || picked.size) && canSkip(decision)}
+              <DecidePick
+                {decision}
+                gutter
+                checked={picked.has(decision.inboxItemId)}
+                ontoggle={togglePick}
+              />
+            {/if}
+            <div class="min-w-0 flex-1">
+              <DecisionCard {decision} variant="stack" {now} {onAnswered} />
+            </div>
           {/if}
         </li>
       {/each}
     </ul>
-    {#if $brief.data.truncated?.decisions}
-      <p class="text-micro text-fg-muted">
-        Showing the first {decisions.length}. Answer some to see the rest.
-      </p>
-    {/if}
+    <DecideMore {...moreView} onmore={() => pages.more(all)} />
   {:else}
     <div
       class="grid overflow-hidden rounded-md border border-line-subtle bg-panel lg:min-h-[30rem] lg:grid-cols-[minmax(16rem,0.85fr)_minmax(0,1.5fr)]"
@@ -535,12 +597,28 @@
         aria-label="Decisions"
       >
         <ul class="divide-y divide-line-subtle" bind:this={listEl}>
-          {#each decisions as decision (decision.ref)}
+          {#each topicRows(decisions) as { decision, heading } (decision.ref)}
+            {#if heading}
+              <li
+                class="bg-bg-soft px-3 py-1 text-micro font-medium text-fg-muted"
+              >
+                {heading}
+              </li>
+            {/if}
             {@const wait = rowWait(decision)}
             {@const isSelected = decision.inboxItemId === selectedId}
-            <li>
+            <li class="flex min-w-0 items-stretch">
+              {#if canSkip(decision)}
+                <DecidePick
+                  {decision}
+                  checked={picked.has(decision.inboxItemId)}
+                  ontoggle={togglePick}
+                />
+              {:else}
+                <span class="w-[1.6rem] shrink-0" aria-hidden="true"></span>
+              {/if}
               <a
-                class="flex min-h-[52px] min-w-0 flex-col justify-center gap-0.5 border-l-2 px-4 py-2 {isSelected
+                class="flex min-h-[52px] min-w-0 flex-1 flex-col justify-center gap-0.5 border-l-2 px-3 py-2 {isSelected
                   ? 'border-transparent hover:bg-panel-hover lg:border-accent lg:bg-bg-soft'
                   : 'border-transparent hover:bg-panel-hover'}"
                 href={itemHref(decision.inboxItemId)}
@@ -590,6 +668,7 @@
                           .title}</span
                       >{/if}</span
                   >
+                  <AskLintChip lint={decision.lint} compact />
                   {#if wait}
                     <span
                       class="shrink-0 tabular-nums {wait.long
@@ -602,13 +681,7 @@
             </li>
           {/each}
         </ul>
-        {#if $brief.data.truncated?.decisions}
-          <p
-            class="border-t border-line-subtle px-4 py-3 text-micro text-fg-muted"
-          >
-            More are waiting. Answer these to load the rest.
-          </p>
-        {/if}
+        <DecideMore {...moreView} onmore={() => pages.more(all)} />
       </section>
 
       <section

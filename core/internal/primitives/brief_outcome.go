@@ -34,7 +34,7 @@ func (b *briefBuild) fillRewrites(items []map[string]any) {
 // told the reader without wanting an answer, and which of the reader's own
 // asks someone else returned. Both are bounded index seeks.
 func (b *briefBuild) outcomeSections(result map[string]any) error {
-	fyi, err := b.fyi()
+	fyi, fyiTruncated, err := b.fyi()
 	if err != nil {
 		return err
 	}
@@ -42,7 +42,7 @@ func (b *briefBuild) outcomeSections(result map[string]any) error {
 	if err != nil {
 		return err
 	}
-	openAsks, err := b.openAsks()
+	openAsks, openTruncated, err := b.openAsks()
 	if err != nil {
 		return err
 	}
@@ -64,21 +64,26 @@ func (b *briefBuild) outcomeSections(result map[string]any) error {
 	b.fillPrincipals(fyi, "author")
 	b.fillPrincipals(returned, "returned_by")
 	b.fillPrincipals(openAsks, "requested_by")
-	result["open_asks"] = openAsks
-	result["fyi"], result["returned_to_you"] = fyi, returned
-	if suggestions, ok := result["curation_suggestions"].([]map[string]any); ok {
-		if err = b.markSuggestionOwnership(suggestions); err != nil {
-			return err
-		}
-	}
-	upkeep, err := b.upkeep()
+	lapsed, lapsedTruncated, err := b.lapsedAsks()
 	if err != nil {
 		return err
 	}
-	if upkeep != nil {
-		result["upkeep"] = upkeep
+	result["lapsed_asks"] = lapsed
+	result["open_asks"] = openAsks
+	result["fyi"], result["returned_to_you"] = fyi, returned
+	if truncated, ok := result["truncated"].(map[string]bool); ok {
+		truncated["open_asks"], truncated["fyi"] = openTruncated, fyiTruncated
+		truncated["lapsed_asks"] = lapsedTruncated
 	}
-	return nil
+	return b.askPolicySections(result)
+}
+
+// trimSection keeps limit rows of a limit+1 read and reports whether more existed.
+func trimSection[T any](rows []T, limit int) ([]T, bool) {
+	if len(rows) > limit {
+		return rows[:limit], true
+	}
+	return rows, false
 }
 
 // fyi reads the newest things agents told a human in the last week, through
@@ -86,34 +91,40 @@ func (b *briefBuild) outcomeSections(result map[string]any) error {
 // withheld card never appears. A repeat of the same headline on the same card
 // by the same author collapses into the newest, with a count: a daily digest
 // is one row that says how many times it arrived.
-func (b *briefBuild) fyi() ([]map[string]any, error) {
+func (b *briefBuild) fyi() ([]map[string]any, bool, error) {
 	out := []map[string]any{}
 	if !b.reader.human() {
-		return out, nil
+		return out, false, nil
 	}
 	since := b.now.Add(-briefFYIWindow).Format(time.RFC3339)
 	rows, err := b.s.db.QueryContext(b.ctx, `SELECT n.event_id,n.author,n.ts,n.title,n.excerpt,c.id,COALESCE(c.handle,''),c.title,COALESCE(c.thread_id,''),COALESCE((SELECT json_extract(t.body_json,'$.pm_actor_id') FROM threads t WHERE t.id=c.thread_id),'')
  FROM brief_notes n INDEXED BY idx_brief_notes_fyi JOIN events e ON e.id=n.event_id JOIN cards c ON c.id=n.card_id
- WHERE n.kind='fyi' AND n.ts>=? AND COALESCE(e.trashed_at,'')='' AND COALESCE(c.trashed_at,'')='' ORDER BY n.ts DESC LIMIT ?`, since, briefFYIScan)
+ WHERE n.kind='fyi' AND n.ts>=? AND COALESCE(e.trashed_at,'')='' AND COALESCE(c.trashed_at,'')='' ORDER BY n.ts DESC LIMIT ?`, since, briefFYIScan+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	seen := map[string]map[string]any{}
+	scanned, truncated := 0, false
 	for rows.Next() {
+		if scanned == briefFYIScan {
+			return out, true, nil
+		}
 		var event, author, ts, title, excerpt, cardID, handle, cardTitle, thread, private string
 		if err = rows.Scan(&event, &author, &ts, &title, &excerpt, &cardID, &handle, &cardTitle, &thread, &private); err != nil {
-			return nil, err
+			return nil, false, err
 		}
+		scanned++
 		if b.reader.Visible != nil && !b.reader.Visible(thread, private) {
 			continue
 		}
-		key := stripActor(author) + "\x00" + cardID + "\x00" + AskTitlePattern(firstNonEmpty(title, excerpt))
+		key := stripActor(author) + "\x00" + cardID + "\x00" + AskTitleKey(firstNonEmpty(title, excerpt))
 		if prior, ok := seen[key]; ok {
 			prior["repeats"] = prior["repeats"].(int) + 1
 			continue
 		}
 		if len(out) >= briefFYILimit {
+			truncated = true
 			continue
 		}
 		at, _ := time.Parse(time.RFC3339Nano, ts)
@@ -122,7 +133,7 @@ func (b *briefBuild) fyi() ([]map[string]any, error) {
 		seen[key] = item
 		out = append(out, item)
 	}
-	return out, rows.Err()
+	return out, truncated, rows.Err()
 }
 
 // returnedToYou lists the reader's asks that someone else closed in the last
@@ -135,7 +146,10 @@ func (b *briefBuild) returnedToYou() ([]map[string]any, error) {
 	}
 	id, prefixed := b.readerIDs()
 	since := b.now.Add(-briefAnsweredWindow).Format(time.RFC3339)
-	rows, err := b.s.db.QueryContext(b.ctx, `SELECT a.ask_id,a.inbox_item_id,a.title,a.answered_at,a.responder,COALESCE(json_extract(r.payload_json,'$.payload.reason'),''),r.type,r.id
+	// An expired access request lapses like an ask but cannot be reopened, so
+	// it carries no undo (one unique-index probe per listed row).
+	rows, err := b.s.db.QueryContext(b.ctx, `SELECT a.ask_id,a.inbox_item_id,a.title,a.answered_at,a.responder,COALESCE(json_extract(r.payload_json,'$.payload.reason'),''),r.type,r.id,
+ EXISTS(SELECT 1 FROM access_requests ar WHERE ar.request_event_id=a.ask_id)
  FROM brief_asks a JOIN events e ON e.id=a.ask_id JOIN events r ON r.id=a.response_event_id
  WHERE a.requester IN (?,?) AND a.state='withdrawn' AND a.answered_at>=? AND a.responder NOT IN (?,?,'') AND COALESCE(e.trashed_at,'')='' ORDER BY a.answered_at DESC,a.ask_id LIMIT ?`, id, prefixed, since, id, prefixed, briefFYILimit)
 	if err != nil {
@@ -144,14 +158,17 @@ func (b *briefBuild) returnedToYou() ([]map[string]any, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var ask, inbox, title, at, by, reason, kind, event string
-		if err = rows.Scan(&ask, &inbox, &title, &at, &by, &reason, &kind, &event); err != nil {
+		var access bool
+		if err = rows.Scan(&ask, &inbox, &title, &at, &by, &reason, &kind, &event, &access); err != nil {
 			return nil, err
 		}
 		item := map[string]any{"ref": inbox, "event_ref": "event:" + ask, "title": title, "returned_by": stripActor(by), "reason": reason}
 		if t, e := time.Parse(time.RFC3339Nano, at); e == nil {
 			item["returned_at"] = t.UTC().Format(time.RFC3339)
 		}
-		if kind == AskRetiredEventType {
+		if access {
+			item["access_request"] = true
+		} else if kind == AskRetiredEventType || (kind == "human_attention_withdrawn" && by == "system" && reason == askLapseReason) {
 			item["undo_argv"] = []string{"anx", "ask", "retire", "event:" + ask, "--undo"}
 		}
 		out = append(out, item)
@@ -162,18 +179,19 @@ func (b *briefBuild) returnedToYou() ([]map[string]any, error) {
 // openAsks lists other requesters' open asks an agent reader may see, oldest
 // deadline first: what a human is being asked right now. An agent doing
 // upkeep reads it to find a stale or duplicated question it can retire; its
-// own asks are your_asks. One page through idx_brief_asks_open_page, scoped
+// own asks are your_asks. One page through idx_brief_asks_upkeep_order, scoped
 // like every other ask read, so a withheld ask never appears.
-func (b *briefBuild) openAsks() ([]map[string]any, error) {
+func (b *briefBuild) openAsks() ([]map[string]any, bool, error) {
 	out := []map[string]any{}
 	if b.reader.human() {
-		return out, nil
+		return out, false, nil
 	}
 	id, prefixed := b.readerIDs()
-	rows, err := b.queryAsks(`a.state='open' AND a.kind IN ('ask','review') AND a.requester NOT IN (?,?) AND a.recipient NOT IN (?,?) ORDER BY a.decide_by,a.created_at LIMIT ?`, id, prefixed, id, prefixed, BriefSectionLimit)
+	rows, err := b.queryAsks(`a.state='open' AND a.kind IN ('ask','review') AND a.requester NOT IN (?,?) AND a.recipient NOT IN (?,?) ORDER BY a.decide_by,a.created_at,a.ask_id LIMIT ?`, id, prefixed, id, prefixed, BriefSectionLimit+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	rows, truncated := trimSection(rows, BriefSectionLimit)
 	for _, r := range rows {
 		item := map[string]any{"event_ref": "event:" + r.AskID, "title": r.Title, "requested_by": stripActor(r.Requester), "age_seconds": int64(b.now.Sub(r.CreatedAt) / time.Second)}
 		if r.SubjectRef != "" {
@@ -181,5 +199,53 @@ func (b *briefBuild) openAsks() ([]map[string]any, error) {
 		}
 		out = append(out, item)
 	}
-	return out, nil
+	return out, truncated, nil
+}
+
+// lapsedAsks reads the current human's visible lapses within the decision
+// history window. The partial resolution-time index drives a bounded page.
+// An expired access request is not a reopenable ask and is left out.
+func (b *briefBuild) lapsedAsks() ([]map[string]any, bool, error) {
+	out := []map[string]any{}
+	if !b.reader.human() {
+		return out, false, nil
+	}
+	id, prefixed := b.readerIDs()
+	since := b.now.Add(-briefAnsweredWindow).Format(time.RFC3339)
+	rows, err := b.s.db.QueryContext(b.groupingContext(), `WITH candidates AS (
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_lapse
+			WHERE state='withdrawn' AND responder='system' AND recipient=? AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+		UNION
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_lapse
+			WHERE state='withdrawn' AND responder='system' AND recipient=? AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+		UNION
+		SELECT * FROM (SELECT ask_id FROM brief_asks INDEXED BY idx_brief_asks_lapse
+			WHERE state='withdrawn' AND responder='system' AND recipient='' AND answered_at>=?
+			ORDER BY answered_at DESC,ask_id LIMIT ?)
+	)
+	SELECT a.ask_id,a.title,r.id
+		FROM candidates c CROSS JOIN brief_asks a ON a.ask_id=c.ask_id
+		CROSS JOIN events e ON e.id=a.ask_id CROSS JOIN events r ON r.id=a.response_event_id
+		WHERE r.type='human_attention_withdrawn' AND json_extract(r.payload_json,'$.payload.reason')='expired'
+		AND COALESCE(e.trashed_at,'')='' AND COALESCE(r.trashed_at,'')=''
+		AND NOT EXISTS(SELECT 1 FROM access_requests ar WHERE ar.request_event_id=a.ask_id)
+		ORDER BY a.answered_at DESC,a.ask_id LIMIT ?`, id, since, BriefSectionLimit+1, prefixed, since, BriefSectionLimit+1, since, BriefSectionLimit+1, BriefSectionLimit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ask, title, withdrawal string
+		if err = rows.Scan(&ask, &title, &withdrawal); err != nil {
+			return nil, false, err
+		}
+		out = append(out, map[string]any{"event_ref": "event:" + ask, "title": title, "if_retirement": "event:" + withdrawal})
+	}
+	if err = rows.Err(); err != nil {
+		return nil, false, err
+	}
+	out, truncated := trimSection(out, BriefSectionLimit)
+	return out, truncated, nil
 }

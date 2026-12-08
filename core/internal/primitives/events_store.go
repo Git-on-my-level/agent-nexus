@@ -236,7 +236,7 @@ func (s *Store) GetEvent(ctx context.Context, id string) (map[string]any, error)
 
 func prepareEventForInsert(actorID string, event map[string]any) (preparedEvent, error) {
 	if anyStringValue(event["type"]) == "human_attention_requested" && asMapValue(event["payload"])["curation"] != nil {
-		return preparedEvent{}, workInvalid("curation suggestions are agent work; use /curation/proposals")
+		return preparedEvent{}, workInvalid("curation suggestions are retired")
 	}
 	body := cloneMap(event)
 	eventID, _ := body["id"].(string)

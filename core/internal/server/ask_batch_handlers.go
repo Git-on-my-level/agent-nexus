@@ -131,9 +131,9 @@ func handleCreateAskBatch(w http.ResponseWriter, r *http.Request, opts handlerOp
 	// The filing replay row commits inside the store transaction, so an exact
 	// retry after a crash or a concurrent same-key create replays the original
 	// batch instead of filing a second one.
-	response, replayed, err := batchStore.AppendTaskAttentionEventBatch(r.Context(), actorID, body.RequestKey, requestHash, members)
+	response, replayed, err := batchStore.AppendTaskAttentionEventBatch(withAskRequester(r).Context(), actorID, body.RequestKey, requestHash, members)
 	if err != nil {
-		if writePrimitiveQuotaViolationError(w, err) {
+		if writeAskLintError(w, err) || writeAskReviewLinkError(w, err) || writePrimitiveQuotaViolationError(w, err) {
 			return
 		}
 		if errors.Is(err, primitives.ErrHumanAttentionAlreadyResponded) {

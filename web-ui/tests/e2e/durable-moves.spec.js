@@ -225,7 +225,7 @@ test("conflicting completion edits preserve evidence and rebase only explicitly"
   expect(attempts.at(-1).request_key).not.toBe(attempts[0].request_key);
 });
 
-test("source-owned completion recovers the original proposal without another approval prompt", async ({
+test("source-owned completion recovers the original move note without another confirmation", async ({
   page,
   context,
 }) => {
@@ -244,26 +244,12 @@ test("source-owned completion recovers the original proposal without another app
     },
     () => external,
   );
-  await context.route(/\/pm\/decisions(?:\?.*)?$/, (route) => {
-    if (route.request().method() !== "POST")
-      return json(route, {
-        items: [
-          {
-            id: "proposal-move",
-            work_ref: base.ref,
-            scope: "work.phase",
-            status: "declined",
-          },
-        ],
-      });
+  await context.route(/\/events(?:\?.*)?$/, (route) => {
+    if (route.request().method() !== "POST") return json(route, { events: [] });
     const body = route.request().postDataJSON();
     attempts.push(body);
     return healthy
-      ? json(
-          route,
-          { ...body, id: "proposal-move", status: "awaiting_answer" },
-          201,
-        )
+      ? json(route, { event: { id: "move-note", ...body.event } }, 201)
       : json(route, { error: { message: "Disconnected after commit" } }, 503);
   });
   page.on("dialog", async (dialog) => {
@@ -286,12 +272,23 @@ test("source-owned completion recovers the original proposal without another app
     ),
   ).toBe(true);
   expect(attempts[0]).toMatchObject({
-    actor_id: "actor-comment",
-    replay_key: expect.any(String),
-    request_key: "task-phase:card:move:done:original-source",
-    target_revision: "original-source",
-    payload: { phase: "done", resolution_refs: ["artifact:source-proof"] },
+    request_key: expect.any(String),
+    event: {
+      type: "message_posted",
+      actor_id: "actor-comment",
+      thread_id: "thread-durable-comment",
+      payload: {
+        text: "Please move this initiative to Done at GitHub.",
+      },
+    },
   });
+  expect(attempts[0].event.refs).toEqual(
+    expect.arrayContaining([
+      "thread:thread-durable-comment",
+      "card:move",
+      "artifact:source-proof",
+    ]),
+  );
   // The original awaiting receipt is delivery evidence. Current list reads,
   // rather than that old receipt, decide whether the board shows Requested.
   await expect(page.locator('[data-work-ref="card:move"]')).not.toContainText(

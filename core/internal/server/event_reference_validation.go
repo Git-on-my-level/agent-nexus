@@ -55,13 +55,15 @@ func validateEventReferenceConventions(contract *schema.Contract, event map[stri
 		if !hasPayload || rawPayload == nil || !ok {
 			return fmt.Errorf("event.payload must be an object for event.type=%q", eventType)
 		}
-		if err := schema.ValidateTypedRefs(contract, []string{strings.TrimSpace(anyString(payloadMap["subject_ref"]))}); err != nil {
-			return fmt.Errorf("event.payload.subject_ref: %w", err)
+		if subject := strings.TrimSpace(anyString(payloadMap["subject_ref"])); subject != "" {
+			if err := schema.ValidateTypedRefs(contract, []string{subject}); err != nil {
+				return fmt.Errorf("event.payload.subject_ref: %w", err)
+			}
 		}
 		if err := askpresentation.Validate(payloadMap); err != nil {
 			return fmt.Errorf("event.payload: %w", err)
 		}
-		if err := mutateHumanAttentionResponseProposalsInPayload(payloadMap); err != nil {
+		if err := normalizeRequestProposals(payloadMap); err != nil {
 			return fmt.Errorf("event.payload: %w", err)
 		}
 	}

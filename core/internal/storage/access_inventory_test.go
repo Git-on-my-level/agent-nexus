@@ -1,11 +1,11 @@
 package storage_test
 
 import (
+	"agent-nexus-core/internal/testutil/perfguard"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -18,10 +18,10 @@ import (
 	"strings"
 	"testing"
 
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/observation"
 	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/storage"
+	"agent-nexus-core/internal/storagecodec"
 )
 
 type accessInventory struct {
@@ -50,10 +50,12 @@ func validStorageClassification(policy string) bool {
 		"internal:rate-budget",
 		"internal:reader-cursor",
 		"internal:reader-snapshot",
+		"internal:ruling-index",
 		"internal:schema",
 		"opaque:credential",
 		"scope",
 		"scope:board-cache",
+		"scope:ask-policy",
 		"scope:dashboard-pins",
 		"scope:claim",
 		"scope:edge-endpoints",
@@ -64,6 +66,7 @@ func validStorageClassification(policy string) bool {
 		"scope:progress",
 		"scope:replay",
 		"scope:request-event",
+		"scope:ruling",
 		"scope:resource-alias",
 		"scope:series-stream",
 		"scope:thread-error",
@@ -267,13 +270,16 @@ func TestResourceAccessStorageInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	if _, err = decide.NewStore(ws.DB()); err != nil {
+	if err := perfguard.InstallLegacyPM(ctx, ws.DB()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = observation.NewInvestigationStore(ws.DB(), func(context.Context, string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if err = ws.InitializeCompactAccessShadow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = ws.InitializePrivateAccessIndex(ctx); err != nil {
 		t.Fatal(err)
 	}
 	columns := liveAccessColumns(t, ws.DB())
@@ -319,42 +325,7 @@ func TestResourceAccessStorageInventory(t *testing.T) {
 	}
 
 	writers := liveAccessWriters(t)
-	path := "testdata/resource_access_storage.json"
-	var inventory accessInventory
-	data, err := os.ReadFile(path)
-	if err == nil {
-		err = json.Unmarshal(data, &inventory)
-	}
-	if os.Getenv("ANX_UPDATE_ACCESS_INVENTORY") == "1" {
-		if inventory.Tables == nil {
-			inventory.Tables = map[string]map[string]string{}
-		}
-		for table, cols := range columns {
-			if inventory.Tables[table] == nil {
-				inventory.Tables[table] = map[string]string{}
-			}
-			for _, col := range cols {
-				if inventory.Tables[table][col] == "" {
-					inventory.Tables[table][col] = "UNCLASSIFIED"
-				}
-			}
-		}
-		inventory.Writers = writers
-		inventory.ExternalKeyPublications = resourceaccess.ExternalKeyPublications
-		data, err = json.MarshalIndent(inventory, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = os.MkdirAll("testdata", 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(path, append(data, '\n'), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	inventory := privateAccessInventory(t, columns, writers)
 	wantColumns := map[string][]string{}
 	if !reflect.DeepEqual(inventory.ExternalKeyPublications, resourceaccess.ExternalKeyPublications) {
 		t.Error("external publication/reference field inventory changed; classify and refresh deliberately")
@@ -364,12 +335,15 @@ func TestResourceAccessStorageInventory(t *testing.T) {
 			if !validStorageClassification(policy) {
 				t.Errorf("classify %s.%s", table, col)
 			}
+			if !storagecodec.StorageCompressionPhase2 && table == "storage_compression_state" {
+				continue
+			}
 			wantColumns[table] = append(wantColumns[table], col)
 		}
 		sort.Strings(wantColumns[table])
 	}
 	if !reflect.DeepEqual(columns, wantColumns) {
-		t.Error("storage schema changed: audit and classify added/removed columns in resource_access_storage.json")
+		t.Error("storage schema changed: audit and classify added/removed columns in the access inventory")
 	}
 	if !reflect.DeepEqual(writers, inventory.Writers) {
 		for key, hash := range writers {

@@ -39,7 +39,7 @@ func handleListCards(w http.ResponseWriter, r *http.Request, opts handlerOptions
 		return
 	}
 	response := map[string]any{"cards": publicCardsView(cards)}
-	if r.URL.Query().Get("summary") == "1" {
+	if r.URL.Query().Get("summary") == "1" || next != "" {
 		response["next_cursor"] = next
 	}
 	writeJSON(w, http.StatusOK, response)

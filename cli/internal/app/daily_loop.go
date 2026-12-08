@@ -16,9 +16,6 @@ import (
 	"agent-nexus-cli/internal/streaming"
 )
 
-const orientPageLimit = 200
-const orientReturnLimit = 50
-
 func isDailyWorkVerb(verb string) bool {
 	switch verb {
 	case "start", "block":
@@ -38,7 +35,7 @@ func (a *App) dailyAgent(ctx context.Context, cfg config.Resolved) (map[string]a
 	}
 	id := strings.TrimSpace(cfg.AgentID)
 	if id == "" {
-		return nil, nil, errnorm.Usage("identity_unresolved", "select a derived agent with --as <name>")
+		return nil, nil, a.withKnownHostNames(cfg, errnorm.Usage("identity_unresolved", "no derived agent is selected"))
 	}
 	result, err := a.invokeRawJSON(ctx, cfg, "agents get", "GET", "/agents/"+url.PathEscape(id), nil)
 	if err != nil {

@@ -69,6 +69,7 @@ type PrincipalWakeRouting struct {
 }
 
 type Principal struct {
+	Grants        []string               `json:"grants"`
 	AgentID       string                 `json:"agent_id"`
 	ActorID       string                 `json:"actor_id"`
 	Username      string                 `json:"username"`

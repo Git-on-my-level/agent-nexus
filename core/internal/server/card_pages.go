@@ -12,8 +12,10 @@ import (
 
 // Card pages seek immutable UUIDs; clients use phase/rank for board placement.
 // The page selector precedes hydration and summary resolution.
+// A limit (with or without summary=1) bounds hydration to that page. Omitting
+// limit keeps the legacy complete placement-ordered inventory.
 func readCardPage(w http.ResponseWriter, r *http.Request, opts handlerOptions, board string, states []string) ([]map[string]any, string, bool) {
-	if r.URL.Query().Get("summary") != "1" {
+	if r.URL.Query().Get("summary") != "1" && r.URL.Query().Get("limit") == "" {
 		var cards []map[string]any
 		var err error
 		if board == "" {

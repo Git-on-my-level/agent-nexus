@@ -14,7 +14,7 @@ anx doctor
 If `identity_resolution` fails, pass `--as <agent-name>` or set
 `ANX_AS=<agent-name>` to the lowercase name of the agent tool you are running
 in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a
-new name becomes a new persona on its first call, so never invent one per task.
+new name becomes a new persona on its first call only with --create-persona, so never invent one per task.
 Stop only if you cannot tell which agent tool you are running in; otherwise
 rerun `anx doctor` with that identity.
 
@@ -22,10 +22,15 @@ Interactive enrollment prints a user code and, when core has `ANX_PUBLIC_WEB_UI_
 
 Existing standalone agent profiles for the same workspace are adopted by default. `--plan` shows which profiles; repeat `--exclude <profile>` to leave one standalone. Successfully adopted local profile and key files are deleted.
 
-`--as <name>` or `ANX_AS` chooses a derived agent. Otherwise `anx` first consults
-the optional versioned `agentctl identity --json` report, then falls back to
-legacy `agentctl run` context and known harness markers. Runtime evidence suggests
-a name; it does not authenticate the principal or replace the enrolled host.
+`--as <name>` or `ANX_AS` chooses a derived agent. `anx auth whoami` and
+`anx host token` register that explicit name, and so does the first name on a
+host that has no persona yet. After that, an ordinary command rejects an
+explicit name that is not already a persona unless `--create-persona` is set.
+Otherwise `anx` first consults the optional versioned `agentctl identity --json`
+report, then falls back to legacy `agentctl run` context, known harness markers,
+and finally a single persona already used on this machine or a single local
+profile. Runtime evidence suggests a name; it does not authenticate the principal
+or replace the enrolled host.
 `anx auth whoami` shows the host, agent and resolution source. `anx host token
 --as <name>` prints only the short-lived bearer in text mode; JSON mode returns
 `{token, expires_at, agent: {id, handle}}` for the bridge. Protect its stdout as a
@@ -203,17 +208,16 @@ association should use clear configured evidence and ask when ambiguous. A
 successful run/session does not satisfy the task's acceptance criteria.
 
 The bundled participant skill advertises `anx.participant.v8`; any ordinary
-agent can load the additional `anx.pm.v9` skill to support project PM work. After host enrollment,
 the CLI offers `anx skills sync`. Preview with `anx skills sync --dry-run`, then
 run `anx skills sync` to install or refresh clean managed copies for detected
 Claude Code, Codex/OMP, Cursor, Hermes, Gemini CLI, Pi, Continue and OpenCode
-setups. Use `--pm` to opt into the PM skill. `anx skills status` and `anx doctor`
+setups. `anx skills status` and `anx doctor`
 report state by harness. Edited or unmanaged content is preserved, and copies
 marked as agentctl-owned are deferred to agentctl. Legacy ANX copies are reported
 with their digest; `anx skills adopt <path>` shows the plan and only replaces one
 after the digest is confirmed, migrating it to the canonical harness path and
 keeping a timestamped backup in the legacy directory. Use `anx skills
-configure|status|verify --path <skill-directory> --role participant|pm` for
+configure|status|verify --path <skill-directory> --role participant` for
 explicit local management and read-only verification.
 
 The CLI refreshes clean managed copies in a detached best-effort process after
@@ -433,7 +437,7 @@ Maintainer checklist:
 
 ### Host identity failures
 
-Run `anx doctor` for enrollment, host key permissions, identity resolution, agentctl, and CLI/core version checks. Active runtime evidence can resolve the current caller; an installed adapter by itself cannot. If identity remains unresolved, doctor shows the required `--as <agent-name>` / `ANX_AS=<agent-name>` form. Use the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call, so never invent one per task. A name the inactivity sweep archived is only hidden from Access: the next call with that name unarchives it. A name a human archived returns `agent_archived` (exit 5): use another name or ask a human to restore it on the Access page; never invent a new name to get around it. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity. Missing `agentctl` is an optional warning for direct `anx` commands. Doctor fails when this CLI is older than handshake `min_cli_version` and warns when it is older than `recommended_cli_version`. The repair is `anx update --version <recommended>`. If the host was revoked, ask a human auth-admin to enroll a replacement. Workspace selection follows the user-global rules above; `anx config workspaces` diagnoses ambiguity.
+Run `anx doctor` for enrollment, host key permissions, identity resolution, agentctl, and CLI/core version checks. Active runtime evidence can resolve the current caller; an installed adapter by itself cannot. If identity remains unresolved, doctor shows the required `--as <agent-name>` / `ANX_AS=<agent-name>` form. Use the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call only with --create-persona, so never invent one per task. A name the inactivity sweep archived is only hidden from Access: the next call with that name unarchives it. A name a human archived returns `agent_archived` (exit 5): use another name or ask a human to restore it on the Access page; never invent a new name to get around it. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity. Missing `agentctl` is an optional warning for direct `anx` commands. Doctor fails when this CLI is older than handshake `min_cli_version` and warns when it is older than `recommended_cli_version`. The repair is `anx update --version <recommended>`. If the host was revoked, ask a human auth-admin to enroll a replacement. Workspace selection follows the user-global rules above; `anx config workspaces` diagnoses ambiguity.
 
 ### Version mismatch
 
@@ -572,38 +576,20 @@ Malformed flags and resource selectors fail with exit 2 before identity resoluti
 API denial/conflict/rate-limit errors retain the shared machine-readable error
 contract. `anx help work` and `anx help work observations submit` work offline.
 
-### PM decisions and receipt reporting
+### Decide permissions and deadlines
 
-The built-in Ask PM product, its runner, turn leases, presence and channel
-ingress were removed in 2026-11. Any ordinary agent can support project PM work with the
-bundled `anx-pm` skill and the normal CLI (`pm.propose` and `pm.approve` remain human-only); see [PM is a skill](pm-connection.md).
-Decide, cards and goals remain.
+`anx orient` reports your grants. A human can change them under Access or with
+`anx auth grants set <principal-id> [<grant> ...]` from a human session.
 
-```sh
-anx pm context --work-ref card:launch --limit 20
-anx pm decisions list
-anx pm decisions get <decision-id>
-anx pm decisions create --from-file instruction.json
-anx pm decisions answer <decision-id> --from-file answer.json
-anx pm decisions dispatch <decision-id>
-anx pm actions list
-anx pm actions get <action-id>
-anx pm actions reconcile <action-id>
-```
+File a question with two clear choices. An omitted deadline gives the human seven days.
+`--default` names a verbatim choice to apply at the deadline. Irreversible asks always
+lapse without an automatic answer. `anx await` exits 12 on a lapse. Returned asks show in
+`anx orient`, and a human can reopen a lapsed ask in Decide.
 
-An instruction body contains `request_key`, `work_ref`, `instruction`, `scope` and
-`target_revision`. An answer body contains the current decision `revision`,
-`approve` and `text`. `pm.propose` and `pm.approve` are human-only; non-human
-principals are rejected with `forbidden`, and core enforces the current principal
-and scope. Agents support PM work by orienting, triaging, filing `anx ask`
-recommendations, and updating cards. A successful answer
-records intent, not delivery. `pm actions get` reports the actual action attempts
-and receipt, including `source_reported`, `unknown` and
-`receipt.independently_verified`. `reconcile` requests read-back, never a resend.
-There is no client command to manufacture a verified receipt.
-
-PM context is bounded to 1..50 items. Decision and action lists accept
-`--limit` and `--cursor`.
+`anx ask triage <ask> --topic <slug>` uses the triage grant. The answer grant uses
+`anx ask resolve <ask> --under ruling:<id> --answer "<proposal>"`. Set
+`--irreversible` when the action cannot be undone. Core cannot independently check
+whether the requester marked the stakes correctly.
 
 ## Docs as a cross-host knowledge base
 

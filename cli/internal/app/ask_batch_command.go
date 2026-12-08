@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,30 +17,39 @@ import (
 	"agent-nexus-cli/internal/errnorm"
 	"agent-nexus-cli/internal/output"
 	"agent-nexus-cli/internal/workspaceconfig"
+	"agent-nexus-reviewlinks"
 )
 
 type askBatchEntry struct {
 	askPresentation
-	Title        string            `json:"title"`
-	Body         string            `json:"body"`
-	SubjectRef   string            `json:"subject_ref"`
-	ThreadID     string            `json:"thread_id"`
-	Refs         []string          `json:"refs"`
-	Recommend    string            `json:"recommend"`
-	Alts         []string          `json:"alts"`
-	RequestID    string            `json:"request_id"`
-	CoverageHint string            `json:"coverage_hint"`
-	Evidence     []askEvidenceLink `json:"evidence"`
-	Supersedes   string            `json:"supersedes"`
-	Delivery     string            `json:"delivery"`
-	OnAnswer     string            `json:"on_answer"`
-	By           string            `json:"by"`
-	Blocks       []string          `json:"blocks"`
-	Priority     string            `json:"priority"`
-	Note         string            `json:"note"`
-	MultiSelect  bool              `json:"multi_select"`
+	Title        string              `json:"title"`
+	Body         string              `json:"body"`
+	SubjectRef   string              `json:"subject_ref"`
+	ThreadID     string              `json:"thread_id"`
+	Refs         []string            `json:"refs"`
+	Recommend    string              `json:"recommend"`
+	Alts         []string            `json:"alts"`
+	RequestID    string              `json:"request_id"`
+	CoverageHint string              `json:"coverage_hint"`
+	Evidence     []askEvidenceLink   `json:"evidence"`
+	Supersedes   string              `json:"supersedes"`
+	Delivery     string              `json:"delivery"`
+	OnAnswer     string              `json:"on_answer"`
+	By           string              `json:"by"`
+	Blocks       []string            `json:"blocks"`
+	Priority     string              `json:"priority"`
+	Note         string              `json:"note"`
+	MultiSelect  bool                `json:"multi_select"`
+	Topic        string              `json:"topic"`
+	Default      string              `json:"default"`
+	Again        bool                `json:"again"`
+	WhyDifferent string              `json:"why_different"`
+	Facets       map[string]string   `json:"facets"`
+	LintWaivers  []map[string]string `json:"lint_waivers"`
+	policyFields map[string]any
 	decision     askDecision
 	shared       bool // the batch states a shared context
+	sharedLinks  []reviewlinks.Link
 
 	proposals      []any               `json:"-"`
 	decided        askDeliveryDecision `json:"-"`
@@ -51,6 +61,7 @@ type askBatchEntry struct {
 	requesterLabel string              `json:"-"`
 	overrideReason string              `json:"-"`
 	lintWarnings   []string            `json:"-"`
+	missingReview  bool                `json:"-"`
 }
 
 // runAskBatch files 2..10 related asks as one atomic batch through
@@ -114,12 +125,14 @@ func (a *App) runAskBatch(ctx context.Context, args []string, cfg config.Resolve
 	}
 
 	entries := make([]askBatchEntry, 0, len(rawAsks))
+	sharedLinks := batchContext.derivedReviewLinks()
 	for index, rawAsk := range rawAsks {
 		entry, err := decodeAskBatchEntry(rawAsk, index)
 		if err != nil {
 			return nil, err
 		}
 		entry.shared = batchContext != nil
+		entry.sharedLinks = sharedLinks
 		entries = append(entries, entry)
 	}
 
@@ -153,6 +166,14 @@ func (a *App) runAskBatch(ctx context.Context, args []string, cfg config.Resolve
 	threadCache := map[string]string{}
 	for index := range entries {
 		entry := &entries[index]
+		entry.Again = entry.Again || againFlag.value
+		entry.policyFields = map[string]any{}
+		if err := askPolicyFields(entry.policyFields, entry.Again, entry.WhyDifferent, nil, nil, humanAttentionFileFrontmatter{Facets: entry.Facets, LintWaivers: entry.LintWaivers}); err != nil {
+			return nil, err
+		}
+		if entry.Again {
+			entry.policyFields["again"] = true
+		}
 		if err := a.prepareAskBatchEntry(cfg, entry, index, batchDefaultDelivery, deliveryFlag, onAnswerFlag, forceFlag, reasonFlag, threadCache, forges); err != nil {
 			return nil, err
 		}
@@ -191,6 +212,14 @@ func (a *App) runAskBatch(ctx context.Context, args []string, cfg config.Resolve
 			data["preview"] = askBatchPreview(entries, batchContext)
 		}
 		result.Warnings = append(append(result.Warnings, contextWarnings...), askBatchWarnings(entries)...)
+		for index, entry := range entries {
+			if entry.missingReview {
+				result.Warnings = append(result.Warnings, output.Warning{
+					Code:    reviewlinks.RequiredCode,
+					Message: fmt.Sprintf("asks[%d]: %s", index, reviewlinks.RequiredMessage),
+				})
+			}
+		}
 		return result, nil
 	}
 
@@ -208,16 +237,30 @@ func (a *App) runAskBatch(ctx context.Context, args []string, cfg config.Resolve
 	}
 	result.Warnings = append(result.Warnings, askWaitWarnings...)
 	body := commandResultBody(result)
+	result.Warnings = append(result.Warnings, askReviewServerWarnings(body)...)
+	result.Warnings = append(result.Warnings, askPolicyWarnings(body)...)
 	batchID := anyString(body["batch_id"])
+	events := asSlice(body["events"])
 	askViews := make([]map[string]any, 0, len(entries))
 	registrationFailures := 0
 	for index := range entries {
 		entry := &entries[index]
 		askRef := "event:" + entry.eventID
+		subject := entry.subject
+		if index < len(events) {
+			event := asMap(events[index])
+			subject = firstNonEmpty(anyString(asMap(event["payload"])["subject_ref"]), subject)
+			if event["type"] == "message_posted" {
+				a.settleRedirectedAskWait(cfg, askRef, entry.Title, map[string]any{"redirected": "tell"})
+				askViews = append(askViews, map[string]any{"title": entry.Title, "subject_ref": subject, "event": event, "redirected": "tell"})
+				continue
+			}
+			entry.thread = firstNonEmpty(anyString(event["thread_id"]), entry.thread)
+		}
 		askView := map[string]any{
 			"ask_id":      askRef,
 			"title":       entry.Title,
-			"subject_ref": entry.subject,
+			"subject_ref": subject,
 			"delivery":    askDeliveryResultView(entry.decided, askRef),
 		}
 		if entry.decided.Mode == askDeliveryResume {
@@ -372,7 +415,26 @@ func (a *App) prepareAskBatchEntry(
 	for _, alt := range entry.Alts {
 		options = append(options, alt)
 	}
-	warnings, authoringErrors := lintAskAuthoring(strings.TrimSpace(entry.Body+"\n"+entry.Details), entry.Refs, entry.Evidence, forges)
+	if entry.Topic != "" && !rulingTopicPattern.MatchString(entry.Topic) {
+		return errnorm.Usage("invalid_request", fmt.Sprintf("asks[%d].topic must be a slug", index))
+	}
+	if entry.Default != "" && !slices.Contains(options, any(entry.Default)) {
+		return errnorm.Usage("invalid_request", fmt.Sprintf("asks[%d].default must equal one response proposal", index))
+	}
+	if entry.ReviewLinks != nil {
+		if err := reviewlinks.ValidateLinks(entry.ReviewLinks); err != nil {
+			hard = append(hard, err.Error())
+		}
+	}
+	candidate := askReviewPayload(entry.Title, entry.Body, entry.SubjectRef, entry.Refs, entry.askPresentation, entry.Evidence)
+	links := append(reviewlinks.Derive(candidate, nil), entry.sharedLinks...)
+	missingReview := reviewlinks.NeedsReview(candidate) && len(links) == 0
+	waiver, err := askReviewWaiver(entry.ReviewLinksWaived, reasonFlag.value, false, forceFlag.value, missingReview)
+	if err != nil {
+		hard = append(hard, err.Error())
+	}
+	entry.ReviewLinksWaived = waiver
+	warnings, authoringErrors := lintAskAuthoringWithReview(strings.TrimSpace(entry.Body+"\n"+entry.Details), entry.Refs, entry.Evidence, forges, links, waiver != "")
 	plainWarnings, lintErrors := lintAskPresentationShared(entry.Title, entry.askPresentation, options, entry.shared)
 	warnings = append(warnings, plainWarnings...)
 	lintErrors = append(append(append([]string{}, hard...), lintErrors...), authoringErrors...)
@@ -383,6 +445,7 @@ func (a *App) prepareAskBatchEntry(
 		return errnorm.WithDetails(errnorm.Usage("ask_authoring", fmt.Sprintf("asks[%d]: %s; or use --force --reason <explanation>", index, strings.Join(lintErrors, "; "))), map[string]any{"violations": lintErrors, "forceable": true})
 	}
 	entry.lintWarnings = warnings
+	entry.missingReview = missingReview && waiver == ""
 
 	if entry.SubjectRef == "" {
 		return errnorm.Usage("invalid_request", fmt.Sprintf("asks[%d].subject_ref is required; ask batch always names its subject", index))
@@ -493,6 +556,15 @@ func (a *App) buildAskBatchMember(entry *askBatchEntry) map[string]any {
 		payload["coverage_hint"] = entry.CoverageHint
 	}
 	entry.decision.apply(payload)
+	for key, value := range entry.policyFields {
+		payload[key] = value
+	}
+	if entry.Topic != "" {
+		payload["topic"] = entry.Topic
+	}
+	if entry.Default != "" {
+		payload["default"] = entry.Default
+	}
 	if entry.Supersedes != "" {
 		payload["supersedes"] = entry.Supersedes
 		refs = uniqueStringsInOrder(append(refs, entry.Supersedes))

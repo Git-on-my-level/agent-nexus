@@ -5,12 +5,14 @@
    * stated once on top, each question with its options (recommendation
    * marked) and a free-text "other", and one submit. Questions left
    * unanswered stay open: the submit is partial and core keeps the item with
-   * only those. Anything else (a curation batch, an older payload) is the
-   * grouped list answered by the card's own proposals, with Ungroup when the
-   * group is a curation batch.
+   * only those. Older batch payloads use the card's shared proposals.
    */
+  import { safeSourceHref } from "$lib/work/presentation.js";
+  import { effectiveReviewLinks, needsReview } from "$lib/reviewLinks.js";
+  import ReviewLinks from "./ReviewLinks.svelte";
   import AskPresentation from "./AskPresentation.svelte";
-  import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
+  import AskLintChip from "./AskLintChip.svelte";
+  import { bindWorkspaceHref } from "$lib/workspacePaths";
   import { durableDraft } from "$lib/actions/durableDraft.js";
   import { refreshBrief } from "$lib/briefStore.js";
   import { batchAnswers } from "$lib/decideBatch.js";
@@ -20,17 +22,12 @@
     onInboxResponseCommitted,
     queueInboxResponse,
   } from "$lib/inboxResponseQueue.js";
-  import {
-    enqueueCurationUngroup,
-    mutationOutbox,
-  } from "$lib/mutationOutbox.js";
 
   let {
     decision,
     itemId,
     rich = false,
     disabled = false,
-    href,
     organizationSlug,
     workspaceSlug,
     binding = null,
@@ -38,8 +35,12 @@
   } = $props();
 
   let batch = $derived(decision.batch);
+  let href = $derived(bindWorkspaceHref(organizationSlug, workspaceSlug));
   let questions = $derived(batch.questions ? batch.members : []);
   let context = $derived(batch.context);
+  const contextLinks = $derived(
+    effectiveReviewLinks(context, organizationSlug, workspaceSlug),
+  );
 
   /** Chosen proposal indexes and own words, per ask ref. */
   let choices = $state({});
@@ -102,42 +103,6 @@
       void refreshBrief();
     });
   });
-
-  let batchTarget = $derived(`curation-batch:${batch.key}`);
-  let ungroupQueued = $derived(
-    ($mutationOutbox ?? []).some((entry) => entry.target === batchTarget),
-  );
-  let ungroupError = $state("");
-
-  async function ungroup() {
-    ungroupError = "";
-    try {
-      // Persisted before it is sent; a storage failure stops the send.
-      await enqueueCurationUngroup({
-        key: batch.key,
-        target: batchTarget,
-        href: href("/decide"),
-        title: "Ungroup asks",
-        preview: `Ungroup ${batch.count} grouped asks`,
-      });
-    } catch {
-      ungroupError =
-        "Couldn’t save this on your device, so it was not sent. Try again.";
-    }
-  }
-
-  $effect(() => {
-    const target = batchTarget;
-    const confirmed = (event) => {
-      if (event.detail?.target === target) {
-        void refreshBrief();
-        onAnswered?.(decision);
-      }
-    };
-    window.addEventListener("anx:mutation-confirmed", confirmed);
-    return () =>
-      window.removeEventListener("anx:mutation-confirmed", confirmed);
-  });
 </script>
 
 {#if batch.questions}
@@ -147,6 +112,7 @@
     data-decision-batch-questions
     aria-label="{questions.length} questions"
   >
+    <ReviewLinks links={contextLinks} />
     {#if context}
       <div
         class="space-y-2 rounded-md border border-line-subtle bg-bg-soft px-3 py-2 text-meta text-fg [overflow-wrap:anywhere]"
@@ -169,12 +135,16 @@
               <ul class="mt-1 list-disc pl-4">
                 {#each context.evidence as link (link.url)}
                   <li>
-                    <a
-                      class="ui-prose-link"
-                      href={link.url}
-                      rel="noopener noreferrer"
-                      target="_blank">{link.label || link.url}</a
-                    >
+                    {#if safeSourceHref(link.url)}
+                      <a
+                        class="ui-prose-link"
+                        href={safeSourceHref(link.url)}
+                        rel="noopener noreferrer"
+                        target="_blank">{link.label || link.url}</a
+                      >
+                    {:else}
+                      {link.label || link.url}
+                    {/if}
                   </li>
                 {/each}
               </ul>
@@ -195,10 +165,27 @@
                   >(pick any)</span
                 >{/if}</legend
             >
+            {#if member.lint}
+              <AskLintChip
+                lint={member.lint}
+                whyDifferent={member.whyDifferent}
+                lintWaivers={member.lintWaivers}
+                {href}
+                id={`${itemId}-${member.eventRef}`}
+              />
+            {/if}
+            <ReviewLinks
+              links={effectiveReviewLinks(
+                member,
+                organizationSlug,
+                workspaceSlug,
+              )}
+              missing={contextLinks.length === 0 && needsReview(member)}
+            />
             {#if member.note}<p class="text-meta text-fg-muted">
                 {member.note}
               </p>{/if}
-            {#if member.situation || member.impact || member.recommendation?.why || member.alternatives?.length || member.details}
+            {#if member.situation || member.impact || member.recommendation?.why || member.alternatives?.length || member.details || member.body || member.evidence?.length}
               <details data-decision-batch-member>
                 <summary class="text-micro text-fg-muted"
                   >More about this</summary
@@ -286,20 +273,8 @@
         >{batch.count} grouped asks</span
       >
       <span class="text-micro">One answer closes all of them.</span>
-      {#if ungroupQueued}
-        <MutationSendStatus target={batchTarget} />
-      {:else if batch.ungroupable !== false}
-        <button
-          type="button"
-          class="ml-auto text-micro text-fg-muted hover:text-fg hover:underline"
-          data-decision-ungroup
-          onclick={ungroup}>Ungroup</button
-        >
-      {/if}
     </div>
-    {#if ungroupError}
-      <p class="mt-1 text-danger-text" role="alert">{ungroupError}</p>
-    {/if}
+    <ReviewLinks links={contextLinks} />
     {#if batch.members.length}
       <ul class="mt-1 list-disc pl-4" data-decision-batch-members>
         {#each batch.members as member, index (member.ref || index)}
@@ -313,6 +288,23 @@
                 {workspaceSlug}
               />
             </details>
+            {#if member.lint}
+              <AskLintChip
+                lint={member.lint}
+                whyDifferent={member.whyDifferent}
+                lintWaivers={member.lintWaivers}
+                {href}
+                id={`${itemId}-${member.ref || index}`}
+              />
+            {/if}
+            <ReviewLinks
+              links={effectiveReviewLinks(
+                member,
+                organizationSlug,
+                workspaceSlug,
+              )}
+              missing={contextLinks.length === 0 && needsReview(member)}
+            />
           </li>
         {/each}
       </ul>

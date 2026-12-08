@@ -8,6 +8,9 @@ export const AGENT_NOTIFICATION_STATUS_VALUES: readonly string[] = Object.freeze
 /** artifact_kind values (strict), in contract order. */
 export const ARTIFACT_KIND_VALUES: readonly string[] = Object.freeze(["doc", "card", "agent_wake", "attachment"]);
 
+/** attention_request_kind values (open), in contract order. */
+export const ATTENTION_REQUEST_KIND_VALUES: readonly string[] = Object.freeze(["ask", "approval", "review", "escalate", "report_review"]);
+
 /** backing_scope values (strict), in contract order. */
 export const BACKING_SCOPE_VALUES: readonly string[] = Object.freeze(["all", "standalone", "backing_only"]);
 
@@ -30,7 +33,7 @@ export const EVENT_TYPE_VALUES: readonly string[] = Object.freeze(["topic_create
 export const HOST_BRIDGE_JOB_VALUES: readonly string[] = Object.freeze(["answers", "wake", "git", "files", "spool"]);
 
 /** human_attention_response_outcome values (strict), in contract order. */
-export const HUMAN_ATTENTION_RESPONSE_OUTCOME_VALUES: readonly string[] = Object.freeze(["answered", "approved", "rejected", "acknowledged", "needs_context", "resolved"]);
+export const HUMAN_ATTENTION_RESPONSE_OUTCOME_VALUES: readonly string[] = Object.freeze(["answered", "approved", "rejected", "acknowledged", "needs_context", "resolved", "skipped"]);
 
 /** lifecycle_state values (strict), in contract order. */
 export const LIFECYCLE_STATE_VALUES: readonly string[] = Object.freeze(["active", "archived", "trashed"]);
@@ -54,6 +57,9 @@ export function normalizePriority(value: unknown): string {
   if (PRIORITY_VALUES.includes(text)) return text;
   return Object.prototype.hasOwnProperty.call(PRIORITY_ALIASES, text) ? PRIORITY_ALIASES[text] : "";
 }
+
+/** private_access_mode values (strict), in contract order. */
+export const PRIVATE_ACCESS_MODE_VALUES: readonly string[] = Object.freeze(["off", "compare", "on"]);
 
 /** run_liveness values (strict), in contract order. */
 export const RUN_LIVENESS_VALUES: readonly string[] = Object.freeze(["alive", "stale", "unknown"]);

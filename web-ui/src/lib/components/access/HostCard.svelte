@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
   import { durableForm } from "$lib/actions/durableForm.js";
   import { localWorkScope, canUseLocalWorkScope } from "$lib/localWorkScope.js";
@@ -9,29 +9,34 @@
     saveLocalWork,
   } from "$lib/localWorkStore.js";
   import HostBridgeBadge from "$lib/components/agents/HostBridgeBadge.svelte";
-  import HostPersonaList from "$lib/components/access/HostPersonaList.svelte";
   import Button from "$lib/components/Button.svelte";
   import CopyableId from "$lib/components/CopyableId.svelte";
+  import Icon from "$lib/components/Icon.svelte";
   import Time from "$lib/time/Time.svelte";
 
   /**
-   * One enrolled machine and the agents derived on it. Exclusions and
-   * revocation are edited in place; revoking asks for the host name first
-   * because every agent on the machine loses access with it.
+   * One enrolled machine, as one line until it is opened: its name, where
+   * it runs, how many agents it carries and whether its bridge is up. Its
+   * agents live in the Agents directory above (`onshowagents` filters it to
+   * this host). Exclusions and revocation are edited in the opened card;
+   * revoking asks for the host name first because every agent on the
+   * machine loses access with it.
    */
   let {
     host,
     agents = [],
     canManage = false,
-    canArchive = false,
-    showIdle = false,
-    query = "",
-    workspaceHref = (path) => path,
+    initiallyOpen = true,
+    counts = null,
     now = Date.now(),
     onexclusions = async () => {},
     onrevoke = async () => {},
-    onarchive = async () => {},
+    onshowagents = undefined,
   } = $props();
+
+  // Where the card starts; the reader's toggle owns it from then on.
+  let open = $state(untrack(() => initiallyOpen));
+  let bodyId = $derived(`host-${host.id}-details`);
 
   const NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -73,6 +78,8 @@
   let revokeTyped = $state("");
   let revokeBusy = $state(false);
   let revokeError = $state("");
+  // A restored exclusion draft or a revoke in progress must stay in view.
+  let expanded = $derived(open || editing || revoking);
 
   let nameError = $derived(
     newName.trim() && !NAME_PATTERN.test(newName.trim())
@@ -149,8 +156,8 @@
 
 <article
   id={`host-${host.slug}`}
-  class="scroll-mt-20 overflow-hidden rounded-md border border-line bg-bg-soft {revoked
-    ? 'opacity-60'
+  class="scroll-mt-20 border-t border-line-subtle first:border-t-0 {revoked
+    ? 'opacity-70'
     : ''}"
   data-host={host.slug}
   use:durableForm={{
@@ -167,220 +174,255 @@
     draftError = event.detail;
   }}
 >
-  <header class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3">
-    <div class="min-w-0 flex-1">
-      <h3
-        class="flex flex-wrap items-center gap-2 text-meta font-semibold text-fg"
-      >
-        {host.display_name || host.slug}
-        {#if host.display_name && host.display_name !== host.slug}
-          <span class="font-normal text-fg-muted">{host.slug}</span>
-        {/if}
-        {#if revoked}
-          <span
-            class="rounded bg-danger-soft px-1.5 py-0.5 text-micro font-medium text-danger-text"
-            >Revoked</span
-          >
-        {/if}
-      </h3>
-      <p
-        class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-micro text-fg-muted"
-      >
-        <span>{host.os_user}@{host.hostname}</span>
-        <span class="text-fg-subtle" aria-hidden="true">·</span>
-        {#if revoked}
-          <span>revoked <Time value={host.revoked_at} {now} /></span>
-        {:else}
-          <span>enrolled <Time value={host.created_at} {now} /></span>
-        {/if}
-        <span class="text-fg-subtle" aria-hidden="true">·</span>
-        <span class="inline-flex items-center gap-1"
-          >key <CopyableId value={host.key_id} label="Copy host key id" /></span
+  <header class="flex items-center gap-3 px-4 py-2.5 max-sm:py-2">
+    <button
+      type="button"
+      class="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 text-left max-sm:min-h-11"
+      aria-expanded={expanded}
+      aria-controls={bodyId}
+      onclick={() => (open = !expanded)}
+    >
+      <Icon
+        name="chevronRight"
+        class="h-3.5 w-3.5 shrink-0 text-fg-muted transition-transform {expanded
+          ? 'rotate-90'
+          : ''}"
+      />
+      <span class="min-w-0">
+        <span
+          class="flex min-w-0 items-center gap-2 text-meta font-semibold text-fg"
         >
-      </p>
-    </div>
+          <span class="truncate">{host.display_name || host.slug}</span>
+          {#if host.display_name && host.display_name !== host.slug}
+            <span class="truncate font-normal text-fg-muted">{host.slug}</span>
+          {/if}
+          {#if revoked}
+            <span
+              class="shrink-0 rounded bg-danger-soft px-1.5 py-0.5 text-micro font-medium text-danger-text"
+              >Revoked</span
+            >
+          {/if}
+        </span>
+        <span class="block truncate text-micro text-fg-muted"
+          >{host.os_user}@{host.hostname}</span
+        >
+      </span>
+    </button>
+    {#if counts && !revoked}
+      <span
+        class="shrink-0 text-micro tabular-nums text-fg-muted max-sm:hidden"
+        data-host-counts
+        >{counts.active} active · {counts.idle} idle{counts.archived
+          ? ` · ${counts.archived} archived`
+          : ""}</span
+      >
+    {/if}
     {#if !revoked}
-      <div class="shrink-0 pt-0.5 text-micro">
+      <div class="shrink-0 text-micro">
         <HostBridgeBadge {host} variant="pill" />
       </div>
     {/if}
   </header>
-  {#if !revoked}
-    <div class="px-4 pb-2 empty:hidden">
-      <HostBridgeBadge {host} variant="details" />
-    </div>
-  {/if}
 
-  <div class="border-t border-line-subtle">
-    <HostPersonaList
-      {host}
-      agents={agents.filter((agent) => !agent.archived_at)}
-      {excluded}
-      canArchive={canArchive && !revoked}
-      {showIdle}
-      {query}
-      {workspaceHref}
-      {now}
-      {onarchive}
-    />
-    {#if unusedAdapters.length && !revoked}
-      <p
-        class="border-t border-line-subtle px-4 py-1.5 text-micro text-fg-subtle"
+  {#if expanded}
+    <div id={bodyId} class="border-t border-line-subtle">
+      <dl
+        class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 px-4 py-3 text-micro sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]"
       >
-        Also installed: {unusedAdapters.join(", ")}
-      </p>
-    {/if}
-  </div>
+        <dt class="text-fg-muted">{revoked ? "Revoked" : "Enrolled"}</dt>
+        <dd class="text-fg">
+          <Time value={revoked ? host.revoked_at : host.created_at} {now} />
+        </dd>
+        <dt class="text-fg-muted">Host key</dt>
+        <dd class="min-w-0">
+          <CopyableId value={host.key_id} label="Copy host key id" />
+        </dd>
+        {#if counts && !revoked}
+          <dt class="text-fg-muted sm:hidden">Agents</dt>
+          <dd class="text-fg sm:hidden">
+            {counts.active} active · {counts.idle} idle{counts.archived
+              ? ` · ${counts.archived} archived`
+              : ""}
+          </dd>
+        {/if}
+        {#if unusedAdapters.length && !revoked}
+          <dt class="text-fg-muted">Also installed</dt>
+          <dd class="text-fg">{unusedAdapters.join(", ")}</dd>
+        {/if}
+      </dl>
+      {#if !revoked}
+        <div class="px-4 pb-3 empty:hidden">
+          <HostBridgeBadge {host} variant="details" />
+        </div>
+      {/if}
+      {#if onshowagents && !revoked && agents.length}
+        <div class="px-4 pb-3">
+          <button
+            type="button"
+            class="text-micro font-medium text-accent-text hover:text-accent-hover max-sm:min-h-11"
+            data-host-show-agents={host.slug}
+            onclick={() => onshowagents(host)}
+            >Show its {agents.filter((agent) => !agent.archived_at).length} agents
+            in the directory</button
+          >
+        </div>
+      {/if}
+    </div>
 
-  {#if !revoked}
-    <footer class="space-y-2 border-t border-line-subtle px-4 py-2.5">
-      <div class="flex flex-wrap items-center gap-2 text-micro">
-        <span class="text-fg-subtle">Excluded</span>
-        {#if excluded.length}
-          {#each excluded as name (name)}
-            <span
-              class="inline-flex items-center gap-1 rounded bg-line-subtle px-1.5 py-0.5 text-fg-muted"
-              data-host-exclusion={name}
+    {#if !revoked}
+      <footer class="space-y-2 border-t border-line-subtle px-4 py-2.5">
+        <div class="flex flex-wrap items-center gap-2 text-micro">
+          <span class="text-fg-subtle">Excluded</span>
+          {#if excluded.length}
+            {#each excluded as name (name)}
+              <span
+                class="inline-flex items-center gap-1 rounded bg-line-subtle px-1.5 py-0.5 text-fg-muted"
+                data-host-exclusion={name}
+              >
+                {name}
+                {#if editing && canManage}
+                  <button
+                    class="text-fg-subtle hover:text-danger-text"
+                    type="button"
+                    aria-label={`Allow ${name} on ${host.slug} again`}
+                    disabled={savingExclusions}
+                    onclick={() =>
+                      saveExclusions(
+                        excluded.filter((entry) => entry !== name),
+                      )}>×</button
+                  >
+                {/if}
+              </span>
+            {/each}
+          {:else}
+            <span class="text-fg-muted">none</span>
+          {/if}
+          {#if canManage && !editing}
+            <button
+              class="text-fg-muted hover:text-fg hover:underline"
+              type="button"
+              disabled={!draftReady}
+              onclick={() => (editing = true)}>Edit</button
             >
-              {name}
-              {#if editing && canManage}
-                <button
-                  class="text-fg-subtle hover:text-danger-text"
-                  type="button"
-                  aria-label={`Allow ${name} on ${host.slug} again`}
-                  disabled={savingExclusions}
-                  onclick={() =>
-                    saveExclusions(excluded.filter((entry) => entry !== name))}
-                  >×</button
-                >
-              {/if}
-            </span>
-          {/each}
-        {:else}
-          <span class="text-fg-muted">none</span>
-        {/if}
-        {#if canManage && !editing}
-          <button
-            class="text-fg-muted hover:text-fg hover:underline"
-            type="button"
-            disabled={!draftReady}
-            onclick={() => (editing = true)}>Edit</button
-          >
-        {/if}
-        {#if canManage && !revoking}
-          <button
-            class="ml-auto text-danger-text hover:underline"
-            type="button"
-            onclick={() => {
-              revoking = true;
-              revokeTyped = "";
-              revokeError = "";
-            }}>Revoke host…</button
-          >
-        {/if}
-      </div>
+          {/if}
+          {#if canManage && !revoking}
+            <button
+              class="ml-auto text-danger-text hover:underline"
+              type="button"
+              onclick={() => {
+                revoking = true;
+                revokeTyped = "";
+                revokeError = "";
+              }}>Revoke host…</button
+            >
+          {/if}
+        </div>
 
-      {#if editing && canManage}
-        <form
-          class="flex flex-wrap items-start gap-2"
-          onsubmit={addExclusion}
-          data-anx-no-submit-shortcut
-        >
-          <div class="min-w-0">
-            <input
-              bind:value={newName}
-              class="w-44 rounded-md border border-line bg-bg px-2 py-1 text-micro text-fg"
-              placeholder="Name to block, e.g. cursor"
-              aria-label={`Name to exclude on ${host.slug}`}
-              autocomplete="off"
-            />
-            {#if nameError}
-              <p class="mt-1 text-micro text-danger-text">{nameError}</p>
-            {/if}
-          </div>
-          <Button
-            type="submit"
-            variant="secondary"
-            size="compact"
-            busy={savingExclusions}
-            disabled={!draftReady || !newName.trim() || Boolean(nameError)}
-            >Exclude</Button
-          >
-          <Button
-            variant="ghost"
-            size="compact"
-            onclick={() => {
-              editing = false;
-              exclusionsError = "";
-            }}>Done</Button
-          >
-          <p class="basis-full text-micro text-fg-subtle">
-            An excluded name cannot act from this machine; its open sessions end
-            and its history stays.
-          </p>
-        </form>
-      {/if}
-      {#if draftError}
-        <p class="text-micro text-danger-text" role="alert">{draftError}</p>
-      {/if}
-      {#if exclusionsError}
-        <p class="text-micro text-danger-text" role="alert">
-          {exclusionsError}
-        </p>
-      {/if}
-
-      {#if revoking && canManage}
-        <div
-          class="space-y-2 rounded-md border px-3 py-2.5"
-          style="border-color: color-mix(in srgb, var(--danger) 45%, var(--line))"
-          data-host-revoke-confirm
-        >
-          <p class="text-micro text-fg">
-            Revoking <span class="font-semibold">{host.slug}</span> cuts off
-            {activeAgents.length === 1
-              ? "its only agent"
-              : `all ${activeAgents.length} of its agents`} now{#if activeAgents.length}{" "}({activeAgents
-                .map((agent) => agent.name)
-                .join(", ")}){/if}: their sessions and tokens stop working.
-            Their history stays. The machine has to enroll again to come back.
-          </p>
+        {#if editing && canManage}
           <form
-            class="flex flex-wrap items-center gap-2"
+            class="flex flex-wrap items-start gap-2"
+            onsubmit={addExclusion}
             data-anx-no-submit-shortcut
-            onsubmit={(event) => {
-              event.preventDefault();
-              void confirmRevoke();
-            }}
           >
-            <input
-              bind:value={revokeTyped}
-              class="w-44 rounded-md border border-line bg-bg px-2 py-1 font-mono text-micro text-fg"
-              placeholder={host.slug}
-              aria-label={`Type ${host.slug} to confirm`}
-              autocomplete="off"
-            />
+            <div class="min-w-0">
+              <input
+                bind:value={newName}
+                class="w-44 rounded-md border border-line bg-bg px-2 py-1 text-micro text-fg"
+                placeholder="Name to block, e.g. cursor"
+                aria-label={`Name to exclude on ${host.slug}`}
+                autocomplete="off"
+              />
+              {#if nameError}
+                <p class="mt-1 text-micro text-danger-text">{nameError}</p>
+              {/if}
+            </div>
             <Button
               type="submit"
-              variant="destructive"
+              variant="secondary"
               size="compact"
-              busy={revokeBusy}
-              disabled={revokeTyped.trim() !== host.slug}
-              >{revokeBusy ? "Revoking…" : "Revoke host"}</Button
+              busy={savingExclusions}
+              disabled={!draftReady || !newName.trim() || Boolean(nameError)}
+              >Exclude</Button
             >
             <Button
               variant="ghost"
               size="compact"
-              disabled={revokeBusy}
-              onclick={() => (revoking = false)}>Cancel</Button
+              onclick={() => {
+                editing = false;
+                exclusionsError = "";
+              }}>Done</Button
             >
-          </form>
-          {#if revokeError}
-            <p class="text-micro text-danger-text" role="alert">
-              {revokeError}
+            <p class="basis-full text-micro text-fg-subtle">
+              An excluded name cannot act from this machine; its open sessions
+              end and its history stays.
             </p>
-          {/if}
-        </div>
-      {/if}
-    </footer>
+          </form>
+        {/if}
+        {#if draftError}
+          <p class="text-micro text-danger-text" role="alert">{draftError}</p>
+        {/if}
+        {#if exclusionsError}
+          <p class="text-micro text-danger-text" role="alert">
+            {exclusionsError}
+          </p>
+        {/if}
+
+        {#if revoking && canManage}
+          <div
+            class="space-y-2 rounded-md border px-3 py-2.5"
+            style="border-color: color-mix(in srgb, var(--danger) 45%, var(--line))"
+            data-host-revoke-confirm
+          >
+            <p class="text-micro text-fg">
+              Revoking <span class="font-semibold">{host.slug}</span> cuts off
+              {activeAgents.length === 1
+                ? "its only agent"
+                : `all ${activeAgents.length} of its agents`} now{#if activeAgents.length}{" "}({activeAgents
+                  .slice(0, 6)
+                  .map((agent) => agent.name)
+                  .join(", ")}{activeAgents.length > 6
+                  ? ` and ${activeAgents.length - 6} more`
+                  : ""}){/if}: their sessions and tokens stop working. Their
+              history stays. The machine has to enroll again to come back.
+            </p>
+            <form
+              class="flex flex-wrap items-center gap-2"
+              data-anx-no-submit-shortcut
+              onsubmit={(event) => {
+                event.preventDefault();
+                void confirmRevoke();
+              }}
+            >
+              <input
+                bind:value={revokeTyped}
+                class="w-44 rounded-md border border-line bg-bg px-2 py-1 font-mono text-micro text-fg"
+                placeholder={host.slug}
+                aria-label={`Type ${host.slug} to confirm`}
+                autocomplete="off"
+              />
+              <Button
+                type="submit"
+                variant="destructive"
+                size="compact"
+                busy={revokeBusy}
+                disabled={revokeTyped.trim() !== host.slug}
+                >{revokeBusy ? "Revoking…" : "Revoke host"}</Button
+              >
+              <Button
+                variant="ghost"
+                size="compact"
+                disabled={revokeBusy}
+                onclick={() => (revoking = false)}>Cancel</Button
+              >
+            </form>
+            {#if revokeError}
+              <p class="text-micro text-danger-text" role="alert">
+                {revokeError}
+              </p>
+            {/if}
+          </div>
+        {/if}
+      </footer>
+    {/if}
   {/if}
 </article>

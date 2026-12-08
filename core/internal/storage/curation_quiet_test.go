@@ -46,7 +46,7 @@ func TestCurationUpgradeWithdrawsLegacyAsks(t *testing.T) {
 			}
 		}
 		var ordinary, withdrawals int
-		var answered, status, delivery string
+		var answered, delivery string
 		if err = db.QueryRow(`SELECT count(*) FROM human_attention_request_resolutions WHERE request_event_id='ordinary'`).Scan(&ordinary); err != nil {
 			t.Fatal(err)
 		}
@@ -56,21 +56,25 @@ func TestCurationUpgradeWithdrawsLegacyAsks(t *testing.T) {
 		if err = db.QueryRow(`SELECT resolution_event_id FROM human_attention_request_resolutions WHERE request_event_id='answered'`).Scan(&answered); err != nil {
 			t.Fatal(err)
 		}
-		if err = db.QueryRow(`SELECT status FROM curation_proposals WHERE key='k'`).Scan(&status); err != nil {
-			t.Fatal(err)
-		}
 		if err = db.QueryRow(`SELECT status FROM deliveries WHERE delivery_id='push'`).Scan(&delivery); err != nil {
 			t.Fatal(err)
 		}
-		if ordinary != 0 || withdrawals != 2 || answered != "answer" || status != "dismissed" || delivery != "canceled" {
-			t.Fatal(ordinary, withdrawals, answered, status, delivery)
+		if ordinary != 0 || withdrawals != 2 || answered != "answer" || delivery != "canceled" {
+			t.Fatal(ordinary, withdrawals, answered, delivery)
 		}
+		// Migration 119 is replayable before the proposal table is removed.
 		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if _, err = tx.ExecContext(ctx, `CREATE TABLE curation_proposals(key TEXT, proposal_event_id TEXT, status TEXT, created_at TEXT, resolved_at TEXT)`); err != nil {
+			t.Fatal(err)
+		}
 		if err = quietCurationSuggestions(ctx, tx); err != nil {
 			tx.Rollback()
+			t.Fatal(err)
+		}
+		if _, err = tx.ExecContext(ctx, `DROP TABLE curation_proposals`); err != nil {
 			t.Fatal(err)
 		}
 		if err = tx.Commit(); err != nil {

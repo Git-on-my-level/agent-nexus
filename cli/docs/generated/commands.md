@@ -4,7 +4,20 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `280`
+- Commands: `279`
+
+## `access.index.status`
+
+- CLI path: `access index status`
+- HTTP: `GET /auth/access/index`
+- Stability: `beta`
+- Surface: `utility`
+- Input mode: `none`
+- Why: Check scan readiness and reader parity for a workspace.
+- Concepts: `auth`
+- Error codes: `auth_required`, `invalid_token`, `human_required`
+- Output: Returns `PrivateAccessIndexStatus`.
+- Agent notes: Use a human bearer session. Compare counters reset when core restarts.
 
 ## `actors.create`
 
@@ -97,6 +110,45 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns JSON with provenance and explicit freshness.
 - Agent notes: Explicit declared push source; core never fetches external data.
 
+## `agent.handoffs.ack`
+
+- CLI path: `agent handoffs ack`
+- HTTP: `POST /agent-handoffs/{handoff_id}/ack`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Attest that the recipient checked every reference, or record the first inaccessible reference.
+- Concepts: `agents`
+- Error codes: `agent_required`, `invalid_request`, `not_found`, `conflict`, `ref_unavailable`
+- Output: Returns the current handoff receipt.
+- Agent notes: Use the authorized source tooling for each ref. Only the intended recipient can acknowledge pickup.
+
+## `agent.handoffs.get`
+
+- CLI path: `agent handoffs get`
+- HTTP: `GET /agent-handoffs/{handoff_id}`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `none`
+- Why: Read transport delivery and recipient pickup independently.
+- Concepts: `agents`
+- Error codes: `agent_required`, `not_found`
+- Output: Returns the current handoff receipt.
+- Agent notes: Only the sender and recipient can read a receipt. Delivery and pickup do not change task state.
+
+## `agent.handoffs.send`
+
+- CLI path: `agent handoffs send`
+- HTTP: `POST /agent-handoffs`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Address a workspace agent by actor identity with portable references.
+- Concepts: `agents`
+- Error codes: `agent_required`, `invalid_request`, `not_found`, `ref_unavailable`
+- Output: Returns the current handoff receipt.
+- Agent notes: Use a registered workspace actor ID and an explicit deadline within seven days. Canonical refs are event:<id>, multica:issue:<uuid>, and GitHub issue, pull request or full commit URLs. Replay the same refs, recipient and deadline for the original record.
+
 ## `agent.inbox.answers.read`
 
 - CLI path: `agent inbox answers read`
@@ -138,7 +190,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `agent.notification-receipts.stream`
 
-- CLI path: ``
 - HTTP: `GET /stream/agent-notification-receipts`
 - Stability: `beta`
 - Surface: `projection`
@@ -391,9 +442,9 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Let an agent file N related asks that a human answers in one pass.
 - Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `conflict`, `quota_exceeded`
-- Output: Returns `{ batch_id, events }`.
-- Agent notes: Cost is bounded by the batch size (hard cap 10). Each ask passes the same validation as POST /events for human_attention_requested, including requester identity, title rules, markdown hygiene and reference conventions.
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `conflict`, `quota_exceeded`, `review_link_required`, `ask_lint_failed`
+- Output: Returns `{ batch_id, events, ask_lint }`.
+- Agent notes: Cost is bounded by the batch size (hard cap 10). Each ask passes the same validation as POST /events for human_attention_requested, including requester identity, title rules, markdown hygiene and reference conventions. A review link in shared context covers all members.
 
 ## `asks.delivery`
 
@@ -421,6 +472,97 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns AskOutcome.
 - Agent notes: Current resource access applies on every read.
 
+## `asks.lint`
+
+- CLI path: `ask lint`
+- HTTP: `POST /ask-lint`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Check an ask without filing it.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskLintEnvelope.
+- Agent notes: Returns findings without filing or recording a match.
+
+## `asks.policy.confirm`
+
+- CLI path: `policy confirm`
+- HTTP: `POST /ask-policy/{version}/confirm`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Confirm a proposed ask policy.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyVersion.
+- Agent notes: Relaxing proposals require direct human confirmation.
+
+## `asks.policy.edit`
+
+- CLI path: `policy edit`
+- HTTP: `PUT /ask-policy`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Replace the workspace ask policy as a human.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyVersion.
+- Agent notes: Use the current active version as base_version.
+
+## `asks.policy.history`
+
+- CLI path: `policy history`
+- HTTP: `GET /ask-policy/versions`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `none`
+- Why: Read ask policy version history.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyHistory.
+- Agent notes: Pass next_before to continue paging.
+
+## `asks.policy.propose`
+
+- CLI path: `policy propose`
+- HTTP: `POST /ask-policy/propose`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Propose a policy merge patch for human review.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyVersion.
+- Agent notes: Include readable event evidence and reuse the key on retry.
+
+## `asks.policy.reject`
+
+- CLI path: `policy reject`
+- HTTP: `POST /ask-policy/{version}/reject`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Reject a proposed ask policy.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyVersion.
+- Agent notes: A human can reject a pending proposal.
+
+## `asks.policy.show`
+
+- CLI path: `policy show`
+- HTTP: `GET /ask-policy`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `none`
+- Why: Read the workspace ask policy.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns AskPolicyResponse.
+- Agent notes: Version zero uses the built-in policy.
+
 ## `asks.presentation.get`
 
 - CLI path: `ask presentation`
@@ -433,6 +575,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Error codes: `auth_required`, `not_found`
 - Output: Returns AskPresentationState.
 - Agent notes: Read presentation_revision before revising. Preserve request_key across retries.
+
+## `asks.resolve`
+
+- CLI path: `ask resolve`
+- HTTP: `POST /asks/{ask_id}/resolve`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Answer an ask under a ruling.
+- Concepts: `asks`
+- Error codes: `auth_required`, `grant_required`, `invalid_request`, `not_found`, `conflict`
+- Output: Returns the updated ask metadata or the answer event.
+- Agent notes: Core checks the grant and current ask in the write transaction.
 
 ## `asks.retire`
 
@@ -486,31 +641,18 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns subscription or receipt.
 - Agent notes: Requester-only subscription; webhook secrets are returned once and encrypted at rest. Labels must not contain secrets.
 
-## `attention.agent.get`
+## `asks.triage`
 
-- CLI path: `attention agent get`
-- HTTP: `GET /attention/agent`
+- CLI path: `ask triage`
+- HTTP: `POST /asks/{ask_id}/triage`
 - Stability: `beta`
-- Surface: `projection`
-- Input mode: `none`
-- Why: Read the designated workspace attention agent
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
-
-## `attention.agent.set`
-
-- CLI path: `attention agent set`
-- HTTP: `PUT /attention/agent`
-- Stability: `beta`
-- Surface: `projection`
+- Surface: `canonical`
 - Input mode: `json-body`
-- Why: Set or clear the designated attention agent as a human
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
+- Why: Triage an ask.
+- Concepts: `asks`
+- Error codes: `auth_required`, `grant_required`, `invalid_request`, `not_found`, `conflict`
+- Output: Returns the updated ask metadata or the answer event.
+- Agent notes: Core checks the grant and current ask in the write transaction.
 
 ## `attention.changes`
 
@@ -520,58 +662,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - Surface: `projection`
 - Input mode: `none`
 - Why: Read dashboard changes without moving its visit marker
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
-
-## `attention.feedback.create`
-
-- CLI path: `attention feedback create`
-- HTTP: `POST /attention/feedback`
-- Stability: `beta`
-- Surface: `projection`
-- Input mode: `json-body`
-- Why: Record human feedback against a displayed attention item
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
-
-## `attention.feedback.list`
-
-- CLI path: `attention feedback list`
-- HTTP: `GET /attention/feedback`
-- Stability: `beta`
-- Surface: `projection`
-- Input mode: `none`
-- Why: Read human attention feedback; any human may read it, and workspace agents read all workspace feedback
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
-
-## `attention.items`
-
-- CLI path: `attention items`
-- HTTP: `GET /attention/items`
-- Stability: `beta`
-- Surface: `projection`
-- Input mode: `none`
-- Why: Read effective attention placements and mandatory human asks
-- Concepts: `attention`, `cards`
-- Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
-- Output: Returns workspace-local attention records.
-- Agent notes: Pure records and deterministic rules. Reads never advance human visits.
-
-## `attention.place`
-
-- CLI path: `attention place`
-- HTTP: `POST /attention/placements`
-- Stability: `beta`
-- Surface: `projection`
-- Input mode: `json-body`
-- Why: Place a subject on a principal attention surface
 - Concepts: `attention`, `cards`
 - Error codes: `auth_required`, `forbidden`, `invalid_request`, `not_found`, `conflict`
 - Output: Returns workspace-local attention records.
@@ -599,7 +689,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `none`
 - Why: Request and review explicit workspace authority.
 - Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `agent_required`, `human_required`, `invalid_request`, `not_found`, `conflict`
+- Error codes: `auth_required`, `invalid_token`, `agent_revoked`, `human_required`, `invalid_json`, `invalid_request`, `request_too_large`, `not_found`, `conflict`, `access_request_expired`, `adapter_admin_refused`, `agent_archived`, `quota_exceeded`, `primitives_unavailable`
 - Output: Returns `AccessRequestResponse`.
 - Agent notes: Agents request their own grant. Humans alone decide requests and read the Access queue.
 
@@ -609,10 +699,10 @@ Generated from `contracts/anx-openapi.yaml`.
 - HTTP: `POST /auth/access-requests/{request_id}/deny`
 - Stability: `beta`
 - Surface: `utility`
-- Input mode: `none`
+- Input mode: `flags`
 - Why: Request and review explicit workspace authority.
 - Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `agent_required`, `human_required`, `invalid_request`, `not_found`, `conflict`
+- Error codes: `auth_required`, `invalid_token`, `agent_revoked`, `agent_archived`, `human_required`, `invalid_json`, `invalid_request`, `request_too_large`, `not_found`, `conflict`, `access_request_expired`, `quota_exceeded`, `primitives_unavailable`
 - Output: Returns `AccessRequestResponse`.
 - Agent notes: Agents request their own grant. Humans alone decide requests and read the Access queue.
 
@@ -638,9 +728,9 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `flags`
 - Why: Request and review explicit workspace authority.
 - Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `agent_required`, `human_required`, `invalid_request`, `not_found`, `conflict`
+- Error codes: `auth_required`, `invalid_token`, `agent_required`, `human_required`, `invalid_request`, `adapter_admin_refused`, `already_granted`, `not_found`, `conflict`
 - Output: Returns `AccessRequestResponse`.
-- Agent notes: Agents request their own grant and await access-request:<id> on the existing ask stream. Humans alone decide requests and read the Access queue. Another agent cannot read the request.
+- Agent notes: Agents request their own grants and await access-request:<id> on the existing ask stream (approved exits 0, denied 9, expired 12). Humans alone decide requests and read the Access queue. Another agent cannot read the request.
 
 ## `auth.access-requests.summary`
 
@@ -664,7 +754,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `none`
 - Why: Manage explicit workspace administration authority for agents.
 - Concepts: `auth`
-- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `not_found`
+- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `adapter_admin_refused`, `agent_archived`, `not_found`
 - Output: Returns `AuthAdminResponse`.
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
 
@@ -716,6 +806,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Why: Report whether first-human passkey bootstrap registration is still available; hosts cannot bootstrap.
 - Concepts: `auth`
 - Output: Returns `{ bootstrap_registration_available, dev_passkey_bypass_available? }`, where the dev bypass field reflects the effective local-only passkey bypass capability.
+
+## `auth.grants.set`
+
+- CLI path: `auth grants set`
+- HTTP: `PUT /auth/principals/{principal_id}/grants`
+- Stability: `beta`
+- Surface: `utility`
+- Input mode: `json-body`
+- Why: Change which structural actions an agent is allowed to take.
+- Concepts: `auth`
+- Error codes: `auth_required`, `human_required`, `invalid_request`, `adapter_admin_refused`, `agent_archived`, `not_found`, `conflict`, `grants_conflict`
+- Output: Returns the agent principal ID, its grants and the grants it held before.
+- Agent notes: Only a human can change agent permissions.
 
 ## `auth.invites.create`
 
@@ -858,7 +961,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Assertion or refresh-token exchange for bearer access.
 - Concepts: `auth`
-- Error codes: `invalid_request`, `invalid_token`, `key_mismatch`, `host_revoked`, `agent_excluded`, `agent_archived`, `agent_handle_taken`, `agent_revoked`, `rate_limited`, `auth_unavailable`, `busy`
+- Error codes: `invalid_request`, `invalid_token`, `key_mismatch`, `host_revoked`, `agent_excluded`, `agent_archived`, `agent_handle_taken`, `agent_revoked`, `persona_unknown`, `rate_limited`, `auth_unavailable`, `busy`
 - Output: Host assertion returns `{ agent, tokens: { access_token, token_type, expires_in } }`; other grants retain their existing `{ tokens }` envelope.
 
 ## `boards.archive`
@@ -1137,6 +1240,30 @@ Generated from `contracts/anx-openapi.yaml`.
 - Examples:
   - Operate the opt-in host bridge.: `anx bridge stop`
 
+## `brief.decisions.get`
+
+- HTTP: `GET /brief/decisions/{ask_id}`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `none`
+- Why: A permalink must open an ask the brief cap left out, and must not call a still-open ask closed.
+- Concepts: `home`, `inbox`
+- Error codes: `auth_required`, `invalid_token`, `not_found`, `not_open`, `brief_unavailable`
+- Output: Returns `{ decision }` using the brief.v1 decision shape. 409 not_open and 404 not_found have no decision.
+- Agent notes: Point read. ask_id seeks brief_asks by primary key; an inbox item id seeks idx_brief_asks_inbox_item. The event and thread join by primary key. A batch loads at most 10 open siblings through idx_brief_asks_batch. No workspace scan.
+
+## `brief.decisions.list`
+
+- HTTP: `GET /brief/decisions`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `none`
+- Why: An open ask past the 50-item brief cap must stay reachable from Decide.
+- Concepts: `home`, `inbox`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `brief_unavailable`
+- Output: Returns `{ decisions, total, next_cursor? }`. next_cursor is omitted on the last page.
+- Agent notes: One equality seek per reader identity on idx_attention_asks_recipient (recipient, state), then a sort of that reader's open asks and LIMIT 50. COUNT uses the same index. Events and threads join by primary key. The page and the count are the reader's open asks, not the workspace. GET /brief is unchanged.
+
 ## `brief.get`
 
 - CLI path: `orient`
@@ -1146,8 +1273,8 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `none`
 - Why: One brief for the human surfaces and the agent orient loop.
 - Concepts: `home`, `inbox`, `cards`
-- Error codes: `auth_required`, `invalid_token`
-- Output: HTTP returns bare brief.v1. CLI orient --json preserves it verbatim in result and adds a separate top-level workspace field (alias, base_url, source, other_aliases).
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`
+- Output: HTTP returns bare brief.v1. rollup=summary compacts each initiatives[] and loops[] rollup (counts kept; at most 10 children, past_promise then needs_viewer then existing order, nested rollup null, workstreams []); full is the default. CLI orient --json requests rollup=summary unless --full and preserves the response verbatim in result, plus a separate top-level workspace field (alias, base_url, source, other_aliases). Text mode omits rollup.
 - Agent notes: Principal-scoped passive read. Bounded per request — materialized facts, indexed lookups and at most 50 rows per section; durations are computed at read time. Counts and refs are filtered by the caller's access.
 
 ## `cards.archive`
@@ -1318,71 +1445,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `cards`, `write`
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Output: Returns `{ board, card }`.
-
-## `curation.candidates`
-
-- CLI path: `curation candidates`
-- HTTP: `GET /curation/candidates`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Let a PM review the same candidates the formula would propose, with judgment.
-- Concepts: `inbox`
-- Error codes: `auth_required`, `invalid_token`, `forbidden`
-- Output: Returns `{ candidates, limitations }`.
-- Agent notes: Read only. Review suggestions; use `curation propose` with resolution apply or dismiss and a rationale.
-
-## `curation.metrics`
-
-- CLI path: `curation metrics`
-- HTTP: `GET /curation/metrics`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Watch whether asks, decisions and promises are getting better.
-- Concepts: `inbox`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `forbidden`
-- Output: Returns `{ metrics }`.
-- Agent notes: Counts only; no titles or refs.
-
-## `curation.propose`
-
-- CLI path: `curation propose`
-- HTTP: `POST /curation/proposals`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Let a PM post a curation proposal with its rationale.
-- Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `forbidden`, `not_found`, `conflict`
-- Output: Returns `{ proposal, can_apply }` with `status` created, existing, accepted or dismissed.
-- Agent notes: Only authenticated agents may apply or dismiss suggestions. Formula passes only suggest.
-
-## `curation.run`
-
-- CLI path: `curation run`
-- HTTP: `POST /curation/run`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Run the no-PM formula fallback now.
-- Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_token`, `forbidden`
-- Output: Returns `{ proposals, skipped }`.
-- Agent notes: Quiet suggestions only; an agent must explicitly apply or dismiss them.
-
-## `curation.ungroup`
-
-- CLI path: `curation ungroup`
-- HTTP: `POST /curation/ungroup`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Undo a delivery grouping.
-- Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `forbidden`
-- Output: Returns `{ ungrouped }`.
-- Agent notes: Authenticated humans or agents. Returns whether any grouping was removed.
 
 ## `deliveries.claim`
 
@@ -1556,6 +1618,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Agent notes: Returns `{ document, revision }` including the head revision body. CLI `--format md` prints only the markdown body. Knowledge docs expose `source`, `hosts`, and `verified_at`.
 - Examples:
   - Print markdown body: `anx docs get kb-shared --format md`
+
+## `docs.lifecycle_many`
+
+- CLI path: `docs lifecycle-many`
+- HTTP: `POST /docs/lifecycle`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: A bulk archive, trash, restore or unarchive of a document selection is one request instead of one per document.
+- Concepts: `docs`, `write`
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `storage_unavailable`
+- Output: Returns `{ results: [{ index, status, http_status?, response?, error? }] }` in request order.
+- Agent notes: Each item replays by its own request_key, so resending a chunk after an ambiguous failure is safe; send deferred items again.
 
 ## `docs.list`
 
@@ -1732,8 +1807,9 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Append an event that links first-class resources and evidence through typed refs.
 - Concepts: `events`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `busy`
-- Output: Returns `{ event }`.
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `agent_required`, `forbidden`, `not_found`, `conflict`, `busy`
+- Output: Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling.
+- Agent notes: Use anx ask withdraw <event:ask-id> --reason <text> to withdraw your own open ask. The authenticated requesting agent must match the ask. The server records a withdrawal with that actor and reason, closes the Decide item, and preserves the original request and any human answer. Keyed withdrawals commit their replay receipt with the withdrawal.
 
 ## `events.get`
 
@@ -1746,6 +1822,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `events`
 - Error codes: `auth_required`, `invalid_token`, `not_found`
 - Output: Returns `{ event }`.
+
+## `events.lifecycle_many`
+
+- CLI path: `events lifecycle-many`
+- HTTP: `POST /events/lifecycle`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: A bulk archive, trash, restore or unarchive of a timeline selection is one request instead of one per event.
+- Concepts: `events`, `write`
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `storage_unavailable`
+- Output: Returns `{ results: [{ index, status, http_status?, response?, error? }] }` in request order.
+- Agent notes: Each item replays by its own request_key, so resending a chunk after an ambiguous failure is safe; send deferred items again. A top-level selected_bases applies to every item without its own.
 
 ## `events.list`
 
@@ -1884,7 +1973,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `home.read`
 
-- CLI path: ``
 - HTTP: `POST /home/read`
 - Stability: `beta`
 - Surface: `canonical`
@@ -1896,7 +1984,6 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `home.unread`
 
-- CLI path: ``
 - HTTP: `GET /home/unread`
 - Stability: `beta`
 - Surface: `canonical`
@@ -2189,6 +2276,19 @@ Generated from `contracts/anx-openapi.yaml`.
 - Error codes: `auth_required`, `human_required`, `invalid_request`, `invalid_token`, `notification_target_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
 - Output: Returns `{ event, notify }`.
 
+## `inbox.respond_many`
+
+- CLI path: `inbox respond-many`
+- HTTP: `POST /inbox/responses`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: A human clears many asks at once (Decide's Skip all) in one request instead of one request per ask.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `human_required`, `invalid_request`, `invalid_token`
+- Output: Returns `{ results: [{ index, status, http_status?, response?, error? }] }` in request order.
+- Agent notes: Needs a signed-in human session, like inbox respond. Each item replays by its own idempotency_key, so resending a chunk after an ambiguous failure is safe; send deferred items again.
+
 ## `inbox.stream`
 
 - CLI path: `inbox stream`
@@ -2211,34 +2311,8 @@ Generated from `contracts/anx-openapi.yaml`.
 - Why: Cheap workspace-local human attention read for UI fan-out across existing workspace sessions.
 - Concepts: `inbox`
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
-- Output: Returns `{ open_ask_count, asks, generated_at }`; shared human asks visible to the caller, not agent answer notifications.
+- Output: Returns `{ open_ask_count, asks, truncated, generated_at }`; shared human asks visible to the caller, not agent answer notifications. truncated is true when open_ask_count is greater than the returned asks page.
 - Agent notes: Uses current workspace permissions; limit 0 returns the count only. No cross-workspace identity.
-
-## `initiative.promote`
-
-- CLI path: `initiative promote`
-- HTTP: `POST /work/{card_ref}/promote`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Deprecated compatibility alias for work move. Initiative status follows stored parentage, never board role.
-- Concepts: `cards`, `evidence`
-- Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
-- Output: Returns initiative membership, work and advisory facts.
-- Agent notes: Compatibility alias implemented through stored-parent moves; no plan steps are written. Prefer work move.
-
-## `initiative.retire`
-
-- CLI path: `initiative retire`
-- HTTP: `POST /work/{card_ref}/retire`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Deprecated compatibility alias for work move. Initiative status follows stored parentage, never board role.
-- Concepts: `cards`, `evidence`
-- Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
-- Output: Returns initiative membership, work and advisory facts.
-- Agent notes: Compatibility alias implemented through stored-parent moves; no plan steps are written. Prefer work move.
 
 ## `integrations.bind`
 
@@ -2600,7 +2674,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `home`, `documents`, `cards`
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`
 - Output: Returns the workspace Overview projection.
-- Agent notes: Includes since_you_last_looked against the prior visit, then records the authenticated viewer baseline. Read /overview/changes without advancing it. brief holds the ranked morning answers (decisions, since_last_look, at_risk as past-promise rows, machine, initiatives) computed from the same authorized rows, with no extra query.
+- Agent notes: Includes since_you_last_looked against the prior visit, then records the authenticated viewer baseline. Read /overview/changes without advancing it.
 
 ## `plan.set`
 
@@ -2627,136 +2701,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`
 - Output: Returns the current principal-scoped read projection.
 - Agent notes: Read plan_state for effective status, progress, shape, critical path and health. An unset plan returns null plan and plan_state.
-
-## `pm.actions.acknowledge`
-
-- CLI path: `pm actions acknowledge`
-- HTTP: `POST /pm/actions/{action_id}/acknowledge`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Acknowledge a failed, unresolvable, or undeliverable action.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMAction`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.actions.get`
-
-- CLI path: `pm actions get`
-- HTTP: `GET /pm/actions/{action_id}`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Read an action and its receipts.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMAction`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.actions.list`
-
-- CLI path: `pm actions list`
-- HTTP: `GET /pm/actions`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: List action receipts and attempts.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMActionListResponse`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.actions.reconcile`
-
-- CLI path: `pm actions reconcile`
-- HTTP: `POST /pm/actions/{action_id}/reconcile`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Read back an action outcome without resending.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMAction`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.context`
-
-- CLI path: `pm context`
-- HTTP: `GET /pm/context`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Read bounded authorized PM context.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMContextResponse`.
-- Agent notes: Direct reads use ordinary principal visibility; acting as PM grants no private access.
-
-## `pm.decisions.answer`
-
-- CLI path: `pm decisions answer`
-- HTTP: `POST /pm/decisions/{decision_id}/answer`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Answer and authorize a scoped decision.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMDecision`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.decisions.create`
-
-- CLI path: `pm decisions create`
-- HTTP: `POST /pm/decisions`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Propose a scoped PM decision.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `human_proposal_pending`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMDecision`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.decisions.dispatch`
-
-- CLI path: `pm decisions dispatch`
-- HTTP: `POST /pm/decisions/{decision_id}/dispatch`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Hand off an authorized source action.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMAction`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.decisions.get`
-
-- CLI path: `pm decisions get`
-- HTTP: `GET /pm/decisions/{decision_id}`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: Read a PM decision.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMDecision`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-
-## `pm.decisions.list`
-
-- CLI path: `pm decisions list`
-- HTTP: `GET /pm/decisions`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `none`
-- Why: List durable PM decisions.
-- Concepts: `cards`, `evidence`
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Output: Returns `PMDecisionListResponse`.
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
 
 ## `ref_edges.list`
 
@@ -2809,18 +2753,18 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns `{ document_ref, revision_ref, observed_at, panels }`; every panel includes resolved live/authored provenance and authored review metadata.
 - Agent notes: Both text and structured version 1 visual reports are supported. Authored review metadata is returned for every static panel. Reading a pinned report checks deadlines and durably deduplicates author-only inbox reminders per panel and revision. Each live or series-bound panel is independently materialized with status ok, stale or unavailable, observation time, data and an explicit truncated flag. Never infer zero work from an unavailable or truncated panel. Native work, event and decision candidates are bounded to 200 per request scope, with truncated marking additional candidates. Archived boards and their work are excluded. Private PM events remain private.
 
-## `rulings.applied`
+## `rulings.confirm`
 
-- CLI path: `rulings applied`
-- HTTP: `POST /rulings/{ruling_id}/applied`
+- CLI path: `rulings confirm`
+- HTTP: `POST /rulings/{ruling_id}/confirm`
 - Stability: `beta`
 - Surface: `canonical`
-- Input mode: `none`
-- Why: Keep a ruling's use count true when a client applied it.
+- Input mode: `json-body`
+- Why: Make the proposed rule authoritative.
 - Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_token`, `not_found`
-- Output: Returns `{ recorded }`.
-- Agent notes: Any authenticated member who can read the ruling. anx ask calls it for you.
+- Error codes: `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `needs_relation`, `ruling_changed`, `ruling_already_decided`, `ruling_relation_changed`
+- Output: Returns `{ ruling }`.
+- Agent notes: File one anx ask listing each ruling's content_digest with proposals "Confirm all" and "Hold"; after the human answers Confirm all, pass --decision event:<ask-id>.
 
 ## `rulings.create`
 
@@ -2846,7 +2790,33 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `inbox`, `read`
 - Error codes: `auth_required`, `invalid_token`
 - Output: Returns `{ rulings }`.
-- Agent notes: Any authenticated member. One indexed page; pass include_revoked=true for history.
+- Agent notes: Any authenticated member. Follow next_cursor to continue the indexed list.
+
+## `rulings.projection`
+
+- CLI path: `rulings pull`
+- HTTP: `GET /rulings/projection`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `query`
+- Why: Refresh the advisory cache for local ruling lookup and checks.
+- Concepts: `inbox`, `read`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`
+- Output: Returns `{ rulings, source_revision, next_cursor? }`.
+- Agent notes: Pages include the revision used for cache consistency.
+
+## `rulings.propose`
+
+- CLI path: `rulings propose`
+- HTTP: `POST /rulings/propose`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Put a proposed operating rule before a human.
+- Concepts: `inbox`, `write`
+- Error codes: `invalid_request`, `not_found`, `conflict`, `idempotency_conflict`, `needs_relation`, `quota_exceeded`
+- Output: Returns `{ ruling }` or a relation redirect.
+- Agent notes: Keep the same idempotency key when retrying an uncertain submission.
 
 ## `rulings.revoke`
 
@@ -2860,6 +2830,32 @@ Generated from `contracts/anx-openapi.yaml`.
 - Error codes: `auth_required`, `invalid_token`, `human_required`, `not_found`
 - Output: Returns `{ ruling }`.
 - Agent notes: Human principals only.
+
+## `rulings.test`
+
+- CLI path: `rulings test`
+- HTTP: `POST /rulings/{ruling_id}/matcher/test`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Test a ruling matcher without recording a use.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_request`, `human_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns RulingMatcherTestResult.
+- Agent notes: Uses the caller’s visibility and requester identity.
+
+## `rulings.withdraw`
+
+- CLI path: `rulings withdraw`
+- HTTP: `POST /rulings/withdraw`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Clear proposals that a merged ruling replaces.
+- Concepts: `inbox`, `write`
+- Error codes: `invalid_request`, `forbidden`, `not_found`, `conflict`, `idempotency_conflict`
+- Output: Returns `{ withdrawn }`.
+- Agent notes: List every proposal to withdraw; a remaining proposal that relates to one in the set fails the request, so include related proposals together.
 
 ## `runs.get`
 
@@ -3387,19 +3383,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns `WorkResponse`.
 - Agent notes: Workspace authenticated. Source-backed fields are read-only outside attributed observations; refresh acceptance is not a successful read.
 
-## `work.group`
-
-- CLI path: `work group`
-- HTTP: `POST /work/{card_ref}/group`
-- Stability: `beta`
-- Surface: `canonical`
-- Input mode: `json-body`
-- Why: Deprecated compatibility alias for work move. Initiative status follows stored parentage, never board role.
-- Concepts: `cards`, `evidence`
-- Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
-- Output: Returns `WorkResponse`.
-- Agent notes: Compatibility alias implemented through stored-parent moves; no plan steps are written. Prefer work move.
-
 ## `work.list`
 
 - CLI path: `work list`
@@ -3420,7 +3403,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Stability: `beta`
 - Surface: `canonical`
 - Input mode: `json-body`
-- Why: Move a card under a parent, to top level or to Unsorted
+- Why: Changes where a card sits in the work hierarchy. A move to top level makes an initiative and is a human's call: pass requested_by naming the human who asked, or the move is refused with 403 human_request_required. Demoting or promoting an initiative needs a reason.
 - Concepts: `cards`
 - Error codes: `invalid_request`, `not_found`, `conflict`
 - Output: Returns WorkResponse.

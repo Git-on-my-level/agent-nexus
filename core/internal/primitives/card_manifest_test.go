@@ -54,18 +54,24 @@ func newCardManifestFixture(t *testing.T, summary string) cardManifestFixture {
 
 func (f cardManifestFixture) edges(t *testing.T) map[string]bool {
 	t.Helper()
-	rows, err := f.ws.DB().QueryContext(CanonicalMaintenanceContext(f.ctx), `SELECT target_ref FROM resource_access_edges WHERE source_kind='artifact' AND source_id=?`, f.artifactID)
+	// Long prose is stored once and the edge keeps a sentinel. Resolve it so
+	// these assertions still see the original atom, including the prose body
+	// and its $anx-ref-text$ candidate.
+	rows, err := f.ws.DB().QueryContext(CanonicalMaintenanceContext(f.ctx), `SELECT `+resourceaccess.StoredAtomBodySQL("target_ref", "ref_external", true)+` FROM resource_access_edges WHERE source_kind='artifact' AND source_id=?`, f.artifactID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
 	out := map[string]bool{}
 	for rows.Next() {
-		var target string
+		var target []byte
 		if err := rows.Scan(&target); err != nil {
 			t.Fatal(err)
 		}
-		out[target] = true
+		out[string(target)] = true
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return out
 }

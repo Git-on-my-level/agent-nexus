@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"agent-nexus-core/internal/asklint"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/schema"
 )
@@ -198,7 +199,19 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 			writeError(w, http.StatusServiceUnavailable, "primitives_unavailable", "human attention withdrawal store is not configured")
 			return
 		}
-		stored, err = withdrawalStore.AppendHumanAttentionWithdrawal(r.Context(), actorID, requestEventID, req.Event)
+		withdraw := func(ctx context.Context) (map[string]any, error) {
+			event, err := withdrawalStore.AppendHumanAttentionWithdrawal(ctx, actorID, requestEventID, req.Event)
+			if err != nil {
+				return nil, err
+			}
+			return hygiene.attach(map[string]any{"event": event}), nil
+		}
+		status, response, withdrawErr := executeAtomicMutation(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, withdraw)
+		err = withdrawErr
+		if err == nil {
+			atomicReplay = &primitives.IdempotencyReplay{Status: status, Response: response}
+			stored, _ = response["event"].(map[string]any)
+		}
 	} else if typeValue == humanAttentionRequestedEventType {
 		store, ok := opts.primitiveStore.(interface {
 			AppendTaskAttentionEvent(context.Context, string, map[string]any) (map[string]any, error)
@@ -207,7 +220,27 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 			writeError(w, 503, "primitives_unavailable", "task attention store is not configured")
 			return
 		}
-		stored, err = store.AppendTaskAttentionEvent(r.Context(), actorID, req.Event)
+		r = withAskRequester(r)
+		atomicStore, supportsReplay := store.(interface {
+			AppendTaskAttentionEventWithReplay(context.Context, string, string, string, map[string]any, func(map[string]any) (int, map[string]any)) (primitives.IdempotencyReplay, error)
+		})
+		if key := strings.TrimSpace(req.RequestKey); key != "" && supportsReplay {
+			var hash string
+			hash, err = hashJSONPayload(req)
+			if err == nil {
+				var receipt primitives.IdempotencyReplay
+				receipt, err = atomicStore.AppendTaskAttentionEventWithReplay(r.Context(), actorID, key, hash, req.Event, func(event map[string]any) (int, map[string]any) {
+					response := eventCreateResponse(r.Context(), typeValue, event)
+					return askEventResponseStatus(response), hygiene.attach(response)
+				})
+				if err == nil {
+					atomicReplay = &receipt
+					stored, _ = receipt.Response["event"].(map[string]any)
+				}
+			}
+		} else {
+			stored, err = store.AppendTaskAttentionEvent(r.Context(), actorID, req.Event)
+		}
 	} else if atomicEvent {
 		store, ok := opts.primitiveStore.(interface {
 			AppendEventWithReplay(context.Context, string, string, string, map[string]any, map[string]any) (primitives.IdempotencyReplay, bool, error)
@@ -237,10 +270,17 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	if err != nil {
 		var duplicate *primitives.DuplicateAskError
 		if errors.As(err, &duplicate) {
-			// Redirect, never reject: the caller gets the ask it already has open.
+			// Redirect, never reject: the caller gets the ask it already has
+			// open, or the answer if that question was already decided.
 			existing, loadErr := opts.primitiveStore.GetEvent(r.Context(), duplicate.AskID)
 			if loadErr == nil {
-				writeJSON(w, http.StatusOK, hygiene.attach(map[string]any{"event": existing, "deduplicated": true}))
+				body := map[string]any{"event": existing, "deduplicated": true}
+				if duplicate.ResponseEventID != "" {
+					if response, responseErr := opts.primitiveStore.GetEvent(r.Context(), duplicate.ResponseEventID); responseErr == nil {
+						body["response"] = response
+					}
+				}
+				writeJSON(w, http.StatusOK, hygiene.attach(body))
 				return
 			}
 			err = loadErr
@@ -256,7 +296,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		if writeEventAppendContentionError(w, r, err) {
 			return
 		}
-		if writePrimitiveQuotaViolationError(w, err) {
+		if writeAskLintError(w, err) || writeAskReviewLinkError(w, err) || writePrimitiveQuotaViolationError(w, err) {
 			return
 		}
 		if errors.Is(err, primitives.ErrHumanAttentionAlreadyResponded) {
@@ -275,6 +315,10 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 			writeError(w, http.StatusNotFound, "not_found", "human attention request not found")
 			return
 		}
+		if errors.Is(err, primitives.ErrMutationReplayConflict) {
+			writeError(w, http.StatusConflict, "conflict", "request key conflicts with an existing receipt")
+			return
+		}
 		if !atomicEvent && errors.Is(err, primitives.ErrConflict) && strings.TrimSpace(req.RequestKey) != "" {
 			eventID := firstNonEmptyString(req.Event["id"])
 			existing, loadErr := opts.primitiveStore.GetEvent(r.Context(), eventID)
@@ -283,7 +327,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 					// A retry also retries closing the ask this one replaced.
 					withdrawSupersededAsk(r.Context(), opts, actorID, existing)
 				}
-				response := map[string]any{"event": existing}
+				response := eventCreateResponse(r.Context(), typeValue, existing)
 				status, payload, replayErr := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(response))
 				if writeIdempotencyError(w, replayErr) {
 					return
@@ -323,7 +367,8 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		return
 	}
 
-	status, payload, err := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(map[string]any{"event": stored}))
+	response := eventCreateResponse(r.Context(), typeValue, stored)
+	status, payload, err := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, askEventResponseStatus(response), hygiene.attach(response))
 	if writeIdempotencyError(w, err) {
 		return
 	}
@@ -335,6 +380,31 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		return
 	}
 	writeJSON(w, status, payload)
+}
+
+func eventCreateResponse(ctx context.Context, requestType string, stored map[string]any) map[string]any {
+	response := map[string]any{"event": stored}
+	var warning map[string]any
+	if lint, ok := stored["ask_lint"].(asklint.Result); ok {
+		delete(stored, "ask_lint")
+		response["ask_lint"] = lint
+		warning = primitives.AskReviewLintWarning(stored, lint)
+	} else {
+		warning = primitives.AskReviewLinkWarning(ctx, stored)
+	}
+	if answer := askEventPayload(stored)["ruling_answer"]; requestType == humanAttentionRequestedEventType && stored["type"] == "message_posted" && answer != nil {
+		response["answered_by_ruling"] = true
+		response["answer"] = answer
+		response["basis"] = askEventPayload(stored)["redirected_by_ruling"]
+		return response
+	}
+	if warning != nil {
+		response["warnings"] = []map[string]any{warning}
+	}
+	if requestType == humanAttentionRequestedEventType && stored["type"] == "message_posted" {
+		response["redirected"] = "tell"
+	}
+	return response
 }
 
 func isGenericAppendProtectedEventType(eventType string) bool {
@@ -501,4 +571,16 @@ func handleEventLifecycle(w http.ResponseWriter, r *http.Request, opts handlerOp
 		return
 	}
 	writeJSON(w, status, response)
+}
+
+func askEventPayload(event map[string]any) map[string]any {
+	payload, _ := event["payload"].(map[string]any)
+	return payload
+}
+
+func askEventResponseStatus(response map[string]any) int {
+	if response["answered_by_ruling"] == true {
+		return http.StatusOK
+	}
+	return http.StatusCreated
 }

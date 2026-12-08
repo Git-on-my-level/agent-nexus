@@ -8,6 +8,11 @@
 version: "0.6.0"
 
 enums:
+  private_access_mode:
+    enum_policy: strict
+    values: ["off", compare, "on"]
+    description: Selects the workspace resource authorization reader.
+
   host_bridge_job:
     enum_policy: strict
     values: [answers, wake, git, files, spool]
@@ -67,8 +72,10 @@ enums:
     enum_policy: strict
     description: >
       A proposal or free reply is answered; explicit review Approve and Reject actions
-      are approved and rejected; closing without an answer is acknowledged.
-    values: [answered, approved, rejected, acknowledged, needs_context, resolved]
+      are approved and rejected; closing without an answer is acknowledged; skipped
+      means the human cleared the decision without deciding it: nothing was ruled, the
+      owner keeps the work, and may ask again later if it still needs a decision.
+    values: [answered, approved, rejected, acknowledged, needs_context, resolved, skipped]
 
   board_column_key:
     enum_policy: strict
@@ -156,6 +163,13 @@ enums:
   event_group:
     enum_policy: strict
     values: [messages, topics, documents, boards, cards, curation, attention, notifications, runs, reviews, exceptions]
+
+  attention_request_kind:
+    enum_policy: open
+    description: >
+      Approval marks an approval ask for filing policy. Inbox and brief
+      project it as ask. Other legacy classifiers are accepted.
+    values: [ask, approval, review, escalate, report_review]
 
   provenance_source:
     enum_policy: open
@@ -498,6 +512,7 @@ resources:
       thread_id: { type: string, required: false, description: "Backing thread id for topic timeline and events." }
       document_refs: { type: "list<typed_ref>", required: true }
       board_refs: { type: "list<typed_ref>", required: true }
+      review_links: {type: "list<object>", required: false, description: "Stored review links followed by structured evidence, deduplicated by normalized URL."}
       related_refs: { type: "list<typed_ref>", required: true }
       created_at: { type: datetime, required: true }
       created_by: { type: string, required: true }
@@ -655,7 +670,7 @@ resources:
       thread_id: { type: string, required: false, description: "Backing thread id for board timeline and events." }
       document_refs: { type: "list<typed_ref>", required: true }
       card_refs: { type: "list<typed_ref>", required: true }
-      card_refs_truncated: { type: boolean, required: false, description: "Single-card create echoes only the created membership; list board cards for the collection." }
+      card_refs_truncated: { type: boolean, required: false, description: "Membership preview is partial. Board lists return at most 20 card refs; a create echo returns the created card. List board cards for the collection." }
       pinned_refs: { type: "list<typed_ref>", required: true }
       created_at: { type: datetime, required: true }
       created_by: { type: string, required: true }
@@ -865,8 +880,8 @@ reference_conventions:
       payload_must_include: ["subtype"]
 
     human_attention_requested:
-      refs_must_include: ["thread:<thread_id>"]
-      payload_must_include: ["kind", "title", "subject_ref", "requester_actor_id", "response_proposals"]
+      payload_must_include: ["kind", "title", "requester_actor_id"]
+      payload_kind: { type: string, ref: enums.attention_request_kind }
       optional_payload:
         situation: {type: string, description: "Plain words: the baseline, what changed and the key numbers; at most 4000 characters."}
         impact: {type: string, description: "Who or what is affected: users, money, risk or time; at most 4000 characters."}
@@ -876,13 +891,20 @@ reference_conventions:
         alternatives:
           type: list<object>
           description: "At most 5 {action, consequence} objects; action at most 240 characters, consequence at most 4000. Both required."
-        if_no_answer: {type: string, description: "Default or blocked work and by when; at most 4000 characters. by remains the machine-readable decision deadline."}
+        if_no_answer: {type: string, description: "Prose for the reader; at most 4000 characters."}
+        review_links:
+          type: list<object>
+          description: "At most 8 {label, url, kind} entries. Label is 1 to 120 characters. URL is HTTP(S) without credentials or a same-origin /o/ path. Optional kind is pr, preview, screenshot, card, doc or link and is inferred when omitted. Core fills available slots from evidence, text and typed refs on creation."
+        review_links_waived:
+          type: string
+          description: "An explicit reason of at least 10 characters to file a review ask without a link."
+        topic: {type: string, description: "Optional slug grouping asks on Decide."}
+        default: {type: string, description: "Verbatim proposed answer to record at the deadline when stakes are reversible."}
         details: {type: string, description: "Technical Markdown, collapsed with evidence; at most 32000 characters."}
         by:
           description: >
             The requester's deadline for the human (review_by grammar, resolved from the
-            request event ts). Core derives decide_by and overdue_for from it. It is not a
-            promise by the agent.
+            request event ts). Ordinary asks without a deadline have a seven-day clock.
         blocks:
           description: >
             Typed refs (at most 20) this decision blocks. A blocks ref that reaches a
@@ -894,6 +916,9 @@ reference_conventions:
           description: "{irreversible, cost}: the requester's claim about what the decision risks. irreversible is a boolean; cost is free text of at most 80 characters. Shown as badges; never a sort key."
         supersedes:
           description: "event:<ask-id> of the requester's own open ask this one replaces. Core withdraws that ask when this one is stored, so the human sees one row."
+        facets: {type: object, description: "Optional matcher facets, up to 8 slug keys with string values of at most 80 characters."}
+        lint_waivers: {type: list<object>, description: "Per-rule {code, reason} waiver requests. Reasons are 10 to 500 characters."}
+        why_different: {type: string, description: "Explain changed facts in 20 to 500 characters when filing again."}
         again:
           description: "true files the ask even though the requester has the same question open or a standing ruling covers it, because the facts changed."
       one_question_one_row: >
@@ -909,14 +934,26 @@ reference_conventions:
         at most 80 Unicode characters (hard maximum 160). The CLI requires situation,
         impact and recommendation with why on new asks; --force --reason records an
         explicit override. These additive fields remain optional at the API boundary.
+        If a human has to look at something to decide (PR, preview, screenshot, doc, card),
+        attach it as review_links. For human-attention requests, including ask, review
+        and escalate, core checks the title and recommended action for a request to inspect
+        reviewable work. When an agent files such a request without a review link, core
+        returns a review_link_required warning by default. ANX_ASK_REVIEW_LINKS=enforce
+        returns HTTP 422, and off accepts it silently. Authenticated humans, valid
+        review_links_waived reasons and shared batch context links exempt the request.
         Technical detail belongs in details and evidence, collapsed by readers.
         Legacy asks without structured fields render from body, without migration.
 
     human_attention_responded:
       refs_must_include: ["inbox:<inbox_item_id>"]
       payload_must_include: ["inbox_item_id", "kind", "response_text", "outcome", "responding_actor_id"]
+      optional_payload:
+        skip_reason: {type: string, description: "Optional human feedback on a skip, up to 500 characters."}
+        basis: {type: string, description: "Absent for a human answer, default at the deadline, or ruling:<id> for a delegated answer."}
+        decided_for: {type: string, description: "Human actor for whom the answer was recorded."}
 
     human_attention_withdrawn:
+      description: Requester withdrawal closes an open ask without recording a human response. Core derives the withdrawal actor and request refs.
       refs_must_include: ["event:<request_event_id>"]
       payload_must_include: ["request_event_id", "request_event_ref", "withdrawn_by_actor_id", "reason"]
 
@@ -1386,21 +1423,6 @@ initiative_overview:
     - Open initiatives are selected before closed history, newest update first; counts describe the visible bounded candidate set and truncated declares that additional candidates exist.
     - Ref preview owner_display resolves workspace actor names, falling back to the owner ref. Board metadata requires independent board visibility.
     - Native preview url is a workspace-relative route. Hosted clients prefix it with /o/<org>/w/<ws>; absolute source URLs are used as-is. Never concatenate a hosted prefix onto an absolute URL.
-overview_brief:
-  route: GET /overview (brief)
-  section_limit: 5
-  throughput_hours: 24
-  fields: [status, generated_at, section_limit, throughput_hours, decisions, since_last_look, at_risk, machine, initiatives]
-  semantics:
-    - Five computed answers above the fold: what needs a decision, what changed since the previous visit, what is off track and why, whether agents are working, and where each initiative is. No field is hand-maintained and no section depends on a posted report.
-    - Derived only from rows the same request already loaded and already filtered - the bounded visit work snapshot, the assembled needs_you rows, since_you_last_looked and the agent roster. The brief adds no query, no new route and no O(workspace) pass; its cost is one pass over data already in memory.
-    - Counts describe the authorized set. Denied access lowers a count and never surfaces as a hidden-item hint; blocks counts only dependents the caller can see and is a lower bound.
-    - decisions ranks needs_you by blocking open work (1000 per visible dependent), then overdue (600) or due within 48 hours (300), then priority (critical/p0 320, high/p1 200, medium/p2 80, low/p3 20), then a blocked phase (150), then age at a third of a point per hour capped at 30 days (240); ties break oldest first then by id. Work priorities p0-p3 and the word spellings fold to one scale. Age tops out below critical so a stale question cannot outrank a fresh p0. reason carries at most three computed clauses.
-    - since_last_look groups changes against the previous visit baseline; first_visit distinguishes no baseline from no change. Groups are ordered and empty groups omitted. A completed-step row carries step_id, because two steps of one initiative share its ref.
-    - newly_blocked counts transitions, not current state: the visit snapshot records each card's phase, and a card already blocked at the previous visit, or one whose previous phase is unknown, is reported as updated. Editing a blocked card is not a new blocker.
-    - at_risk reports only past_promise rows with a computed reason, longest past first; a row without a computed reason is omitted.
-    - machine reuses the roster's derived states and the three-way silence split: stuck requires an open run or a held card, so offline and never-enrolled identities are not alarms. finished_24h and agents_finished_24h come from visible cards closed inside throughput_hours and survive a roster read failure.
-    - initiatives orders by the shared promise order (past_promise, no_promise, moving, digest, done) and reports by_state counts for all of them, so no_promise is visible as a gap rather than reported as moving.
 watch_trends:
   route: GET /watch/trends
   groups: [decisions, initiatives, loops]
@@ -1449,12 +1471,12 @@ possibly_moot:
   fields: [flagged, reason, sources, code, ask_ref, decided_at]
   shape: {flagged: boolean, reason: string, sources: integer, code: string, ask_ref: string, decided_at: timestamp}
   semantics:
-    - Emitted beside status_mismatch on card reads, lists, refs resolve, the plan response and the initiative overview, always present there as flagged false when not flagged. On inbox items the field appears only on an open ask-shaped item whose linked sources the page's resolver actually evaluated; anything else omits the key, so the scoped readmodel hydration mirrors the HTTP payload byte for byte.
+    - Emitted beside status_mismatch on card reads, lists, refs resolve, the plan response and the initiative overview, always present there as flagged false when not flagged. On inbox items the field appears only on an open ask-shaped item whose linked sources the page's resolver actually evaluated; anything else omits the key.
     - Only sources ANX has actually observed count as terminal: a done card, or a PR observed merged or closed through the observation cache. A card stored in backlog or ready is flagged possibly moot when at least one linked source is known and every linked source has reached a terminal state (done, cancelled, closed, merged, published or resolved). An open ask is flagged on the same rule over its subject_ref and related_refs.
     - Linked sources are the card's plan step refs and its related_refs annotation, resolved through the same batched evidence-backed resolution as plan facts; a PR URL resolves merged through the ingested observation that published it, never through a network fetch at read time.
     - Context-only refs (document, topic, board, thread) neither contribute to nor block the set. Every other linked source must be observed: a ref with no fact, an unresolved one (including a card invisible to the reader, or a ref dropped by the shared ref budget), or one whose workflow state is unknown withholds the linked-source rule entirely — an unobserved or unknown source never counts as terminal, and the evidence never names it. sources counts the known sources. Zero sources withholds the linked-source rule. The next-ask rule can flag with sources still zero.
     - reason is evidence, not advice; "all 2 linked sources are merged" uses the common source status when uniform, otherwise "all N linked sources are done". When the next-ask rule is what flags the card, reason is the code next_ask_decided. If both rules flag, reason stays the linked-source sentence and code carries next_ask_decided.
-    - The ask rule uses the phase the brief shows (placement), not the raw column key. A card placed in backlog, ready, in_progress, or review is flagged when its newest live note (the note brief.v1 shows as note; the same note supplies a note promise when it carries next) contains an explicit event:<id> ref to an inbox ask or review. Stored blocked is placed in in_progress and stored in_review is placed in review, so both are eligible. done and cancelled stay closed. The ref must resolve to a human_attention_requested the reader can see whose state is answered (including outcome resolved, but not needs_context), withdrawn, or expired (resolution or expires_at in the past; expiry is decided even when the outcome is needs_context). At most 8 event refs are read from that note, in appearance order. Prose that does not cite event:<id> is ignored. A newer note that does not cite the ref clears the flag. ask_ref is event:<id> and decided_at is the answer, withdrawal, or expiry instant. The linked-source rule stays on stored backlog and ready.
+    - The ask rule uses the phase the brief shows (placement), not the raw column key. A card placed in backlog, ready, in_progress, or review is flagged when its newest live note (the note brief.v1 shows as note; the same note supplies a note promise when it carries next) contains an explicit event:<id> ref to an inbox ask or review. Stored blocked is placed in in_progress and stored in_review is placed in review, so both are eligible. done and cancelled stay closed. The ref must resolve to a human_attention_requested the reader can see whose state is answered (including outcome resolved, but not needs_context or skipped), withdrawn, or expired (resolution or expires_at in the past; expiry is decided even when the outcome is needs_context). At most 8 event refs are read from that note, in appearance order. Prose that does not cite event:<id> is ignored. A newer note that does not cite the ref clears the flag. ask_ref is event:<id> and decided_at is the answer, withdrawal, or expiry instant. The linked-source rule stays on stored backlog and ready.
     - An ask the reader cannot see — hidden by the scoped events relation or by the same PM-private filter as other brief rows — does not flag and is not named. The evidence never reveals that a withheld ask was answered.
     - The ask lookup is skipped unless the latest note cites an event ref. It is one indexed seek per batch of at most 200 refs (brief_asks primary key, plus idx_events_handle_unique for a handle spelling), bounded by the page, never by workspace size.
     - Computation never mutates phase or closes anything. The flag only surfaces evidence so a human or agent can close the card or ask itself; it may be stale the moment it is computed and never suppresses asks or notifications on its own.
@@ -1485,17 +1507,22 @@ plan_health_inputs:
 # Compatibility: aliases is an exact-key alternate spelling of identifier_aliases.
 
 access_requests:
-  grants: [auth-admin]
-  statuses: [pending, approved, denied]
+  grants: [access.admin, asks.triage, asks.answer_under_ruling]
+  grant_aliases: {auth-admin: access.admin}
+  statuses: [pending, approved, denied, expired]
+  pending_ttl: 14d
   semantics:
-    - Agents request grants only for their authenticated principal with a reason.
-    - Requests are durable and idempotent per principal and grant; retries preserve the original reason and terminal decision.
-    - Only active humans approve or deny. Approval performs the existing auth-admin grant in the same transaction as the decision and Inbox response.
-    - Each request creates a review Inbox item. Its access_request_id, requested_grant and requester_principal_id correlate the structured request.
+    - Agents request grants only for their authenticated principal with a reason. One request may name several grants; asks.* grants are only for host agents and adapter names (claude, codex, cursor, omp, generic) cannot request access.admin.
+    - Grants the agent already holds are dropped from the request; a request that would add nothing fails with already_granted.
+    - While a pending request covers the remaining grants, a repeat returns it unchanged (same id, original reason). A denied, expired or approved request does not block a new one, so an agent can ask again after a denial or after a grant is revoked.
+    - A pending request expires 14 days after it was made. Expired requests stop being listed and counted, their Inbox item closes as lapsed, and the requester's await ends as expired.
+    - Only active humans approve or deny. Approval merges the requested grants into the agent's current grants (never removes one) through the same grant writer and audit as auth.grants.set, in the same transaction as the decision and Inbox response. Denial may carry a reason the agent can read.
+    - The auth audit log records access_request_submitted, access_request_approved, access_request_denied and access_request_expired, and approval also records agent_grants_changed with the request id.
+    - Each request creates a review Inbox item. Its access_request_id, requested_grant, requested_grants and requester_principal_id correlate the structured request.
     - The existing Inbox respond flow accepts approved or rejected for access requests; answered and acknowledged return 400 invalid_request without any response event or mutation.
     - Pending counts include requests and unexpired host enrollments awaiting completion (pending or approved).
     - Inbox correlation is server-owned in the persisted access-request row. Generic attention-event payload fields never authorize grants or choose their target.
-    - The requesting agent awaits access-request:<id> through the existing ask subscription and outcome stream. Approved exits 0 and denied exits 9. Another agent cannot read that request by typed ref, event id, or public event handle. The decision reuses the ask answer wake.
+    - The requesting agent awaits access-request:<id> through the existing ask subscription and outcome stream. Approved exits 0, denied exits 9 and expired exits 12. Another agent cannot read that request by typed ref, event id, or public event handle. The decision reuses the ask answer wake.
 
 visual_report_review:
   provenance_classes: [live, authored]
@@ -1530,43 +1557,21 @@ work_summary:
     - Inbox related_cards is a bounded batch of readable card previews, never an authority grant. Work search uses the same summary as work lists; document-only search contains no cards.
     - Inbox stream identity uses canonical summary inputs, creation and oldest-ask timestamps. Elapsed age, oldest_age, rolling digest windows and timer-only health changes never change event IDs; underlying plan, progress, ownership, due, movement, source and attention changes do.
 
-curation:
-  description: >
-    Quiet agent work, stored as curation_suggested events with payload.curation.
-    Agents apply or dismiss through POST /curation/proposals with resolution and rationale;
-    receipts are curation_receipt events. No curation path creates human attention, an inbox
-    item or a notification. Formula passes are bounded fallbacks; ANX runs no models.
-  payload:
-    curation:
-      action: { type: string, enum: [withdraw, merge, batch], required: true }
-      targets: { type: array, items: ref, required: true, description: "withdraw: [event:<ask id>]; merge: [duplicate card ref, kept card ref]; batch: 2-10 member ask event refs." }
-      key: { type: string, required: true, description: Stable key over action and sorted targets; one open proposal per key, none after dismissal. }
-      source: { type: string, enum: [formula, pm], required: true }
-      rationale: { type: string, required: true }
+private_access_index:
+  mode: enums.private_access_mode
+  semantics:
+    - An authenticated human session with access.admin can read and change the mode. Agent and service tokens cannot administer it.
+    - Off serves the legacy reader. Compare serves the legacy reader and measures private-reader differences when the index is ready. On serves the private reader with a row-scoped pending fence.
+    - A changed mode advances the authorization epoch and records an auth audit event in the same transaction. Setting the current mode leaves it and the audit log intact.
+    - A pending generation reports durable scan and cursor progress. Compare decisions and mismatch counts by kind are cumulative for the serving process and include the most recent mismatch time when known.
+
+grants:
+  values: [access.admin, asks.triage, asks.answer_under_ruling]
+  description: A human sets permissions for an agent name on a host. People hold all grants implicitly. The legacy auth_admin flag means access.admin.
   rules:
-    - Withdraw as moot reuses possibly_moot. Only sources observed as terminal count; one unknown or unresolved source means no proposal; sources are counted, never named.
-    - An agent may withdraw a moot ask through the scoped curation action; its receipt names the agent and the original request.
-    - Restricted asks and initiatives are never formula candidates, so a proposal never names a private ref or title.
-    - Merge duplicates compares at most 200 open initiatives by title token similarity or shared non-context refs (default threshold 0.8). Applying folds the duplicate into the kept card, preserving refs and asks; undo uses work unfold.
-    - Batch groups open, unbatched asks by subject, else thread, in groups of 2 to 10. An agent records the grouping server side (curation_batch_members); brief.v1 decisions then collapse the open members into one decision with a batch field, and undo removes the grouping. Answering that decision answers every still-open member.
-    - A reader sees a suggestion only when it can read every target. Agent brief.v1 lists curation_suggestions separately from decisions; humans read them quietly through the curation API.
-    - Accepted keys may start a fresh quiet generation when an undo makes their action a candidate again. Open keys dedupe; dismissed keys remain suppressed.
-    - Each pass reads at most 200 open asks, 200 open initiatives and 200 resolved refs.
-  applied_trail:
-    payload_must_include: ["curation_applied"]
-    fields:
-      proposal_event_id: { type: string, required: true }
-      action: { type: string, required: true }
-      targets: { type: array, items: ref, required: true }
-      rationale: { type: string, required: true, description: Agent reason for applying or dismissing the suggestion. }
-      applied_by: { type: string, required: true }
-      result: { type: string, enum: [applied, dismissed, failed, skipped], required: true }
-      undo: { type: object, required: false, description: Enough prior state to reverse the action (for merge the duplicate's prior phase). }
-  metrics:
-    window: Default 30 days, at most 90. Reads at most 2000 asks and 5000 notes; truncated marks a larger window.
-    s17: Weighted median hours from human_attention_requested to human_attention_responded; weight is 1 + count of payload.blocks refs. Curation proposals excluded.
-    s18: Of answered asks, share whose response_text equals response_proposals[0] and share with outcome needs_context; of asks, share withdrawn with a moot or overtaken reason 24h or more after filing.
-    s20: Per card thread, a note with next.at opens a promise; a later note without evidence that changes next.at moves it; a reset (note with evidence, a step status change, a linked step moving, or an observation) after the note meets it. A plan edit does not. Open promises past due are unmet with slip to now.
+    - Any process holding a host's key can claim any of its agent names, so a grant on a host agent is trusted to that whole machine. access.admin is never added to an adapter name on a host (claude, codex, cursor, omp, generic); an adapter that already holds it keeps it until a person removes it.
+    - Archiving an agent, by a person or by the inactivity sweep, clears its grants. Restoring it, or a host assertion that reuses an inactive name, never restores them; a person grants again.
+    - Grant writes may carry the grants the writer last read; a mismatch changes nothing and returns grants_conflict with the current grants.
 
 promises:
   description: >
@@ -1605,13 +1610,23 @@ brief:
   cli_output:
     command: anx orient --json
     result: The result field is the verbatim GET /brief brief.v1 object, without CLI-local keys.
+    rollup:
+      default: summary
+      full_flag: "--full"
+      description: >
+        anx orient --json requests GET /brief?rollup=summary unless --full is passed.
+        Text mode omits rollup and receives the server default full brief. summary keeps
+        each initiatives[] and loops[] rollup's total, by_state, past_promise, needing_viewer
+        and earliest_promise_at. children keeps at most 10 rows, past_promise first, then
+        needs_viewer, then existing order, with each child's nested rollup null. workstreams
+        is []. has_more is true when any row was dropped.
     workspace:
       location: Top-level CLI envelope field, separate from result; omitted by other commands.
       fields: [alias, base_url, source, other_aliases]
       description: Locally resolved workspace identity, selection source and other configured aliases. Adds no core read.
-  sections: [decisions, initiatives, daily_digest, your_asks, answered_for_you, curation_suggestions]
+  sections: [decisions, initiatives, daily_digest, your_asks, answered_for_you]
   section_limit: 50
-  decision_kinds: [ask, review, access, host, pm_proposal]
+  decision_kinds: [ask, review, access, host, ruling_proposal]
   initiative_outcome: Goal annotation label or metric, otherwise first summary line, trimmed to 280 Unicode code points.
   initiative_proposed: Computed boolean; true exactly for backlog placement, independent of promise health. No new phase or column.
   initiative_owner: Nullable first canonical assignee ref, matching work list, including implicit creator and assigned fallback responsibility; never inferred from the promise author. Unowned and fallback work is routed to daily_digest.
@@ -1621,8 +1636,9 @@ brief:
   initiative_order: "past_promise (longest past first), moving (soonest promise first), no_promise (oldest last evidence first), done (most recent first)."
   rules:
     - "Every count and ref is filtered by the reader's access; nothing reveals a withheld ref, title or value."
-    - "Reads are bounded: indexed lookups, at most section_limit rows per section, truncated flags when more exist."
+    - "List sections use bounded indexed lookups and read one row past their limit to detect truncation. FYI collapses repeated headlines from up to 40 candidate notes into at most 10 headlines. Its truncated flag is set when a distinct headline exceeds the display limit or a note remains beyond the candidate scan. No section counts a total."
     - "decide_by is derived from human_attention_requested payload.by; overdue_for is now minus decide_by when positive, 0 before, null without decide_by."
+    - "Each reader decision and batch member can include its own filing-time lint (policy_version, mode, findings) when findings were stored. The ask's why_different is included when supplied, and its lint_waivers are included when supplied alongside findings or why_different. Findings retain their stored redactions. This also applies to paginated and single-decision reads."
     - "followed_recommendation is true when the response text equals the first response proposal."
     - "For agent readers, an initiative carries yours: true when the calling agent is assigned to the card, participates in it, or authored its counted promise."
     - "A decision with a batch field stands for every open member the reader can see. Its inbox_item_id is the single respond target: POST /inbox/{inbox_item_id}/respond with one response_text, outcome and notify_mode records that same answer on every still-open member in one transaction and replays on the same idempotency key. A filed batch (key filed:<batch_id>) uses the derived inbox id inbox:{kind}:{thread}:{batch_id}:{anchor_event_id}, the same id the inbox projection stores, so the atomic batch path runs. An accepted curation batch uses inbox:curation-batch:<key>. Each member lists its own inbox_item_id, subject_ref and the blocks the reader can see. Members the reader cannot see are not listed, counted, or revealed by the answer; a batch with a hidden open member is not answerable."

@@ -20,6 +20,16 @@
         "doc"
       ]
     },
+    "attention_request_kind": {
+      "enum_policy": "open",
+      "values": [
+        "approval",
+        "ask",
+        "escalate",
+        "report_review",
+        "review"
+      ]
+    },
     "backing_scope": {
       "enum_policy": "strict",
       "values": [
@@ -134,7 +144,8 @@
         "approved",
         "needs_context",
         "rejected",
-        "resolved"
+        "resolved",
+        "skipped"
       ]
     },
     "lifecycle_state": {
@@ -152,6 +163,14 @@
         "p1",
         "p2",
         "p3"
+      ]
+    },
+    "private_access_mode": {
+      "enum_policy": "strict",
+      "values": [
+        "compare",
+        "off",
+        "on"
       ]
     },
     "provenance_source": {

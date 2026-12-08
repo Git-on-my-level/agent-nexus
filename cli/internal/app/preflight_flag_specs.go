@@ -94,8 +94,9 @@ func preflightFlagUsage(args []string, spec map[string]preflightFlagSpec) error 
 
 func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 	specs := map[string]map[string]preflightFlagSpec{
-		"host enroll": {"name": {kind: preflightFlagString}, "exclude": {kind: preflightFlagString}, "token": {kind: preflightFlagString}, "token-stdin": {kind: preflightFlagBool}, "plan": {kind: preflightFlagBool}},
-		"host revoke": {}, "host enrollments list": {}, "host enrollments approve": {}, "host enrollments deny": {},
+		"access index status": {},
+		"host enroll":         {"name": {kind: preflightFlagString}, "exclude": {kind: preflightFlagString}, "token": {kind: preflightFlagString}, "token-stdin": {kind: preflightFlagBool}, "plan": {kind: preflightFlagBool}},
+		"host revoke":         {}, "host enrollments list": {}, "host enrollments approve": {}, "host enrollments deny": {},
 		"host tokens list": {}, "host tokens revoke": {}, "auth admins list": {"limit": {kind: preflightFlagString}, "cursor": {kind: preflightFlagString}}, "auth admins grant": {}, "auth admins revoke": {},
 	}
 	addLayer := func(layer map[string]map[string]preflightFlagSpec) {
@@ -111,6 +112,7 @@ func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 		}
 	}
 	addLayer(map[string]map[string]preflightFlagSpec{
+		"orient":          {"full": {kind: preflightFlagBool}, "upkeep": {kind: preflightFlagBool}},
 		"await":           {"until": {kind: preflightFlagString}, "timeout": {kind: preflightFlagString}, "deadline": {kind: preflightFlagString}, "answers": {kind: preflightFlagBool}, "settle": {kind: preflightFlagString}, "all": {kind: preflightFlagBool}},
 		"context":         {"brief": {kind: preflightFlagBool}, "limit": {kind: preflightFlagString}, "cursor": {kind: preflightFlagString}},
 		"work start":      {},
@@ -120,7 +122,8 @@ func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 	})
 	for _, kind := range []string{"ask", "review", "escalate"} {
 		addLayer(map[string]map[string]preflightFlagSpec{kind: {
-			"preview":   {kind: preflightFlagBool},
+			"preview":     {kind: preflightFlagBool},
+			"review-link": {kind: preflightFlagString}, "no-review-link": {kind: preflightFlagBool},
 			"situation": {kind: preflightFlagString}, "impact": {kind: preflightFlagString}, "why": {kind: preflightFlagString}, "if-no-answer": {kind: preflightFlagString}, "details": {kind: preflightFlagString}, "alternative": {kind: preflightFlagString},
 			"template": {kind: preflightFlagString}, "force": {kind: preflightFlagBool}, "again": {kind: preflightFlagBool}, "irreversible": {kind: preflightFlagBool}, "cost": {kind: preflightFlagString}, "reason": {kind: preflightFlagString}, "supersedes": {kind: preflightFlagString}, "evidence": {kind: preflightFlagString}, "on-answer": {kind: preflightFlagString}, "webhook": {kind: preflightFlagString}, "delivery": {kind: preflightFlagString},
 			"recommend": {kind: preflightFlagString}, "alt": {kind: preflightFlagString},
@@ -134,10 +137,15 @@ func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 			"severity": {kind: preflightFlagString}, "actor-id": {kind: preflightFlagString},
 			"dry-run": {kind: preflightFlagBool},
 			"by":      {kind: preflightFlagString}, "blocks": {kind: preflightFlagString}, "priority": {kind: preflightFlagString},
+			"topic": {kind: preflightFlagString}, "default": {kind: preflightFlagString},
 		}})
 	}
 	// Lowest precedence: lifecycle verbs derived from the resource registry.
 	// `manualPreflightFlagSpecs` and `localHelperTopics` may still override.
+	addLayer(map[string]map[string]preflightFlagSpec{
+		"ask resolve": {"under": {kind: preflightFlagString}, "answer": {kind: preflightFlagString}},
+		"ask triage":  {"topic": {kind: preflightFlagString}, "priority": {kind: preflightFlagString}, "note": {kind: preflightFlagString}},
+	})
 	addLayer(derivedLifecyclePreflightSpecs())
 	addLayer(resourceRuntimePreflightSpecs())
 	for _, topic := range localHelperTopics {

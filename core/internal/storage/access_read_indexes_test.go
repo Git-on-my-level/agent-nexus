@@ -1,10 +1,10 @@
 package storage_test
 
 import (
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/storage"
+	"agent-nexus-core/internal/testutil/perfguard"
 	"context"
 	"encoding/json"
 	"testing"
@@ -30,7 +30,7 @@ func TestResourceAccessReadIndexMigration62(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = decide.NewStore(ws.DB()); err != nil {
+	if err := perfguard.InstallLegacyPM(ctx, ws.DB()); err != nil {
 		t.Fatal(err)
 	}
 	// Reconstruct v61: bodies exist, but neither PM nor inbox bodies have a
@@ -55,6 +55,7 @@ func TestResourceAccessReadIndexMigration62(t *testing.T) {
 	if _, err = ws.DB().Exec(`INSERT INTO derived_inbox_items(id,thread_id,category,trigger_at,generated_at,data_json) VALUES('migration-inbox',?,'ask','now','now',?)`, public["thread_id"], body); err != nil {
 		t.Fatal(err)
 	}
+	resetLegacyAccessLedgerForFixture(t, ws.DB())
 	if err = ws.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +118,7 @@ func TestResourceAccessProfileMigration63(t *testing.T) {
 	if _, err = ws.DB().Exec(`INSERT INTO hosts(id,slug,display_name,os_user,hostname,discovered_adapters_json,created_at) VALUES('migration-host','migration-host',?,'user','machine','[]','now')`, "See **"+private["ref"].(string)+"**"); err != nil {
 		t.Fatal(err)
 	}
+	resetLegacyAccessLedgerForFixture(t, ws.DB())
 	if err = ws.Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,7 @@
 
 Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_policy.yaml`.
 
-- Command count: 280
+- Command count: 279
 - Contract version: 0.6.0
 - OpenAPI version: 3.1.0
 
@@ -10,29 +10,29 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 
 | Group | Commands |
 | --- | --- |
+| access | 1 |
 | actors | 2 |
 | adapters | 5 |
-| agent | 8 |
+| agent | 11 |
 | agents | 4 |
 | artifacts | 10 |
-| ask | 4 |
+| ask | 7 |
 | asks | 4 |
-| attention | 8 |
-| auth | 22 |
+| attention | 2 |
+| auth | 23 |
 | boards | 13 |
 | bridge | 8 |
+| brief | 2 |
 | cards | 14 |
-| curation | 5 |
 | deliveries | 3 |
 | derived | 1 |
-| docs | 19 |
-| events | 8 |
+| docs | 20 |
+| events | 9 |
 | git | 5 |
 | home | 2 |
 | hook | 1 |
 | host | 18 |
-| inbox | 5 |
-| initiative | 2 |
+| inbox | 6 |
 | integrations | 7 |
 | lease | 4 |
 | meta | 9 |
@@ -41,11 +41,11 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | orient | 1 |
 | overview | 2 |
 | plan | 2 |
-| pm | 10 |
+| policy | 6 |
 | ref-edges | 1 |
 | refs | 1 |
 | report | 2 |
-| rulings | 4 |
+| rulings | 8 |
 | runs | 3 |
 | secret | 6 |
 | series | 4 |
@@ -56,20 +56,20 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | usage | 1 |
 | watch | 1 |
 | where | 1 |
-| work | 21 |
+| work | 20 |
 | workspace | 4 |
 
 ## Counts by Classification
 
 | Classification | Commands |
 | --- | --- |
-| exposed_read | 92 |
-| exposed_write | 75 |
-| gated_admin | 30 |
-| gated_sensitive | 13 |
+| exposed_read | 82 |
+| exposed_write | 67 |
+| gated_admin | 33 |
+| gated_sensitive | 11 |
 | unsupported_bootstrap_auth | 9 |
-| unsupported_interactive | 13 |
-| unsupported_other | 16 |
+| unsupported_interactive | 12 |
+| unsupported_other | 33 |
 | unsupported_shell_shaped | 26 |
 | unsupported_streaming | 6 |
 
@@ -77,16 +77,17 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 
 | Surface | Commands | Rule |
 | --- | --- | --- |
-| standalone default | 167 | exposed_read + exposed_write + adapted |
-| hosted default | 64 | explicit read-only private-app allowlist |
-| gated | 43 | requires explicit admin/sensitive policy scope |
+| standalone default | 149 | exposed_read + exposed_write + adapted |
+| hosted default | 59 | explicit read-only private-app allowlist |
+| gated | 44 | requires explicit admin/sensitive policy scope |
 | adapted | 0 | provider compatibility adapters |
-| unsupported | 70 | not represented as direct MCP tools in v1 |
+| unsupported | 86 | not represented as direct MCP tools in v1 |
 
 ## Command Inventory
 
 | Command | Group | Method | Path | Classification | Reason |
 | --- | --- | --- | --- | --- | --- |
+| access.index.status | access | GET | /auth/access/index | gated_admin | private access index mode and scan status are administrative and human-only |
 | actors.create | actors | POST | /actors | unsupported_bootstrap_auth | dev-only actor registration is not an MCP auth path |
 | actors.list | actors | GET | /actors | gated_admin | actor inventory is auth-administrative |
 | adapters.declare | adapters | POST | /adapters | gated_admin | Explicitly grant a host agent permission to write named series; core rechecks administration transactionally. |
@@ -94,6 +95,9 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | adapters.list | adapters | GET | /adapters | gated_admin | Inspect explicitly declared series grants; administration is required by core. |
 | adapters.revoke | adapters | POST | /adapters/{name}/revoke | gated_admin | Withdraw a series grant; requires current workspace administration. |
 | adapters.token | adapters | POST | /adapters/{name}/token | gated_sensitive | Return a short-lived credential for the owning enrolled agent; never expose by default. |
+| agent.handoffs.ack | agent | POST | /agent-handoffs/{handoff_id}/ack | unsupported_other | Addressed handoffs are available through the CLI and workspace API; MCP exposure requires separate qualification. |
+| agent.handoffs.get | agent | GET | /agent-handoffs/{handoff_id} | unsupported_other | Addressed handoffs are available through the CLI and workspace API; MCP exposure requires separate qualification. |
+| agent.handoffs.send | agent | POST | /agent-handoffs | unsupported_other | Addressed handoffs are available through the CLI and workspace API; MCP exposure requires separate qualification. |
 | agent.inbox.answers.read | agent | POST | /agent-inbox/answers/read | exposed_write | ordinary authenticated agent per-answer read state write |
 | agent.inbox.asks.list | agent | GET | /agent-inbox/asks | exposed_read | requester-scoped, keyset-paginated human attention inbox projection |
 | agent.inbox.subscribe | agent | POST | /agent-inbox/subscriptions | unsupported_other | Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification |
@@ -120,29 +124,33 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | asks.batch.create | ask | POST | /asks/batch | unsupported_other | Ask batch filing is available through the CLI and HTTP API; MCP exposure requires separate qualification |
 | asks.delivery | asks | POST | /asks/{ask_id}/delivery | unsupported_other | Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification |
 | asks.get | asks | GET | /asks/{ask_id} | unsupported_other | Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification |
+| asks.lint | ask | POST | /ask-lint | unsupported_other | Draft checking is available through the CLI and workspace API. |
+| asks.policy.confirm | policy | POST | /ask-policy/{version}/confirm | unsupported_other | Policy versions are confirmed through the human review workflow. |
+| asks.policy.edit | policy | PUT | /ask-policy | unsupported_other | Direct policy edits require a human principal through the workspace API. |
+| asks.policy.history | policy | GET | /ask-policy/versions | unsupported_other | Policy revision history is available through the CLI and workspace API. |
+| asks.policy.propose | policy | POST | /ask-policy/propose | unsupported_other | Use the CLI proposal workflow to collect evidence and file a merge patch. |
+| asks.policy.reject | policy | POST | /ask-policy/{version}/reject | unsupported_other | Policy versions are rejected through the human review workflow. |
+| asks.policy.show | policy | GET | /ask-policy | unsupported_other | Workspace filing policy is available through the CLI and workspace API. |
 | asks.presentation.get | ask | GET | /asks/{ask_id}/presentation | exposed_read | Scoped point read of ask presentation and concurrency token. |
+| asks.resolve | ask | POST | /asks/{ask_id}/resolve | gated_admin | answers under a ruling require a live grant |
 | asks.retire | ask | POST | /asks/{ask_id}/retire | exposed_write | Current curator authorization, resource visibility, atomic withdrawal or fenced undo, and replay. |
 | asks.revise | ask | POST | /asks/{ask_id}/revise | exposed_write | Strict presentation allowlist, current curator authorization, concurrency and atomic replay. |
 | asks.stream | asks | GET | /stream/asks/{ask_id} | unsupported_streaming | SSE stream needs a bounded read adapter before MCP exposure |
 | asks.subscribe | asks | POST | /asks/{ask_id}/subscriptions | unsupported_other | Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification |
-| attention.agent.get | attention | GET | /attention/agent | exposed_read | Read the workspace's human-designated attention agent. |
-| attention.agent.set | attention | PUT | /attention/agent | unsupported_interactive | Only a human may designate the workspace attention agent. |
+| asks.triage | ask | POST | /asks/{ask_id}/triage | gated_admin | ask triage requires a live grant |
 | attention.changes | attention | GET | /attention/changes | exposed_read | Bounded principal-scoped dashboard changes without advancing visit markers. |
-| attention.feedback.create | attention | POST | /attention/feedback | unsupported_interactive | Attention feedback records human judgment and requires a human principal. |
-| attention.feedback.list | attention | GET | /attention/feedback | exposed_read | Workspace feedback available to agents under canonical resource visibility. |
-| attention.items | attention | GET | /attention/items | exposed_read | Bounded recipient-scoped attention placements and mandatory human asks. |
-| attention.place | attention | POST | /attention/placements | exposed_write | Reversible attention placement with a reason and optional replay key. |
 | attention.visits | attention | POST | /attention/visits | exposed_write | Advance only the authenticated agent's own dashboard visit marker. |
 | auth.access-requests.approve | auth | POST | /auth/access-requests/{request_id}/approve | unsupported_interactive | human-only privileged grant approval requires human judgment |
 | auth.access-requests.deny | auth | POST | /auth/access-requests/{request_id}/deny | unsupported_interactive | human-only privileged grant denial requires human judgment |
 | auth.access-requests.list | auth | GET | /auth/access-requests | unsupported_interactive | human-only pending access inventory |
-| auth.access-requests.request | auth | POST | /auth/access-requests | exposed_write | self-scoped privileged grant request; approval remains human-only |
+| auth.access-requests.request | auth | POST | /auth/access-requests | exposed_write | self-scoped grant request (access.admin, asks.triage, asks.answer_under_ruling); approval remains human-only |
 | auth.access-requests.summary | auth | GET | /auth/access/summary | unsupported_interactive | human-only pending access inventory count |
 | auth.admins.grant | auth | POST | /auth/admins/{principal_id}/grant | gated_admin | delegating auth-admin requires a human principal |
 | auth.admins.list | auth | GET | /auth/admins | gated_admin | explicit agent grant inventory is administrative |
 | auth.admins.revoke | auth | POST | /auth/admins/{principal_id}/revoke | gated_admin | withdrawing auth-admin requires a human principal |
 | auth.audit.list | auth | GET | /auth/audit | gated_admin | auth audit inventory is administrative |
 | auth.bootstrap.status | auth | GET | /auth/bootstrap/status | unsupported_bootstrap_auth | bootstrap status is part of registration ceremony |
+| auth.grants.set | auth | PUT | /auth/principals/{principal_id}/grants | gated_admin | only a human can change agent permissions |
 | auth.invites.create | auth | POST | /auth/invites | gated_admin | invite issuance is administrative |
 | auth.invites.list | auth | GET | /auth/invites | gated_admin | invite inventory is administrative |
 | auth.invites.revoke | auth | POST | /auth/invites/{invite_id}/revoke | gated_admin | invite revocation is administrative |
@@ -158,10 +166,10 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | boards.archive | boards | POST | /boards/{board_id}/archive | exposed_write | ordinary reversible board lifecycle write |
 | boards.cards.batch_add | boards | POST | /boards/{board_id}/cards/batch | exposed_write | ordinary board card creation |
 | boards.cards.get | boards | GET | /boards/{board_id}/cards/{card_id} | exposed_read | board-scoped card read |
-| boards.cards.list | boards | GET | /boards/{board_id}/cards | exposed_read | board card inventory read |
+| boards.cards.list | boards | GET | /boards/{board_id}/cards | exposed_read | paged board card inventory; follow next_cursor |
 | boards.create | boards | POST | /boards | exposed_write | ordinary board creation |
 | boards.get | boards | GET | /boards/{board_id} | exposed_read | board read |
-| boards.list | boards | GET | /boards | exposed_read | board inventory read |
+| boards.list | boards | GET | /boards | exposed_read | paged board inventory; summaries do not hydrate every card |
 | boards.patch | boards | PATCH | /boards/{board_id} | exposed_write | ordinary board update with concurrency controls |
 | boards.purge | boards | POST | /boards/{board_id}/purge | gated_sensitive | permanent deletion is destructive |
 | boards.restore | boards | POST | /boards/{board_id}/restore | exposed_write | ordinary reversible board lifecycle write |
@@ -176,11 +184,13 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | bridge.start | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
 | bridge.status | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
 | bridge.stop | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
+| brief.decisions.get | brief | GET | /brief/decisions/{ask_id} | unsupported_other | Decide reads one open ask the brief cap left out. Agents keep using brief.get. |
+| brief.decisions.list | brief | GET | /brief/decisions | unsupported_other | Decide pages open asks past the brief cap. Agents keep using brief.get. |
 | brief.get | orient | GET | /brief | exposed_read | brief.v1: the caller's decisions, initiatives against promises, own asks and answers. |
 | cards.archive | cards | POST | /cards/{card_id}/archive | exposed_write | ordinary reversible card lifecycle write |
 | cards.create | cards | POST | /cards | exposed_write | ordinary card creation |
 | cards.get | cards | GET | /cards/{card_id} | exposed_read | card read |
-| cards.list | cards | GET | /cards | exposed_read | card inventory read |
+| cards.list | cards | GET | /cards | exposed_read | paged card inventory; follow next_cursor when limit is set |
 | cards.move | cards | POST | /cards/{card_id}/move | exposed_write | ordinary card board-position write |
 | cards.patch | cards | PATCH | /cards/{card_id} | exposed_write | ordinary card update with concurrency controls |
 | cards.purge | cards | POST | /cards/{card_id}/purge | gated_sensitive | permanent deletion is destructive |
@@ -191,11 +201,6 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | cards.revisions.list | cards | GET | /cards/{card_id}/revisions | exposed_read | card revision inventory read |
 | cards.timeline | cards | GET | /cards/{card_id}/timeline | exposed_read | bounded card timeline projection |
 | cards.trash | cards | POST | /cards/{card_id}/trash | exposed_write | ordinary reversible card lifecycle write |
-| curation.candidates | curation | GET | /curation/candidates | exposed_read | Bounded curation candidates a PM reviews before proposing; read only. |
-| curation.metrics | curation | GET | /curation/metrics | exposed_read | Counts only; no titles or refs. |
-| curation.propose | curation | POST | /curation/proposals | exposed_write | Agent-only curation resolution applies or dismisses quiet suggestions and records a receipt; never creates human attention. |
-| curation.run | curation | POST | /curation/run | gated_admin | Workspace-wide formula pass that core also runs on its own schedule. |
-| curation.ungroup | curation | POST | /curation/ungroup | exposed_write | Authenticated agent or human reverses delivery grouping without answering or withdrawing asks. |
 | deliveries.claim | deliveries | POST | /deliveries/claim | unsupported_other | Delivery claims belong to the owning adapter's runtime, not an MCP tool call |
 | deliveries.list | deliveries | GET | /deliveries | exposed_read | The caller's own queued notifications and wake deliveries, bounded by limit. |
 | deliveries.receipt | deliveries | POST | /deliveries/{delivery_id}/receipt | unsupported_other | Delivery receipts belong to the owning adapter's runtime, not an MCP tool call |
@@ -208,6 +213,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | docs.comments.update | docs | PATCH | /docs/{document_id}/comments/{comment_id} | exposed_write | author edit of a document comment |
 | docs.create | docs | POST | /docs | exposed_write | ordinary document creation |
 | docs.get | docs | GET | /docs/{document_id} | exposed_read | document read |
+| docs.lifecycle_many | docs | POST | /docs/lifecycle | unsupported_other | bulk lifecycle transport for the web UI; agents use the single-document lifecycle tools |
 | docs.list | docs | GET | /docs | exposed_read | document inventory read |
 | docs.patch | docs | PATCH | /docs/{document_id} | exposed_write | ordinary document update with concurrency controls |
 | docs.purge | docs | POST | /docs/{document_id}/purge | gated_sensitive | permanent deletion is destructive |
@@ -222,6 +228,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | events.archive | events | POST | /events/{event_id}/archive | exposed_write | ordinary reversible event lifecycle write |
 | events.create | events | POST | /events | exposed_write | ask withdrawal is an agent write restricted by the server to the requester's own open asks |
 | events.get | events | GET | /events/{event_id} | exposed_read | event read |
+| events.lifecycle_many | events | POST | /events/lifecycle | unsupported_other | bulk lifecycle transport for the web UI; agents use the single-event lifecycle tools |
 | events.list | events | GET | /events | exposed_read | bounded event inventory read |
 | events.restore | events | POST | /events/{event_id}/restore | exposed_write | ordinary reversible event lifecycle write |
 | events.stream | events | GET | /stream/events | unsupported_streaming | SSE stream needs a bounded read adapter before MCP exposure |
@@ -256,10 +263,9 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | inbox.get | inbox | GET | /inbox/{inbox_id} | exposed_read | inbox item read |
 | inbox.list | inbox | GET | /inbox | exposed_read | bounded inbox inventory read |
 | inbox.respond | inbox | POST | /inbox/{inbox_id}/respond | unsupported_interactive | human-only response submission requires human judgment |
+| inbox.respond_many | inbox | POST | /inbox/responses | unsupported_interactive | human-only bulk response submission requires human judgment |
 | inbox.stream | inbox | GET | /stream/inbox | unsupported_streaming | SSE stream needs a bounded read adapter before MCP exposure |
 | inbox.summary | inbox | GET | /inbox/summary | exposed_read | workspace-local count and bounded human asks visible to the caller |
-| initiative.promote | initiative | POST | /work/{card_ref}/promote | exposed_write | Deprecated move-to-root alias with an audit reason; board roles no longer define initiatives. |
-| initiative.retire | initiative | POST | /work/{card_ref}/retire | exposed_write | Retire membership and optionally group atomically with an audit reason; agents may act. |
 | integrations.bind | integrations | LOCAL |  | unsupported_shell_shaped | Local opt-in harness/Git configuration or callback; never a remote MCP action. |
 | integrations.disable | integrations | LOCAL |  | unsupported_shell_shaped | Local CLI harness configuration or stdin hook; never a remote MCP action. |
 | integrations.enable | integrations | LOCAL |  | unsupported_shell_shaped | Local CLI harness configuration or stdin hook; never a remote MCP action. |
@@ -289,24 +295,18 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | overview.get | overview | GET | /overview | exposed_read | Executive Overview projection shared with the web UI and CLI. |
 | plan.set | plan | PUT | /cards/{card_id}/plan | exposed_write | Replace a local initiative plan with a card concurrency token; no upstream source writes. |
 | plan.show | plan | GET | /cards/{card_id}/plan | exposed_read | Read a principal-scoped initiative plan and computed state. |
-| pm.actions.acknowledge | pm | POST | /pm/actions/{action_id}/acknowledge | exposed_write | Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority. |
-| pm.actions.get | pm | GET | /pm/actions/{action_id} | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
-| pm.actions.list | pm | GET | /pm/actions | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
-| pm.actions.reconcile | pm | POST | /pm/actions/{action_id}/reconcile | exposed_write | Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority. |
-| pm.context | pm | GET | /pm/context | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
-| pm.decisions.answer | pm | POST | /pm/decisions/{decision_id}/answer | gated_sensitive | Human approval or consequential source handoff; explicit exposure never bypasses core authorization. |
-| pm.decisions.create | pm | POST | /pm/decisions | exposed_write | Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority. |
-| pm.decisions.dispatch | pm | POST | /pm/decisions/{decision_id}/dispatch | gated_sensitive | Human approval or consequential source handoff; explicit exposure never bypasses core authorization. |
-| pm.decisions.get | pm | GET | /pm/decisions/{decision_id} | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
-| pm.decisions.list | pm | GET | /pm/decisions | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
 | ref_edges.list | ref-edges | GET | /ref-edges | exposed_read | reference edge inventory read |
 | refs.resolve | refs | POST | /refs/resolve | exposed_read | Read-only batch ref previews; core preserves unknown refs and enforces per-resource visibility. |
 | report.preview | report | POST | /reports/preview | exposed_read | bounded live materialization of an unsaved report without persistence |
 | report.render | report | GET | /docs/{document_id}/report | exposed_read | authorized live dashboard projection read |
-| rulings.applied | rulings | POST | /rulings/{ruling_id}/applied | unsupported_other | Bookkeeping the CLI does for an ask it settled against a ruling before filing; not an agent action. |
+| rulings.confirm | rulings | POST | /rulings/{ruling_id}/confirm | unsupported_other | Humans confirm in Decide; an agent uses the CLI confirm command, citing an ask that lists each ruling's content digest and that a human answered Confirm all. |
 | rulings.create | rulings | POST | /rulings | unsupported_other | Human-only: a standing ruling answers later asks in the human's name, so an agent tool must not create one. |
 | rulings.list | rulings | GET | /rulings | exposed_read | One bounded page of standing rulings, scoped to rulings whose source ask the caller can read; an agent checks it before asking. |
+| rulings.projection | rulings | GET | /rulings/projection | unsupported_other | Internal page of the CLI projection; the CLI owns workspace fan-out, identity binding and cache consistency. |
+| rulings.propose | rulings | POST | /rulings/propose | unsupported_other | Use the CLI proposal command for date-ID selection, file input and workspace collision checks. |
 | rulings.revoke | rulings | POST | /rulings/{ruling_id}/revoke | unsupported_other | Human-only: revoking a standing ruling is the human's decision, made in Decide. |
+| rulings.test | rulings | POST | /rulings/{ruling_id}/matcher/test | unsupported_other | Use the CLI test workflow to evaluate a sample ask against a stored matcher. |
+| rulings.withdraw | rulings | POST | /rulings/withdraw | unsupported_other | Use the CLI withdraw command, which withdraws related proposals together and refreshes the cached projection. |
 | runs.get | runs | GET | /runs/{run_id} | exposed_read | run reports are workspace presence data |
 | runs.list | runs | GET | /runs | exposed_read | run reports are workspace presence data |
 | runs.upsert | runs | POST | /runs | unsupported_other | runs are reported by local launchers through anx runs ingest, not by MCP clients |
@@ -348,9 +348,8 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | work.create | work | POST | /work | exposed_write | Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority. |
 | work.fold | work | POST | /work/{card_ref}/fold | exposed_write | Transfer references and archive with a reversible scoped snapshot. |
 | work.get | work | GET | /work/{card_ref} | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
-| work.group | work | POST | /work/{card_ref}/group | exposed_write | Deprecated stored-parent move alias; plan steps no longer define hierarchy. |
 | work.list | work | GET | /work | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
-| work.move | work | POST | /work/{card_ref}/move | unsupported_other | Use the work-tree CLI surface; no MCP move adaptation is included in this phase. |
+| work.move | work | POST | /work/{card_ref}/move | exposed_write | Move a card under a parent, to top level or to Unsorted; promoting or retiring an initiative needs an audit reason. |
 | work.observations.list | work | GET | /work/{card_ref}/observations | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |
 | work.observations.submit | work | POST | /work/{card_ref}/observations | exposed_write | Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority. |
 | work.participants.list | work | GET | /work/{card_ref}/participants | exposed_read | Read task-scoped participation after core privacy checks; other agents' session identifiers remain private. |

@@ -43,6 +43,21 @@
   },
   {
     "method": "POST",
+    "path": "/agent-handoffs",
+    "policy": "reference-write"
+  },
+  {
+    "method": "GET",
+    "path": "/agent-handoffs/{handoff_id}",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/agent-handoffs/{handoff_id}/ack",
+    "policy": "reference-write"
+  },
+  {
+    "method": "POST",
     "path": "/agent-inbox/answers/read",
     "policy": "reference-write"
   },
@@ -188,40 +203,8 @@
   },
   {
     "method": "GET",
-    "path": "/attention/agent",
-    "policy": "independent",
-    "reason": "Workspace-local principal setting; humans alone designate the attention agent."
-  },
-  {
-    "method": "PUT",
-    "path": "/attention/agent",
-    "policy": "independent",
-    "reason": "Workspace-local principal setting; humans alone designate the attention agent."
-  },
-  {
-    "method": "GET",
     "path": "/attention/changes",
     "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/attention/feedback",
-    "policy": "collection"
-  },
-  {
-    "method": "POST",
-    "path": "/attention/feedback",
-    "policy": "reference-write"
-  },
-  {
-    "method": "GET",
-    "path": "/attention/items",
-    "policy": "collection"
-  },
-  {
-    "method": "POST",
-    "path": "/attention/placements",
-    "policy": "reference-write"
   },
   {
     "method": "POST",
@@ -247,6 +230,12 @@
     "method": "POST",
     "path": "/auth/access-requests/{request_id}/deny",
     "policy": "record"
+  },
+  {
+    "method": "GET",
+    "path": "/auth/access/index",
+    "policy": "independent",
+    "reason": "Human-only workspace authorization status and aggregate scan metrics."
   },
   {
     "method": "GET",
@@ -404,6 +393,12 @@
     "reason": "Deployment, identity, credentials or telemetry service; no canonical board/card record ownership."
   },
   {
+    "method": "PUT",
+    "path": "/auth/principals/{principal_id}/grants",
+    "policy": "independent",
+    "reason": "Deployment, identity, credentials or telemetry service; no canonical board/card record ownership."
+  },
+  {
     "method": "POST",
     "path": "/auth/principals/{principal_id}/revoke",
     "policy": "independent",
@@ -490,6 +485,17 @@
     "path": "/brief",
     "policy": "collection",
     "reason": "Includes initiative membership changes hydrated through scoped events; before and after boards, card, thread and authored refs all constrain visibility."
+  },
+  {
+    "method": "GET",
+    "path": "/brief/decisions",
+    "policy": "collection",
+    "reason": "Pages open asks addressed to the reader with the same thread visibility as brief decisions. The recipient index seeks before the limit, so the count cannot include another owner's asks."
+  },
+  {
+    "method": "GET",
+    "path": "/brief/decisions/{ask_id}",
+    "policy": "record"
   },
   {
     "method": "GET",
@@ -593,31 +599,6 @@
   },
   {
     "method": "GET",
-    "path": "/curation/candidates",
-    "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/curation/metrics",
-    "policy": "collection"
-  },
-  {
-    "method": "POST",
-    "path": "/curation/proposals",
-    "policy": "reference-write"
-  },
-  {
-    "method": "POST",
-    "path": "/curation/run",
-    "policy": "maintenance"
-  },
-  {
-    "method": "POST",
-    "path": "/curation/ungroup",
-    "policy": "reference-write"
-  },
-  {
-    "method": "GET",
     "path": "/deliveries",
     "policy": "independent",
     "reason": "Principal/channel authority controls queue admission. All claim/history payload and source refs use the recipient's current resource policy; receipt acknowledgements redact all cached business content, including on retry. Covered by delivery producer revocation and HTTP history/receipt regressions."
@@ -667,6 +648,11 @@
   {
     "method": "PUT",
     "path": "/docs/{document_id}",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/docs/lifecycle",
     "policy": "record"
   },
   {
@@ -752,6 +738,11 @@
   {
     "method": "GET",
     "path": "/events/{event_id}",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/events/lifecycle",
     "policy": "record"
   },
   {
@@ -852,6 +843,11 @@
     "policy": "record"
   },
   {
+    "method": "POST",
+    "path": "/inbox/responses",
+    "policy": "record"
+  },
+  {
     "method": "GET",
     "path": "/livez",
     "policy": "independent",
@@ -923,56 +919,6 @@
     "method": "GET",
     "path": "/overview/changes",
     "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/actions",
-    "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/actions/{action_id}",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/acknowledge",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/actions/{action_id}/reconcile",
-    "policy": "record"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/context",
-    "policy": "collection"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions",
-    "policy": "collection"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions",
-    "policy": "reference-write"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions/{decision_id}",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/answer",
-    "policy": "record"
-  },
-  {
-    "method": "POST",
-    "path": "/pm/decisions/{decision_id}/dispatch",
-    "policy": "record"
   },
   {
     "method": "GET",
@@ -1250,11 +1196,6 @@
     "policy": "record"
   },
   {
-    "method": "POST",
-    "path": "/work/{card_ref}/group",
-    "policy": "record"
-  },
-  {
     "method": "GET",
     "path": "/work/{card_ref}/observations",
     "policy": "record"
@@ -1316,15 +1257,13 @@
   },
   {
     "method": "POST",
-    "path": "/work/{card_ref}/promote",
-    "policy": "record",
-    "reason": "Scoped card and destination boards; atomic membership and auditable event."
+    "path": "/asks/{ask_id}/resolve",
+    "policy": "reference-write"
   },
   {
     "method": "POST",
-    "path": "/work/{card_ref}/retire",
-    "policy": "record",
-    "reason": "Scoped card and destination boards; atomic membership and auditable event."
+    "path": "/asks/{ask_id}/triage",
+    "policy": "reference-write"
   },
   {
     "method": "GET",
@@ -1363,8 +1302,67 @@
     "policy": "reference-write"
   },
   {
+    "method": "GET",
+    "path": "/rulings/projection",
+    "policy": "collection",
+    "reason": "Bounded workspace membership and scoped operating-ruling provenance."
+  },
+  {
     "method": "POST",
-    "path": "/rulings/{ruling_id}/applied",
+    "path": "/rulings/propose",
+    "policy": "reference-write",
+    "reason": "Workspace member proposal with scoped prose references and a durable request key."
+  },
+  {
+    "method": "POST",
+    "path": "/rulings/{ruling_id}/confirm",
+    "policy": "reference-write",
+    "reason": "Confirmation of a visible proposal and its visible targets by a human, or by a member citing a readable ask naming the ruling that a human answered with Confirm."
+  },
+  {
+    "method": "POST",
+    "path": "/rulings/withdraw",
+    "policy": "reference-write",
+    "reason": "Proposer or human withdrawal of visible unconfirmed proposals with a durable request key."
+  },
+  {
+    "method": "POST",
+    "path": "/ask-lint",
+    "policy": "record"
+  },
+  {
+    "method": "GET",
+    "path": "/ask-policy",
+    "policy": "collection"
+  },
+  {
+    "method": "PUT",
+    "path": "/ask-policy",
     "policy": "reference-write"
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/propose",
+    "policy": "reference-write"
+  },
+  {
+    "method": "GET",
+    "path": "/ask-policy/versions",
+    "policy": "collection"
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/{version}/confirm",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/ask-policy/{version}/reject",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/rulings/{ruling_id}/matcher/test",
+    "policy": "record"
   }
 ]

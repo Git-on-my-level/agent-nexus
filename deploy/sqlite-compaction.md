@@ -11,6 +11,35 @@ filesystem in bounded `PRAGMA incremental_vacuum(N)` slices. An existing
 `auto_vacuum=NONE` file does not shrink on its own; it must be compacted once
 with this procedure.
 
+Phase 1 can roll back to v0.13.86 on workspaces that have only used those
+releases. Once Phase 2 applies migration 164, use Phase 1 or newer to open
+the workspace. Returning to v0.13.86 then requires a verified backup from
+before migration 164. See the
+[storage compression reference](../core/docs/storage-compression.md).
+
+## Admission ledger cleanup
+
+Open the workspace with a core that includes migration 163 and keep it running
+until the admission ledger cleanup finishes. Migration 163 switches the
+admission writers at startup. A background job then removes duplicate links
+and graph edges that account for roughly half the admission graph's packed
+footprint in workspaces dominated by those edges.
+
+Monitor `background_loop=admission_ledger1_retirement` in the core logs. Its
+`rows` field shows the work committed in each reporting interval. After the
+workspace has opened on this release, confirm completion with a read-only
+SQLite connection to `state.sqlite`. The following query must return `0`.
+
+```sql
+SELECT count(*) FROM sqlite_schema
+WHERE type = 'table' AND name = 'resource_access_admission_ledger1_retirement';
+```
+
+Then recheck `anx-sqlite-compact` free-space preflight and follow the offline
+procedure below. The job returns emptied pages to SQLite's freelist and lowers
+the live-page requirement for the copy. Compaction packs partially filled
+pages as well.
+
 ## Preconditions
 
 - A verified deployment backup exists outside the active volume, and its
@@ -177,16 +206,25 @@ workspaces into one maintenance action.
 
 ## Online reclaim after compaction
 
-Once the workspace runs on the compacted file, the normal watchdog tick can
-reclaim freed pages without another outage. It acts only when
-`PRAGMA auto_vacuum=2` and the freelist exceeds both the absolute and relative
-thresholds, then runs at most `ANX_SQLITE_INCREMENTAL_VACUUM_PAGES` (default
-2048 pages, 8 MiB at 4 KiB pages; maximum 65536) per tick with a short busy
-timeout. It is a
-no-op on `auto_vacuum=NONE` databases. See the
-[core runbook](../core/docs/runbook.md#sqlite-incremental-vacuum) for the
-threshold and timeout knobs. This online path does not convert an existing
-`auto_vacuum=NONE` file; use the offline procedure above for that.
+The watchdog reclaims free pages online on mode-2 databases, including newly
+created workspaces and compacted workspaces. The default free-page trigger is
+64 MiB with at least 10% free, or 256 MiB at any share. The watchdog also
+requires a nonbusy checkpoint, a WAL at or below the warning threshold, and
+no pinned WAL on the prior watchdog sample. The adaptive budget starts at 512
+pages and grows after fast batches up to 4,096 pages. A busy tick yields to
+workspace traffic.
+See the [core runbook](../core/docs/runbook.md#sqlite-incremental-vacuum) for the
+thresholds and time bounds.
+
+Phase 2 storage compression can free additional pages at the existing page size.
+`ANX_STORAGE_COMPRESSION=on anx-storage-compress --workspace <directory> --vacuum` rewrites eligible
+values and drains the freelist in mode 2. Phase 1 supports `--status` for that
+command and keeps packing disabled. `anx-sqlite-compact` also repacks
+unused space inside live pages and can convert existing mode-0 databases.
+Both compaction tools preserve encoded values byte for byte. A SQLite
+backup and restore retains the database's auto-vacuum setting.
+See the [storage compression reference](../core/docs/storage-compression.md)
+for the complete command and compatibility details.
 
 ## Self-host operators
 

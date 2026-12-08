@@ -109,7 +109,7 @@ func installDocumentAccessHistory(ctx context.Context, tx *sql.Tx) error {
 		// Owned artifacts reject lifecycle writes, and indexing a NULL content
 		// manifest or adding a trash reason only adds targets. Rebuild when a
 		// direct write could remove one.
-		`CREATE TRIGGER access_document_history_artifact_update AFTER UPDATE OF id,refs_json,metadata_json,content_refs_json,trash_reason ON artifacts WHEN (OLD.id IS NOT NEW.id OR OLD.refs_json IS NOT NEW.refs_json OR OLD.metadata_json IS NOT NEW.metadata_json OR (OLD.content_refs_json IS NOT NULL AND OLD.content_refs_json IS NOT NEW.content_refs_json) OR (OLD.trash_reason IS NOT NULL AND OLD.trash_reason IS NOT NEW.trash_reason)) AND EXISTS(SELECT 1 FROM document_revisions WHERE artifact_id IN (OLD.id,NEW.id)) BEGIN ` +
+		`CREATE TRIGGER access_document_history_artifact_update AFTER UPDATE OF id,refs_json,metadata_json,content_refs_json,trash_reason ON artifacts WHEN (OLD.id IS NOT NEW.id OR OLD.refs_json IS NOT NEW.refs_json OR OLD.metadata_json IS NOT NEW.metadata_json OR (OLD.content_refs_json IS NOT NULL AND ` + resourceaccess.ManifestColumnSQL("OLD.", "content_refs_json") + ` IS NOT ` + resourceaccess.ManifestColumnSQL("NEW.", "content_refs_json") + `) OR (OLD.trash_reason IS NOT NULL AND OLD.trash_reason IS NOT NEW.trash_reason)) AND EXISTS(SELECT 1 FROM document_revisions WHERE artifact_id IN (OLD.id,NEW.id)) BEGIN ` +
 			rebuild("SELECT document_id FROM document_revisions WHERE artifact_id IN (OLD.id,NEW.id)") + ` END`,
 		`CREATE TRIGGER access_document_history_document_delete AFTER DELETE ON documents BEGIN ` + removeOrphanSet("OLD.id") + ` END`,
 	}
@@ -294,7 +294,7 @@ func moveDocumentAccessEdges(ctx context.Context, tx *sql.Tx, kind, id, document
 		return 0, err
 	}
 	// Insert before delete in one transaction: no committed state lacks a target.
-	if _, err = tx.ExecContext(ctx, `INSERT INTO resource_access_edges(source_kind,source_id,target_ref) SELECT ?,?,target_ref FROM resource_access_edges WHERE rowid IN (SELECT value FROM json_each(?)) ON CONFLICT(source_kind,source_id,target_ref) DO NOTHING`, resourceaccess.DocumentHistoryKind, document, string(encoded)); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO resource_access_edges(source_kind,source_id,target_ref,ref_external) SELECT ?,?,target_ref,ref_external FROM resource_access_edges WHERE rowid IN (SELECT value FROM json_each(?)) ON CONFLICT(source_kind,source_id,target_ref) DO NOTHING`, resourceaccess.DocumentHistoryKind, document, string(encoded)); err != nil {
 		return 0, err
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM resource_access_edges WHERE rowid IN (SELECT value FROM json_each(?))`, string(encoded)); err != nil {

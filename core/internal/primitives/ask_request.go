@@ -1,11 +1,13 @@
 package primitives
 
 import (
+	"agent-nexus-core/internal/asklint"
+	"agent-nexus-core/internal/plans"
 	"agent-nexus-core/internal/schema"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -15,14 +17,11 @@ import (
 // AppendEvent remains available for historical import and structured requests.
 func (s *Store) AppendTaskAttentionEvent(ctx context.Context, actor string, event map[string]any) (map[string]any, error) {
 	body := cloneMap(event)
-	if strings.TrimSpace(anyStringValue(asMapValue(body["payload"])["subject_ref"])) == "" {
-		return nil, workInvalid("subject_ref is required")
-	}
 	prepared, err := prepareEventForInsert(actor, body)
 	if err != nil {
 		return nil, err
 	}
-	if s.quota.enabled() {
+	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
 		s.quotaMu.Lock()
 		defer s.quotaMu.Unlock()
 		if s.quota.MaxBlobBytes > 0 {
@@ -49,10 +48,17 @@ func (s *Store) AppendTaskAttentionEvent(ctx context.Context, actor string, even
 	return stored, nil
 }
 
-// askCompatibilityCardInput is the card an ask about a non-card subject
-// creates.
-func askCompatibilityCardInput(payload, body map[string]any) AddBoardCardInput {
-	return AddBoardCardInput{Title: firstNonEmpty(anyStringValue(payload["title"]), anyStringValue(body["summary"])), ColumnKey: "ready"}
+// AppendTaskAttentionEventWithReplay commits an ask or matcher-made fyi
+// with its original receipt in the same transaction.
+func (s *Store) AppendTaskAttentionEventWithReplay(ctx context.Context, actor, key, hash string, event map[string]any, render func(map[string]any) (int, map[string]any)) (IdempotencyReplay, error) {
+	return s.executeWithReplayStatus(ctx, "events.create", actor, key, hash, func(ctx context.Context) (int, map[string]any, error) {
+		stored, err := s.AppendTaskAttentionEvent(ctx, actor, event)
+		if err != nil {
+			return 0, nil, err
+		}
+		status, receipt := render(stored)
+		return status, receipt, nil
+	})
 }
 
 // appendTaskAttentionEventTx validates and inserts one task-addressed ask
@@ -62,22 +68,9 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 	payload := cloneMap(asMapValue(body["payload"]))
 	body["payload"] = payload
 	subject := strings.TrimSpace(anyStringValue(payload["subject_ref"]))
-	if subject == "" {
-		return nil, nil, workInvalid("subject_ref is required")
-	}
 	prepared, err := prepareEventForInsert(actor, body)
 	if err != nil {
 		return nil, nil, err
-	}
-	subjectType, _, err := schema.SplitTypedRef(subject)
-	if err != nil {
-		return nil, nil, workInvalid("subject_ref must be a typed reference")
-	}
-	compatibility := subjectType != "card"
-	if compatibility {
-		if err := s.CheckResourceValues(ctx, body); err != nil {
-			return nil, nil, err
-		}
 	}
 	var projectionThreads []string
 	var existing string
@@ -88,12 +81,14 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, err
 	}
-	if compatibility {
-		board, err := ensureAskSubjectBoardTx(ctx, tx, actor)
+	subjectType := ""
+	if subject != "" {
+		subjectType, _, err = schema.SplitTypedRef(subject)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, workInvalid("subject_ref must be a typed reference")
 		}
-		boardID := board.ID
+	}
+	if subjectType != "card" {
 		refs, err := normalizeStringSlice(body["refs"])
 		if err != nil {
 			return nil, nil, err
@@ -101,44 +96,32 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 		var related []string
 		if payload["related_refs"] != nil {
 			related, err = normalizeStringSlice(payload["related_refs"])
+			if err != nil {
+				return nil, nil, err
+			}
 		}
-		if err != nil {
-			return nil, nil, err
+		if subject != "" {
+			related = append(related, subject)
 		}
-		related = uniqueSortedStrings(append(related, subject))
-		evidence := uniqueSortedStrings(append(append(refs, related...), subject))
-		cardEvidence := append(append([]string{}, evidence...), "event:"+anyStringValue(prepared.Body["id"]))
 		if thread := anyStringValue(body["thread_id"]); thread != "" {
-			cardEvidence = append(cardEvidence, "thread:"+thread)
+			refs = append(refs, "thread:"+thread)
 		}
-		cardEvidence = uniqueSortedStrings(cardEvidence)
-		// These are evidence dependencies, not an instruction to reparent the
-		// legacy thread (several asks may share it).
-		prep, err := prepareBoardCardInsert(askCompatibilityCardInput(payload, body))
+		var thread string
+		subject, thread, projectionThreads, err = s.standingAskCardTx(ctx, tx, actor)
 		if err != nil {
 			return nil, nil, err
 		}
-		prep.Refs = cardEvidence
-		prep.RefsJSON, _ = json.Marshal(cardEvidence)
-		var card boardCardRow
-		_, card, err = s.execBoardCardInsert(ctx, tx, board, actor, boardID, prep)
-		if err != nil {
-			return nil, nil, err
-		}
-		if err = insertWorkMetadata(ctx, tx, card.CardID, actor, map[string]any{"source": map[string]any{"authority": "nexus"}, "related_refs": cardEvidence}); err != nil {
-			return nil, nil, err
-		}
-		projectionThreads = []string{board.ThreadID, card.ThreadID.String}
-		subject = "card:" + card.Handle.String
-		payload["related_refs"] = related
-		body["refs"] = uniqueSortedStrings(append(evidence, subject))
+		body["thread_id"] = thread
+		body["thread_ref"] = "thread:" + thread
+		body["refs"] = uniqueSortedStrings(append(append(refs, related...), subject, "thread:"+thread))
+		payload["related_refs"] = uniqueSortedStrings(related)
 	} else {
 		resolved, err := resolveResourceRef(ctx, tx, ResourceRefInput{Type: "card", Ref: subject})
 		if err != nil {
 			return nil, nil, err
 		}
-		var phase, archived, trashed string
-		err = tx.QueryRowContext(ctx, `SELECT `+projectedWorkStringSQL("phase", `c.column_key`)+`,COALESCE(c.archived_at,''),COALESCE(c.trashed_at,'') FROM cards c LEFT JOIN work_metadata m ON m.card_id=c.id LEFT JOIN work_observations o ON o.id=m.latest_observation_id WHERE c.id=?`, resolved.ID).Scan(&phase, &archived, &trashed)
+		var phase, archived, trashed, cardThread string
+		err = tx.QueryRowContext(ctx, `SELECT `+projectedWorkStringSQL("phase", `c.column_key`)+`,COALESCE(c.archived_at,''),COALESCE(c.trashed_at,''),COALESCE(c.thread_id,'') FROM cards c LEFT JOIN work_metadata m ON m.card_id=c.id LEFT JOIN work_observations o ON o.id=m.latest_observation_id WHERE c.id=?`, resolved.ID).Scan(&phase, &archived, &trashed, &cardThread)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -146,29 +129,65 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 			return nil, nil, ErrHumanAttentionAlreadyResponded
 		}
 		subject = resolved.CanonicalRef
-		if kind := strings.TrimSpace(anyStringValue(payload["kind"])); (kind == "" || kind == "ask") && payload["again"] != true && strings.TrimSpace(anyStringValue(payload["batch_id"])) == "" {
-			// One question, one row: a repeat by the same requester about the
-			// same card returns the open ask, and a question a standing ruling
-			// covers returns the ruling. An ask about a non-card subject (older
-			// clients) is left alone: each one names its own compatibility card.
-			requester := firstNonEmpty(strings.TrimSpace(anyStringValue(payload["requester_actor_id"])), actor)
-			duplicate, err := openDuplicateAskTx(ctx, tx, requester, strings.TrimSpace(anyStringValue(payload["recipient_actor_id"])), subject, anyStringValue(payload["title"]), strings.TrimPrefix(strings.TrimSpace(anyStringValue(payload["supersedes"])), "event:"), anyStringValue(prepared.Body["id"]))
+		if anyStringValue(body["thread_id"]) == "" && cardThread != "" {
+			refs, err := normalizeStringSlice(body["refs"])
 			if err != nil {
 				return nil, nil, err
 			}
-			if duplicate != "" {
-				return nil, nil, &DuplicateAskError{AskID: duplicate}
-			}
-			ruling, err := standingRulingForAskTx(ctx, tx, requester, anyStringValue(payload["title"]))
-			if err != nil {
-				return nil, nil, err
-			}
-			if ruling != nil {
-				return nil, nil, &RulingAppliedError{Ruling: *ruling}
-			}
+			body["thread_id"] = cardThread
+			body["refs"] = uniqueSortedStrings(append(refs, "thread:"+cardThread, subject))
 		}
 	}
-	payload["subject_ref"] = subject
+	var topic string
+	if raw, exists := payload["topic"]; exists {
+		var ok bool
+		topic, ok = raw.(string)
+		if !ok || !askTopic.MatchString(topic) {
+			return nil, nil, workInvalid("topic must be a slug")
+		}
+	}
+	kind := strings.TrimSpace(anyStringValue(payload["kind"]))
+	now := time.Now().UTC()
+	lintAsk, err := readAskLintPayload(payload, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	var proposals []string
+	if raw := payload["response_proposals"]; raw != nil {
+		proposals, err = normalizeStringSlice(raw)
+		if err != nil {
+			return nil, nil, workInvalid("response_proposals must be strings")
+		}
+	}
+	distinct := map[string]bool{}
+	for _, proposal := range proposals {
+		if proposal = strings.TrimSpace(proposal); proposal != "" {
+			distinct[proposal] = true
+		}
+	}
+	if kind == "" || kind == "ask" || kind == "approval" {
+		if choice, exists := payload["default"]; exists {
+			text, ok := choice.(string)
+			if !ok || text == "" || !slices.Contains(proposals, text) {
+				return nil, nil, workInvalid("default must equal one response proposal")
+			}
+		}
+		raw := anyStringValue(payload["by"])
+		if raw == "" {
+			payload["by"] = now.Add(plans.NoPromiseFallback).Format(time.RFC3339Nano)
+		}
+	}
+	var result *asklint.Result
+	var hits []matchedAskRuling
+	if (kind == "" || kind == "ask" || kind == "approval") && len(distinct) < 2 {
+		askToTell(body, payload, subject, "")
+	} else {
+		result, hits, err = s.prepareAskFilingTx(ctx, tx, actor, subject, anyStringValue(prepared.Body["id"]), body, payload, lintAsk, now)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	asMapValue(body["payload"])["subject_ref"] = subject
 	body["id"] = prepared.Body["id"]
 	prepared, err = prepareEventForInsert(actor, body)
 	if err != nil {
@@ -177,8 +196,34 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 	if err = insertPreparedEvent(ctx, tx, prepared); err != nil {
 		return nil, nil, err
 	}
+	if result != nil {
+		if err = storeAskLintTx(ctx, tx, anyStringValue(prepared.Body["id"]), *result, now); err != nil {
+			return nil, nil, err
+		}
+		prepared.Body["ask_lint"] = *result
+	}
+	if err = recordMatcherHitsTx(ctx, tx, anyStringValue(prepared.Body["id"]), hits, asMapValue(prepared.Body["payload"]), now); err != nil {
+		return nil, nil, err
+	}
+	if topic != "" && body["type"] == "human_attention_requested" {
+		if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET topic=? WHERE ask_id=?`, topic, prepared.Body["id"]); err != nil {
+			return nil, nil, err
+		}
+	}
+
 	if err = markTopicProjectionsDirtyTx(ctx, tx, projectionThreads, time.Now().UTC()); err != nil {
 		return nil, nil, err
 	}
 	return prepared.Body, projectionThreads, nil
+}
+
+func askToTell(body, payload map[string]any, subject, basis string) {
+	title := anyStringValue(payload["title"])
+	text := firstNonEmpty(anyStringValue(payload["situation"]), anyStringValue(payload["body"]), title)
+	body["type"], body["summary"] = "message_posted", title
+	tell := map[string]any{"kind": "fyi", "title": title, "text": text, "body": text, "subject_ref": subject}
+	if basis != "" {
+		tell["redirected_by_ruling"] = basis
+	}
+	body["payload"] = tell
 }

@@ -12,6 +12,7 @@ const outbox = await vi.hoisted(async () => {
   return {
     enqueueLocalMutation: vi.fn(async (entry) => entry),
     mutationConfirmations: writable({}),
+    mutationOutbox: writable([]),
   };
 });
 vi.mock("$lib/mutationOutbox.js", () => outbox);
@@ -22,6 +23,7 @@ import {
   NOT_A_DECISION_REASON,
   canRuleOn,
   enqueueNotADecision,
+  enqueueRulingConfirm,
   intend,
   notADecisionTarget,
   resetStandingAnswers,
@@ -31,6 +33,7 @@ import {
 } from "../../src/lib/standingRulings.js";
 import {
   NOT_A_DECISION,
+  RULING_CONFIRM,
   RULING_CREATE,
   RULING_REVOKE,
   sendStandingMutation,
@@ -55,8 +58,6 @@ describe("which decisions can be ruled on", () => {
       { ...ask, kind: "host" },
       { ...ask, kind: "pm_proposal" },
       { ...ask, batch: { count: 2 } },
-      { ...ask, curation: { action: "merge" } },
-      { ...ask, pmDecision: { id: "d1" } },
       { ...ask, accessRequestId: "a1" },
     ])
       expect(canRuleOn(other)).toBe(false);
@@ -193,7 +194,7 @@ describe("outbox senders", () => {
     });
     expect(client.rulingsRevoke).toHaveBeenCalledWith("r1");
     expect(
-      await sendStandingMutation(client, { operation: "curation.ungroup" }),
+      await sendStandingMutation(client, { operation: "events.create" }),
     ).toBeUndefined();
   });
 
@@ -205,4 +206,74 @@ describe("outbox senders", () => {
       ),
     ).rejects.toThrow("Ruling receipt is incomplete.");
   });
+});
+
+it("persists the confirmation key and requires a matching committed receipt", async () => {
+  await enqueueRulingConfirm({
+    id: "R-20261127-01",
+    question: "Use the new routing rule",
+    href: "/decide/ruling:R-20261127-01",
+    contentDigest: "R-20261127-01@1234567890abcdef",
+  });
+  const entry = outbox.enqueueLocalMutation.mock.calls[0][0];
+  expect(entry.operation).toBe(RULING_CONFIRM);
+  expect(entry.request.body.idempotency_key).toBe(entry.key);
+  expect(entry.request.body.expected_content_digest).toBe(
+    "R-20261127-01@1234567890abcdef",
+  );
+  expect(entry.request.body.expected_status).toBe("proposed");
+  const client = {
+    rulingsConfirm: vi
+      .fn()
+      .mockResolvedValueOnce({
+        ruling: { ruling_id: entry.request.id, status: "proposed" },
+      })
+      .mockResolvedValueOnce({
+        ruling: { ruling_id: entry.request.id, status: "active" },
+      }),
+  };
+  await expect(sendStandingMutation(client, entry)).rejects.toThrow("receipt");
+  await expect(sendStandingMutation(client, entry)).resolves.toMatchObject({
+    ruling: { status: "active" },
+  });
+  expect(client.rulingsConfirm.mock.calls).toEqual([
+    [entry.request.id, entry.request.body],
+    [entry.request.id, entry.request.body],
+  ]);
+});
+
+it("keeps another matcher mode and legacy confirmations open for review", async () => {
+  const id = "R-20261127-01";
+  const digest = `${id}@1234567890abcdef`;
+  const ruling = {
+    ruling_id: id,
+    status: "active",
+    content_digest: digest,
+    matcher: { mode: "live" },
+  };
+  const client = {
+    rulingsConfirm: vi.fn().mockRejectedValue({ status: 409 }),
+    getBriefDecision: vi.fn().mockResolvedValue({
+      decision: { ruling_proposal: ruling },
+    }),
+  };
+  for (const body of [
+    {
+      mode: "shadow",
+      expected_content_digest: digest,
+      expected_status: "proposed",
+    },
+    { mode: "live" },
+  ]) {
+    await expect(
+      sendStandingMutation(client, {
+        operation: RULING_CONFIRM,
+        request: { id, body },
+      }),
+    ).rejects.toMatchObject({
+      rulingReview: { status: "active", mode: "live" },
+    });
+  }
+  expect(client.rulingsConfirm).toHaveBeenCalledTimes(1);
+  expect(client.getBriefDecision).toHaveBeenCalledWith(`ruling:${id}`);
 });

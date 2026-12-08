@@ -2,7 +2,6 @@ package server
 
 import (
 	"agent-nexus-core/internal/commandcenter"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/schema"
 	"bytes"
 	"context"
@@ -110,6 +109,9 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 	env := newAuthIntegrationEnv(t, authIntegrationOptions{})
 	ctx := context.Background()
 	db := env.workspace.DB()
+	if err := env.workspace.InitializePrivateAccessIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
 	store := env.primitiveStore.(*primitives.Store)
 	owner := seedHumanPrincipalForLockoutTest(t, ctx, db, "matrix-owner", "matrix-owner-actor", "matrix-owner", "matrix-owner-token")
 	stranger := seedHumanPrincipalForLockoutTest(t, ctx, db, "matrix-stranger", "matrix-stranger-actor", "matrix-stranger", "matrix-stranger-token")
@@ -172,27 +174,12 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedStreamPrivacyInbox(t, store, publicThread, streamPrivacyInboxItem(publicThread, "public-control-ask", "Visible inbox control"))
-	runtime, err := newOnboardedDecideRuntime(t, db, store, env.authStore, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	rosterAgent := seedNotificationTestAgent(t, env, "roster.matrixhost")
 	// Persona archive/restore rows use a throwaway persona on its own host, so
 	// they never depend on row order (DELETE /hosts revokes the shared host).
 	throwaway := seedNotificationTestAgent(t, env, "throwaway.matrixarchive")
 	personaPaths := strings.NewReplacer("{host_id}", throwaway.Host.ID, "{agent_name}", "throwaway")
 	now := time.Now().UTC()
-	for kind, value := range map[string]any{
-		"decision": decide.Decision{ID: "matrix-private-decision", WorkspaceID: "ws_main", ActorID: owner.ActorID, WorkRef: anyString(card.Card["ref"]), Instruction: "Confidential decision sentinel", Status: decide.AwaitingAnswer, Revision: 1, CreatedAt: now},
-		"action":   decide.Action{ID: "matrix-private-action", DecisionID: "matrix-private-decision", WorkspaceID: "ws_main", ActorID: owner.ActorID, WorkRef: anyString(card.Card["ref"]), Status: decide.Pending},
-	} {
-		raw, _ := json.Marshal(value)
-		var item map[string]any
-		_ = json.Unmarshal(raw, &item)
-		if _, err = db.ExecContext(ctx, `INSERT INTO pm_records(kind,id,workspace_id,actor_id,parent_id,revision,body) VALUES(?,?,?,?,?,1,?)`, kind, item["id"], "ws_main", owner.ActorID, "", raw); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if _, err = db.ExecContext(ctx, `INSERT INTO runs(id,handle,launcher,external_id,host_id,agent_id,adapter,state,liveness,result_collected,labels_json,card_ref,last_observed_at) VALUES('matrix-private-run','matrix-private-run','test','private','matrix-host',?,'test','running','alive',0,'[]',?,?)`, hostAgentID(t, env, rosterAgent.ActorID), card.Card["ref"], now.Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
@@ -203,15 +190,23 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env.server.Config.Handler = NewHandler("0.2.2", WithAuthStore(env.authStore), WithActorRegistry(env.registry), WithPrimitiveStore(store), WithSchemaContract(contract), WithRunStore(commandcenter.NewStore(db, commandcenter.SQLIdentities{DB: db})), WithDecideRuntime(runtime))
-	if _, err = db.ExecContext(ctx, `INSERT INTO access_requests(id,principal_id,actor_id,username,grant_name,reason,created_at,request_event_id,inbox_item_id) VALUES('matrix-private-access',?,?,?,'auth-admin','Confidential access reason','now',?,'matrix-access-inbox')`, agent.AgentID, agent.ActorID, "matrix.agent", event["id"]); err != nil {
+	env.server.Config.Handler = NewHandler("0.2.2", WithAuthStore(env.authStore), WithActorRegistry(env.registry), WithPrimitiveStore(store), WithSchemaContract(contract), WithRunStore(commandcenter.NewStore(db, commandcenter.SQLIdentities{DB: db})))
+	if _, err = db.ExecContext(ctx, `INSERT INTO access_requests(id,principal_id,actor_id,username,grants_json,reason,created_at,expires_at,request_event_id,inbox_item_id) VALUES('matrix-private-access',?,?,?,'["access.admin"]','Confidential access reason','now','2099-01-01T00:00:00Z',?,'matrix-access-inbox')`, agent.AgentID, agent.ActorID, "matrix.agent", event["id"]); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = db.ExecContext(ctx, `INSERT INTO standing_rulings(id,title_key,requester,kind,question,answer,source_ask_id,created_by,created_at) VALUES('matrix-private-ruling','confidential ruling','','answer','Confidential ruling question','Confidential ruling answer',?,?,?)`, askID, stranger.ActorID, now.Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
-	replacements := strings.NewReplacer("{ruling_id}", "matrix-private-ruling", "{ask_id}", "matrix-task-ask", "{request_id}", "matrix-private-access", "{host_id}", rosterAgent.Host.ID, "{run_id}", "matrix-private-run", "{agent_id}", agent.AgentID, "{decision_id}", "matrix-private-decision", "{action_id}", "matrix-private-action", "{document_id}", anyString(document["id"]), "{topic_id}", anyString(topic.Topic["id"]), "{comment_id}", anyString(event["id"]), "{board_id}", boardID, "{card_id}", cardID, "{card_ref}", "card:"+cardID, "{thread_id}", threadID, "{artifact_id}", anyString(artifact["id"]), "{event_id}", anyString(event["id"]), "{inbox_id}", askID, "{revision_id}", anyString(card.Card["head_revision_id"]))
-	hidden := []string{boardID, cardID, threadID, boardThread, anyString(event["id"]), anyString(artifact["id"]), askID, "matrix-private-decision", "matrix-private-action", "matrix-private-run", "matrix-private-ruling", "Confidential"}
+	const privateDateRuling = "R-20261129-01"
+	if _, err = store.ProposeOperatingRuling(ctx, owner.ActorID, primitives.OperatingRulingProposal{
+		RulingID: privateDateRuling, Scope: "account", Topic: "matrix", Title: "Confidential operating ruling",
+		Body: "See card:" + cardID, SourceQuote: "Confidential quote.",
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	handoffID := seedHandoffFixture(t, store, owner.ActorID, rosterAgent.ActorID, []string{"event:" + anyString(event["id"])})
+	replacements := strings.NewReplacer("{handoff_id}", handoffID, "{ruling_id}", "matrix-private-ruling", "{ask_id}", "matrix-task-ask", "{request_id}", "matrix-private-access", "{host_id}", rosterAgent.Host.ID, "{run_id}", "matrix-private-run", "{agent_id}", agent.AgentID, "{decision_id}", "matrix-private-decision", "{action_id}", "matrix-private-action", "{document_id}", anyString(document["id"]), "{topic_id}", anyString(topic.Topic["id"]), "{comment_id}", anyString(event["id"]), "{board_id}", boardID, "{card_id}", cardID, "{card_ref}", "card:"+cardID, "{thread_id}", threadID, "{artifact_id}", anyString(artifact["id"]), "{event_id}", anyString(event["id"]), "{inbox_id}", askID, "{revision_id}", anyString(card.Card["head_revision_id"]))
+	hidden := []string{boardID, cardID, threadID, boardThread, anyString(event["id"]), anyString(artifact["id"]), askID, "matrix-private-decision", "matrix-private-action", "matrix-private-run", "matrix-private-ruling", privateDateRuling, "Confidential"}
 	snapshot := func() string {
 		var v string
 		if err := db.QueryRowContext(ctx, `SELECT json_object('cards',(SELECT json_group_array(json_object('id',id,'updated_at',updated_at,'due_at',due_at,'summary',summary)) FROM cards),'events',(SELECT COUNT(*) FROM events),'wakeups',(SELECT COUNT(*) FROM agent_wakeups))`).Scan(&v); err != nil {
@@ -229,6 +224,15 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 				}
 				t.Run(p.Method+" "+p.Path, func(t *testing.T) {
 					path := replacements.Replace(p.Path)
+					if p.Path == "/rulings/{ruling_id}/confirm" {
+						path = "/rulings/" + privateDateRuling + "/confirm"
+					}
+					if strings.HasPrefix(p.Path, "/ask-policy/{version}/") {
+						path = strings.Replace(p.Path, "{version}", "999999", 1)
+					}
+					if p.Path == "/rulings/{ruling_id}/matcher/test" {
+						path = "/rulings/" + privateDateRuling + "/matcher/test"
+					}
 					personaRoute := strings.HasPrefix(p.Path, "/hosts/{host_id}/agents/{agent_name}/")
 					if personaRoute {
 						path = personaPaths.Replace(p.Path)
@@ -242,6 +246,12 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 					// Point routes use their actual private path selector, without
 					// unrelated private IDs injected into the request body.
 					payload := map[string]any{}
+					if p.Path == "/ask-lint" {
+						payload = map[string]any{"title": "Check privacy", "subject_ref": "card:" + cardID}
+					}
+					if p.Path == "/rulings/{ruling_id}/matcher/test" {
+						payload = map[string]any{"title": "Check privacy"}
+					}
 					if p.Path == "/hosts/bridge-status" {
 						payload["host_ids"] = []string{rosterAgent.Host.ID}
 					}
@@ -256,6 +266,18 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 					}
 					if p.Policy == "reference-write" {
 						payload = privacyWritePayload(t, p.Path, principal.ActorID, boardID, cardID, threadID, anyString(document["id"]), anyString(event["id"]), agent.AgentID)
+					}
+					if p.Path == "/agent-handoffs" {
+						payload["recipient_actor_id"] = rosterAgent.ActorID
+					}
+					if p.Path == "/inbox/responses" {
+						payload = map[string]any{"items": []any{map[string]any{"inbox_item_id": askID, "response_text": "attempt", "outcome": "skipped", "idempotency_key": "matrix-many"}}}
+					}
+					if p.Path == "/events/lifecycle" {
+						payload = map[string]any{"items": []any{map[string]any{"id": anyString(event["id"]), "action": "archive"}}}
+					}
+					if p.Path == "/docs/lifecycle" {
+						payload = map[string]any{"items": []any{map[string]any{"id": anyString(document["id"]), "action": "archive"}}}
 					}
 					if p.Policy == "reference-read" {
 						if p.Path != "/refs/resolve" {
@@ -367,6 +389,15 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 						if resp.StatusCode != 200 && !(resp.StatusCode == 404 && p.Path == "/work/resolve") && !(resp.StatusCode == 403 && (strings.HasPrefix(p.Path, "/agent-") || p.Path == "/agents/me" || p.Path == "/watch/trends" || p.Path == "/hosts/{host_id}" || strings.HasPrefix(p.Path, "/auth/access"))) {
 							t.Errorf("collection status %d: %s", resp.StatusCode, out)
 						}
+					} else if p.Path == "/inbox/responses" && resp.StatusCode == 200 {
+						// A batch answers per item: a private item must fail as not found.
+						if !bytes.Contains(out, []byte(`"http_status":404`)) || bytes.Contains(out, []byte(`"responded"`)) {
+							t.Errorf("private batch item: %s", out)
+						}
+					} else if (p.Path == "/events/lifecycle" || p.Path == "/docs/lifecycle") && resp.StatusCode == 200 {
+						if !bytes.Contains(out, []byte(`"http_status":404`)) || bytes.Contains(out, []byte(`"done"`)) {
+							t.Errorf("private batch item: %s", out)
+						}
 					} else if resp.StatusCode != 404 && resp.StatusCode != 403 && !(resp.StatusCode == 401 && strings.HasPrefix(p.Path, "/agent-wakeups/")) {
 						t.Errorf("private resource status %d: %s", resp.StatusCode, out)
 					}
@@ -445,12 +476,26 @@ func privacyWritePayload(t *testing.T, path, actor, board, card, thread, doc, ev
 		return map[string]any{"actor_id": actor, "event": map[string]any{"type": "message_posted", "thread_id": thread, "refs": refs, "payload": map[string]any{"text": "attempt"}}}
 	case "/asks/{ask_id}/retire":
 		return map[string]any{"request_key": "private-retirement", "reason": "stale", "evidence": refs}
+	case "/ask-policy":
+		return map[string]any{"base_version": 0, "rules": map[string]any{"schema": 1}, "notes_md": "See card:" + card}
+	case "/ask-policy/propose":
+		return map[string]any{"base_version": 0, "patch": map[string]any{}, "rationale": "Attempt", "source_quote": "Attempt", "evidence": []string{"event:" + event}, "idempotency_key": "matrix-policy"}
 	case "/rulings":
 		return map[string]any{"ask_ref": "event:" + event, "kind": "not_a_decision"}
-	case "/rulings/{ruling_id}/revoke", "/rulings/{ruling_id}/applied":
+	case "/rulings/propose":
+		return map[string]any{"ruling_id": "R-20261129-02", "scope": "workspace", "topic": "matrix", "title": "Attempt", "body": "See card:" + card, "source_quote": "Attempt", "idempotency_key": "matrix-ruling-propose"}
+	case "/rulings/{ruling_id}/confirm":
+		return map[string]any{"idempotency_key": "matrix-ruling-confirm"}
+	case "/rulings/withdraw":
+		return map[string]any{"ruling_ids": []string{"R-20261129-01"}, "idempotency_key": "matrix-ruling-withdraw"}
+	case "/rulings/{ruling_id}/revoke":
 		return map[string]any{}
 	case "/asks/{ask_id}/revise":
 		return map[string]any{"if_revision": 0, "request_key": "private-revision", "presentation": map[string]any{"title": "Attempt?", "details": "card:" + card}}
+	case "/asks/{ask_id}/triage":
+		return map[string]any{"priority": "p2", "note": "attempt"}
+	case "/asks/{ask_id}/resolve":
+		return map[string]any{"under": "ruling:R-20261129-01", "answer": "attempt"}
 	case "/asks/batch":
 		ask := func() map[string]any {
 			return map[string]any{
@@ -487,6 +532,10 @@ func privacyWritePayload(t *testing.T, path, actor, board, card, thread, doc, ev
 		return map[string]any{"scope_ref": "document:" + doc}
 	case "/workspace/dashboard":
 		return map[string]any{"actor_id": actor, "document_ref": "document:" + doc}
+	case "/agent-handoffs":
+		return map[string]any{"refs": []string{"event:" + event}, "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
+	case "/agent-handoffs/{handoff_id}/ack":
+		return map[string]any{"outcome": "refs_verified"}
 	case "/agent-inbox/answers/read":
 		return map[string]any{"answer_event_id": event}
 	case "/agent-notifications/read", "/agent-notifications/dismiss":

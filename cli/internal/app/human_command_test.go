@@ -217,7 +217,7 @@ func TestHumanCommandFromFileDryRunValidatesWithoutNetworkRequest(t *testing.T) 
 
 func TestAskHelpDocumentsResponseLimitsAndDryRun(t *testing.T) {
 	text := humanUsageText()
-	for _, expected := range []string{"1–6 distinct responses", "240 Unicode characters", "--dry-run", "without sending it"} {
+	for _, expected := range []string{"2–6 distinct responses", "240 Unicode characters", "--dry-run", "without sending it", `--alt is required for a decision`, `--alt "<other option>"`} {
 		if !strings.Contains(text, expected) {
 			t.Fatalf("ask help missing %q: %s", expected, text)
 		}

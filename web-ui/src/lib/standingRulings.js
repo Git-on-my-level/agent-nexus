@@ -11,10 +11,13 @@ import { refreshBrief } from "$lib/briefStore.js";
 import {
   enqueueLocalMutation,
   mutationConfirmations,
+  mutationOutbox,
 } from "$lib/mutationOutbox.js";
+import { needsRulingReview } from "$lib/rulingConfirmation.js";
 import { randomUUID } from "$lib/replayPolicy.js";
 import {
   NOT_A_DECISION,
+  RULING_CONFIRM,
   RULING_CREATE,
   RULING_REVOKE,
 } from "$lib/standingRulingSend.js";
@@ -25,12 +28,13 @@ export const NOT_A_DECISION_REASON =
 
 export const STANDING_OPERATIONS = [
   NOT_A_DECISION,
+  RULING_CONFIRM,
   RULING_CREATE,
   RULING_REVOKE,
 ];
 
 export const notADecisionTarget = (itemId) => `not-a-decision:${itemId}`;
-export const rulingTarget = (askRef) => `ruling:${askRef}`;
+const rulingTarget = (askRef) => `ruling:${askRef}`;
 export const revokeTarget = (id) => `ruling-revoke:${id}`;
 
 /**
@@ -43,8 +47,6 @@ export function canRuleOn(decision) {
     (decision?.kind === "ask" || decision?.kind === "review") &&
     Boolean(decision.eventRef) &&
     !decision.batch &&
-    !decision.curation &&
-    !decision.pmDecision &&
     !decision.accessRequestId
   );
 }
@@ -72,7 +74,7 @@ export function enqueueNotADecision({ itemId, askRef, always, title, href }) {
 }
 
 /** Make an answer that was sent a standing ruling for its question. */
-export function enqueueStandingAnswer({ askRef, answer, title, href }) {
+function enqueueStandingAnswer({ askRef, answer, title, href }) {
   return enqueueLocalMutation({
     key: randomUUID(),
     target: rulingTarget(askRef),
@@ -81,6 +83,46 @@ export function enqueueStandingAnswer({ askRef, answer, title, href }) {
     title: "Always answer this way",
     preview: title ? `${title} → ${answer}` : answer,
     request: { body: { ask_ref: askRef, kind: "answer", answer } },
+  });
+}
+
+export const confirmRulingTarget = (id) => `ruling-confirm:${id}`;
+/** Turning a confirmed shadow matcher on is its own, second action. */
+export const liveRulingTarget = (id) => `ruling-live:${id}`;
+
+/**
+ * `mode` selects how a matcher starts. Promoting an existing shadow ruling
+ * uses its own outbox target so it remains distinct from proposal confirmation.
+ */
+export function enqueueRulingConfirm({
+  id,
+  question,
+  href,
+  contentDigest,
+  mode = "",
+  promote = false,
+}) {
+  const key = randomUUID();
+  return enqueueLocalMutation({
+    key,
+    target: promote ? liveRulingTarget(id) : confirmRulingTarget(id),
+    operation: RULING_CONFIRM,
+    href,
+    title: promote ? "Turn ruling on" : "Confirm ruling",
+    preview: question,
+    request: {
+      id,
+      body: {
+        idempotency_key: key,
+        ...(mode ? { mode } : {}),
+        ...(contentDigest
+          ? {
+              expected_content_digest: contentDigest,
+              expected_status: promote ? "active" : "proposed",
+            }
+          : {}),
+      },
+    },
   });
 }
 
@@ -106,7 +148,7 @@ export function enqueueRulingRevoke({ id, question, href }) {
  */
 const intents = new Map();
 
-export function setStandingAnswerIntent(itemId, intent) {
+function setStandingAnswerIntent(itemId, intent) {
   if (intent?.askRef && intent.answer) intents.set(itemId, intent);
   else intents.delete(itemId);
 }
@@ -166,15 +208,32 @@ export function watchStandingAnswers() {
   const seen = new Set();
   const prefix = notADecisionTarget("");
   const stopConfirmed = mutationConfirmations.subscribe((rows) => {
-    for (const target of Object.keys(rows ?? {})) {
-      if (!target.startsWith(prefix) || seen.has(target)) continue;
-      seen.add(target);
+    for (const [target, entry] of Object.entries(rows ?? {})) {
+      const key = entry.key || target;
+      if (
+        (!target.startsWith(prefix) &&
+          !target.startsWith(confirmRulingTarget("")) &&
+          !target.startsWith(liveRulingTarget("")) &&
+          !target.startsWith(revokeTarget(""))) ||
+        seen.has(key)
+      )
+        continue;
+      seen.add(key);
+      void refreshBrief()?.catch?.(() => {});
+    }
+  });
+  const reviewed = new Set();
+  const stopReview = mutationOutbox.subscribe((rows) => {
+    for (const entry of rows) {
+      if (!needsRulingReview(entry) || reviewed.has(entry.key)) continue;
+      reviewed.add(entry.key);
       void refreshBrief()?.catch?.(() => {});
     }
   });
   stopListening = () => {
     stopCommitted();
     stopConfirmed();
+    stopReview();
   };
 }
 

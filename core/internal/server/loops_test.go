@@ -73,9 +73,13 @@ func TestLoopBriefCost10KEvents(t *testing.T) {
 	if testing.Short() {
 		t.Skip("10k-event scale fixture")
 	}
-	h := newPrimitivesTestServer(t)
-	s := h.primitiveStore.(*primitives.Store)
 	ctx := context.Background()
+	ws, err := initializeTestWorkspace(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ws.Close() })
+	s := primitives.NewTestStore(ws.DB(), ws.Layout().ArtifactContentDir)
 	b, err := s.CreateBoard(ctx, "actor-1", map[string]any{"title": "Loops"})
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +89,7 @@ func TestLoopBriefCost10KEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	tx, err := h.workspace.DB().BeginTx(ctx, nil)
+	tx, err := ws.DB().BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,12 +111,12 @@ func TestLoopBriefCost10KEvents(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pool, capture, err := perfguard.Open("file:" + h.workspace.Layout().DatabasePath + "?_pragma=busy_timeout(5000)")
+	pool, capture, err := perfguard.Open("file:" + ws.Layout().DatabasePath + "?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	measured := primitives.NewTestStore(pool, h.workspace.Layout().ArtifactContentDir)
+	measured := primitives.NewTestStore(pool, ws.Layout().ArtifactContentDir)
 	var budget struct {
 		Events  int    `json:"fixture_events"`
 		Queries int    `json:"max_queries"`
@@ -160,7 +164,7 @@ func TestLoopBriefCost10KEvents(t *testing.T) {
 					continue
 				}
 				found = true
-				details, err := perfguard.Explain(ctx, h.workspace.DB(), statement)
+				details, err := perfguard.Explain(ctx, ws.DB(), statement)
 				if err != nil {
 					t.Fatal(err)
 				}

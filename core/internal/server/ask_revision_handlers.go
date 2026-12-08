@@ -1,11 +1,13 @@
 package server
 
 import (
-	"agent-nexus-core/internal/auth"
-	"agent-nexus-core/internal/primitives"
 	"errors"
 	"net/http"
 	"strings"
+
+	"agent-nexus-core/internal/askpresentation"
+	"agent-nexus-core/internal/auth"
+	"agent-nexus-core/internal/primitives"
 )
 
 func handleAskPresentation(w http.ResponseWriter, r *http.Request, opts handlerOptions, ref string, revise bool) {
@@ -77,7 +79,7 @@ func askRevisionError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, primitives.ErrNotFound), errors.Is(err, primitives.ErrForbidden):
 		writeError(w, 404, "not_found", "ask not found")
 	case errors.Is(err, auth.ErrAuthAdminRequired):
-		writeError(w, 403, "forbidden", "only the requester, a human member or an auth-admin agent may revise an ask")
+		writeError(w, 403, "forbidden", "only the requester, a human member or an agent with asks.triage or access.admin may revise an ask")
 	case errors.Is(err, primitives.ErrInvalidWorkRequest):
 		writeError(w, 400, "invalid_request", err.Error())
 	case errors.Is(err, primitives.ErrConflict), errors.Is(err, primitives.ErrHumanAttentionAlreadyResponded):
@@ -92,15 +94,18 @@ func askRevisionError(w http.ResponseWriter, r *http.Request, err error) {
 // Apply only to admitted inbox rows, in one bounded batch. The immutable source
 // event, option set and routing metadata remain untouched.
 func enrichAskPresentations(r *http.Request, opts handlerOptions, items []map[string]any, requests ...map[string]map[string]any) error {
-	store, ok := opts.primitiveStore.(*primitives.Store)
-	if !ok {
-		return nil
-	}
+	store, canonical := opts.primitiveStore.(*primitives.Store)
 	asks := []map[string]any{}
 	targets := map[string][]map[string]any{}
 	var add func(map[string]any)
 	add = func(item map[string]any) {
+		if item == nil {
+			return
+		}
 		ref := anyString(item["request_event_ref"])
+		if ref != "" {
+			askpresentation.ProjectReviewLinks(item)
+		}
 		id := strings.TrimPrefix(ref, "event:")
 		// Completed responses carry public handles. Reuse their already-loaded
 		// canonical requests instead of performing per-row alias lookups.
@@ -114,6 +119,13 @@ func enrichAskPresentations(r *http.Request, opts handlerOptions, items []map[st
 			targets[id] = append(targets[id], item)
 		}
 		if batch, ok := item["batch"].(map[string]any); ok {
+			batch = cloneWorkspaceMap(batch)
+			item["batch"] = batch
+			if context, ok := batch["context"].(map[string]any); ok {
+				context = cloneWorkspaceMap(context)
+				askpresentation.ProjectReviewLinks(context)
+				batch["context"] = context
+			}
 			switch members := batch["asks"].(type) {
 			case []map[string]any:
 				for _, member := range members {
@@ -130,6 +142,9 @@ func enrichAskPresentations(r *http.Request, opts handlerOptions, items []map[st
 	}
 	for _, item := range items {
 		add(item)
+	}
+	if !canonical {
+		return nil
 	}
 	states, err := store.AskPresentationStates(r.Context(), asks)
 	if err != nil {

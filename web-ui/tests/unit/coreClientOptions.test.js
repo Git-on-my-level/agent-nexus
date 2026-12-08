@@ -94,7 +94,7 @@ describe("getBrowserCoreClientOptions", () => {
   });
 });
 
-it("aborts every outstanding Inbox feed request through the browser transport", async () => {
+it("aborts every outstanding workspace read request through the browser transport", async () => {
   const controller = new AbortController();
   const seen = [];
   vi.stubGlobal(
@@ -111,12 +111,12 @@ it("aborts every outstanding Inbox feed request through the browser transport", 
     }),
   );
   try {
-    const { createInboxSourceClient } =
+    const { createWorkspaceReadClient } =
       await import("../../src/lib/coreClient.js");
-    const client = createInboxSourceClient(controller.signal);
+    const client = createWorkspaceReadClient(controller.signal);
     const reads = Promise.allSettled([
-      client.listPmDecisions({ limit: 50 }),
-      client.listPmActions({ limit: 50 }),
+      client.getBrief(),
+      client.getBriefDecision("ask-1"),
       client.listWork({ limit: 50, summary: 1 }),
       client.listInboxItems({ status: "open" }),
       client.listInboxItems({ status: "completed" }),

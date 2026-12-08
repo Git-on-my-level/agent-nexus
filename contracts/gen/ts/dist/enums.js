@@ -5,6 +5,8 @@
 export const AGENT_NOTIFICATION_STATUS_VALUES = Object.freeze(["unread", "read", "dismissed"]);
 /** artifact_kind values (strict), in contract order. */
 export const ARTIFACT_KIND_VALUES = Object.freeze(["doc", "card", "agent_wake", "attachment"]);
+/** attention_request_kind values (open), in contract order. */
+export const ATTENTION_REQUEST_KIND_VALUES = Object.freeze(["ask", "approval", "review", "escalate", "report_review"]);
 /** backing_scope values (strict), in contract order. */
 export const BACKING_SCOPE_VALUES = Object.freeze(["all", "standalone", "backing_only"]);
 /** board_column_key values (strict), in contract order. */
@@ -20,7 +22,7 @@ export const EVENT_TYPE_VALUES = Object.freeze(["topic_created", "topic_updated"
 /** host_bridge_job values (strict), in contract order. */
 export const HOST_BRIDGE_JOB_VALUES = Object.freeze(["answers", "wake", "git", "files", "spool"]);
 /** human_attention_response_outcome values (strict), in contract order. */
-export const HUMAN_ATTENTION_RESPONSE_OUTCOME_VALUES = Object.freeze(["answered", "approved", "rejected", "acknowledged", "needs_context", "resolved"]);
+export const HUMAN_ATTENTION_RESPONSE_OUTCOME_VALUES = Object.freeze(["answered", "approved", "rejected", "acknowledged", "needs_context", "resolved", "skipped"]);
 /** lifecycle_state values (strict), in contract order. */
 export const LIFECYCLE_STATE_VALUES = Object.freeze(["active", "archived", "trashed"]);
 /** priority values (strict), in contract order. */
@@ -41,6 +43,8 @@ export function normalizePriority(value) {
         return text;
     return Object.prototype.hasOwnProperty.call(PRIORITY_ALIASES, text) ? PRIORITY_ALIASES[text] : "";
 }
+/** private_access_mode values (strict), in contract order. */
+export const PRIVATE_ACCESS_MODE_VALUES = Object.freeze(["off", "compare", "on"]);
 /** run_liveness values (strict), in contract order. */
 export const RUN_LIVENESS_VALUES = Object.freeze(["alive", "stale", "unknown"]);
 /** run_state values (strict), in contract order. */

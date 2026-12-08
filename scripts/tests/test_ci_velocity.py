@@ -89,7 +89,9 @@ class CorePartitionTest(unittest.TestCase):
                     'core/internal/storage', 'core/cmd/server']
         other = core.other_packages(packages)
         self.assertIn('core/internal/server/stream', other)
+        self.assertNotIn('core/internal/storage', other)
         self.assertEqual(sorted(other + [p for p in packages if p.endswith('/internal/server')
+                                         or p.endswith('/internal/storage')
                                          or '/internal/primitives' in p]), sorted(packages))
 
 

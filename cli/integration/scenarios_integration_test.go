@@ -665,7 +665,9 @@ func (h *liveCoreHarness) runCLI(t *testing.T, agent string, stdin any, args ...
 	allArgs := make([]string, 0, len(args)+6)
 	allArgs = append(allArgs, "--json", "--base-url", h.baseURL)
 	if h.humanTokens[agent] == "" {
-		allArgs = append(allArgs, "--as", agent)
+		// Scenario names are intentional principals. Ordinary commands refuse
+		// an explicit name this host has not used unless registration is requested.
+		allArgs = append(allArgs, "--as", agent, "--create-persona")
 	}
 	allArgs = append(allArgs, args...)
 

@@ -66,11 +66,6 @@ hosted_default_commands:
   - "topics.list"
   - "topics.timeline"
   - "topics.workspace"
-  - "pm.actions.get"
-  - "pm.actions.list"
-  - "pm.context"
-  - "pm.decisions.get"
-  - "pm.decisions.list"
   - "work.capabilities"
   - "work.get"
   - "work.list"
@@ -153,15 +148,51 @@ commands:
   "integrations.run":
     classification: unsupported_shell_shaped
     reason: "Local CLI harness configuration or stdin hook; never a remote MCP action."
+  "agent.handoffs.ack":
+    classification: unsupported_other
+    reason: "Addressed handoffs are available through the CLI and workspace API; MCP exposure requires separate qualification."
+  "agent.handoffs.get":
+    classification: unsupported_other
+    reason: "Addressed handoffs are available through the CLI and workspace API; MCP exposure requires separate qualification."
+  "agent.handoffs.send":
+    classification: unsupported_other
+    reason: "Addressed handoffs are available through the CLI and workspace API; MCP exposure requires separate qualification."
   "agent.inbox.subscribe":
     classification: unsupported_other
     reason: "Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification"
   "agent.wakeups.stream":
     classification: unsupported_streaming
     reason: "SSE stream needs a bounded read adapter before MCP exposure"
+  "asks.lint":
+    classification: unsupported_other
+    reason: "Draft checking is available through the CLI and workspace API."
+  "asks.policy.show":
+    classification: unsupported_other
+    reason: "Workspace filing policy is available through the CLI and workspace API."
+  "asks.policy.edit":
+    classification: unsupported_other
+    reason: "Direct policy edits require a human principal through the workspace API."
+  "asks.policy.propose":
+    classification: unsupported_other
+    reason: "Use the CLI proposal workflow to collect evidence and file a merge patch."
+  "asks.policy.confirm":
+    classification: unsupported_other
+    reason: "Policy versions are confirmed through the human review workflow."
+  "asks.policy.reject":
+    classification: unsupported_other
+    reason: "Policy versions are rejected through the human review workflow."
+  "asks.policy.history":
+    classification: unsupported_other
+    reason: "Policy revision history is available through the CLI and workspace API."
   "asks.presentation.get":
     classification: exposed_read
     reason: "Scoped point read of ask presentation and concurrency token."
+  "asks.resolve":
+    classification: gated_admin
+    reason: "answers under a ruling require a live grant"
+  "asks.triage":
+    classification: gated_admin
+    reason: "ask triage requires a live grant"
   "asks.retire":
     classification: exposed_write
     reason: "Current curator authorization, resource visibility, atomic withdrawal or fenced undo, and replay."
@@ -263,7 +294,7 @@ commands:
     reason: "human-only pending access inventory"
   "auth.access-requests.request":
     classification: exposed_write
-    reason: "self-scoped privileged grant request; approval remains human-only"
+    reason: "self-scoped grant request (access.admin, asks.triage, asks.answer_under_ruling); approval remains human-only"
   "auth.access-requests.summary":
     classification: unsupported_interactive
     reason: "human-only pending access inventory count"
@@ -309,9 +340,15 @@ commands:
   "auth.passkey.register.verify":
     classification: unsupported_interactive
     reason: "WebAuthn ceremony requires interactive browser mediation"
+  "access.index.status":
+    classification: gated_admin
+    reason: "private access index mode and scan status are administrative and human-only"
   "auth.principals.list":
     classification: gated_admin
     reason: "principal inventory is administrative"
+  "auth.grants.set":
+    classification: gated_admin
+    reason: "only a human can change agent permissions"
   "auth.principals.revoke":
     classification: gated_admin
     reason: "principal revocation is administrative and disabling"
@@ -329,7 +366,7 @@ commands:
     reason: "board-scoped card read"
   "boards.cards.list":
     classification: exposed_read
-    reason: "board card inventory read"
+    reason: "paged board card inventory; follow next_cursor"
   "boards.create":
     classification: exposed_write
     reason: "ordinary board creation"
@@ -338,7 +375,7 @@ commands:
     reason: "board read"
   "boards.list":
     classification: exposed_read
-    reason: "board inventory read"
+    reason: "paged board inventory; summaries do not hydrate every card"
   "boards.patch":
     classification: exposed_write
     reason: "ordinary board update with concurrency controls"
@@ -368,7 +405,7 @@ commands:
     reason: "card read"
   "cards.list":
     classification: exposed_read
-    reason: "card inventory read"
+    reason: "paged card inventory; follow next_cursor when limit is set"
   "cards.move":
     classification: exposed_write
     reason: "ordinary card board-position write"
@@ -429,6 +466,9 @@ commands:
   "docs.list":
     classification: exposed_read
     reason: "document inventory read"
+  "docs.lifecycle_many":
+    classification: unsupported_other
+    reason: "bulk lifecycle transport for the web UI; agents use the single-document lifecycle tools"
   "docs.patch":
     classification: exposed_write
     reason: "ordinary document update with concurrency controls"
@@ -471,6 +511,9 @@ commands:
   "events.list":
     classification: exposed_read
     reason: "bounded event inventory read"
+  "events.lifecycle_many":
+    classification: unsupported_other
+    reason: "bulk lifecycle transport for the web UI; agents use the single-event lifecycle tools"
   "events.restore":
     classification: exposed_write
     reason: "ordinary reversible event lifecycle write"
@@ -552,6 +595,9 @@ commands:
   "inbox.respond":
     classification: unsupported_interactive
     reason: "human-only response submission requires human judgment"
+  "inbox.respond_many":
+    classification: unsupported_interactive
+    reason: "human-only bulk response submission requires human judgment"
   "inbox.stream":
     classification: unsupported_streaming
     reason: "SSE stream needs a bounded read adapter before MCP exposure"
@@ -690,36 +736,6 @@ commands:
   "refs.resolve":
     classification: exposed_read
     reason: "Read-only batch ref previews; core preserves unknown refs and enforces per-resource visibility."
-  "pm.actions.acknowledge":
-    classification: exposed_write
-    reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
-  "pm.actions.get":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.actions.list":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.actions.reconcile":
-    classification: exposed_write
-    reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
-  "pm.context":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.decisions.answer":
-    classification: gated_sensitive
-    reason: "Human approval or consequential source handoff; explicit exposure never bypasses core authorization."
-  "pm.decisions.create":
-    classification: exposed_write
-    reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
-  "pm.decisions.dispatch":
-    classification: gated_sensitive
-    reason: "Human approval or consequential source handoff; explicit exposure never bypasses core authorization."
-  "pm.decisions.get":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
-  "pm.decisions.list":
-    classification: exposed_read
-    reason: "Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty."
   "work.briefing":
     classification: exposed_read
     reason: "Read bounded authorized context, with source freshness, attributed checkpoint and explicit coverage."
@@ -760,27 +776,9 @@ commands:
     classification: exposed_write
     reason: "Authenticated durable request; core enforces scope, selected-agent identity, replay protection and evidence authority."
 
-  "attention.agent.get":
-    classification: exposed_read
-    reason: "Read the workspace's human-designated attention agent."
-  "attention.agent.set":
-    classification: unsupported_interactive
-    reason: "Only a human may designate the workspace attention agent."
   "attention.changes":
     classification: exposed_read
     reason: "Bounded principal-scoped dashboard changes without advancing visit markers."
-  "attention.feedback.create":
-    classification: unsupported_interactive
-    reason: "Attention feedback records human judgment and requires a human principal."
-  "attention.feedback.list":
-    classification: exposed_read
-    reason: "Workspace feedback available to agents under canonical resource visibility."
-  "attention.items":
-    classification: exposed_read
-    reason: "Bounded recipient-scoped attention placements and mandatory human asks."
-  "attention.place":
-    classification: exposed_write
-    reason: "Reversible attention placement with a reason and optional replay key."
   "attention.visits":
     classification: exposed_write
     reason: "Advance only the authenticated agent's own dashboard visit marker."
@@ -790,33 +788,36 @@ commands:
   "overview.changes":
     classification: exposed_read
     reason: "Principal-scoped bounded visit digest; reads without advancing the baseline."
+  "brief.decisions.get":
+    classification: unsupported_other
+    reason: "Decide reads one open ask the brief cap left out. Agents keep using brief.get."
+  "brief.decisions.list":
+    classification: unsupported_other
+    reason: "Decide pages open asks past the brief cap. Agents keep using brief.get."
   "brief.get":
     classification: exposed_read
     reason: "brief.v1: the caller's decisions, initiatives against promises, own asks and answers."
-  "curation.candidates":
-    classification: exposed_read
-    reason: "Bounded curation candidates a PM reviews before proposing; read only."
-  "curation.metrics":
-    classification: exposed_read
-    reason: "Counts only; no titles or refs."
-  "curation.propose":
-    classification: exposed_write
-    reason: "Agent-only curation resolution applies or dismisses quiet suggestions and records a receipt; never creates human attention."
-  "curation.run":
-    classification: gated_admin
-    reason: "Workspace-wide formula pass that core also runs on its own schedule."
-  "curation.ungroup":
-    classification: exposed_write
-    reason: "Authenticated agent or human reverses delivery grouping without answering or withdrawing asks."
   "rulings.list":
     classification: exposed_read
     reason: "One bounded page of standing rulings, scoped to rulings whose source ask the caller can read; an agent checks it before asking."
+  "rulings.projection":
+    classification: unsupported_other
+    reason: "Internal page of the CLI projection; the CLI owns workspace fan-out, identity binding and cache consistency."
+  "rulings.propose":
+    classification: unsupported_other
+    reason: "Use the CLI proposal command for date-ID selection, file input and workspace collision checks."
+  "rulings.confirm":
+    classification: unsupported_other
+    reason: "Humans confirm in Decide; an agent uses the CLI confirm command, citing an ask that lists each ruling's content digest and that a human answered Confirm all."
+  "rulings.test":
+    classification: unsupported_other
+    reason: "Use the CLI test workflow to evaluate a sample ask against a stored matcher."
+  "rulings.withdraw":
+    classification: unsupported_other
+    reason: "Use the CLI withdraw command, which withdraws related proposals together and refreshes the cached projection."
   "rulings.create":
     classification: unsupported_other
     reason: "Human-only: a standing ruling answers later asks in the human's name, so an agent tool must not create one."
-  "rulings.applied":
-    classification: unsupported_other
-    reason: "Bookkeeping the CLI does for an ask it settled against a ruling before filing; not an agent action."
   "rulings.revoke":
     classification: unsupported_other
     reason: "Human-only: revoking a standing ruling is the human's decision, made in Decide."
@@ -891,9 +892,6 @@ commands:
     classification: unsupported_shell_shaped
     reason: "Use the enrolled host CLI for scoped token exchange and optional source command execution."
 
-  "work.group":
-    classification: exposed_write
-    reason: Deprecated stored-parent move alias; plan steps no longer define hierarchy.
   "work.fold":
     classification: exposed_write
     reason: Transfer references and archive with a reversible scoped snapshot.
@@ -903,15 +901,9 @@ commands:
   "work.ungrouped":
     classification: exposed_read
     reason: Bounded visible recent cards with deterministic likely homes.
-  "initiative.promote":
-    classification: exposed_write
-    reason: Deprecated move-to-root alias with an audit reason; board roles no longer define initiatives.
-  "initiative.retire":
-    classification: exposed_write
-    reason: Retire membership and optionally group atomically with an audit reason; agents may act.
   "work.move":
-    classification: unsupported_other
-    reason: "Use the work-tree CLI surface; no MCP move adaptation is included in this phase."
+    classification: exposed_write
+    reason: Move a card under a parent, to top level or to Unsorted; promoting or retiring an initiative needs an audit reason.
   "work.resolve":
     classification: unsupported_other
     reason: "Path resolution is currently a work-tree CLI helper; no MCP adaptation is included in this phase."

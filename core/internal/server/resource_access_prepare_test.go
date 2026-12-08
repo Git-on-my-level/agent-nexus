@@ -1,25 +1,24 @@
 package server
 
 import (
+	"agent-nexus-core/internal/testutil/perfguard"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"agent-nexus-core/internal/auth"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/resourceaccess"
 )
 
 // Exercise ancillary filters, which reference the denial graph multiple times,
 // with thousands of denied identities rather than only public history.
-func TestResourceAccessLargeDenialPrepareAndPMRoutes(t *testing.T) {
+func TestResourceAccessLargeDenialPrepare(t *testing.T) {
 	// Serial: performance samples must not compete with parallel fixtures.
 	requirePerformanceTest(t)
 	env := newAuthIntegrationEnv(t, authIntegrationOptions{})
@@ -30,19 +29,15 @@ func TestResourceAccessLargeDenialPrepareAndPMRoutes(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO hosts(id,slug,display_name,os_user,hostname,discovered_adapters_json,created_at) VALUES('prepare-host','prepare-host','Public host','user','machine','[]','now'); INSERT INTO host_keys VALUES('prepare-key','prepare-host','public','now',NULL); INSERT INTO host_agents(host_id,name,agent_id,identity_kind) VALUES('prepare-host','reader',?,'adopted')`, reader.AgentID); err != nil {
 		t.Fatal(err)
 	}
-	agent := seedMachinePrincipalForLockoutTest(t, ctx, db, "prepare-pm", "prepare-pm-actor", "prepare-pm", "prepare-pm-token")
-	rt, err := newOnboardedDecideRuntime(t, db, store, env.authStore, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	pmServer := httptest.NewServer(rt)
-	defer pmServer.Close()
 	board, err := store.CreateBoard(ctx, reader.ActorID, map[string]any{"title": "Public prepare control"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	work, err := store.CreateWork(ctx, reader.ActorID, anyString(board["id"]), map[string]any{"title": "Public prepare work"})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := perfguard.InstallLegacyPM(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	bulk, err := db.BeginTx(ctx, nil)
@@ -130,12 +125,7 @@ func TestResourceAccessLargeDenialPrepareAndPMRoutes(t *testing.T) {
 	client := &http.Client{Timeout: 5 * time.Second}
 	for _, tc := range []struct{ base, path, token, actor string }{
 		{env.server.URL, "/overview", reader.AccessToken, reader.ActorID},
-		{pmServer.URL, "/pm/context?work_ref=" + anyString(work["ref"]), reader.AccessToken, reader.ActorID},
-		{pmServer.URL, "/pm/decisions?limit=20", reader.AccessToken, reader.ActorID},
 		// The designated PM must use the same bounded denial policy as humans.
-		{pmServer.URL, "/pm/context?limit=8", agent.AccessToken, agent.ActorID},
-		{pmServer.URL, "/pm/decisions?limit=8", agent.AccessToken, agent.ActorID},
-		{pmServer.URL, "/pm/actions?limit=8", agent.AccessToken, agent.ActorID},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			var samples, denialSamples []time.Duration

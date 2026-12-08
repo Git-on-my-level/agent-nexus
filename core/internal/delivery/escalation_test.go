@@ -11,8 +11,7 @@ import (
 	"agent-nexus-core/internal/delivery"
 )
 
-func newEscalator(e *env, canRead func(principal, ask string) bool) (*delivery.Escalator, *[]string) {
-	pm := &[]string{}
+func newEscalator(e *env, canRead func(principal, ask string) bool) *delivery.Escalator {
 	return &delivery.Escalator{
 		Store:         e.store,
 		WorkspaceName: "ws",
@@ -20,12 +19,8 @@ func newEscalator(e *env, canRead func(principal, ask string) bool) (*delivery.E
 		CanRead: func(_ context.Context, p, a string) bool {
 			return canRead == nil || canRead(p, a)
 		},
-		AskPM: func(_ context.Context, id string, _ time.Time) error {
-			*pm = append(*pm, id)
-			return nil
-		},
 		Logf: func(string, ...any) {},
-	}, pm
+	}
 }
 
 func TestDateOnlyByResolvesOnce(t *testing.T) {
@@ -36,7 +31,7 @@ func TestDateOnlyByResolvesOnce(t *testing.T) {
 	if err := e.db.QueryRow(`SELECT decide_by FROM brief_asks WHERE ask_id='date-by'`).Scan(&briefBy); err != nil {
 		t.Fatal(err)
 	}
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	if err := esc.Step(ctx, time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +56,7 @@ func TestDateOnlyByResolvesOnce(t *testing.T) {
 func TestEscalatorPushOnce(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	esc, pm := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.setChannel(t, "alice", "email", "a@example.com", true, false)
 	e.setChannel(t, "bob", "email", "b@example.com", false, false)
 	// Asked 2h ago with a 1h window: overdue by 1h.
@@ -71,7 +66,7 @@ func TestEscalatorPushOnce(t *testing.T) {
 	if err := esc.Step(ctx, baseNow.Add(-90*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if e.count(t, `SELECT COUNT(*) FROM deliveries`) != 0 || len(*pm) != 0 {
+	if e.count(t, `SELECT COUNT(*) FROM deliveries`) != 0 {
 		t.Fatal("nothing should escalate before decide_by")
 	}
 
@@ -95,9 +90,6 @@ func TestEscalatorPushOnce(t *testing.T) {
 	if err := e.db.QueryRow(`SELECT escalated_at, escalation FROM ask_deadlines WHERE request_event_id='ask-1'`).Scan(&escalatedAt, &mode); err != nil || escalatedAt == "" || mode != "push" {
 		t.Fatalf("escalated %q %q %v", escalatedAt, mode, err)
 	}
-	if len(*pm) != 1 || (*pm)[0] != "ask-1" {
-		t.Fatalf("AskPM calls %v", *pm)
-	}
 
 	if err := esc.Step(ctx, baseNow.Add(time.Minute)); err != nil {
 		t.Fatal(err)
@@ -105,14 +97,11 @@ func TestEscalatorPushOnce(t *testing.T) {
 	if n := e.count(t, `SELECT COUNT(*) FROM deliveries WHERE kind='push'`); n != 1 {
 		t.Fatalf("second step enqueued more: %d", n)
 	}
-	if len(*pm) != 1 {
-		t.Fatalf("AskPM called again: %v", *pm)
-	}
 }
 
 func TestEscalatorBlocksTriggerPush(t *testing.T) {
 	e := newEnv(t)
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.setChannel(t, "alice", "email", "a@example.com", true, false)
 	e.addAsk(t, "ask-b", baseNow.Add(-3*24*time.Hour), "2d", 3, "Big")
 	if err := esc.Step(context.Background(), baseNow); err != nil {
@@ -125,7 +114,7 @@ func TestEscalatorBlocksTriggerPush(t *testing.T) {
 
 func TestEscalatorPrivacyCanRead(t *testing.T) {
 	e := newEnv(t)
-	esc, pm := newEscalator(e, func(p, _ string) bool { return p == "alice" })
+	esc := newEscalator(e, func(p, _ string) bool { return p == "alice" })
 	e.setChannel(t, "alice", "email", "a@example.com", true, true)
 	e.setChannel(t, "mallory", "email", "m@example.com", true, true)
 	e.addAsk(t, "secret", baseNow.Add(-2*time.Hour), "1h", 0, "Layoff plan")
@@ -140,9 +129,6 @@ func TestEscalatorPrivacyCanRead(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT COUNT(*) FROM deliveries WHERE payload_json LIKE '%Layoff%' AND principal_id<>'alice'`); n != 0 {
 		t.Fatal("title leaked")
-	}
-	if len(*pm) != 1 {
-		t.Fatalf("AskPM still runs once: %v", *pm)
 	}
 	// Nil CanRead withholds everything (fail closed).
 	e2 := newEnv(t)
@@ -160,7 +146,7 @@ func TestEscalatorPrivacyCanRead(t *testing.T) {
 func TestEscalatorLongWindowGoesToDigest(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	esc, pm := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.setChannel(t, "alice", "email", "a@example.com", true, true)
 	e.addAsk(t, "slow", baseNow.Add(-4*24*time.Hour), "3d", 0, "Roadmap?")
 	e.addAsk(t, "bad-by", baseNow.Add(-4*24*time.Hour), "soon", 0, "No deadline")
@@ -180,9 +166,6 @@ func TestEscalatorLongWindowGoesToDigest(t *testing.T) {
 	}
 	if err := e.db.QueryRow(`SELECT decide_by FROM ask_deadlines WHERE request_event_id='bad-by'`).Scan(&by); err != nil || by != nil {
 		t.Fatalf("unparseable by should leave decide_by NULL, got %v", by)
-	}
-	if len(*pm) != 1 {
-		t.Fatalf("AskPM %v", *pm)
 	}
 
 	// After the digest hour: exactly one digest.
@@ -221,7 +204,7 @@ func TestEscalatorLongWindowGoesToDigest(t *testing.T) {
 
 func TestDigestOpenCountExcludesUnreadable(t *testing.T) {
 	e := newEnv(t)
-	esc, _ := newEscalator(e, func(p, ask string) bool {
+	esc := newEscalator(e, func(p, ask string) bool {
 		return p == "alice" || ask == "shared"
 	})
 	e.setChannel(t, "alice", "email", "a@example.com", false, true)
@@ -293,7 +276,7 @@ func TestAttentionSummaryOmitsUnreadable(t *testing.T) {
 func TestDigestRespectsReadAndPreferences(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	esc, _ := newEscalator(e, func(p, _ string) bool { return p != "mallory" })
+	esc := newEscalator(e, func(p, _ string) bool { return p != "mallory" })
 	e.setChannel(t, "alice", "email", "a@example.com", false, true)
 	e.setChannel(t, "alice", "telegram", "42", false, true)
 	e.setChannel(t, "bob", "email", "b@example.com", true, false)
@@ -320,7 +303,7 @@ func TestDigestRespectsReadAndPreferences(t *testing.T) {
 
 func TestDigestReadsPastUnreadablePrefix(t *testing.T) {
 	e := newEnv(t)
-	esc, _ := newEscalator(e, func(_, ask string) bool { return ask == "readable" })
+	esc := newEscalator(e, func(_, ask string) bool { return ask == "readable" })
 	e.setChannel(t, "alice", "email", "a@example.com", false, true)
 	start := baseNow.Add(-4 * 24 * time.Hour)
 	for i := 0; i < 60; i++ {
@@ -348,7 +331,7 @@ func TestDigestReadsPastUnreadablePrefix(t *testing.T) {
 
 func TestDigestItemCap(t *testing.T) {
 	e := newEnv(t)
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.setChannel(t, "alice", "email", "a@example.com", false, true)
 	for i := 0; i < 12; i++ {
 		e.addAsk(t, "a"+string(rune('a'+i)), baseNow.Add(-4*24*time.Hour), "3d", 0, "t")
@@ -373,7 +356,7 @@ func TestDigestItemCap(t *testing.T) {
 func TestAttentionSummary(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	esc, _ := newEscalator(e, func(string, string) bool { return false })
+	esc := newEscalator(e, func(string, string) bool { return false })
 	e.setChannel(t, "alice", "email", "a@example.com", true, false)
 	e.setChannel(t, "alice", "telegram", "1", true, false)
 	e.setChannel(t, "bob", "email", "", true, true)                  // no address
@@ -483,7 +466,7 @@ func TestHotReadQueryPlans(t *testing.T) {
 
 func TestEscalatorTerminalCardBlocksDoNotCount(t *testing.T) {
 	e := newEnv(t)
-	esc, _ := newEscalator(e, nil)
+	esc := newEscalator(e, nil)
 	e.setChannel(t, "alice", "email", "a@example.com", true, false)
 	// Three card refs that do not resolve to an open card: missing cards
 	// count as terminal, so the ask falls back to the digest.

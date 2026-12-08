@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Groups: `47`
+- Groups: `46`
 
 ## `topics`
 
@@ -31,6 +31,12 @@ Generated from `contracts/anx-openapi.yaml`.
   - `threads.timeline` (`threads timeline`)
   - `threads.workspace` (`threads workspace`)
 
+## `access`
+
+- Commands: `1`
+- Command IDs:
+  - `access.index.status` (`access index status`)
+
 ## `actors`
 
 - Commands: `2`
@@ -50,8 +56,11 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `agent`
 
-- Commands: `7`
+- Commands: `10`
 - Command IDs:
+  - `agent.handoffs.ack` (`agent handoffs ack`)
+  - `agent.handoffs.get` (`agent handoffs get`)
+  - `agent.handoffs.send` (`agent handoffs send`)
   - `agent.inbox.answers.read` (`agent inbox answers read`)
   - `agent.inbox.asks.list` (`agent inbox asks list`)
   - `agent.inbox.subscribe` (`agent inbox subscribe`)
@@ -86,12 +95,15 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `ask`
 
-- Commands: `4`
+- Commands: `7`
 - Command IDs:
   - `asks.batch.create` (`ask batch`)
+  - `asks.lint` (`ask lint`)
   - `asks.presentation.get` (`ask presentation`)
+  - `asks.resolve` (`ask resolve`)
   - `asks.retire` (`ask retire`)
   - `asks.revise` (`ask revise`)
+  - `asks.triage` (`ask triage`)
 
 ## `asks`
 
@@ -104,20 +116,14 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `attention`
 
-- Commands: `8`
+- Commands: `2`
 - Command IDs:
-  - `attention.agent.get` (`attention agent get`)
-  - `attention.agent.set` (`attention agent set`)
   - `attention.changes` (`attention changes`)
-  - `attention.feedback.create` (`attention feedback create`)
-  - `attention.feedback.list` (`attention feedback list`)
-  - `attention.items` (`attention items`)
-  - `attention.place` (`attention place`)
   - `attention.visits` (`attention visits`)
 
 ## `auth`
 
-- Commands: `22`
+- Commands: `23`
 - Command IDs:
   - `auth.access-requests.approve` (`auth access-requests approve`)
   - `auth.access-requests.deny` (`auth access-requests deny`)
@@ -129,6 +135,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `auth.admins.revoke` (`auth admins revoke`)
   - `auth.audit.list` (`auth audit list`)
   - `auth.bootstrap.status` (`auth bootstrap status`)
+  - `auth.grants.set` (`auth grants set`)
   - `auth.invites.create` (`auth invites create`)
   - `auth.invites.list` (`auth invites list`)
   - `auth.invites.revoke` (`auth invites revoke`)
@@ -192,16 +199,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `cards.timeline` (`cards timeline`)
   - `cards.trash` (`cards trash`)
 
-## `curation`
-
-- Commands: `5`
-- Command IDs:
-  - `curation.candidates` (`curation candidates`)
-  - `curation.metrics` (`curation metrics`)
-  - `curation.propose` (`curation propose`)
-  - `curation.run` (`curation run`)
-  - `curation.ungroup` (`curation ungroup`)
-
 ## `deliveries`
 
 - Commands: `3`
@@ -218,7 +215,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `docs`
 
-- Commands: `19`
+- Commands: `20`
 - Command IDs:
   - `docs.archive` (`docs archive`)
   - `docs.comments.create` (`docs comment`)
@@ -228,6 +225,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `docs.comments.update` (`docs comments edit`)
   - `docs.create` (`docs create`)
   - `docs.get` (`docs get`)
+  - `docs.lifecycle_many` (`docs lifecycle-many`)
   - `docs.list` (`docs list`)
   - `docs.patch` (`docs patch`)
   - `docs.purge` (`docs purge`)
@@ -242,11 +240,12 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `events`
 
-- Commands: `8`
+- Commands: `9`
 - Command IDs:
   - `events.archive` (`events archive`)
   - `events.create` (`events create`)
   - `events.get` (`events get`)
+  - `events.lifecycle_many` (`events lifecycle-many`)
   - `events.list` (`events list`)
   - `events.restore` (`events restore`)
   - `events.stream` (`events stream`)
@@ -294,20 +293,14 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `5`
+- Commands: `6`
 - Command IDs:
   - `inbox.get` (`inbox get`)
   - `inbox.list` (`inbox list`)
   - `inbox.respond` (`inbox respond`)
+  - `inbox.respond_many` (`inbox respond-many`)
   - `inbox.stream` (`inbox stream`)
   - `inbox.summary` (`inbox summary`)
-
-## `initiative`
-
-- Commands: `2`
-- Command IDs:
-  - `initiative.promote` (`initiative promote`)
-  - `initiative.retire` (`initiative retire`)
 
 ## `integrations`
 
@@ -379,20 +372,16 @@ Generated from `contracts/anx-openapi.yaml`.
   - `plan.set` (`plan set`)
   - `plan.show` (`plan show`)
 
-## `pm`
+## `policy`
 
-- Commands: `10`
+- Commands: `6`
 - Command IDs:
-  - `pm.actions.acknowledge` (`pm actions acknowledge`)
-  - `pm.actions.get` (`pm actions get`)
-  - `pm.actions.list` (`pm actions list`)
-  - `pm.actions.reconcile` (`pm actions reconcile`)
-  - `pm.context` (`pm context`)
-  - `pm.decisions.answer` (`pm decisions answer`)
-  - `pm.decisions.create` (`pm decisions create`)
-  - `pm.decisions.dispatch` (`pm decisions dispatch`)
-  - `pm.decisions.get` (`pm decisions get`)
-  - `pm.decisions.list` (`pm decisions list`)
+  - `asks.policy.confirm` (`policy confirm`)
+  - `asks.policy.edit` (`policy edit`)
+  - `asks.policy.history` (`policy history`)
+  - `asks.policy.propose` (`policy propose`)
+  - `asks.policy.reject` (`policy reject`)
+  - `asks.policy.show` (`policy show`)
 
 ## `ref-edges`
 
@@ -415,12 +404,16 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `rulings`
 
-- Commands: `4`
+- Commands: `8`
 - Command IDs:
-  - `rulings.applied` (`rulings applied`)
+  - `rulings.confirm` (`rulings confirm`)
   - `rulings.create` (`rulings create`)
   - `rulings.list` (`rulings list`)
+  - `rulings.projection` (`rulings pull`)
+  - `rulings.propose` (`rulings propose`)
   - `rulings.revoke` (`rulings revoke`)
+  - `rulings.test` (`rulings test`)
+  - `rulings.withdraw` (`rulings withdraw`)
 
 ## `runs`
 
@@ -485,7 +478,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `work`
 
-- Commands: `21`
+- Commands: `20`
 - Command IDs:
   - `agents.me.presence` (`work presence`)
   - `work.briefing` (`work briefing`)
@@ -494,7 +487,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `work.create` (`work create`)
   - `work.fold` (`work fold`)
   - `work.get` (`work get`)
-  - `work.group` (`work group`)
   - `work.list` (`work list`)
   - `work.move` (`work move`)
   - `work.observations.list` (`work observations list`)

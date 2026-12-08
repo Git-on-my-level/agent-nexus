@@ -38,14 +38,14 @@ var runtimeGeneratedTopics = []runtimeHelpTopic{
 	{Path: "deliveries", Description: "List, claim and receipt durable notification and wake deliveries"},
 	{Path: "lease", Description: "Claim a card with a TTL work lease before starting work on it"},
 	{Path: "feedback", Description: "Report a problem with ANX itself to the people who run it"},
-	{Path: "rulings", Description: "List the answers a human made durable; check before you ask"},
+	{Path: "rulings", Description: "Read and propose standing rulings; check ruling citations"},
 	{Path: "tell", Description: "Tell a human something that wants no answer; it shows on Watch, never in Decide"},
 	{Path: "work", Description: "Query commitments, evidence, freshness and refresh state"},
-	{Path: "pm", Description: "Read and operate durable PM conversations, decisions and action receipts"},
 	{Path: "auth", Description: "Inspect the enrolled host and derived-agent identity"},
+	{Path: "access", Description: "Inspect the workspace private access index"},
 	{Path: "topics", Description: "Discuss and coordinate around a topic, project, incident, or decision"},
 	{Path: "boards", Description: "Track active work with boards, columns, and cards"},
-	{Path: "attention", Description: "Place updates and read human feedback"},
+	{Path: "attention", Description: "Record dashboard visits and read changes"},
 	{Path: "overview", Description: "Read the executive Overview projection shown in the web UI"},
 	{Path: "workspace", Description: "Summarize workspace boards and counts for first-run orientation"},
 	{Path: "docs", Description: "Create and revise durable context and institutional knowledge"},
@@ -104,7 +104,7 @@ var localHelperTopics = []localHelperTopic{
 	{
 		Path:        "inbox summary",
 		Summary:     "Count open human asks and read the top asks visible in this workspace.",
-		JSONShape:   "`open_ask_count`, `asks`, `generated_at`",
+		JSONShape:   "`open_ask_count`, `asks`, `generated_at`, and `truncated` when the page is shorter than the open count",
 		Composition: "Uses current workspace permissions; shared human asks, not requester-scoped agent answer notifications. Hosted UI aggregates existing workspace sessions.",
 		Examples:    []string{"anx inbox summary", "anx --json inbox summary --limit 0"},
 		Flags:       []localHelperFlag{{Name: "--limit <0..50>", Description: "Number of top asks (default 5); zero returns only the count."}},
@@ -1066,14 +1066,15 @@ Loop (stable):
   note <card> ["<text>"] [--next <when> "<what>"] [--evidence <ref>]  Post progress and renew the promise (remote_coordination_write)
   ask <title> --situation <text> --impact <text> --recommend <text> --why <text> [--preview]  Request a human decision (remote_coordination_write)
   tell <card> "<headline>" [--body <text>]  Tell a human something that wants no answer; shows on Watch (remote_coordination_write)
-  rulings list            Answers a human made durable; check before you ask (read_only)
+  rulings                Read, check and propose standing rulings
+  policy                 Read or propose the workspace ask policy
   await <ask-id|card-ref|access-request:<id>>  Wait for an answer or access decision (read_only)
   done [card] --evidence <url|ref>  Resolve with evidence (remote_coordination_write)
   link <ref>...           Browser link to share with a human (read_only)
   plan show|set|step <card>  Read or change an initiative's plan (remote_coordination_write)
   series push <name> <value>  Push one live data point (remote_coordination_write)
 
-Setup: anx integrations list; anx help enroll|tokens|secrets|adapters|pm|bridge; anx doctor; anx install skill --path ./SKILL.md
+Setup: anx integrations list; anx help enroll|tokens|secrets|adapters|bridge; anx doctor; anx install skill --path ./SKILL.md
 Scripts: anx api <operationId|command-id> [--param k=v] [--json-body <json>]
 Help: anx help onboarding; anx help <command>; anx help --all
 Global flags: --json, --base-url, --workspace, --as, --timeout`) + "\n"
@@ -1111,7 +1112,6 @@ Core Commands:
   provenance    Walk refs/provenance links as a deterministic graph
   secret        Manage workspace secrets for agent credential injection
   work          Query commitments, context, freshness, refresh and capabilities
-  pm            Query PM context, decisions, conversations and action receipts
   workspace     Summarize workspace boards and counts for first-run orientation
   report        Validate and publish visual report documents
   move          Move cards and topics between configured workspaces
@@ -1159,6 +1159,7 @@ Global Flags:
   --base-url <url>
   --workspace <alias>
   --as <name>
+  --create-persona
   --config-dir <absolute-path>
   --no-color
   --verbose
@@ -1171,9 +1172,9 @@ Global Flags:
 }
 
 func helpTopicText(topic string) (string, bool) {
-	text, ok := setupJobHelp(topic, helpTopicTextRaw)
+	text, ok := setupJobHelp(topic, helpTopicWithAgentHandoffs)
 	if !ok {
-		text, ok = helpTopicTextRaw(topic)
+		text, ok = helpTopicWithAgentHandoffs(topic)
 	}
 	if !ok {
 		return "", false
@@ -1226,8 +1227,8 @@ func helpTopicTextRaw(topic string) (string, bool) {
 	if topic == "measure" || topic == "work measure" {
 		return "anx work measure <card> --label \"<plain name>\" --direction up|down --target <n> [--series series:<name>] [--unit <unit>] [--baseline <n>] | --clear: set the number an initiative is judged by (remote_coordination_write).\n  Watch shows the latest reading against the target, the change over about a week and how old the reading is. With no reading it says so, which is the loudest state a goal can be in.\n  The reading comes from the series: a producer publishes it with anx series push <name> <value> (declare the series once with anx adapters declare; see anx help series). A measure without --series records the target and shows \"no reading\".\n  A measure does not make the card recurring work. For a loop scored by run receipts use anx work goal with anx work cadence.\nStability: beta\n", true
 	}
-	if topic == "rulings" || topic == "rulings list" {
-		return "anx rulings list [--include-revoked]: list standing rulings, newest first (read_only).\n  A standing ruling is an answer a human made durable. An ask a ruling covers is not filed: anx ask returns the answer at once and nothing reaches Decide, so check here before you ask.\n  Act on a ruling that covers your question and cite its ref (ruling:<id>) in your note. If the facts changed, ask with --again.\n  A \"not a decision\" ruling names a requester: that agent's asks with the same title (numbers aside) are stored as an fyi instead; use anx tell for them.\n  Only a human makes or revokes a ruling, in Decide.\nStability: beta\n", true
+	if text, ok := rulingHelp(topic); ok {
+		return text, true
 	}
 	if topic == "ask retire" {
 		return askRetireUsageText() + "\n", true
@@ -1268,10 +1269,10 @@ func helpTopicTextRaw(topic string) (string, bool) {
 		return draftUsageText(), true
 	}
 	if topic == "orient" {
-		return "anx orient: your brief (brief.v1 from GET /brief): who you are, answers for you, asks waiting on a human, your initiatives against their promises, and one next command (read_only). --json keeps the brief.v1 object verbatim in result; the separate top-level workspace field reports alias, base_url, selection source and other_aliases.\n", true
+		return "anx orient: your brief (brief.v1 from GET /brief): who you are, answers for you, asks waiting on a human, your initiatives against their promises, and one next command (read_only). --json requests rollup=summary unless --full and keeps the brief.v1 object verbatim in result; the separate top-level workspace field reports alias, base_url, selection source and other_aliases. Text mode omits rollup.\n", true
 	}
 	if topic == "await" {
-		return "anx await <ask-id|card-ref|access-request:<id>> [--until answered|state=<phase>] [--timeout <dur>]: wait on a single indexed ask stream (records an await subscription); exits 0 answered or approved, 9 rejected or denied, 10 needs_context, 11 withdrawn, 12 expired, 8 timeout. A card target defaults to --until state=done and, when the card was resolved with evidence (anx cards resolve --body), returns it as resolution {event_ref, actor_id, text}: ask another agent by creating a card assigned to it, then await the card to receive its answer.\n  anx await --answers [--timeout <dur>] [--settle <dur>] [--all]: block until this session has answers it has not been handed yet, then re-arm (read_only on the server; keeps a local per-session cursor and never marks anything read). Returns answers to asks this session filed, plus answers to asks of unknown origin that arrive after its first wait. It skips asks filed by another session of this agent unless --all. After the first answer it keeps collecting for --settle (default 20s) while in-scope asks stay open, and returns at once when none do. Session: ANX_SESSION, else the harness session id; with neither, one cursor per agent. Exit 8 on timeout; a withdrawn or expired ask of yours also ends the wait, with a null answer.\n  --deadline <when> (either form, instead of --timeout): wait until an absolute time (RFC3339, or YYYY-MM-DD for the whole UTC day). A relative value such as 8h is refused with the absolute time to pass instead, because it would move on every re-arm. Hours-long waits are one command; network outages are retried. Reaching the deadline with no answer exits 14 deadline_reached (never 8). Re-arm by rerunning the same command with the same absolute time; it never extends the wait.\n", true
+		return "anx await <ask-id|card-ref|access-request:<id>> [--until answered|state=<phase>] [--timeout <dur>]: wait on a single indexed ask stream (records an await subscription); exits 0 answered or approved (outcome skipped also exits 0: the human cleared it without deciding, so nothing was ruled; continue on your stated default or ask again later), 9 rejected or denied, 10 needs_context, 11 withdrawn, 12 expired, 8 timeout. A card target defaults to --until state=done and, when the card was resolved with evidence (anx cards resolve --body), returns it as resolution {event_ref, actor_id, text}: ask another agent by creating a card assigned to it, then await the card to receive its answer.\n  anx await --answers [--timeout <dur>] [--settle <dur>] [--all]: block until this session has answers it has not been handed yet, then re-arm (read_only on the server; keeps a local per-session cursor and never marks anything read). Returns answers to asks this session filed, plus answers to asks of unknown origin that arrive after its first wait. It skips asks filed by another session of this agent unless --all. After the first answer it keeps collecting for --settle (default 20s) while in-scope asks stay open, and returns at once when none do. Session: ANX_SESSION, else the harness session id; with neither, one cursor per agent. Exit 8 on timeout; a withdrawn or expired ask of yours also ends the wait, with a null answer.\n  --deadline <when> (either form, instead of --timeout): wait until an absolute time (RFC3339, or YYYY-MM-DD for the whole UTC day). A relative value such as 8h is refused with the absolute time to pass instead, because it would move on every re-arm. Hours-long waits are one command; network outages are retried. Reaching the deadline with no answer exits 14 deadline_reached (never 8). Re-arm by rerunning the same command with the same absolute time; it never extends the wait.\n", true
 	}
 	if topic == "ask" || topic == "review" || topic == "escalate" {
 		return humanUsageText() + "\n", true
@@ -1314,7 +1315,7 @@ func helpTopicTextRaw(topic string) (string, bool) {
 		return envDocText() + "\n", true
 	}
 	if topic == "doctor" {
-		return "Doctor: report the resolved workspace and source, enrollment, host key permissions, identity, agentctl and CLI/core version checks. An unresolved identity is a failed check. Pass --as <agent-name> or set ANX_AS=<agent-name> to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity. Missing agentctl is an optional warning for direct anx commands. Ambiguous workspace selection fails before networking.\n\nUsage:\n  anx doctor\n\n" + formatGlobalFlagUsage(topic), true
+		return "Doctor: report the resolved workspace and source, enrollment, host key permissions, identity, agentctl and CLI/core version checks. An unresolved identity is a failed check. Pass --as <agent-name> or set ANX_AS=<agent-name> to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call only with --create-persona, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity. Missing agentctl is an optional warning for direct anx commands. Ambiguous workspace selection fails before networking.\n\nUsage:\n  anx doctor\n\n" + formatGlobalFlagUsage(topic), true
 	}
 	if topic == "config" {
 		return "Config: anx config workspaces lists aliases and the cwd rule; anx config use <alias|url> sets a user-global default. Use anx config map <path-glob> <alias|url> and anx config unmap <path-glob> for directory rules. anx config forge add <alias|url> <host> <kind> registers a non-GitHub forge host for a workspace so its pull-request URLs satisfy ask evidence linting (kinds: github, forgejo, gitea, gitlab, bitbucket). anx config show prints the resolved workspace and sources (secrets redacted).\n", true
@@ -1421,7 +1422,7 @@ Core commands:
 Tip: derived commands are operational helpers, not the source of truth.`) + "\n", true
 	}
 	switch topic {
-	case "attention", "attention place", "attention items", "attention changes", "attention visits", "attention agent", "attention agent get", "attention agent set", "attention feedback", "attention feedback list", "attention feedback create":
+	case "attention", "attention changes", "attention visits":
 		return "Generated Help: " + topic + "\n\n" + attentionHelp, true
 	}
 	if topic == "overview" {
@@ -1467,6 +1468,9 @@ Core commands:
   meta ops health      Inspect low-level operational health metadata.
 
 Tip: this is a diagnostic surface; normal agents usually start with anx doctor, anx workspace summary, and anx meta docs.`) + "\n", true
+	}
+	if text, ok := askPolicyHelp(topic); ok {
+		return text, true
 	}
 	if topic == "update" || topic == "update status" || topic == "update now" || topic == "update policy" {
 		return updateUsageText() + "\n", true
@@ -1521,9 +1525,6 @@ func generatedHelpText(topic string) (string, bool) {
 	topic = strings.TrimSpace(topic)
 	if topic == "" {
 		return "", false
-	}
-	if rewritten, ok := applyCommandShapeCompatibilityAlias(strings.Fields(topic)); ok {
-		topic = strings.Join(rewritten, " ")
 	}
 	if helper, ok := localHelperTopicByPath(topic); ok {
 		meta, err := registry.LoadEmbedded()
@@ -1853,7 +1854,7 @@ func formatGlobalFlagUsage(topic string) string {
 	return strings.TrimSpace(fmt.Sprintf(`Global flags:
   Global flags can appear before or after the command path.
   Examples: anx %s ... ; anx --json %s ... ; anx %s ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>`, path, path, path))
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>`, path, path, path))
 }
 
 func formatInputSchemaBlock(cmd registry.Command) string {
@@ -2078,7 +2079,7 @@ Inbox kinds:
 		return strings.TrimSpace(`CLI flags (` + "`inbox respond`" + `):
   --inbox-item-id <id>    Inbox item id or list alias (see ` + "`debug inbox list`" + `).
   --response-text <text>  Freeform response text.
-  --outcome <value>       answered, approved, rejected, acknowledged, needs_context, or resolved (required).
+  --outcome <value>       answered, approved, rejected, acknowledged, needs_context, resolved, or skipped (required).
   --notify-mode <mode>    original, target, or none.
   --actor-id <id>         Actor id (` + "`me`" + ` uses the resolved agent's actor when configured).
   --from-file <path>      JSON body file (API request shape).
@@ -2131,9 +2132,7 @@ func runtimeSupportedCommandIDs() map[string]struct{} {
 
 func runtimeGeneratedHelpSpecs() []subcommandSpec {
 	specs := []subcommandSpec{
-		{command: "attention", valid: []string{"place", "items", "visits", "changes"}},
-		{command: "attention agent", valid: []string{"get", "set"}},
-		{command: "attention feedback", valid: []string{"list", "create"}},
+		{command: "attention", valid: []string{"visits", "changes"}},
 		integrationsSpec,
 		{command: "series", valid: []string{"list", "show", "query", "push"}},
 		{command: "adapters", valid: []string{"declare", "list", "revoke", "delete", "token"}},
@@ -2142,6 +2141,7 @@ func runtimeGeneratedHelpSpecs() []subcommandSpec {
 		{command: "runs", valid: []string{"list", "get", "ingest"}},
 		{command: "host", valid: []string{"list", "revoke", "bridge-status"}},
 		authAdminsSubcommandSpec, hostEnrollmentsSubcommandSpec, hostTokensSubcommandSpec,
+		accessSubcommands, accessIndexSubcommands,
 		authInvitesSubcommandSpec,
 		authBootstrapSubcommandSpec,
 		authPrincipalsSubcommandSpec,

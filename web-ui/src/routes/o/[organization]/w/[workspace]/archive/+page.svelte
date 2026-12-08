@@ -8,7 +8,7 @@
   import WorkspacePageHeader from "$lib/components/layout/WorkspacePageHeader.svelte";
   import Skeleton from "$lib/components/state/Skeleton.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
-  import { listAllPages } from "$lib/inboxSources.js";
+  import { listAllPages } from "$lib/listAllPages.js";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
 
   let groups = $state(null);
@@ -20,8 +20,17 @@
     error = "";
     try {
       const [boards, cards, topics, docs] = await Promise.all([
-        coreClient.listBoards({ state: ["archived"] }),
-        coreClient.listCards({ state: ["archived"] }),
+        listAllPages(
+          (cursor) =>
+            coreClient.listBoards({ state: ["archived"], limit: 200, cursor }),
+          "boards",
+        ),
+        listAllPages(
+          (cursor) =>
+            coreClient.listCards({ state: ["archived"], limit: 50, cursor }),
+          "cards",
+          200,
+        ),
         listAllPages(
           (cursor) =>
             coreClient.listTopics({ state: ["archived"], limit: 200, cursor }),
@@ -43,12 +52,14 @@
           items: (boards.boards || []).map((item) => item.board || item),
           kind: "board",
           route: "/threads/",
+          partial: boards.has_more,
         },
         {
           title: "Cards",
           items: cards.cards || [],
           kind: "card",
           route: "/initiatives/",
+          partial: cards.has_more,
         },
         {
           title: "Projects",

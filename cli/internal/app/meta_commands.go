@@ -413,7 +413,7 @@ func (a *App) runMetaSkill(args []string) (*commandResult, error) {
 	normalizedTarget := normalizeSkillTarget(target)
 	var skill skills.Skill
 	switch normalizedTarget {
-	case "anx", "participant", "pm":
+	case "anx", "participant":
 		role := normalizedTarget
 		if role == "anx" {
 			role = "participant"

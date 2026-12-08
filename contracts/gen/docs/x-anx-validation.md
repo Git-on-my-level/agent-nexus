@@ -4,13 +4,13 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `280`
-- Baseline-allowed required-field gaps: `120`
-- Missing recommended examples: `229`
+- Command operations: `279`
+- Baseline-allowed required-field gaps: `119`
+- Missing recommended examples: `228`
 
 ## Baseline gap counts
 
-- `x-anx-agent-notes`: `111`
+- `x-anx-agent-notes`: `110`
 - `x-anx-cli-path`: `3`
 - `x-anx-concepts`: `1`
 - `x-anx-error-codes`: `4`
@@ -89,7 +89,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - `docs.trash` `POST /docs/{document_id}/trash` missing `x-anx-agent-notes`
 - `docs.unarchive` `POST /docs/{document_id}/unarchive` missing `x-anx-agent-notes`
 - `events.archive` `POST /events/{event_id}/archive` missing `x-anx-agent-notes`
-- `events.create` `POST /events` missing `x-anx-agent-notes`
 - `events.get` `GET /events/{event_id}` missing `x-anx-agent-notes`
 - `events.list` `GET /events` missing `x-anx-agent-notes`
 - `events.restore` `POST /events/{event_id}/restore` missing `x-anx-agent-notes`
@@ -141,12 +140,16 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## Missing recommended examples
 
+- `access.index.status` `GET /auth/access/index`
 - `actors.create` `POST /actors`
 - `actors.list` `GET /actors`
 - `adapters.delete` `DELETE /adapters/{name}`
 - `adapters.list` `GET /adapters`
 - `adapters.revoke` `POST /adapters/{name}/revoke`
 - `adapters.token` `POST /adapters/{name}/token`
+- `agent.handoffs.ack` `POST /agent-handoffs/{handoff_id}/ack`
+- `agent.handoffs.get` `GET /agent-handoffs/{handoff_id}`
+- `agent.handoffs.send` `POST /agent-handoffs`
 - `agent.inbox.answers.read` `POST /agent-inbox/answers/read`
 - `agent.inbox.asks.list` `GET /agent-inbox/asks`
 - `agent.inbox.subscribe` `POST /agent-inbox/subscriptions`
@@ -173,18 +176,21 @@ Generated from `contracts/anx-openapi.yaml`.
 - `asks.batch.create` `POST /asks/batch`
 - `asks.delivery` `POST /asks/{ask_id}/delivery`
 - `asks.get` `GET /asks/{ask_id}`
+- `asks.lint` `POST /ask-lint`
+- `asks.policy.confirm` `POST /ask-policy/{version}/confirm`
+- `asks.policy.edit` `PUT /ask-policy`
+- `asks.policy.history` `GET /ask-policy/versions`
+- `asks.policy.propose` `POST /ask-policy/propose`
+- `asks.policy.reject` `POST /ask-policy/{version}/reject`
+- `asks.policy.show` `GET /ask-policy`
 - `asks.presentation.get` `GET /asks/{ask_id}/presentation`
+- `asks.resolve` `POST /asks/{ask_id}/resolve`
 - `asks.retire` `POST /asks/{ask_id}/retire`
 - `asks.revise` `POST /asks/{ask_id}/revise`
 - `asks.stream` `GET /stream/asks/{ask_id}`
 - `asks.subscribe` `POST /asks/{ask_id}/subscriptions`
-- `attention.agent.get` `GET /attention/agent`
-- `attention.agent.set` `PUT /attention/agent`
+- `asks.triage` `POST /asks/{ask_id}/triage`
 - `attention.changes` `GET /attention/changes`
-- `attention.feedback.create` `POST /attention/feedback`
-- `attention.feedback.list` `GET /attention/feedback`
-- `attention.items` `GET /attention/items`
-- `attention.place` `POST /attention/placements`
 - `attention.visits` `POST /attention/visits`
 - `auth.access-requests.approve` `POST /auth/access-requests/{request_id}/approve`
 - `auth.access-requests.deny` `POST /auth/access-requests/{request_id}/deny`
@@ -196,6 +202,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - `auth.admins.revoke` `POST /auth/admins/{principal_id}/revoke`
 - `auth.audit.list` `GET /auth/audit`
 - `auth.bootstrap.status` `GET /auth/bootstrap/status`
+- `auth.grants.set` `PUT /auth/principals/{principal_id}/grants`
 - `auth.invites.create` `POST /auth/invites`
 - `auth.invites.list` `GET /auth/invites`
 - `auth.invites.revoke` `POST /auth/invites/{invite_id}/revoke`
@@ -221,6 +228,8 @@ Generated from `contracts/anx-openapi.yaml`.
 - `boards.trash` `POST /boards/{board_id}/trash`
 - `boards.unarchive` `POST /boards/{board_id}/unarchive`
 - `boards.workspace` `GET /boards/{board_id}/workspace`
+- `brief.decisions.get` `GET /brief/decisions/{ask_id}`
+- `brief.decisions.list` `GET /brief/decisions`
 - `brief.get` `GET /brief`
 - `cards.archive` `POST /cards/{card_id}/archive`
 - `cards.create` `POST /cards`
@@ -236,17 +245,14 @@ Generated from `contracts/anx-openapi.yaml`.
 - `cards.revisions.list` `GET /cards/{card_id}/revisions`
 - `cards.timeline` `GET /cards/{card_id}/timeline`
 - `cards.trash` `POST /cards/{card_id}/trash`
-- `curation.candidates` `GET /curation/candidates`
-- `curation.metrics` `GET /curation/metrics`
-- `curation.propose` `POST /curation/proposals`
-- `curation.run` `POST /curation/run`
-- `curation.ungroup` `POST /curation/ungroup`
 - `deliveries.list` `GET /deliveries`
 - `derived.rebuild` `POST /derived/rebuild`
+- `docs.lifecycle_many` `POST /docs/lifecycle`
 - `docs.revisions.get` `GET /docs/{document_id}/revisions/{revision_id}`
 - `events.archive` `POST /events/{event_id}/archive`
 - `events.create` `POST /events`
 - `events.get` `GET /events/{event_id}`
+- `events.lifecycle_many` `POST /events/lifecycle`
 - `events.list` `GET /events`
 - `events.restore` `POST /events/{event_id}/restore`
 - `events.stream` `GET /stream/events`
@@ -275,10 +281,9 @@ Generated from `contracts/anx-openapi.yaml`.
 - `inbox.get` `GET /inbox/{inbox_id}`
 - `inbox.list` `GET /inbox`
 - `inbox.respond` `POST /inbox/{inbox_id}/respond`
+- `inbox.respond_many` `POST /inbox/responses`
 - `inbox.stream` `GET /stream/inbox`
 - `inbox.summary` `GET /inbox/summary`
-- `initiative.promote` `POST /work/{card_ref}/promote`
-- `initiative.retire` `POST /work/{card_ref}/retire`
 - `meta.commands.get` `GET /meta/commands/{command_id}`
 - `meta.commands.list` `GET /meta/commands`
 - `meta.concepts.get` `GET /meta/concepts/{concept_name}`
@@ -296,24 +301,18 @@ Generated from `contracts/anx-openapi.yaml`.
 - `overview.get` `GET /overview`
 - `plan.set` `PUT /cards/{card_id}/plan`
 - `plan.show` `GET /cards/{card_id}/plan`
-- `pm.actions.acknowledge` `POST /pm/actions/{action_id}/acknowledge`
-- `pm.actions.get` `GET /pm/actions/{action_id}`
-- `pm.actions.list` `GET /pm/actions`
-- `pm.actions.reconcile` `POST /pm/actions/{action_id}/reconcile`
-- `pm.context` `GET /pm/context`
-- `pm.decisions.answer` `POST /pm/decisions/{decision_id}/answer`
-- `pm.decisions.create` `POST /pm/decisions`
-- `pm.decisions.dispatch` `POST /pm/decisions/{decision_id}/dispatch`
-- `pm.decisions.get` `GET /pm/decisions/{decision_id}`
-- `pm.decisions.list` `GET /pm/decisions`
 - `ref_edges.list` `GET /ref-edges`
 - `refs.resolve` `POST /refs/resolve`
 - `report.preview` `POST /reports/preview`
 - `report.render` `GET /docs/{document_id}/report`
-- `rulings.applied` `POST /rulings/{ruling_id}/applied`
+- `rulings.confirm` `POST /rulings/{ruling_id}/confirm`
 - `rulings.create` `POST /rulings`
 - `rulings.list` `GET /rulings`
+- `rulings.projection` `GET /rulings/projection`
+- `rulings.propose` `POST /rulings/propose`
 - `rulings.revoke` `POST /rulings/{ruling_id}/revoke`
+- `rulings.test` `POST /rulings/{ruling_id}/matcher/test`
+- `rulings.withdraw` `POST /rulings/withdraw`
 - `runs.get` `GET /runs/{run_id}`
 - `runs.list` `GET /runs`
 - `runs.upsert` `POST /runs`
@@ -351,7 +350,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - `work.create` `POST /work`
 - `work.fold` `POST /work/{card_ref}/fold`
 - `work.get` `GET /work/{card_ref}`
-- `work.group` `POST /work/{card_ref}/group`
 - `work.list` `GET /work`
 - `work.move` `POST /work/{card_ref}/move`
 - `work.observations.list` `GET /work/{card_ref}/observations`

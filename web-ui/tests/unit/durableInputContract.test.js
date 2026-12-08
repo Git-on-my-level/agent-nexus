@@ -45,7 +45,6 @@ it("migrated UI mutation surfaces cannot bypass their outbox sender", () => {
           "respondInboxItem",
           "createEvent",
           "answerPmDecision",
-          "ungroupCurationBatch",
           "createPmDecision",
           "createArtifactAttachment",
           "createWork",
@@ -54,7 +53,6 @@ it("migrated UI mutation surfaces cannot bypass their outbox sender", () => {
           "updateDocument",
           "setCardPlan",
           "moveWork",
-          "groupWork",
           "foldWork",
           "unfoldWork",
           "patchWork",
@@ -83,9 +81,15 @@ it("all existing browser mutation and transport exceptions are explicitly invent
   const expected = {};
   for (const [path, entry] of Object.entries(inventory)) {
     expect(entry.reason.length).toBeGreaterThan(15);
-    expect(["outbox", "transport", "read-helper", "stage-2"]).toContain(
-      entry.classification,
-    );
+    // online-only: a write that must never replay from a device outbox
+    // (authority changes); it keeps a durable draft and a compare-and-set.
+    expect([
+      "outbox",
+      "transport",
+      "read-helper",
+      "stage-2",
+      "online-only",
+    ]).toContain(entry.classification);
     expect(entry.followup).toBe("durable-user-work.md#stage-2-handoff");
     expected[path] = entry.references;
   }
@@ -173,24 +177,6 @@ it("discussion text and metadata use a durable composer and outbox", () => {
   expect(composer).toBe(1);
 });
 
-it("decision notes use durable form snapshots", () => {
-  for (const path of ["lib/components/decide/DecisionPanel.svelte"]) {
-    const ast = parse(readFileSync(`${root}/${path}`, "utf8"));
-    let forms = 0;
-    walk(ast.html, (node) => {
-      if (
-        node.type === "Element" &&
-        node.name === "form" &&
-        node.attributes.some(
-          (a) => a.type === "Action" && a.name === "durableForm",
-        )
-      )
-        forms++;
-    });
-    expect(forms).toBe(1);
-  }
-});
-
 it("task and document authoring surfaces checkpoint complete forms", () => {
   for (const [path, expected] of [
     ["routes/o/[organization]/w/[workspace]/initiatives/new/+page.svelte", 1],
@@ -226,7 +212,7 @@ it("task moves checkpoint full drafts and have no legacy direct sender", () => {
     });
     expect(count).toBe(1);
   }
-  expect(readFileSync(`${root}/lib/taskBoardMove.js`, "utf8")).not.toMatch(
+  expect(readFileSync(`${root}/lib/taskMoveWork.js`, "utf8")).not.toMatch(
     /(?:moveBoardCard|createPmDecision|applyTaskPhaseMove)/,
   );
 });

@@ -26,6 +26,10 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		return "help", nil
 	}
 
+	if len(args) >= 2 && args[0] == "agent" && args[1] == "handoffs" {
+		parsed, err := parseAgentHandoffCommand(args[2:])
+		return parsed.name, err
+	}
 	if len(args) >= 2 && args[0] == "bridge" {
 		flags := map[string]preflightFlagSpec{}
 		switch args[1] {
@@ -117,6 +121,18 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 	if (args[0] == "ask" || args[0] == "review" || args[0] == "escalate") && hasAskTemplate(args[1:]) {
 		return args[0], validateAskTemplate(args[1:])
 	}
+	if args[0] == "ask" && len(args) > 1 && args[1] == "lint" {
+		_, err := parseAskLintArgs(args[2:])
+		return "ask lint", err
+	}
+	if args[0] == "policy" {
+		_, err := parsePolicyArgs(args[1:])
+		return strings.Join(args[:min(len(args), 2)], " "), err
+	}
+	if args[0] == "ask" && len(args) > 1 && (args[1] == "resolve" || args[1] == "triage") {
+		_, _, err := parseAskGrant(args[1], args[2:])
+		return "ask " + args[1], err
+	}
 	if args[0] == "ask" && len(args) > 1 && args[1] == "retire" {
 		_, err := parseAskRetirement(args[2:])
 		return "ask retire", err
@@ -174,7 +190,8 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 	}
 	switch args[0] {
 	case "orient":
-		return "orient", parseOrientArgs(args[1:])
+		_, err := parseOrientArgs(args[1:])
+		return "orient", err
 	case "note":
 		_, err := parseNoteArgs(args[1:], time.Now())
 		return "note", err
@@ -186,7 +203,7 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		return "tell", err
 	case "rulings":
 		_, err := parseRulingsArgs(args[1:])
-		return "rulings list", err
+		return rulingsCommandName(args[1:]), err
 	case "done":
 		_, _, err := parseDoneArgs(args[1:])
 		return "done", err
@@ -228,15 +245,6 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		_, _, err := parseRefResolve(args)
 		return "refs resolve", err
 	}
-	if len(args) >= 2 && args[0] == "pm" {
-		if args[1] == "propose" {
-			_, err := parsePMProposal(args[2:])
-			return "pm propose", err
-		}
-		if args[1] == "card" {
-			return "pm card", validatePMCardArgs(args[2:])
-		}
-	}
 	if isWorkCommandRoot(args[0]) && !isReportLocalCommand(args) {
 		if topic := strings.Join(args, " "); isWorkCommandGroup(topic) {
 			return topic, nil
@@ -244,8 +252,9 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		parsed, err := parseWorkCommand(args)
 		return parsed.name, err
 	}
-	if rewritten, ok := applyCommandShapeCompatibilityAlias(args); ok {
-		args = rewritten
+	if args[0] == "access" {
+		name, err := parseAccessIndexArgs(args[1:])
+		return name, err
 	}
 	if err := preflightKnownCommandShape(args); err != nil {
 		return preflightShapeCommandName(args), err
@@ -300,6 +309,8 @@ func preflightKnownCommandShape(args []string) error {
 		}
 		if len(args) >= 3 {
 			switch authSubcommandSpec.normalize(args[1]) {
+			case "grants":
+				return preflightSubcommand(args[2:], authGrantsSubcommands)
 			case "invites":
 				return preflightSubcommand(args[2:], authInvitesSubcommandSpec)
 			case "bootstrap":
@@ -346,7 +357,7 @@ func preflightKnownCommandShape(args []string) error {
 		return preflightSubcommand(args[1:], draftSubcommandSpec)
 	case "provenance":
 		return preflightSubcommand(args[1:], provenanceSubcommandSpec)
-	case "orient", "note", "done", "context", "ask", "review", "escalate", "await", "feedback", "tell", "rulings":
+	case "orient", "note", "done", "context", "ask", "review", "escalate", "await", "feedback", "tell", "rulings", "policy":
 		return nil
 	case "secret":
 		return preflightSubcommand(args[1:], secretSubcommandSpec)
@@ -511,8 +522,8 @@ func preflightInferredCommandName(args []string) string {
 
 func preflightRootCommands() map[string]struct{} {
 	return map[string]struct{}{
-		"version": {}, "doctor": {}, "update": {}, "bridge": {}, "auth": {}, "host": {}, "runs": {}, "config": {}, "debug": {}, "notifications": {},
-		"import": {}, "install": {}, "skills": {}, "draft": {}, "provenance": {}, "orient": {}, "note": {}, "feedback": {}, "tell": {}, "rulings": {}, "done": {}, "context": {}, "ask": {}, "review": {}, "escalate": {}, "await": {}, "secret": {}, "workspace": {}, "overview": {}, "attention": {}, "read": {}, "url": {}, "link": {}, "concepts": {}, "primitives": {},
+		"version": {}, "doctor": {}, "update": {}, "bridge": {}, "auth": {}, "access": {}, "host": {}, "runs": {}, "config": {}, "debug": {}, "notifications": {},
+		"import": {}, "install": {}, "skills": {}, "draft": {}, "provenance": {}, "orient": {}, "note": {}, "feedback": {}, "tell": {}, "rulings": {}, "policy": {}, "done": {}, "context": {}, "ask": {}, "review": {}, "escalate": {}, "await": {}, "secret": {}, "workspace": {}, "overview": {}, "attention": {}, "read": {}, "url": {}, "link": {}, "concepts": {}, "primitives": {},
 		"topics": {}, "cards": {}, "artifacts": {}, "boards": {}, "docs": {},
 		"api": {}, "report": {}, "inbox": {}, "move": {}, "help": {}, "--help": {}, "-h": {},
 	}

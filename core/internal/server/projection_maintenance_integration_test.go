@@ -504,7 +504,7 @@ func TestProjectionMaintainerKeepsProjectionPendingForConcurrentWrites(t *testin
 			"thread_id":"`+threadID+`",
 			"refs":["thread:`+threadID+`"],
 			"summary":"Need a first decision",
-			"payload":{"kind":"ask","title":"Need a first decision","subject_ref":"`+anyString(card["ref"])+`","requester_actor_id":"actor-1","response_proposals":["Approve"]},
+			"payload":{"kind":"ask","title":"Need a first decision","subject_ref":"`+anyString(card["ref"])+`","requester_actor_id":"actor-1","response_proposals":["Approve","Deny"]},
 			"provenance":{"sources":["inferred"]}
 		}
 	}`, http.StatusCreated).Body.Close()
@@ -524,7 +524,7 @@ func TestProjectionMaintainerKeepsProjectionPendingForConcurrentWrites(t *testin
 			"thread_id":"`+threadID+`",
 			"refs":["thread:`+threadID+`"],
 			"summary":"Need a second decision",
-			"payload":{"kind":"ask","title":"Need a second decision","subject_ref":"`+anyString(card["ref"])+`","requester_actor_id":"actor-1","response_proposals":["Approve"]},
+			"payload":{"kind":"ask","title":"Need a second decision","subject_ref":"`+anyString(card["ref"])+`","requester_actor_id":"actor-1","response_proposals":["Approve","Deny"]},
 			"provenance":{"sources":["inferred"]}
 		}
 	}`, http.StatusCreated).Body.Close()

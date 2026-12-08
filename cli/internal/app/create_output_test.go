@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -13,97 +12,6 @@ import (
 
 	"agent-nexus-cli/internal/registry"
 )
-
-func TestAskAutoCreatedCardSuggestsInitiatives(t *testing.T) {
-	var workGets int
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.URL.Path == "/agents/agent-1":
-			fmt.Fprint(w, `{"agent":{"id":"agent-1","actor_id":"actor-1","handle":"worker.host"},"open_asks":[]}`)
-		case r.URL.Path == "/work" && r.Method == http.MethodPost:
-			fmt.Fprint(w, `{"work":{"ref":"card:new-subject","board_ref":"board:tasks","title":"Ship it?"}}`)
-		case r.URL.Path == "/work" && r.Method == http.MethodGet:
-			workGets++
-			if r.URL.Query().Get("limit") != "50" && r.URL.Query().Get("limit") != "200" {
-				t.Errorf("suggestion page limit=%q", r.URL.RawQuery)
-			}
-			if r.URL.Query().Get("phase") != "" {
-				t.Errorf("work list has no open-only phase filter: %s", r.URL.RawQuery)
-			}
-			// Newest-first, including a fractional second that string-sorts backward.
-			// .99Z is newer than .9Z, but ".9Z" > ".99Z" lexicographically.
-			fmt.Fprint(w, `{"work":[
-				{"ref":"card:done","title":"Closed","phase":"done","updated_at":"2026-10-15T12:00:01Z"},
-				{"ref":"card:newest","title":"Newest initiative","phase":"ready","updated_at":"2026-10-15T12:00:00.99Z","is_initiative":true},
-				{"ref":"card:second","title":"Second","phase":"in_progress","updated_at":"2026-10-15T12:00:00.9Z","is_initiative":true},
-				{"ref":"card:new-subject","title":"Ship it?","phase":"ready","updated_at":"2026-10-15T12:00:00.8Z"},
-				{"ref":"card:third","title":"Third","phase":"blocked","updated_at":"2026-10-15T12:00:00.7Z","is_initiative":true},
-				{"ref":"card:fourth","title":"Fourth","phase":"ready","updated_at":"2026-10-15T12:00:00.6Z","is_initiative":true}
-			]}`)
-		case strings.HasPrefix(r.URL.Path, "/cards/"):
-			fmt.Fprint(w, `{"card":{"id":"card-2","ref":"card:new-subject","thread_id":"thread-2"}}`)
-		case r.URL.Path == "/events" && r.Method == http.MethodPost:
-			fmt.Fprint(w, `{"event":{"id":"ask-1","type":"human_attention_requested"}}`)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-
-	a, out := dailyTestApp(t, server.URL)
-	args := []string{"--as", "worker", "ask", "Ship it?", "--body", "Context", "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Yes", "--by", "1d"}
-	if exit := a.Run(append([]string{"--json"}, args...)); exit != 0 {
-		t.Fatalf("exit=%d %s", exit, out.String())
-	}
-	doc := dailyJSON(t, out)
-	msg := warningCodes(doc)["ask_auto_created_card"]
-	for _, want := range []string{
-		"No --subject-ref: created card:new-subject on board:tasks",
-		"Asks belong on an initiative",
-		"pass --subject-ref card:<slug>",
-		"card:newest (Newest initiative)",
-		"card:second (Second)",
-		"card:third (Third)",
-	} {
-		if !strings.Contains(msg, want) {
-			t.Fatalf("missing %q in %q", want, msg)
-		}
-	}
-	if strings.Contains(msg, "card:fourth") || strings.Contains(msg, "card:done") || strings.Contains(msg, "card:new-subject (") {
-		t.Fatalf("suggestions must be the 3 newest other open initiatives: %q", msg)
-	}
-	if idx, later := strings.Index(msg, "card:newest"), strings.Index(msg, "card:second"); idx < 0 || later < idx || strings.Index(msg, "card:third") < later {
-		t.Fatalf("suggestions out of order: %q", msg)
-	}
-	stderr := a.Stderr.(*bytes.Buffer).String()
-	if !strings.Contains(stderr, "warning: "+msg) {
-		t.Fatalf("stderr=%q", stderr)
-	}
-	if workGets != 2 {
-		t.Fatalf("suggestion reads=%d", workGets)
-	}
-	result := asMap(doc["result"])
-	if result["ref"] != "event:ask-1" || result["ask_id"] != "event:ask-1" {
-		t.Fatalf("result=%#v", result)
-	}
-
-	out.Reset()
-	a.Stderr.(*bytes.Buffer).Reset()
-	if exit := a.Run(args); exit != 0 {
-		t.Fatalf("text exit=%d %s", exit, out.String())
-	}
-	first, rest, _ := strings.Cut(out.String(), "\n")
-	if first != "event:ask-1" {
-		t.Fatalf("first line=%q\n%s", first, out.String())
-	}
-	if !strings.Contains(rest, "ok command=") {
-		t.Fatalf("human text missing: %s", rest)
-	}
-	if !strings.Contains(a.Stderr.(*bytes.Buffer).String(), "No --subject-ref: created card:new-subject on board:tasks") {
-		t.Fatalf("text stderr=%q", a.Stderr.(*bytes.Buffer).String())
-	}
-}
 
 func TestNamedCreateCommandsPrintRefFirst(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -314,57 +222,6 @@ func TestPlanRefRejectsBareTrackerAndPRNumber(t *testing.T) {
 		if !strings.Contains(setHelp, want) {
 			t.Fatalf("plan set help missing %q:\n%s", want, setHelp)
 		}
-	}
-}
-
-func TestAskSuggestionsPagePastClosedWork(t *testing.T) {
-	var paths []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.URL.Path == "/agents/agent-1":
-			fmt.Fprint(w, `{"agent":{"id":"agent-1","actor_id":"actor-1","handle":"worker.host"},"open_asks":[]}`)
-		case r.URL.Path == "/work" && r.Method == http.MethodPost:
-			fmt.Fprint(w, `{"work":{"ref":"card:new-subject","board_ref":"board:tasks","title":"Ship it?"}}`)
-		case r.URL.Path == "/work" && r.Method == http.MethodGet:
-			paths = append(paths, r.URL.RawQuery)
-			if r.URL.Query().Get("phase") != "" {
-				t.Errorf("phase filter cannot mean open work: %s", r.URL.RawQuery)
-			}
-			if r.URL.Query().Get("cursor") == "" {
-				fmt.Fprint(w, `{"work":[{"ref":"card:closed","title":"Closed","phase":"cancelled","updated_at":"2026-10-15T12:00:00.99Z"}],"next_cursor":"page-2"}`)
-				return
-			}
-			if r.URL.Query().Get("cursor") != "page-2" {
-				t.Errorf("cursor=%q", r.URL.Query().Get("cursor"))
-			}
-			fmt.Fprint(w, `{"work":[
-				{"ref":"card:newest","title":"Newest","phase":"ready","updated_at":"2026-10-15T12:00:00.99Z","is_initiative":true},
-				{"ref":"card:second","title":"Second","phase":"ready","updated_at":"2026-10-15T12:00:00.9Z","is_initiative":true}
-			]}`)
-		case strings.HasPrefix(r.URL.Path, "/cards/"):
-			fmt.Fprint(w, `{"card":{"id":"card-2","ref":"card:new-subject","thread_id":"thread-2"}}`)
-		case r.URL.Path == "/events" && r.Method == http.MethodPost:
-			fmt.Fprint(w, `{"event":{"id":"ask-1","type":"human_attention_requested"}}`)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-
-	a, out := dailyTestApp(t, server.URL)
-	if exit := a.Run([]string{"--json", "--as", "worker", "ask", "Ship it?", "--body", "Context", "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Yes", "--by", "1d"}); exit != 0 {
-		t.Fatalf("exit=%d %s", exit, out.String())
-	}
-	msg := warningCodes(dailyJSON(t, out))["ask_auto_created_card"]
-	if !strings.Contains(msg, "card:newest (Newest)") || !strings.Contains(msg, "card:second (Second)") || strings.Contains(msg, "card:closed") {
-		t.Fatalf("suggestions=%q", msg)
-	}
-	if strings.Index(msg, "card:newest") > strings.Index(msg, "card:second") {
-		t.Fatalf("server order lost: %q", msg)
-	}
-	if len(paths) != 3 || !strings.Contains(paths[2], "cursor=page-2") {
-		t.Fatalf("queries=%v", paths)
 	}
 }
 

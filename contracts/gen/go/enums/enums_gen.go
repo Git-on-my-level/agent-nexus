@@ -46,6 +46,27 @@ func IsArtifactKind(value string) bool {
 	return false
 }
 
+// attention_request_kind values (open), in contract order.
+const (
+	AttentionRequestKindAsk          = "ask"
+	AttentionRequestKindApproval     = "approval"
+	AttentionRequestKindReview       = "review"
+	AttentionRequestKindEscalate     = "escalate"
+	AttentionRequestKindReportReview = "report_review"
+)
+
+// AttentionRequestKindValues lists every attention_request_kind value in contract order. Do not modify it.
+var AttentionRequestKindValues = []string{AttentionRequestKindAsk, AttentionRequestKindApproval, AttentionRequestKindReview, AttentionRequestKindEscalate, AttentionRequestKindReportReview}
+
+// IsAttentionRequestKind reports whether value is exactly a canonical attention_request_kind value.
+func IsAttentionRequestKind(value string) bool {
+	switch value {
+	case AttentionRequestKindAsk, AttentionRequestKindApproval, AttentionRequestKindReview, AttentionRequestKindEscalate, AttentionRequestKindReportReview:
+		return true
+	}
+	return false
+}
+
 // backing_scope values (strict), in contract order.
 const (
 	BackingScopeAll         = "all"
@@ -237,15 +258,16 @@ const (
 	HumanAttentionResponseOutcomeAcknowledged = "acknowledged"
 	HumanAttentionResponseOutcomeNeedsContext = "needs_context"
 	HumanAttentionResponseOutcomeResolved     = "resolved"
+	HumanAttentionResponseOutcomeSkipped      = "skipped"
 )
 
 // HumanAttentionResponseOutcomeValues lists every human_attention_response_outcome value in contract order. Do not modify it.
-var HumanAttentionResponseOutcomeValues = []string{HumanAttentionResponseOutcomeAnswered, HumanAttentionResponseOutcomeApproved, HumanAttentionResponseOutcomeRejected, HumanAttentionResponseOutcomeAcknowledged, HumanAttentionResponseOutcomeNeedsContext, HumanAttentionResponseOutcomeResolved}
+var HumanAttentionResponseOutcomeValues = []string{HumanAttentionResponseOutcomeAnswered, HumanAttentionResponseOutcomeApproved, HumanAttentionResponseOutcomeRejected, HumanAttentionResponseOutcomeAcknowledged, HumanAttentionResponseOutcomeNeedsContext, HumanAttentionResponseOutcomeResolved, HumanAttentionResponseOutcomeSkipped}
 
 // IsHumanAttentionResponseOutcome reports whether value is exactly a canonical human_attention_response_outcome value.
 func IsHumanAttentionResponseOutcome(value string) bool {
 	switch value {
-	case HumanAttentionResponseOutcomeAnswered, HumanAttentionResponseOutcomeApproved, HumanAttentionResponseOutcomeRejected, HumanAttentionResponseOutcomeAcknowledged, HumanAttentionResponseOutcomeNeedsContext, HumanAttentionResponseOutcomeResolved:
+	case HumanAttentionResponseOutcomeAnswered, HumanAttentionResponseOutcomeApproved, HumanAttentionResponseOutcomeRejected, HumanAttentionResponseOutcomeAcknowledged, HumanAttentionResponseOutcomeNeedsContext, HumanAttentionResponseOutcomeResolved, HumanAttentionResponseOutcomeSkipped:
 		return true
 	}
 	return false
@@ -309,6 +331,25 @@ func NormalizePriority(value string) (canonical string, ok bool) {
 	}
 	canonical, ok = PriorityAliases[value]
 	return canonical, ok
+}
+
+// private_access_mode values (strict), in contract order.
+const (
+	PrivateAccessModeOff     = "off"
+	PrivateAccessModeCompare = "compare"
+	PrivateAccessModeOn      = "on"
+)
+
+// PrivateAccessModeValues lists every private_access_mode value in contract order. Do not modify it.
+var PrivateAccessModeValues = []string{PrivateAccessModeOff, PrivateAccessModeCompare, PrivateAccessModeOn}
+
+// IsPrivateAccessMode reports whether value is exactly a canonical private_access_mode value.
+func IsPrivateAccessMode(value string) bool {
+	switch value {
+	case PrivateAccessModeOff, PrivateAccessModeCompare, PrivateAccessModeOn:
+		return true
+	}
+	return false
 }
 
 // run_liveness values (strict), in contract order.

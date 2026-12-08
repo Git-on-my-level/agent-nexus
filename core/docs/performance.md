@@ -1,5 +1,34 @@
 # Performance guardrails
 
+## Legacy inventory pages
+
+`limit` on `GET /cards` and `GET /boards/{board_id}/cards` now selects an
+id-ordered page of at most 50 cards before plan enrichment. Omitting `limit`
+still returns the complete placement-ordered inventory. `GET /boards` counts
+membership from `board_column_counts` (maintained on card writes) and reads due
+dates, done resolutions, and parent threads only from the rows that have them.
+List rows preview at most 20 card refs. Readers with a denial root subtract
+admission-owner card ids from those counts and from the preview, so a revoked
+or inherited-private card on a visible board does not contribute. Readers with
+no denial root skip that probe. Board lists no longer take the full-inventory
+denial batch.
+
+On the shared 4,096-card corpus, `ANX_PERFORMANCE_TEST=1` `TestPerformanceCanonicalAdmission`
+measured every phase (first, warm, invalidated) under the unchanged 50,000 VM
+ceiling:
+
+| Route / reader                                       |     VM |
+| ---------------------------------------------------- | -----: |
+| `GET /cards?limit=20` / owner                        | 15,809 |
+| `GET /cards?limit=20` / partial                      | 28,223 |
+| `GET /boards?limit=20` / owner                       |  4,662 |
+| `GET /boards?limit=20` / partial                     |  5,513 |
+| `GET /boards/scale-board-0/cards?limit=20` / owner   | 18,209 |
+| `GET /boards/scale-board-0/cards?limit=20` / partial | 35,873 |
+
+No budget, baseline, or allowance was widened. The historical tables below
+record the pre-fix overruns.
+
 ## Stored work tree
 
 Parentage now uses `cards.parent_card_id`; initiative membership uses a null
@@ -733,13 +762,13 @@ Every bounded request, the grouping gate and the micro/adversarial gates passed.
 The combined command remains red only for the six legacy inventory reader cases
 below; their hard 50,000 assertions are deliberately retained.
 
-### Separate known issue: legacy full inventory hydration
+### Historical: legacy full inventory hydration
 
-`limit=20` does not page the legacy card/board inventories. They still hydrate
-workspace inventories and exceed 50,000 VM on main after warming. This remains
-a separate pagination/hydration repair, tracked in
-[issue #472](https://github.com/Git-on-my-level/agent-nexus/issues/472), with no
-new budget, baseline or allowance.
+`limit=20` did not page the legacy card/board inventories when this section was
+written. They hydrated workspace inventories and exceeded 50,000 VM. That repair
+is recorded at the top of this document. The numbers below are the pre-fix
+measurements, kept so the denial-batch improvement is still visible. No budget,
+baseline, or allowance was added for them.
 Full inventories now take one complete indexed denial batch for their immutable
 read transaction, then retain the candidate projection policy and constant-time
 membership map. Empty-root inventories use the cheaper empty-root fast path.
@@ -772,7 +801,8 @@ The repository's main ruleset requires `ci-ok`; `.github/workflows/ci.yml` does
 not include the separate `.github/workflows/performance.yml` jobs in `ci-ok`.
 That advisory workflow runs on main pushes or manual dispatch and enables the
 variable. Its discovered legacy shard and broad advisory partition both select
-this test. Those runs retain all six hard failures until #472 fixes hydration;
+this test. Those runs retained all six hard failures until the paging fix
+recorded under Legacy inventory pages;
 no allowance, test selection change or gate weakening is introduced here.
 
 ### Regression and write-cost evidence
@@ -1930,12 +1960,13 @@ construction are outside the measured serving phase.
 ## Workspace growth admission (migration 106)
 
 Card writes do not fan out to referencing asks. `blocks_count` is an admission
-hint; undated decisions seek `idx_brief_asks_open_page` for at most 240 candidates
-(dated decisions retain 60), then resolve open blockers through scoped card
-primary-key/handle batches and rank that fixed cohort. The existing 1,000-ref
-hydration cap and 50-item display cap remain. Older candidates outside the
-window can be omitted; the response reports truncation. No workspace-wide
-blocker recount runs on a card insert, patch or delete.
+hint. Dated and undated decisions seek `idx_brief_asks_open_page` with at most
+240 candidates per cohort and 300 combined. Dated candidates use the indexed
+deadline and tiebreakers before the limit. The brief then resolves open
+blockers through scoped card primary-key/handle batches and ranks that fixed
+cohort. The existing 1,000-ref hydration cap and 50-item display cap remain.
+The response reports truncation when older candidates fall outside the window.
+Card inserts, patches and deletes need no workspace-wide blocker recount.
 
 Series declarations sum exact per-adapter definition counts, maintained by
 insert/delete/move triggers. `idx_series_adapters_capacity` contains only active
@@ -2238,7 +2269,7 @@ ANX_PERFORMANCE_TEST=1 go test -C core ./internal/primitives -count=1 -v \
 ```
 
 No budget, baseline or allowance was widened. The six legacy inventory gaps
-remain the separate pre-existing issue #472 described above.
+were the separate pre-existing issue #472, since fixed under Legacy inventory pages.
 
 ## Quiet curation suggestions
 
@@ -2358,6 +2389,29 @@ It retains the oldest-created/id-tie rule without rehydrating and sorting the
 same current parent per child. Workstream admission uses the same rule. The
 private-board fixture exercises the nonempty authorization path; no policy,
 budget or plan allowance is relaxed.
+
+## Filed lint on reader decisions
+
+`GET /brief`, `GET /brief/decisions` and `GET /brief/decisions/{ask_id}`
+add one scoped `IN` query for a nonempty decision page. The lookup runs after
+visibility, ranking and the page limit, before batch collapse. Each admitted ask
+ID seeks `ask_lint_findings` by its primary key and yields at most one stored
+finding record of up to 2,048 bytes. List reads bind at most 50 IDs. Batch
+permalinks admit up to ten members plus the target if it falls outside that
+window. Filer explanations and waivers come from event payloads already loaded
+by the decision read. Findings keep their stored redactions without resolving
+any other ask or ruling.
+
+The added work is O(page) indexed probes and decoding, with no scan of unrelated
+findings. `TestPerformanceBriefDecisionLintReadBudget` checks one lint query per
+read, the primary-key query plan, zero full-scan steps, and a VM ceiling that
+grows with page size. The measured lookup used 72 VM steps for one ask and
+1,003 for 50, with identical counts after adding 4,096 unrelated finding rows.
+
+```sh
+ANX_PERFORMANCE_TEST=1 timeout 150s go -C core test ./internal/primitives \
+  -run '^TestPerformanceBriefDecisionLintReadBudget$' -count=1 -v
+```
 
 ## Ask presentation revisions
 
@@ -2740,6 +2794,37 @@ upgrade. The performance plan allowlist is unchanged: current SQL already
 selects the replacement indexes, so no observed plan shape changes. Historical
 allowlist entries that mention the dropped names are not produced by current
 queries.
+
+## Compact access contraction
+
+Migration 150 retires the legacy exact-edge ledger and the admission compact
+mirror. The compact ledger is the only exact-edge ledger, and admission's
+`exact` and `compact` origins both read it. The three admission link indexes are
+now partial:
+
+- `idx_access_admission_child` is partial on `origin='comment'`; only the
+  document cleanup triggers read it.
+- `idx_access_admission_parent` is partial on `origin='document_comment'`; only
+  the event cleanup triggers read it.
+- `idx_access_admission_via` is partial on the five origins that delete by key.
+
+`TestAdmissionLinkIndexesArePartialAndUsed` asserts each statement keeps an
+index-backed `SEARCH` plan. The admission ledger selection no longer probes
+`sqlite_schema` on every statement: migration 150 makes the compact table a
+required capability, so the selection is a constant read of the control row.
+`TestRetireLegacyAccessLedgerPreservesAdmissionDecisions` builds a pre-150
+workspace, certifies the compact ledger, records admission decisions for a
+corpus of principals and resources, applies the migration, and requires every
+decision to be identical. `TestRetireLegacyAccessLedgerAbortsOnMismatch` proves
+a divergent compact ledger aborts the upgrade.
+
+The migration commits bounded phases and checkpoints the WAL between them, so
+WAL is bounded by one index build, not the database size.
+`TestMigration150DenseFixtureWALBound` runs a 100k-edge fixture with 300k
+admission links, records a peak WAL of about 12 MiB against a 386 MB database,
+and asserts a 32 MiB bound. Peak additional disk is approximately one times the
+database size for the raw-edge staging copy and verification temp b-trees, plus
+WAL headroom for one index build.
 
 ## Portable work briefing
 

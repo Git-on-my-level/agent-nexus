@@ -12,6 +12,8 @@ import (
 
 	"agent-nexus-core/internal/handles"
 	"modernc.org/sqlite"
+
+	"agent-nexus-core/internal/storagecodec"
 )
 
 // Scan explicit references in both structured content and prose/Markdown. The
@@ -86,6 +88,10 @@ var embeddedURL = regexp.MustCompile(`(?i)https?://[^\s\p{Z}\x{85}\x{0B}<>()\[\]
 var exactModernReference = regexp.MustCompile(`(?i)^(thread|board|card|topic|document|doc|event|artifact|card_revision|document_revision|wakeup|plan|inbox|run)[\s\p{Z}\x{85}\x{0B}]*:[\s\p{Z}\x{85}\x{0B}]*[a-z0-9_-]+$`)
 
 func ReferenceAtoms(value string) []string { return referenceAtoms(value, false) }
+
+// StructuredReferenceAtoms extracts atoms from a JSON storage field without
+// treating the serialization of a container as a bare resource ID.
+func StructuredReferenceAtoms(value string) []string { return referenceAtoms(value, true) }
 
 // Structured values contribute their string atoms, never the serialization of
 // a container. Scalar fields separately retain even JSON-shaped legacy IDs.
@@ -199,7 +205,17 @@ func ReferenceAtomsJSON(value string) string {
 // decoding never constructs this type; authorization still scans its contents.
 type ReferenceManifest string
 
-func (m ReferenceManifest) Value() (driver.Value, error) { return string(m), nil }
+func (m ReferenceManifest) Value() (driver.Value, error) {
+	mode, err := storagecodec.Environment()
+	if err != nil {
+		return nil, err
+	}
+	packed, err := storagecodec.PackRow([]byte(m), mode)
+	if err != nil || packed != nil {
+		return packed, err
+	}
+	return string(m), nil
+}
 
 func ContentReferenceAtomsJSON(value, contentType string) ReferenceManifest {
 	contentType = strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]))

@@ -6,6 +6,7 @@ package primitives
 
 import (
 	"database/sql"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -13,9 +14,8 @@ import (
 	"agent-nexus-core/internal/askpresentation"
 )
 
-// withBatchQuestion records a filed batch member's question fields (position,
-// multi_select, note) and the batch context on its collapse meta.
-func withBatchQuestion(meta briefDecisionMeta, payload map[string]any) briefDecisionMeta {
+// withBriefDecisionPayload retains the batch question and context.
+func withBriefDecisionPayload(meta briefDecisionMeta, payload map[string]any) briefDecisionMeta {
 	if meta.batchID == "" {
 		return meta
 	}
@@ -45,6 +45,8 @@ func briefBatchView(items []map[string]any, metas []briefDecisionMeta, key strin
 	})
 	batch := map[string]any{"key": key, "count": len(group), "members": list}
 	if context != nil {
+		context = maps.Clone(context)
+		askpresentation.ProjectReviewLinks(context)
 		batch["context"] = context
 		if title := strings.TrimSpace(anyStringValue(context["title"])); title != "" {
 			items[group[0]]["title"] = title
@@ -57,6 +59,11 @@ func briefBatchView(items []map[string]any, metas []briefDecisionMeta, key strin
 func briefBatchMember(item map[string]any, meta briefDecisionMeta) map[string]any {
 	member := map[string]any{"ref": item["ref"], "inbox_item_id": item["inbox_item_id"], "title": item["title"]}
 	askpresentation.Copy(member, item)
+	for _, field := range []string{"body", "related_refs", "lint", "why_different", "lint_waivers"} {
+		if value, present := item[field]; present {
+			member[field] = value
+		}
+	}
 	if proposals, ok := item["proposals"]; ok {
 		member["proposals"] = proposals
 	}

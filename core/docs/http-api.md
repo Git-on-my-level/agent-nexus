@@ -1,6 +1,6 @@
 # Agent Nexus HTTP API Contract (v0.3.0)
 
-This document defines the **concrete HTTP/JSON surface** used for integration between **anx-core** and clients (including **the web UI** and agents).
+Ask policy routes, dry runs, structured filing findings, and matchable ruling receipts are described in [Workspace ask policy](../../docs/ask-policy.md). This document defines the **concrete HTTP/JSON surface** used for integration between **anx-core** and clients (including **the web UI** and agents).
 
 The schema of objects is defined by `../contracts/anx-schema.yaml`.
 
@@ -42,6 +42,7 @@ The schema of objects is defined by `../contracts/anx-schema.yaml`.
   - Authenticated callers MAY omit `actor_id`; core infers it from the bearer token principal.
   - If authenticated callers provide `actor_id`, it MUST match the authenticated principal mapping.
 - Decide endpoints use core authentication: missing credentials return `401 auth_required`; malformed, expired, invalid, or revoked tokens return `401 invalid_token`, with the standard `recoverable` and `hint` fields. Authorization failures remain `403`.
+- `POST /rulings/{ruling_id}/confirm` accepts optional `expected_content_digest` and `expected_status` preconditions. Core checks them inside the write transaction and returns `409 ruling_changed` for revised content or `409 ruling_already_decided` for a different lifecycle state. A changed supersession target returns `409 ruling_relation_changed`. A matching request key still replays its original success. Use `GET /brief/decisions/ruling:{ruling_id}` to review the current ruling after a conflict.
 - Decide `work.phase` done proposals require every `payload.resolution_refs` entry to resolve to a non-trashed record in this workspace, plus at least one artifact or event. Missing evidence returns `400 invalid_request` naming the ref. Dispatch repeats validation; vanished evidence produces a durable failed action with a cause in `receipt.detail` and no `attempts.sent_at`. Canonical card create/update/move also validate evidence inside the write transaction. Revision refs require a live parent and content artifact; archived records remain valid.
 - Decision responses include read-only `payload.resolution: [{ref, kind, title_or_summary, exists}]`. This is a current read projection, never accepted as input or persisted as approval parameters. Sending it returns `400 invalid_request` naming `payload.resolution is read-only; send payload.resolution_refs`; request schemas and generated help expose only phase and resolution_refs. Missing/trashed evidence has an empty summary and `exists: false`; unavailable lookups conservatively project the same result. Titles/summaries are bounded to 240 characters plus an ellipsis.
 - `POST /pm/actions/{action_id}/acknowledge` with `{}` lets only the decision's human actor handle a failed action, an unknown action whose current read-back is unavailable or inconclusive, or a `pending_delivery` action with `deliverable: false`. Closing an undelivered pending request retains the approval, sets `closed_without_delivery: true`, and records `Closed without delivery: no delivery path is configured for GitHub; nothing was sent.` in `receipt.detail` (substituting the actual source). Transient preflight errors cannot establish that nothing was sent. This action remains undeliverable even if routing becomes available; only a fresh proposal and approval can deliver it. A read-back that can advance returns `409 conflict` and requires reconciliation first; other ineligible states also return `409`. Acknowledgement sets visible status `acknowledged`, `acknowledged_by`, and `acknowledged_at`, is idempotent, and preserves the receipt and attempts. Later reconcile calls preserve this human handling. Clients group it under Handled; it does not assert source delivery.
@@ -172,6 +173,38 @@ Drift from the live router is gated in CI: `core` runs `TestExactRegisterRoutesC
 - **SSE**: `GET /stream/events`, `GET /stream/inbox`, and `GET /stream/agent-notification-receipts` use `text/event-stream`; see OpenAPI `x-anx-input-mode` / streaming metadata.
   - Inbox emits at most 200 authorized, lifecycle-visible items per poll. An `inbox_page` event reports `partial: true` and a `resume_cursor` until the sweep completes with `partial: false`. Its event ID can be sent as `Last-Event-ID` after reconnect. Merge repeated items by ID and qualify counts during a partial sweep. Every poll refreshes authorization; lifecycle eligibility is indexed and maintained atomically with canonical writes.
 
+## Review links on asks
+
+If a human has to look at something to decide (a PR, preview, screenshot, doc
+or card), attach it as `review_links`. `POST /events` for
+`human_attention_requested` and `POST /asks/batch` accept up to eight
+`{label, url, kind}` entries per ask. Labels are 1–120 characters. Use an
+HTTP(S) URL without credentials or a same-origin path starting with `/o/`.
+Core infers omitted kinds and fills available slots from evidence, URLs and
+unambiguous GitHub pull-request references in the ask, and typed URL refs.
+A link in a filed batch's shared context covers its members.
+
+The authenticated requesting agent can withdraw an open ask through `POST /events`
+with a `human_attention_withdrawn` event. Pass the ask's event ID and ref and a
+short audit reason. Core derives the withdrawal actor and canonical refs. The
+withdrawal closes the Decide item and leaves the request and human answer
+history intact. An existing resolution returns 409. With a request key, the
+withdrawal and replay receipt commit together.
+
+Agent-filed asks that request approval or review of a reviewable item are
+checked for an effective link. The default is `ANX_ASK_REVIEW_LINKS=warn`:
+core accepts the ask and returns a `warnings` entry with code
+`review_link_required`. Set `enforce` to return HTTP 422 instead, or `off`
+to accept silently. File an intentional exception with `review_links_waived`,
+a reason of at least ten characters. Authenticated human requesters are
+exempt. Derivation and field validation run in all modes. After a week of
+clean warnings in production, the default will flip to `enforce`.
+
+Inbox list/detail and brief decision reads expose stored links followed by
+labelled evidence, deduplicated by normalized URL. This works for evidence on
+legacy asks and uses already-hydrated data. Decide can also link old prose
+and readable card refs without altering the original event.
+
 ## Answer identity and saved retries
 
 `POST /inbox/{inbox_id}/respond` binds a single answer to the original
@@ -280,6 +313,7 @@ development mode. See the canonical OpenAPI for request/response envelopes.
 
 ### Explicit agent auth-admin grants
 
+- `GET /auth/access/index` requires a human bearer session with `access.admin`. It reports the mode, readiness for roots, closure, scan and provenance, pending generation and durable scan progress, and the serving core process's compare decisions and mismatch counters by kind. Host rollout uses [the storage maintenance commands](specs/private-access-index.md#compare-first-rollout).
 - `GET /auth/admins`: humans or auth-admin agents list active explicit agent grants (`{ admins: [{ principal_id, actor_id, username, auth_admin }], next_cursor, has_more }`).
   `limit` defaults to 50 (1..200); `cursor` continues in username/ID order. Host
   fields are enriched in one batch for that page.
@@ -599,11 +633,16 @@ and retain authored prose in `summary_text`. The computed `status` is always
 present; other parts appear only when supported by canonical data. Existing
 stored phase and plan fields remain available.
 
-`GET /cards` and `GET /boards/{board_id}/cards` remain complete and unpaged by
-default. With `summary=1`, they return at most 50 cards (optional `limit=1..50`)
-and a `next_cursor`; follow `cursor` until it is empty to read the full collection.
-The opt-in page order is immutable card ID order; legacy placement ordering is
-unchanged. An Archive consumer can keep using its existing default read.
+`GET /cards` and `GET /boards/{board_id}/cards` remain complete and in placement
+order when `limit` is omitted. `summary=1` pages at most 50 cards (optional
+`limit=1..50`, default 50). A `limit` without `summary=1` is the same id-ordered
+keyset page and returns `next_cursor` when more cards remain; follow `cursor`
+until it is empty. The cursor is the last card id already on the page. Clients
+that need the whole inventory, including `anx cards list` and Archive, walk
+those pages instead of one unbounded read. `GET /boards` still pages board rows
+with `limit`, and each row's summary counts membership in one grouped read
+without hydrating card bodies. List rows preview at most 20 `card_refs` and set
+`card_refs_truncated` when the board has more.
 
 Opted-in topic workspace/timeline, card timeline and board workspace reads cap
 their computed card preview at 50 and report `cards_truncated`. Their default
@@ -767,11 +806,11 @@ owner/inherited-reference policy as an ordinary agent, including generic card,
 thread, event, artifact, inbox and overview routes. Hidden records are filtered
 in SQL before pagination; point reads fail closed.
 
-| Routes (all methods unless specified)                                                                                    | Read authority                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /pm/context`                                                                                                        | Authenticated principal, ordinary visibility; 1–50 results.                                                                                                                                |
-| `/pm/decisions`, `/pm/decisions/{id}`, `/pm/actions`, `/pm/actions/{id}`                                                 | Ordinary visibility, including inherited private evidence, receipts and live resolution summaries; collections cap at 200.                                                                 |
-| `/pm/decisions/{id}/answer`, `/pm/decisions/{id}/dispatch`, `/pm/actions/{id}/reconcile`, `/pm/actions/{id}/acknowledge` | Ordinary resource visibility plus existing human approval/action checks, including returned records.                                                                                       |
+| Routes (all methods unless specified)                                                                                    | Read authority                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `GET /pm/context`                                                                                                        | Authenticated principal, ordinary visibility; 1–50 results.                                                                |
+| `/pm/decisions`, `/pm/decisions/{id}`, `/pm/actions`, `/pm/actions/{id}`                                                 | Ordinary visibility, including inherited private evidence, receipts and live resolution summaries; collections cap at 200. |
+| `/pm/decisions/{id}/answer`, `/pm/decisions/{id}/dispatch`, `/pm/actions/{id}/reconcile`, `/pm/actions/{id}/acknowledge` | Ordinary resource visibility plus existing human approval/action checks, including returned records.                       |
 
 No new database queries, workspace scans or ownership rebuilds are added by the
 route checks: route dispatch is constant work and existing scoped SQL,
@@ -851,6 +890,5 @@ remain in force; paths, callback commands, prompts, errors and cross-workspace
 identity are never heartbeat fields. Costs/indexes and native budgets are in
 [performance.md](performance.md#host-bridge-presence-migration-107).
 
-Attention placement, human feedback, and per-dashboard visit endpoints are
-specified in [attention records](../../docs/attention.md). The API stores records
-and enforces open-human-ask delivery to Decide; it runs no models.
+The `/attention/visits` and `/attention/changes` endpoints record dashboard visits
+and show changes since the last visit. See [dashboard visits](../../docs/attention.md).

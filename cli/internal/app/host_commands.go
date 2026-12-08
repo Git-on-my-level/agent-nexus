@@ -448,6 +448,10 @@ func (a *App) hostToken(ctx context.Context, args []string, cfg config.Resolved)
 		cfg.As = name.value
 		cfg.IdentitySource = "flag:--as"
 	}
+	// host token mints a derived-agent bearer. Like auth whoami, an explicit
+	// --as or ANX_AS name is registered here even when this host already has
+	// a persona. Ordinary commands still refuse that name unless --create-persona.
+	cfg.CreatePersona = true
 	auth, err := a.resolveHostAgent(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -557,12 +561,9 @@ func (a *App) runHostDoctor(ctx context.Context, cfg config.Resolved) (*commandR
 	checks = append(checks, agentctlPresenceDoctorCheck(agentctlErr))
 	if home, homeErr := a.skillHome(""); homeErr == nil {
 		if skillsConfigDir, dirErr := resolveSkillsConfigDir(home, cfg.ConfigDir); dirErr == nil {
-			preferences, _, prefErr := readSkillsSyncConfig(skillsConfigDir)
+			_, _, prefErr := readSkillsSyncConfig(skillsConfigDir)
 			if prefErr == nil {
 				roles := []string{"participant"}
-				if preferences.PMEnabled {
-					roles = append(roles, "pm")
-				}
 				targets := detectSkillHarnesses(home, a.Getenv, a.skillsLookPath())
 				states, stateErr := inspectDetectedSkillStates(targets, roles)
 				if stateErr == nil {

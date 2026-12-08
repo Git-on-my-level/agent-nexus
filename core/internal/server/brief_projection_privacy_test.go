@@ -95,9 +95,6 @@ func TestBriefProjectionsPrivateChangesDoNotAffectOtherReaders(t *testing.T) {
 			}
 			return response
 		}
-		metrics := get("GET", "/curation/metrics?window_days=7", nil)["metrics"].(map[string]any)
-		delete(metrics, "window_start")
-		delete(metrics, "window_end")
 		brief := get("GET", "/brief", nil)
 		delete(brief, "generated_at")
 		preview := get("POST", "/reports/preview", map[string]any{"report": report})
@@ -138,11 +135,9 @@ func TestBriefProjectionsPrivateChangesDoNotAffectOtherReaders(t *testing.T) {
 		if overview["stats"].(map[string]any)["loops"] != want {
 			t.Fatal(overview)
 		}
-		result := map[string]any{"metrics": metrics, "brief": brief, "panels": stablePanels}
+		result := map[string]any{"brief": brief, "panels": stablePanels}
 		if !allowed {
-			if metrics["s20"].(map[string]any)["promises"] != float64(0) {
-				t.Fatal("private promise counted", metrics)
-			}
+
 			encoded, _ := json.Marshal(result)
 			for _, secret := range []string{promise, anyString(private["id"]), anyString(private["title"]), evidenceAt} {
 				if bytes.Contains(encoded, []byte(secret)) {
@@ -157,9 +152,6 @@ func TestBriefProjectionsPrivateChangesDoNotAffectOtherReaders(t *testing.T) {
 		before[reader.ActorID] = read(reader.AccessToken, false)
 	}
 	ownerBefore := read(owner.AccessToken, true)
-	if ownerBefore["metrics"].(map[string]any)["s20"].(map[string]any)["promises"] != float64(1) {
-		t.Fatal("missing private positive control", ownerBefore)
-	}
 	note(map[string]any{"evidence_refs": []string{"https://example.test/private-evidence"}}, now.Add(-time.Hour))
 	if _, err = store.AppendEvent(ctx, owner.ActorID, map[string]any{"type": "run_recorded", "summary": "Confidential run sentinel", "refs": []string{anyString(private["ref"])}, "payload": map[string]any{"run_id": "private-run", "outcome": "acted", "metrics": map[string]any{"score": 99.}}}); err != nil {
 		t.Fatal(err)

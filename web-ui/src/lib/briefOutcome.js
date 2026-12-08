@@ -2,7 +2,7 @@
  * The outcome side of `brief.v1`: the number an initiative is judged by
  * (`measure`), what a decision puts at risk (`stakes`), what agents told the
  * reader without wanting an answer (`fyi`) and whether anyone is doing the
- * housekeeping (`upkeep`).
+ * returned asks.
  *
  * Normalizers ignore unknown fields. Formatters are pure and take `now`, so
  * goldens are deterministic. Nothing here invents state: every string is a
@@ -35,6 +35,73 @@ export function normalizeMeasure(raw) {
     points: (Array.isArray(raw.points) ? raw.points : [])
       .map((p) => ({ at: text(p?.at), value: number(p?.value) }))
       .filter((p) => p.value !== null),
+  };
+}
+
+export function normalizeAskPresentation(raw, includeRewrite = true) {
+  return {
+    presentationRevision: Number(raw.presentation_revision ?? 0),
+    presentationRewrite:
+      includeRewrite &&
+      raw.presentation_rewrite &&
+      typeof raw.presentation_rewrite === "object"
+        ? {
+            actorId: text(raw.presentation_rewrite.actor_id),
+            actorDisplay:
+              text(raw.presentation_rewrite.actor?.display) ||
+              text(raw.presentation_rewrite.actor_id),
+            at: text(raw.presentation_rewrite.at),
+            undo: raw.presentation_rewrite.undo === true,
+            original:
+              raw.presentation_rewrite.original &&
+              typeof raw.presentation_rewrite.original === "object"
+                ? {
+                    ...normalizeAskPresentation(
+                      raw.presentation_rewrite.original,
+                      false,
+                    ),
+                    title: text(raw.presentation_rewrite.original.title),
+                  }
+                : null,
+            previous: {
+              ...normalizeAskPresentation(
+                raw.presentation_rewrite.previous ?? {},
+                false,
+              ),
+              title: text(raw.presentation_rewrite.previous?.title),
+            },
+          }
+        : null,
+    body: String(raw.body ?? ""),
+    ...(Array.isArray(raw.review_links)
+      ? { review_links: raw.review_links }
+      : {}),
+    ...(Array.isArray(raw.related_refs)
+      ? { related_refs: raw.related_refs }
+      : {}),
+    ...(Array.isArray(raw.related_cards)
+      ? { related_cards: raw.related_cards }
+      : {}),
+    situation: text(raw.situation),
+    impact: text(raw.impact),
+    recommendation:
+      raw.recommendation && typeof raw.recommendation === "object"
+        ? {
+            action: text(raw.recommendation.action),
+            why: text(raw.recommendation.why),
+          }
+        : null,
+    alternatives: (Array.isArray(raw.alternatives) ? raw.alternatives : [])
+      .filter((v) => v && typeof v === "object")
+      .map((v) => ({
+        action: text(v.action),
+        consequence: text(v.consequence),
+      })),
+    if_no_answer: text(raw.if_no_answer),
+    details: text(raw.details),
+    evidence: (Array.isArray(raw.evidence) ? raw.evidence : [])
+      .filter((v) => v && typeof v === "object")
+      .map((v) => ({ label: text(v.label), url: text(v.url) })),
   };
 }
 
@@ -73,17 +140,6 @@ export function normalizeFyi(raw) {
     .filter(Boolean);
 }
 
-/** `upkeep`, or null from a core that omits it (or a scoped reader). */
-export function normalizeUpkeep(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  return {
-    open: Math.max(0, Math.trunc(Number(raw.open_suggestions) || 0)),
-    truncated: Boolean(raw.truncated),
-    oldestWaiting: Math.max(0, Number(raw.oldest_waiting_seconds) || 0),
-    untended: Boolean(raw.untended),
-  };
-}
-
 /** At most two decimals, no trailing zeros: 41.50 → "41.5", 7.00 → "7". */
 export function formatNumber(value) {
   if (value === null || value === undefined) return "";
@@ -103,7 +159,7 @@ export function formatMeasureValue(value, unit = "") {
 }
 
 /** Whole units of the largest fitting span: 90s → "1m", 4 days → "4d". */
-export function formatShortSpan(seconds) {
+function formatShortSpan(seconds) {
   const s = Math.max(0, Number(seconds) || 0);
   if (s >= 86_400) return `${Math.floor(s / 86_400)}d`;
   if (s >= 3_600) return `${Math.floor(s / 3_600)}h`;
@@ -189,22 +245,6 @@ export function demotePromiseParts(parts) {
         }
       : part,
   );
-}
-
-/**
- * The untended-workspace notice: open suggestions that core reports as
- * untended (the oldest has waited longer than the product's one fallback
- * duration). The threshold is core's; this file holds none. Null otherwise.
- *
- * @returns {{ count: string, days: number }|null}
- */
-export function upkeepNotice(upkeep) {
-  if (!upkeep || upkeep.open <= 0) return null;
-  if (!upkeep.untended) return null;
-  return {
-    count: `${upkeep.open}${upkeep.truncated ? "+" : ""}`,
-    days: Math.floor(upkeep.oldestWaiting / 86_400),
-  };
 }
 
 /** "arrived 5 times" for a headline that collapsed four older copies. */

@@ -44,6 +44,7 @@ type AuthAuditListFilter struct {
 }
 
 type AuthPrincipalSummary struct {
+	Grants           []string           `json:"grants"`
 	AuthAdmin        bool               `json:"auth_admin"`
 	AgentID          string             `json:"agent_id"`
 	ActorID          string             `json:"actor_id"`
@@ -149,6 +150,7 @@ func (s *Store) ListPrincipals(ctx context.Context, filter AuthPrincipalListFilt
 			return nil, "", fmt.Errorf("scan auth principal row: %w", err)
 		}
 		item.Revoked = revokedRaw.Valid
+		item.Grants = principalGrants(metadataJSON, item.AuthAdmin, item.PrincipalKind)
 		if revokedRaw.Valid {
 			item.RevokedAt = &revokedRaw.String
 		}
@@ -294,6 +296,12 @@ func (s *Store) recordAuthAuditEventTx(ctx context.Context, tx Transaction, inpu
 	return recordAuthAuditEventTx(ctx, tx, input)
 }
 
+// RecordAuthAuditEventTx appends an auth audit event inside a caller's
+// transaction, so access-request writes commit with their audit row.
+func RecordAuthAuditEventTx(ctx context.Context, tx Transaction, input AuthAuditEventInput) error {
+	return recordAuthAuditEventTx(ctx, tx, input)
+}
+
 func recordAuthAuditEventTx(ctx context.Context, tx Transaction, input AuthAuditEventInput) error {
 	if tx == nil {
 		return fmt.Errorf("auth audit transaction is required")
@@ -350,6 +358,12 @@ func recordAuthAuditEventTx(ctx context.Context, tx Transaction, input AuthAudit
 }
 
 func (s *Store) RecordSecretAuditEvent(ctx context.Context, input AuthAuditEventInput) error {
+	return s.RecordSecretAuditEvents(ctx, []AuthAuditEventInput{input})
+}
+
+// RecordSecretAuditEvents records several audit events in one transaction,
+// so revealing a batch of secrets commits once instead of once per secret.
+func (s *Store) RecordSecretAuditEvents(ctx context.Context, inputs []AuthAuditEventInput) error {
 	if s == nil || s.db == nil {
 		return fmt.Errorf("auth store database is not initialized")
 	}
@@ -357,11 +371,13 @@ func (s *Store) RecordSecretAuditEvent(ctx context.Context, input AuthAuditEvent
 	if err != nil {
 		return fmt.Errorf("begin audit tx: %w", err)
 	}
-	if err := s.recordAuthAuditEventTx(ctx, tx, input); err != nil {
-		if rbErr := tx.Rollback(); rbErr != nil {
-			log.Printf("tx rollback failed: %v", rbErr)
+	for _, input := range inputs {
+		if err := s.recordAuthAuditEventTx(ctx, tx, input); err != nil {
+			if rbErr := tx.Rollback(); rbErr != nil {
+				log.Printf("tx rollback failed: %v", rbErr)
+			}
+			return err
 		}
-		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit audit tx: %w", err)

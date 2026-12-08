@@ -247,14 +247,14 @@ func (a *App) runCardsCommand(ctx context.Context, args []string, cfg config.Res
 			if includeArchived || archivedOnly || includeTrashed || trashedOnly {
 				return nil, "cards list", errnorm.Usage("invalid_flags", "lifecycle filters are not supported with `anx cards list --board`; use global `anx cards list` for lifecycle filtering")
 			}
-			result, callErr := a.invokeTypedJSON(ctx, cfg, "cards list", "boards.cards.list", map[string]string{"board_id": boardID}, nil, nil)
+			result, callErr := a.collectPagedCards(ctx, cfg, "cards list", "boards.cards.list", map[string]string{"board_id": boardID}, nil)
 			return result, "cards list", callErr
 		}
 		query := make([]queryParam, 0, 4)
 		if err := appendLifecycleStatesForHTTPList(&query, "", includeArchived, archivedOnly, includeTrashed, trashedOnly); err != nil {
 			return nil, "cards list", err
 		}
-		result, err := a.invokeTypedJSON(ctx, cfg, "cards list", "cards.list", nil, query, nil)
+		result, err := a.collectPagedCards(ctx, cfg, "cards list", "cards.list", nil, query)
 		return result, "cards list", err
 	case "create":
 		body, dryRun, topLevel, err := a.parseCardCreateInput(args[1:], cfg, "cards create")

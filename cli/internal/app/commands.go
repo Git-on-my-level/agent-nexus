@@ -56,9 +56,6 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 	if isDiagnosticGroup(args[0]) && !debug {
 		return args[0], nil, errnorm.Usage("unknown_command", "unknown command "+args[0]+"; use anx debug "+args[0])
 	}
-	if rewritten, ok := applyCommandShapeCompatibilityAlias(args); ok {
-		args = rewritten
-	}
 	if len(args) >= 2 && isHelpToken(args[len(args)-1]) {
 		topic := strings.Join(args[:len(args)-1], " ")
 		if text, ok := helpTopicText(topic); ok {
@@ -92,6 +89,10 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 		result, err := a.runDailyWork(ctx, args[1], args[2:], cfg)
 		return "work " + args[1], result, err
 	}
+	if args[0] == "ask" && len(args) > 1 && (args[1] == "resolve" || args[1] == "triage") {
+		result, err := a.runAskGrant(ctx, cfg, args[1], args[2:])
+		return "ask " + args[1], result, err
+	}
 	if args[0] == "ask" && len(args) > 1 && args[1] == "retire" {
 		result, err := a.runAskRetire(ctx, args[2:], cfg)
 		return "ask retire", result, err
@@ -111,6 +112,14 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 	if args[0] == "ask" && len(args) >= 2 && args[1] == "batch" {
 		result, err := a.runAskBatch(ctx, args[2:], cfg)
 		return "ask batch", result, err
+	}
+	if args[0] == "ask" && len(args) > 1 && args[1] == "lint" {
+		result, err := a.runAskLint(ctx, cfg, args[2:])
+		return "ask lint", result, err
+	}
+	if args[0] == "policy" {
+		result, err := a.runAskPolicy(ctx, args[1:], cfg)
+		return strings.Join(args[:min(len(args), 2)], " "), result, err
 	}
 	if args[0] == "ask" || args[0] == "review" || args[0] == "escalate" {
 		result, err := a.runHumanAttentionCommand(ctx, args[0], args[1:], cfg)
@@ -132,6 +141,9 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 		result, name, err := a.runWorkCommand(ctx, args, cfg)
 		return name, result, err
 	}
+	if len(args) >= 2 && args[0] == "agent" && args[1] == "handoffs" {
+		return a.runAgentHandoffCommand(ctx, args[2:], cfg)
+	}
 	switch args[0] {
 	case "series", "adapters":
 		return a.runSeriesCommand(ctx, args, cfg)
@@ -147,7 +159,7 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 		return "tell", result, err
 	case "rulings":
 		result, err := a.runRulings(ctx, args[1:], cfg)
-		return "rulings list", result, err
+		return rulingsCommandName(args[1:]), result, err
 	case "version":
 		result, err := a.runVersion(cfg)
 		return "version", result, err
@@ -163,6 +175,9 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 		return name, result, err
 	case "bridge":
 		result, name, err := a.runBridgeCommand(ctx, args[1:], cfg)
+		return name, result, err
+	case "access":
+		result, name, err := a.runAccessIndex(ctx, args[1:], cfg)
 		return name, result, err
 	case "auth":
 		result, name, err := a.runAuth(ctx, args[1:], cfg)

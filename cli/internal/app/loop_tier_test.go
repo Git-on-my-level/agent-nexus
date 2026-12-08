@@ -143,12 +143,15 @@ func TestOrientAgentReaderScopesInitiativesAndWaitingOnHuman(t *testing.T) {
 	}
 }
 
-func briefServer(t *testing.T, brief []byte) *httptest.Server {
+func briefServer(t *testing.T, brief []byte, rollup *string) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/brief":
+			if rollup != nil {
+				*rollup = r.URL.Query().Get("rollup")
+			}
 			w.Write(brief)
 		case "/agents/agent-1":
 			fmt.Fprint(w, `{"agent":{"id":"agent-1","actor_id":"actor-1","handle":"worker.host"},"open_asks":[]}`)
@@ -159,24 +162,70 @@ func briefServer(t *testing.T, brief []byte) *httptest.Server {
 }
 
 func TestOrientJSONPrintsBriefVerbatim(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "fixtures", "brief", "brief.v1.json"))
-	if err != nil {
-		t.Fatal(err)
+	raw := readBriefFixture(t)
+	var rollup string
+	server := briefServer(t, raw, &rollup)
+	defer server.Close()
+	a, out := dailyTestApp(t, server.URL)
+	if exit := a.Run([]string{"--json", "--as", "worker", "orient", "--full"}); exit != 0 {
+		t.Fatalf("exit=%d %s", exit, out.String())
 	}
-	server := briefServer(t, raw)
+	if rollup != "" {
+		t.Fatalf("rollup=%q, want full default", rollup)
+	}
+	assertBriefVerbatim(t, raw, out, server.URL)
+}
+
+func TestOrientJSONDefaultsToSummaryRollup(t *testing.T) {
+	raw := readBriefFixture(t)
+	var rollup string
+	server := briefServer(t, raw, &rollup)
 	defer server.Close()
 	a, out := dailyTestApp(t, server.URL)
 	if exit := a.Run([]string{"--json", "--as", "worker", "orient"}); exit != 0 {
 		t.Fatalf("exit=%d %s", exit, out.String())
 	}
+	if rollup != "summary" {
+		t.Fatalf("rollup=%q, want summary", rollup)
+	}
+	assertBriefVerbatim(t, raw, out, server.URL)
+}
+
+func TestOrientTextOmitsSummaryRollup(t *testing.T) {
+	raw := readBriefFixture(t)
+	var rollup string
+	server := briefServer(t, raw, &rollup)
+	defer server.Close()
+	a, out := dailyTestApp(t, server.URL)
+	if exit := a.Run([]string{"--as", "worker", "orient"}); exit != 0 {
+		t.Fatalf("exit=%d %s", exit, out.String())
+	}
+	if rollup != "" {
+		t.Fatalf("text mode sent rollup=%q", rollup)
+	}
+	if !strings.Contains(out.String(), "worker") && out.Len() == 0 {
+		t.Fatalf("text orient wrote nothing")
+	}
+}
+
+func readBriefFixture(t *testing.T) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "fixtures", "brief", "brief.v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func assertBriefVerbatim(t *testing.T, raw []byte, out *bytes.Buffer, baseURL string) {
+	t.Helper()
 	var want any
 	_ = json.Unmarshal(raw, &want)
 	doc := dailyJSON(t, out)
-	got := doc["result"]
-	if workspace := asMap(doc["workspace"]); workspace["base_url"] != server.URL || workspace["source"] == "" {
+	if workspace := asMap(doc["workspace"]); workspace["base_url"] != baseURL || workspace["source"] == "" {
 		t.Fatalf("workspace=%#v", workspace)
 	}
-	gotJSON, _ := json.Marshal(got)
+	gotJSON, _ := json.Marshal(doc["result"])
 	wantJSON, _ := json.Marshal(want)
 	if string(gotJSON) != string(wantJSON) {
 		t.Fatalf("result is not the brief verbatim:\n%s\n%s", gotJSON, wantJSON)
@@ -519,10 +568,13 @@ func TestLoopTierCommandsAreStable(t *testing.T) {
 
 var _ = bytes.Buffer{}
 
-func TestOrientShowsQuietCurationActions(t *testing.T) {
-	b := map[string]any{"principal": map[string]any{"kind": "agent"}, "curation_suggestions": []any{map[string]any{"key": "k", "action": "batch", "title": "Group delivery", "apply_argv": []any{"anx", "api", "createCurationProposal", "--json-body", `{"resolution":"apply"}`}, "dismiss_argv": []any{"anx", "api", "createCurationProposal", "--json-body", `{"resolution":"dismiss"}`}}}}
+func TestOrientOmitsRetiredCurationActions(t *testing.T) {
+	b := map[string]any{"principal": map[string]any{"kind": "agent"}, "curation_suggestions": []any{map[string]any{"key": "k", "action": "batch", "title": "Group delivery", "apply_argv": []any{"anx", "api", "createCurationProposal", "--json-body", `{"resolution":"apply"}`}}}}
 	text := renderOrientText(b, "worker")
-	if !strings.Contains(text, "suggestion: k batch") || !strings.Contains(text, `next anx api createCurationProposal --json-body '{"resolution":"apply"}'`) || !strings.Contains(text, "waiting on human:  none") {
+	if strings.Contains(text, "suggestion:") || strings.Contains(text, "createCurationProposal") || strings.Contains(text, "curation") {
+		t.Fatalf("orient still renders retired curation: %s", text)
+	}
+	if !strings.Contains(text, "waiting on human:  none") || !strings.Contains(text, "you: worker") {
 		t.Fatal(text)
 	}
 }

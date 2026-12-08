@@ -19,7 +19,7 @@ The CLI is **for agents and automation** (LLM tooling, CI, scripts, integrations
 ## CLI Responsibilities
 
 - Map stable command identities to contract-defined API behavior.
-- Optimize for agent and script use: no hidden interactivity and explicit side effects. The sole onboarding exception is `anx --as pm pm install` without `--runner` on a terminal: it runs the local workspace/runner wizard. Global workspace/profile flags still enter that wizard; `--runner`, `--json`, and non-terminal stdin remain non-interactive.
+- Optimize for agent and script use: no hidden interactivity and explicit side effects.
 - Preserve deterministic I/O across flags, env vars, host credentials, stdin, stdout, stderr, and exit codes.
 - Provide dual output modes: concise **text by default** (direct consumption, including LLM tool output) and strict **`--json` envelopes** for programmatic use (scripts, services, `jq`).
 - Normalize transport and API errors into stable local behavior that orchestrators can reason about.
@@ -29,7 +29,7 @@ The CLI is **for agents and automation** (LLM tooling, CI, scripts, integrations
 The CLI should teach the same workspace model as the web UI:
 
 - **Inbox** is human attention (decisions, blocked/stale work, material events). Use `anx inbox ...`.
-- **Work / Tasks** is the projection over commitments. Prefer `anx work list|get|create` and public `card:<handle>` refs. `anx cards move` is the write for Nexus-owned phase/rank changes; source-owned changes go through PM decisions.
+- **Work / Tasks** is the projection over commitments. Prefer `anx work list|get|create` and public `card:<handle>` refs. `anx cards move` is the write for Nexus-owned phase/rank changes; for source-owned work, post a note to the owner.
 - **Docs** are durable context and institutional knowledge. `docs create` and `docs revise` should prefer local files via `--body-file` (or inline `--body` on create).
 - **Topics** remain the backing discussion/context primitive. Use `topics message/messages/reply` when you are already on a topic thread.
 - **Boards and cards** are the store behind Tasks, not a second product. Use `anx cards ...` for card create, list, get, message, assign, move, revise, resolve, reopen, and lifecycle. `cards create` and `cards revise` should prefer `--body-file` (or inline `--body`). Board-scoped `boards cards list|get|create-batch` is only for board-scoped reads or batch JSON creation; do not add card workflow verbs under `boards cards`.

@@ -38,7 +38,10 @@ as body `request_key`, scoped to the submitting actor. Core atomically stores
 the mutation and original receipt, so retries confirm the original intent even
 if the card has since moved again. Already queued `work.top_level` intents
 translate to root or Unsorted moves with their saved identity and a reason
-(`sendTopLevel` in `groupingPlan.js`). New promotions have an editable reason.
+(`sendTopLevel` in `groupingPlan.js`). Already queued `work.group` intents are
+sent as moves under their parent with `replay_as: "work.group"`, so core
+replays them under the original `work.group` receipt scope (`groupingSendBody`
+in `groupingPlan.js`). New promotions have an editable reason.
 `tests/e2e/decide.spec.js` covers
 one-tap answers, undo and drafts across the list and the permalink.
 
@@ -202,6 +205,48 @@ uncertain stage with its exact original body. Source-owned approvals retain
 separate delivery controls. Confirmed answers enter the scoped Inbox cache even
 when the originating component has unmounted. Epoch fencing still discards writes
 after sign-out or principal replacement.
+
+Decide's Skip (one decision, a selection, or Skip all) freezes one respond
+body per item, with its own idempotency key and a second key for the quiet
+resend used only when core reports the requester is unreachable. The frozen
+batch is journaled under `skip-pending` before the five-second Undo starts;
+Undo deletes it. When the window closes, the selection becomes one
+`inbox.skip_many` outbox entry under the keys frozen at skip time
+(`decideSkip.js`), and the journal entry is removed once it is in the outbox.
+The sender posts chunks of 25 to `POST /inbox/responses` and checkpoints a
+receipt per item, so a retry sends only items not yet done; items core defers
+past its time budget go in the next chunk. Refused items leave the entry
+needing attention with the count and core's reason, and Decide brings back only
+those rows. A core or hosted proxy without the route answers 404 and the sender
+falls back to one `POST /inbox/{id}/respond` per item. Entries saved as
+`inbox.skip` by earlier builds still send. A crash, killed tab or workspace
+switch inside the window leaves the journal; the next time the reader opens
+that workspace, any batch past its deadline is sent with the same keys, so a
+double recovery records each skip once. Sign-out moves the epoch and discards
+it. An ask or grouped batch already closed elsewhere confirms as done.
+
+Tabs of different builds share the device outbox. A tab sends only operations
+in `outboxOperations.js` and leaves others for a build that knows them; a build
+that knows an operation revives rows an older tab marked "Unknown saved
+operation", inside one hold of the send lock, and again each time an older tab
+marks them, after the backoff that tab set; a row this tab failed itself waits
+for the reader. Retrying a skip never writes it "pending" outside the lock,
+where an older tab would claim and fail it: the retry waits in memory for the
+next lock hold. When an older tab fails a row this tab already sent, Decide and
+the unsent list say to reload or close the other tabs. A skip whose own
+idempotency key already answered the ask confirms as done. The drain never
+stops silently: an unexpected error is logged and the drain resumes after five
+seconds. Stuck skips can be retried (as a new request when too old for safe
+replay) or discarded from Decide, and from the unsent list, where a skip offers
+Retry skip or Don't skip instead of a saved message, and several stuck rows
+share one Retry all. The open unsent list floats over the page; it never pushes
+the page down. Tabs poll for a newer build every five minutes
+(`kit.version.pollInterval`); once one is deployed, an old tab shows a Reload
+prompt and its next in-app navigation is a full page load, so a long-open
+window does not keep running the old build. A tab that loads announces its
+build on a BroadcastChannel; an open tab of another build checks for an update
+at once. On a phone, Decide's cards carry no checkbox until the reader taps
+Select, and the bar stays pinned at the top while selecting.
 
 ## Task and document authoring
 
@@ -404,6 +449,19 @@ Every partial
 receipt is persisted before the next item. Confirmed items are skipped after
 reload; editing unfinished work retains the earlier confirmation history.
 
+Unfinished items go in chunks of 25 through `POST /events/lifecycle`
+(`lifecycleBatchSend.js`), with the shared `selected_bases` sent once per chunk
+and applied by core to every item, so each item's body and replay hash match the
+single route's and a resend through either route replays. Core runs each item
+through the single handler as its own savepoint of one write transaction, so a
+chunk waits for the writer once and commits once. Receipts are checkpointed once
+per chunk; a reply a cascade in the same chunk covered is receipted with its
+ancestor's result even when its own attempt conflicted. Items core defers past
+its write-rate or time budget go in the next chunk, and the first refused item
+fails the entry exactly as the single send would have. A core or hosted proxy
+without the route (404 `endpoint not found` or `route_not_available`, or 405)
+gets one request per item as before.
+
 Cascade discovery uses one recursive query capped at 2,000 descendants and
 cycles deduplicated by `UNION`. Each expansion reads at most 2,002 indexed raw
 candidate edges (at most 2,001 inbound raw reference edges per expanded event)
@@ -474,6 +532,9 @@ local checkpoint before its first send, with separate original keys, actors,
 actions and metadata bases per document. Confirmed receipts are checkpointed
 between documents; recovery skips confirmed items and retries uncertain sends
 with their exact original bodies. Partial failures expose confirmed counts.
+Unfinished documents go in chunks of 25 through `POST /docs/lifecycle`, one
+write transaction and one receipt checkpoint per chunk, with the same per-item
+rules and single-route fallback as event lifecycle.
 Editing keeps newer reason text and transfers only unfinished documents; the
 original batch and receipts remain in recovery history. Only “Use latest version”
 refreshes saved bases. Confirmation retains newer edits in another tab. Failed
@@ -572,6 +633,23 @@ does not exempt a direct network sender. Run
 `pnpm -C web-ui exec vitest run tests/unit/durableInputContract.test.js`.
 This is a conservative syntactic guard, not arbitrary JavaScript dataflow proof.
 
+### Online-only permission changes
+
+`auth.grants.set` left the outbox on purpose. A permission change typed into a
+stale or offline tab must never replay later, so the Access grant panel
+(`AgentPermissions.svelte`) keeps its unsaved selection as a device-only draft
+(`grants:<principal-id>`; closing the panel or reloading restores it and says
+so) and sends one online `PUT /auth/principals/{id}/grants` carrying
+`expected_grants`, the grants the panel showed. Core refuses a stale read with
+409 `grants_conflict` and changes nothing; the panel re-reads, replays the
+reader's additions and removals on top of the grants core now holds (so the
+next save cannot quietly undo the other change) and says what the other person
+changed. A send with no answer keeps its `request_key`, re-reads, and either
+finds the change landed or offers a retry under the same key, which core
+replays rather than applying twice. The allowlist marks the call
+`online-only`. Rows an older build queued under `auth.grants.set` are never
+sent: they turn into attention rows telling the reader to redo the change.
+
 ### Host exclusion draft recovery
 
 Access's host exclusion input checkpoints every keystroke under
@@ -582,7 +660,9 @@ attempt, refuses sending on storage failure, and retains text on uncertain
 failure. Confirmation clears only matching local and persisted text, preserving
 newer edits; identity changes and unmount fence late confirmation. No automatic
 retry or new outbox adapter is enabled for this endpoint. The direct `patchHost`
-call remains in the allowlist.
+call remains in the allowlist, now under `lib/accessPageData.svelte.js`, where
+the Access page's reads and writes moved unchanged when the page was split; a
+restored exclusion draft opens its host row so the text is in view.
 
 `PATCH /hosts/{host_id}` has no `request_key` or optimistic base in
 `HostPatchRequest`. It replaces exclusions and invalidates sessions; retrying a
@@ -605,7 +685,6 @@ that a 524 followed by reload/online does not resend the unkeyed write.
 | Root actor creation             | `createActor` in the shell; preserve the complete creation form                                                    |
 | Watch dashboard chooser         | `setWorkspaceDashboard`; preserve the selected document                                                            |
 | Access and agent details        | Host patches/revocation, enrollment token creation/revocation, human invites/revocation and principal revocation   |
-| Access administrator grants     | Grant/revoke mutations in `AuthAdminGrants`                                                                        |
 | Setup prompt and workspace tour | Enrollment token issuance/revocation; audit their cleanup and authentication boundaries                            |
 | Secrets                         | Creation/deletion; preserve complete owner-scoped authored work and audit original receipt/private result handling |
 | Task refresh                    | `requestWorkRefresh`; preserve the requested target and original intent                                            |
@@ -748,25 +827,25 @@ an optional original `actor_id`, which must match the authenticated actor; decis
 answers and multipart attachment uploads also accept an optional `request_key`. Generated clients and CLI registries
 are regenerated from the canonical OpenAPI contract.
 
-| Path                                                          | Current evidence                                                                                                                                                                                                                                      | Next action                                                                                                                                                                                                    |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /inbox/{id}/respond`                                    | Existing `idempotency_key` contract; `AppendHumanAttentionResponse` atomically commits response and replay; concurrent eight-request test proves one event and rejects changed-body key reuse                                                         | Preserve full original request/key through device recovery; covered here                                                                                                                                       |
-| `POST /events` (`message_posted`, including comments)         | `AppendEventWithReplay` atomically writes the event and actor/key/body-bound replay; concurrent retries and injected replay-insert failure prove one event or full rollback                                                                           | Covered by the discussion adapter; legacy ID collisions without replay fail closed instead of adopting an existing event                                                                                       |
-| Document/card comments                                        | Same shared `message_posted` write; document comments are projected from backing-thread events                                                                                                                                                        | Covered by MessagesTab, including selected-text metadata; single/bulk event lifecycle also migrated                                                                                                            |
-| `POST /pm/decisions/{id}/answer`                              | Actor/key/body-bound original HTTP result commits atomically with the revision-checked decision and optional action; concurrent retries, changed-body conflict, injected receipt-write failure and revoked authorization tests                        | Covered by the Decide answer adapter; unkeyed clients retain legacy revision replay                                                                                                                                |
-| `POST /artifacts/attachments`                                 | Actor/key-bound hash includes metadata, original filename, chosen MIME and content hash/size; artifact, ownership refs, blob ledger and replay receipt commit together. Concurrent retry, rollback and revoked-ownership tests                        | Covered by the attachment adapter; content-addressed staging precedes the transaction and retries revalidate permissions                                                                                       |
-| `POST /work`                                                  | New task, optional default board, backing threads/card and original response commit with replay. Quota-enabled concurrent/rollback and revoked-ownership tests pass                                                                                   | Task creation covered; existing card edits and lifecycle remain rollout work                                                                                                                                   |
-| `POST /docs`, `PATCH /docs/{id}`, `POST /docs/{id}/revisions` | Document/revision/metadata writes and original response commit with replay; exact body/base-token retries and changed-key conflicts                                                                                                                   | Creation, description, text revision and inline title adapters covered; legacy PUT and other lifecycle/knowledge forms remain gaps                                                                             |
-| `PUT /cards/{id}/plan`                                        | Graph, timestamps, work version, event and original response commit together; concurrent quota-enabled/single-connection replay, original projection, rollback and revocation tests                                                                   | Keyed core API covered; CLI helpers currently send unkeyed requests, and the UI has no plan editor. Future composers still need durable drafts/outbox                                                          |
-| `PATCH /cards/{id}`                                           | Card metadata, event, assignment wake packet/queue and original receipt commit together; quota-enabled single-connection concurrency, rollback at four writes, changed-body and revoked-access tests                                                  | Command-palette assignment covered; card lifecycle remains open; revision replay covered below                                                                                                                 |
-| `POST /cards/{id}/move`                                       | Placement, completion evidence, work/board tokens, lifecycle events and original keyed receipt commit together; quota-enabled single-connection concurrent replay, original receipt, injected rollback and revoked ownership tests                    | Core keyed replay and board/palette/completion draft/outbox recovery covered                                                                                                                                   |
-| `POST /pm/decisions`                                          | Optional replay_key atomically commits human proposal/superseding and original status/body; exact concurrent/restart recovery and revoked access tests. Legacy request-key replay retains current-state semantics      | Core receipt mode and source-owned move actor/key/revision/destination/evidence recovery covered                                                                                                               |
-| `POST /cards/{id}/revisions`                                  | Original actor/body/base/canonical target bound to atomic revision/artifact/ownership/head/board/dirty/ledger/receipt commit; first-use ledger and promotion/receipt failures tested with quotas and one connection                                   | Core keyed replay covered; no current UI content editor, future direct sends guarded                                                                                                                           |
-| `POST /docs/{id}/{archive,unarchive,trash,restore}`           | Actor/action/body/base/canonical-target bound original receipt; scoped nested lifecycle/event/dirty writes, quota-enabled single-connection concurrent replay, rollback and revoked access tests                                                      | Current detail/list/bulk lifecycle UI covered; unused legacy adapters removed; purge remains an API audit                                                                                                      |
-| `POST /events/{id}/{archive,unarchive,trash,restore}`         | Atomic original receipt and bounded scoped reply cascade; actor/action/target/body/lifecycle base bound; rollback, concurrent replay and revoked access checks                                                                                        | Timeline and Messages single/bulk actions covered; restore has a replay-safe adapter but no current UI entrypoint                                                                                              |
-| `PATCH /topics/{id}`                                          | Actor/canonical-target/body/base-bound atomic topic/thread/refs/event/original receipt; concurrent replay, quota/cold-ledger/write rollback, integer precision and revoked-ownership tests                                                            | Core replay and live topic metadata draft/outbox recovery covered; topic creation/lifecycle remain open                                                                                                        |
-| `POST /work/{ref}/{move,group,fold,unfold}`                   | `executeAtomicMutation` binds the actor, key, canonical target and body to the committed mutation and original receipt; changed-body reuse conflicts. Stored-parent moves do not author plan steps.                                                   | Swimlane moves and legacy grouping/fold adapters use saved body `request_key` values. Old `work.top_level` intents translate to moves. Legacy group undo retains its saved exact plan write and version fence. |
-| Remaining card/settings/lifecycle forms                       | Diverse create/patch/action commands                                                                                                                                                                                                                  | Audit and migrate each remaining operation; extend whole-UI inventory                                                                                                                                          |
+| Path                                                          | Current evidence                                                                                                                                                                                                                   | Next action                                                                                                                                                                                                    |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /inbox/{id}/respond`                                    | Existing `idempotency_key` contract; `AppendHumanAttentionResponse` atomically commits response and replay; concurrent eight-request test proves one event and rejects changed-body key reuse                                      | Preserve full original request/key through device recovery; covered here                                                                                                                                       |
+| `POST /events` (`message_posted`, including comments)         | `AppendEventWithReplay` atomically writes the event and actor/key/body-bound replay; concurrent retries and injected replay-insert failure prove one event or full rollback                                                        | Covered by the discussion adapter; legacy ID collisions without replay fail closed instead of adopting an existing event                                                                                       |
+| Document/card comments                                        | Same shared `message_posted` write; document comments are projected from backing-thread events                                                                                                                                     | Covered by MessagesTab, including selected-text metadata; single/bulk event lifecycle also migrated                                                                                                            |
+| `POST /pm/decisions/{id}/answer`                              | Actor/key/body-bound original HTTP result commits atomically with the revision-checked decision and optional action; concurrent retries, changed-body conflict, injected receipt-write failure and revoked authorization tests     | Covered by the Decide answer adapter; unkeyed clients retain legacy revision replay                                                                                                                            |
+| `POST /artifacts/attachments`                                 | Actor/key-bound hash includes metadata, original filename, chosen MIME and content hash/size; artifact, ownership refs, blob ledger and replay receipt commit together. Concurrent retry, rollback and revoked-ownership tests     | Covered by the attachment adapter; content-addressed staging precedes the transaction and retries revalidate permissions                                                                                       |
+| `POST /work`                                                  | New task, optional default board, backing threads/card and original response commit with replay. Quota-enabled concurrent/rollback and revoked-ownership tests pass                                                                | Task creation covered; existing card edits and lifecycle remain rollout work                                                                                                                                   |
+| `POST /docs`, `PATCH /docs/{id}`, `POST /docs/{id}/revisions` | Document/revision/metadata writes and original response commit with replay; exact body/base-token retries and changed-key conflicts                                                                                                | Creation, description, text revision and inline title adapters covered; legacy PUT and other lifecycle/knowledge forms remain gaps                                                                             |
+| `PUT /cards/{id}/plan`                                        | Graph, timestamps, work version, event and original response commit together; concurrent quota-enabled/single-connection replay, original projection, rollback and revocation tests                                                | Keyed core API covered; CLI helpers currently send unkeyed requests, and the UI has no plan editor. Future composers still need durable drafts/outbox                                                          |
+| `PATCH /cards/{id}`                                           | Card metadata, event, assignment wake packet/queue and original receipt commit together; quota-enabled single-connection concurrency, rollback at four writes, changed-body and revoked-access tests                               | Command-palette assignment covered; card lifecycle remains open; revision replay covered below                                                                                                                 |
+| `POST /cards/{id}/move`                                       | Placement, completion evidence, work/board tokens, lifecycle events and original keyed receipt commit together; quota-enabled single-connection concurrent replay, original receipt, injected rollback and revoked ownership tests | Core keyed replay and board/palette/completion draft/outbox recovery covered                                                                                                                                   |
+| `POST /pm/decisions`                                          | Optional replay_key atomically commits human proposal/superseding and original status/body; exact concurrent/restart recovery and revoked access tests. Legacy request-key replay retains current-state semantics                  | Core receipt mode and source-owned move actor/key/revision/destination/evidence recovery covered                                                                                                               |
+| `POST /cards/{id}/revisions`                                  | Original actor/body/base/canonical target bound to atomic revision/artifact/ownership/head/board/dirty/ledger/receipt commit; first-use ledger and promotion/receipt failures tested with quotas and one connection                | Core keyed replay covered; no current UI content editor, future direct sends guarded                                                                                                                           |
+| `POST /docs/{id}/{archive,unarchive,trash,restore}`           | Actor/action/body/base/canonical-target bound original receipt; scoped nested lifecycle/event/dirty writes, quota-enabled single-connection concurrent replay, rollback and revoked access tests                                   | Current detail/list/bulk lifecycle UI covered; unused legacy adapters removed; purge remains an API audit                                                                                                      |
+| `POST /events/{id}/{archive,unarchive,trash,restore}`         | Atomic original receipt and bounded scoped reply cascade; actor/action/target/body/lifecycle base bound; rollback, concurrent replay and revoked access checks                                                                     | Timeline and Messages single/bulk actions covered; restore has a replay-safe adapter but no current UI entrypoint                                                                                              |
+| `PATCH /topics/{id}`                                          | Actor/canonical-target/body/base-bound atomic topic/thread/refs/event/original receipt; concurrent replay, quota/cold-ledger/write rollback, integer precision and revoked-ownership tests                                         | Core replay and live topic metadata draft/outbox recovery covered; topic creation/lifecycle remain open                                                                                                        |
+| `POST /work/{ref}/{move,group,fold,unfold}`                   | `executeAtomicMutation` binds the actor, key, canonical target and body to the committed mutation and original receipt; changed-body reuse conflicts. Stored-parent moves do not author plan steps.                                | Swimlane moves and legacy grouping/fold adapters use saved body `request_key` values. Old `work.top_level` intents translate to moves. Legacy group undo retains its saved exact plan write and version fence. |
+| Remaining card/settings/lifecycle forms                       | Diverse create/patch/action commands                                                                                                                                                                                               | Audit and migrate each remaining operation; extend whole-UI inventory                                                                                                                                          |
 
 ## Checks and extension rules
 
@@ -841,3 +920,10 @@ failures remain retryable after upgrading: recovery retains their original item
 ID, text, body and idempotency key. `durable-decide.spec.js` covers reloading a
 failed 404 and retrying it from the unsent panel without retyping;
 `inboxTriage.test.js` covers the exact persisted request and resolution marker.
+
+## Operating ruling confirmation
+
+Decide persists a ruling confirmation with its workspace, principal, ruling ID
+and idempotency key before sending. Core commits the confirmation, changes to
+superseded rulings and the replay receipt in one transaction. A successful
+receipt refreshes Decide. Pending and failed sends use the shared outbox status.

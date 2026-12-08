@@ -65,7 +65,10 @@ const json = (route, body, status = 200) =>
     body: JSON.stringify(body),
   });
 
-async function setup(context, { respond, briefRoute } = {}) {
+async function setup(
+  context,
+  { respond, briefRoute, decisionRoute, decisionListRoute } = {},
+) {
   await context.addInitScript((actor) => {
     localStorage.setItem("anx_ui_actor_id:local", actor);
     localStorage.setItem("workspaceTourSeen.local", "1");
@@ -89,6 +92,20 @@ async function setup(context, { respond, briefRoute } = {}) {
     briefRoute ??
       ((route) =>
         json(route, { ...brief, generated_at: new Date().toISOString() })),
+  );
+  await context.route(
+    (url) => /^\/brief\/decisions\/[^/]+$/.test(url.pathname),
+    decisionRoute ??
+      ((route) =>
+        json(
+          route,
+          { error: { code: "not_found", message: "Ask not found" } },
+          404,
+        )),
+  );
+  await context.route(
+    (url) => url.pathname === "/brief/decisions",
+    decisionListRoute ?? ((route) => json(route, { decisions: [], total: 0 })),
   );
   const bodies = [];
   await context.route(/\/inbox\/[^/]+\/respond$/, (route) => {
@@ -818,4 +835,142 @@ test("undo still shows the requester original and identifies the undo", async ({
   await expect(card.locator("[data-decision-presentation]")).not.toContainText(
     "Curator situation.",
   );
+});
+
+let browser;
+test.beforeAll(async ({ browser: sharedBrowser }) => {
+  browser = sharedBrowser;
+});
+
+const pastCapAsk = {
+  ...MERGE,
+  inbox_item_id: "ask-past",
+  ref: "inbox:ask-past",
+  event_ref: "event:evt-past",
+  title: "Past the cap",
+  proposals: ["Proceed", "Wait"],
+};
+
+// eslint-disable-next-line no-empty-pattern
+test("an open ask past the brief cap opens and answers from its permalink", async ({}, testInfo) => {
+  const context = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    viewport: { width: 1280, height: 844 },
+  });
+  const page = await context.newPage();
+  try {
+    const bodies = await setup(context, {
+      briefRoute: (route) =>
+        json(route, {
+          ...brief,
+          truncated: { ...brief.truncated, decisions: true },
+          generated_at: new Date().toISOString(),
+        }),
+      decisionRoute: (route) => json(route, { decision: pastCapAsk }),
+    });
+    await page.goto(`${LIST}/ask-past`);
+    const card = page.locator('[data-variant="full"]');
+    await expect(card).toContainText("Past the cap");
+    await expect(page.locator("[data-decide-gone]")).toHaveCount(0);
+    await card.locator('[data-decision-proposal="1"]').click();
+    await flush(page);
+    await expect.poll(() => bodies.length).toBe(1);
+    expect(bodies[0].response_text).toBe("Proceed");
+    expect(bodies[0].outcome).toBe("answered");
+  } finally {
+    await context.close();
+  }
+});
+
+// eslint-disable-next-line no-empty-pattern
+test("a closed ask permalink says it is no longer open", async ({}, testInfo) => {
+  const context = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+  });
+  const page = await context.newPage();
+  try {
+    await setup(context, {
+      briefRoute: (route) =>
+        json(route, {
+          ...brief,
+          decisions: brief.decisions.filter((d) => d.ref !== MERGE.ref),
+          generated_at: new Date().toISOString(),
+        }),
+      decisionRoute: (route) =>
+        json(
+          route,
+          { error: { code: "not_open", message: "secret upstream body" } },
+          409,
+        ),
+    });
+    await page.goto(`${LIST}/${MERGE.inbox_item_id}`);
+    await expect(page.locator("[data-decide-gone]")).toContainText(
+      "This ask is no longer open.",
+    );
+    await expect(page.locator("[data-decision-proposal]")).toHaveCount(0);
+    await expect(page.getByText("secret upstream body")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+// eslint-disable-next-line no-empty-pattern
+test("a decision permalink that fails to load does not call the ask closed", async ({}, testInfo) => {
+  const context = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+  });
+  const page = await context.newPage();
+  try {
+    await setup(context, {
+      briefRoute: (route) =>
+        json(route, {
+          ...brief,
+          decisions: [],
+          generated_at: new Date().toISOString(),
+        }),
+      decisionRoute: (route) =>
+        json(route, { error: { message: "secret upstream body" } }, 500),
+    });
+    await page.goto(`${LIST}/ask-past`);
+    await expect(page.getByText("This decision didn’t load")).toBeVisible();
+    await expect(page.locator("[data-decide-gone]")).toHaveCount(0);
+    await expect(page.getByText("secret upstream body")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+// eslint-disable-next-line no-empty-pattern
+test("Decide says how many open asks are waiting and loads the rest", async ({}, testInfo) => {
+  const context = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    viewport: { width: 1280, height: 844 },
+  });
+  const page = await context.newPage();
+  try {
+    await setup(context, {
+      briefRoute: (route) =>
+        json(route, {
+          ...brief,
+          decisions: [{ ...MERGE, title: "On the first page" }],
+          truncated: { ...brief.truncated, decisions: true },
+          generated_at: new Date().toISOString(),
+        }),
+      decisionListRoute: (route) => {
+        const limit = new URL(route.request().url()).searchParams.get("limit");
+        if (limit === "0") return json(route, { decisions: [], total: 2 });
+        return json(route, { decisions: [pastCapAsk], total: 2 });
+      },
+    });
+    await page.goto(LIST);
+    const more = page.locator("[data-decide-more]");
+    await expect(more).toContainText("Showing 1 of 2.");
+    await more.locator("[data-decide-load-more]").click();
+    await expect(page.getByText("Past the cap")).toBeVisible();
+    await expect(more).toContainText("Showing 2 of 2.");
+    await expect(page.locator("[data-decide-load-more]")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
 });

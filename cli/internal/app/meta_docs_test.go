@@ -228,6 +228,12 @@ func TestRuntimeHelpDocsArtifactIsCurrent(t *testing.T) {
 		t.Fatal("resolve current file path")
 	}
 	artifactPath := filepath.Join(filepath.Dir(currentFile), "..", "..", "docs", "generated", "runtime-help.md")
+	// ANX_UPDATE_RUNTIME_HELP=1 rewrites the artifact, like anx-docs-gen.
+	if os.Getenv("ANX_UPDATE_RUNTIME_HELP") == "1" {
+		if _, err := WriteRuntimeHelpDocs(filepath.Dir(artifactPath)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	content, err := os.ReadFile(artifactPath)
 	if err != nil {
 		t.Fatalf("read generated artifact: %v", err)

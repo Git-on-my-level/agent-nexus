@@ -20,6 +20,11 @@ free text never completes work. Source-owned phases remain unchanged.
 Structured access-grant requests support only approve/reject; their API exposes
 `allowed_response_outcomes` so clients can restrict those actions.
 Re-ask with `--supersedes event:<previous-ask>` after supplying the missing evidence.
+`skipped` means the human cleared the ask from Decide without deciding it, often
+in bulk. The ask closes as answered so waiters end, but nothing was ruled and no
+standing ruling is recorded. The task returns to its owner as with `needs_context`.
+Continue on your stated default where it is reversible, or ask again later with
+`--supersedes` if it still needs a decision.
 
 Effective source cancellation, card closure/archive and expiry reconcile through durable, indexed batches of
 200; busy workspaces may take several ticks. Asks carry no inactivity flag:
@@ -73,7 +78,11 @@ unrelated reference history. Preview shows the same headings and paragraphs as
 Decide, plus
 all lint results locally, without creating anything. Publish without `--preview`.
 Inline flags are `--situation`, `--impact`, `--recommend`, `--why`,
-`--alternative 'Action=consequence'`, `--if-no-answer` and `--details`.
+`--alt` (required for a decision), `--alternative 'Action=consequence'`,
+`--if-no-answer` and `--details`.
+A decision needs `--recommend` and at least one `--alt` (two distinct
+choices). With fewer than two choices, core posts a tell instead of an
+ask; re-run with `--alt "<other option>"` to ask for a decision.
 Missing situation, impact or recommendation (including why) is an error.
 `--force --reason 'explanation'` records a deliberate authoring exception.
 Soft warnings flag situations above 250 words, situation and impact together
@@ -111,9 +120,19 @@ Add capacity now for an estimated $300 a month. It may reduce the delay immediat
 
 We will keep the current queue and capacity, and continue checking that every report arrives. The delay remains unresolved. Please choose before tomorrow’s run if you want the measurement step included; no purchase will happen without approval.
 
-Use `evidence: [{label: Change, url: https://example.org/repository/pull/123}]`
-for external links; use typed document/card/topic refs in `refs`. The equivalent
-CLI option is `--evidence 'Change=https://example.org/repository/pull/123'`.
+If a human has to look at something to decide (a PR, preview, screenshot, doc
+or card), attach it with `--review-link 'Label=URL'` or YAML
+`review_links: [{label: Change, url: "https://github.com/example/checkout/pull/123", kind: pr}]`.
+Repeat the flag for up to eight links. The kind is optional. Core warns by
+default when an agent files a review ask without a link. A server configured
+with `ANX_ASK_REVIEW_LINKS=enforce` returns HTTP 422. Use
+`--no-review-link --reason "…"` with a reason of at least 10 characters, or give
+that reason as `review_links_waived` in the file.
+The same minimum applies when `--force --reason` supplies a review-link waiver.
+Put supporting sources in `evidence` and typed document, card or topic refs in
+`refs`. Decide shows the review links above the question's context and keeps
+supporting evidence in Details and evidence.
+
 Summarise source changes and link PRs or commit-pinned file lines instead of
 pasting code. A named "PR #N" is satisfied by a pull-request URL on a
 registered forge host — github.com is built in; register other forges with
@@ -127,7 +146,7 @@ Missing evidence links and pointer-only bodies fail locally. See `anx ask --help
 The ask result includes `anx await event:<ask-id>`. It subscribes once and reads a
 single indexed SSE outcome, refreshing authentication on reconnect. `--timeout
 10m --json` controls duration and machine output. Exit codes: 0 answered (including
-approved, acknowledged, resolved), 9 rejected, 10 needs_context, 11 withdrawn,
+approved, acknowledged, resolved, skipped), 9 rejected, 10 needs_context, 11 withdrawn,
 12 expired, 8 timeout. The response JSON includes task outcome and delivery state.
 The existing `anx await --answers` batch and card-state await remain available.
 
@@ -244,7 +263,9 @@ copied unchanged to inbox items (including `batch.asks`), completed inbox items,
 `brief.v1.decisions` and brief batch members. Core accepts older writers that
 omit them. The CLI requires situation, impact and recommendation with why;
 `--recommend` supplies the action, `--why` supplies its explanation, and
-`--alternative 'Action=consequence'` also adds an answer button. Frontmatter
+`--alt` adds further answer buttons and is required for a decision (two
+distinct choices). `--alternative 'Action=consequence'` also adds an
+answer button. Frontmatter
 uses the same nested objects and derives answer buttons from their actions;
 legacy `recommended_response` / `proposals` remain accepted.
 

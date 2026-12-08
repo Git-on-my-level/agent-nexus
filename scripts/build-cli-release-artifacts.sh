@@ -77,7 +77,6 @@ for GOOS in linux darwin windows; do
     # Preserve repository-relative Skill Hub paths in every release archive.
     mkdir -p "${STAGE_DIR}/cli/skills"
     cp "${CLI_DIR}/skills/"*.json "${STAGE_DIR}/cli/skills/"
-    cp -R "${CLI_DIR}/skills/anx-participant" "${CLI_DIR}/skills/anx-pm" "${STAGE_DIR}/cli/skills/"
     cp "${CLI_DIR}/skills/README.md" "${STAGE_DIR}/cli/skills/"
 
     if [[ "${GOOS}" == "windows" ]]; then

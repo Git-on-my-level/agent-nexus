@@ -1,12 +1,14 @@
 package primitives
 
 import (
+	"agent-nexus-core/internal/plans"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/url"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"agent-nexus-core/internal/auth"
@@ -40,7 +42,7 @@ func (s *Store) RetireAsk(ctx context.Context, principal auth.Principal, ref, ke
 			}
 		}
 	}
-	if s.quota.enabled() {
+	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
 		s.quotaMu.Lock()
 		defer s.quotaMu.Unlock()
 	}
@@ -103,7 +105,8 @@ func (s *Store) RetireAsk(ctx context.Context, principal auth.Principal, ref, ke
 			return ErrForbidden
 		}
 		var current, typeName string
-		err = tx.QueryRowContext(ctx, `SELECT r.resolution_event_id,e.type FROM human_attention_request_resolutions r JOIN events e ON e.id=r.resolution_event_id WHERE r.request_event_id=?`, resolved.ID).Scan(&current, &typeName)
+		var lapsed bool
+		err = tx.QueryRowContext(ctx, `SELECT r.resolution_event_id,e.type,COALESCE(e.type='human_attention_withdrawn' AND e.actor_id='system' AND json_extract(e.payload_json,'$.payload.reason')='expired',0) FROM human_attention_request_resolutions r JOIN events e ON e.id=r.resolution_event_id WHERE r.request_event_id=?`, resolved.ID).Scan(&current, &typeName, &lapsed)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -113,7 +116,7 @@ func (s *Store) RetireAsk(ctx context.Context, principal auth.Principal, ref, ke
 			if e != nil {
 				return e
 			}
-			if typeName != AskRetiredEventType || current != target.ID {
+			if (!lapsed && typeName != AskRetiredEventType) || current != target.ID {
 				return ErrConflict
 			}
 			var closed bool
@@ -126,7 +129,7 @@ func (s *Store) RetireAsk(ctx context.Context, principal auth.Principal, ref, ke
 			if err = tx.QueryRowContext(ctx, `SELECT COALESCE(julianday(?)<=julianday('now'),0)`, anyStringValue(payload["expires_at"])).Scan(&expired); err != nil {
 				return err
 			}
-			if closed || expired != 0 {
+			if closed || (!lapsed && expired != 0) {
 				return ErrHumanAttentionAlreadyResponded
 			}
 		} else {
@@ -251,10 +254,18 @@ func (s *Store) RetireAsk(ctx context.Context, principal auth.Principal, ref, ke
 			if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET state='open',answered_at=NULL,responder='',response_event_id='' WHERE ask_id=?`, resolved.ID); err != nil {
 				return err
 			}
-			// Restore the original deadline to the pending-normalization ledger. Never
-			// extend the deadline or reset any original option/revision metadata.
+			// Restore the deadline ledger and give a lapse a fresh decision window.
 			if _, err = tx.ExecContext(ctx, `INSERT INTO ask_deadlines(request_event_id,requester_actor_id,ask_ts,by_raw,blocks_count) SELECT id,?,ts,trim(COALESCE(json_extract(payload_json,'$.payload.decide_by'),json_extract(payload_json,'$.payload.by'),'')),CASE WHEN json_type(payload_json,'$.payload.blocks')='array' THEN json_array_length(payload_json,'$.payload.blocks') ELSE 0 END FROM events WHERE id=? ON CONFLICT DO NOTHING`, requester, resolved.ID); err != nil {
 				return err
+			}
+			if lapsed {
+				next := time.Now().UTC().Add(plans.NoPromiseFallback)
+				if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET decide_by=? WHERE ask_id=?`, next.Format(time.RFC3339Nano), resolved.ID); err != nil {
+					return err
+				}
+				if _, err = tx.ExecContext(ctx, `UPDATE ask_deadlines SET by_raw=?,decide_by=?,normalized=1 WHERE request_event_id=?`, next.Format(time.RFC3339Nano), next.Format("2006-01-02T15:04:05.000000000Z"), resolved.ID); err != nil {
+					return err
+				}
 			}
 		} else {
 			if _, err = tx.ExecContext(ctx, `INSERT INTO human_attention_request_resolutions(request_event_id,resolution_event_id,resolution_type,actor_id,created_at) VALUES(?,?,'withdrawn',?,?)`, resolved.ID, event.Body["id"], principal.ActorID, event.Body["ts"]); err != nil {

@@ -3,7 +3,6 @@
 package perfguard
 
 import (
-	"agent-nexus-core/internal/decide"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -43,7 +42,7 @@ func seedRows(ctx context.Context, db *sql.DB, contentDir, owner string, seriesA
 		return err
 	}
 	if current {
-		if _, err := decide.NewStore(db); err != nil {
+		if err := InstallLegacyPM(ctx, db); err != nil {
 			return err
 		}
 	} else {
@@ -129,13 +128,6 @@ func seedRows(ctx context.Context, db *sql.DB, contentDir, owner string, seriesA
 	}
 	return validateRows(ctx, db, rows, pmRows)
 
-}
-
-// Validate checks the generated namespace, independent of additional point fixtures.
-// Every consumer runs this after construction, avoiding another expensive copy
-// solely for an integrity test in the performance job.
-func Validate(ctx context.Context, db *sql.DB) error {
-	return validateRows(ctx, db, Rows, PMRows)
 }
 
 func validateRows(ctx context.Context, db *sql.DB, rows, pmRows int) error {

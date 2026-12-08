@@ -42,7 +42,6 @@
   import FyiList from "./FyiList.svelte";
   import InitiativeChanges from "./InitiativeChanges.svelte";
   import MeasureLine from "./MeasureLine.svelte";
-  import UpkeepNotice from "./UpkeepNotice.svelte";
   import InitiativeDetails from "./InitiativeDetails.svelte";
 
   let {
@@ -65,8 +64,6 @@
     hidden = null,
     /** `brief.fyi`: what agents told the reader, wanting no answer. */
     fyi = [],
-    /** `brief.upkeep`; null from a core that omits it. */
-    upkeep = null,
   } = $props();
 
   const opened = new SvelteSet();
@@ -334,7 +331,6 @@
 {/snippet}
 
 <div class="rollup" data-rollup-list>
-  <UpkeepNotice {upkeep} />
   <div class="layout">
     {#if notice}
       <p

@@ -10,6 +10,14 @@ import (
 )
 
 type humanAttentionFileFrontmatter struct {
+	Topic   string `yaml:"topic"`
+	Default string `yaml:"default"`
+	By      string `yaml:"by"`
+
+	Again               bool                `yaml:"again"`
+	WhyDifferent        string              `yaml:"why_different"`
+	Facets              map[string]string   `yaml:"facets"`
+	LintWaivers         []map[string]string `yaml:"lint_waivers"`
 	askPresentation     `yaml:",inline"`
 	Evidence            []askEvidenceLink `yaml:"evidence"`
 	Supersedes          string            `yaml:"supersedes"`

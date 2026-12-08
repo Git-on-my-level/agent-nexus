@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"agent-nexus-core/internal/blob"
@@ -86,6 +87,8 @@ type Store struct {
 	canonicalUsageMu     sync.Mutex
 	canonicalUsageCache  *canonicalUsageSnapshot
 	askLifecycleMu       sync.Mutex
+	askPolicyCache       atomic.Pointer[askPolicySnapshot]
+	rulingMatcherCache   rulingMatcherCache
 	askCloseCursor       string
 	askCloseBackoff      map[string]askBackoffState
 	// blobCollectHook is a test seam that runs after a purge commits and before

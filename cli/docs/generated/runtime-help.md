@@ -33,14 +33,14 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `deliveries` (group): List, claim and receipt durable notification and wake deliveries
 - `lease` (group): Claim a card with a TTL work lease before starting work on it
 - `feedback` (group): Report a problem with ANX itself to the people who run it
-- `rulings` (group): List the answers a human made durable; check before you ask
+- `rulings` (group): Read and propose standing rulings; check ruling citations
 - `tell` (group): Tell a human something that wants no answer; it shows on Watch, never in Decide
 - `work` (group): Query commitments, evidence, freshness and refresh state
-- `pm` (group): Read and operate durable PM conversations, decisions and action receipts
 - `auth` (group): Inspect the enrolled host and derived-agent identity
+- `access` (group): Inspect the workspace private access index
 - `topics` (group): Discuss and coordinate around a topic, project, incident, or decision
 - `boards` (group): Track active work with boards, columns, and cards
-- `attention` (group): Place updates and read human feedback
+- `attention` (group): Record dashboard visits and read changes
 - `overview` (group): Read the executive Overview projection shown in the web UI
 - `workspace` (group): Summarize workspace boards and counts for first-run orientation
 - `docs` (group): Create and revise durable context and institutional knowledge
@@ -54,18 +54,14 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `ref-edges` (group): Diagnostic typed-ref edge inspection
 - `derived` (group): Run derived-view maintenance actions
 - `meta` (group): Inspect generated command/concept metadata
-- `attention place` (command): Place a subject on a principal attention surface
-- `attention items` (command): Read effective attention placements and mandatory human asks
 - `attention visits` (command): Record the authenticated principal dashboard visit
 - `attention changes` (command): Read dashboard changes without moving its visit marker
-- `attention agent get` (command): Read the designated workspace attention agent
-- `attention agent set` (command): Set or clear the designated attention agent as a human
-- `attention feedback list` (command): Read human attention feedback; any human may read it, and workspace agents read all workspace feedback
-- `attention feedback create` (command): Record human feedback against a displayed attention item
 - `runs list` (command): List launcher runs
 - `runs get` (command): Get one run
 - `host list` (command): List workspace hosts
 - `host bridge-status` (command): Read bridge liveness for visible hosts
+- `access index` (group): Nested generated help topic.
+- `access index status` (command): Read the private access index status
 - `auth invites list` (command): List invite tokens
 - `auth invites create` (command): Create invite token
 - `auth invites revoke` (command): Revoke invite
@@ -137,18 +133,6 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `meta command` (command): Get one command metadata entry
 - `meta concepts` (command): List concept index
 - `meta concept` (command): Get commands grouped by concept
-- `initiative promote` (command): <card> --reason text: Deprecated: use anx work move <card> --root --reason text.
-- `initiative retire` (command): <card> --reason text [--to-board board:ref] [--under card:initiative]: Deprecated: use anx work move <card> --under <parent> --reason text.
-- `pm context` (command): Read Decide context: visible cards, open decisions and recent activity.
-- `pm actions acknowledge` (command): Acknowledge a failed or unresolvable action.
-- `pm actions get` (command): Read authorization, attempts and receipt; source_reported is not verified.
-- `pm actions list` (command): Report durable action and receipt statuses with principal-bound pagination.
-- `pm actions reconcile` (command): Request authoritative read-back of an action receipt; does not resend the action.
-- `pm decisions answer` (command): Answer with revision, approve and text; the server requires an authorized human principal.
-- `pm decisions create` (command): Propose an instruction bound to work, scope and target_revision; never approves it.
-- `pm decisions dispatch` (command): Explicitly dispatch authorized intent; inspect action receipt for actual outcome.
-- `pm decisions get` (command): Read an instruction, authorization scope, revision and answer status.
-- `pm decisions list` (command): List durable decisions with principal-bound pagination.
 - `report render` (command): Materialize authorized report panels; --panels id,id selects individual panels.
 - `sessions get` (command): Read your own registered provider session and bounded activity; does not expose conversation history.
 - `sessions register` (command): Register or refresh a private provider session with a monotonic sequence; never creates an agent credential or assigns work.
@@ -158,7 +142,6 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `work create` (command): Create under a named parent, or --initiative for top level. Without either the card enters Unsorted.
 - `work fold` (command): <card> --into <parent> [--request-key key]: transfer references, carry the promise and archive.
 - `work get` (command): Read one work card, source authority, executions and current evidence.
-- `work group` (command): <card> --under <parent> [--after <step-id>] [--request-key key]: Deprecated: use anx work move <card> --under <parent>.
 - `work list` (command): List work cards across sources in the authenticated workspace.
 - `work patch` (command): Update work metadata with if_version; external status remains source-owned.
 - `work presence` (command): Set the current derived agent's card and progress note.
@@ -255,11 +238,11 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `docs messages` (local-helper): List messages from a Document conversation.
 - `docs message` (local-helper): Post a message to a Document conversation without hand-authoring event JSON.
 - `docs reply` (local-helper): Reply to an existing Document message.
-- `auth access-requests request` (local-helper): Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved and 9 when denied, and the decision wakes the requesting agent the same way an ask answer does.
-- `auth access-requests list` (local-helper): Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
-- `auth access-requests approve` (local-helper): Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
-- `auth access-requests deny` (local-helper): Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
-- `auth access-requests summary` (local-helper): Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+- `auth access-requests request` (local-helper): Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again. Grants the agent already holds are dropped; asks.* grants are only for host agents and adapter names cannot ask for access.admin. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved, 9 when denied and 12 when the request expired, and the decision wakes the requesting agent the same way an ask answer does.
+- `auth access-requests list` (local-helper): Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
+- `auth access-requests approve` (local-helper): Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
+- `auth access-requests deny` (local-helper): Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
+- `auth access-requests summary` (local-helper): Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 - `host enroll` (local-helper): Enroll this machine with interactive approval or a one-time fleet token.
 - `auth admins list` (local-helper): Explicit workspace administration. Grants and revocations of auth-admin require a human; host administration accepts granted agents.
 - `auth admins grant` (local-helper): Explicit workspace administration. Grants and revocations of auth-admin require a human; host administration accepts granted agents. Granting an agent on host X trusts every process that can read X's shared host key and request that agent name. Agents cannot issue or revoke human invitations, revoke principals, or use the human lockout override.
@@ -271,7 +254,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `host tokens list` (local-helper): Explicit workspace administration. Grants and revocations of auth-admin require a human; host administration accepts granted agents.
 - `host tokens revoke` (local-helper): Explicit workspace administration. Grants and revocations of auth-admin require a human; host administration accepts granted agents.
 - `host revoke` (local-helper): Revoke a host by ID or slug. Agents cannot revoke their own host.
-- `meta skill` (local-helper): Render the bundled participant or PM skill.
+- `meta skill` (local-helper): Render the bundled participant skill.
 - `install skill` (local-helper): Install the bundled opinionated ANX agent skill to a specific file path.
 - `git enable` (local-helper): Opt-in agent context and Git progress integration.
 - `git sync` (local-helper): Opt-in agent context and Git progress integration.
@@ -294,6 +277,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `host bridge wake complete` (local-helper): Complete a claimed wake for this host.
 - `host bridge wake fail` (local-helper): Record a failed claimed wake for this host.
 - `runs ingest` (local-helper): Ingest an agentctl callback or execution envelope.
+- `ask withdraw` (local-helper): Withdraw your own open ask and record why.
 - `import scan` (local-helper): Scan a folder or zip archive into a normalized inventory with text cache, repo-root hints, and cluster hints.
 - `import dedupe` (local-helper): Create exact and probable duplicate reports from a scan inventory with conservative skip recommendations.
 - `import plan` (local-helper): Build a conservative import plan that prefers collector threads, hub docs, dedupe-first writes, and low orphan rates.
@@ -317,12 +301,28 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `report schema` (local-helper): Print the visual report types, limits, and minimal example.
 - `report validate` (local-helper): Validate a visual report file or stdin against the renderer's schema.
 - `report publish` (local-helper): Validate, publish, read back, and revalidate a visual report document.
+- `rulings test` (local-helper): Evaluate a matcher without filing or recording a use.
+- `rulings list` (local-helper): Read active operating and answer rulings. Include history with --include-revoked.
+- `rulings show` (local-helper): Look up a ruling by date ID or alias.
+- `rulings pull` (local-helper): Refresh the local projection, even within its TTL.
+- `rulings check` (local-helper): Check local citations. Exit 0 for clean, 1 for findings, and 2 for usage or index errors.
+- `rulings propose` (local-helper): Send an operating ruling for human confirmation in Decide.
+- `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+- `rulings confirm` (local-helper): Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. A human can use --mode shadow to observe matches or --mode live to apply effects allowed by workspace policy.
+- `rulings import` (local-helper): Import a rulings index as proposals for human review in Decide.
+- `policy` (local-helper): Read, initialize, edit or propose a workspace ask policy.
+- `policy show` (local-helper): Read active policy, pending proposals and effective lint levels.
+- `policy init` (local-helper): Initialize an ask policy as a human.
+- `policy edit` (local-helper): Replace the active policy as a human.
+- `policy propose` (local-helper): Propose a merge patch and optional notes for human approval.
+- `policy confirm` (local-helper): Confirm a proposed version. Relaxations require a direct human decision.
+- `policy reject` (local-helper): Reject a proposed version.
+- `policy history` (local-helper): Read versioned history.
+- `ask lint` (local-helper): Combine local and server lint for an ask without filing it.
 - `host discover` (local-helper): Inspect optional local runtime identity and installed harness evidence without registration or network requests.
 - `mv` (local-helper): Move a card in the stored work tree.
 - `tree` (local-helper): Read the stored work tree.
 - `work ls` (local-helper): List immediate children of a ref or path.
-- `pm card` (command): Read any visible card in full under the requesting reader.
-- `pm propose` (command): Propose a card status or note for human approval in Inbox.
 - `work cadence` (command): Set cadence: <card> --every 1d [--budget 7d] [--stop-rule text], or --clear.
 - `work freshness` (command): Inspect last observed, source activity and meaningful progress independently.
 - `work goal` (command): Set goal: <card> --metric score --direction up [--target n] [--baseline n] [--label text] [--unit unit] [--series series:ref], or --clear.
@@ -342,16 +342,17 @@ What I recommend (--recommend and --why): give the action, reason and tradeoff, 
 Alternatives (--alternative): give real choices and their consequences.
 If no answer (--if-no-answer): say what happens or stays blocked, when known.
 Explain what the work does before naming its implementation. Write connected paragraphs showing why the facts lead to the decision, not terse labelled fragments. Use enough context to explain the choice; do not compress it into a tight word quota. Preserve uncertainty, conditions and numbers. Never invent facts, urgency, costs, approvals or a default. Preserve the original choices and conditions; later progress is dated context, not approval or proof that a gate passed. Use only stated facts and clearly conditional consequences; do not turn an unexplained technical term into an assumed mechanism. For an existing ask, preserve its decision conditions and answer choices without adding new choices, deadlines or dependencies. A next-step promise is not an ask deadline. Omit unused optional fields instead of padding them with "Not specified".
-Required by CLI lint: --situation, --impact, --recommend and --why. Optional: --alternative "Plain action=consequence" (repeatable), --if-no-answer, --details. Use plain sentences for --recommend and --alt answer buttons. Technical identifiers, code and internal history belong in collapsed --details and --evidence Label=URL.
+Required by CLI lint: --situation, --impact, --recommend and --why. A decision also requires --alt: pass --recommend and at least one --alt (two distinct choices). With fewer than two choices, core posts a tell instead of an ask; re-run with --alt "<other option>" to ask for a decision. Optional: --alternative "Plain action=consequence" (repeatable), --if-no-answer, --details. Use plain sentences for --recommend and --alt answer buttons. Technical identifiers, code and internal history belong in collapsed --details and --evidence Label=URL.
+If a human has to look at something to decide (PR, preview, screenshot, doc, card), attach it with --review-link "Label=URL" (repeatable) or frontmatter review_links: [{label, url, kind}]. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422. Waive it with --no-review-link --reason "<at least 10 characters>".
 Use a one-line question or decision near 80 characters (hard maximum 160). Soft lint warns above 250 situation words or below 40 words for situation plus impact: add the baseline, what changed and why it matters.
 anx ask --template decision > ask.md prints a fictional narrative proposal of about 300 words with YAML frontmatter; edit it, then use --from-file ask.md. The example explains why reports that used to arrive in 10 minutes now take 45, and recommends measuring queue wait before buying capacity. See cli/docs/ask-delivery.md for the same example as friendly sections.
 ask|review|escalate share these flags. --preview prints Decide copy plus all lint results, completely locally and without creating anything (JSON includes preview, rendered and lint). --dry-run validates and prints the API request without sending it. --force --reason <explanation> records an authoring override; it cannot bypass hard limits.
-Attach to --subject-ref card:<slug>, or the current card; otherwise create a ready card on the default board. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref and evidence. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
-Supply 1–6 distinct responses as answer buttons, at most 240 Unicode characters each. --by <when> sets the machine-readable deadline (date, RFC3339 or duration like 2d); --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
+Attach to --subject-ref card:<slug>, or the current card; otherwise core uses your standing Asks card in Unsorted. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref, evidence and review_links. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
+Use --topic <slug> to group the ask in Decide. Supply 2–6 distinct responses as answer buttons (--recommend plus --alt), at most 240 Unicode characters each; --alt is required for a decision. --by <when> sets the deadline (default 7d). --default <proposal> applies that exact choice at the deadline for reversible asks; --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
 Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire <ask-ref> --undo.
 Revise copy: anx ask revise <ask-ref> --from-file presentation.json; anx ask revise <ask-ref> --undo. Read the concurrency token with anx ask presentation <ask-ref>.
 Withdraw: anx ask withdraw <event:ask-id> --reason <text>.
-Repeats: the same question on the same card returns your open ask or its answer instead of filing again, so retrying is safe; with no --subject-ref, your open ask with that title anywhere is returned before a card is created for it. A standing ruling that covers the question returns the human's answer at once and files nothing: check anx rulings list first. --again files a new ask when the facts changed.
+Repeats: the same question on the same card returns your open ask or its answer instead of filing again, so retrying is safe; with no --subject-ref, your open ask with that title anywhere is returned before a card is created for it. A standing ruling that covers the question returns the human's answer at once and files nothing: check anx rulings list first. --again files a new ask when the facts changed. Give the reason with --why-different. Use anx ask lint --from-file ask.md for workspace findings, --waive code=reason where allowed, and --facet key=value for matcher facets.
 Nothing to decide? Use anx tell <card> "<headline>": it shows on Watch and never in Decide.
 Batch: anx ask batch --from-file asks.json files 2-10 related asks as one inbox item the human answers in a single pass; every ask passes the same authoring lint and shares one thread. The result lists each ask id with its delivery follow-up.
 Delivery: --delivery await|resume|batch|none records how the answer reaches you (default: resume when the ask has executor wiring via --on-answer, ANX_RESUME_CMD or an agentctl continuation; else the workspace default from anx config ask-delivery; else batch). Every result prints the mode and the exact follow-up. resume registers an executor command fired by anx bridge run; set the bridge up once with anx bridge install. Await: anx await <ask-id> or anx await --answers. Read: anx inbox list --status answered; anx inbox read <ask-id>.
@@ -396,6 +397,7 @@ Selection rules:
 - Use work (`anx work list` / `anx work get`) for the operator Tasks projection over those same rows (freshness, observations, annotations). Layered, not a duplicate of cards.
 - Use events for immutable facts.
 - Use inbox only for the operator human-attention queue; agents use `anx notifications`. `anx ask|review|escalate` is the way to put something in Inbox. A PM decision is part of a PM conversation and is not an operator request.
+- If a human has to inspect a PR, preview, screenshot, doc or card to decide, attach it with `anx ask --review-link Label=URL` or `review_links` in the ask payload. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422.
 - Use draft when you want a local review checkpoint before a risky, broad, or human-delegated write.
 - Use threads for backing-thread diagnostics and timeline inspection, never as a coordination surface; write to a thread only for bridge/wake routing when no typed subject exists.
 
@@ -437,7 +439,7 @@ events
 
 inbox
 - Use when: A human operator needs to inspect the human attention queue (`ask`, `review`, `escalate`).
-- Not for: Agent wake/attention; agents use `anx notifications`. Decide decisions (`anx pm decisions create`) are proposals, not operator Inbox items. Create operator Inbox items with `anx ask|review|escalate` (`human_attention_requested` with required ordered `response_proposals`).
+- Not for: Agent wake/attention; agents use `anx notifications`. Create operator Inbox items with `anx ask|review|escalate` (`human_attention_requested` with required ordered `response_proposals`).
 - Examples: asks, reviews, escalations
 - Read next: anx ask ; anx review ; anx escalate
 
@@ -477,7 +479,7 @@ Setup and identity
 - For fleet hosts, an explicitly granted auth-admin agent creates a one-time token with `anx host tokens create --label <destination-label>`. Deliver it over an authenticated channel, then pipe it to `anx host enroll --name <destination-slug> --token-stdin` on the destination machine. Replace both placeholders with the real destination values; set the workspace base URL on both machines, disable shell tracing, and never log the secret. Only a human can use `anx auth admins grant|revoke <principal>`; revocation applies on the next request. Agents cannot revoke their own host.
 - Run `anx config workspaces` when unsure which workspace applies. Set a user-global default with `anx config use <alias>` or map a directory with `anx config map "~/work/project/**" <alias>`. Use `--workspace <alias>` for an explicit invocation; never hardcode `--base-url` in agent prompts. Preferences live outside git repositories.
 - Set `ANX_AS=<name>` or pass `--as <name>` to select an explicit stable principal. Active `agentctl identity` evidence can resolve the current caller; installed harness availability alone is not caller identity. Check the resolved handle and host in `anx orient`.
-- Run `anx doctor` before authenticated work. If `identity_resolution` fails, pass `--as <agent-name>` or set `ANX_AS=<agent-name>` to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity.
+- Run `anx doctor` before authenticated work. If `identity_resolution` fails, pass `--as <agent-name>` or set `ANX_AS=<agent-name>` to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call only with --create-persona, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity.
 - `anx host discover` inspects optional local runtime evidence without uploading it. An installed harness is not proof of a live conversation, history access, or resume support. Generic registration does not require agentctl.
 
 
@@ -499,18 +501,18 @@ Work tree
 - Top-level goals are a human's to set. Create or promote one only when a human asked, and name them: `anx work create --title <outcome> --initiative --requested-by <human>` or `anx mv <card> --root --reason <why> --requested-by <human>`. Without a named human a new card lands in Unsorted; group it under a goal or propose it with an ask.
 - Give a goal the number it is judged by: `anx work measure <card> --label "<plain name>" --direction up|down --target <n> --series series:<name>`. Publish readings with `anx series push`; Watch shows the latest value against the target. A measure does not make the card recurring work.
 - `anx plan` is a power verb for checklists with external and legacy card steps and after dependencies. Plans never establish parentage. Children are ordered by creation time.
-- Ask only for decisions owned by the human. Recommend one answer, offer 2–3 alternatives, and batch related decisions. Keep next_actor on the agent; do not also block the card for the same ask. Advance with the answer as evidence: `anx done <card> --evidence event:<response_event_id>`.
+- Ask only for decisions owned by the human. Recommend one answer, offer 2–3 alternatives, and batch related decisions. If the reader needs to inspect something, attach it with `--review-link Label=URL`. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422. Keep next_actor on the agent; do not also block the card for the same ask. Advance with the answer as evidence: `anx done <card> --evidence event:<response_event_id>`.
 
 
 Asking for decisions
 
-- Decide is for choices only a human can make. For anything else a human should know (a digest, a finding, a heads-up) use `anx tell card:<slug> "<headline>" [--body <text>]`: it shows on Watch and never in Decide. One question is one row: core returns your open ask when you repeat it, and `--supersedes event:<old-ask>` closes the ask it replaces.
-- Check `anx rulings list` before asking. A standing ruling is an answer a human made durable; an ask one covers returns that answer at once and reaches nobody. Act on it and cite the ruling ref. Pass `--again` only when the facts changed. Size the decision for the reader with `--irreversible` and `--cost "<text>"`.
-- Any agent may retire a stale ask with `anx ask retire <ask> --reason <why> --evidence <ref>`; the asker is told in `anx orient` under "returned to you" and may undo it. `anx orient` lists the upkeep suggestions about your own work; `anx orient --upkeep` lists all of them.
+- Decide is for choices only a human can make. A decision requires `--recommend` and at least one `--alt` (two distinct choices); `anx ask --recommend X` with no `--alt` is posted as a tell, not an ask. For anything else a human should know (a digest, a finding, a heads-up) use `anx tell card:<slug> "<headline>" [--body <text>]`: it shows on Watch and never in Decide. One question is one row: core returns your open ask when you repeat it, and `--supersedes event:<old-ask>` closes the ask it replaces.
+- Check `anx rulings list` before asking. Use `anx rulings show <id-or-alias>` for operating rules. Submit changes with `anx rulings propose`; a human confirms in Decide. Tag instructions with `ruling: R-YYYYMMDD-NN` and verify them with `anx rulings check`. An ask covered by an answer ruling returns the answer immediately. Pass `--again` only when the facts changed. Size the decision for the reader with `--irreversible` and `--cost "<text>"`.
+- Any agent may retire a stale ask with `anx ask retire <ask> --reason <why> --evidence <ref>`; the asker is told in `anx orient` under "returned to you" and may undo it.
 - Every ask, review and escalation belongs to a work card. Pass `--subject-ref card:<slug>`. If that ref and the current card are both absent, the CLI creates a ready card on ANX_ASK_DEFAULT_BOARD or the workspace default and warns. Documents and topics belong in evidence refs.
 - Write a short proposal to a busy boss with no context. What's happening (situation): baseline, what changed and key numbers. Why it matters (impact): who is affected and why the choice depends on the facts. What I recommend (recommendation {action, why}): reason, tradeoff and known cost. Give real alternatives [{action, consequence}] and known no-answer consequences (if_no_answer). Preserve uncertainty; never invent facts, urgency, costs, approvals or defaults. Omit unused optional fields instead of filler. Use enough context to explain the choice, short decision titles and plain answer sentences.
 - Start with anx ask --template decision > ask.md, edit YAML frontmatter and run anx ask --from-file ask.md --preview. Missing situation, impact or recommendation with why fails CLI lint; --force --reason records an exception. Warnings quote jargon to rewrite. Technical details and labelled evidence {label,url} are collapsed. Native evidence stays in related_refs; older asks render body. ANX runs no rewriting model.
-- Answers atomically record a decision on the card and route next action to its owner/requester. Only a matching sole ask blocker moves blocked to ready; resolved explicitly completes native work. needs_context returns the note to the owner and exits await with 10; re-ask with --supersedes event:<old-ask>.
+- Answers atomically record a decision on the card and route next action to its owner/requester. Only a matching sole ask blocker moves blocked to ready; resolved explicitly completes native work. needs_context returns the note to the owner and exits await with 10; re-ask with --supersedes event:<old-ask>. skipped means the human cleared the ask from Decide without deciding: nothing was ruled and no standing ruling exists, so continue on your stated default where it is reversible, or ask again later with --supersedes if it still needs a decision.
 - Closed subjects withdraw their asks through bounded durable maintenance. Await exits 11 for withdrawal and 12 for expiry. Optional --on-answer or ANX_RESUME_CMD registers a host-local command for anx bridge run; answer JSON goes to stdin, never shell interpolation. Webhook subscriptions return a once-only signing secret. The task remains authoritative even if delivery fails.
 
 
@@ -520,7 +522,7 @@ Daily loop
 2. Use `anx where card:<slug>` to inspect its home before substantive work. Use `anx work start card:<slug>` only when explicitly taking ownership of a Nexus-native task: it adds an assignee and marks in progress.
 3. Post `anx note card:<slug> "What changed and why" --evidence <ref>` after meaningful progress. Include evidence, decisions, blockers, uncertainty and next steps; avoid raw chat copies and repeated unchanged updates. A note with `--next` or `--evidence` is progress: it starts a card that has not started (backlog or ready) when you own it or nobody does, assigning you if it has no owner (result.started); a card someone else owns stays put with warning note_card_not_started. A parent whose children have started reads in_progress in tree, where and Watch. Notes carry a request_key: rerun the same note after a timeout and it is sent once. Always name the task explicitly: participation does not change legacy current-card selection.
 4. Report execution blockers on the card. For a consequential human decision, create one recommended ask with `anx ask --from-file ask.md`; keep `next_actor` on the agent and do not also block the card for that question. Withdraw an ask that is no longer needed with `anx ask withdraw <event:ask-id> --reason "<short reason>"`. Use `anx work block` only for an authorized Nexus-native task blocked by an execution issue, not as a duplicate of a human ask.
-5. Filing an ask is not finished until something will wake you. Run `anx await <ask-id>` when one answer gates the next step. After `anx auth access-requests request`, run the returned `anx await access-request:<id>`: exit 0 means approved and exit 9 means denied. The decision uses the same answer notification and wake as an ask. With several open asks, or to keep working meanwhile, run `anx await --answers --deadline <RFC3339>` as a background process and re-arm it after each return (the deadline is absolute, so re-arming never extends it; exit 14 deadline_reached means no answer by then): it blocks until this session has answers it has not been handed, skips other sessions' asks and marks nothing read. `anx orient` and `anx inbox list --status answered` also show replies. Exit 8 means timeout; exit 9 means an individual answer was rejected. Ask another agent, on any machine: create a card assigned to it (`anx cards create --board <board> --title "<question>" --body-file q.md --assignee-ref actor:<id>`) and run `anx await card:<handle>`; it returns the answer as `resolution`. To answer one: find it with `anx work list --owner me`, claim it with `anx lease acquire <card> --ttl 30m` (the owner defaults to you), then `anx cards resolve <card> --body "<answer>"`. When it needs a human, file `anx ask --subject-ref <card> --blocks <card>`, move the card to `blocked`, and resolve it with the answer once it arrives.
+5. Filing an ask is not finished until something will wake you. Run `anx await <ask-id>` when one answer gates the next step. When a task needs a permission you lack (Manage agent access, Triage and revise asks, Answer asks under a ruling), ask for it with `anx auth access-requests request --grant <access.admin|asks.triage|asks.answer_under_ruling> [--grant ...] --reason "<why>"`, then run the returned `anx await access-request:<id>`: exit 0 means approved, exit 9 means denied (the reason is in the response) and exit 12 means it expired after 14 days unanswered; you may ask again after a denial or expiry. The decision uses the same answer notification and wake as an ask. With several open asks, or to keep working meanwhile, run `anx await --answers --deadline <RFC3339>` as a background process and re-arm it after each return (the deadline is absolute, so re-arming never extends it; exit 14 deadline_reached means no answer by then): it blocks until this session has answers it has not been handed, skips other sessions' asks and marks nothing read. `anx orient` and `anx inbox list --status answered` also show replies. Exit 8 means timeout; exit 9 means an individual answer was rejected. Ask another agent, on any machine: create a card assigned to it (`anx cards create --board <board> --title "<question>" --body-file q.md --assignee-ref actor:<id>`) and run `anx await card:<handle>`; it returns the answer as `resolution`. To answer one: find it with `anx work list --owner me`, claim it with `anx lease acquire <card> --ttl 30m` (the owner defaults to you), then `anx cards resolve <card> --body "<answer>"`. When it needs a human, file `anx ask --subject-ref <card> --blocks <card>`, move the card to `blocked`, and resolve it with the answer once it arrives.
 6. Agent wakeups use the same workspace-local notification across supported harnesses: on wake, read `anx inbox list --unread` or `anx orient`, then mark each processed answer to your own ask with `anx inbox read event:<ask-id>`. `inbox read` marks that answer only, including before wake delivery, and that read state is shared with other sessions of your agent, so it refuses an ask another session filed; `anx notifications read --wakeup-id <id>` separately marks the wake notification read.
 7. Verify acceptance criteria before changing task completion. For an authorized Nexus-native task, `anx done card:<slug> --evidence <url|event:ref|artifact:ref>` resolves that explicit task and clears legacy presence. Report source-owned completion as attributed evidence for its authorized source workflow. Closing a session or finishing a run never completes a task.
 8. When ANX itself gets in your way (a confusing error, a missing command, a view that disagrees with the CLI), file it with `anx feedback "<what happened>" --evidence <ref>`: it lands on card:anx-feedback for the people who run the workspace and returns a prefilled upstream issue link.
@@ -531,7 +533,6 @@ Runs and output
 - Optional networkless sandbox transport: preview `anx sync enable <directory> --card-id card:<slug> --dry-run`; enabling registers an independent files job on the recommended host bridge. Mount only `.anx/outbox` writable with no token/config/network access. UUID files submit notes and optional next promises; never completion/status. Check receipts and `anx sync status <directory>`. Mirror is read-only: compare stale_after with your clock. Preserve uncertain originals and keys; see `anx help sync`.
 - Prefer fresh context from durable task evidence. Use previous sessions only as supported provenance/recovery clues for unfinished or unreflected work; do not assume a session can be resumed.
 - Prefer native live dashboard queries, then declared host-local pushed series; pasted numbers need an as-of timestamp. Declare an adapter before pushing (`anx adapters declare --body-file adapter.json`).
-- If designated as PM, remain an ordinary agent: summarize with provenance, file `anx ask` recommendations, ask the user about consequential unresolved ambiguity, and preserve human approval gates. `pm.propose` and `pm.approve` are human-only; designation grants no extra authority, including no source-write or private-history authority.
 - Text output is compact. Use `--json` for scripts; follow `next_actions` rather than guessing refs.
 - Use `anx help <command>` for flags and `anx debug meta doc agent-guide` for this guide.
 ```
@@ -734,7 +735,7 @@ Next steps:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth whoami ... ; anx --json auth whoami ... ; anx auth whoami ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `config workspaces`
@@ -756,7 +757,7 @@ Examples:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx config workspaces ... ; anx --json config workspaces ... ; anx config workspaces ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `config use`
@@ -777,7 +778,7 @@ Examples:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx config use ... ; anx --json config use ... ; anx config use ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `config map`
@@ -798,7 +799,7 @@ Examples:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx config map ... ; anx --json config map ... ; anx config map ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `config unmap`
@@ -819,7 +820,7 @@ Examples:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx config unmap ... ; anx --json config unmap ... ; anx config unmap ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `config show`
@@ -841,7 +842,7 @@ Examples:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx config show ... ; anx --json config show ... ; anx config show ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `doctor`
@@ -849,7 +850,7 @@ Global flags:
 Report workspace resolution and local/network preconditions.
 
 ```text
-Doctor: report the resolved workspace and source, enrollment, host key permissions, identity, agentctl and CLI/core version checks. An unresolved identity is a failed check. Pass --as <agent-name> or set ANX_AS=<agent-name> to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity. Missing agentctl is an optional warning for direct anx commands. Ambiguous workspace selection fails before networking.
+Doctor: report the resolved workspace and source, enrollment, host key permissions, identity, agentctl and CLI/core version checks. An unresolved identity is a failed check. Pass --as <agent-name> or set ANX_AS=<agent-name> to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call only with --create-persona, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity. Missing agentctl is an optional warning for direct anx commands. Ambiguous workspace selection fails before networking.
 
 Usage:
   anx doctor
@@ -857,7 +858,7 @@ Usage:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx doctor ... ; anx --json doctor ... ; anx doctor ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `bridge`
@@ -1096,7 +1097,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx series ... ; anx --json series ... ; anx series ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1127,7 +1128,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters ... ; anx --json adapters ... ; anx adapters ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1147,7 +1148,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx deliveries ... ; anx --json deliveries ... ; anx deliveries ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1168,7 +1169,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease ... ; anx --json lease ... ; anx lease ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1185,15 +1186,13 @@ anx feedback "<what went wrong or what you need>" [--evidence <url|ref>]... [--d
 
 ## `rulings`
 
-List the answers a human made durable; check before you ask
+Read and propose standing rulings; check ruling citations
 
 ```text
-anx rulings list [--include-revoked]: list standing rulings, newest first (read_only).
-  A standing ruling is an answer a human made durable. An ask a ruling covers is not filed: anx ask returns the answer at once and nothing reaches Decide, so check here before you ask.
-  Act on a ruling that covers your question and cite its ref (ruling:<id>) in your note. If the facts changed, ask with --again.
-  A "not a decision" ruling names a requester: that agent's asks with the same title (numbers aside) are stored as an fyi instead; use anx tell for them.
-  Only a human makes or revokes a ruling, in Decide.
-Stability: beta
+usage: anx rulings list|show|pull|check|propose|import|withdraw|confirm|test (see anx rulings --help)
+Read operating rules with list and show. Humans confirm proposals in Decide, or answer one ask an agent cites with confirm.
+Use ruling: R-YYYYMMDD-NN in instructions. Run check to catch outdated references.
+Help: anx help rulings list|show|pull|check|propose|import|withdraw|confirm|test
 ```
 
 ## `tell`
@@ -1218,47 +1217,30 @@ Query commitments, evidence, freshness and refresh state
 Work: anx work start [card]; anx work block <why> [card] [--ask --recommend <answer> [--body <markdown> | --body-file <path|->] [--force --reason <text>]]; anx work create --title <text> [--under <ref|path> | --initiative --requested-by <human>]; anx work list; anx mv <ref|path> (--under <ref|path> | --root --reason <text> --requested-by <human> | --unsorted); anx tree [ref|path]; anx work ls <path>; anx where <ref|path|text>. A human sets top-level goals: an agent names the human who asked with --requested-by, and without one a new card waits in Unsorted. The number a goal is judged by: anx work measure <card> --label <text> --direction up|down --target <n> [--series series:<name>] [--unit <unit>]; Watch shows the latest reading against the target. Recurring work: anx work cadence <card> --every <duration>; anx work goal <card> --metric <name> --direction up|down; anx work receipt <card> --run-id <id> --outcome <acted|measured|no_op|infra_error> --summary <text>. Progress and completion are loop verbs: anx note <card> "<text>" [--next <when> "<what>"] [--evidence <ref>]; anx done [card] --evidence <url|ref>. Omitted cards use presence.
 ```
 
-## `pm`
-
-Read and operate durable PM conversations, decisions and action receipts
-
-```text
-Read and propose Decide work
-
-  anx pm context                             read visible cards, open decisions and recent activity
-  anx pm card <card-ref>                     read one visible card in full
-  anx pm propose <card-ref> --status <s> --why <reason>  propose a card change for human approval
-  anx pm decisions list|get|answer|dispatch   read and answer decisions
-  anx pm actions list|get|reconcile|acknowledge  inspect and reconcile dispatched actions
-
-Local Help: pm
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-  anx pm actions acknowledge   Acknowledge a failed or unresolvable action.
-  anx pm actions get           Read authorization, attempts and receipt; source_reported is not verified.
-  anx pm actions list          Report durable action and receipt statuses with principal-bound pagination.
-  anx pm actions reconcile     Request authoritative read-back of an action receipt; does not resend the action.
-  anx pm card                  Read any visible card in full under the requesting reader.
-  anx pm context               Read Decide context: visible cards, open decisions and recent activity.
-  anx pm decisions answer      Answer with revision, approve and text; the server requires an authorized human principal.
-  anx pm decisions create      Propose an instruction bound to work, scope and target_revision; never approves it.
-  anx pm decisions dispatch    Explicitly dispatch authorized intent; inspect action receipt for actual outcome.
-  anx pm decisions get         Read an instruction, authorization scope, revision and answer status.
-  anx pm decisions list        List durable decisions with principal-bound pagination.
-  anx pm propose               Propose a card status or note for human approval in Inbox.
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-```
-
 ## `auth`
 
 Inspect the enrolled host and derived-agent identity
 
 ```text
 Auth: anx auth whoami reports the enrolled host, derived agent and resolution source. Enroll with anx host enroll.
+```
+
+## `access`
+
+Inspect the workspace private access index
+
+```text
+Generated Help: access
+
+Commands:
+  access index status      Read the private access index status
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx access ... ; anx --json access ... ; anx access ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+
+Tip: `anx help <command path>` for full command-level generated details.
 ```
 
 ## `topics`
@@ -1292,7 +1274,7 @@ Agent-facing topic surface:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics ... ; anx --json topics ... ; anx topics ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1340,36 +1322,22 @@ Read paths:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards ... ; anx --json boards ... ; anx boards ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
 
 ## `attention`
 
-Place updates and read human feedback
+Record dashboard visits and read changes
 
 ```text
 Generated Help: attention
 
-Attention records
+Dashboard activity
 
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
+Usage: anx attention visits --scope-ref <doc|builtin:initiatives>
        anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
 ```
 
 ## `overview`
@@ -1447,7 +1415,7 @@ Local inspection helpers:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs ... ; anx --json docs ... ; anx docs ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1491,7 +1459,7 @@ Agent-facing Card workflow:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards ... ; anx --json cards ... ; anx cards ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1544,7 +1512,7 @@ Read-only backing-thread diagnostics and direct thread messages:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads ... ; anx --json debug threads ... ; anx debug threads ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1577,7 +1545,7 @@ Local inspection helpers:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events ... ; anx --json debug events ... ; anx debug events ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1599,7 +1567,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox ... ; anx --json inbox ... ; anx inbox ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1642,7 +1610,7 @@ Lower-level helpers:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts ... ; anx --json artifacts ... ; anx artifacts ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1661,7 +1629,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug actors ... ; anx --json debug actors ... ; anx debug actors ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1679,7 +1647,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug ref-edges ... ; anx --json debug ref-edges ... ; anx debug ref-edges ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1723,60 +1691,6 @@ Reference commands:
   meta ops        Inspect operational metadata helpers.
 ```
 
-## `attention place`
-
-Place a subject on a principal attention surface
-
-```text
-Generated Help: attention place
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
-## `attention items`
-
-Read effective attention placements and mandatory human asks
-
-```text
-Generated Help: attention items
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
 ## `attention visits`
 
 Record the authenticated principal dashboard visit
@@ -1784,24 +1698,10 @@ Record the authenticated principal dashboard visit
 ```text
 Generated Help: attention visits
 
-Attention records
+Dashboard activity
 
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
+Usage: anx attention visits --scope-ref <doc|builtin:initiatives>
        anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
 ```
 
 ## `attention changes`
@@ -1811,132 +1711,10 @@ Read dashboard changes without moving its visit marker
 ```text
 Generated Help: attention changes
 
-Attention records
+Dashboard activity
 
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
+Usage: anx attention visits --scope-ref <doc|builtin:initiatives>
        anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
-## `attention agent get`
-
-Read the designated workspace attention agent
-
-```text
-Generated Help: attention agent get
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
-## `attention agent set`
-
-Set or clear the designated attention agent as a human
-
-```text
-Generated Help: attention agent set
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
-## `attention feedback list`
-
-Read human attention feedback; any human may read it, and workspace agents read all workspace feedback
-
-```text
-Generated Help: attention feedback list
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
-```
-
-## `attention feedback create`
-
-Record human feedback against a displayed attention item
-
-```text
-Generated Help: attention feedback create
-
-Attention records
-
-Usage: anx attention place <subject-ref> --for <principal-ref> --to decide|watch|digest|routine --reason <text> [--rank N] [--request-key KEY]
-       anx attention items [--for me] [--surface all] [--since 24h] [--scope-ref <doc>] [--cursor <cursor>]
-       anx attention agent get
-       anx attention agent set <principal-ref|none>
-       anx attention feedback list [--since 24h] [--for <principal-ref>] [--cursor <cursor>]
-       anx attention feedback create <subject-ref> --signal <signal> --surface decide|watch|digest|routine [--note <text>] [--placed-by <principal-ref>] [--seconds-visible N] [--request-key KEY]
-       anx attention visits --scope-ref <doc|builtin:initiatives>
-       anx attention changes --scope-ref <doc|builtin:initiatives>
-
-Choose a surface and explain why in at most 200 characters. Open human asks
-always reach Decide. The human-designated attention agent wins, otherwise the
-newest placement wins. Principal refs are actor:<actor-id>, human:<principal-id>
-or agent:<principal-id>. Read feedback to improve later placements; ANX runs no
-models. Reads never move human visit markers. Follow next_cursor to exhaustion,
-even on empty pages. Rank orders items within each placement page. Only humans
-may create feedback. Visits mark the caller's own dashboard baseline.
 ```
 
 ## `runs list`
@@ -1963,7 +1741,7 @@ Generated Help: runs list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx runs list ... ; anx --json runs list ... ; anx runs list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `runs get`
@@ -1993,7 +1771,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx runs get ... ; anx --json runs get ... ; anx runs get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host list`
@@ -2020,7 +1798,7 @@ Generated Help: host list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host list ... ; anx --json host list ... ; anx host list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host bridge-status`
@@ -2050,7 +1828,53 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge-status ... ; anx --json host bridge-status ... ; anx host bridge-status ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
+## `access index`
+
+Nested generated help topic.
+
+```text
+Generated Help: access index
+
+Commands:
+  access index status      Read the private access index status
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx access index ... ; anx --json access index ... ; anx access index ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+
+Tip: `anx help <command path>` for full command-level generated details.
+```
+
+## `access index status`
+
+Read the private access index status
+
+```text
+Generated Help: access index status
+
+- Command ID: `access.index.status`
+- CLI path: `access index status`
+- HTTP: `GET /auth/access/index`
+- Side effect class: `read_only`
+- Stability: `beta`
+- Input mode: `none`
+- Why: Check scan readiness and reader parity for a workspace.
+- Output: Returns `PrivateAccessIndexStatus`.
+- Error codes: `auth_required`, `invalid_token`, `human_required`
+- Concepts: `auth`
+- Agent notes: Use a human bearer session. Compare counters reset when core restarts.
+
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx access index status ... ; anx --json access index status ... ; anx access index status ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+
+Human authorization: a signed-in browser session with the access.admin grant is required. Supply its bearer token in ANX_ACCESS_TOKEN.
 ```
 
 ## `auth invites list`
@@ -2070,13 +1894,13 @@ Generated Help: auth invites list
 - Output: Returns `{ invites }`.
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth invites list ... ; anx --json auth invites list ... ; anx auth invites list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -2098,7 +1922,7 @@ Generated Help: auth invites create
 - Output: Returns `{ invite, token }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `human_required`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -2110,7 +1934,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth invites create ... ; anx --json auth invites create ... ; anx auth invites create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -2132,7 +1956,7 @@ Generated Help: auth invites revoke
 - Output: Returns `{ invite }`.
 - Error codes: `human_required`, `auth_required`, `invalid_request`, `not_found`, `invalid_token`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -2141,7 +1965,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth invites revoke ... ; anx --json auth invites revoke ... ; anx auth invites revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -2162,13 +1986,13 @@ Generated Help: auth bootstrap status
 - Why: Report whether first-human passkey bootstrap registration is still available; hosts cannot bootstrap.
 - Output: Returns `{ bootstrap_registration_available, dev_passkey_bypass_available? }`, where the dev bypass field reflects the effective local-only passkey bypass capability.
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth bootstrap status ... ; anx --json auth bootstrap status ... ; anx auth bootstrap status ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `auth principals list`
@@ -2188,13 +2012,13 @@ Generated Help: auth principals list
 - Output: Returns principal list JSON.
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals revoke`, `auth token`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth principals list ... ; anx --json auth principals list ... ; anx auth principals list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `auth principals revoke`
@@ -2214,7 +2038,7 @@ Generated Help: auth principals revoke
 - Output: Returns result JSON.
 - Error codes: `human_required`, `auth_required`, `invalid_request`, `not_found`, `invalid_token`, `conflict`
 - Concepts: `auth`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth token`
 
 Inputs:
   Required:
@@ -2223,7 +2047,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth principals revoke ... ; anx --json auth principals revoke ... ; anx auth principals revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -2245,13 +2069,13 @@ Generated Help: auth audit list
 - Output: Returns audit list JSON.
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `auth`, `audit`
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth admins revoke`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth audit list ... ; anx --json auth audit list ... ; anx auth audit list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `actors list`
@@ -2277,7 +2101,7 @@ Generated Help: actors list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug actors list ... ; anx --json debug actors list ... ; anx debug actors list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `actors create`
@@ -2303,7 +2127,7 @@ Generated Help: actors create
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug actors create ... ; anx --json debug actors create ... ; anx debug actors create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics list`
@@ -2329,7 +2153,7 @@ Generated Help: topics list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics list ... ; anx --json topics list ... ; anx topics list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics get`
@@ -2358,7 +2182,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics get ... ; anx --json topics get ... ; anx topics get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics timeline`
@@ -2387,7 +2211,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics timeline ... ; anx --json topics timeline ... ; anx topics timeline ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics workspace`
@@ -2416,7 +2240,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics workspace ... ; anx --json topics workspace ... ; anx topics workspace ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics archive`
@@ -2451,7 +2275,7 @@ CLI input:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics archive ... ; anx --json topics archive ... ; anx topics archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics unarchive`
@@ -2486,7 +2310,7 @@ CLI input:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics unarchive ... ; anx --json topics unarchive ... ; anx topics unarchive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics restore`
@@ -2521,7 +2345,7 @@ CLI input:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics restore ... ; anx --json topics restore ... ; anx topics restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards list`
@@ -2547,7 +2371,7 @@ Generated Help: boards list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards list ... ; anx --json boards list ... ; anx boards list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards get`
@@ -2576,7 +2400,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards get ... ; anx --json boards get ... ; anx boards get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards archive`
@@ -2608,7 +2432,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards archive ... ; anx --json boards archive ... ; anx boards archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards unarchive`
@@ -2640,7 +2464,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards unarchive ... ; anx --json boards unarchive ... ; anx boards unarchive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards trash`
@@ -2672,7 +2496,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards trash ... ; anx --json boards trash ... ; anx boards trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards restore`
@@ -2704,7 +2528,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards restore ... ; anx --json boards restore ... ; anx boards restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards purge`
@@ -2735,7 +2559,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards purge ... ; anx --json boards purge ... ; anx boards purge ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -2766,7 +2590,7 @@ Canonical card workflow:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards cards ... ; anx --json boards cards ... ; anx boards cards ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -2810,7 +2634,7 @@ Agent tip: run `anx boards get <board-ref-or-handle> --json` (or `boards workspa
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards cards create-batch ... ; anx --json boards cards create-batch ... ; anx boards cards create-batch ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards cards get`
@@ -2840,7 +2664,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards cards get ... ; anx --json boards cards get ... ; anx boards cards get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs list`
@@ -2860,7 +2684,7 @@ Generated Help: docs list
 - Output: Returns `{ documents }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `docs`
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - List knowledge docs: `anx docs list --knowledge`
 
@@ -2868,7 +2692,7 @@ Generated Help: docs list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs list ... ; anx --json docs list ... ; anx docs list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs history`
@@ -2888,7 +2712,7 @@ Generated Help: docs history
 - Output: Returns `{ document_ref, document_handle, revisions }`; internal document_id may appear for admin/debug compatibility.
 - Error codes: `auth_required`, `invalid_token`, `not_found`
 - Concepts: `docs`, `revisions`
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - List revision history: `anx docs history doc:runbook`
 
@@ -2899,7 +2723,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs history ... ; anx --json docs history ... ; anx docs history ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs revision`
@@ -2915,7 +2739,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs revision ... ; anx --json docs revision ... ; anx docs revision ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -2937,7 +2761,7 @@ Generated Help: docs archive
 - Output: Returns `{ document, revision }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Concepts: `docs`, `write`
-- Adjacent commands: `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Archive a document: `anx docs archive doc:runbook --reason "superseded"`
 
@@ -2952,7 +2776,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs archive ... ; anx --json docs archive ... ; anx docs archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs unarchive`
@@ -2972,7 +2796,7 @@ Generated Help: docs unarchive
 - Output: Returns `{ document, revision }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Concepts: `docs`, `write`
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`
 - Examples:
   - Unarchive a document: `anx docs unarchive doc:runbook`
 
@@ -2987,7 +2811,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs unarchive ... ; anx --json docs unarchive ... ; anx docs unarchive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs restore`
@@ -3007,7 +2831,7 @@ Generated Help: docs restore
 - Output: Returns `{ document, revision }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Concepts: `docs`, `write`
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Restore a trashed document: `anx docs restore doc:runbook`
 
@@ -3023,7 +2847,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs restore ... ; anx --json docs restore ... ; anx docs restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs purge`
@@ -3043,7 +2867,7 @@ Generated Help: docs purge
 - Output: Returns `{ purged, document_ref, document_handle }`; internal document_id may appear for admin/debug compatibility.
 - Error codes: `auth_required`, `human_only`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Concepts: `docs`, `write`
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Purge a trashed document: `anx docs purge doc:runbook`
 
@@ -3056,7 +2880,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs purge ... ; anx --json docs purge ... ; anx docs purge ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -3078,7 +2902,7 @@ Generated Help: docs revision get
 - Output: Returns `{ document_ref, document_handle, revision }`; internal document_id may appear for admin/debug compatibility.
 - Error codes: `auth_required`, `invalid_token`, `not_found`
 - Concepts: `docs`, `revisions`
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs search`, `docs trash`, `docs unarchive`
 
 Inputs:
   Required:
@@ -3088,7 +2912,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs revision get ... ; anx --json docs revision get ... ; anx docs revision get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards get`
@@ -3117,7 +2941,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards get ... ; anx --json cards get ... ; anx cards get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards history`
@@ -3146,7 +2970,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards history ... ; anx --json cards history ... ; anx cards history ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards archive`
@@ -3184,7 +3008,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards archive ... ; anx --json cards archive ... ; anx cards archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards purge`
@@ -3215,7 +3039,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards purge ... ; anx --json cards purge ... ; anx cards purge ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -3249,7 +3073,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards restore ... ; anx --json cards restore ... ; anx cards restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards timeline`
@@ -3278,7 +3102,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards timeline ... ; anx --json cards timeline ... ; anx cards timeline ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads list`
@@ -3304,7 +3128,7 @@ Generated Help: threads list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads list ... ; anx --json debug threads list ... ; anx debug threads list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads get`
@@ -3333,7 +3157,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads get ... ; anx --json debug threads get ... ; anx debug threads get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads timeline`
@@ -3370,7 +3194,7 @@ Note: by default, archived and trashed events are excluded from the timeline out
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads timeline ... ; anx --json debug threads timeline ... ; anx debug threads timeline ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads context`
@@ -3399,7 +3223,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads context ... ; anx --json debug threads context ... ; anx debug threads context ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events get`
@@ -3419,7 +3243,7 @@ Generated Help: events get
 - Output: Returns `{ event }`.
 - Error codes: `auth_required`, `invalid_token`, `not_found`
 - Concepts: `events`
-- Adjacent commands: `debug events archive`, `debug events create`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
+- Adjacent commands: `debug events archive`, `debug events create`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
 
 Inputs:
   Required:
@@ -3428,7 +3252,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events get ... ; anx --json debug events get ... ; anx debug events get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events create`
@@ -3445,10 +3269,11 @@ Generated Help: events create
 - Stability: `beta`
 - Input mode: `json-body`
 - Why: Append an event that links first-class resources and evidence through typed refs.
-- Output: Returns `{ event }`.
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `busy`
+- Output: Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling.
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `agent_required`, `forbidden`, `not_found`, `conflict`, `busy`
 - Concepts: `events`, `write`
-- Adjacent commands: `debug events archive`, `debug events get`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
+- Agent notes: Use anx ask withdraw <event:ask-id> --reason <text> to withdraw your own open ask. The authenticated requesting agent must match the ask. The server records a withdrawal with that actor and reason, closes the Decide item, and preserves the original request and any human answer. Keyed withdrawals commit their replay receipt with the withdrawal.
+- Adjacent commands: `debug events archive`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
 
 Inputs:
   Required:
@@ -3493,7 +3318,7 @@ Local CLI notes:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events create ... ; anx --json debug events create ... ; anx debug events create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events stream`
@@ -3513,13 +3338,13 @@ Generated Help: events stream
 - Output: Resource messages use `event: event` with JSON data `{ "event": <event> }`. A `resume` control has empty JSON data and is excluded from delivered-event counts (see core/docs/http-api.md).
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `events`
-- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events list`, `debug events restore`, `debug events trash`, `debug events unarchive`
+- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events trash`, `debug events unarchive`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events stream ... ; anx --json debug events stream ... ; anx debug events stream ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events tail`
@@ -3539,13 +3364,13 @@ Generated Help: events tail
 - Output: Resource messages use `event: event` with JSON data `{ "event": <event> }`. A `resume` control has empty JSON data and is excluded from delivered-event counts (see core/docs/http-api.md).
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `events`
-- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events list`, `debug events restore`, `debug events trash`, `debug events unarchive`
+- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events trash`, `debug events unarchive`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events tail ... ; anx --json debug events tail ... ; anx debug events tail ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events archive`
@@ -3565,7 +3390,7 @@ Generated Help: events archive
 - Output: Returns `{ event }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Concepts: `events`, `write`
-- Adjacent commands: `debug events create`, `debug events get`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
+- Adjacent commands: `debug events create`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
 
 Inputs:
   Required:
@@ -3581,7 +3406,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events archive ... ; anx --json debug events archive ... ; anx debug events archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events unarchive`
@@ -3601,7 +3426,7 @@ Generated Help: events unarchive
 - Output: Returns `{ event }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Concepts: `events`, `write`
-- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`
+- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`
 
 Inputs:
   Required:
@@ -3617,7 +3442,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events unarchive ... ; anx --json debug events unarchive ... ; anx debug events unarchive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events trash`
@@ -3637,7 +3462,7 @@ Generated Help: events trash
 - Output: Returns `{ event }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `quota_exceeded`
 - Concepts: `events`, `write`
-- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events list`, `debug events restore`, `debug events stream`, `debug events unarchive`
+- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events stream`, `debug events unarchive`
 
 Inputs:
   Required:
@@ -3653,7 +3478,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events trash ... ; anx --json debug events trash ... ; anx debug events trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events restore`
@@ -3673,7 +3498,7 @@ Generated Help: events restore
 - Output: Returns `{ event }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Concepts: `events`, `write`
-- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events list`, `debug events stream`, `debug events trash`, `debug events unarchive`
+- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events stream`, `debug events trash`, `debug events unarchive`
 
 Inputs:
   Required:
@@ -3689,7 +3514,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events restore ... ; anx --json debug events restore ... ; anx debug events restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox get`
@@ -3709,7 +3534,7 @@ Generated Help: inbox get
 - Output: Returns `{ item, generated_at, projection_freshness }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`
 - Concepts: `inbox`
-- Adjacent commands: `inbox list`, `inbox respond`, `inbox stream`, `inbox summary`
+- Adjacent commands: `inbox list`, `inbox respond`, `inbox respond-many`, `inbox stream`, `inbox summary`
 
 Inputs:
   Required:
@@ -3718,7 +3543,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox get ... ; anx --json inbox get ... ; anx inbox get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox respond`
@@ -3738,7 +3563,7 @@ Generated Help: inbox respond
 - Output: Returns `{ event, notify }`.
 - Error codes: `auth_required`, `human_required`, `invalid_request`, `invalid_token`, `notification_target_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
 - Concepts: `inbox`, `write`
-- Adjacent commands: `inbox get`, `inbox list`, `inbox stream`, `inbox summary`
+- Adjacent commands: `inbox get`, `inbox list`, `inbox respond-many`, `inbox stream`, `inbox summary`
 
 Inputs:
   Required:
@@ -3755,12 +3580,13 @@ Inputs:
   - body `partial` (boolean)
   - body `related_refs` (list<any>)
   - body `response_text` (string)
-  Enum values: notify_mode: none, original, replacement; outcome: acknowledged, answered, approved, needs_context, rejected, resolved
+  - body `skip_reason` (string)
+  Enum values: notify_mode: none, original, replacement; outcome: acknowledged, answered, approved, needs_context, rejected, resolved, skipped
 
 CLI flags (`inbox respond`):
   --inbox-item-id <id>    Inbox item id or list alias (see `debug inbox list`).
   --response-text <text>  Freeform response text.
-  --outcome <value>       answered, approved, rejected, acknowledged, needs_context, or resolved (required).
+  --outcome <value>       answered, approved, rejected, acknowledged, needs_context, resolved, or skipped (required).
   --notify-mode <mode>    original, target, or none.
   --actor-id <id>         Actor id (`me` uses the resolved agent's actor when configured).
   --from-file <path>      JSON body file (API request shape).
@@ -3770,7 +3596,7 @@ CLI flags (`inbox respond`):
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox respond ... ; anx --json inbox respond ... ; anx inbox respond ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -3792,13 +3618,13 @@ Generated Help: inbox stream
 - Output: SSE `inbox_item` events and `inbox_page` progress with partial/resume_cursor.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `inbox`
-- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox summary`
+- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox respond-many`, `inbox summary`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox stream ... ; anx --json inbox stream ... ; anx inbox stream ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox tail`
@@ -3818,13 +3644,13 @@ Generated Help: inbox tail
 - Output: SSE `inbox_item` events and `inbox_page` progress with partial/resume_cursor.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `inbox`
-- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox summary`
+- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox respond-many`, `inbox summary`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox tail ... ; anx --json inbox tail ... ; anx inbox tail ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts list`
@@ -3850,7 +3676,7 @@ Generated Help: artifacts list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts list ... ; anx --json artifacts list ... ; anx artifacts list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts content`
@@ -3879,7 +3705,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts content ... ; anx --json artifacts content ... ; anx artifacts content ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts download`
@@ -3908,7 +3734,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts download ... ; anx --json artifacts download ... ; anx artifacts download ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts attachments`
@@ -3924,7 +3750,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts attachments ... ; anx --json artifacts attachments ... ; anx artifacts attachments ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -3958,7 +3784,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts archive ... ; anx --json artifacts archive ... ; anx artifacts archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts unarchive`
@@ -3990,7 +3816,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts unarchive ... ; anx --json artifacts unarchive ... ; anx artifacts unarchive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts trash`
@@ -4022,7 +3848,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts trash ... ; anx --json artifacts trash ... ; anx artifacts trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts restore`
@@ -4054,7 +3880,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts restore ... ; anx --json artifacts restore ... ; anx artifacts restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts purge`
@@ -4085,7 +3911,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts purge ... ; anx --json artifacts purge ... ; anx artifacts purge ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -4112,7 +3938,7 @@ Generated Help: ref-edges list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug ref-edges list ... ; anx --json debug ref-edges list ... ; anx debug ref-edges list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `derived rebuild`
@@ -4137,7 +3963,7 @@ Generated Help: derived rebuild
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug derived rebuild ... ; anx --json debug derived rebuild ... ; anx debug derived rebuild ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -4165,7 +3991,7 @@ Generated Help: meta commands
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug meta commands ... ; anx --json debug meta commands ... ; anx debug meta commands ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `meta command`
@@ -4194,7 +4020,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug meta command ... ; anx --json debug meta command ... ; anx debug meta command ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `meta concepts`
@@ -4220,7 +4046,7 @@ Generated Help: meta concepts
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug meta concepts ... ; anx --json debug meta concepts ... ; anx debug meta concepts ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `meta concept`
@@ -4249,464 +4075,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug meta concept ... ; anx --json debug meta concept ... ; anx debug meta concept ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
-```
-
-## `initiative promote`
-
-<card> --reason text: Deprecated: use anx work move <card> --root --reason text.
-
-```text
-Generated Help: initiative promote
-
-- Command ID: `initiative.promote`
-- CLI path: `initiative promote`
-- HTTP: `POST /work/{card_ref}/promote`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Deprecated compatibility alias for work move. Initiative status follows stored parentage, never board role.
-- Output: Returns initiative membership, work and advisory facts.
-- Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Compatibility alias implemented through stored-parent moves; no plan steps are written. Prefer work move.
-- Adjacent commands: `initiative retire`
-
-Inputs:
-  Required:
-  - path `card_ref`
-  - body `reason` (string)
-  Optional:
-  - body `actor_id` (string)
-  - body `request_key` (string)
-  - body `to_board` (string)
-  - body `under` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-<card> --reason text: Deprecated: use anx work move <card> --root --reason text.
-
-Usage: anx initiative promote <ref> (or --card-id <ref>) [--from-file <path|->]
-
-JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
-Use --json for one machine-readable envelope.
-```
-
-## `initiative retire`
-
-<card> --reason text [--to-board board:ref] [--under card:initiative]: Deprecated: use anx work move <card> --under <parent> --reason text.
-
-```text
-Generated Help: initiative retire
-
-- Command ID: `initiative.retire`
-- CLI path: `initiative retire`
-- HTTP: `POST /work/{card_ref}/retire`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Deprecated compatibility alias for work move. Initiative status follows stored parentage, never board role.
-- Output: Returns initiative membership, work and advisory facts.
-- Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Compatibility alias implemented through stored-parent moves; no plan steps are written. Prefer work move.
-- Adjacent commands: `initiative promote`
-
-Inputs:
-  Required:
-  - path `card_ref`
-  - body `reason` (string)
-  Optional:
-  - body `actor_id` (string)
-  - body `request_key` (string)
-  - body `to_board` (string)
-  - body `under` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-<card> --reason text [--to-board board:ref] [--under card:initiative]: Deprecated: use anx work move <card> --under <parent> --reason text.
-
-Usage: anx initiative retire <ref> (or --card-id <ref>) [--from-file <path|->]
-
-JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
-Use --json for one machine-readable envelope.
-```
-
-## `pm context`
-
-Read Decide context: visible cards, open decisions and recent activity.
-
-```text
-Usage: anx pm context
-
-Open a card with `anx pm card <card-ref>`. `anx pm propose` is human-only; agents file recommendations with `anx ask`.
-
-Adjacent commands: `pm card`, `pm propose`
-
-Legacy filters: `--work-ref`, `--query`, `--limit`, `--cursor`. Pass `next_cursor` unchanged as `--cursor`; cursors are bound to the workspace, principal and record kind. Context limits are 1..50.
-
-Use `--json` for one machine-readable envelope.
-```
-
-## `pm actions acknowledge`
-
-Acknowledge a failed or unresolvable action.
-
-```text
-Generated Help: pm actions acknowledge
-
-- Command ID: `pm.actions.acknowledge`
-- CLI path: `pm actions acknowledge`
-- HTTP: `POST /pm/actions/{action_id}/acknowledge`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Acknowledge a failed, unresolvable, or undeliverable action.
-- Output: Returns `PMAction`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `action_id`
-  Optional:
-  - body `if_action_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `if_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `request_key` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Acknowledge a failed or unresolvable action.
-
-Usage: anx pm actions acknowledge <ref> (or --action-id <ref>)
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
-```
-
-## `pm actions get`
-
-Read authorization, attempts and receipt; source_reported is not verified.
-
-```text
-Generated Help: pm actions get
-
-- Command ID: `pm.actions.get`
-- CLI path: `pm actions get`
-- HTTP: `GET /pm/actions/{action_id}`
-- Side effect class: `read_only`
-- Stability: `beta`
-- Input mode: `none`
-- Why: Read an action and its receipts.
-- Output: Returns `PMAction`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `action_id`
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Read authorization, attempts and receipt; source_reported is not verified.
-
-Usage: anx pm actions get <ref> (or --action-id <ref>)
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-```
-
-## `pm actions list`
-
-Report durable action and receipt statuses with principal-bound pagination.
-
-```text
-Generated Help: pm actions list
-
-- Command ID: `pm.actions.list`
-- CLI path: `pm actions list`
-- HTTP: `GET /pm/actions`
-- Side effect class: `read_only`
-- Stability: `beta`
-- Input mode: `none`
-- Why: List action receipts and attempts.
-- Output: Returns `PMActionListResponse`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Report durable action and receipt statuses with principal-bound pagination.
-
-Usage: anx pm actions list
-  --limit <value>
-  --cursor <value>
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-```
-
-## `pm actions reconcile`
-
-Request authoritative read-back of an action receipt; does not resend the action.
-
-```text
-Generated Help: pm actions reconcile
-
-- Command ID: `pm.actions.reconcile`
-- CLI path: `pm actions reconcile`
-- HTTP: `POST /pm/actions/{action_id}/reconcile`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Read back an action outcome without resending.
-- Output: Returns `PMAction`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `action_id`
-  Optional:
-  - body `if_action_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `if_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `request_key` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Request authoritative read-back of an action receipt; does not resend the action.
-
-Usage: anx pm actions reconcile <ref> (or --action-id <ref>)
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
-```
-
-## `pm decisions answer`
-
-Answer with revision, approve and text; the server requires an authorized human principal.
-
-```text
-Generated Help: pm decisions answer
-
-- Command ID: `pm.decisions.answer`
-- CLI path: `pm decisions answer`
-- HTTP: `POST /pm/decisions/{decision_id}/answer`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Answer and authorize a scoped decision.
-- Output: Returns `PMDecision`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `decision_id`
-  - body `approve` (boolean)
-  - body `revision` (integer)
-  - body `text` (string)
-  Optional:
-  - body `actor_id` (string)
-  - body `request_key` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Answer with revision, approve and text; the server requires an authorized human principal.
-
-Usage: anx pm decisions answer <ref> (or --decision-id <ref>) --from-file <path|->
-
-JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
-```
-
-## `pm decisions create`
-
-Propose an instruction bound to work, scope and target_revision; never approves it.
-
-```text
-Generated Help: pm decisions create
-
-- Command ID: `pm.decisions.create`
-- CLI path: `pm decisions create`
-- HTTP: `POST /pm/decisions`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Propose a scoped PM decision.
-- Output: Returns `PMDecision`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `human_proposal_pending`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions dispatch`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - body `instruction` (string)
-  - body `request_key` (string)
-  - body `scope` (string)
-  - body `target_revision` (string)
-  - body `work_ref` (string)
-  Optional:
-  - body `actor_id` (string)
-  - body `payload.evidence_refs` (list<string>)
-  - body `payload.note` (string)
-  - body `payload.phase` (string)
-  - body `payload.resolution_refs` (list<string>)
-  - body `replay_key` (string)
-  Enum values: payload.phase: backlog, blocked, done, in_progress, ready, review
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Propose an instruction bound to work, scope and target_revision; never approves it.
-
-Usage: anx pm decisions create --from-file <path|->
-
-JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
-```
-
-## `pm decisions dispatch`
-
-Explicitly dispatch authorized intent; inspect action receipt for actual outcome.
-
-```text
-Generated Help: pm decisions dispatch
-
-- Command ID: `pm.decisions.dispatch`
-- CLI path: `pm decisions dispatch`
-- HTTP: `POST /pm/decisions/{decision_id}/dispatch`
-- Side effect class: `external_side_effect`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Hand off an authorized source action.
-- Output: Returns `PMAction`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions get`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `decision_id`
-  Optional:
-  - body `if_action_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `if_revision` (integer): Optimistic concurrency token. Read the latest value from the corresponding read command before mutating.
-  - body `request_key` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Explicitly dispatch authorized intent; inspect action receipt for actual outcome.
-
-Usage: anx pm decisions dispatch <ref> (or --decision-id <ref>)
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-
-Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
-```
-
-## `pm decisions get`
-
-Read an instruction, authorization scope, revision and answer status.
-
-```text
-Generated Help: pm decisions get
-
-- Command ID: `pm.decisions.get`
-- CLI path: `pm decisions get`
-- HTTP: `GET /pm/decisions/{decision_id}`
-- Side effect class: `read_only`
-- Stability: `beta`
-- Input mode: `none`
-- Why: Read a PM decision.
-- Output: Returns `PMDecision`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions list`
-
-Inputs:
-  Required:
-  - path `decision_id`
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-Read an instruction, authorization scope, revision and answer status.
-
-Usage: anx pm decisions get <ref> (or --decision-id <ref>)
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
-```
-
-## `pm decisions list`
-
-List durable decisions with principal-bound pagination.
-
-```text
-Generated Help: pm decisions list
-
-- Command ID: `pm.decisions.list`
-- CLI path: `pm decisions list`
-- HTTP: `GET /pm/decisions`
-- Side effect class: `read_only`
-- Stability: `beta`
-- Input mode: `none`
-- Why: List durable PM decisions.
-- Output: Returns `PMDecisionListResponse`.
-- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `forbidden`, `not_found`, `conflict`, `source_revision_changed`, `busy`, `unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Workspace principal is authoritative. Decisions do not imply application; receipts distinguish delivery, source reports, and independent verification. Unknown sends must not be blindly retried.
-- Adjacent commands: `pm actions acknowledge`, `pm actions get`, `pm actions list`, `pm actions reconcile`, `pm context`, `pm decisions answer`, `pm decisions create`, `pm decisions dispatch`, `pm decisions get`
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-List durable decisions with principal-bound pagination.
-
-Usage: anx pm decisions list
-  --limit <value>
-  --cursor <value>
-
-PM lists accept --limit 1..200 and opaque --cursor; preserve next_cursor and has_more. Cursors are bound to the current workspace, principal and record kind. Context limits are 1..50. An answered decision is not proof of delivery or execution; inspect pm actions get. Agent keys cannot inherit human approval authority.
-
-Use --json for one machine-readable envelope.
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report render`
@@ -4740,8 +4109,6 @@ Materialize authorized report panels; --panels id,id selects individual panels.
 Usage: anx report render <ref> (or --document-id <ref>)
   --panels <value>
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -4774,8 +4141,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Read your own registered provider session and bounded activity; does not expose conversation history.
 
 Usage: anx sessions get <ref> (or --session-id <ref>)
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -4822,8 +4187,6 @@ Usage: anx sessions register --from-file <path|->
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -4845,7 +4208,7 @@ Generated Help: work briefing
 - Error codes: `invalid_request`, `not_found`, `conflict`, `outcome_unknown`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Read anx context --brief before picking up work. Checkpoints preserve context, never grant ownership or permission. Save decisions and acceptance evidence through their canonical surfaces.
-- Adjacent commands: `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -4856,8 +4219,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Read a bounded portable briefing for one work card.
 
 Usage: anx work briefing <ref> (or --work-id <ref>)
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -4880,15 +4241,13 @@ Generated Help: work capabilities
 - Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated. Source-backed fields are read-only outside attributed observations; refresh acceptance is not a successful read.
-- Adjacent commands: `work briefing`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
 
 Read capabilities actually advertised by the authenticated central API.
 
 Usage: anx work capabilities
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -4911,7 +4270,7 @@ Generated Help: work checkpoint
 - Error codes: `invalid_request`, `not_found`, `conflict`, `outcome_unknown`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Read anx context --brief before picking up work. Checkpoints preserve context, never grant ownership or permission. Save decisions and acceptance evidence through their canonical surfaces.
-- Adjacent commands: `work briefing`, `work capabilities`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -4935,8 +4294,6 @@ JSON body follows the central API contract; use anx debug meta commands for gene
 Body: {"if_version":0,"checkpoint":{"summary":"Progress","next_action":"Inspect the latest run"}}
 Read `anx work briefing <card>` first. Use its `checkpoint.version` as `if_version`, or 0 when the checkpoint is absent; this is independent of `work.version`. Checkpoints replace one attributed report and do not grant ownership, approval or acceptance. Local-only artifacts require a host identifier. For an outage snapshot, explicitly export a private local JSON copy and treat it as stale and reader-scoped; the CLI keeps no implicit offline cache.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -4958,7 +4315,7 @@ Generated Help: work create
 - Error codes: `quota_exceeded`, `invalid_request`, `not_found`, `conflict`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated. Board placement is layout only. under names the stored parent; initiative true explicitly creates an initiative. Without either, needs_home is true. Paths are input aliases resolved before creation; stored references remain canonical card refs.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5020,8 +4377,6 @@ Usage: anx work create [--title <text> | --from-file <path|->] [--handle <slug>]
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -5043,7 +4398,7 @@ Generated Help: work fold
 - Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated; reader-scoped deterministic grouping.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5061,8 +4416,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Usage: anx work fold <ref> (or --work-id <ref>) [--from-file <path|->]
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5085,7 +4438,7 @@ Generated Help: work get
 - Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated. Source-backed fields are read-only outside attributed observations; refresh acceptance is not a successful read.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5096,50 +4449,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Read one work card, source authority, executions and current evidence.
 
 Usage: anx work get <ref> (or --work-id <ref>)
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
-Use --json for one machine-readable envelope.
-```
-
-## `work group`
-
-<card> --under <parent> [--after <step-id>] [--request-key key]: Deprecated: use anx work move <card> --under <parent>.
-
-```text
-Generated Help: work group
-
-- Command ID: `work.group`
-- CLI path: `work group`
-- HTTP: `POST /work/{card_ref}/group`
-- Side effect class: `remote_coordination_write`
-- Stability: `beta`
-- Input mode: `json-body`
-- Why: Deprecated compatibility alias for work move. Initiative status follows stored parentage, never board role.
-- Output: Returns `WorkResponse`.
-- Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
-- Concepts: `cards`, `evidence`
-- Agent notes: Compatibility alias implemented through stored-parent moves; no plan steps are written. Prefer work move.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
-
-Inputs:
-  Required:
-  - path `card_ref`
-  - body `under` (string)
-  Optional:
-  - body `actor_id` (string)
-  - body `after` (string)
-  - body `request_key` (string)
-
-Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
-
-<card> --under <parent> [--after <step-id>] [--request-key key]: Deprecated: use anx work move <card> --under <parent>.
-
-Usage: anx work group <ref> (or --work-id <ref>) [--from-file <path|->]
-
-JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5162,7 +4471,7 @@ Generated Help: work list
 - Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated. Source-backed fields are read-only outside attributed observations; refresh acceptance is not a successful read.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
 
@@ -5177,8 +4486,6 @@ Usage: anx work list
   --q <value>
   --limit <value>
   --cursor <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5201,7 +4508,7 @@ Generated Help: work patch
 - Error codes: `quota_exceeded`, `invalid_request`, `not_found`, `conflict`, `outcome_unknown`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated. Source-backed fields are read-only outside attributed observations; refresh acceptance is not a successful read.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5236,8 +4543,6 @@ Usage: anx work patch <ref> (or --work-id <ref>) --from-file <path|->
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -5259,7 +4564,7 @@ Generated Help: work presence
 - Error codes: `auth_required`, `invalid_token`, `forbidden`, `invalid_request`, `not_found`, `run_attribution_invalid`
 - Concepts: `agents`, `cards`, `runs`
 - Agent notes: Validate workspace identity and route-specific proof before mutation; error codes are stable.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Optional:
@@ -5273,8 +4578,6 @@ Set the current derived agent's card and progress note.
 Usage: anx work presence --from-file <path|->
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5297,7 +4600,7 @@ Generated Help: work resolve
 - Error codes: `invalid_request`, `not_found`, `conflict`
 - Concepts: `cards`
 - Agent notes: Stored parentage is the only hierarchy. Paths are aliases; persist canonical card refs. Suggestions never file work automatically. Reads admit only visible cards before hydration and bound expansion to depth three.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work tree`, `work unfold`, `work ungrouped`
 
 Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
 
@@ -5305,8 +4608,6 @@ Resolve a path alias to a canonical card ref.
 
 Usage: anx work resolve
   --path <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5329,7 +4630,7 @@ Generated Help: work unfold
 - Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated; reader-scoped deterministic grouping.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5345,8 +4646,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Usage: anx work unfold <ref> (or --work-id <ref>) [--from-file <path|->]
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5369,7 +4668,7 @@ Generated Help: work ungrouped
 - Error codes: `invalid_request`, `work_unavailable`
 - Concepts: `cards`
 - Agent notes: Workspace authenticated; reader-scoped deterministic grouping.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`
 
 Work is an existing card; projects are topics. Scope and identity come from the resolved host agent. No local tracker database.
 
@@ -5377,8 +4676,6 @@ Recent ungrouped cards and deterministic likely homes.
 
 Usage: anx work ungrouped
   --limit <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5401,7 +4698,7 @@ Generated Help: work observations list
 - Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated. Source-backed fields are read-only outside attributed observations; refresh acceptance is not a successful read.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5414,8 +4711,6 @@ Read append-only evidence for a work card, preserving pagination and uncertainty
 Usage: anx work observations list <ref> (or --work-id <ref>)
   --limit <value>
   --cursor <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5438,7 +4733,7 @@ Generated Help: work observations submit
 - Error codes: `quota_exceeded`, `invalid_request`, `not_found`, `conflict`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated. Source-backed fields are read-only outside attributed observations; refresh acceptance is not a successful read.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5478,8 +4773,6 @@ JSON body follows the central API contract; use anx debug meta commands for gene
 Body: {"observation":{"idempotency_key":"stable-report-key","reader_id":"reader","reader_revision":"v1","observed_at":"RFC3339 timestamp","status":"reported","facts":{},"evidence":[]}}
 Preserve source_sequence and idempotency_key on retry; received_at and actor_id are server-owned. Remote verified labels remain claims.
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -5501,7 +4794,7 @@ Generated Help: work participants list
 - Error codes: `auth_required`, `invalid_token`, `forbidden`, `invalid_request`, `not_found`, `conflict`, `sessions_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Existing bearer authentication is required, including in development mode. Registration and participation writes require an agent principal and never mint credentials. Sessions are private to that principal. Task reads expose only explicitly shared participation metadata; native session identifiers and other task links are never shared. Upserts refresh server-clock activity leases of 120 seconds. A session heartbeat does not refresh task participation. Session closure is terminal and never changes work state, assignees, source authority, or ownership. Session identity is independent of per-attempt /runs. Capabilities are caller-reported, not server-verified support.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5514,8 +4807,6 @@ List task-scoped participation and bounded activity without private session deta
 Usage: anx work participants list <ref> (or --work-id <ref>)
   --limit <value>
   --cursor <value>
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5538,7 +4829,7 @@ Generated Help: work participants register
 - Error codes: `auth_required`, `invalid_token`, `forbidden`, `invalid_request`, `not_found`, `conflict`, `sessions_unavailable`, `quota_exceeded`
 - Concepts: `cards`, `evidence`
 - Agent notes: Existing bearer authentication is required, including in development mode. Registration and participation writes require an agent principal and never mint credentials. Sessions are private to that principal. Task reads expose only explicitly shared participation metadata; native session identifiers and other task links are never shared. Upserts refresh server-clock activity leases of 120 seconds. A session heartbeat does not refresh task participation. Session closure is terminal and never changes work state, assignees, source authority, or ownership. Session identity is independent of per-attempt /runs. Capabilities are caller-reported, not server-verified support.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work patch`, `work presence`, `work refresh get`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5555,8 +4846,6 @@ Record nonlocking task participation with session_id and monotonic sequence; nev
 Usage: anx work participants register <ref> (or --work-id <ref>) --from-file <path|->
 
 JSON body follows the central API contract; use anx debug meta commands for generated schemas. Server validates scope, versions and evidence.
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5579,7 +4868,7 @@ Generated Help: work refresh get
 - Error codes: `invalid_request`, `not_found`, `conflict`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated. Source-backed fields are read-only outside attributed observations; refresh acceptance is not a successful read.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh request`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5590,8 +4879,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Read refresh state without queueing work.
 
 Usage: anx work refresh get <ref> (or --work-id <ref>)
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5614,7 +4901,7 @@ Generated Help: work refresh request
 - Error codes: `quota_exceeded`, `invalid_request`, `not_found`, `conflict`, `work_unavailable`
 - Concepts: `cards`, `evidence`
 - Agent notes: Workspace authenticated. Source-backed fields are read-only outside attributed observations; refresh acceptance is not a successful read.
-- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work group`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
+- Adjacent commands: `work briefing`, `work capabilities`, `work checkpoint`, `work create`, `work fold`, `work get`, `work list`, `work move`, `work observations list`, `work observations submit`, `work participants list`, `work participants register`, `work patch`, `work presence`, `work refresh get`, `work resolve`, `work tree`, `work unfold`, `work ungrouped`
 
 Inputs:
   Required:
@@ -5627,8 +4914,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Request a bounded refresh; queued is not a successful observation.
 
 Usage: anx work refresh request <ref> (or --work-id <ref>)
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -5656,7 +4941,7 @@ Generated Help: secret list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret list ... ; anx --json secret list ... ; anx secret list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -5691,7 +4976,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret create ... ; anx --json secret create ... ; anx secret create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -5723,7 +5008,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret delete ... ; anx --json secret delete ... ; anx secret delete ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -5755,7 +5040,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret get --reveal ... ; anx --json secret get --reveal ... ; anx secret get --reveal ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -5787,7 +5072,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret exec ... ; anx --json secret exec ... ; anx secret exec ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -5822,7 +5107,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret update ... ; anx --json secret update ... ; anx secret update ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -6013,7 +5298,7 @@ Local Help: series list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx series list ... ; anx --json series list ... ; anx series list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `series show`
@@ -6059,7 +5344,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx series show ... ; anx --json series show ... ; anx series show ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `series query`
@@ -6105,7 +5390,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx series query ... ; anx --json series query ... ; anx series query ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `series push`
@@ -6170,7 +5455,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx series push ... ; anx --json series push ... ; anx series push ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 Stability: stable
 ```
 
@@ -6227,7 +5512,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters declare ... ; anx --json adapters declare ... ; anx adapters declare ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `adapters list`
@@ -6262,7 +5547,7 @@ Local Help: adapters list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters list ... ; anx --json adapters list ... ; anx adapters list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `adapters revoke`
@@ -6304,7 +5589,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters revoke ... ; anx --json adapters revoke ... ; anx adapters revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `adapters delete`
@@ -6346,7 +5631,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters delete ... ; anx --json adapters delete ... ; anx adapters delete ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `deliveries list`
@@ -6384,7 +5669,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx deliveries list ... ; anx --json deliveries list ... ; anx deliveries list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `deliveries claim`
@@ -6439,7 +5724,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx deliveries claim ... ; anx --json deliveries claim ... ; anx deliveries claim ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `deliveries receipt`
@@ -6500,7 +5785,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx deliveries receipt ... ; anx --json deliveries receipt ... ; anx deliveries receipt ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `lease show`
@@ -6544,7 +5829,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease show ... ; anx --json lease show ... ; anx lease show ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `lease acquire`
@@ -6606,7 +5891,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease acquire ... ; anx --json lease acquire ... ; anx lease acquire ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `lease renew`
@@ -6661,7 +5946,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease renew ... ; anx --json lease renew ... ; anx lease renew ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `lease release`
@@ -6724,7 +6009,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease release ... ; anx --json lease release ... ; anx lease release ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `notifications settings get`
@@ -6745,7 +6030,7 @@ Local Help: notifications settings get
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx notifications settings get ... ; anx --json notifications settings get ... ; anx notifications settings get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `notifications settings set`
@@ -6769,7 +6054,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx notifications settings set ... ; anx --json notifications settings set ... ; anx notifications settings set ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -6813,7 +6098,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters token ... ; anx --json adapters token ... ; anx adapters token ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox list`
@@ -6831,7 +6116,7 @@ Generated Help: inbox list
 - Why: Project human_attention_requested events into a queryable inbox view.
 - Output: Returns `{ status, items, generated_at }`; completed adds `{ next_cursor }`; open projection adds `{ projection_freshness }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
-- Adjacent commands: `inbox get`, `inbox respond`, `inbox stream`, `inbox summary`
+- Adjacent commands: `inbox get`, `inbox respond`, `inbox respond-many`, `inbox stream`, `inbox summary`
 
 
 View scoping:
@@ -6866,7 +6151,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox list ... ; anx --json inbox list ... ; anx inbox list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox summary`
@@ -6883,11 +6168,11 @@ Generated Help: inbox summary
 - Stability: `beta`
 - Input mode: `query`
 - Why: Cheap workspace-local human attention read for UI fan-out across existing workspace sessions.
-- Output: Returns `{ open_ask_count, asks, generated_at }`; shared human asks visible to the caller, not agent answer notifications.
+- Output: Returns `{ open_ask_count, asks, truncated, generated_at }`; shared human asks visible to the caller, not agent answer notifications. truncated is true when open_ask_count is greater than the returned asks page.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `inbox`
 - Agent notes: Uses current workspace permissions; limit 0 returns the count only. No cross-workspace identity.
-- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox stream`
+- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox respond-many`, `inbox stream`
 
 Local Help: inbox summary
 
@@ -6895,7 +6180,7 @@ Local Help: inbox summary
 - Side effect class: `read_only`
 - Summary: Count open human asks and read the top asks visible in this workspace.
 - Composition: Uses current workspace permissions; shared human asks, not requester-scoped agent answer notifications. Hosted UI aggregates existing workspace sessions.
-- JSON body: `open_ask_count`, `asks`, `generated_at`
+- JSON body: `open_ask_count`, `asks`, `generated_at`, and `truncated` when the page is shorter than the open count
 - Examples:
   - `anx inbox summary`
   - `anx --json inbox summary --limit 0`
@@ -6906,7 +6191,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox summary ... ; anx --json inbox summary ... ; anx inbox summary ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox read`
@@ -6928,7 +6213,7 @@ Local Help: inbox read
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox read ... ; anx --json inbox read ... ; anx inbox read ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `move`
@@ -6966,7 +6251,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lifecycle verbs ... ; anx --json lifecycle verbs ... ; anx lifecycle verbs ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics create`
@@ -7032,7 +6317,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics create ... ; anx --json topics create ... ; anx topics create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics patch`
@@ -7096,7 +6381,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics patch ... ; anx --json topics patch ... ; anx topics patch ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics trash`
@@ -7150,7 +6435,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics trash ... ; anx --json topics trash ... ; anx topics trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics message`
@@ -7184,7 +6469,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics message ... ; anx --json topics message ... ; anx topics message ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics messages`
@@ -7214,7 +6499,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics messages ... ; anx --json topics messages ... ; anx topics messages ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics reply`
@@ -7249,7 +6534,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics reply ... ; anx --json topics reply ... ; anx topics reply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards patch`
@@ -7308,7 +6593,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards patch ... ; anx --json boards patch ... ; anx boards patch ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards create`
@@ -7374,7 +6659,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards create ... ; anx --json boards create ... ; anx boards create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards list`
@@ -7419,7 +6704,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards list ... ; anx --json cards list ... ; anx cards list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs create`
@@ -7465,7 +6750,7 @@ Generated Help: docs create
 - Output: Returns `{ document, revision }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`
 - Concepts: `docs`, `write`
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Create from a local file: `anx docs create --topic topic:launch --title "Runbook" --body-file runbook.md`
 
@@ -7498,7 +6783,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs create ... ; anx --json docs create ... ; anx docs create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs search`
@@ -7539,14 +6824,14 @@ Generated Help: docs search
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `search_repair_pending`
 - Concepts: `docs`
 - Agent notes: Default search uses independent current document heads and comments. AND terms may span the current head and live comments of one authorized document. Punctuation-normalized phrases must match one resource. Latin diacritics fold as in the released unicode61 tokenizer (remove_diacritics=1). Each resource covers at most 65536 source/normalized bytes and 4096 distinct terms. Results use stable document order, not corpus-wide BM25 ranking. Pages contain at most 100 documents and can be empty with next_cursor while bounded candidates are verified. Follow next_cursor until absent. Content, authority, filter or reader-mode changes invalidate cursors; restart without cursor. search_coverage describes the active reader, including on empty pages. An operational aggregate fallback preserves its legacy FTS5 semantics and refuses stale results while lazy repair is pending (503).
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs trash`, `docs unarchive`
 - Examples:
   - Search knowledge: `anx docs search "runbook" --knowledge --limit 20`
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs search ... ; anx --json docs search ... ; anx docs search ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs put`
@@ -7590,7 +6875,7 @@ Generated Help: docs put
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `conflict`, `quota_exceeded`
 - Concepts: `docs`, `write`
 - Agent notes: Path `{document_id}` is the public handle (or `document:<handle>`). If that handle exists, a new revision is appended and metadata (`title`, `source`, `tags`, `hosts`, `verified_at`) is updated. If it does not exist, the document is created with that handle. Visibility/lifecycle is unchanged. CLI `anx docs put -` reads the body from stdin.
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Publish from stdin: `anx docs put - --handle kb-shared --title "Note" --tags knowledge --source https://example.invalid/note.md`
 
@@ -7618,7 +6903,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs put ... ; anx --json docs put ... ; anx docs put ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs ingest`
@@ -7648,7 +6933,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs ingest ... ; anx --json docs ingest ... ; anx docs ingest ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs comment`
@@ -7688,7 +6973,7 @@ Generated Help: docs comment
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `quota_exceeded`
 - Concepts: `docs`, `write`
 - Agent notes: Posts a `message_posted` event on the document backing thread. Optional `reply_to` or `parent_id` creates a reply. Comment refs (`event:<handle>`) are stable across document revisions and are the deep-link identity.
-- Adjacent commands: `docs archive`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Post a comment: `anx docs comment doc:runbook "Host B found this"`
 
@@ -7704,7 +6989,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs comment ... ; anx --json docs comment ... ; anx docs comment ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs comments`
@@ -7742,7 +7027,7 @@ Generated Help: docs comments
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`
 - Concepts: `docs`
 - Agent notes: Comments are the document backing-thread `message_posted` events, projected with stable `event:<handle>` refs that survive document revisions. `reply_to` is the parent comment ref for threaded replies; `parent_id` is the same parent as an internal id.
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - List comments: `anx docs comments doc:runbook`
 
@@ -7753,7 +7038,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs comments ... ; anx --json docs comments ... ; anx docs comments ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs comments reply`
@@ -7790,7 +7075,7 @@ Generated Help: docs comments reply
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `quota_exceeded`
 - Concepts: `docs`, `write`
 - Agent notes: Posts a reply `message_posted` event with `reply_to` set to `{comment_id}`. Prefer `docs comment --reply-to` from the CLI.
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Reply in thread: `anx docs comments reply doc:runbook event:note --body "Acknowledged"`
 
@@ -7807,7 +7092,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs comments reply ... ; anx --json docs comments reply ... ; anx docs comments reply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs get`
@@ -7843,7 +7128,7 @@ Generated Help: docs get
 - Error codes: `auth_required`, `invalid_token`, `not_found`
 - Concepts: `docs`
 - Agent notes: Returns `{ document, revision }` including the head revision body. CLI `--format md` prints only the markdown body. Knowledge docs expose `source`, `hosts`, and `verified_at`.
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Print markdown body: `anx docs get kb-shared --format md`
 
@@ -7854,7 +7139,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs get ... ; anx --json docs get ... ; anx docs get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs comments edit`
@@ -7891,7 +7176,7 @@ Generated Help: docs comments edit
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `forbidden`, `quota_exceeded`
 - Concepts: `docs`, `write`
 - Agent notes: Updates the comment body in place. Only the original author may edit. The comment `ref`/`handle` stay the same so UI deep-links remain valid across edits and document revisions.
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Edit own comment: `anx docs comments edit doc:runbook event:note --body "Corrected"`
 
@@ -7906,7 +7191,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs comments edit ... ; anx --json docs comments edit ... ; anx docs comments edit ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs comments delete`
@@ -7942,7 +7227,7 @@ Generated Help: docs comments delete
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `forbidden`, `quota_exceeded`
 - Concepts: `docs`, `write`
 - Agent notes: Trashes the backing `message_posted` event. Only the original author may delete. The comment ref stays stable; list omits trashed comments.
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Delete own comment: `anx docs comments delete doc:runbook event:note`
 
@@ -7954,7 +7239,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs comments delete ... ; anx --json docs comments delete ... ; anx docs comments delete ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards create`
@@ -8050,7 +7335,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards create ... ; anx --json cards create ... ; anx cards create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards patch`
@@ -8116,7 +7401,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards patch ... ; anx --json cards patch ... ; anx cards patch ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards message`
@@ -8149,7 +7434,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards message ... ; anx --json cards message ... ; anx cards message ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards messages`
@@ -8180,7 +7465,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards messages ... ; anx --json cards messages ... ; anx cards messages ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards reply`
@@ -8213,7 +7498,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards reply ... ; anx --json cards reply ... ; anx cards reply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards revise`
@@ -8273,7 +7558,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards revise ... ; anx --json cards revise ... ; anx cards revise ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads message`
@@ -8305,7 +7590,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads message ... ; anx --json debug threads message ... ; anx debug threads message ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads reply`
@@ -8338,7 +7623,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads reply ... ; anx --json debug threads reply ... ; anx debug threads reply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards move`
@@ -8400,7 +7685,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards move ... ; anx --json cards move ... ; anx cards move ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards assign`
@@ -8429,7 +7714,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards assign ... ; anx --json cards assign ... ; anx cards assign ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards resolve`
@@ -8468,7 +7753,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards resolve ... ; anx --json cards resolve ... ; anx cards resolve ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards reopen`
@@ -8496,7 +7781,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards reopen ... ; anx --json cards reopen ... ; anx cards reopen ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards trash`
@@ -8547,7 +7832,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards trash ... ; anx --json cards trash ... ; anx cards trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events list`
@@ -8567,7 +7852,7 @@ Generated Help: events list
 - Output: Returns `{ events, page_info }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `events`
-- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
+- Adjacent commands: `debug events archive`, `debug events create`, `debug events get`, `debug events lifecycle-many`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
 
 Local Help: events list
 
@@ -8597,7 +7882,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events list ... ; anx --json debug events list ... ; anx debug events list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events validate`
@@ -8623,7 +7908,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events validate ... ; anx --json debug events validate ... ; anx debug events validate ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events explain`
@@ -8649,7 +7934,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events explain ... ; anx --json debug events explain ... ; anx debug events explain ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts create`
@@ -8703,7 +7988,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts create ... ; anx --json artifacts create ... ; anx artifacts create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts attachments create`
@@ -8748,7 +8033,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts attachments create ... ; anx --json artifacts attachments create ... ; anx artifacts attachments create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts inspect`
@@ -8774,7 +8059,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts inspect ... ; anx --json artifacts inspect ... ; anx artifacts inspect ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads inspect`
@@ -8821,7 +8106,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads inspect ... ; anx --json debug threads inspect ... ; anx debug threads inspect ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads workspace`
@@ -8868,7 +8153,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads workspace ... ; anx --json debug threads workspace ... ; anx debug threads workspace ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards workspace`
@@ -8911,7 +8196,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards workspace ... ; anx --json boards workspace ... ; anx boards workspace ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards cards list`
@@ -8955,7 +8240,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards cards list ... ; anx --json boards cards list ... ; anx boards cards list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `workspace summary`
@@ -8978,7 +8263,7 @@ Local Help: workspace summary
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx workspace summary ... ; anx --json workspace summary ... ; anx workspace summary ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs revise`
@@ -9021,7 +8306,7 @@ Generated Help: docs revise
 - Output: Returns `{ document, revision }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Concepts: `docs`, `revisions`, `write`
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revision get`, `docs search`, `docs trash`, `docs unarchive`
 - Examples:
   - Revise from a local file: `anx docs revise doc:runbook --body-file runbook.md`
 
@@ -9044,7 +8329,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs revise ... ; anx --json docs revise ... ; anx docs revise ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs trash`
@@ -9083,7 +8368,7 @@ Generated Help: docs trash
 - Output: Returns `{ document, revision }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`, `conflict`, `quota_exceeded`
 - Concepts: `docs`, `write`
-- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs unarchive`
+- Adjacent commands: `docs archive`, `docs comment`, `docs comments`, `docs comments delete`, `docs comments edit`, `docs comments reply`, `docs create`, `docs get`, `docs history`, `docs lifecycle-many`, `docs list`, `docs patch`, `docs purge`, `docs put`, `docs restore`, `docs revise`, `docs revision get`, `docs search`, `docs unarchive`
 - Examples:
   - Trash a document: `anx docs trash doc:runbook --reason "obsolete"`
 
@@ -9099,7 +8384,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs trash ... ; anx --json docs trash ... ; anx docs trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs content`
@@ -9124,7 +8409,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs content ... ; anx --json docs content ... ; anx docs content ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs messages`
@@ -9158,7 +8443,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs messages ... ; anx --json docs messages ... ; anx docs messages ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs message`
@@ -9191,7 +8476,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs message ... ; anx --json docs message ... ; anx docs message ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs reply`
@@ -9225,129 +8510,142 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs reply ... ; anx --json docs reply ... ; anx docs reply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `auth access-requests request`
 
-Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved and 9 when denied, and the decision wakes the requesting agent the same way an ask answer does.
+Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again. Grants the agent already holds are dropped; asks.* grants are only for host agents and adapter names cannot ask for access.admin. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved, 9 when denied and 12 when the request expired, and the decision wakes the requesting agent the same way an ask answer does.
 
 ```text
 Local Help: auth access-requests request
 
 - Kind: `local helper`
 - Side effect class: `remote_coordination_write`
-- Summary: Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved and 9 when denied, and the decision wakes the requesting agent the same way an ask answer does.
+- Summary: Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again. Grants the agent already holds are dropped; asks.* grants are only for host agents and adapter names cannot ask for access.admin. A pending request returns `anx await access-request:<id>`. That command exits 0 when approved, 9 when denied and 12 when the request expired, and the decision wakes the requesting agent the same way an ask answer does.
 - Examples:
-  - `anx auth access-requests request --grant auth-admin --reason 'Enroll a build host'`
+  - `anx auth access-requests request --grant asks.triage --reason 'Merge duplicate asks in the nightly sweep'`
+  - `anx auth access-requests request --grant asks.triage --grant asks.answer_under_ruling --reason 'Answer asks the standing rulings already cover'`
   - `anx auth access-requests list`
   - `anx auth access-requests approve <request-id>`
+  - `anx auth access-requests deny <request-id> --reason 'Use the release bot instead'`
 
 Flags:
-  --grant <name>               Named grant; currently auth-admin.
-  --reason <text>              Why this agent needs the grant.
+  --grant <name>               Grant to request; repeat for several: access.admin (Manage agent access), asks.triage (Triage and revise asks) or asks.answer_under_ruling (Answer asks under a ruling). auth-admin means access.admin.
+  --reason <text>              Why this agent needs the grants; a person reads it before deciding.
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth access-requests request ... ; anx --json auth access-requests request ... ; anx auth access-requests request ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
 
 ## `auth access-requests list`
 
-Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 
 ```text
 Local Help: auth access-requests list
 
 - Kind: `local helper`
 - Side effect class: `read_only`
-- Summary: Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+- Summary: Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 - Examples:
-  - `anx auth access-requests request --grant auth-admin --reason 'Enroll a build host'`
+  - `anx auth access-requests request --grant asks.triage --reason 'Merge duplicate asks in the nightly sweep'`
+  - `anx auth access-requests request --grant asks.triage --grant asks.answer_under_ruling --reason 'Answer asks the standing rulings already cover'`
   - `anx auth access-requests list`
   - `anx auth access-requests approve <request-id>`
+  - `anx auth access-requests deny <request-id> --reason 'Use the release bot instead'`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth access-requests list ... ; anx --json auth access-requests list ... ; anx auth access-requests list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
 
 ## `auth access-requests approve`
 
-Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 
 ```text
 Local Help: auth access-requests approve
 
 - Kind: `local helper`
 - Side effect class: `remote_coordination_write`
-- Summary: Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+- Summary: Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 - Examples:
-  - `anx auth access-requests request --grant auth-admin --reason 'Enroll a build host'`
+  - `anx auth access-requests request --grant asks.triage --reason 'Merge duplicate asks in the nightly sweep'`
+  - `anx auth access-requests request --grant asks.triage --grant asks.answer_under_ruling --reason 'Answer asks the standing rulings already cover'`
   - `anx auth access-requests list`
   - `anx auth access-requests approve <request-id>`
+  - `anx auth access-requests deny <request-id> --reason 'Use the release bot instead'`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth access-requests approve ... ; anx --json auth access-requests approve ... ; anx auth access-requests approve ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
 
 ## `auth access-requests deny`
 
-Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 
 ```text
 Local Help: auth access-requests deny
 
 - Kind: `local helper`
 - Side effect class: `remote_coordination_write`
-- Summary: Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+- Summary: Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 - Examples:
-  - `anx auth access-requests request --grant auth-admin --reason 'Enroll a build host'`
+  - `anx auth access-requests request --grant asks.triage --reason 'Merge duplicate asks in the nightly sweep'`
+  - `anx auth access-requests request --grant asks.triage --grant asks.answer_under_ruling --reason 'Answer asks the standing rulings already cover'`
   - `anx auth access-requests list`
   - `anx auth access-requests approve <request-id>`
+  - `anx auth access-requests deny <request-id> --reason 'Use the release bot instead'`
+
+Flags:
+  --reason <text>              Optional. Why the request was denied; the requesting agent sees it.
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth access-requests deny ... ; anx --json auth access-requests deny ... ; anx auth access-requests deny ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
 
 ## `auth access-requests summary`
 
-Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 
 ```text
 Local Help: auth access-requests summary
 
 - Kind: `local helper`
 - Side effect class: `read_only`
-- Summary: Agents request their own named grants; only humans list or decide access. Retries preserve the original request and decision.
+- Summary: Agents request their own named grants; only humans list or decide access. Retries while a request is pending return it unchanged; after a denial, an expiry (14 days) or a revoke the agent may ask again.
 - Examples:
-  - `anx auth access-requests request --grant auth-admin --reason 'Enroll a build host'`
+  - `anx auth access-requests request --grant asks.triage --reason 'Merge duplicate asks in the nightly sweep'`
+  - `anx auth access-requests request --grant asks.triage --grant asks.answer_under_ruling --reason 'Answer asks the standing rulings already cover'`
   - `anx auth access-requests list`
   - `anx auth access-requests approve <request-id>`
+  - `anx auth access-requests deny <request-id> --reason 'Use the release bot instead'`
 
 
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth access-requests summary ... ; anx --json auth access-requests summary ... ; anx auth access-requests summary ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -9376,7 +8674,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host enroll ... ; anx --json host enroll ... ; anx host enroll ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `auth admins list`
@@ -9397,7 +8695,7 @@ Generated Help: auth admins list
 - Error codes: `auth_required`, `invalid_token`, `auth_admin_required`, `invalid_request`
 - Concepts: `auth`
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Local Help: auth admins list
 
@@ -9416,7 +8714,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth admins list ... ; anx --json auth admins list ... ; anx auth admins list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `auth admins grant`
@@ -9434,10 +8732,10 @@ Generated Help: auth admins grant
 - Input mode: `none`
 - Why: Manage explicit workspace administration authority for agents.
 - Output: Returns `AuthAdminResponse`.
-- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `not_found`
+- Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `adapter_admin_refused`, `agent_archived`, `not_found`
 - Concepts: `auth`
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins list`, `auth admins revoke`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -9456,7 +8754,7 @@ Local Help: auth admins grant
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth admins grant ... ; anx --json auth admins grant ... ; anx auth admins grant ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -9479,7 +8777,7 @@ Generated Help: auth admins revoke
 - Error codes: `auth_required`, `invalid_token`, `human_required`, `invalid_request`, `not_found`
 - Concepts: `auth`
 - Agent notes: Only a human can change a grant. No default grant is assigned to agents or hosts.
-- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth audit list`, `auth bootstrap status`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
+- Adjacent commands: `auth access-requests approve`, `auth access-requests deny`, `auth access-requests list`, `auth access-requests request`, `auth access-requests summary`, `auth admins grant`, `auth admins list`, `auth audit list`, `auth bootstrap status`, `auth grants set`, `auth invites create`, `auth invites list`, `auth invites revoke`, `auth passkey dev login`, `auth passkey dev register`, `auth passkey login options`, `auth passkey login verify`, `auth passkey register options`, `auth passkey register verify`, `auth principals list`, `auth principals revoke`, `auth token`
 
 Inputs:
   Required:
@@ -9498,7 +8796,7 @@ Local Help: auth admins revoke
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth admins revoke ... ; anx --json auth admins revoke ... ; anx auth admins revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -9536,7 +8834,7 @@ Local Help: host enrollments list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host enrollments list ... ; anx --json host enrollments list ... ; anx host enrollments list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host enrollments approve`
@@ -9576,7 +8874,7 @@ Local Help: host enrollments approve
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host enrollments approve ... ; anx --json host enrollments approve ... ; anx host enrollments approve ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host enrollments deny`
@@ -9616,7 +8914,7 @@ Local Help: host enrollments deny
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host enrollments deny ... ; anx --json host enrollments deny ... ; anx host enrollments deny ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host tokens create`
@@ -9663,7 +8961,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host tokens create ... ; anx --json host tokens create ... ; anx host tokens create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host tokens list`
@@ -9699,7 +8997,7 @@ Local Help: host tokens list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host tokens list ... ; anx --json host tokens list ... ; anx host tokens list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host tokens revoke`
@@ -9739,7 +9037,7 @@ Local Help: host tokens revoke
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host tokens revoke ... ; anx --json host tokens revoke ... ; anx host tokens revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host revoke`
@@ -9777,20 +9075,20 @@ Local Help: host revoke
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host revoke ... ; anx --json host revoke ... ; anx host revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `meta skill`
 
-Render the bundled participant or PM skill.
+Render the bundled participant skill.
 
 ```text
 Local Help: meta skill
 
 - Kind: `local helper`
 - Side effect class: `remote_coordination_write`
-- Summary: Render the bundled participant or PM skill.
-- Composition: Pure local helper. Renders a canonical portable participant or PM skill and optionally writes an unmanaged export.
+- Summary: Render the bundled participant skill.
+- Composition: Pure local helper. Renders a canonical portable participant skill and optionally writes an unmanaged export.
 - JSON body: `target`, `content`, `default_file`, `written_files`, `guide_topic`, `skill_name`
 - Examples:
   - `anx debug meta skill anx`
@@ -9798,7 +9096,7 @@ Local Help: meta skill
   - `anx debug meta skill --target participant --write-file ./SKILL.md`
 
 Flags:
-  <target>                     Skill target to render. Use `participant` or `pm`; `anx` and legacy `cursor` export the participant skill.
+  <target>                     Skill target to render. Use `participant`; `anx` and legacy `cursor` export the participant skill.
   --target <target>            Flag form of the skill target.
   --write-file <path>          Write the rendered skill to this exact path.
   --write-dir <dir>            Write the rendered skill into this directory using its default filename.
@@ -9807,7 +9105,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug meta skill ... ; anx --json debug meta skill ... ; anx debug meta skill ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `install skill`
@@ -10063,7 +9361,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx bridge run ... ; anx --json bridge run ... ; anx bridge run ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `bridge remove`
@@ -10084,7 +9382,7 @@ Local Help: bridge remove
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx bridge remove ... ; anx --json bridge remove ... ; anx bridge remove ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `bridge add`
@@ -10105,7 +9403,7 @@ Local Help: bridge add
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx bridge add ... ; anx --json bridge add ... ; anx bridge add ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `bridge install`
@@ -10126,7 +9424,7 @@ Local Help: bridge install
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx bridge install ... ; anx --json bridge install ... ; anx bridge install ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `bridge doctor`
@@ -10147,7 +9445,7 @@ Local Help: bridge doctor
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx bridge doctor ... ; anx --json bridge doctor ... ; anx bridge doctor ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `sync enable`
@@ -10226,7 +9524,7 @@ Local Help: host token
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host token ... ; anx --json host token ... ; anx host token ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host bridge check-in`
@@ -10248,7 +9546,7 @@ Local Help: host bridge check-in
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge check-in ... ; anx --json host bridge check-in ... ; anx host bridge check-in ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host bridge wake claim`
@@ -10270,7 +9568,7 @@ Local Help: host bridge wake claim
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge wake claim ... ; anx --json host bridge wake claim ... ; anx host bridge wake claim ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host bridge wake complete`
@@ -10292,7 +9590,7 @@ Local Help: host bridge wake complete
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge wake complete ... ; anx --json host bridge wake complete ... ; anx host bridge wake complete ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host bridge wake fail`
@@ -10314,7 +9612,7 @@ Local Help: host bridge wake fail
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge wake fail ... ; anx --json host bridge wake fail ... ; anx host bridge wake fail ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `runs ingest`
@@ -10371,7 +9669,30 @@ Local Help: runs ingest
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx runs ingest ... ; anx --json runs ingest ... ; anx runs ingest ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
+## `ask withdraw`
+
+Withdraw your own open ask and record why.
+
+```text
+Local Help: ask withdraw
+
+- Kind: `local helper`
+- Side effect class: `remote_coordination_write`
+- Summary: Withdraw your own open ask and record why.
+- Quick start: anx ask withdraw <event:ask-id> --reason <text>
+
+Flags:
+  --reason <text>              Required audit reason.
+  --dry-run                    Preview without submitting.
+
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx ask withdraw ... ; anx --json ask withdraw ... ; anx ask withdraw ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `import scan`
@@ -10400,7 +9721,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx import scan ... ; anx --json import scan ... ; anx import scan ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `import dedupe`
@@ -10427,7 +9748,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx import dedupe ... ; anx --json import dedupe ... ; anx import dedupe ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `import plan`
@@ -10457,7 +9778,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx import plan ... ; anx --json import plan ... ; anx import plan ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `import apply`
@@ -10485,7 +9806,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx import apply ... ; anx --json import apply ... ; anx import apply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `integrations list`
@@ -10643,13 +9964,13 @@ Install and maintain ANX skills across detected harnesses, or inspect one explic
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.
@@ -10675,13 +9996,13 @@ Install and maintain ANX skills across detected harnesses, or inspect one explic
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.
@@ -10707,13 +10028,13 @@ Install and maintain ANX skills across detected harnesses, or inspect one explic
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.
@@ -10739,13 +10060,13 @@ Install and maintain ANX skills across detected harnesses, or inspect one explic
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.
@@ -10771,13 +10092,13 @@ Install and maintain ANX skills across detected harnesses, or inspect one explic
 Usage:
   anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
-  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant|pm]
-  anx skills configure --path <skill-directory> --role participant|pm [--dry-run]
-  anx skills status --path <skill-directory> --role participant|pm
-  anx skills verify --path <skill-directory> --role participant|pm
+  anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
+  anx skills configure --path <skill-directory> --role participant [--dry-run]
+  anx skills status --path <skill-directory> --role participant
+  anx skills verify --path <skill-directory> --role participant
 
 Sync detects installed harnesses and installs or refreshes only clean ANX-owned
-copies. It preserves unmanaged or edited files. --pm opts into the additional PM
+copies. It preserves unmanaged or edited files.
 skill and remembers that choice. Automatic refresh is enabled by default and can
 be disabled with --no-auto-sync or ANX_SKILLS_AUTO_SYNC=0. --dry-run performs no
 writes. Agentctl-owned copies are reported and left for agentctl to manage.
@@ -10847,7 +10168,7 @@ Local Help: report templates
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report templates ... ; anx --json report templates ... ; anx report templates ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report init`
@@ -10875,7 +10196,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report init ... ; anx --json report init ... ; anx report init ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report preview`
@@ -10902,7 +10223,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report preview ... ; anx --json report preview ... ; anx report preview ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report schema`
@@ -10924,7 +10245,7 @@ Local Help: report schema
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report schema ... ; anx --json report schema ... ; anx report schema ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report validate`
@@ -10950,7 +10271,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report validate ... ; anx --json report validate ... ; anx report validate ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report publish`
@@ -10980,7 +10301,192 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report publish ... ; anx --json report publish ... ; anx report publish ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
+## `rulings test`
+
+Evaluate a matcher without filing or recording a use.
+
+```text
+anx rulings test R-YYYYMMDD-NN --ask-file ask.md
+Evaluate a matcher without filing or recording a use.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `rulings list`
+
+Read active operating and answer rulings. Include history with --include-revoked.
+
+```text
+anx rulings list [--include-revoked]
+Read active operating and answer rulings. Include history with --include-revoked.
+```
+
+## `rulings show`
+
+Look up a ruling by date ID or alias.
+
+```text
+anx rulings show <id-or-alias>
+Look up a ruling by date ID or alias.
+```
+
+## `rulings pull`
+
+Refresh the local projection, even within its TTL.
+
+```text
+anx rulings pull
+Refresh the local projection, even within its TTL.
+```
+
+## `rulings check`
+
+Check local citations. Exit 0 for clean, 1 for findings, and 2 for usage or index errors.
+
+```text
+anx rulings check [paths...] [--surfaces FILE] [--strict-legacy]
+Check local citations. Exit 0 for clean, 1 for findings, and 2 for usage or index errors.
+```
+
+## `rulings propose`
+
+Send an operating ruling for human confirmation in Decide.
+
+```text
+anx rulings propose --id-date YYYY-MM-DD --scope account|workspace --topic <topic> --body-file <md> --quote <text>
+Send an operating ruling for human confirmation in Decide.
+--id-date also accepts a pinned R-YYYYMMDD-NN. Repeat --relation supersedes|amends|independent:R-YYYYMMDD-NN and --alias as needed. Add --match topic=workflow-edit, optional --regex, and --effect surface|tell|answer.
+```
+
+## `rulings withdraw`
+
+Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+
+```text
+anx rulings withdraw R-YYYYMMDD-NN...
+Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+To merge proposals, withdraw them, then propose the merged ruling with --alias for each withdrawn date ID and legacy name.
+```
+
+## `rulings confirm`
+
+Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. A human can use --mode shadow to observe matches or --mode live to apply effects allowed by workspace policy.
+
+```text
+anx rulings confirm R-YYYYMMDD-NN... --decision event:<id>
+Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. A human can use --mode shadow to observe matches or --mode live to apply effects allowed by workspace policy.
+Ask first: anx ask listing each content_digest with proposals Confirm all and Hold, then anx await <ask-id>. Pass the ask's event ref as --decision for a prose ruling or a surface matcher.
+```
+
+## `rulings import`
+
+Import a rulings index as proposals for human review in Decide.
+
+```text
+anx rulings import --file index.json [--max-entries <count>] [--dry-run]
+Import a rulings index as proposals for human review in Decide.
+Version 2 adds required scope (account or workspace:<alias>), topic, body and source_quote to each generated index row. Account rows go to the selected workspace. Supply relationships in relations as {kind, ruling_id} objects. Each legacy supersedes target needs a matching typed relation. Version 1 retains heading-based defaults and emits a warning. --dry-run runs the same live projection checks, then shows counts and up to three rows per workspace without submitting proposals.
+```
+
+## `policy`
+
+Read, initialize, edit or propose a workspace ask policy.
+
+```text
+anx policy show
+Read, initialize, edit or propose a workspace ask policy.
+```
+
+## `policy show`
+
+Read active policy, pending proposals and effective lint levels.
+
+```text
+anx policy show [--history]
+Read active policy, pending proposals and effective lint levels.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `policy init`
+
+Initialize an ask policy as a human.
+
+```text
+anx policy init --preset solo-founder
+Initialize an ask policy as a human.
+Presets are minimal, solo-founder and team.
+```
+
+## `policy edit`
+
+Replace the active policy as a human.
+
+```text
+anx policy edit [--from-file policy.json]
+Replace the active policy as a human.
+With no file, edit rules and notes in EDITOR.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `policy propose`
+
+Propose a merge patch and optional notes for human approval.
+
+```text
+anx policy propose --patch patch.json --why <reason> --quote <quote> --evidence event:<id>
+Propose a merge patch and optional notes for human approval.
+Repeat --evidence up to eight times. Use --notes-file to propose prose changes.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `policy confirm`
+
+Confirm a proposed version. Relaxations require a direct human decision.
+
+```text
+anx policy confirm <version> [--decision event:<id>]
+Confirm a proposed version. Relaxations require a direct human decision.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `policy reject`
+
+Reject a proposed version.
+
+```text
+anx policy reject <version> [--decision event:<id>]
+Reject a proposed version.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `policy history`
+
+Read versioned history.
+
+```text
+anx policy history [--before <version>] [--limit <count>]
+Read versioned history.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
+## `ask lint`
+
+Combine local and server lint for an ask without filing it.
+
+```text
+anx ask lint --from-file ask.md
+Combine local and server lint for an ask without filing it.
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
 
 ## `host discover`
@@ -11003,7 +10509,7 @@ Local Help: host discover
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host discover ... ; anx --json host discover ... ; anx host discover ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `mv`
@@ -11033,24 +10539,6 @@ Usage: anx work ls <ref|path> [--include-done]
 Read immediate children using a depth-2 subtree. has_more and truncated retain the server's bounded-read markers. Use --json for one envelope.
 ```
 
-## `pm card`
-
-Read any visible card in full under the requesting reader.
-
-```text
-Usage: anx pm card <card-ref>
-Read any visible card in full under the requesting reader.
-```
-
-## `pm propose`
-
-Propose a card status or note for human approval in Inbox.
-
-```text
-Usage: anx pm propose <card-ref> (--status <backlog|ready|in_progress|blocked|review|done> | --note <text>) --why <reason> [--evidence <ref> ...]
-Proposes for human approval in Inbox. done requires evidence. Identity comes from the authenticated principal.
-```
-
 ## `work cadence`
 
 Set cadence: <card> --every 1d [--budget 7d] [--stop-rule text], or --clear.
@@ -11065,8 +10553,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Set cadence: <card> --every 1d [--budget 7d] [--stop-rule text], or --clear.
 
 Usage: anx work cadence
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -11086,8 +10572,6 @@ Inspect last observed, source activity and meaningful progress independently.
 
 Usage: anx work freshness <ref> (or --work-id <ref>)
 
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
-
 Use --json for one machine-readable envelope.
 ```
 
@@ -11105,8 +10589,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Set goal: <card> --metric score --direction up [--target n] [--baseline n] [--label text] [--unit unit] [--series series:ref], or --clear.
 
 Usage: anx work goal
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```
@@ -11137,8 +10619,6 @@ Work is an existing card; projects are topics. Scope and identity come from the 
 Record a run: <card> --run-id id --outcome acted|measured|no_op|infra_error --summary text [--metric k=v] [--candidate X --decision kept|reverted|rejected --score-before n --score-after n] [--ref ref] [--started-at RFC3339]. Prints original event id on replay.
 
 Usage: anx work receipt
-
-Lists preserve next_cursor; pass it unchanged with --cursor. Reading does not refresh or mutate sources.
 
 Use --json for one machine-readable envelope.
 ```

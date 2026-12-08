@@ -23,6 +23,19 @@
   },
   {
     "method": "GET",
+    "path": "/agent-handoffs/{handoff_id}",
+    "max_queries": 100,
+    "max_rows": 1024,
+    "authorized_status": 200,
+    "unauthorized_status": 404,
+    "reason": "One scoped primary-key wake lookup and a fixed receipt containing at most eight canonical refs.",
+    "authorized_as": "agent",
+    "must_contain": "pickup_status",
+    "latency_ms": 500,
+    "max_vm_steps": 50000
+  },
+  {
+    "method": "GET",
     "path": "/agent-inbox/asks",
     "max_queries": 100,
     "max_rows": 1024,
@@ -122,6 +135,19 @@
     "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
     "latency_ms": 500,
     "max_vm_steps": 50000
+  },
+  {
+    "method": "GET",
+    "path": "/auth/access/index",
+    "max_queries": 10,
+    "max_rows": 10,
+    "authorized_status": 200,
+    "unauthorized_status": 403,
+    "must_contain": "\"mode\":\"off\"",
+    "unauthorized_must_contain": "human_required",
+    "reason": "Human access-admin status reads singleton records, at most one indexed change-log row, and in-memory comparison counters. Includes authentication.",
+    "latency_ms": 500,
+    "max_vm_steps": 1000
   },
   {
     "method": "GET",
@@ -674,6 +700,28 @@
   },
   {
     "method": "GET",
+    "path": "/brief/decisions",
+    "max_queries": 100,
+    "max_rows": 1024,
+    "authorized_status": 200,
+    "unauthorized_status": 200,
+    "reason": "Pages open asks for the reader. Each of at most three recipient identities seeks idx_attention_asks_recipient (recipient, state), sorts that reader's open asks, and keeps 50. COUNT uses the same index. Events and threads join by primary key. This is the reader's open asks, not a workspace scan. GET /brief is unchanged.",
+    "latency_ms": 500,
+    "max_vm_steps": 50000
+  },
+  {
+    "method": "GET",
+    "path": "/brief/decisions/{ask_id}",
+    "max_queries": 100,
+    "max_rows": 1024,
+    "authorized_status": 200,
+    "unauthorized_status": 404,
+    "reason": "One ask by primary key or idx_brief_asks_inbox_item, joined to its event and thread by primary key. A batch reads at most 10 siblings through idx_brief_asks_batch. No workspace scan.",
+    "latency_ms": 500,
+    "max_vm_steps": 50000
+  },
+  {
+    "method": "GET",
     "path": "/overview",
     "max_queries": 100,
     "max_rows": 1024,
@@ -706,62 +754,6 @@
     "max_vm_steps": 50000,
     "case": "returning-visit",
     "must_contain": "decision:scale-target-decision"
-  },
-  {
-    "method": "GET",
-    "path": "/pm/actions",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/actions/{action_id}",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 404,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/context",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 403,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "query": "work_ref={card_ref}&limit=1",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/pm/decisions/{decision_id}",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 404,
-    "reason": "Read work must be bounded by selectors or page size; includes authentication and authorization.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
   },
   {
     "method": "GET",
@@ -1438,28 +1430,6 @@
     "authorized_as": "agent"
   },
   {
-    "method": "GET",
-    "path": "/curation/candidates",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Bounded formula review: one indexed page of 200 open asks, 200 open initiatives and one 200-ref resolution. Quiet suggestions add two queries: 51 open-ledger rows via idx_curation_proposals_open_page, then at most 50 scoped event/thread primary-key lookups. No refill after filtering.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/curation/metrics",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Window fold over the (type, ts) index, capped at 2000 asks and 5000 notes; counts only.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
     "method": "POST",
     "path": "/hosts/bridge-status",
     "body": {
@@ -1499,17 +1469,6 @@
   },
   {
     "method": "GET",
-    "path": "/attention/agent",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Indexed principal-local bounded attention read; includes authentication and scoped canonical event visibility.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
     "path": "/attention/changes",
     "max_queries": 100,
     "max_rows": 1024,
@@ -1519,28 +1478,6 @@
     "latency_ms": 500,
     "max_vm_steps": 50000,
     "query": "scope_ref=builtin:initiatives"
-  },
-  {
-    "method": "GET",
-    "path": "/attention/feedback",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Indexed principal-local bounded attention read; includes authentication and scoped canonical event visibility.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
-  },
-  {
-    "method": "GET",
-    "path": "/attention/items",
-    "max_queries": 100,
-    "max_rows": 1024,
-    "authorized_status": 200,
-    "unauthorized_status": 200,
-    "reason": "Indexed principal-local bounded attention read; includes authentication and scoped canonical event visibility.",
-    "latency_ms": 500,
-    "max_vm_steps": 50000
   },
   {
     "method": "GET",
@@ -1608,8 +1545,73 @@
     "max_rows": 1024,
     "authorized_status": 200,
     "unauthorized_status": 200,
-    "reason": "One page of at most 200 standing rulings, newest first through idx_standing_rulings_recent, joined to the reader's scoped events relation by primary key so a ruling made from an ask the reader cannot see is withheld. No refill after filtering.",
+    "reason": "One indexed date ID page of at most 100 rulings, with scoped hydration and exact source event checks. No refill after filtering.",
     "latency_ms": 500,
     "max_vm_steps": 50000
+  },
+  {
+    "method": "GET",
+    "path": "/rulings/projection",
+    "max_queries": 100,
+    "max_rows": 1024,
+    "authorized_status": 200,
+    "unauthorized_status": 200,
+    "reason": "One indexed date-ID page of at most 101 traversal positions, at most 100 scoped hydration seeks, and singleton revision reads.",
+    "latency_ms": 500,
+    "max_vm_steps": 50000
+  },
+  {
+    "method": "GET",
+    "path": "/ask-policy",
+    "reason": "Authentication and scoped read setup, one active policy lookup, fifty pending versions and one indexed evidence batch of at most 400 event IDs.",
+    "latency_ms": 500,
+    "max_queries": 6,
+    "max_rows": 455,
+    "max_vm_steps": 50000,
+    "authorized_status": 200,
+    "unauthorized_status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/ask-policy/versions",
+    "reason": "An indexed version page with a fifty-version hard cap.",
+    "latency_ms": 500,
+    "max_queries": 24,
+    "max_rows": 256,
+    "max_vm_steps": 50000,
+    "authorized_status": 200,
+    "unauthorized_status": 200
+  },
+  {
+    "method": "POST",
+    "path": "/ask-lint",
+    "reason": "Read-only lint over bounded peer, skip and matcher facts.",
+    "latency_ms": 500,
+    "max_queries": 24,
+    "max_rows": 256,
+    "max_vm_steps": 50000,
+    "authorized_status": 200,
+    "unauthorized_status": 404,
+    "body": {
+      "title": "Choose a rollout window?",
+      "kind": "ask",
+      "by": "2d",
+      "subject_ref": "{card_ref}"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/rulings/{ruling_id}/matcher/test",
+    "reason": "A scoped ruling and one bounded deterministic matcher evaluation.",
+    "latency_ms": 500,
+    "max_queries": 24,
+    "max_rows": 256,
+    "max_vm_steps": 50000,
+    "authorized_status": 200,
+    "unauthorized_status": 404,
+    "body": {
+      "title": "Choose a rollout window?",
+      "topic": "measure"
+    }
   }
 ]

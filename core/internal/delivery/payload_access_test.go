@@ -41,7 +41,7 @@ func TestDeliveryPayloadRevocation(t *testing.T) {
 						t.Fatal(err)
 					}
 					// Use the real preexisting producer, including its source event.
-					esc, _ := newEscalator(e, nil)
+					esc := newEscalator(e, nil)
 					if err = esc.Step(ctx, time.Now().UTC().Add(2*time.Hour)); err != nil {
 						t.Fatal(err)
 					}

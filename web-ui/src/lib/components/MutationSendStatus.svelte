@@ -2,9 +2,18 @@
   import {
     mutationOutbox,
     mutationConfirmations,
+    discardMutation,
     editMutation,
     retryMutation,
   } from "$lib/mutationOutbox.js";
+  import { SKIP, SKIP_MANY } from "$lib/standingRulingSend.js";
+  import {
+    OLDER_TAB_HELP,
+    isOlderTabRow,
+    olderTabKeys,
+  } from "$lib/outboxOperations.js";
+  import { policyEditConflict } from "$lib/askPolicySend.js";
+  import { needsRulingReview } from "$lib/rulingConfirmation.js";
   import Time from "$lib/time/Time.svelte";
   import { attachmentFile } from "$lib/attachmentWork.js";
   let { target = "", entry: provided = null } = $props();
@@ -14,6 +23,23 @@
       $mutationConfirmations[target],
   );
   let localError = $state("");
+  /*
+   * A skip carries no text the reader wrote: no saved message to copy or
+   * edit. It is sent again, or the decisions go back to Decide.
+   */
+  let isSkip = $derived(
+    entry?.operation === SKIP || entry?.operation === SKIP_MANY,
+  );
+  async function keepInDecide() {
+    try {
+      await discardMutation(entry.key);
+      localError = "";
+    } catch {
+      localError = "Couldn’t discard on this device. Try again.";
+    }
+  }
+  /** An older open tab, which lacked this operation, gave up on it. */
+  let olderTab = $derived(isOlderTabRow(entry, $olderTabKeys));
   function download() {
     const url = URL.createObjectURL(attachmentFile(entry.request));
     const link = document.createElement("a");
@@ -73,10 +99,77 @@
         confirmed.
       </p>
     {/if}
-    {#if entry.state !== "sent"}
+    {#if policyEditConflict(entry)}
       <p class="mt-1 text-fg-muted">
-        {entry.failure?.message ||
-          "Saved on this device. Waiting for confirmation."}
+        Preferences changed before this request could be saved.
+      </p>
+      <a class="ui-prose-link" href={entry.href}>Review the latest</a>
+    {:else if needsRulingReview(entry)}
+      {@const current = entry.failure?.rulingReview}
+      <p class="mt-1 text-fg-muted">
+        {entry.failure?.status === 409
+          ? "Review the current ruling before confirming again."
+          : entry.failure?.message}
+      </p>
+      {#if current}
+        <p class="mt-2 text-fg">
+          {current.title} · <span class="capitalize">{current.status}</span>
+          {#if current.mode}
+            · {current.mode}{/if}
+          {#if current.supersededBy}
+            · replaced by {current.supersededBy}{/if}
+        </p>
+        <p class="mt-1 whitespace-pre-wrap break-words text-fg-muted">
+          {current.body}
+        </p>
+      {:else if entry.text}
+        <p class="mt-2 text-fg">{entry.text}</p>
+      {/if}
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <a class="ui-prose-link" href={entry.href} data-sveltekit-reload
+          >Review latest ruling</a
+        >
+        <button type="button" class="ui-btn-secondary" onclick={keepInDecide}
+          >Discard saved confirmation</button
+        >
+      </div>
+      {#if localError}<p class="mt-1 text-danger-text" role="alert">
+          {localError}
+        </p>{/if}
+    {:else if entry.state !== "sent" && isSkip}
+      <p class="mt-1 text-fg-muted">
+        {olderTab
+          ? OLDER_TAB_HELP
+          : entry.state === "attention"
+            ? entry.failure?.message || "This skip did not go through."
+            : "Saved on this device. Waiting for confirmation."}
+      </p>
+      {#if entry.state === "attention"}
+        <div class="mt-2 flex gap-2">
+          <button
+            type="button"
+            class="rounded border border-line px-2 py-1 text-fg"
+            onclick={() =>
+              retryMutation(entry.key, { asNew: !!entry.failure?.expired })}
+            >Retry skip</button
+          >
+          <button
+            type="button"
+            class="rounded border border-line px-2 py-1 text-fg"
+            onclick={keepInDecide}
+            title="Keep these decisions in Decide">Don't skip</button
+          >
+        </div>
+        {#if localError}<p class="mt-1 text-danger-text" role="alert">
+            {localError}
+          </p>{/if}
+      {/if}
+    {:else if entry.state !== "sent"}
+      <p class="mt-1 text-fg-muted">
+        {olderTab
+          ? OLDER_TAB_HELP
+          : entry.failure?.message ||
+            "Saved on this device. Waiting for confirmation."}
       </p>
       {#if entry.state === "retrying"}<p class="mt-1 text-fg-muted">
           Next attempt: <Time value={entry.nextAt} style="clock" />
@@ -108,9 +201,7 @@
               onclick={edit}
               >{entry.operation === "artifacts.attachments.create"
                 ? "Choose replacement"
-                : ["cards.move", "pm.decisions.create"].includes(
-                      entry.operation,
-                    )
+                : ["cards.move"].includes(entry.operation)
                   ? "Edit move"
                   : entry.operation === "cards.patch"
                     ? "Edit assignment"

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -23,25 +24,50 @@ import (
 // reader. No other request may warm canonical authority before the first sample.
 func TestPerformanceCanonicalAdmission(t *testing.T) {
 	requirePerformanceTest(t)
-	env := newAuthIntegrationEnv(t, authIntegrationOptions{})
 	ctx := context.Background()
-	raw := env.workspace.DB()
+	workspace, err := initializeTestWorkspace(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer workspace.Close()
+	raw := workspace.DB()
+	if _, err := actors.NewStore(raw).EnsureSystemActor(ctx, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
 	owner := seedHumanPrincipalForLockoutTest(t, ctx, raw, "scale-owner", "scale-owner-actor", "scale.owner", "scale-owner-token")
 	reader := seedMachinePrincipalForLockoutTest(t, ctx, raw, "scale-stranger", "scale-stranger-actor", "scale.stranger", "scale-stranger-token")
-	if err := perfguard.Seed(ctx, raw, env.workspace.Layout().ArtifactContentDir, owner.ActorID, time.Now().UTC().Truncate(time.Hour)); err != nil {
+	if err := perfguard.Seed(ctx, raw, workspace.Layout().ArtifactContentDir, owner.ActorID, time.Now().UTC().Truncate(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	assertCanonicalAdmissionScaleParity(t, raw)
+	privateMode := os.Getenv("ANX_PRIVATE_ACCESS_SCALE")
+	if privateMode != "" {
+		if err := workspace.InitializePrivateAccessIndex(ctx); err != nil {
+			t.Fatal(err)
+		}
+		for _, batch := range []func(context.Context) (bool, error){workspace.MaintainPrivateAccessProvenanceBatch, workspace.MaintainPrivateAccessBatch} {
+			for done := false; !done; {
+				var err error
+				done, err = batch(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if _, err := raw.ExecContext(ctx, `UPDATE ra_private_control SET mode=?`, privateMode); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, path := range []string{"/work?limit=20", "/brief", "/cards?limit=20", "/boards?limit=20", "/boards/scale-board-0/cards?limit=20", "/cards?summary=1&limit=20", "/boards/scale-board-0/cards?summary=1&limit=20", "/cards/scale-card-1", "/boards/scale-board-1"} {
 		for pi, principal := range []lockoutPrincipalSeed{owner, reader} {
 			label := []string{"owner", "partial"}[pi]
 			t.Run(path+"/"+label, func(t *testing.T) {
-				db, capture, err := perfguard.Open("file:" + env.workspace.Layout().DatabasePath + "?_pragma=busy_timeout(20000)&_pragma=journal_mode(WAL)&_txlock=immediate")
+				db, capture, err := perfguard.Open("file:" + workspace.Layout().DatabasePath + "?_pragma=busy_timeout(20000)&_pragma=journal_mode(WAL)&_txlock=immediate")
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer db.Close()
-				store := primitives.NewStore(db, blob.NewFilesystemBackend(env.workspace.Layout().ArtifactContentDir), env.workspace.Layout().ArtifactContentDir)
+				store := primitives.NewStore(db, blob.NewFilesystemBackend(workspace.Layout().ArtifactContentDir), workspace.Layout().ArtifactContentDir)
 				as := auth.NewStore(db)
 				h := NewHandler("admission-scale", WithPrimitiveStore(store), WithAuthStore(as), WithActorRegistry(actors.NewStore(db)), WithSeriesStore(&series.Store{DB: db, Auth: as}))
 				for sample, phase := range []string{"first", "warm", "invalidated"} {
@@ -58,6 +84,9 @@ func TestPerformanceCanonicalAdmission(t *testing.T) {
 						}
 					}
 					r := httptest.NewRequest(http.MethodGet, path, nil)
+					if privateMode != "" {
+						r = r.WithContext(primitives.WithPrivateAccessIndex(r.Context()))
+					}
 					r.Header.Set("Authorization", "Bearer "+principal.AccessToken)
 					w := httptest.NewRecorder()
 					capture.Start()
@@ -117,7 +146,7 @@ func assertCanonicalAdmissionScaleParity(t *testing.T, db *sql.DB) {
 			constraint += " OR r.owner<>?"
 			args = []any{scope.ActorID}
 		}
-		got := read(db.QueryContext(ctx, `SELECT DISTINCT r.kind,r.id FROM resource_access_admission_owners r WHERE r.ledger=CASE WHEN `+resourceaccess.CompactReaderSQL+` THEN 2 WHEN NOT (`+resourceaccess.CompactReaderSQL+`) THEN 1 ELSE -1 END AND (`+constraint+`)`, args...))
+		got := read(db.QueryContext(ctx, `SELECT DISTINCT r.kind,r.id FROM resource_access_admission_owners r WHERE r.ledger=CASE WHEN `+resourceaccess.CompactReaderSQL+` THEN 2 ELSE -1 END AND (`+constraint+`)`, args...))
 		if !reflect.DeepEqual(got, want) {
 			for key := range want {
 				if !got[key] {

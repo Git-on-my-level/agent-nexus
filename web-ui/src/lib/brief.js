@@ -17,11 +17,12 @@ import {
 } from "../../../contracts/gen/ts/dist/enums.js";
 import { normalizeLoop } from "$lib/loops.js";
 import { normalizeBatch } from "$lib/decideBatch.js";
+import { askLintFields } from "$lib/askLint.js";
 import {
+  normalizeAskPresentation,
   normalizeFyi,
   normalizeMeasure,
   normalizeStakes,
-  normalizeUpkeep,
 } from "$lib/briefOutcome.js";
 
 /** Computed initiative states, in attention order. */
@@ -49,7 +50,7 @@ export const DECISION_KIND_LABELS = {
   review: "Review",
   access: "Access",
   host: "Host",
-  pm_proposal: "PM proposal",
+  ruling_proposal: "Ruling proposal",
 };
 
 export { BRIEF_COMPUTED_FIELDS } from "./briefFields.js";
@@ -90,65 +91,7 @@ function refTitle(value) {
   return ref ? { ref, title: text(value.title) } : null;
 }
 
-function normalizeAskPresentation(raw, includeRewrite = true) {
-  return {
-    presentationRevision: Number(raw.presentation_revision ?? 0),
-    presentationRewrite:
-      includeRewrite &&
-      raw.presentation_rewrite &&
-      typeof raw.presentation_rewrite === "object"
-        ? {
-            actorId: text(raw.presentation_rewrite.actor_id),
-            actorDisplay:
-              text(raw.presentation_rewrite.actor?.display) ||
-              text(raw.presentation_rewrite.actor_id),
-            at: text(raw.presentation_rewrite.at),
-            undo: raw.presentation_rewrite.undo === true,
-            original:
-              raw.presentation_rewrite.original &&
-              typeof raw.presentation_rewrite.original === "object"
-                ? {
-                    ...normalizeAskPresentation(
-                      raw.presentation_rewrite.original,
-                      false,
-                    ),
-                    title: text(raw.presentation_rewrite.original.title),
-                  }
-                : null,
-            previous: {
-              ...normalizeAskPresentation(
-                raw.presentation_rewrite.previous ?? {},
-                false,
-              ),
-              title: text(raw.presentation_rewrite.previous?.title),
-            },
-          }
-        : null,
-    body: String(raw.body ?? ""),
-    situation: text(raw.situation),
-    impact: text(raw.impact),
-    recommendation:
-      raw.recommendation && typeof raw.recommendation === "object"
-        ? {
-            action: text(raw.recommendation.action),
-            why: text(raw.recommendation.why),
-          }
-        : null,
-    alternatives: (Array.isArray(raw.alternatives) ? raw.alternatives : [])
-      .filter((v) => v && typeof v === "object")
-      .map((v) => ({
-        action: text(v.action),
-        consequence: text(v.consequence),
-      })),
-    if_no_answer: text(raw.if_no_answer),
-    details: text(raw.details),
-    evidence: (Array.isArray(raw.evidence) ? raw.evidence : [])
-      .filter((v) => v && typeof v === "object")
-      .map((v) => ({ label: text(v.label), url: text(v.url) })),
-  };
-}
-
-function normalizeDecision(raw) {
+export function normalizeDecision(raw) {
   const ref = text(raw?.ref);
   if (!ref) return null;
   const kind = text(raw.kind) || "ask";
@@ -165,6 +108,7 @@ function normalizeDecision(raw) {
     workspace: text(raw.workspace),
     title: text(raw.title) || ref,
     ...normalizeAskPresentation(raw),
+    ...askLintFields(raw),
     requestedBy: actor(raw.requested_by),
     createdAt: text(raw.created_at),
     decideBy: text(raw.decide_by),
@@ -179,56 +123,20 @@ function normalizeDecision(raw) {
     ),
     priority: text(raw.priority).toLowerCase(),
     stakes: normalizeStakes(raw.stakes),
+    defaultAnswer: text(raw.default),
+    topic: text(raw.topic),
     subject: refTitle(raw.subject),
-    // A decision proposal answers through /pm/decisions, which needs its revision.
-    pmDecision: raw.pm_decision?.id
-      ? {
-          id: text(raw.pm_decision.id),
-          revision: Number(raw.pm_decision.revision) || 0,
-        }
-      : null,
+    ...(raw.ruling_proposal?.ruling_id
+      ? { rulingProposal: raw.ruling_proposal }
+      : {}),
     // A host enrollment answers on the Access page's own routes.
     accessRequestId: text(raw.access_request_id),
-    curation: normalizeCuration(raw.curation, refTitle(raw.subject)),
     batch: normalizeBatch(raw.batch, { normalizeAskPresentation, refTitle }),
     // Core orders proposals with the recommendation first; keep that order.
-    proposals: decisionProposals(raw),
+    proposals: (Array.isArray(raw.proposals) ? raw.proposals : [])
+      .map(text)
+      .filter(Boolean),
   };
-}
-
-/** A curation proposal: what the PM wants to do, to which refs, and why. */
-function normalizeCuration(raw, subject) {
-  if (!raw || typeof raw !== "object") return null;
-  // Targets may be bare refs; the subject's title is the only one core has
-  // already cleared for this reader, so only it fills a missing title.
-  const targets = (Array.isArray(raw.targets) ? raw.targets : [])
-    .map(refTitle)
-    .filter(Boolean)
-    .map((target) =>
-      !target.title && subject?.ref === target.ref && subject.title
-        ? { ...target, title: subject.title }
-        : target,
-    );
-  return {
-    action: text(raw.action).replace(/[-_]+/g, " "),
-    targets,
-    source: text(raw.source),
-  };
-}
-
-/**
- * The asker's proposals, recommended first. A curation proposal always
- * answers in one tap: proposals[0] accepts, and Dismiss is offered when the
- * asker gave no alternative.
- */
-function decisionProposals(raw) {
-  const proposals = (Array.isArray(raw.proposals) ? raw.proposals : [])
-    .map(text)
-    .filter(Boolean);
-  if (!raw.curation || typeof raw.curation !== "object") return proposals;
-  if (proposals.length === 0) proposals.push("Accept");
-  if (proposals.length === 1) proposals.push("Dismiss");
-  return proposals;
 }
 
 const count = (value) => Math.max(0, Math.trunc(Number(value) || 0));
@@ -449,6 +357,11 @@ export function normalizeBrief(raw) {
     workspace: text(brief?.workspace),
     principal: actor(brief?.principal),
     // Core does not know its hosted slug; the shell supplies `workspace`.
+    decidedForYou: Array.isArray(brief?.decided_for_you)
+      ? brief.decided_for_you
+      : [],
+    hasAgentGrants: brief?.has_agent_grants,
+    lapsedAsks: Array.isArray(brief?.lapsed_asks) ? brief.lapsed_asks : [],
     asOf: text(brief?.generated_at),
     truncated: {
       decisions: Boolean(brief?.truncated?.decisions),
@@ -471,7 +384,6 @@ export function normalizeBrief(raw) {
       .filter(Boolean)
       .map((row) => ({ ...row, section: "loops" })),
     fyi: normalizeFyi(brief?.fyi),
-    upkeep: normalizeUpkeep(brief?.upkeep),
     initiativeBudget: normalizeBudget(brief?.initiative_budget),
     overTarget: normalizeOverTarget(brief?.over_target),
     initiativeChanges: normalizeInitiativeChanges(brief?.initiative_changes),
@@ -517,7 +429,7 @@ export function sortDecisions(decisions) {
 }
 
 /** Watch list order: state, then worst first inside each state. */
-export function compareInitiatives(a, b) {
+function compareInitiatives(a, b) {
   const s = WATCH_STATES.indexOf(a.state) - WATCH_STATES.indexOf(b.state);
   if (s) return s;
   if (a.state === "past_promise" && a.pastPromiseFor !== b.pastPromiseFor)
@@ -547,15 +459,8 @@ export function compareInitiatives(a, b) {
  * rest. Finished loops fold away under Done.
  */
 export const LOOP_SILENT_SECONDS = 3 * 86_400;
-export const LOOP_GROUPS = [
-  "waiting",
-  "failing",
-  "silent",
-  "flat",
-  "moving",
-  "done",
-];
-export const LOOP_GROUP_LABELS = {
+const LOOP_GROUPS = ["waiting", "failing", "silent", "flat", "moving", "done"];
+const LOOP_GROUP_LABELS = {
   waiting: "Waiting on you",
   failing: "Failing",
   silent: "Silent too long",

@@ -9,6 +9,11 @@ import (
 // Keep human requirements visible even for commands with custom help. This is
 // presentation only; core always decides whether a principal may act.
 func commandRequiresHuman(cmd registry.Command) bool {
+	// An agent confirms rulings on a human's answered ask; the human acts in
+	// that ask, not in this command.
+	if cmd.CommandID == "rulings.confirm" {
+		return false
+	}
 	for _, code := range cmd.ErrorCodes {
 		if code == "human_required" {
 			return true
@@ -26,11 +31,7 @@ func commandRequiresHuman(cmd registry.Command) bool {
 		return cmd.Method == "PUT"
 	case "/hosts/{host_id}":
 		return cmd.Method == "PATCH"
-	case "/curation/ungroup", "/derived/rebuild", "/ops/blob-usage/rebuild":
-		return cmd.Method == "POST"
-	case "/pm/decisions":
-		return cmd.Method == "POST"
-	case "/pm/decisions/{decision_id}/answer", "/pm/decisions/{decision_id}/dispatch", "/pm/actions/{action_id}/acknowledge", "/pm/actions/{action_id}/reconcile":
+	case "/derived/rebuild", "/ops/blob-usage/rebuild":
 		return cmd.Method == "POST"
 	}
 	return false
@@ -50,6 +51,9 @@ func humanSessionHelp(topic string, text string) string {
 	}
 	cmd, found := commandByCLIPath(meta.Commands, mapRuntimePathToRegistryPath(topic))
 	if found && commandRequiresHuman(cmd) {
+		if cmd.Path == "/auth/access/index" {
+			return strings.TrimRight(text, "\n") + "\n\nHuman authorization: a signed-in browser session with the access.admin grant is required. Supply its bearer token in ANX_ACCESS_TOKEN.\n"
+		}
 		text = strings.TrimRight(text, "\n") + "\n\nHuman authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.\n"
 	}
 	return text

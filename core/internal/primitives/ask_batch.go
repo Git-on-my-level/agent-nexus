@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"agent-nexus-core/internal/asklint"
 	"github.com/google/uuid"
 )
 
@@ -78,9 +79,6 @@ func (s *Store) AppendTaskAttentionEventBatch(ctx context.Context, actor, reques
 	dbBytes := 0
 	for _, event := range events {
 		body := cloneMap(event)
-		if strings.TrimSpace(anyStringValue(asMapValue(body["payload"])["subject_ref"])) == "" {
-			return nil, false, workInvalid("subject_ref is required")
-		}
 		if strings.TrimSpace(anyStringValue(asMapValue(body["payload"])["batch_id"])) != "" {
 			return nil, false, workInvalid("batch_id is assigned by the server")
 		}
@@ -99,7 +97,7 @@ func (s *Store) AppendTaskAttentionEventBatch(ctx context.Context, actor, reques
 		payload["batch_id"] = batchID
 		body["payload"] = payload
 	}
-	if s.quota.enabled() {
+	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
 		s.quotaMu.Lock()
 		defer s.quotaMu.Unlock()
 		if s.quota.MaxBlobBytes > 0 {
@@ -136,14 +134,36 @@ func (s *Store) AppendTaskAttentionEventBatch(ctx context.Context, actor, reques
 		}
 	}
 	stored := make([]map[string]any, 0, len(bodies))
+	var warnings []map[string]any
+	lintMembers := make([]asklint.Result, 0, len(bodies))
 	for _, body := range bodies {
 		storedBody, _, err := s.appendTaskAttentionEventTx(ctx, tx, actor, body)
 		if err != nil {
+			if found, ok := lintError(err); ok {
+				lintMembers = append(lintMembers, found)
+				continue
+			}
 			return nil, false, err
 		}
+		member, ok := storedBody["ask_lint"].(asklint.Result)
+		if !ok {
+			member = emptyAskLint()
+		}
+		lintMembers = append(lintMembers, member)
+		delete(storedBody, "ask_lint")
 		stored = append(stored, storedBody)
+		if warning := AskReviewLintWarning(storedBody, member); warning != nil {
+			warnings = append(warnings, warning)
+		}
 	}
-	response := map[string]any{"batch_id": batchID, "events": stored}
+	lint := combinedAskLint(lintMembers)
+	if lint.Blocked {
+		return nil, false, &AskLintError{Result: lint}
+	}
+	response := map[string]any{"batch_id": batchID, "events": stored, "ask_lint": lint}
+	if len(warnings) > 0 {
+		response["warnings"] = warnings
+	}
 	if requestKey != "" {
 		encoded, err := json.Marshal(response)
 		if err != nil {
@@ -229,7 +249,7 @@ func (s *Store) appendHumanAttentionBatchResponse(
 	if strings.TrimSpace(batchID) == "" || len(members) == 0 {
 		return nil, false, fmt.Errorf("batch id and members are required")
 	}
-	if s.quota.enabled() {
+	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
 		s.quotaMu.Lock()
 		defer s.quotaMu.Unlock()
 	}
@@ -294,7 +314,10 @@ func (s *Store) appendHumanAttentionBatchResponse(
 			}
 			return nil, false, ErrHumanAttentionAlreadyResponded
 		}
-		if err := s.applyAccessDecisionTx(ctx, tx, pm.member.SourceEventID, actorID, anyStringValue(payload["outcome"]), anyStringValue(pm.prepared.Body["ts"])); err != nil {
+		if err := recordAskSkipSignalTx(ctx, tx, pm.member.SourceEventID, payload, time.Now()); err != nil {
+			return nil, false, err
+		}
+		if err := s.applyAccessDecisionTx(ctx, tx, pm.member.SourceEventID, actorID, anyStringValue(payload["outcome"]), accessDecisionReason(payload), anyStringValue(pm.prepared.Body["ts"])); err != nil {
 			return nil, false, err
 		}
 		taskOutcome, err := s.applyAskTaskOutcomeTx(ctx, tx, actorID, pm.member.SourceEventID, pm.prepared.Body)

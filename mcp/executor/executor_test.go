@@ -208,6 +208,14 @@ func TestWorkspaceExecutorRepresentativeCommandGroups(t *testing.T) {
 			wantBodyField: map[string]any{"grant": "auth-admin", "reason": "Maintain workspace authentication"},
 		},
 		{
+			name:          "self scoped multi-grant access request",
+			commandID:     "auth.access-requests.request",
+			arguments:     map[string]any{"body": map[string]any{"grants": []any{"asks.triage", "asks.answer_under_ruling"}, "reason": "Triage the backlog"}},
+			wantMethod:    http.MethodPost,
+			wantPath:      "/auth/access-requests",
+			wantBodyField: map[string]any{"reason": "Triage the backlog"},
+		},
+		{
 			name:          "cards write",
 			commandID:     "cards.create",
 			arguments:     map[string]any{"body": map[string]any{"board_id": "board-1", "card": map[string]any{"title": "Do it"}}},
@@ -788,7 +796,7 @@ func TestUnifiedObservationIdempotencyUsesCanonicalNestedField(t *testing.T) {
 
 func TestUnifiedPMDoesNotInventRequestKeysForCASActions(t *testing.T) {
 	cat := generatedTestCatalog(t, catalog.DefaultAllowedClassifications())
-	for _, id := range []string{"work.patch", "work.refresh.request", "pm.actions.reconcile", "pm.actions.acknowledge"} {
+	for _, id := range []string{"work.patch", "work.refresh.request"} {
 		tool, ok := cat.Lookup(catalog.ToolName(id))
 		if !ok {
 			t.Fatalf("missing %s", id)
@@ -801,7 +809,7 @@ func TestUnifiedPMDoesNotInventRequestKeysForCASActions(t *testing.T) {
 
 func TestGroupingToolsAdvertiseReplayAndCreateSurface(t *testing.T) {
 	cat := generatedTestCatalog(t, catalog.DefaultAllowedClassifications())
-	for _, id := range []string{"work.create", "work.group", "work.fold", "work.unfold"} {
+	for _, id := range []string{"work.create", "work.move", "work.fold", "work.unfold"} {
 		tool, ok := cat.Lookup(catalog.ToolName(id))
 		if !ok {
 			t.Fatalf("missing %s", id)

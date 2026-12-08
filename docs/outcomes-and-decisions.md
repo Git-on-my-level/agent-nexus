@@ -32,6 +32,14 @@ note. A repeat of one headline on one card by one author collapses into the
 newest row with a count, where numbers in the headline are ignored, so a daily
 digest is one row that says how often it arrived.
 
+**Review links.** If a human has to look at something to decide (a PR, preview,
+screenshot, doc or card), attach it as `review_links` or use
+`anx ask --review-link 'Label=URL'`. Decide shows the links directly below the
+question. Core warns by default when an agent files a review ask without a
+link. With `ANX_ASK_REVIEW_LINKS=enforce`, core returns HTTP 422 unless the
+author records a waiver with `--no-review-link --reason "…"`. One shared
+context link can cover a batch.
+
 **Stakes.** `anx ask --irreversible --cost "<text>"` records the asker's claim
 about what the decision risks, as `stakes` on the ask. Decide shows it as
 badges so a reader can size a decision before opening it. It is never a sort
@@ -120,25 +128,7 @@ home, an audit trail, a standing subject for a digest). Such a card can no
 longer become an initiative on an agent's own say; it is grouped under the goal
 it serves.
 
-## Upkeep without a privileged agent
-
-No agent role has special authority. Every upkeep action is open to every
-agent and undoable; a skill only makes one agent do it habitually.
-
-- `anx orient` shows an agent the upkeep suggestions about its own asks and
-  cards (`curation_suggestions[].yours`) and counts the rest;
-  `anx orient --upkeep` lists all of them.
-- A larger batch suggestion replaces the smaller ones it covers. Before this, a
-  suggestion's key was its exact target set, so one more ask on a subject left
-  "Batch 2", "Batch 3" … open side by side.
-- The brief reports `upkeep`: how many suggestions are open, how long the
-  oldest has waited, and `untended` once that passes the product's single
-  fallback duration (seven days). Watch then tells the person that no agent is
-  tending the workspace and how to give one the project-manager
-  skill (`anx skills sync --pm`).
-- The project-manager skill (`cli/skills/anx-pm`) describes one upkeep pass and
-  its limits: act with undo instead of asking, at most one `anx tell` a day,
-  and be judged on the state of the workspace rather than on activity.
+Use `anx ask retire` to return a stale ask and `anx work fold` or `anx work unfold` to organize duplicate initiatives. Accepted legacy groups remain visible.
 
 ## Cost
 
@@ -152,6 +142,90 @@ Every read added here is bounded and indexed.
 | `brief.fyi`                  | newest 40 fyi notes of the last week through `idx_brief_notes_fyi`, shown as at most 10 |
 | `brief.returned_to_you`      | 10 rows through `idx_brief_asks_answered`                                               |
 | `measure` on initiatives     | one statement over the page's cards, plus at most 31 daily buckets per linked series    |
-| `curation_suggestions.yours` | two batched lookups over the page's targets                                             |
-| `brief.upkeep`               | 51 rows of the open-suggestion ledger; omitted for principal-scoped readers             |
 | superseded batch suggestions | newest 200 open batch suggestions, once per formula run                                 |
+
+### Operating rulings
+
+A standing ruling with `kind: operating` records a decision about workspace or
+account operations. An agent proposes it with a pinned date ID, Markdown body,
+source quote and an explicit relation to every active ruling in the same topic
+and scope. Decide shows that proposal once. A human confirms it in one action.
+Core records the confirmation and the affected statuses in one transaction with
+a replay receipt. An agent who receives `needs_relation` can add the missing
+declarations and resubmit. Confirmation checks for new active peers before
+applying the proposal.
+
+An agent may also confirm by citing an answered ask with `decision_ref`. It
+must be a plain ask that was never revised and that the caller can read. Its
+title or details must list the ruling's `content_digest`
+(`<id>@<16 hex>` over its scope, topic, title, body, quote, source, aliases
+and relations). A human principal must have answered exactly "Confirm all" or
+"Confirm <id>". Core verifies the answerer and that the digest still matches,
+so a reproposed ID with different text needs a new ask, and one ask can confirm several
+merged rulings in one human tap. The ruling keeps `decided_for` and
+`decision_recorded`, and the ask reference stays in storage. An agent may
+withdraw its own unconfirmed proposals (`POST /rulings/withdraw`) as one atomic
+set:
+
+- Withdrawing frees their IDs and legacy names, so a merged ruling can carry
+  them as aliases.
+- Each withdrawn row is archived whole.
+- A storage trigger refuses the delete while any other row, hidden or not,
+  still refers to one in the set.
+- Active and retired rulings change only through revoke or supersession.
+
+Core owns workspace state and enforces uniqueness in that workspace. The CLI
+reads authorized workspaces from its local enrollment catalog and combines
+their account-scope rulings with the selected workspace's rulings. It warns
+when multiple visible rulings claim an ID or alias, and refuses a lookup
+or write that uses that ambiguous name. Workspaces that share a topic should publish its
+rulings together so one transaction can supersede them. The cache is advisory.
+The live ask path continues to apply answer and not-a-decision rulings.
+
+`anx rulings pull` refreshes the projection under the CLI configuration
+directory. `list`, `show` and `check` refresh after 15 minutes by default
+(`ANX_RULINGS_TTL` accepts a Go duration). If a workspace is unreachable,
+these commands use its matching local snapshot and warn with
+`rulings_projection_stale`. Use `ruling: R-YYYYMMDD-NN` in instructions.
+When the projection endpoint returns 404, the CLI can reuse legacy answer
+pages for up to five seconds. It probes the projection again on each read.
+`pull` requires an operating projection in the selected workspace, and
+`check` requires one in every enrolled workspace it reads.
+Run `anx rulings check <path>` for an explicit scan. Checking without paths
+requires a tracked `rulings/surfaces.json` with a non-empty `include` array.
+A surface configuration matching no tracked regular files exits 2.
+`anx rulings check` reports obsolete references and allows the direct superseder
+on the same line. A report with findings exits 1. JSON uses the
+`rulings_check_findings` error code and stores the report in `error.details`.
+
+`anx rulings import --file index.json` preserves IDs, aliases, source locations
+and lifecycle hints. It validates the entire index before submitting proposals
+and accepts up to 1,000 entries by default. Set `--max-entries` to use a larger
+explicit bound.
+
+Both versions use a non-empty `generated_from` array and a `rulings` array.
+Each row includes `id`, `date` matching the ID, `aliases` (which can be empty),
+`title`, `status`, `source`, and `origin` (`rulings-file`, `register`, `wave3`,
+or `hostctl`).
+
+Version 2 also requires `scope`, `topic`, `body` and `source_quote`. Use
+`account` to submit to the selected workspace or `workspace:<alias>` to submit
+with workspace scope through a named enrollment. Put relationships in the
+optional `relations` array, with a `kind` and `ruling_id` in each object. If you
+carry forward a legacy `supersedes` list, include a matching typed relation
+for each target. Relation and `superseded_by` targets must exist in the
+destination's operating projection or in another row routed to that
+destination. Workspace-scoped IDs and aliases are unique within their
+destination. Account-scoped names are checked across all enrolled workspaces.
+Version 1 uses the selected workspace and derives the proposal metadata from
+the heading and legacy supersession fields. It emits a warning naming the
+defaults.
+
+Add `--dry-run` to run the same live projection checks and show the count
+and first three proposals per target in ruling ID order. The preview can
+use host authentication. It skips proposal submission, local cache writes,
+and scheduled maintenance.
+
+## Filing policy and matchable rulings
+
+A workspace can set a [filing policy](ask-policy.md) and review agent-proposed changes. Core evaluates structured rules at filing time. A human Skip contributes a signal to the filer's next orient and similar asks. An operating ruling can carry a shadow matcher for review before a human activates it. Live answer matchers require workspace opt-in and apply only to reversible questions with the exact recorded proposal.

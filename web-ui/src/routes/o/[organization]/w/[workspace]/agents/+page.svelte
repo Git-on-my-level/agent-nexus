@@ -28,7 +28,7 @@
   import KeyboardShortcutsDialog from "$lib/components/KeyboardShortcutsDialog.svelte";
   import WorkspacePageHeader from "$lib/components/layout/WorkspacePageHeader.svelte";
   import WorkspacePageShell from "$lib/components/layout/WorkspacePageShell.svelte";
-  import SetupPrompt from "$lib/components/setup/SetupPrompt.svelte";
+  import ConnectAgent from "$lib/components/access/ConnectAgent.svelte";
   import SkeletonList from "$lib/components/state/SkeletonList.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
@@ -239,31 +239,13 @@
       class="rounded-md border border-line bg-bg-soft px-4 py-4"
       data-agents-empty
     >
-      <SetupPrompt
+      <ConnectAgent
         {cliBaseUrl}
         {cliInstallCommand}
         {workspaceLabel}
-        heading="No agents yet — connect a machine"
-        lede="Agents reach this workspace through the computer they run on. Set one up once; every agent on it appears here as soon as it uses anx."
-      >
-        {#snippet status()}
-          <p
-            class="flex items-center gap-2 border-t border-line-subtle pt-3 text-micro text-fg-muted"
-          >
-            <span
-              class="h-1.5 w-1.5 shrink-0 rounded-full bg-fg-subtle"
-              aria-hidden="true"
-            ></span>
-            Nothing has checked in yet. This page notices the first agent on its own.
-          </p>
-          <p class="mt-2 text-micro">
-            <a
-              class="text-accent-text hover:underline"
-              href={workspaceHref("/access#hosts")}>Manage machines in Access</a
-            >
-          </p>
-        {/snippet}
-      </SetupPrompt>
+        {workspaceHref}
+        waiting
+      />
     </div>
   {:else}
     <div class="space-y-5" data-agents-roster>

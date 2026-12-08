@@ -2,10 +2,22 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+
+	"agent-nexus-core/internal/auth"
 )
 
 func hostCeremonyError(w http.ResponseWriter, r *http.Request, err error) {
+	var unknown *auth.PersonaUnknownError
+	if errors.As(err, &unknown) {
+		name := ""
+		if unknown != nil {
+			name = unknown.Name
+		}
+		writeError(w, http.StatusNotFound, "persona_unknown", fmt.Sprintf("agent name %q is not a persona on this host; pass --create-persona to register it", name))
+		return
+	}
 	if !writeAuthContentionError(w, r, err) {
 		hostError(w, r, err)
 	}

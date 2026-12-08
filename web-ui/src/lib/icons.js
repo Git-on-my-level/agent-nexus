@@ -42,8 +42,29 @@ export const ICONS = {
     d: "M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z",
     stroke: true,
   },
+  pullRequest: {
+    d: "M6 8v8m12 0v-4a5 5 0 0 0-5-5h-1m0 0 3-3m-3 3 3 3M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm0 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm12 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+    stroke: true,
+  },
+  preview: {
+    d: "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Zm12.5 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z",
+    stroke: true,
+  },
+  image: {
+    d: "M4 5h16v14H4Zm0 10 4-4 4 4 3-3 5 5M15 9h.01",
+    stroke: true,
+  },
   link: {
     d: "M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244",
+    stroke: true,
+  },
+  // A rounded card with a header rule, used for initiative/card review chips.
+  card: {
+    d: "M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM3 9h18",
+    stroke: true,
+  },
+  docs: {
+    d: "M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8m-5-5l5 5m-5-5v5h5M9 13h6M9 17h4",
     stroke: true,
   },
   pencil: {
@@ -92,6 +113,22 @@ export const ICONS = {
     d: "M3 7.5 7.5 3m0 0 4.5 4.5M7.5 3v13.5m13.5 0L16.5 21m0 0-4.5-4.5m4.5 4.5V7.5",
     stroke: true,
   },
+  search: {
+    d: "M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z",
+    stroke: true,
+  },
+  shield: {
+    d: "M12 3 4.5 6v5.25c0 4.5 3.1 8.4 7.5 9.75 4.4-1.35 7.5-5.25 7.5-9.75V6L12 3Z",
+    stroke: true,
+  },
+  chevronRight: {
+    d: "M9 5l7 7-7 7",
+    stroke: true,
+  },
+  host: {
+    d: "M4 5.5h16v10H4zM9 19.5h6M12 15.5v4",
+    stroke: true,
+  },
 };
 
 /**
@@ -100,7 +137,7 @@ export const ICONS = {
  * and rendered at 16px. Every destination gets a distinct silhouette: two of
  * these used to share a path, so Integrations and Audit were the same icon.
  */
-export const NAV_ICONS = {
+const NAV_ICONS = {
   search: "M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z",
   overview: "M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z",
   inbox:

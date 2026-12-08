@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Concepts: `37`
+- Concepts: `38`
 
 ## `actors`
 
@@ -15,8 +15,11 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `agents`
 
-- Commands: `21`
+- Commands: `24`
 - Command IDs:
+  - `agent.handoffs.ack`
+  - `agent.handoffs.get`
+  - `agent.handoffs.send`
   - `agent.inbox.answers.read`
   - `agent.inbox.asks.list`
   - `agent.notification-receipts.stream`
@@ -54,17 +57,18 @@ Generated from `contracts/anx-openapi.yaml`.
   - `artifacts.trash`
   - `artifacts.unarchive`
 
+## `asks`
+
+- Commands: `2`
+- Command IDs:
+  - `asks.resolve`
+  - `asks.triage`
+
 ## `attention`
 
-- Commands: `8`
+- Commands: `2`
 - Command IDs:
-  - `attention.agent.get`
-  - `attention.agent.set`
   - `attention.changes`
-  - `attention.feedback.create`
-  - `attention.feedback.list`
-  - `attention.items`
-  - `attention.place`
   - `attention.visits`
 
 ## `audit`
@@ -75,8 +79,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `auth`
 
-- Commands: `38`
+- Commands: `40`
 - Command IDs:
+  - `access.index.status`
   - `actors.create`
   - `actors.list`
   - `agents.me.get`
@@ -90,6 +95,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `auth.admins.revoke`
   - `auth.audit.list`
   - `auth.bootstrap.status`
+  - `auth.grants.set`
   - `auth.invites.create`
   - `auth.invites.list`
   - `auth.invites.revoke`
@@ -138,17 +144,11 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `cards`
 
-- Commands: `77`
+- Commands: `58`
 - Command IDs:
   - `agents.get`
   - `agents.me.presence`
-  - `attention.agent.get`
-  - `attention.agent.set`
   - `attention.changes`
-  - `attention.feedback.create`
-  - `attention.feedback.list`
-  - `attention.items`
-  - `attention.place`
   - `attention.visits`
   - `boards.cards.batch_add`
   - `boards.cards.get`
@@ -168,8 +168,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `cards.revisions.list`
   - `cards.timeline`
   - `cards.trash`
-  - `initiative.promote`
-  - `initiative.retire`
   - `lease.acquire`
   - `lease.release`
   - `lease.renew`
@@ -178,16 +176,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `overview.get`
   - `plan.set`
   - `plan.show`
-  - `pm.actions.acknowledge`
-  - `pm.actions.get`
-  - `pm.actions.list`
-  - `pm.actions.reconcile`
-  - `pm.context`
-  - `pm.decisions.answer`
-  - `pm.decisions.create`
-  - `pm.decisions.dispatch`
-  - `pm.decisions.get`
-  - `pm.decisions.list`
   - `report.preview`
   - `report.render`
   - `runs.list`
@@ -201,7 +189,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `work.create`
   - `work.fold`
   - `work.get`
-  - `work.group`
   - `work.list`
   - `work.move`
   - `work.observations.list`
@@ -244,7 +231,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `docs`
 
-- Commands: `23`
+- Commands: `24`
 - Command IDs:
   - `docs.archive`
   - `docs.comments.create`
@@ -254,6 +241,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `docs.comments.update`
   - `docs.create`
   - `docs.get`
+  - `docs.lifecycle_many`
   - `docs.list`
   - `docs.patch`
   - `docs.purge`
@@ -289,11 +277,12 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `events`
 
-- Commands: `10`
+- Commands: `11`
 - Command IDs:
   - `events.archive`
   - `events.create`
   - `events.get`
+  - `events.lifecycle_many`
   - `events.list`
   - `events.restore`
   - `events.stream`
@@ -304,20 +293,8 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `evidence`
 
-- Commands: `32`
+- Commands: `19`
 - Command IDs:
-  - `initiative.promote`
-  - `initiative.retire`
-  - `pm.actions.acknowledge`
-  - `pm.actions.get`
-  - `pm.actions.list`
-  - `pm.actions.reconcile`
-  - `pm.context`
-  - `pm.decisions.answer`
-  - `pm.decisions.create`
-  - `pm.decisions.dispatch`
-  - `pm.decisions.get`
-  - `pm.decisions.list`
   - `report.preview`
   - `report.render`
   - `sessions.get`
@@ -328,7 +305,6 @@ Generated from `contracts/anx-openapi.yaml`.
   - `work.create`
   - `work.fold`
   - `work.get`
-  - `work.group`
   - `work.list`
   - `work.observations.list`
   - `work.observations.submit`
@@ -350,8 +326,10 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `home`
 
-- Commands: `8`
+- Commands: `10`
 - Command IDs:
+  - `brief.decisions.get`
+  - `brief.decisions.list`
   - `brief.get`
   - `home.read`
   - `home.unread`
@@ -394,7 +372,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `34`
+- Commands: `43`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.asks.list`
@@ -405,30 +383,39 @@ Generated from `contracts/anx-openapi.yaml`.
   - `asks.batch.create`
   - `asks.delivery`
   - `asks.get`
+  - `asks.lint`
+  - `asks.policy.confirm`
+  - `asks.policy.edit`
+  - `asks.policy.history`
+  - `asks.policy.propose`
+  - `asks.policy.reject`
+  - `asks.policy.show`
   - `asks.presentation.get`
   - `asks.retire`
   - `asks.revise`
   - `asks.stream`
   - `asks.subscribe`
+  - `brief.decisions.get`
+  - `brief.decisions.list`
   - `brief.get`
-  - `curation.candidates`
-  - `curation.metrics`
-  - `curation.propose`
-  - `curation.run`
-  - `curation.ungroup`
   - `deliveries.claim`
   - `deliveries.list`
   - `deliveries.receipt`
   - `inbox.get`
   - `inbox.respond`
+  - `inbox.respond_many`
   - `inbox.stream`
   - `inbox.summary`
   - `notifications.settings.get`
   - `notifications.settings.set`
-  - `rulings.applied`
+  - `rulings.confirm`
   - `rulings.create`
   - `rulings.list`
+  - `rulings.projection`
+  - `rulings.propose`
   - `rulings.revoke`
+  - `rulings.test`
+  - `rulings.withdraw`
   - `watch.trends`
 
 ## `inspection`
@@ -520,12 +507,13 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `read`
 
-- Commands: `4`
+- Commands: `5`
 - Command IDs:
   - `asks.presentation.get`
   - `plan.show`
   - `refs.resolve`
   - `rulings.list`
+  - `rulings.projection`
 
 ## `readiness`
 
@@ -618,7 +606,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `write`
 
-- Commands: `71`
+- Commands: `73`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.subscribe`
@@ -652,15 +640,13 @@ Generated from `contracts/anx-openapi.yaml`.
   - `cards.restore`
   - `cards.revisions.create`
   - `cards.trash`
-  - `curation.propose`
-  - `curation.run`
-  - `curation.ungroup`
   - `docs.archive`
   - `docs.comments.create`
   - `docs.comments.delete`
   - `docs.comments.reply`
   - `docs.comments.update`
   - `docs.create`
+  - `docs.lifecycle_many`
   - `docs.patch`
   - `docs.purge`
   - `docs.put`
@@ -670,18 +656,22 @@ Generated from `contracts/anx-openapi.yaml`.
   - `docs.unarchive`
   - `events.archive`
   - `events.create`
+  - `events.lifecycle_many`
   - `events.restore`
   - `events.trash`
   - `events.unarchive`
   - `home.read`
   - `inbox.respond`
+  - `inbox.respond_many`
   - `lease.acquire`
   - `lease.release`
   - `lease.renew`
   - `plan.set`
-  - `rulings.applied`
+  - `rulings.confirm`
   - `rulings.create`
+  - `rulings.propose`
   - `rulings.revoke`
+  - `rulings.withdraw`
   - `secrets.create`
   - `secrets.delete`
   - `secrets.update`

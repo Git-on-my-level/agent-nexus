@@ -71,7 +71,6 @@ known_missing:
     - docs.trash
     - docs.unarchive
     - events.list
-    - events.create
     - events.stream
     - events.get
     - events.archive

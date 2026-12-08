@@ -1,7 +1,7 @@
 // anx-core binary entrypoint: flag and environment wiring, server assembly,
 // startup, and shutdown. Deployment defaults live in env_config.go.
 // Support pieces live in scheduler.go,
-// healthcheck_cli.go, env_config.go, dev_auth_bypass.go, and pm_config.go.
+// healthcheck_cli.go, storage_maintenance_cli.go, env_config.go, and dev_auth_bypass.go.
 
 package main
 
@@ -28,9 +28,7 @@ import (
 	"agent-nexus-core/internal/blob"
 	"agent-nexus-core/internal/buildinfo"
 	"agent-nexus-core/internal/commandcenter"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/delivery"
-	"agent-nexus-core/internal/heartbeat"
 	"agent-nexus-core/internal/loopstats"
 	"agent-nexus-core/internal/observation"
 	"agent-nexus-core/internal/primitives"
@@ -40,14 +38,18 @@ import (
 	"agent-nexus-core/internal/secrets"
 	"agent-nexus-core/internal/series"
 	"agent-nexus-core/internal/server"
-	"agent-nexus-core/internal/server/stream"
 	"agent-nexus-core/internal/sidecar"
 	"agent-nexus-core/internal/storage"
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		os.Exit(runHealthcheckCLI())
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "healthcheck":
+			os.Exit(runHealthcheckCLI())
+		case "storage-maintenance":
+			os.Exit(runStorageMaintenanceCLI(os.Args[2:], os.Stdout, os.Stderr))
+		}
 	}
 
 	pprofDiagnostics, pprofErr := runtimememory.StartPprof(envString("ANX_DEBUG_PPROF_ADDR", ""), envBool("ANX_DEBUG_PPROF_ALLOW_NON_LOOPBACK", false))
@@ -87,7 +89,6 @@ func main() {
 		streamPollInterval          = envDuration("ANX_STREAM_POLL_INTERVAL", time.Second)
 		projectionMode              = envString("ANX_PROJECTION_MODE", server.ProjectionModeBackground)
 		projectionPollInterval      = envDuration("ANX_PROJECTION_MAINTENANCE_INTERVAL", 5*time.Second)
-		compactAccessMigration      = envBool("ANX_COMPACT_ACCESS_MIGRATION", true)
 		compactAccessLegacyReads    = envBool("ANX_COMPACT_ACCESS_LEGACY_READS", false)
 		scopedInboxReader           = envBool("ANX_SCOPED_INBOX_READER", false)
 		projectionBatchSize         = envInt("ANX_PROJECTION_MAINTENANCE_BATCH_SIZE", 50)
@@ -158,8 +159,7 @@ func main() {
 	flag.StringVar(&projectionMode, "projection-mode", projectionMode, "projection maintenance mode (background|manual)")
 	flag.DurationVar(&projectionPollInterval, "projection-maintenance-interval", projectionPollInterval, "poll interval used by background projection maintenance")
 	flag.IntVar(&projectionBatchSize, "projection-maintenance-batch-size", projectionBatchSize, "max dirty thread projections refreshed per maintenance pass")
-	flag.BoolVar(&compactAccessMigration, "compact-access-migration", compactAccessMigration, "enable online compact access migration and certified reader cutover")
-	flag.BoolVar(&compactAccessLegacyReads, "compact-access-legacy-reads", compactAccessLegacyReads, "force legacy authorization reads even after certification (rollback kill switch)")
+	flag.BoolVar(&compactAccessLegacyReads, "compact-access-legacy-reads", compactAccessLegacyReads, "force legacy authorization reads before migration 150 (no-op after 150)")
 	flag.BoolVar(&scopedInboxReader, "scoped-inbox-reader", scopedInboxReader, "enable the scoped inbox index with legacy authorization and fallback")
 	flag.BoolVar(&enforceLocalQuotas, "enforce-local-quotas", enforceLocalQuotas, "opt in to workspace capacity quotas (technical safety limits remain enabled)")
 	flag.StringVar(&workspaceAccessMode, "workspace-access-mode", workspaceAccessMode, "workspace HTTP API mode: read_write or read_only (hosted quota enforcement)")
@@ -530,14 +530,6 @@ func main() {
 		}
 		observationRuntime.BindInvestigations(invRuntime)
 	}
-	decideRuntime, err := server.NewDecideRuntime(workspace.DB(), primitiveStore, authStore, server.DecideRuntimeConfig{
-		Decide:      decide.Config{WorkspaceID: workspaceID},
-		Observation: observationRuntime,
-	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize decision runtime: %v\n", err)
-		os.Exit(1)
-	}
 	handler := server.NewHandler(
 		contract.Version,
 		server.WithHealthCheck(workspace.Ping),
@@ -552,7 +544,6 @@ func main() {
 		server.WithPasskeySessionStore(passkeySessionStore),
 		server.WithAllowPasskeyDevBypass(passkeyDevBypassEffective),
 		server.WithPrimitiveStore(primitiveStore),
-		server.WithDecideRuntime(decideRuntime),
 		server.WithObservationRuntime(observationRuntime),
 		server.WithSchemaContract(contract),
 		server.WithWebAuthnConfig(server.WebAuthnConfig{
@@ -604,28 +595,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, "failed to initialize usage tracking")
 		os.Exit(1)
 	}
-	var compactWait <-chan struct{}
-	if compactAccessMigration {
-		compactCtx, compactCancel := context.WithTimeout(maintenanceCtx, 10*time.Minute)
-		defer compactCancel()
-		report := func(_ storage.CompactAccessVerification, err error) {
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "compact access migration: %v\n", err)
-				return
-			}
-			fmt.Fprintln(os.Stderr, "compact access migration: certified; certified reader selected unless legacy fallback is set")
-		}
-		proof, resume, err := workspace.PrepareCompactAccessMigration(compactCtx)
-		if !resume {
-			report(proof, err)
-		} else {
-			compactDone := make(chan struct{})
-			compactWait = compactDone
-			go func() { defer close(compactDone); workspace.RunCompactAccessMigration(compactCtx, report) }()
-			defer func() { maintenanceCancel(); <-compactDone }()
-		}
-	}
-
 	retiredDone := make(chan struct{})
 	go func() { defer close(retiredDone); workspace.RunCompactAccessRetiredMaintenance(maintenanceCtx) }()
 	defer func() { maintenanceCancel(); <-retiredDone }()
@@ -633,7 +602,7 @@ func main() {
 		p, err := authStore.PrincipalForActor(ctx, actor)
 		return err == nil && !p.Revoked && p.PrincipalKind == string(auth.PrincipalKindAgent)
 	})
-	loopstats.Register("ask_webhooks", "ask_lifecycle", "brief", "ask_subjects", "inbox_lifecycle", "document_history", "auth_audit_access", "card_manifest", "curation", "replay_gc", "document_search", "comment_search", "scope_inbox", "projection", "answer_wake", "escalation", "card_lease", "observation", "pm", "heartbeat", "compact_migration", "compact_retired", "router", "watcher_health")
+	loopstats.Register("ask_webhooks", "ask_lifecycle", "brief", "ask_subjects", "inbox_lifecycle", "document_history", "auth_audit_access", "card_manifest", "replay_gc", "document_search", "comment_search", "scope_inbox", "projection", "answer_wake", "escalation", "card_lease", "observation", "heartbeat", "compact_migration", "compact_retired", "router", "watcher_health")
 	go loopstats.Run(maintenanceCtx, os.Stderr)
 	go primitiveStore.RunAskLifecycle(maintenanceCtx, func(err error) { fmt.Fprintln(os.Stderr, "ask lifecycle maintenance: retrying bounded batch") })
 	go primitiveStore.RunBriefMaintenance(maintenanceCtx, func(err error) { fmt.Fprintf(os.Stderr, "brief maintenance: %v\n", err) })
@@ -642,15 +611,6 @@ func main() {
 	documentHistoryDone := make(chan struct{})
 	go func() {
 		defer close(documentHistoryDone)
-		// Moving edges advances the authorization epoch, which would restart
-		// compact access certification; let a resumed certification finish.
-		if compactWait != nil {
-			select {
-			case <-compactWait:
-			case <-maintenanceCtx.Done():
-				return
-			}
-		}
 		workspace.RunDocumentAccessHistoryMaintenance(maintenanceCtx, func(err error) {
 			fmt.Fprintf(os.Stderr, "document access history maintenance: retrying bounded batch: %v\n", err)
 		})
@@ -659,15 +619,6 @@ func main() {
 	authAuditDone := make(chan struct{})
 	go func() {
 		defer close(authAuditDone)
-		// Deleting audit filter edges advances the authorization epoch, which
-		// would restart compact access certification; let a resumed run finish.
-		if compactWait != nil {
-			select {
-			case <-compactWait:
-			case <-maintenanceCtx.Done():
-				return
-			}
-		}
 		workspace.RunAuthAuditAccessMaintenance(maintenanceCtx, func(err error) {
 			fmt.Fprintf(os.Stderr, "auth audit access maintenance: retrying bounded batch: %v\n", err)
 		})
@@ -676,28 +627,18 @@ func main() {
 	cardManifestDone := make(chan struct{})
 	go func() {
 		defer close(cardManifestDone)
-		// Pruning an artifact advances the authorization epoch, which would
-		// restart compact access certification; let a resumed certification finish.
-		if compactWait != nil {
-			select {
-			case <-compactWait:
-			case <-maintenanceCtx.Done():
-				return
-			}
-		}
 		workspace.RunCardManifestMaintenance(maintenanceCtx, func(err error) {
 			fmt.Fprintf(os.Stderr, "card manifest maintenance: %v\n", err)
 		})
 	}()
 	defer func() { maintenanceCancel(); <-cardManifestDone }()
-	go server.RunCurationFormulaLoop(maintenanceCtx, primitiveStore, func(err error) { fmt.Fprintf(os.Stderr, "curation formula pass: %v\n", err) })
 
-	replayGCDone := make(chan struct{})
+	storageMaintenanceDone := make(chan struct{})
 	go func() {
-		defer close(replayGCDone)
-		storage.RunReplayReceiptMaintenance(maintenanceCtx, workspace.DB(), func(error) { fmt.Fprintln(os.Stderr, "replay receipt maintenance: retrying bounded batch") })
+		defer close(storageMaintenanceDone)
+		runStorageMaintenance(maintenanceCtx, workspace, blobBackendImpl)
 	}()
-	defer func() { maintenanceCancel(); <-replayGCDone }()
+	defer func() { maintenanceCancel(); <-storageMaintenanceDone }()
 	commentSearchDone := make(chan struct{})
 	documentSearchDone := make(chan struct{})
 	go func() {
@@ -735,6 +676,7 @@ func main() {
 		LinkBase:      publicWebUIWorkspaceURL,
 		DigestHourUTC: envInt("ANX_DIGEST_HOUR_UTC", delivery.DefaultDigestHourUTC),
 		CanRead:       server.NewEscalationReadCheck(primitiveStore),
+		ExpireAsks:    primitiveStore.ExpireDueAsksAndAccessRequests,
 	}
 	go escalator.Run(maintenanceCtx)
 	// The lease clock records each expired work lease once and wakes the
@@ -748,83 +690,7 @@ func main() {
 	if observationRuntime != nil {
 		go observationRuntime.Run(maintenanceCtx)
 	}
-	heartbeatURL := strings.TrimSpace(os.Getenv("ANX_HEARTBEAT_PUBLISHER_URL"))
-	if heartbeatURL == "" {
-		fmt.Println("heartbeat publisher: disabled (ANX_HEARTBEAT_PUBLISHER_URL unset)")
-	} else {
-		serviceIdentityID := strings.TrimSpace(os.Getenv("ANX_WORKSPACE_SERVICE_ID"))
-		serviceIdentityPrivateKeyB64 := strings.TrimSpace(os.Getenv("ANX_WORKSPACE_SERVICE_PRIVATE_KEY"))
-		if serviceIdentityID == "" || serviceIdentityPrivateKeyB64 == "" {
-			fmt.Fprintln(os.Stderr, "heartbeat publisher: ANX_HEARTBEAT_PUBLISHER_URL is set but ANX_WORKSPACE_SERVICE_ID and ANX_WORKSPACE_SERVICE_PRIVATE_KEY are required")
-			os.Exit(1)
-		}
-		serviceIdentityPrivateKey, err := base64.StdEncoding.DecodeString(serviceIdentityPrivateKeyB64)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "heartbeat publisher: invalid ANX_WORKSPACE_SERVICE_PRIVATE_KEY: %v\n", err)
-			os.Exit(1)
-		}
-		if len(serviceIdentityPrivateKey) != ed25519.PrivateKeySize {
-			fmt.Fprintf(os.Stderr, "heartbeat publisher: invalid ANX_WORKSPACE_SERVICE_PRIVATE_KEY length %d (expected %d)\n", len(serviceIdentityPrivateKey), ed25519.PrivateKeySize)
-			os.Exit(1)
-		}
-
-		heartbeatInterval := envDuration("ANX_HEARTBEAT_INTERVAL", heartbeat.DefaultInterval)
-		if heartbeatInterval <= 0 {
-			heartbeatInterval = heartbeat.DefaultInterval
-		}
-		heartbeatAudience := envString("ANX_HEARTBEAT_AUDIENCE", heartbeat.DefaultAudience)
-
-		publisher := &heartbeat.Publisher{
-			URL:         heartbeatURL,
-			Audience:    heartbeatAudience,
-			WorkspaceID: workspaceID,
-			Interval:    heartbeatInterval,
-			Identity: heartbeat.Identity{
-				ID:         serviceIdentityID,
-				PrivateKey: ed25519.PrivateKey(serviceIdentityPrivateKey),
-			},
-			Snapshot: func(ctx context.Context) heartbeat.Snapshot {
-				healthSummary := map[string]any{"ok": true}
-				if err := workspace.Ping(ctx); err != nil {
-					healthSummary["ok"] = false
-					healthSummary["storage_error"] = err.Error()
-				}
-				if err := sidecarHost.Ready(ctx); err != nil {
-					healthSummary["ok"] = false
-					healthSummary["sidecars_error"] = err.Error()
-				}
-
-				projectionSummary := map[string]any{}
-				if projectionMaintainer != nil {
-					projectionSummary = asMapAny(projectionMaintainer.Snapshot(ctx, time.Now().UTC()))
-				}
-
-				usageSummary := map[string]any{}
-				if usage, err := primitiveStore.GetMaintenanceWorkspaceUsageSummary(ctx); err != nil {
-					usageSummary["error"] = err.Error()
-				} else {
-					usageSummary = asMapAny(usage)
-				}
-
-				// Counts and times only; never titles or refs.
-				attentionSummary, err := (delivery.Store{DB: workspace.DB(), CanRead: server.NewEscalationReadCheck(primitiveStore)}).AttentionSummary(ctx, time.Now().UTC())
-				if err != nil {
-					attentionSummary = nil
-				}
-				return heartbeat.Snapshot{
-					Version:                      coreVersion,
-					Build:                        coreVersion,
-					HealthSummary:                healthSummary,
-					ProjectionMaintenanceSummary: projectionSummary,
-					UsageSummary:                 usageSummary,
-					ActiveStreamCount:            stream.Snapshot(),
-					AttentionSummary:             attentionSummary,
-				}
-			},
-		}
-		go publisher.Run(maintenanceCtx)
-		fmt.Printf("heartbeat publisher: enabled (url=%s, workspace_id=%s, identity=%s, interval=%s)\n", heartbeatURL, workspaceID, serviceIdentityID, heartbeatInterval)
-	}
+	startHeartbeatPublisher(maintenanceCtx, workspaceID, coreVersion, workspace, sidecarHost, projectionMaintainer, primitiveStore)
 	go runDailyAtUTC(maintenanceCtx, 3, 15, func(jobCtx context.Context) {
 		if err := (&series.Store{DB: workspace.DB(), Auth: authStore}).Compact(jobCtx, time.Now().UTC()); err != nil {
 			fmt.Fprintf(os.Stderr, "series retention: %v\n", err)

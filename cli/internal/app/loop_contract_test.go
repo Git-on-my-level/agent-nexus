@@ -158,7 +158,7 @@ func TestWarningsDocListsEveryWarning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := regexp.MustCompile("^\\|\\s*`?([a-z_]+)`?\\s*\\|\\s*([^|]+?)\\s*\\|\\s*`([^`]+)`\\s*\\|")
+	row := regexp.MustCompile("^\\|\\s*`?([a-z0-9_]+)`?\\s*\\|\\s*([^|]+?)\\s*\\|\\s*`([^`]+)`\\s*\\|")
 	triggers := map[string]string{}
 	for _, line := range strings.Split(string(raw), "\n") {
 		if m := row.FindStringSubmatch(line); m != nil {
@@ -173,17 +173,24 @@ func TestWarningsDocListsEveryWarning(t *testing.T) {
 		"note_promise_kept":           "promise kept: report progress by 2026-11-02T00:00:00Z; pass --next to change it or --met if this note fulfils it",
 		"ask_already_open":            "this question on this card is already open; nothing new was filed",
 		"ask_already_answered":        "this question on this card is already answered; pass --again only if the facts changed",
-		"ask_prior_ruling":            "this card has a recorded ruling; check it still leaves this open: Decided by Dana: ship",
 		"note_beyond_horizon":         "--next 5d is beyond the 2-day horizon; promise a nearer checkpoint",
 		"note_moved_without_evidence": "promise moved without evidence; only an --evidence ref resets the clock",
-		"ask_no_deadline":             "no --by or --blocks; this sorts below every decision with a deadline or blocked work",
 		"ask_overtaken_subject":       "merged since the subject last moved",
-		"ask_auto_created_card":       "No --subject-ref: created card:x on board:tasks",
 	}
+	stale := staleRulingProjectionWarning("https://workspace.example.com", rulingProjection{})
+	messages[stale.Code] = stale.Message
+	unavailable := unavailableRulingProjectionWarning("https://workspace.example.com")
+	messages[unavailable.Code] = unavailable.Message
+	collision := rulingNameCollisionWarning("R1", []string{"https://one.example.com", "https://two.example.com"})
+	messages[collision.Code] = collision.Message
+	legacyImport := rulingImportV1Warning()
+	messages[legacyImport.Code] = legacyImport.Message
+
 	ruling := map[string]any{"ref": "ruling:r1", "question": "Rerun the diagnostic?", "answer": "Yes"}
 	covered, _ := askRedirectResult(map[string]any{"answered_by_ruling": true, "ruling": ruling}, "card:x", "ask")
-	told, _ := askRedirectResult(map[string]any{"redirected": "tell", "ruling": ruling}, "card:x", "ask")
-	for _, w := range append(append(append(covered.Warnings, told.Warnings...), similarRulingWarning([]map[string]any{ruling})...), goalNeedsHumanWarning("card:x")) {
+	told, _ := askRedirectResult(map[string]any{"redirected": "tell", "ruling": map[string]any{"ref": "ruling:r2", "kind": "not_a_decision"}}, "card:x", "ask")
+	tooFew, _ := askRedirectResult(map[string]any{"redirected": "tell", "event": map[string]any{"id": "fyi-1", "type": "message_posted"}}, "card:x", "ask")
+	for _, w := range append(append(append(covered.Warnings, told.Warnings...), tooFew.Warnings...), goalNeedsHumanWarning("card:x")) {
 		messages[w.Code] = w.Message
 	}
 	for _, w := range workCreateWarningsFor("Fix flaky BLE test", func() []map[string]any {

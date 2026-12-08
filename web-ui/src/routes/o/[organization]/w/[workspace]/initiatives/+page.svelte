@@ -50,7 +50,6 @@
     beforeCardRefForInsert,
     boardPhasePeers,
   } from "$lib/workBoardDrag.js";
-  import { requestedDecisionMap } from "$lib/taskBoardMove.js";
 
   import { durableForm } from "$lib/actions/durableForm.js";
   import { localWorkScope } from "$lib/localWorkScope.js";
@@ -74,7 +73,6 @@
     onWorkspaceViewsDenied,
   } from "$lib/workspaceViewCache.js";
   import { reliableRead } from "$lib/reliableRead.js";
-  import { listAllPages } from "$lib/inboxSources.js";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
   let listController;
   let pendingLiveRead = null;
@@ -86,12 +84,9 @@
     nextCursor = $state(""),
     loaded = $state(false),
     now = $state(Date.now());
-  let requested = $state({});
   let boards = $state([]);
   // Board titles are fetched once for layout labels.
   let boardsRequested = false;
-  let decisions = $state([]);
-  let decisionsLoaded = false;
   let shortcutsOpen = $state(false);
   let moveError = $state("");
   let sessionExpired = $state(false);
@@ -264,10 +259,6 @@
       (humanOnly ? 1 : 0) +
       (initiativesOnly ? 1 : 0),
   );
-  let actions = $state([]);
-  let requestedDecisions = $derived(
-    requestedDecisionMap(decisions, records, actions),
-  );
   let search = $state("");
   $effect(() => {
     search = filters.q;
@@ -352,8 +343,7 @@
     const id = ++requestId;
     loading = true;
     if (!live) error = "";
-    // Board labels and Requested badges do not need the rows: read at once.
-    if (!decisionsLoaded) void loadDecisions();
+    // Board labels can load alongside the rows.
     if (!boardsRequested) void loadBoards();
     try {
       if (scanAll && !append) {
@@ -411,7 +401,7 @@
     } catch (err) {
       if (id === requestId && scope === readerScopeKey() && !signal.aborted) {
         // Re-arm the side reads so a retry reads them again too.
-        decisionsLoaded = boardsRequested = false;
+        boardsRequested = false;
         reconnecting = false;
         error = errorMessage(err);
         sessionExpired = isSessionExpired(err);
@@ -442,42 +432,6 @@
     } catch {
       // Fail soft: the Board column falls back to the board_ref slug.
     }
-  }
-  const DECISION_PREFETCH_PAGES = 25;
-  /*
-   * Read the proposals whatever the PM state says. A PM runs on the reader's
-   * own computer, so one can be absent while proposals it filed earlier still
-   * wait for a yes — and the "Requested" badge is how the reader finds them.
-   * Only the PM affordances are gated.
-   */
-  async function loadDecisions() {
-    decisionsLoaded = true;
-    // Follow the cursor so the Requested badge does not miss a request past
-    // the first page. Pages are newest first, so at the ceiling only the
-    // oldest go unbadged; the Inbox still lists them. Both feeds read at
-    // once, and each fails soft on its own (the badge link degrades).
-    const all = (list) =>
-      listAllPages(
-        (cursor) => list({ limit: 200, cursor }),
-        "items",
-        DECISION_PREFETCH_PAGES,
-      );
-    await Promise.all([
-      all((o) => coreClient.listPmDecisions(o))
-        .then((result) => {
-          decisions = result.items;
-          if (result.has_more)
-            console.warn(
-              `Requested badges cover the newest ${result.items.length} decisions; older ones are not badged.`,
-            );
-        })
-        .catch(() => {}),
-      all((o) => coreClient.listPmActions(o))
-        .then((result) => {
-          actions = result.items;
-        })
-        .catch(() => {}),
-    ]);
   }
   function setMoveNotice(notice, { pointer = false } = {}) {
     moveNotice = notice;
@@ -604,7 +558,7 @@
     if (!isNexusOwned(work) && !draft.approved) {
       if (
         !window.confirm(
-          `Request moving “${work.title}” to ${label(phase)} at ${sourceLabel(work.source)}? You approve the request in Decide.`,
+          `Request moving “${work.title}” to ${label(phase)} at ${sourceLabel(work.source)}? This posts a note on the initiative.`,
         )
       )
         return;
@@ -620,6 +574,10 @@
         draftTarget: "tasks:move",
         href: workspaceHref("/initiatives?view=board"),
       });
+      // Done keeps the evidence composer for retries and other tabs. Any other
+      // sent move would otherwise block the next card with "Finish or discard
+      // the saved move".
+      if (phase !== "done") evidenceFor = null;
       setMoveNotice(
         { text: `Saved move to ${label(phase)}. Waiting for confirmation.` },
         { pointer },
@@ -715,11 +673,10 @@
       const entry = event.detail;
       if (entry?.scope !== $localWorkScope || !isTaskMove(entry)) return;
       const { work, phase, undo } = entry.draft;
-      // The receipt proves delivery; refreshed reads decide current phase and
-      // decision state, which may already have advanced since that receipt.
+      // The receipt confirms the write. The refreshed read supplies the current
+      // phase, which may already have advanced since that receipt.
       void load(false, filters, { live: true });
       void loadBoards();
-      void loadDecisions();
       setMoveNotice(
         entry.operation === "cards.move"
           ? {
@@ -744,8 +701,7 @@
                     },
             }
           : {
-              text: `Move request confirmed. Review it in Decide.${entry.result.decision.supersedes ? " This replaced an earlier proposal for this initiative." : ""}`,
-              href: workspaceHref("/decide"),
+              text: `Posted the move request on “${work.title}”.`,
             },
         { pointer: entry.draft.pointer },
       );
@@ -1342,8 +1298,6 @@
       closedHref={queryHref({ closed: showClosed ? "" : "1" })}
       {workspaceHref}
       {now}
-      {requested}
-      {requestedDecisions}
       {boardTitles}
       truncated={Boolean(nextCursor)}
       onMove={moveTask}

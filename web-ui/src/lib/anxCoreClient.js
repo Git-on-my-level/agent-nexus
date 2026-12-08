@@ -8,6 +8,7 @@ import { getExpectedCommandRegistryDigest } from "./commandRegistryDigest.js";
 import { EXPECTED_SCHEMA_VERSION, normalizeBaseUrl } from "./config.js";
 import { appPath } from "./workspacePaths.js";
 import { rulingCommands } from "./anxCoreClientRulings.js";
+import { batchCommands } from "./anxCoreClientBatches.js";
 
 const commandRegistryByID = new Map(
   commandRegistry.map((command) => [command.command_id, command]),
@@ -264,8 +265,7 @@ function buildRawRequestError(
   );
   requestError.status = status;
   requestError.details = details;
-  // The parsed error body keeps structured details (for example the id of
-  // an existing decision on a 409) that the message text flattens.
+  // Parsed error body keeps details the message text flattens.
   requestError.body = body;
   return requestError;
 }
@@ -345,6 +345,11 @@ const adapterCommandTable = [
     (filters = {}) => ({ options: q(filters) }),
   ],
   [
+    "respondInboxItems",
+    "inbox.respond_many",
+    (items) => ({ options: b({ items }) }),
+  ],
+  [
     "setWorkspaceDashboard",
     "workspace.dashboard.set",
     (payload) => ({ options: b(payload) }),
@@ -361,12 +366,8 @@ const adapterCommandTable = [
     (payload) => ({ options: b(payload) }),
   ],
   ["listWork", "work.list", (filters) => ({ options: q(filters) })],
-  // One request per page for every ref a page is about to chip, which is what
-  // keeps a table of chips off an N+1. The contract caps a batch at 200.
   ["resolveRefs", "refs.resolve", (refs) => ({ options: b({ refs }) })],
   ["getCardPlan", "plan.show", (cardId) => p(pathParams({ card_id: cardId }))],
-  // Only the grouping outbox writes a plan: it removes the one step a group
-  // added. Svelte surfaces must not send plans directly.
   [
     "setCardPlan",
     "plan.set",
@@ -387,12 +388,6 @@ const adapterCommandTable = [
   ["workTree", "work.tree", (filters) => ({ options: q(filters) })],
   ["resolveWorkPath", "work.resolve", (path) => ({ options: q({ path }) })],
   ["whereWork", "work.where", (filters) => ({ options: q(filters) })],
-  [
-    "groupWork",
-    "work.group",
-    (ref, payload) => pb(pathParams({ card_ref: ref }), payload),
-    true,
-  ],
   [
     "foldWork",
     "work.fold",
@@ -441,50 +436,8 @@ const adapterCommandTable = [
     true,
   ],
   ["getWorkCapabilities", "work.capabilities"],
-  ["getPmContext", "pm.context", (filters) => ({ options: q(filters) })],
-  [
-    "listPmDecisions",
-    "pm.decisions.list",
-    (filters) => ({ options: q(filters) }),
-  ],
-  [
-    "createPmDecision",
-    "pm.decisions.create",
-    (payload) => ({ options: b(payload) }),
-  ],
-  [
-    "getPmDecision",
-    "pm.decisions.get",
-    (id) => p(pathParams({ decision_id: id })),
-  ],
-  [
-    "answerPmDecision",
-    "pm.decisions.answer",
-    (id, payload) => pb(pathParams({ decision_id: id }), payload),
-  ],
-  [
-    "ungroupCurationBatch",
-    "curation.ungroup",
-    (payload) => ({ options: b(payload) }),
-  ],
-  [
-    "dispatchPmDecision",
-    "pm.decisions.dispatch",
-    (id, payload = {}) => pb(pathParams({ decision_id: id }), payload),
-  ],
-  ["listPmActions", "pm.actions.list", (filters) => ({ options: q(filters) })],
-  ["getPmAction", "pm.actions.get", (id) => p(pathParams({ action_id: id }))],
-  [
-    "reconcilePmAction",
-    "pm.actions.reconcile",
-    (id, payload = {}) => pb(pathParams({ action_id: id }), payload),
-  ],
-  [
-    "acknowledgePmAction",
-    "pm.actions.acknowledge",
-    (id, payload = {}) => pb(pathParams({ action_id: id }), payload),
-  ],
   ...rulingCommands(q, b, pb, pathParams),
+  ...batchCommands(b),
   ["getVersion", "meta.version"],
   ["getHandshake", "meta.handshake"],
   ["createActor", "actors.create", (payload) => ({ options: b(payload) })],
@@ -620,7 +573,7 @@ const adapterCommandTable = [
   [
     "denyAccessRequest",
     "auth.access-requests.deny",
-    (requestId) => pb(pathParams({ request_id: requestId }), {}),
+    (id, body = {}) => pb(pathParams({ request_id: id }), body),
   ],
   ["getNotificationSettings", "notifications.settings.get"],
   [
@@ -909,12 +862,17 @@ const adapterCommandTable = [
     true,
   ],
   ["listInboxItems", "inbox.list", (filters) => ({ options: q(filters) })],
-  /*
-   * One ask's durable outcome: status, staleness, the task decision the answer
-   * recorded and its delivery rows. Indexed point lookups in core, bounded to
-   * 32 deliveries; the Inbox reads it for the selected item only.
-   */
   ["getAsk", "asks.get", (askRef) => p(pathParams({ ask_id: askRef }))],
+  [
+    "getBriefDecision",
+    "brief.decisions.get",
+    (id) => p(pathParams({ ask_id: id })),
+  ],
+  [
+    "listBriefDecisions",
+    "brief.decisions.list",
+    (filters = {}) => ({ options: q(filters) }),
+  ],
   [
     "createBoard",
     "boards.create",

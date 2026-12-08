@@ -673,7 +673,7 @@ func (s *Store) createHostTx(ctx context.Context, tx Transaction, in HostEnrollm
 		if count > 0 {
 			return Host{}, ErrAgentHandleTaken
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE agents SET username=?,updated_at=?,metadata_json=json_set(metadata_json,'$.auth_admin',false,'$.auth_method','host_assertion') WHERE id=? AND revoked_at IS NULL`, handle, now, a.AgentID)
+		res, err := tx.ExecContext(ctx, `UPDATE agents SET username=?,updated_at=?,metadata_json=json_set(metadata_json,'$.auth_admin',false,'$.grants',json('[]'),'$.auth_method','host_assertion') WHERE id=? AND revoked_at IS NULL`, handle, now, a.AgentID)
 		if err != nil {
 			return Host{}, err
 		}
@@ -705,71 +705,7 @@ func (s *Store) createHostTx(ctx context.Context, tx Transaction, in HostEnrollm
 	}
 	return Host{ID: id, KeyID: keyID}, nil
 }
-func (s *Store) GetHost(ctx context.Context, id string) (Host, error) {
-	var h Host
-	var adapters string
-	var revoked sql.NullString
-	err := resourceaccess.NewDB(s.db).QueryRowContext(ctx, `SELECT h.id,h.slug,h.display_name,h.os_user,h.hostname,h.discovered_adapters_json,h.created_at,h.revoked_at,COALESCE((SELECT id FROM host_keys WHERE host_id=h.id ORDER BY created_at DESC LIMIT 1),'') FROM hosts h WHERE h.id=? OR h.slug=?`, id, id).Scan(&h.ID, &h.Slug, &h.DisplayName, &h.OSUser, &h.Hostname, &adapters, &h.CreatedAt, &revoked, &h.KeyID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return h, ErrHostNotFound
-	}
-	if err != nil {
-		return h, err
-	}
-	h.Ref = "host:" + h.ID
-	h.Handle = h.Slug
-	if revoked.Valid {
-		h.RevokedAt = &revoked.String
-	}
-	json.Unmarshal([]byte(adapters), &h.DiscoveredAdapters)
-	if h.DiscoveredAdapters == nil {
-		h.DiscoveredAdapters = []string{}
-	}
-	h.ExcludedNames = []string{}
-	h.Agents = []HostAgent{}
-	rows, err := resourceaccess.NewDB(s.db).QueryContext(ctx, `SELECT name FROM host_exclusions WHERE host_id=? ORDER BY name`, h.ID)
-	if err != nil {
-		return h, err
-	}
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			rows.Close()
-			return h, err
-		}
-		h.ExcludedNames = append(h.ExcludedNames, n)
-	}
-	rows.Close()
-	rows, err = resourceaccess.NewDB(s.db).QueryContext(ctx, `SELECT ha.name,ha.identity_kind,a.id,a.actor_id,a.username,a.revoked_at,ha.archived_at,`+wakePresenceSQL("ha.host_id", "a.actor_id")+` FROM host_agents ha JOIN agents a ON a.id=ha.agent_id WHERE ha.host_id=? ORDER BY ha.name`, h.ID)
-	if err != nil {
-		return h, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var a HostAgent
-		var rev, archived, expiry sql.NullString
-		if err := rows.Scan(&a.Name, &a.IdentityKind, &a.ID, &a.ActorID, &a.Handle, &rev, &archived, &expiry); err != nil {
-			return h, err
-		}
-		a.ArchivedAt = nullStringPtr(archived)
-		a.Ref = "actor:" + a.ActorID
-		a.HostID = &h.ID
-		a.HostSlug = &h.Slug
-		a.DisplayName = a.Name + " on " + h.Slug
-		a.State = "stale"
-		a.BridgeOnline = expiry.Valid && !expired(expiry.String) && h.RevokedAt == nil && !rev.Valid
-		for _, name := range h.ExcludedNames {
-			if name == a.Name {
-				a.BridgeOnline = false
-			}
-		}
-		if rev.Valid {
-			a.RevokedAt = &rev.String
-		}
-		h.Agents = append(h.Agents, a)
-	}
-	return h, rows.Err()
-}
+
 func (s *Store) ListHosts(ctx context.Context) ([]Host, error) {
 	rows, err := resourceaccess.NewDB(s.db).QueryContext(ctx, `SELECT id FROM hosts ORDER BY created_at DESC`)
 	if err != nil {
@@ -1066,7 +1002,6 @@ func (s *Store) RevokeHost(ctx context.Context, id string, admin Principal) (Hos
 			return h, err
 		}
 	}
-
 	if err = s.recordAuthAuditEventTx(ctx, tx, AuthAuditEventInput{EventType: "host_revoked", ActorAgentID: admin.AgentID, ActorActorID: admin.ActorID, Metadata: map[string]any{"host_id": h.ID}}); err != nil {
 		return h, err
 	}
@@ -1129,6 +1064,9 @@ func (s *Store) IssueHostAgentToken(ctx context.Context, hostID, keyID, name, si
 	var agentRevoked, archived, archiveReason sql.NullString
 	var similar []string // non-nil (maybe empty) only when this call registers the name
 	err = tx.QueryRowContext(ctx, `SELECT a.id,a.actor_id,ha.identity_kind,a.revoked_at,ha.archived_at,ha.archived_reason FROM host_agents ha JOIN agents a ON a.id=ha.agent_id WHERE ha.host_id=? AND ha.name=?`, id, name).Scan(&agentID, &actorID, &kind, &agentRevoked, &archived, &archiveReason)
+	if errors.Is(err, sql.ErrNoRows) && refuseNewHostPersona(ctx) {
+		return HostAgent{}, TokenBundle{}, &PersonaUnknownError{Name: name}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		handle := name + "." + slug
 		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM agents WHERE username=?`, handle).Scan(&count); err != nil {
@@ -1215,13 +1153,11 @@ func (s *Store) AgentHost(ctx context.Context, id string) (string, error) {
 	}
 	return host, err
 }
-
 func (s *Store) HostOwnsActor(ctx context.Context, hostID, actorID string) (bool, error) {
 	var count int
 	err := resourceaccess.NewDB(s.db).QueryRowContext(ctx, `SELECT COUNT(*) FROM host_agents ha JOIN agents a ON a.id=ha.agent_id JOIN hosts h ON h.id=ha.host_id WHERE h.id=? AND h.revoked_at IS NULL AND a.revoked_at IS NULL AND a.actor_id=?`, hostID, actorID).Scan(&count)
 	return count == 1, err
 }
-
 func (s *Store) GetDerivedAgent(ctx context.Context, agentID string) (HostAgent, error) {
 	hostID, err := s.AgentHost(ctx, agentID)
 	if err != nil {

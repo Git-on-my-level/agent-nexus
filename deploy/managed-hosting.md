@@ -106,6 +106,18 @@ The generated env file sets:
 For source-run or launchd deployments, use the same values from
 `config/env.production` when configuring the process.
 
+### Upgrading to a core with storage compression
+
+Phase 1 ships the readers and incremental vacuum changes. It keeps schema
+version 163 and writes raw values, so a workspace that has only used Phase 1
+and earlier releases can roll back directly to v0.13.86.
+
+Verify a pre-upgrade backup before Phase 2. Migration 164 rewrites SQLite
+triggers to use functions registered since Phase 1 in every compression mode.
+After migration 164, Phase 1 is the rollback target for the live workspace.
+Returning to v0.13.86 requires a verified pre-migration backup. See the
+[storage compression reference](../core/docs/storage-compression.md).
+
 ## Reverse proxy edge limits
 
 Core always enforces request-size limits and in-process route-class throttles.
@@ -125,7 +137,7 @@ http {
       proxy_pass http://127.0.0.1:8001;
     }
 
-    location ~ ^/(threads|topics|cards|boards|docs|artifacts|events|receipts|reviews|inbox/ack|derived/rebuild) {
+    location ~ ^/(threads|topics|cards|boards|docs|artifacts|events|receipts|reviews|inbox/ack|inbox/responses|derived/rebuild) {
       limit_req zone=anx_write burst=100 nodelay;
       proxy_pass http://127.0.0.1:8001;
     }

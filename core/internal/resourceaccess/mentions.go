@@ -86,6 +86,16 @@ func MentionRefBucketSQL(value string) string {
 	return "anx_resource_mention_ref_bucket(CAST(" + value + " AS BLOB))"
 }
 
+// ReferenceMentionBucket returns the conservative bucket for a typed identity.
+func ReferenceMentionBucket(ref string) string {
+	kind, id, _ := strings.Cut(ref, ":")
+	return kind + ":" + mentionBucket(id)
+}
+
+// ReferenceMentionBuckets returns candidate identity buckets for a prose atom.
+// A caller must still check the full boundary with TextHasReference.
+func ReferenceMentionBuckets(atom string) []string { return mentionBuckets(atom) }
+
 func init() {
 	sqlite.MustRegisterDeterministicScalarFunction("anx_resource_mention_ref_bucket", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 		ref, err := referenceBytes(args[0])
@@ -114,7 +124,7 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		b, _ := json.Marshal(mentionBuckets(atom))
+		b, _ := json.Marshal(ReferenceMentionBuckets(atom))
 		return string(b), nil
 	})
 }

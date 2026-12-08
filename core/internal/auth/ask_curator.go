@@ -1,10 +1,11 @@
 package auth
 
 import (
-	"agent-nexus-core/internal/resourceaccess"
 	"context"
 	"database/sql"
 	"errors"
+
+	"agent-nexus-core/internal/resourceaccess"
 )
 
 // RequireAskCuratorTx checks current durable authority in the business write
@@ -14,7 +15,13 @@ func RequireAskCuratorTx(ctx context.Context, tx Transaction, actor Principal, r
 		return ErrAuthAdminRequired
 	}
 	if actor.ActorID != requester {
-		return requireAdministrationTx(ctx, tx, actor, false)
+		err := RequireGrantTx(ctx, tx, actor, GrantAskTriage)
+		if !errors.Is(err, ErrAuthAdminRequired) {
+			return err
+		}
+		// Keep the existing revise permission for agents with access.admin,
+		// including agents that still store it as the legacy auth_admin flag.
+		return RequireGrantTx(ctx, tx, actor, GrantAccessAdmin)
 	}
 	var id string
 	err := tx.QueryRowContext(resourceaccess.WithoutPolicy(ctx), `SELECT id FROM agents WHERE id=? AND actor_id=? AND revoked_at IS NULL`, actor.AgentID, actor.ActorID).Scan(&id)

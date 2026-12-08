@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"agent-nexus-core/internal/sqliteutil"
@@ -57,7 +58,9 @@ func loadSQLiteMaintenanceConfig() (sqliteMaintenanceConfig, error) {
 			enabled:            true,
 			minFreelistBytes:   defaultIncrementalVacuumMinFreelistBytes,
 			minFreelistPercent: defaultIncrementalVacuumMinFreelistPercent,
+			thresholdCapBytes:  defaultIncrementalVacuumThresholdCapBytes,
 			pages:              defaultIncrementalVacuumPages,
+			adaptive:           true,
 			busyTimeout:        defaultIncrementalVacuumBusyTimeout,
 		},
 	}
@@ -164,6 +167,8 @@ func loadSQLiteMaintenanceConfig() (sqliteMaintenanceConfig, error) {
 			return config, fmt.Errorf("invalid ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT: must be an integer from 0 to 100")
 		}
 		config.incrementalVacuum.minFreelistPercent = parsed
+		// An explicit share preserves the operator's two-threshold policy.
+		config.incrementalVacuum.thresholdCapBytes = 0
 	}
 	if value, ok := os.LookupEnv("ANX_SQLITE_INCREMENTAL_VACUUM_PAGES"); ok {
 		parsed, err := strconv.Atoi(strings.TrimSpace(value))
@@ -171,6 +176,7 @@ func loadSQLiteMaintenanceConfig() (sqliteMaintenanceConfig, error) {
 			return config, fmt.Errorf("invalid ANX_SQLITE_INCREMENTAL_VACUUM_PAGES: must be an integer from 1 to %d", maxIncrementalVacuumPages)
 		}
 		config.incrementalVacuum.pages = parsed
+		config.incrementalVacuum.adaptive = false
 	}
 	if value, ok := os.LookupEnv("ANX_SQLITE_INCREMENTAL_VACUUM_BUSY_TIMEOUT"); ok {
 		parsed, err := time.ParseDuration(strings.TrimSpace(value))
@@ -195,6 +201,10 @@ type walCheckpointResult struct {
 	checkpointedFrames int64
 }
 
+func (p walCheckpointResult) safeForMaintenance(walBytes, warnBytes int64) bool {
+	return p.busy == 0 && walBytes <= warnBytes
+}
+
 type walCheckpointExecutor interface {
 	Passive(ctx context.Context) (walCheckpointResult, error)
 	TruncateCheckpoint(ctx context.Context) (walCheckpointResult, error)
@@ -213,6 +223,8 @@ type walWatchdog struct {
 	done         chan struct{}
 	consecutive  int
 	warned       bool
+	lastPinned   atomic.Bool
+	vacuumPages  int
 }
 
 func newWALWatchdog(db *sql.DB, walPath string, config sqliteMaintenanceConfig) *walWatchdog {
@@ -251,8 +263,7 @@ func (w *Workspace) startWALWatchdog(config sqliteMaintenanceConfig, databasePat
 	watchdog := newWALWatchdog(w.db, databasePath+"-wal", config)
 	watchdog.cancel = cancel
 	watchdog.done = make(chan struct{})
-	w.walWatchdogCancel = cancel
-	w.walWatchdogDone = watchdog.done
+	w.walWatchdog = watchdog
 	go watchdog.run(ctx)
 }
 
@@ -274,7 +285,12 @@ func (w *walWatchdog) tick(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	defer w.reclaimIncremental(ctx)
+	safeToVacuum := false
+	defer func() {
+		if safeToVacuum {
+			w.reclaimIncremental(ctx)
+		}
+	}()
 	executor, err := w.openExecutor(ctx)
 	if err != nil {
 		w.recordFailure(ctx)
@@ -293,6 +309,7 @@ func (w *walWatchdog) tick(ctx context.Context) {
 		w.recordFailure(ctx)
 		return
 	}
+	safeToVacuum = !w.lastPinned.Load() && passive.safeForMaintenance(walBytes, w.config.warnBytes)
 	warn, truncate := w.evaluate(walBytes, passive)
 	if warn {
 		w.logf(
@@ -309,8 +326,10 @@ func (w *walWatchdog) tick(ctx context.Context) {
 
 func (w *walWatchdog) evaluate(walBytes int64, passive walCheckpointResult) (warn, truncate bool) {
 	valid := passive.busy == 0 && passive.logFrames >= 0 && passive.checkpointedFrames >= 0
-	pinned := valid && walBytes > w.config.warnBytes && passive.checkpointedFrames < passive.logFrames
-	if pinned {
+	if valid {
+		w.lastPinned.Store(walBytes > w.config.warnBytes && passive.checkpointedFrames < passive.logFrames)
+	}
+	if valid && w.lastPinned.Load() {
 		w.consecutive++
 		if w.consecutive >= w.config.pinnedRuns && !w.warned {
 			w.warned = true
@@ -347,9 +366,17 @@ func (w *walWatchdog) reclaimIncremental(ctx context.Context) {
 	defer func() {
 		_ = executor.Close(ctx)
 	}()
-	result, err := executor.Reclaim(ctx, w.config.incrementalVacuum)
+	config := w.config.incrementalVacuum
+	if config.adaptive && w.vacuumPages > 0 {
+		config.pages = w.vacuumPages
+	}
+	start := time.Now()
+	result, err := executor.Reclaim(ctx, config)
+	if config.adaptive && !result.skipped && ctx.Err() == nil {
+		w.vacuumPages = nextVacuumPageBudget(config.pages, result.reclaimed, time.Since(start), err)
+	}
 	if err != nil {
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && !compactMigrationRetryable(err) {
 			w.logf("anx-core: SQLite incremental vacuum failed stage=incremental_vacuum")
 		}
 		return

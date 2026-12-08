@@ -6,16 +6,26 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"agent-nexus-core/internal/resourceaccess"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
+var ErrMutationReplayConflict = fmt.Errorf("%w: idempotency key conflicts with an existing receipt", ErrConflict)
+
 // ExecuteWithReplay atomically commits an audited mutation and its public result.
 // Nested primitive transactions remain scoped savepoints, including default-board
 // creation, revision content and projection maintenance. No legacy ID adoption.
 func (s *Store) ExecuteWithReplay(ctx context.Context, scope, actor, key, hash string, status int, run func(context.Context) (map[string]any, error)) (IdempotencyReplay, error) {
+	return s.executeWithReplayStatus(ctx, scope, actor, key, hash, func(ctx context.Context) (int, map[string]any, error) {
+		out, err := run(ctx)
+		return status, out, err
+	})
+}
+
+func (s *Store) executeWithReplayStatus(ctx context.Context, scope, actor, key, hash string, run func(context.Context) (int, map[string]any, error)) (IdempotencyReplay, error) {
 	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
 		s.quotaMu.Lock()
 		defer s.quotaMu.Unlock()
@@ -32,14 +42,14 @@ func (s *Store) ExecuteWithReplay(ctx context.Context, scope, actor, key, hash s
 		err := tx.QueryRowContext(ctx, `SELECT request_hash,response_status,response_json FROM idempotency_replays WHERE scope=? AND actor_id=? AND request_key=?`, scope, actor, key).Scan(&out.RequestHash, &out.Status, &raw)
 		if err == nil {
 			if out.RequestHash != hash {
-				return ErrConflict
+				return ErrMutationReplayConflict
 			}
 			return decodeMutationReceipt([]byte(raw), &out.Response)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		response, err := run(ctx)
+		status, response, err := run(ctx)
 		if err != nil {
 			return err
 		}
@@ -53,7 +63,7 @@ func (s *Store) ExecuteWithReplay(ctx context.Context, scope, actor, key, hash s
 			// report an uncertain server failure; the transaction must roll back.
 			var constraint *sqlite.Error
 			if errors.As(err, &constraint) && (constraint.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE || constraint.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY) {
-				return ErrConflict
+				return ErrMutationReplayConflict
 			}
 			return err
 		}

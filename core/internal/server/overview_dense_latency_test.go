@@ -15,7 +15,6 @@ import (
 	"agent-nexus-core/internal/actors"
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/commandcenter"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/testsql"
@@ -161,7 +160,7 @@ func TestPerformanceOverviewDenseAccessWorkspaceLatency(t *testing.T) {
 	if err := env.workspace.DB().QueryRow(`SELECT count(*) FROM derived_inbox_items i JOIN threads t ON t.id=i.thread_id WHERE i.id='private-dense-inbox' AND json_extract(i.data_json,'$.title')='PrivateDenseSecret' AND json_extract(t.body_json,'$.pm_actor_id')=?`, "dense-agent-1-actor").Scan(&privateControls); err != nil || privateControls != 1 {
 		t.Fatalf("missing private inbox control: count=%d err=%v", privateControls, err)
 	}
-	for _, table := range []string{"resource_access_edges", "resource_access_exact_edges", "resource_access_mention_buckets", "resource_access_mentions", "resource_access_external_edges", "resource_access_identities", "ref_edges", "events", "threads", "cards", "artifacts", "actors", "agents", "derived_inbox_items", "work_observations", "work_metadata", "work_evidence_records", "auth_access_tokens", "auth_refresh_sessions", "inbox_hidden_subject_refs", "work_evidence_index", "idempotency_replays", "derived_topic_views"} {
+	for _, table := range []string{"resource_access_edges", "resource_access_compact_edges", "resource_access_mention_buckets", "resource_access_mentions", "resource_access_external_edges", "resource_access_identities", "ref_edges", "events", "threads", "cards", "artifacts", "actors", "agents", "derived_inbox_items", "work_observations", "work_metadata", "work_evidence_records", "auth_access_tokens", "auth_refresh_sessions", "inbox_hidden_subject_refs", "work_evidence_index", "idempotency_replays", "derived_topic_views"} {
 		var n int
 		if err = env.workspace.DB().QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil {
 			t.Fatal(err)
@@ -206,11 +205,7 @@ func TestPerformanceOverviewDenseAccessWorkspaceLatency(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 	store := primitives.NewTestStore(db, env.workspace.Layout().ArtifactContentDir)
 	authStore := auth.NewStore(db)
-	runtime, err := newOnboardedDecideRuntime(t, db, store, authStore, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(NewHandler("test", WithPrimitiveStore(store), WithAuthStore(authStore), WithActorRegistry(actors.NewStore(db)), WithRunStore(commandcenter.NewStore(db, commandcenter.SQLIdentities{DB: db})), WithDecideRuntime(runtime)))
+	server := httptest.NewServer(NewHandler("test", WithPrimitiveStore(store), WithAuthStore(authStore), WithActorRegistry(actors.NewStore(db)), WithRunStore(commandcenter.NewStore(db, commandcenter.SQLIdentities{DB: db}))))
 	t.Cleanup(server.Close)
 	for _, mode := range []string{"legacy", "scoped", "amplified"} {
 		if mode == "amplified" {
@@ -386,11 +381,7 @@ func TestOverviewPrivatePayloadExcludedAcrossEpochsAndInboxReaders(t *testing.T)
 		}
 	}
 	assertPrivateControls(t)
-	runtime, err := newOnboardedDecideRuntime(t, env.workspace.DB(), store, env.authStore, DecideRuntimeConfig{Decide: decide.Config{WorkspaceID: "ws_main"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(NewHandler("test", WithPrimitiveStore(store), WithAuthStore(env.authStore), WithActorRegistry(env.registry), WithRunStore(commandcenter.NewStore(env.workspace.DB(), commandcenter.SQLIdentities{DB: env.workspace.DB()})), WithDecideRuntime(runtime)))
+	server := httptest.NewServer(NewHandler("test", WithPrimitiveStore(store), WithAuthStore(env.authStore), WithActorRegistry(env.registry), WithRunStore(commandcenter.NewStore(env.workspace.DB(), commandcenter.SQLIdentities{DB: env.workspace.DB()}))))
 	t.Cleanup(server.Close)
 	for _, mode := range []string{"legacy", "scoped"} {
 		if mode == "scoped" {

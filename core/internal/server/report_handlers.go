@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"agent-nexus-core/internal/auth"
-	"agent-nexus-core/internal/decide"
 	"agent-nexus-core/internal/plans"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/resourceaccess"
@@ -104,7 +102,6 @@ func handlePreviewReport(w http.ResponseWriter, r *http.Request, opts handlerOpt
 const maxReportCandidates = 200
 
 type reportReader struct {
-	decisionLimit        int
 	activityRefs         []string
 	activityScoped       bool
 	activityScopePartial bool
@@ -125,10 +122,6 @@ type reportReader struct {
 	eventsRead           bool
 	eventsPartial        bool
 	eventsErr            error
-	decisionsRead        bool
-	decisions            []map[string]any
-	decisionsPartial     bool
-	decisionsErr         error
 }
 
 func reportActive(row map[string]any) bool {
@@ -653,19 +646,6 @@ func (reader *reportReader) activity(q reports.Query) (map[string]any, bool, err
 			items = append(items, item)
 		}
 	}
-	decisions, decisionsPartial, err := reader.decisionActivity()
-	if err != nil {
-		return nil, false, err
-	}
-	// The decision read is shared across panels; coalescing must not mutate
-	// its cached maps or inflate counts on the next panel.
-	for _, decision := range decisions {
-		copy := map[string]any{}
-		for key, value := range decision {
-			copy[key] = value
-		}
-		items = append(items, copy)
-	}
 	if err := reader.prepareActivityActors(items); err != nil {
 		return nil, false, err
 	}
@@ -688,68 +668,11 @@ func (reader *reportReader) activity(q reports.Query) (map[string]any, bool, err
 		}
 	}
 	items = filtered
-	partial := reader.activityScopePartial || reader.eventsPartial || decisionsPartial || len(items) > q.Limit
+	partial := reader.activityScopePartial || reader.eventsPartial || len(items) > q.Limit
 	if len(items) > q.Limit {
 		items = items[:q.Limit]
 	}
 	return map[string]any{"items": items}, partial, nil
-}
-
-// PM decisions are durable records rather than native events. Use the ordinary
-// permission-filtered service read; never inspect private conversation bodies.
-func (reader *reportReader) decisionActivity() ([]map[string]any, bool, error) {
-	if !reader.decisionsRead {
-		reader.decisionsRead = true
-		reader.decisions, reader.decisionsPartial, reader.decisionsErr = reader.readDecisionActivity()
-	}
-	return reader.decisions, reader.decisionsPartial, reader.decisionsErr
-}
-
-func (reader *reportReader) readDecisionActivity() ([]map[string]any, bool, error) {
-	items := []map[string]any{}
-	runtime := reader.opts.decideRuntime
-	if runtime == nil || runtime.Service == nil {
-		return items, false, nil
-	}
-	principal, ok := cachedAuthenticatedPrincipal(reader.r)
-	if !ok || principal == nil {
-		return nil, false, decide.ErrForbidden
-	}
-	p := decide.Principal{WorkspaceID: runtime.cfg.Decide.WorkspaceID, ActorID: principal.ActorID, Human: principal.PrincipalKind == string(auth.PrincipalKindHuman)}
-	limit := reader.decisionLimit
-	if limit <= 0 {
-		limit = maxReportCandidates
-	}
-	cursor := ""
-	for count := 0; count < limit; {
-		page, err := runtime.Service.DecisionPage(reader.r.Context(), p, limit, cursor)
-		if err != nil {
-			return nil, false, err
-		}
-		count += len(page.Items)
-		refs := []string{}
-		for _, d := range page.Items {
-			refs = append(refs, d.WorkRef)
-		}
-		if err := reader.prepareCardRefs(refs); err != nil {
-			return nil, false, err
-		}
-		for _, decision := range page.Items {
-			if !reader.activeRef(decision.WorkRef) {
-				continue
-			}
-			label := reader.labels[decision.WorkRef]
-			if label == "" {
-				label = "work"
-			}
-			items = append(items, map[string]any{"ref": "decision:" + decision.ID, "type": "decision_proposed", "summary": "Decision requested for " + label, "actor_id": decision.ProposedBy, "ts": decision.CreatedAt.Format(time.RFC3339Nano), "count": 1, "subject": map[string]any{"ref": decision.WorkRef, "title": label, "kind": "card"}, "verb": "requested a decision on", "detail": "", "impact": "normal"})
-		}
-		cursor = page.NextCursor
-		if cursor == "" {
-			break
-		}
-	}
-	return items, cursor != "", nil
 }
 
 func reportHasValue(row map[string]any, value string, keys ...string) bool {
