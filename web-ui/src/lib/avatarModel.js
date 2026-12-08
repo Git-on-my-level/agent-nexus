@@ -7,11 +7,8 @@ const AVATAR_PALETTE = [
   { bg: "bg-accent-soft", fg: "text-accent-text" },
   { bg: "bg-ok-soft", fg: "text-ok-text" },
   { bg: "bg-warn-soft", fg: "text-warn-text" },
-  { bg: "bg-sky-500/15", fg: "text-sky-300" },
-  { bg: "bg-rose-500/15", fg: "text-rose-300" },
-  { bg: "bg-violet-500/15", fg: "text-violet-300" },
-  { bg: "bg-teal-500/15", fg: "text-teal-300" },
-  { bg: "bg-fuchsia-500/15", fg: "text-fuchsia-300" },
+  { bg: "bg-danger-soft", fg: "text-danger-text" },
+  { bg: "bg-panel-hover", fg: "text-fg" },
 ];
 
 /** @param {unknown} input */

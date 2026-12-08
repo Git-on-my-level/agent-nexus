@@ -34,6 +34,8 @@ type inboxThreadStore interface {
 	GetInboxSettings(context.Context) (primitives.InboxSettings, error)
 	PutInboxSettings(context.Context, string, string) (primitives.InboxSettings, error)
 	StandingRulings(context.Context, bool) ([]primitives.StandingRuling, error)
+	RecordInboxDecideItem(context.Context, string, string, string, string) error
+	LookupInboxDecideItem(context.Context, string, string, string) (string, bool, error)
 }
 
 func requireInboxThreadStore(w http.ResponseWriter, opts handlerOptions) (inboxThreadStore, bool) {

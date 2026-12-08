@@ -782,11 +782,10 @@
     "max_rows": 1024,
     "authorized_status": 200,
     "unauthorized_status": 200,
-    "reason": "Returning scoped overview visit exercises compact digest and PM decision enrichment independently of shard order; private decision positive control is mandatory.",
+    "reason": "Returning scoped overview visit exercises compact digest independently of shard order.",
     "latency_ms": 500,
     "max_vm_steps": 50000,
-    "case": "returning-visit",
-    "must_contain": "decision:scale-target-decision"
+    "case": "returning-visit"
   },
   {
     "method": "GET",

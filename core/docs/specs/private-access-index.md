@@ -137,21 +137,15 @@ vertices. Investigate any difference before retiring either policy.
 
 `AccessScope` distinguishes the actor by root-owner equality and for direct
 recipient rows such as attention placements and dashboard pins. Exercise
-each distinct workspace actor ID, including agent actor IDs, retained text
-owners on either side and recipient IDs, plus anonymous and a synthetic
-unrelated actor. Agent IDs and usernames that resolve to the same actor have
-the same row authority. Auth-admin status bypasses the placement recipient
-test while preserving ordinary ownership checks. A nonempty actor equal to
-`PMActorID` ignores conditional roots in the internal scope API while still
-checking unconditional roots and recipient rules. HTTP authentication leaves
-that field empty. All unequal PM selections are equivalent.
+each distinct workspace actor ID, including agent actor IDs, retained text owners on either side and recipient IDs, plus
+anonymous and a synthetic unrelated actor. Agent IDs and usernames that resolve
+to the same actor have the same row authority. Auth-admin status bypasses the
+placement recipient test while preserving ordinary ownership checks.
 
-The harness expands both admin states and both applicable PM states, plus
-the trusted no-scope context. Within each admin and PM state, two nonempty
-actors share a representative when neither has a distinct comparison result
-against an owner, placement recipient or dashboard pin. PM-self disregards
-the owner comparison and auth-admin disregards placement recipients. Any
-mismatch is emitted for every member. The report maps each enumerated scope
+The harness expands both admin states plus the trusted no-scope context. Within
+each admin state, two nonempty actors share a representative when neither has a
+distinct comparison result against an owner, placement recipient or dashboard
+pin. Auth-admin disregards placement recipients. Any mismatch is emitted for
 to the representative that ran. The ungrouped switch evaluates each scope
 independently.
 

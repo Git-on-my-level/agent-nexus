@@ -291,4 +291,38 @@ func TestInboxThreadsComposeSettingsAndAskContinuation(t *testing.T) {
 	if !inboxContains(inboxThreadIDs(inboxThreadList(t, f, human, "inbox")), composed) {
 		t.Fatal("owner lost the private thread")
 	}
+
+	// F7: decide omitting optional inbox_item_id still replays 200 on retry.
+	askRef := f.fileAsk("Ship with omitted item id?", map[string]any{"response_proposals": []any{"Ship", "Hold"}})
+	decideBody := map[string]any{"proposal_index": 0, "request_key": "decide-omit-item-1"}
+	status, dec1 := hostHTTP(t, "POST", base+"/inbox/threads/"+askRef+"/decide", human, decideBody)
+	hostStatus(t, status, 200, dec1)
+	tid := anyString(inboxDetailThread(t, dec1)["thread_id"])
+	status, dec2 := hostHTTP(t, "POST", base+"/inbox/threads/"+tid+"/decide", human, decideBody)
+	hostStatus(t, status, 200, dec2)
+	if anyString(inboxDetailThread(t, dec2)["thread_id"]) != tid {
+		t.Fatalf("decide replay mismatch: %#v", dec2)
+	}
+
+	// F2: human reply naming a different To agent updates owner_agent.
+	agent2 := seedNotificationTestAgent(t, f.env, "compose.agent2")
+	status, rep := hostHTTP(t, "POST", base+"/inbox/threads/"+tid+"/reply", human, map[string]any{
+		"body": "Looping in agent 2.", "to_actor_id": agent2.ActorID, "request_key": "reply-handoff-1",
+	})
+	hostStatus(t, status, 200, rep)
+	ownerMap, _ := inboxDetailThread(t, rep)["owner_agent"].(map[string]any)
+	if anyString(ownerMap["id"]) != agent2.ActorID {
+		t.Fatalf("human reply with to_actor_id must update owner_agent: got %#v want %s", ownerMap, agent2.ActorID)
+	}
+
+	// F9: agent reroute moves an inbox/needs_human thread to waiting/waiting_on_agent.
+	tid2 := f.fileAsk("Needs reroute from agent?", nil)
+	status, rerouted := hostHTTP(t, "POST", base+"/inbox/threads/"+tid2+"/reroute", f.requester, map[string]any{
+		"to_actor_id": agent2.ActorID, "note": "Passing to agent 2", "request_key": "agent-reroute-1",
+	})
+	hostStatus(t, status, 200, rerouted)
+	rt := inboxDetailThread(t, rerouted)
+	if rt["mailbox"] != "waiting" || rt["turn"] != "waiting_on_agent" {
+		t.Fatalf("agent reroute must move thread to waiting/waiting_on_agent: %#v", rt)
+	}
 }

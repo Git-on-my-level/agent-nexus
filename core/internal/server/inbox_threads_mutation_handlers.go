@@ -396,10 +396,17 @@ func handleDecideInboxThread(w http.ResponseWriter, r *http.Request, opts handle
 		return
 	}
 	item := strings.TrimSpace(req.InboxItemID)
+	reqKey := strings.TrimSpace(req.RequestKey)
 	if st.OpenInboxItemID == "" || (item != "" && item != st.OpenInboxItemID) {
 		// A replay after the proposal closed still reaches respond, which
-		// returns the original result for the same request_key.
-		if item == "" || req.RequestKey == "" {
+		// returns the original result for the same request_key. When the
+		// caller omitted optional inbox_item_id, recover the recorded item.
+		if item == "" && reqKey != "" {
+			if prev, ok, lerr := store.LookupInboxDecideItem(r.Context(), st.ThreadID, reader, reqKey); lerr == nil && ok {
+				item = prev
+			}
+		}
+		if item == "" || reqKey == "" {
 			writeError(w, http.StatusConflict, "conflict", "the thread has no open proposal with that inbox_item_id")
 			return
 		}
@@ -430,12 +437,15 @@ func handleDecideInboxThread(w http.ResponseWriter, r *http.Request, opts handle
 		notify = "replacement"
 	}
 	status, body := callRespondInboxItem(r, opts, item, inboxRespondRequest{
-		IdempotencyKey: strings.TrimSpace(req.RequestKey), InboxItemID: item, ResponseText: text, Outcome: outcome,
+		IdempotencyKey: reqKey, InboxItemID: item, ResponseText: text, Outcome: outcome,
 		NotifyMode: notify, NotifyTargetActorID: strings.TrimPrefix(strings.TrimSpace(req.ToActorID), "actor:"),
 	})
 	if status < 200 || status >= 300 {
 		writeJSON(w, status, body)
 		return
+	}
+	if reqKey != "" {
+		_ = store.RecordInboxDecideItem(r.Context(), st.ThreadID, reader, reqKey, item)
 	}
 	writeInboxThreadResult(w, r, opts, store, http.StatusOK, st.ThreadID)
 }

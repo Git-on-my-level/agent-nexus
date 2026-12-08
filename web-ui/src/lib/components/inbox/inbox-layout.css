@@ -22,7 +22,8 @@
     --list-w: 292px;
     --reader-pad: 28px;
   }
-  .nx .composer:not(.is-open) .composer-to .host {
+  .nx .composer:not(.is-open) .composer-to .host,
+  .nx .thread-actions .tool-btn-label {
     display: none;
   }
 }
@@ -384,6 +385,7 @@
   align-items: center;
   gap: var(--space-6);
   min-width: 0;
+  overflow: hidden;
   color: var(--text-secondary);
   font-size: var(--text-sm);
   white-space: nowrap;

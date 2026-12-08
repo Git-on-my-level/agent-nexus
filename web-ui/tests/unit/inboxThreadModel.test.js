@@ -34,7 +34,7 @@ const iso = (minutesAgo) => new Date(NOW - minutesAgo * 60_000).toISOString();
 const claude = {
   id: "actor:claude",
   display: "claude",
-  host: "m5-mbp",
+  host: "dev-box",
   wake_state: "online",
   active_run: null,
 };
@@ -404,7 +404,7 @@ describe("recipients and mentions", () => {
 
   it("confirms delivery honestly", () => {
     expect(deliveredCopy(claude)).toEqual({
-      text: "Sent to claude on m5-mbp. Moved to Waiting.",
+      text: "Sent to claude on dev-box. Moved to Waiting.",
       tone: "",
     });
     expect(deliveredCopy(deepseek).tone).toBe("warn");

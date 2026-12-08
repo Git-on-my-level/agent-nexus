@@ -79,7 +79,18 @@ type InboxThreadListFilter struct {
 
 const inboxThreadColumns = `s.thread_id,s.mailbox,s.turn,s.subject,s.subject_ref,s.spawned_from_thread_id,s.owner_agent_actor_id,
 	s.participants_json,s.priority,s.decide_by,s.snoozed_until,s.resolved_at,s.resolved_by,s.unread_for_human,s.turn_count,
-	s.open_proposal_event_id,s.open_inbox_item_id,s.last_activity_at,s.last_actor_id,s.last_preview,s.summary_text,s.created_at,
+	s.open_proposal_event_id,s.open_inbox_item_id,s.last_activity_at,s.last_actor_id,
+	CASE WHEN EXISTS (
+		SELECT 1 FROM inbox_thread_entries e
+		WHERE e.thread_id=s.thread_id AND e.kind IN ('message','proposal')
+	) AND NOT EXISTS (
+		SELECT 1 FROM (
+			SELECT e.event_id FROM inbox_thread_entries e
+			WHERE e.thread_id=s.thread_id AND e.kind IN ('message','proposal')
+			ORDER BY e.ts DESC, e.event_id DESC LIMIT 1
+		) latest JOIN events ev ON ev.id=latest.event_id
+	) THEN '' ELSE s.last_preview END AS last_preview,
+	s.summary_text,s.created_at,
 	s.anchor_event_id,s.anchor_thread_id,s.recipient_actor_id,s.latest_proposal_event_id,
 	COALESCE((SELECT b.blocks_count FROM brief_asks b WHERE b.ask_id=s.open_proposal_event_id AND s.open_proposal_event_id<>''),0) AS blocks_count`
 

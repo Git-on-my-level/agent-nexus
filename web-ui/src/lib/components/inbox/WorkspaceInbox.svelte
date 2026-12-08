@@ -89,6 +89,8 @@
 
   const box = $page.url.searchParams.get("box");
   if (box) store.mailbox = normalizeMailbox(box);
+  const initiative = $page.url.searchParams.get("initiative");
+  if (initiative) store.query = initiative;
 
   // A deep link opens its thread and shows the mailbox it lives in.
   $effect(() => {

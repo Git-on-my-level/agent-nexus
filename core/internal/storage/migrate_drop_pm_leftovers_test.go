@@ -3,6 +3,9 @@ package storage_test
 import (
 	"context"
 	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"agent-nexus-core/internal/primitives"
@@ -49,6 +52,10 @@ func TestDropPMLeftoversFreshWorkspace(t *testing.T) {
 	defer ws.Close()
 	assertMigrationApplied(t, ws.DB(), 168)
 	assertNoPMLeftovers(t, ws.DB())
+	matches, err := filepath.Glob(filepath.Join(filepath.Dir(ws.Layout().DatabasePath), "pm-archive", "pm-records-v168-*"))
+	if err != nil || len(matches) != 0 {
+		t.Fatalf("fresh workspace must not create pm_records archive, got %v err=%v", matches, err)
+	}
 }
 
 func TestDropPMLeftoversUpgradeKeepsPrivateOwnerDenial(t *testing.T) {
@@ -104,6 +111,14 @@ func TestDropPMLeftoversUpgradeKeepsPrivateOwnerDenial(t *testing.T) {
 	defer ws.Close()
 	assertMigrationApplied(t, ws.DB(), 168)
 	assertNoPMLeftovers(t, ws.DB())
+	matches, err := filepath.Glob(filepath.Join(filepath.Dir(ws.Layout().DatabasePath), "pm-archive", "pm-records-v168-*.jsonl"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("expected archived pm_records file, got matches=%v err=%v", matches, err)
+	}
+	rawArchive, err := os.ReadFile(matches[0])
+	if err != nil || !strings.Contains(string(rawArchive), "decision-1") {
+		t.Fatalf("archived pm_records missing decision-1: %q err=%v", string(rawArchive), err)
+	}
 	for actor, want := range map[string]int{"owner": 1, "stranger": 0} {
 		var count int
 		scope := primitives.WithRequestAccessScope(ctx, primitives.AccessScope{ActorID: actor})

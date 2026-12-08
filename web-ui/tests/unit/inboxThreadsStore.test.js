@@ -11,13 +11,13 @@ const KEY = (id) => `${WS}|${id}`;
 const claude = {
   id: "actor:claude",
   display: "claude",
-  host: "m5-mbp",
+  host: "dev-box",
   wake_state: "online",
 };
 const codex = {
   id: "actor:codex",
   display: "codex",
-  host: "m5-mbp",
+  host: "dev-box",
   wake_state: "online",
 };
 
@@ -186,7 +186,7 @@ describe("threaded inbox store", () => {
     );
     expect(store.banner).toMatchObject({ resolve: true, next: true });
     expect(store.banner.text).toBe(
-      "Sent to claude on m5-mbp. Moved to Waiting.",
+      "Sent to claude on dev-box. Moved to Waiting.",
     );
     expect(store.pending[KEY("a")]).toBeUndefined();
     expect(await store.journal.pending("scope")).toEqual([]);
@@ -334,7 +334,7 @@ describe("threaded inbox store", () => {
       workspaceKey: WS,
       threadId: "a",
       body: { body: "from last visit", request_key: "orig-key" },
-      createdAt: 1,
+      createdAt: Date.now(),
     });
     const store = makeStore(core, journal);
     await store.actions.recover();
@@ -342,6 +342,28 @@ describe("threaded inbox store", () => {
       "orig-key",
     );
     expect(await journal.pending("scope")).toEqual([]);
+  });
+
+  it("reuses one request_key across retries of resolve", async () => {
+    const core = fakeCore([thread("a")]);
+    const keys = [];
+    const baseResolve = core.client.resolve.getMockImplementation();
+    core.client.resolve.mockImplementation(async (id, body) => {
+      keys.push(body.request_key);
+      if (keys.length === 1) {
+        throw Object.assign(new Error("timeout"), { uncertain: true });
+      }
+      return baseResolve(id, body);
+    });
+    const store = makeStore(core);
+    await store.refresh();
+    store.select(KEY("a"));
+    const pending = store.actions.resolve(KEY("a"));
+    await vi.runAllTimersAsync();
+    await pending;
+    expect(keys.length).toBe(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
   });
 
   it("routes replies to the composer override and reroutes ownership", async () => {

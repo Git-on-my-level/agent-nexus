@@ -27,7 +27,9 @@ export const QA_INBOX_SCENES = [
     workspaceMode: "workspace-default",
     briefState: "empty",
     waitFor: async (page) => {
-      await page.waitForSelector("text=Inbox is clear.");
+      await page.waitForSelector(
+        '[data-component="InboxZero"], .thread-list-empty',
+      );
     },
   },
   {
@@ -56,7 +58,9 @@ export const QA_INBOX_SCENES = [
     workspaceMode: "workspace-default",
     thresholdRatio: 0.018,
     waitFor: async (page) => {
-      await page.waitForSelector("text=Merge battery-v2 calibration?");
+      await page.waitForSelector(
+        'h1:has-text("Merge battery-v2 calibration?")',
+      );
       await page.waitForSelector("[data-component='ThreadReader']");
     },
   },

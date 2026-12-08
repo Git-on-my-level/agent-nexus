@@ -553,6 +553,10 @@
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-rail);
 }
+.nx.is-mobile.is-reading .bottom-bar,
+.nx.is-mobile.is-reading .nx-list-col {
+  display: none;
+}
 .nx .bottom-bar-item {
   flex: 1;
   display: flex;

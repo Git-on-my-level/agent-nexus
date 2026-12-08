@@ -56,6 +56,66 @@ type InboxTransitionInput struct {
 	ToActorID    string
 }
 
+func (s *Store) lookupInboxMutationReplay(ctx context.Context, m InboxMutation) (string, bool, error) {
+	if m.RequestKey == "" {
+		return "", false, nil
+	}
+	var hash, raw string
+	err := s.db.QueryRowContext(ctx, `SELECT request_hash,response_json FROM idempotency_replays WHERE scope=? AND actor_id=? AND request_key=?`, m.RequestScope, m.ActorID, m.RequestKey).Scan(&hash, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if hash != m.RequestHash {
+		return "", false, ErrInboxThreadReplayConflict
+	}
+	var stored struct {
+		ThreadID string `json:"thread_id"`
+	}
+	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
+		return "", false, err
+	}
+	return stored.ThreadID, true, nil
+}
+
+// RecordInboxDecideItem stores the resolved inbox_item_id for a decide
+// request_key so retries that omit optional inbox_item_id still replay cleanly.
+func (s *Store) RecordInboxDecideItem(ctx context.Context, threadID, actorID, requestKey, inboxItemID string) error {
+	if s == nil || s.db == nil || requestKey == "" || inboxItemID == "" {
+		return nil
+	}
+	raw, _ := json.Marshal(map[string]string{"inbox_item_id": inboxItemID})
+	_, err := s.db.ExecContext(ctx, `INSERT INTO idempotency_replays(scope,actor_id,request_key,request_hash,response_status,response_json) VALUES(?,?,?,?,200,?) ON CONFLICT(scope,actor_id,request_key) DO NOTHING`,
+		"inbox_thread_decide:"+threadID, actorID, requestKey, inboxItemID, string(raw))
+	return err
+}
+
+// LookupInboxDecideItem returns a previously resolved inbox_item_id for a
+// decide request_key on this thread.
+func (s *Store) LookupInboxDecideItem(ctx context.Context, threadID, actorID, requestKey string) (string, bool, error) {
+	if s == nil || s.db == nil || requestKey == "" {
+		return "", false, nil
+	}
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT response_json FROM idempotency_replays WHERE scope=? AND actor_id=? AND request_key=?`,
+		"inbox_thread_decide:"+threadID, actorID, requestKey).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	var stored struct {
+		InboxItemID string `json:"inbox_item_id"`
+	}
+	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
+		return "", false, err
+	}
+	return stored.InboxItemID, stored.InboxItemID != "", nil
+}
+
 func (s *Store) runInboxMutation(ctx context.Context, m InboxMutation, bytes int, fn func(*accessTx, string) (string, error)) (string, bool, error) {
 	if s == nil || s.db == nil {
 		return "", false, errors.New("primitives store database is not initialized")
@@ -63,6 +123,13 @@ func (s *Store) runInboxMutation(ctx context.Context, m InboxMutation, bytes int
 	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
 		s.quotaMu.Lock()
 		defer s.quotaMu.Unlock()
+	}
+	// Resolve idempotent replays before enforcing write quota so a committed
+	// write that exhausted remaining quota can still be replayed cleanly.
+	if threadID, found, err := s.lookupInboxMutationReplay(ctx, m); err != nil {
+		return "", false, err
+	} else if found {
+		return threadID, true, nil
 	}
 	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(bytes + 1024)}, blobLedgerWritePlan{}); err != nil {
 		return "", false, err
@@ -296,6 +363,10 @@ func (s *Store) ReplyInboxThread(ctx context.Context, m InboxMutation, threadID 
 		st.SnoozedUntil, st.ResolvedAt, st.ResolvedBy = "", "", ""
 		switch {
 		case m.ActorIsHuman:
+			if to := strings.TrimSpace(in.ToActorID); to != "" {
+				st.OwnerAgentActorID = to
+				st.Participants = addParticipant(st.Participants, to)
+			}
 			st.Mailbox, st.Turn, st.Unread = "waiting", "waiting_on_agent", false
 			if err := m.queueWakesTx(ctx, tx, st, event, m.ActorDisplay+" replied: "+text); err != nil {
 				return "", err
@@ -344,9 +415,7 @@ func (s *Store) TransitionInboxThread(ctx context.Context, m InboxMutation, thre
 			payload["from_actor_id"], payload["to_actor_id"], payload["note"] = st.OwnerAgentActorID, in.ToActorID, in.Note
 			st.OwnerAgentActorID = in.ToActorID
 			st.Participants = addParticipant(st.Participants, in.ToActorID)
-			if m.ActorIsHuman {
-				st.Mailbox, st.Turn, st.Unread, st.SnoozedUntil = "waiting", "waiting_on_agent", false, ""
-			}
+			st.Mailbox, st.Turn, st.Unread, st.SnoozedUntil = "waiting", "waiting_on_agent", false, ""
 		default:
 			return "", inboxThreadInvalid("unknown transition")
 		}

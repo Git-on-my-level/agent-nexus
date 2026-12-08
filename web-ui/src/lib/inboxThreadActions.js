@@ -2,7 +2,7 @@
  * Writes for the threaded Inbox. Rules from the product charter:
  *
  * - Reply and Pick never auto-advance and never resolve. The thread stays on
- *   screen, a banner confirms in place ("Sent to claude on m5-mbp. Moved to
+ *   screen, a banner confirms in place ("Sent to claude on dev-box. Moved to
  *   Waiting.") with Undo, Mark resolved and Next, and the row stays in the
  *   list marked "moved to Waiting" until the reader moves on.
  * - Reply, Pick, Compose and Fork carry text: each is written to the send
@@ -18,6 +18,7 @@ import {
   splitRowKey,
 } from "./inboxThreadModel.js";
 import { delay, newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
+import { autoRetryMaxAgeMs } from "./replayPolicy.js";
 
 export const UNDO_WINDOW_MS = 4000;
 
@@ -68,8 +69,10 @@ export function createInboxActions(store) {
         threadId,
         body: job.body,
         createdAt: store.now(),
+        holdUntil: store.now() + UNDO_WINDOW_MS,
       });
     } catch (error) {
+      if (job.proposalId) clearPick(job.proposalId);
       store.banner = {
         key: job.key,
         tone: "warn",
@@ -79,6 +82,7 @@ export function createInboxActions(store) {
       };
       return null;
     }
+    job.onJournaled?.();
     const id = job.body.request_key;
     setPending(job.key, [
       ...(store.pending[job.key] ?? []),
@@ -197,13 +201,13 @@ export function createInboxActions(store) {
       resolve: false,
       request_key: newRequestKey(),
     };
-    store.setDraft(key, "");
     return heldSend({
       key,
       action: "reply",
       body: payload,
       text: body,
       restoreDraft: body,
+      onJournaled: () => store.setDraft(key, ""),
       send: (b) => store.clientFor(key).reply(threadId, b),
     });
   }
@@ -219,13 +223,15 @@ export function createInboxActions(store) {
       if (store.justPicked === proposal.id) store.justPicked = "";
     }, 1100);
     const text = String(note ?? "").trim();
-    if (text) store.setDraft(key, "");
     return heldSend({
       key,
       action: "decide",
       proposalId: proposal.id,
       text: text ? `${option.label}\n\n${text}` : option.label,
       restoreDraft: text,
+      onJournaled: () => {
+        if (text) store.setDraft(key, "");
+      },
       body: {
         inbox_item_id: proposal.inbox_item_id,
         proposal_index: index,
@@ -273,9 +279,10 @@ export function createInboxActions(store) {
     const { threadId } = splitRowKey(key);
     const client = store.clientFor(key);
     if (!client) return;
+    const request_key = newRequestKey();
     try {
       const detail = await sendWithRetry(() =>
-        call(client, threadId, newRequestKey()),
+        call(client, threadId, request_key),
       );
       const leaving = Boolean(movedTo && movedTo !== store.mailbox);
       if (leaving && here) store.holdGhost(key, movedTo);
@@ -402,6 +409,11 @@ export function createInboxActions(store) {
       }
       for (const rec of rows) {
         const t = rec.threadId;
+        const key = rowKey(ws.key, t);
+        // Never race ahead of an active Undo hold window in this or another tab.
+        if (holds.has(key) || (rec.holdUntil && store.now() < rec.holdUntil)) {
+          continue;
+        }
         const send = {
           reply: (b) => ws.client.reply(t, b),
           decide: (b) => ws.client.decide(t, b),
@@ -409,17 +421,53 @@ export function createInboxActions(store) {
           compose: (b) => ws.client.compose(b),
         }[rec.action];
         if (!send) continue;
+        const text =
+          rec.body?.body || rec.body?.note || rec.body?.response_text || "";
+        const id = rec.body?.request_key || rec.target;
+        const ageMs =
+          typeof rec.createdAt === "number"
+            ? store.now() - rec.createdAt
+            : Infinity;
+        if (!(ageMs >= 0 && ageMs <= autoRetryMaxAgeMs)) {
+          const existing = store.pending[key] ?? [];
+          if (!existing.some((p) => p.id === id)) {
+            setPending(key, [
+              ...existing,
+              {
+                id,
+                body: text,
+                state: "failed",
+                action: rec.action,
+                target: rec.target,
+                scope: ws.scope ?? "",
+                error: "Saved on this device. Retry when ready.",
+              },
+            ]);
+          }
+          continue;
+        }
         try {
           await sendWithRetry(() => send(rec.body), { attempts: 2 });
           await store.journal.confirm(ws.scope ?? "", rec.target);
         } catch (error) {
           if (error?.uncertain) continue;
-          // Rejected for good: hand the words back instead of dropping them.
-          const words = rec.body?.body || rec.body?.note || "";
-          if (words && t !== "new") store.setDraft(rowKey(ws.key, t), words);
-          await store.journal
-            .confirm(ws.scope ?? "", rec.target)
-            .catch(() => {});
+          // Definitive failure: keep the journal record and surface it for
+          // explicit retry/edit instead of deleting unconfirmed user work.
+          const existing = store.pending[key] ?? [];
+          if (!existing.some((p) => p.id === id)) {
+            setPending(key, [
+              ...existing,
+              {
+                id,
+                body: text,
+                state: "failed",
+                action: rec.action,
+                target: rec.target,
+                scope: ws.scope ?? "",
+                error: error?.message || "This could not be sent.",
+              },
+            ]);
+          }
         }
       }
     }
