@@ -260,8 +260,8 @@ func TestCapturePreservesNamedArgumentBindingsForExplain(t *testing.T) {
 }
 
 func TestScaleCorpusMinimum(t *testing.T) {
-	if Rows < 4096 || PMRows < 1024 {
-		t.Fatal("scale corpus no longer exercises thousands of canonical records and each PM family")
+	if Rows < 4096 {
+		t.Fatal("scale corpus no longer exercises thousands of canonical records")
 	}
 }
 

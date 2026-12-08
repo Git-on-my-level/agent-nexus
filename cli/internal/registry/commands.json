@@ -3,7 +3,7 @@
   "contract_version": "0.6.0",
   "generated_by": "core/cmd/contract-gen",
   "extension_prefix": "x-anx-",
-  "command_count": 279,
+  "command_count": 292,
   "commands": [
     {
       "command_id": "access.index.status",
@@ -8514,6 +8514,11 @@
               "human_attention_retirement_audited",
               "human_attention_revised",
               "human_attention_withdrawn",
+              "inbox_thread_forked",
+              "inbox_thread_reopened",
+              "inbox_thread_rerouted",
+              "inbox_thread_resolved",
+              "inbox_thread_snoozed",
               "initiative_moved",
               "initiative_promoted",
               "initiative_retired",
@@ -10421,8 +10426,21 @@
         "inbox.list",
         "inbox.respond",
         "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
         "inbox.stream",
-        "inbox.summary"
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
       ],
       "go_method": "InboxGet",
       "ts_method": "inboxGet"
@@ -10451,8 +10469,21 @@
         "inbox.get",
         "inbox.respond",
         "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
         "inbox.stream",
-        "inbox.summary"
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
       ],
       "go_method": "InboxList",
       "ts_method": "inboxList"
@@ -10562,8 +10593,21 @@
         "inbox.get",
         "inbox.list",
         "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
         "inbox.stream",
-        "inbox.summary"
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
       ],
       "go_method": "InboxRespond",
       "ts_method": "inboxRespond"
@@ -10608,11 +10652,131 @@
         "inbox.get",
         "inbox.list",
         "inbox.respond",
+        "inbox.settings.get",
+        "inbox.settings.update",
         "inbox.stream",
-        "inbox.summary"
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
       ],
       "go_method": "InboxRespondMany",
       "ts_method": "inboxRespondMany"
+    },
+    {
+      "command_id": "inbox.settings.get",
+      "cli_path": "inbox settings get",
+      "group": "inbox",
+      "method": "GET",
+      "path": "/inbox/settings",
+      "operation_id": "getInboxSettings",
+      "summary": "Read workspace inbox settings",
+      "description": "Returns the optional default recipient that compose pre-fills.",
+      "why": "Know who a new message goes to by default.",
+      "input_mode": "none",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `{ default_recipient_actor_id, updated_at }`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Read-only; safe to call before composing.",
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxSettingsGet",
+      "ts_method": "inboxSettingsGet"
+    },
+    {
+      "command_id": "inbox.settings.update",
+      "cli_path": "inbox settings update",
+      "group": "inbox",
+      "method": "PUT",
+      "path": "/inbox/settings",
+      "operation_id": "updateInboxSettings",
+      "summary": "Update workspace inbox settings",
+      "description": "Sets or clears (null or empty) the default recipient. The recipient must be a registered agent actor. Human principals only.",
+      "why": "Let compose pre-fill the usual agent.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `{ default_recipient_actor_id, updated_at }`.",
+      "error_codes": [
+        "auth_required",
+        "human_required",
+        "invalid_token",
+        "invalid_request"
+      ],
+      "concepts": [
+        "inbox",
+        "write"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Needs a signed-in human session.",
+      "body_schema": {
+        "optional": [
+          {
+            "name": "default_recipient_actor_id",
+            "type": "any|string"
+          }
+        ]
+      },
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxSettingsUpdate",
+      "ts_method": "inboxSettingsUpdate"
     },
     {
       "command_id": "inbox.stream",
@@ -10644,7 +10808,20 @@
         "inbox.list",
         "inbox.respond",
         "inbox.respond_many",
-        "inbox.summary"
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
       ],
       "go_method": "InboxStream",
       "ts_method": "inboxStream"
@@ -10679,10 +10856,837 @@
         "inbox.list",
         "inbox.respond",
         "inbox.respond_many",
-        "inbox.stream"
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
       ],
       "go_method": "InboxSummary",
       "ts_method": "inboxSummary"
+    },
+    {
+      "command_id": "inbox.threads.create",
+      "cli_path": "inbox threads create",
+      "group": "inbox",
+      "method": "POST",
+      "path": "/inbox/threads",
+      "operation_id": "composeInboxThread",
+      "summary": "Compose a new inbox thread",
+      "description": "Creates a thread with its first message. A human composing to an agent wakes to_actor_id and the thread starts in waiting; an agent composing to the human starts it in inbox. to_actor_id defaults to the workspace default recipient when a human composes; without either the request is rejected. request_key replays the original result.",
+      "why": "Start a new conversation with one agent (or with the human) without filing a decision ask.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `InboxThreadDetail`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox",
+        "write"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Agents normally open a thread with `anx ask` when they need a decision; compose is for conversation.",
+      "body_schema": {
+        "required": [
+          {
+            "name": "body",
+            "type": "string"
+          },
+          {
+            "name": "subject",
+            "type": "string"
+          }
+        ],
+        "optional": [
+          {
+            "name": "decide_by",
+            "type": "string"
+          },
+          {
+            "name": "priority",
+            "type": "string",
+            "enum_values": [
+              "p0",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          {
+            "name": "request_key",
+            "type": "string"
+          },
+          {
+            "name": "subject_ref",
+            "type": "string"
+          },
+          {
+            "name": "to_actor_id",
+            "type": "string"
+          }
+        ]
+      },
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxThreadsCreate",
+      "ts_method": "inboxThreadsCreate"
+    },
+    {
+      "command_id": "inbox.threads.decide",
+      "cli_path": "inbox threads decide",
+      "group": "inbox",
+      "method": "POST",
+      "path": "/inbox/threads/{thread_id}/decide",
+      "operation_id": "decideInboxThread",
+      "summary": "Decide the open proposal on an inbox thread",
+      "description": "Records the human's decision on the thread's open proposal through the same rules as POST /inbox/{inbox_id}/respond (authorization, idempotency, delivery and requester wake). proposal_index picks one of the proposal's response options; response_text supplies a free-form answer; note is appended to either. The thread moves to waiting on the agent and is not resolved.",
+      "why": "Answer the agent's proposal in place without leaving the thread.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `InboxThreadDetail`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox",
+        "write"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Needs a signed-in human session, like inbox respond. Reuse request_key after an ambiguous failure.",
+      "body_schema": {
+        "optional": [
+          {
+            "name": "inbox_item_id",
+            "type": "string"
+          },
+          {
+            "name": "note",
+            "type": "string"
+          },
+          {
+            "name": "notify_mode",
+            "type": "string",
+            "enum_values": [
+              "none",
+              "original",
+              "replacement"
+            ]
+          },
+          {
+            "name": "outcome",
+            "type": "string",
+            "enum_values": [
+              "acknowledged",
+              "answered",
+              "approved",
+              "rejected"
+            ]
+          },
+          {
+            "name": "proposal_index",
+            "type": "integer"
+          },
+          {
+            "name": "request_key",
+            "type": "string"
+          },
+          {
+            "name": "response_text",
+            "type": "string"
+          },
+          {
+            "name": "to_actor_id",
+            "type": "string"
+          }
+        ]
+      },
+      "path_params": [
+        "thread_id"
+      ],
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxThreadsDecide",
+      "ts_method": "inboxThreadsDecide"
+    },
+    {
+      "command_id": "inbox.threads.fork",
+      "cli_path": "inbox threads fork",
+      "group": "inbox",
+      "method": "POST",
+      "path": "/inbox/threads/{thread_id}/fork",
+      "operation_id": "forkInboxThread",
+      "summary": "Fork a new flat thread from an inbox thread",
+      "description": "Creates a new thread with spawned_from_thread_id set to the parent and records an inbox_thread_forked event on the parent. Threads are never nested; the child is an ordinary thread in the list. carry_context copies the parent subject_ref.",
+      "why": "Split a side topic into its own conversation.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `InboxThreadDetail` of the child.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox",
+        "write"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "request_key replays the original child thread.",
+      "body_schema": {
+        "required": [
+          {
+            "name": "subject",
+            "type": "string"
+          }
+        ],
+        "optional": [
+          {
+            "name": "body",
+            "type": "string"
+          },
+          {
+            "name": "carry_context",
+            "type": "boolean"
+          },
+          {
+            "name": "request_key",
+            "type": "string"
+          },
+          {
+            "name": "to_actor_id",
+            "type": "string"
+          }
+        ]
+      },
+      "path_params": [
+        "thread_id"
+      ],
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxThreadsFork",
+      "ts_method": "inboxThreadsFork"
+    },
+    {
+      "command_id": "inbox.threads.get",
+      "cli_path": "inbox threads get",
+      "group": "inbox",
+      "method": "GET",
+      "path": "/inbox/threads/{thread_id}",
+      "operation_id": "getInboxThread",
+      "summary": "Read one inbox thread",
+      "description": "Returns the thread summary, participants, children forked from it, the chronological timeline (messages, proposals, decisions and system entries, newest 200), the linked subject context with sibling threads and applicable standing rulings, and the agent roster. A thread the reader may not see returns 404.",
+      "why": "Everything an agent or human needs to continue a conversation in one read.",
+      "input_mode": "none",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `InboxThreadDetail`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "not_found"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Run this when woken on a thread, then answer with inbox threads reply.",
+      "path_params": [
+        "thread_id"
+      ],
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxThreadsGet",
+      "ts_method": "inboxThreadsGet"
+    },
+    {
+      "command_id": "inbox.threads.list",
+      "cli_path": "inbox threads list",
+      "group": "inbox",
+      "method": "GET",
+      "path": "/inbox/threads",
+      "operation_id": "listInboxThreads",
+      "summary": "List inbox threads in one mailbox",
+      "description": "Turn-based threaded inbox. Each thread is one conversation between the human and agents (an ask and its follow-ups, or a composed message). Mailboxes: inbox (needs the human), waiting (waiting on an agent), snoozed and done (resolved). The page is an indexed seek on the thread-state projection ordered by decide_by, priority, last activity and thread id; counts are per mailbox, capped at 1000 each, and respect the same visibility as the page (private-owner threads and recipient-private asks never count for other readers). Reading auto-unsnoozes at most 100 threads whose snoozed_until has passed. agents carries live wake state for the agents this page names (thread owners, explicit recipients, owners of waiting threads and the default recipient; at most 100, read by index). agents=all instead returns the bounded (at most 100) workspace agent roster for a To or default-recipient picker; request it only when a picker opens.",
+      "why": "One bounded read gives the human (or a hosted fan-out) the active conversations, mailbox counts, recipients and the default recipient.",
+      "input_mode": "none",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `{ threads, counts, default_recipient_actor_id, agents, next_cursor }`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request"
+      ],
+      "concepts": [
+        "inbox"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Bounded page; follow next_cursor. Counts are capped at 1000 per mailbox.",
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxThreadsList",
+      "ts_method": "inboxThreadsList"
+    },
+    {
+      "command_id": "inbox.threads.read",
+      "cli_path": "inbox threads read",
+      "group": "inbox",
+      "method": "POST",
+      "path": "/inbox/threads/{thread_id}/read",
+      "operation_id": "markInboxThreadRead",
+      "summary": "Mark an inbox thread read or unread",
+      "description": "Sets the human unread flag. Does not change the mailbox.",
+      "why": "Keep the unread filter accurate.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `{ thread_id, unread }`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request",
+        "not_found"
+      ],
+      "concepts": [
+        "inbox",
+        "write"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Idempotent; sets the flag to the given value.",
+      "body_schema": {
+        "optional": [
+          {
+            "name": "unread",
+            "type": "boolean"
+          }
+        ]
+      },
+      "path_params": [
+        "thread_id"
+      ],
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxThreadsRead",
+      "ts_method": "inboxThreadsRead"
+    },
+    {
+      "command_id": "inbox.threads.reopen",
+      "cli_path": "inbox threads reopen",
+      "group": "inbox",
+      "method": "POST",
+      "path": "/inbox/threads/{thread_id}/reopen",
+      "operation_id": "reopenInboxThread",
+      "summary": "Reopen a resolved or snoozed inbox thread",
+      "description": "Moves the thread back to inbox (needs the human).",
+      "why": "Bring a finished conversation back.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `InboxThreadDetail`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox",
+        "write"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "request_key replays the original result.",
+      "body_schema": {
+        "optional": [
+          {
+            "name": "request_key",
+            "type": "string"
+          }
+        ]
+      },
+      "path_params": [
+        "thread_id"
+      ],
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxThreadsReopen",
+      "ts_method": "inboxThreadsReopen"
+    },
+    {
+      "command_id": "inbox.threads.reply",
+      "cli_path": "inbox threads reply",
+      "group": "inbox",
+      "method": "POST",
+      "path": "/inbox/threads/{thread_id}/reply",
+      "operation_id": "replyInboxThread",
+      "summary": "Reply on an inbox thread",
+      "description": "Appends a message. A human reply wakes the target agent (to_actor_id, else the thread owner agent) plus any mention_actor_ids and moves the thread to waiting; it never resolves the thread. An agent reply moves the thread to inbox (needs the human) unless resolve is true, which moves it to done.",
+      "why": "Continue the conversation; the turn passes to the other side.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `InboxThreadDetail`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox",
+        "write"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Agents reply with resolve=true when the conversation needs nothing more from the human.",
+      "body_schema": {
+        "required": [
+          {
+            "name": "body",
+            "type": "string"
+          }
+        ],
+        "optional": [
+          {
+            "name": "mention_actor_ids",
+            "type": "list\u003cstring\u003e"
+          },
+          {
+            "name": "notify_mode",
+            "type": "string",
+            "enum_values": [
+              "none",
+              "original",
+              "replacement"
+            ]
+          },
+          {
+            "name": "request_key",
+            "type": "string"
+          },
+          {
+            "name": "resolve",
+            "type": "boolean"
+          },
+          {
+            "name": "to_actor_id",
+            "type": "string"
+          }
+        ]
+      },
+      "path_params": [
+        "thread_id"
+      ],
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxThreadsReply",
+      "ts_method": "inboxThreadsReply"
+    },
+    {
+      "command_id": "inbox.threads.reroute",
+      "cli_path": "inbox threads reroute",
+      "group": "inbox",
+      "method": "POST",
+      "path": "/inbox/threads/{thread_id}/reroute",
+      "operation_id": "rerouteInboxThread",
+      "summary": "Hand an inbox thread to another agent",
+      "description": "Sets the thread owner agent, records an inbox_thread_rerouted event and wakes the new agent.",
+      "why": "Move a conversation to an agent that is online or better placed.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `InboxThreadDetail`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox",
+        "write"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "The new agent is woken once per request_key.",
+      "body_schema": {
+        "required": [
+          {
+            "name": "to_actor_id",
+            "type": "string"
+          }
+        ],
+        "optional": [
+          {
+            "name": "note",
+            "type": "string"
+          },
+          {
+            "name": "request_key",
+            "type": "string"
+          }
+        ]
+      },
+      "path_params": [
+        "thread_id"
+      ],
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.resolve",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxThreadsReroute",
+      "ts_method": "inboxThreadsReroute"
+    },
+    {
+      "command_id": "inbox.threads.resolve",
+      "cli_path": "inbox threads resolve",
+      "group": "inbox",
+      "method": "POST",
+      "path": "/inbox/threads/{thread_id}/resolve",
+      "operation_id": "resolveInboxThread",
+      "summary": "Resolve an inbox thread",
+      "description": "Moves the thread to done. Either side may resolve; an open proposal stays answerable from Decide until it is answered or withdrawn.",
+      "why": "Mark the conversation finished.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `InboxThreadDetail`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox",
+        "write"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Resolving never answers an open proposal.",
+      "body_schema": {
+        "optional": [
+          {
+            "name": "reason",
+            "type": "string"
+          },
+          {
+            "name": "request_key",
+            "type": "string"
+          }
+        ]
+      },
+      "path_params": [
+        "thread_id"
+      ],
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.snooze"
+      ],
+      "go_method": "InboxThreadsResolve",
+      "ts_method": "inboxThreadsResolve"
+    },
+    {
+      "command_id": "inbox.threads.snooze",
+      "cli_path": "inbox threads snooze",
+      "group": "inbox",
+      "method": "POST",
+      "path": "/inbox/threads/{thread_id}/snooze",
+      "operation_id": "snoozeInboxThread",
+      "summary": "Snooze or unsnooze an inbox thread",
+      "description": "until moves the thread to snoozed until that time; null returns it to inbox. Lists move expired snoozes back to inbox on read.",
+      "why": "Hide a thread until later.",
+      "input_mode": "json-body",
+      "streaming": {
+        "mode": "none"
+      },
+      "output_envelope": "Returns `InboxThreadDetail`.",
+      "error_codes": [
+        "auth_required",
+        "invalid_token",
+        "invalid_request",
+        "not_found",
+        "conflict",
+        "idempotency_conflict",
+        "quota_exceeded"
+      ],
+      "concepts": [
+        "inbox",
+        "write"
+      ],
+      "stability": "beta",
+      "surface": "projection",
+      "agent_notes": "Send until null to unsnooze.",
+      "body_schema": {
+        "optional": [
+          {
+            "name": "request_key",
+            "type": "string"
+          },
+          {
+            "name": "until",
+            "type": "any|string"
+          }
+        ]
+      },
+      "path_params": [
+        "thread_id"
+      ],
+      "adjacent_commands": [
+        "inbox.get",
+        "inbox.list",
+        "inbox.respond",
+        "inbox.respond_many",
+        "inbox.settings.get",
+        "inbox.settings.update",
+        "inbox.stream",
+        "inbox.summary",
+        "inbox.threads.create",
+        "inbox.threads.decide",
+        "inbox.threads.fork",
+        "inbox.threads.get",
+        "inbox.threads.list",
+        "inbox.threads.read",
+        "inbox.threads.reopen",
+        "inbox.threads.reply",
+        "inbox.threads.reroute",
+        "inbox.threads.resolve"
+      ],
+      "go_method": "InboxThreadsSnooze",
+      "ts_method": "inboxThreadsSnooze"
     },
     {
       "command_id": "integrations.bind",

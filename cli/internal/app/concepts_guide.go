@@ -74,7 +74,7 @@ var conceptsGuidePrimitives = []conceptsPrimitive{
 	{
 		Name:        "threads",
 		UseWhen:     "You need backing-thread diagnostics: timelines, raw thread records, or thread-scoped projection bundles for troubleshooting. Reads are the normal use; the two writes (`threads message`, `threads reply`) exist only for bridge/wake routing on a thread that has no topic, card or document of its own.",
-		NotFor:      "Any coordination a typed subject can carry. If the subject is a topic, card or document, use `topics`/`cards`/`docs` so the message lands where an operator can see it. Threads are infrastructure, never an operator-facing noun.",
+		NotFor:      "Any coordination a typed subject can carry. If the subject is a topic, card or document, use `topics`/`cards`/`docs` so the message lands on that subject. Inbox conversations are operator-facing threads (`anx inbox`, `anx thread`, `anx reply`); this `threads` command is only the backing-timeline inspector.",
 		Examples:    []string{"backing timeline", "diagnostic projection", "low-level inspection", "bridge/wake routing on an untyped thread"},
 		RelatedRead: []string{"anx threads list", "anx threads inspect", "anx threads workspace"},
 	},

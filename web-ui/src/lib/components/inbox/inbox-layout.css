@@ -1,0 +1,478 @@
+/* Threaded Inbox: Shell grid, rail, thread list, thread rows and the reader header.
+   Scoped under .nx; colour tokens come from app.css. */
+.nx {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--rail-w) var(--list-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+.nx .reading-col {
+  max-width: var(--measure);
+  margin: 0 auto;
+  width: 100%;
+}
+@media (max-width: 1120px) {
+  .nx {
+    --rail-w: 188px;
+    --list-w: 292px;
+    --reader-pad: 28px;
+  }
+  .nx .composer:not(.is-open) .composer-to .host {
+    display: none;
+  }
+}
+
+.nx .rail {
+  background: var(--bg-rail);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--space-12) var(--space-8) var(--space-8);
+}
+.nx .rail-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 28px;
+  padding: 0 var(--space-8);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-md);
+  letter-spacing: -0.01em;
+}
+.nx .rail-brand .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+.nx .rail-compose {
+  margin: var(--space-12) 0 var(--space-14);
+  width: 100%;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  font-weight: var(--weight-medium);
+  transition: border-color var(--dur-2);
+}
+.nx .rail-compose:hover {
+  border-color: var(--border-strong);
+}
+.nx .rail-compose .icon {
+  color: var(--accent);
+}
+.nx .rail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 calc(var(--space-8) * -1);
+  padding: 0 var(--space-8);
+  overscroll-behavior: contain;
+}
+.nx .rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.nx .rail-group + .rail-group {
+  margin-top: var(--space-10);
+  padding-top: var(--space-10);
+  border-top: 1px solid var(--border-subtle);
+}
+.nx .rail-item {
+  width: 100%;
+  height: var(--control-md);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--text-ui);
+  transition: background-color var(--dur-2);
+}
+.nx .rail-item-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nx .rail-item .icon {
+  color: var(--text-secondary);
+}
+.nx .rail-item:hover {
+  background: var(--bg-hover);
+}
+.nx .rail-item.is-active {
+  background: var(--bg-selected);
+  font-weight: var(--weight-medium);
+}
+.nx .rail-item.is-active .icon {
+  color: var(--accent);
+}
+.nx .rail-item .ws-dot {
+  margin: 0 4.5px;
+}
+.nx .rail-count {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.nx .rail-item.is-active .rail-count {
+  color: var(--text-primary);
+}
+.nx .rail-label {
+  padding: 0 var(--space-10);
+  margin: var(--space-20) 0 var(--space-6);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+.nx .rail-foot {
+  padding-top: var(--space-8);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.nx .rail-foot .rail-item {
+  flex: 1;
+  min-width: 0;
+}
+.nx .rail-foot .rail-count .icon {
+  color: var(--text-tertiary);
+}
+
+.nx .thread-list {
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-surface);
+}
+.nx .thread-list-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--bar-h);
+  padding: 0 var(--space-8) 0 var(--space-16);
+  flex: none;
+}
+.nx .thread-list-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  white-space: nowrap;
+}
+.nx .thread-list-title h2 {
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  line-height: var(--leading-tight);
+}
+.nx .thread-list-scope {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx .search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: var(--control-md);
+  margin: 0 var(--space-10) var(--space-8) var(--space-12);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  color: var(--text-tertiary);
+  transition:
+    box-shadow var(--dur-2),
+    background-color var(--dur-2);
+}
+.nx .search:focus-within {
+  background: var(--bg-elevated);
+  box-shadow:
+    0 0 0 1px var(--border-default),
+    0 0 0 3px var(--accent-bg-strong);
+}
+.nx .search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  height: 100%;
+  font-size: var(--text-ui);
+  color: var(--text-primary);
+}
+.nx .search input::placeholder {
+  color: var(--text-tertiary);
+}
+.nx .search input::-webkit-search-cancel-button {
+  display: none;
+}
+.nx .thread-list-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-6) var(--space-16);
+  overscroll-behavior: contain;
+}
+.nx .thread-list-empty {
+  padding: var(--space-24) var(--space-12);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-prose);
+}
+.nx .thread-list-empty .btn {
+  margin-top: var(--space-10);
+}
+
+.nx .thread-row {
+  --row-tint: transparent;
+  position: relative;
+  border-radius: var(--radius-md);
+  margin-bottom: 1px;
+  background: var(--row-tint);
+  transition: background-color var(--dur-2);
+}
+.nx .thread-row:hover {
+  --row-tint: var(--bg-hover);
+}
+.nx .thread-row.is-selected {
+  --row-tint: var(--bg-selected);
+}
+.nx .thread-row-main {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  row-gap: var(--space-2);
+  align-items: baseline;
+  padding: 9px var(--space-10) var(--space-10) var(--space-4);
+  border-radius: inherit;
+}
+.nx .thread-row-main:focus-visible {
+  outline-offset: -2px;
+}
+.nx .thread-row-gutter {
+  grid-row: 1;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  height: 14px;
+}
+.nx .thread-row-subject {
+  grid-column: 2;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-ui);
+  color: var(--text-primary);
+  padding-right: var(--space-8);
+}
+.nx .thread-row.is-unread .thread-row-subject {
+  font-weight: var(--weight-semibold);
+}
+.nx .thread-row.is-ghost .thread-row-subject {
+  color: var(--text-secondary);
+}
+.nx .thread-row-time {
+  grid-column: 3;
+  text-align: right;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.nx .thread-row-meta {
+  grid-column: 2;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.nx .thread-row-meta .sep {
+  margin: 0 0.35em;
+}
+.nx .thread-row-ws {
+  grid-column: 3;
+  justify-self: end;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  padding-left: var(--space-8);
+}
+
+.nx .thread-row-actions {
+  position: absolute;
+  top: 5px;
+  right: var(--space-4);
+  display: flex;
+  gap: var(--space-2);
+  padding-left: var(--space-20);
+  background:
+    linear-gradient(var(--row-tint), var(--row-tint)), var(--bg-surface);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 18px);
+  mask-image: linear-gradient(to right, transparent, black 18px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-1);
+}
+.nx .thread-row-actions .icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+}
+.nx .thread-row-actions .icon-btn:hover {
+  background: var(--bg-selected);
+}
+.nx .thread-row-actions .icon-btn:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .nx:not(.is-mobile) .thread-row:hover .thread-row-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+.nx:not(.is-mobile) .thread-row-actions:focus-within,
+.nx:not(.is-mobile) .thread-row-actions:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.nx .reader {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-surface);
+  position: relative;
+}
+.nx .thread-header {
+  flex: none;
+  height: var(--bar-h);
+  padding: 0 var(--reader-pad);
+}
+.nx .thread-header-in {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.nx .thread-crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.nx .thread-crumbs > * {
+  flex: none;
+}
+.nx .thread-crumbs .sep {
+  margin: 0;
+}
+.nx .thread-crumbs .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.nx .thread-crumbs .crumb-sep {
+  color: var(--text-tertiary);
+  width: 11px;
+  height: 11px;
+}
+.nx .thread-crumbs .crumb-link {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  border-radius: var(--radius-xs);
+  transition:
+    color var(--dur-2),
+    text-decoration-color var(--dur-2);
+}
+.nx .thread-crumbs .crumb-link:hover {
+  color: var(--text-primary);
+  text-decoration-color: var(--border-strong);
+}
+.nx .thread-crumbs .crumb-due {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--status-warn);
+}
+.nx .thread-crumbs .crumb-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.nx .thread-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: calc(var(--space-8) * -1);
+  flex: none;
+}
+.nx .thread-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--reader-pad) var(--space-24);
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 8px,
+    black calc(100% - 20px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 8px,
+    black calc(100% - 20px),
+    transparent 100%
+  );
+}
+.nx .thread-title {
+  font: var(--weight-semibold) var(--text-2xl)/var(--leading-tight)
+    var(--font-serif);
+  letter-spacing: var(--tracking-tight);
+  text-wrap: balance;
+  color: var(--text-primary);
+  padding: var(--space-6) 0 var(--space-12);
+}
+.nx .thread {
+  font-size: var(--text-body);
+  padding-bottom: var(--space-8);
+}
+.nx .thread > :first-child {
+  margin-top: 0;
+}

@@ -372,7 +372,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `43`
+- Commands: `56`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.asks.list`
@@ -404,8 +404,21 @@ Generated from `contracts/anx-openapi.yaml`.
   - `inbox.get`
   - `inbox.respond`
   - `inbox.respond_many`
+  - `inbox.settings.get`
+  - `inbox.settings.update`
   - `inbox.stream`
   - `inbox.summary`
+  - `inbox.threads.create`
+  - `inbox.threads.decide`
+  - `inbox.threads.fork`
+  - `inbox.threads.get`
+  - `inbox.threads.list`
+  - `inbox.threads.read`
+  - `inbox.threads.reopen`
+  - `inbox.threads.reply`
+  - `inbox.threads.reroute`
+  - `inbox.threads.resolve`
+  - `inbox.threads.snooze`
   - `notifications.settings.get`
   - `notifications.settings.set`
   - `rulings.confirm`
@@ -606,7 +619,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `write`
 
-- Commands: `73`
+- Commands: `83`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.subscribe`
@@ -663,6 +676,16 @@ Generated from `contracts/anx-openapi.yaml`.
   - `home.read`
   - `inbox.respond`
   - `inbox.respond_many`
+  - `inbox.settings.update`
+  - `inbox.threads.create`
+  - `inbox.threads.decide`
+  - `inbox.threads.fork`
+  - `inbox.threads.read`
+  - `inbox.threads.reopen`
+  - `inbox.threads.reply`
+  - `inbox.threads.reroute`
+  - `inbox.threads.resolve`
+  - `inbox.threads.snooze`
   - `lease.acquire`
   - `lease.release`
   - `lease.renew`

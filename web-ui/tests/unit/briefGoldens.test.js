@@ -46,7 +46,7 @@ const watchProps = {
   rows: watchRows(brief.initiatives, Date.parse("2026-10-15T09:00:00Z")),
   now: NOW,
   hrefFor: (ref) => `/i/${ref}`,
-  decideHref: (row) => `/decide?initiative=${row.ref}`,
+  decideHref: (row) => `/inbox?initiative=${row.ref}`,
   fyi: brief.fyi,
 };
 

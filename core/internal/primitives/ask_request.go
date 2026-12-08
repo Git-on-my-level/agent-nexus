@@ -67,6 +67,9 @@ func (s *Store) AppendTaskAttentionEventWithReplay(ctx context.Context, actor, k
 func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, actor string, body map[string]any) (map[string]any, []string, error) {
 	payload := cloneMap(asMapValue(body["payload"]))
 	body["payload"] = payload
+	if err := bindInboxThreadForAskTx(ctx, tx, body, payload); err != nil {
+		return nil, nil, err
+	}
 	subject := strings.TrimSpace(anyStringValue(payload["subject_ref"]))
 	prepared, err := prepareEventForInsert(actor, body)
 	if err != nil {

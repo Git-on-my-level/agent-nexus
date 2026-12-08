@@ -230,7 +230,7 @@ describe("DecisionCard", () => {
     const row = render(DecisionCard, { decision: merge, now: NOW });
     expect(
       row.container.querySelector("[data-decision-link]").getAttribute("href"),
-    ).toBe("/o/acme/w/main/decide/ask-91");
+    ).toBe("/o/acme/w/main/inbox/ask-91");
     cleanup();
     const full = render(DecisionCard, {
       decision: merge,

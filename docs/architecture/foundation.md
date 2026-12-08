@@ -8,38 +8,45 @@ accepted target from behavior that still needs implementation and verification.
 
 ## Product Position
 
-### Agent Nexus decides, watches and asks
+### Inbox and Watch
 
-Agent Nexus is the human and agent front door for heterogeneous commitments,
-evidence, decisions, and follow-through. A commitment survives retries,
-delegation, machine changes, and chat resets; a successful run does not
-establish that its acceptance criteria were met.
+Agent Nexus is the asynchronous command center for a human supervising an
+agent swarm. A commitment survives retries, delegation, machine changes, and
+chat resets; a successful run does not establish that its acceptance criteria
+were met.
 
-For humans there are three primary destinations:
+Two primary destinations:
 
-- **Decide**: every decision awaiting the person (asks, reviews of agent
-  results, access approvals), sorted by deadline, then blocked
-  work, then optional priority, then age. Answering is one tap on a proposal,
-  with the recommendation first.
-- **Watch**: outcomes per workspace, as a list sorted by attention and as a
-  board for tracking many initiatives. Every line is computed from evidence.
-  Four computed states only: past promise, moving, no promise, done. Blocked
-  and waiting-on-you are counts that link into Decide, not states. The only
+- **Inbox**: the threaded async command center. Each conversation is a flat
+  thread with a subject, a mailbox (`inbox`, `waiting`, `snoozed`, `done`),
+  and a turn (`needs_human`, `waiting_on_agent`, `none`). Replying or picking
+  a proposal appends to the thread and wakes the addressed agent. Resolve is
+  a separate explicit action. Threads are the first-class conversation
+  primitive for Inbox: messages, proposals, decisions, and system events share
+  one chronological timeline.
+- **Watch**: passive awareness of initiatives, recurring loops, and live
+  health. Outcomes per workspace are a list sorted by attention and a board
+  for tracking many initiatives. Every line is computed from evidence. Four
+  computed states only: past promise, moving, no promise, done. Blocked and
+  waiting-on-you are counts that link into Inbox, not states. The only
   authored text is a quoted note with its author and age.
 
+There is no dedicated PM product. Generalized agent grants (`access.admin`,
+`asks.triage`, `asks.answer_under_ruling`), standing rulings, and the
+`pm_actor_id` private-owner field stay in force.
 
 Everything else (initiative table, docs, agents, access, secrets, audit) is one
 hop down from a ref chip, search, or an initiative page. The initiative is the
 operator's single noun for a unit of work.
 
-For agents there are three tiers. The **loop tier** is the only one a
-participant skill teaches: `orient`, `context`, `note`, `ask`, `await`, `done`,
-`plan` and `series push`. `orient` prints the agent's own `brief.v1`, the same
-brief that Decide and Watch render. The **setup tier** (enrollment, tokens,
-secrets, adapters, bridge) is reached through `anx help <job>`.
-Everything else is `anx api <operation>`. Writes that would degrade the human
-view return a warning with the corrected command rather than a rule in a
-prompt; warnings never reject a write.
+For agents the **loop tier** is what the participant skill teaches: `orient`,
+`context`, `note`, `ask`, `thread`, `reply`, `await`, `done`, `plan` and
+`series push`. `orient` prints the agent's own `brief.v1`, the same brief that
+Inbox and Watch render. The **setup tier** (enrollment, tokens, secrets,
+adapters, bridge) is reached through `anx help <job>`. Everything else is
+`anx api <operation>`. Writes that would degrade the human view return a
+warning with the corrected command rather than a rule in a prompt; warnings
+never reject a write.
 
 ### Promises versus evidence: the one clock
 
@@ -59,9 +66,9 @@ never change promises or computed initiative health.
 
 Truth is workspace-level and attention is account-level. Core serves one
 `brief.v1` per principal per workspace and never reads another workspace.
-Self-host is one workspace. A hosted shell may compose Decide across many
-workspaces by fanning out one brief read per workspace, keeping a last-known
-brief with its age for sleeping workspaces. Delivery is channel-agnostic: core appends notification events and
+Self-host is one workspace. A hosted shell may compose Inbox across many
+workspaces by fanning out one inbox read per workspace, keeping a last-known
+result with its age for sleeping workspaces. Delivery is channel-agnostic: core appends notification events and
 channel adapters deliver them and record receipts.
 
 ### Adopt existing agents without owning their execution
@@ -92,19 +99,18 @@ an installed executable is not evidence that a live session can be resumed.
 ### Operator vocabulary and core vocabulary are different on purpose
 
 The durable model is topics, boards, cards, documents, threads and artifacts.
-**Operators do not think in those nouns.** The operator's unit of work is the
-**initiative**, projected from cards through `work.list` / `work.get`. `card:`
-stays as the typed ref agents use. Topic is never shown to a human; thread,
-board, column and revision are never named to a human or in the skill.
+**Operators do not think in board, column, or revision nouns.** The operator's
+unit of work is the **initiative**, projected from cards through `work.list` /
+`work.get`. `card:` stays as the typed ref agents use. Topic is never shown to
+a human. Board, column, and revision are not named in the participant skill.
+
+Inbox threads are the conversation the human and agents share. Backing threads
+that store card, document, and topic timelines stay infrastructure. Audit
+remains a diagnostic surface.
 
 The **typed ref is the boundary**: an agent names a subject (`card:`,
-`document:`, `topic:`), and the UI resolves that ref into something the
-operator already understands. An agent should never have to ask an operator
-about a thread, a board or a topic by name.
-
-Threads are infrastructure: append-only timelines that back the other
-primitives. Surfaces that deliberately expose the durable model (Audit,
-Threads) are labelled Diagnostics and kept out of primary navigation.
+`document:`, `topic:`, `thread:`) and the UI resolves that ref into the
+initiative and the Inbox conversation the operator already sees.
 
 `web-ui/docs/anx-ui-spec.md` §1.8 is the enforceable statement of this rule.
 
@@ -130,7 +136,7 @@ replacement for every source workflow or a separate distributed tracker DB.
 
 ### The workspace is the top-level isolated unit
 
-The **workspace** is the primary isolation boundary in Agent Nexus. A workspace contains its own set of topics, cards, boards, documents, events, artifacts, and actors, plus backing **threads** used for timelines and packet subject resolution (threads are infrastructure, not the primary operator noun). Workspaces are isolated from one another; there is no cross-workspace visibility or shared state at the storage layer.
+The **workspace** is the primary isolation boundary in Agent Nexus. A workspace contains its own set of topics, cards, boards, documents, events, artifacts, and actors, plus **threads** used as Inbox conversations and as timelines behind other primitives. Workspaces are isolated from one another; there is no cross-workspace visibility or shared state at the storage layer.
 
 This decision supports:
 
@@ -144,7 +150,7 @@ The canonical source of truth at runtime is **SQLite for structured data** and *
 
 Implications:
 
-- **SQLite** stores events, topics, cards, boards, artifact metadata, documents, actor registry, backing thread rows, and derived views.
+- **SQLite** stores events, topics, cards, boards, artifact metadata, documents, actor registry, inbox thread state, backing thread rows, and derived views.
 - **Filesystem** stores artifact content, referenced by path from SQLite metadata.
 - **File-first** approaches (if mentioned at all) describe import/export/backup shapes, not the live runtime source of truth.
 - All query, mutation, and projection logic operates against the SQLite + blob substrate.

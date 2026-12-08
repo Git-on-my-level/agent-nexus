@@ -456,6 +456,8 @@ func privacyWritePayload(t *testing.T, path, actor, board, card, thread, doc, ev
 	t.Helper()
 	refs := []string{"card:" + card}
 	switch path {
+	case "/inbox/threads":
+		return map[string]any{"subject": "attempt", "body": "See card:" + card, "subject_ref": "card:" + card, "request_key": "matrix-compose"}
 	case "/agent-inbox/subscriptions":
 		return map[string]any{"kind": "webhook", "label": "card:" + card, "url": "https://example.com/answer"}
 	case "/curation/ungroup":
@@ -546,8 +548,6 @@ func privacyWritePayload(t *testing.T, path, actor, board, card, thread, doc, ev
 		return map[string]any{"current_card_ref": "card:" + card, "note": "attempt"}
 	case "/runs":
 		return map[string]any{"launcher": "agentctl", "last_observed_at": time.Now().UTC().Format(time.RFC3339Nano), "labels": []string{}, "external_id": "attempt", "host_id": "matrix-host", "agent_id": agent, "adapter": "test", "state": "running", "liveness": "alive", "card_ref": "card:" + card}
-	case "/pm/decisions":
-		return map[string]any{"request_key": "attempt", "work_ref": "card:" + card, "scope": "work.phase", "target_revision": "1.1", "instruction": "attempt"}
 	case "/reports/preview":
 		return map[string]any{"report": map[string]any{"kind": "anx.visual-report", "schema_version": 1, "title": "Privacy control", "summary": "Workspace report", "generated_at": "2026-10-04T10:00:00Z", "sources": []any{}, "projects": []any{map[string]any{"id": "workspace", "title": "Workspace", "summary": "Current work", "outcome": "Ship"}}, "panels": []any{map[string]any{"id": "private", "type": "live-initiatives", "data": map[string]any{"board_refs": []string{"board:" + board}}, "project_id": "workspace", "title": "Initiatives", "author": "ANX", "provenance": "reported", "observed_at": nil, "freshness": "unavailable", "source_ids": []any{}}}}}
 	default:

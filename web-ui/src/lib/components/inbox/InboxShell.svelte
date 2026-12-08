@@ -1,0 +1,299 @@
+<script>
+  import "./inbox-base.css";
+  import "./inbox-layout.css";
+  import "./inbox-reader.css";
+  import "./inbox-extras.css";
+  import { onMount, tick } from "svelte";
+  import { goto } from "$app/navigation";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import { theme } from "$lib/stores/theme.svelte.js";
+  import { inboxShortcut } from "$lib/inboxThreadShortcuts.js";
+  import { proposalOptions, openProposal } from "$lib/inboxThreadModel.js";
+  import ComposeModal from "./ComposeModal.svelte";
+  import ContextDrawer from "./ContextDrawer.svelte";
+  import ForkModal from "./ForkModal.svelte";
+  import InboxMenus from "./InboxMenus.svelte";
+  import InboxRail from "./InboxRail.svelte";
+  import ShortcutsModal from "./ShortcutsModal.svelte";
+  import ThreadList from "./ThreadList.svelte";
+  import ThreadReader from "./ThreadReader.svelte";
+  import { setInboxContext } from "./inboxContext.js";
+
+  /**
+   * The threaded Inbox: rail, thread list and reader on desktop; a list with
+   * a sliding reader and bottom bar on phones. Shared by `/inbox` (one
+   * workspace) and the hosted cross-workspace inbox (every workspace), which differ only in
+   * the store's source and the links they pass.
+   *
+   * @type {{
+   *   store: import("$lib/inboxThreadsStore.svelte.js").InboxThreadsStore,
+   *   links: Record<string, any>,
+   *   me?: { name: string, initials: string },
+   * }}
+   */
+  let { store, links, me = { name: "You", initials: "Y" } } = $props();
+
+  const ui = $state({
+    mobile: false,
+    menu: null,
+    decisionVisible: true,
+    optionCount: 0,
+  });
+
+  function openMenu(kind, anchor, data = {}) {
+    if (
+      ui.menu &&
+      ui.menu.kind === kind &&
+      ui.menu.anchor === anchor &&
+      kind !== "mention"
+    ) {
+      closeMenu(false);
+      return;
+    }
+    ui.menu = { kind, anchor, data };
+  }
+
+  function closeMenu(restore = false) {
+    const anchor = ui.menu?.anchor;
+    ui.menu = null;
+    if (restore && anchor && document.contains(anchor)) anchor.focus?.();
+  }
+
+  setInboxContext({
+    get store() {
+      return store;
+    },
+    get actions() {
+      return store.actions;
+    },
+    get links() {
+      return links;
+    },
+    get me() {
+      return me;
+    },
+    ui,
+    theme,
+    openMenu,
+    closeMenu,
+  });
+
+  let now = $state(Date.now());
+  let searchInput = $state(null);
+  let composerInput = $state(null);
+  let reader = $state(null);
+
+  const overlayOpen = $derived(Boolean(store.modal || ui.menu || store.drawer));
+  const waitingLive = $derived(store.counts.waiting_active > 0);
+
+  $effect(() => {
+    const id = setInterval(
+      () => (now = Date.now()),
+      waitingLive ? 5_000 : 30_000,
+    );
+    return () => clearInterval(id);
+  });
+
+  $effect(() => {
+    if (!store.toast) return;
+    const id = store.toast.id;
+    const timer = setTimeout(
+      () => {
+        if (store.toast?.id === id) store.toast = null;
+      },
+      store.toast.undo ? 5200 : 3200,
+    );
+    return () => clearTimeout(timer);
+  });
+
+  onMount(() => {
+    const query = globalThis.matchMedia?.("(max-width: 759px)");
+    const sync = () => (ui.mobile = Boolean(query?.matches));
+    sync();
+    query?.addEventListener?.("change", sync);
+    void store.refresh().then(() => {
+      if (!ui.mobile && !store.selectedKey && store.liveRows[0])
+        store.select(store.liveRows[0].key, { push: false });
+    });
+    void store.actions.recover().then(() => store.refresh({ quiet: true }));
+    return () => {
+      query?.removeEventListener?.("change", sync);
+      store.actions.flush();
+    };
+  });
+
+  function onKeydown(event) {
+    if (event.defaultPrevented) return;
+    const proposal = openProposal(store.detail?.entries);
+    const shortcut = inboxShortcut(event, {
+      overlayOpen,
+      hasThread: Boolean(store.selectedRow),
+      optionCount:
+        proposal && store.picks[proposal.id] === undefined
+          ? proposalOptions(proposal).length
+          : 0,
+      decisionVisible: ui.decisionVisible,
+      inComposer: event.target === composerInput,
+    });
+    if (!shortcut) return;
+    const row = store.selectedRow;
+    switch (shortcut.action) {
+      case "escape":
+        if (ui.menu) return closeMenu(true);
+        if (store.modal) return;
+        if (store.drawer) return void (store.drawer = false);
+        if (store.railOpen) return void (store.railOpen = false);
+        if (["INPUT", "TEXTAREA"].includes(event.target?.tagName))
+          return event.target.blur();
+        if (ui.mobile && store.reading) store.reading = false;
+        return;
+      case "submit-modal":
+        event.preventDefault();
+        document.querySelector(".nx [data-modal-submit]")?.click();
+        return;
+      case "send":
+        return;
+      case "shortcuts":
+        event.preventDefault();
+        store.modal = "shortcuts";
+        return;
+      case "search":
+        event.preventDefault();
+        searchInput?.focus();
+        return;
+      case "compose":
+        event.preventDefault();
+        store.modal = "compose";
+        return;
+      case "watch":
+        void goto(links.watch);
+        return;
+      case "move": {
+        event.preventDefault();
+        const key = store.move(shortcut.index);
+        void tick().then(() =>
+          document
+            .querySelector(`.nx [data-thread-key="${CSS.escape(key)}"]`)
+            ?.scrollIntoView({ block: "nearest" }),
+        );
+        return;
+      }
+      case "resolve":
+        if (row.mailbox !== "done") void store.actions.resolve(row.key);
+        return;
+      case "snooze": {
+        const btn = document.querySelector(
+          ".nx .thread-header [data-action='snooze']",
+        );
+        if (btn) openMenu("snooze", btn, { key: row.key, align: "right" });
+        return;
+      }
+      case "reply":
+        event.preventDefault();
+        composerInput?.focus();
+        return;
+      case "jump-decision":
+        event.preventDefault();
+        reader?.jumpToDecision();
+        return;
+      case "pick": {
+        event.preventDefault();
+        const options = proposalOptions(proposal);
+        void store.actions.pick(
+          row.key,
+          proposal,
+          shortcut.index,
+          options[shortcut.index],
+          store.drafts[row.key] ?? "",
+        );
+        return;
+      }
+    }
+  }
+
+  function bottomMailbox(mailbox) {
+    void store.setMailbox(mailbox);
+  }
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+<div
+  class="nx"
+  class:is-mobile={ui.mobile}
+  class:is-reading={ui.mobile && store.reading && Boolean(store.selectedRow)}
+  class:is-rail-open={ui.mobile && store.railOpen}
+  data-inbox-takeover
+  data-component="InboxShell"
+>
+  <InboxRail />
+  <div class="nx-list-col">
+    <ThreadList {now} bind:searchInput />
+    <nav class="bottom-bar" aria-label="Inbox navigation">
+      {#each [["inbox", "Inbox", "inbox"], ["waiting", "Waiting", "clock"]] as [box, label, icon] (box)}
+        <button
+          class="bottom-bar-item"
+          class:is-active={store.mailbox === box}
+          type="button"
+          onclick={() => bottomMailbox(box)}
+        >
+          <Icon name={icon} /><span>{label}</span>
+          {#if store.countFor(box)}<span class="count"
+              >{store.countFor(box)}</span
+            >{/if}
+        </button>
+      {/each}
+      <a class="bottom-bar-item" href={links.watch}
+        ><Icon name="eye" /><span>Watch</span></a
+      >
+      <button
+        class="bottom-bar-item"
+        type="button"
+        onclick={() => (store.modal = "compose")}
+      >
+        <Icon name="compose" /><span>New</span>
+      </button>
+    </nav>
+  </div>
+  <ThreadReader {now} bind:this={reader} bind:composerInput />
+
+  <div
+    class="scrim nx-rail-scrim"
+    class:is-open={ui.mobile && store.railOpen}
+    aria-hidden="true"
+    onclick={() => (store.railOpen = false)}
+  ></div>
+  <ContextDrawer open={store.drawer && Boolean(store.detail?.context)} />
+
+  {#if store.modal === "compose"}
+    <ComposeModal onClose={() => (store.modal = "")} />
+  {:else if store.modal === "fork"}
+    <ForkModal onClose={() => (store.modal = "")} />
+  {:else if store.modal === "shortcuts"}
+    <ShortcutsModal onClose={() => (store.modal = "")} />
+  {/if}
+
+  <InboxMenus />
+
+  <div
+    class="toast"
+    class:is-visible={Boolean(store.toast)}
+    role="status"
+    aria-live="polite"
+  >
+    {#if store.toast}
+      <span>{store.toast.text}</span>
+      {#if store.toast.undo}
+        <button
+          class="text-btn"
+          type="button"
+          onclick={() => {
+            const inverse = store.toast?.undo;
+            store.toast = null;
+            void inverse?.();
+          }}>Undo</button
+        >
+      {/if}
+    {/if}
+  </div>
+</div>

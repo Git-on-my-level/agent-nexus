@@ -76,7 +76,7 @@ func TestPlanEditsRefStateAndHistory(t *testing.T) {
 	if count != 2 || snapshots != 1 {
 		t.Fatalf("plan events=%d", count)
 	}
-	preview, err := store.ResolveRefs(primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: "selected-pm", PMActorID: "selected-pm"}), []string{child["ref"].(string)}, func(string, string) bool { return false }, time.Now())
+	preview, err := store.ResolveRefs(primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: "selected-pm"}), []string{child["ref"].(string)}, func(string, string) bool { return false }, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

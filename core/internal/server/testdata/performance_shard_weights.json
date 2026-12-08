@@ -228,6 +228,18 @@
     "milliseconds": 4084
   },
   {
+    "key": "GET /inbox/threads",
+    "milliseconds": 4084
+  },
+  {
+    "key": "GET /inbox/threads/{thread_id}",
+    "milliseconds": 4084
+  },
+  {
+    "key": "GET /inbox/settings",
+    "milliseconds": 4084
+  },
+  {
     "key": "GET /livez",
     "milliseconds": 4
   },

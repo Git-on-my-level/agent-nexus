@@ -103,7 +103,7 @@ func TestScopeUpgradeUnindexedPrivateArtifactsStayDenied(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, actor := range []string{"owner", "stranger", "unauthorized-agent", "selected-pm", ""} {
-			scope := primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: actor, PMActorID: "selected-pm"})
+			scope := primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: actor})
 			for _, a := range []map[string]any{unknown, missing} {
 				id := a["id"].(string)
 				if _, err = s.GetArtifact(scope, id); !errors.Is(err, primitives.ErrNotFound) {

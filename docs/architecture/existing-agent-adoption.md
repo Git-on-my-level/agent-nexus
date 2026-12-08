@@ -3,6 +3,14 @@
 Status: accepted product direction, with phased implementation and qualification.
 Date: 2026-10-02.
 
+Current status (2026-12-07): the dedicated PM product, the `anx-pm` skill, and
+the `pm.propose` / `pm.approve` commands are retired. Inbox (the threaded async
+command center) and Watch are the two primary destinations. Ordinary agents
+participate through the participant skill: `anx ask` (including
+`--thread-id thread:<handle>`), `anx thread`, and `anx reply`. Generalized
+grants (`access.admin`, `asks.triage`, `asks.answer_under_ruling`), `anx
+rulings`, and `pm_actor_id` private-owner authorization remain.
+
 This is a target and acceptance plan, not a claim that every capability already
 ships. The decisions below supersede conflicting onboarding/runtime assumptions
 in [the earlier unified-work plan](unified-work-pm-plan.md), especially its
@@ -19,12 +27,10 @@ evidence, privacy, human-decision, and source-authority invariants still apply.
    index, evidence, task relationships, decisions, and useful summaries. Users
    own agent execution and its costs in both deployment modes. Nexus does not
    host agent execution infrastructure, including a special hosted PM runtime.
-3. **Designate an existing ordinary agent as PM.** Connect its existing reachable
-   endpoint/session/channel when supported. Keep it usable outside Nexus. The PM
-   receives a richer coordination skill, not new approval or mutation authority.
-   The built-in `anx pm serve` launch-per-turn adapter has been removed. Any
-   ordinary agent supports project PM work through the `anx-pm` skill and the normal CLI (`pm.propose` and `pm.approve` remain human-only); the
-   skill is not proof of existing-agent attachment.
+3. **Coordinate through an ordinary agent.** Connect its existing reachable
+   endpoint/session/channel when supported. Keep it usable outside Nexus. The
+   built-in PM launcher and the `anx-pm` skill are retired. The participant
+   skill teaches the threaded inbox loop and grants no approval authority.
 4. **Make authority explicit.** A project may use native Nexus commitments or
    externally authoritative work projected into Nexus. Both coexist. Preserve
    source IDs, assignees, original state, coverage, last successful read, and
@@ -51,7 +57,7 @@ evidence, privacy, human-decision, and source-authority invariants still apply.
     task, and session evidence locally first. Upload only scoped useful summaries
     and references. Do not scrape unrelated histories or treat a session link as
     permission to view or share its transcript.
-11. **Teach every participant, with deeper PM guidance.** Maintain versioned,
+11. **Teach every participant the threaded inbox loop.** Maintain versioned,
     inspectable skills and verified harness configuration. Report meaningful
     updates. Automatically associate clear configured project evidence; ask for
     a new or ambiguous project; skip trivial activity. Do not turn read access
@@ -63,13 +69,13 @@ evidence, privacy, human-decision, and source-authority invariants still apply.
 
 ## Ownership boundaries
 
-| Layer | Owns | Must not imply |
-| --- | --- | --- |
-| Nexus core | Workspace principals, projects, source authority, task/session participation, evidence, summaries, decisions and receipts | Agent hosting, runtime permissions, source-write grants |
-| Nexus hosted layer | Isolated workspace lifecycle, proxy/auth transport and account controls | A second tracker database or operator-managed PM execution |
-| `agentctl` (optional) | Harness discovery, local identity/capability evidence, run IDs, supported native-session correlation and runtime/skill delivery | Nexus project authority or compulsory dependency |
-| Native harness / other provider | Conversation identity, history access, execution, its permissions and costs | Universal resume/history access or cross-host reachability |
-| Designated PM | Context reconciliation, useful overviews, `anx ask` recommendations, authorized coordination | Human approval authority, `pm.propose`/`pm.approve` (human-only), or a global private-history exception |
+| Layer                           | Owns                                                                                                                            | Must not imply                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Nexus core                      | Workspace principals, projects, source authority, task/session participation, evidence, summaries, decisions and receipts       | Agent hosting, runtime permissions, source-write grants         |
+| Nexus hosted layer              | Isolated workspace lifecycle, proxy/auth transport and account controls                                                         | A second tracker database or operator-managed PM execution      |
+| `agentctl` (optional)           | Harness discovery, local identity/capability evidence, run IDs, supported native-session correlation and runtime/skill delivery | Nexus project authority or compulsory dependency                |
+| Native harness / other provider | Conversation identity, history access, execution, its permissions and costs                                                     | Universal resume/history access or cross-host reachability      |
+| Participating agent             | Context reconciliation, useful overviews, `anx ask` recommendations, `anx thread` / `anx reply`, authorized coordination        | Extra approval authority, or a global private-history exception |
 
 Providers describe evidence with a versioned contract. An execution identifier,
 an agent name, and a native session identifier must never be substituted for one
@@ -94,11 +100,11 @@ The initial implementation inspection used OSS main `369dec2` and SaaS main
   discovery currently filters through a short hardcoded harness list.
 - A skill can be installed explicitly, but installation alone does not prove
   that an existing session loaded it, and update maintenance is not automatic.
-- Existing Decide queues and decision fences are useful foundations. The
-  built-in PM launcher has been removed; any ordinary agent supports project PM work through
-  the `anx-pm` skill and the normal CLI.
+- Inbox threads and Watch are the human destinations. The built-in PM launcher
+  and the `anx-pm` skill have been removed. Ordinary agents use the participant
+  skill and the normal CLI (`anx ask`, `anx thread`, `anx reply`).
 - Hosted bearer proxy parity must be verified by exact method and route;
-  `/work` or `/pm` prefix-wide authorization is not an acceptable fix.
+  prefix-wide authorization is not an acceptable fix.
 
 ## Implementation slices and acceptance gates
 
@@ -109,16 +115,16 @@ participation views, and managed-skill primitives. It enables hosted auth,
 projection, and explicit session-participation dogfooding after the operator
 deploys the matching artifacts. It is one stage of this plan.
 
-| Area | In the v0.12.0 release scope | Remaining acceptance work |
-| --- | --- | --- |
-| Core and CLI | Authenticated arbitrary-provider registration, private session identity, sequence-fenced task participation, expiring activity, and source-owned task preservation | Live qualification against the deployed version with an approved agent/host and dedicated test work |
-| Hosted transport | Exact work/session/PM method-and-path forwarding; no bearer-only wake or new human approval authority | Matching SaaS release must pin the released OSS commit; verify serving versions and auth denial behavior after deployment |
-| Participation views | Task-scoped activity and bounded agent-detail coverage, privacy filtering, stale/unavailable states, and evidence context | Browser qualification on the final integrated revision; agent-detail counts remain partial task participation coverage, not a global session census |
-| Skills | Canonical participant/PM guidance, version/hash metadata, scoped configure/status/verify, drift-preserving owned refresh, and release pack contents | Real native-harness loading and activation; automatic enrollment-to-harness setup and live user configuration remain unverified |
-| Optional runtime provider | Versioned agentctl identity evidence and schema-v1 skill packs; explicit generic path remains available | Capabilities are evidence with limits; native resume/history and external contact must be verified separately for each provider |
-| Existing PM | Decide queue and human decision/action fences are retained; the `anx-pm` skill lets any ordinary agent support PM work (orient, triage, file `anx ask` recommendations, update cards) while `pm.propose` and `pm.approve` stay human-only | Live skill loading and activation in each harness remain unverified |
-| Project/source adoption | Native and externally authoritative tasks remain compatible with explicit participation | Consent-scoped local discovery, automatic unambiguous association, actual source-tool canaries, coverage/freshness reporting, and rich reconciled project overviews |
-| Rollout | Review, CI, release archives/checksums, and exact-image deployment prerequisites | Operator cloud deployment, serving-image verification, and live dogfooding; no cloud rollout is implied by publication |
+| Area                      | In the v0.12.0 release scope                                                                                                                                       | Remaining acceptance work                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core and CLI              | Authenticated arbitrary-provider registration, private session identity, sequence-fenced task participation, expiring activity, and source-owned task preservation | Live qualification against the deployed version with an approved agent/host and dedicated test work                                                                 |
+| Hosted transport          | Exact work/session/inbox method-and-path forwarding; no bearer-only wake or new human approval authority                                                           | Matching SaaS release must pin the released OSS commit; verify serving versions and auth denial behavior after deployment                                           |
+| Participation views       | Task-scoped activity and bounded agent-detail coverage, privacy filtering, stale/unavailable states, and evidence context                                          | Browser qualification on the final integrated revision; agent-detail counts remain partial task participation coverage, not a global session census                 |
+| Skills                    | Canonical participant guidance, version/hash metadata, scoped configure/status/verify, drift-preserving owned refresh, and release pack contents                   | Real native-harness loading and activation; automatic enrollment-to-harness setup and live user configuration remain unverified                                     |
+| Optional runtime provider | Versioned agentctl identity evidence and schema-v1 skill packs; explicit generic path remains available                                                            | Capabilities are evidence with limits; native resume/history and external contact must be verified separately for each provider                                     |
+| Inbox                     | Threaded asks, `anx thread`, and `anx reply` replace the dedicated PM product. Grants and rulings stay explicit                                                    | Live skill loading and activation in each harness remain unverified                                                                                                 |
+| Project/source adoption   | Native and externally authoritative tasks remain compatible with explicit participation                                                                            | Consent-scoped local discovery, automatic unambiguous association, actual source-tool canaries, coverage/freshness reporting, and rich reconciled project overviews |
+| Rollout                   | Review, CI, release archives/checksums, and exact-image deployment prerequisites                                                                                   | Operator cloud deployment, serving-image verification, and live dogfooding; no cloud rollout is implied by publication                                              |
 
 Installed skill bytes, configured harness delivery, and activation in an existing
 session are separate states. Recent pull/check-in activity must not be presented
@@ -154,15 +160,15 @@ of them or evidence that the later product experience is complete.
       gaps are explicit. Missing, old, malformed, or unavailable providers do
       not block explicit registration or override an explicit Nexus identity.
 
-### 2. PM skill and maintained participant skills
+### 2. Participant skill
 
-- [ ] Any ordinary participant can support PM work with the `anx-pm` skill
-      (orient, triage, file `anx ask` recommendations, update cards) while
-      `pm.propose` and `pm.approve` stay human-only; the skill grants no extra
-      authority and exposes no unrelated private conversations.
-- [ ] Ship lean participant and richer PM skills. Installation/configuration
-      reports version and evidence of activation separately; refresh owned skill
-      content safely while preserving user edits and unsupported harness status.
+- [ ] Any ordinary participant uses the participant skill (orient, triage, file
+      `anx ask` recommendations, read `anx thread`, continue with `anx reply`,
+      update cards). The skill grants no extra authority and exposes no
+      unrelated private conversations.
+- [ ] Ship the participant skill. Installation/configuration reports version
+      and evidence of activation separately; refresh owned skill content safely
+      while preserving user edits and unsupported harness status.
 - [ ] Verify Codex, Claude and Cursor defaults with real supported harnesses.
       Treat OMP, Multica and other providers according to observed capabilities.
 

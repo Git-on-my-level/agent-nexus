@@ -49,7 +49,6 @@ vi.mock("$lib/askPolicyWork.js", () => ({
 }));
 
 import { authenticatedAgent } from "$lib/authSession.js";
-import PolicyProposals from "$lib/components/decide/PolicyProposals.svelte";
 import DecisionRuling from "$lib/components/decide/DecisionRuling.svelte";
 
 afterEach(() => {
@@ -76,7 +75,7 @@ it.each([
           predicates: [{ field: "topic", op: "eq", value: "rollout" }],
         },
       },
-      href: "/decide",
+      href: "/inbox",
     });
     await fireEvent.click(getByRole("button", { name, exact: true }));
     expect(stores.enqueueLocalMutation).toHaveBeenCalledTimes(1);
@@ -88,20 +87,6 @@ it.each([
     );
   },
 );
-
-it("renders each evidence link once and waits for a known human to offer a decision", async () => {
-  const { container } = render(PolicyProposals, { href: (path) => path });
-  const proposal = container.querySelector("[data-policy-proposal]");
-  expect(proposal.querySelectorAll('a[href^="/r/"]')).toHaveLength(2);
-  expect(proposal.querySelector("[data-policy-confirm]")).toBeNull();
-  authenticatedAgent.set({ principal_kind: "agent" });
-  await tick();
-  expect(proposal.querySelector("[data-policy-reject]")).toBeNull();
-  authenticatedAgent.set({ principal_kind: "human" });
-  await tick();
-  expect(proposal.querySelector("[data-policy-confirm]")).not.toBeNull();
-  expect(proposal.querySelector("[data-policy-reject]")).not.toBeNull();
-});
 
 it("requires a human principal for ruling confirmation as well", async () => {
   const { queryByRole } = render(DecisionRuling, {

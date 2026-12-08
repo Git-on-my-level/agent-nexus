@@ -69,39 +69,29 @@ FROM (
 	principals := []privateShadowPrincipal{{name: "trusted/unrestricted", trusted: true}}
 	for _, actor := range ids {
 		for _, admin := range []bool{false, true} {
-			modes := []bool{false}
-			if actor != "" {
-				modes = append(modes, true)
-			}
-			for _, selectedPM := range modes {
-				scope := AccessScope{ActorID: actor, AuthAdmin: admin}
-				if selectedPM {
-					scope.PMActorID = actor
-				}
-				name := fmt.Sprintf("actor=%q admin=%t pm_self=%t", actor, admin, selectedPM)
-				roles := actors[actor]
-				principals = append(principals, privateShadowPrincipal{
-					scope: scope, name: name, owner: roles.owner, placement: roles.placement, pin: roles.pin,
-				})
-			}
+			scope := AccessScope{ActorID: actor, AuthAdmin: admin}
+			name := fmt.Sprintf("actor=%q admin=%t", actor, admin)
+			roles := actors[actor]
+			principals = append(principals, privateShadowPrincipal{
+				scope: scope, name: name, owner: roles.owner, placement: roles.placement, pin: roles.pin,
+			})
 		}
 	}
 	return principals, nil
 }
 
-// Owner tests only compare equality, and PM-self ignores conditional roots.
-// Actor equality is otherwise used by placements and dashboard pins.
+// Owner tests only compare equality. Actor equality is otherwise used by
+// placements and dashboard pins.
 type privateShadowScopeClass struct {
-	actor                    string
-	anonymous, admin, pmSelf bool
+	actor            string
+	anonymous, admin bool
 }
 
 func (p privateShadowPrincipal) equivalenceClass() privateShadowScopeClass {
 	c := privateShadowScopeClass{
 		anonymous: p.scope.ActorID == "", admin: p.scope.AuthAdmin,
-		pmSelf: p.scope.ActorID != "" && p.scope.ActorID == p.scope.PMActorID,
 	}
-	if (p.owner && !c.pmSelf) || (p.placement && !c.admin) || p.pin {
+	if p.owner || (p.placement && !c.admin) || p.pin {
 		c.actor = p.scope.ActorID
 	}
 	return c
@@ -146,7 +136,6 @@ func privateShadowRelations() []privateShadowRelation {
 		privateShadowRelation{"human_attention_batch_claim", "human_attention_batch_response_claims", "batch_id"},
 		privateShadowRelation{"idempotency_replay", "idempotency_replays", "scope,actor_id,request_key"},
 		privateShadowRelation{"inbox_live", "scope_inbox_live", "id"},
-		privateShadowRelation{"pm", "pm_records", "kind,id"},
 		privateShadowRelation{"ref_edge", "ref_edges", "source_type,source_id,target_type,target_id,edge_type"},
 		privateShadowRelation{"series_daily", "series_daily", "series,labels,day"},
 		privateShadowRelation{"series_labels", "series_labels", "series,labels"},
@@ -250,27 +239,16 @@ func comparePrivateShadow(ctx context.Context, db *sql.DB, readers []privateShad
 	var total privateShadowCounts
 	scoped := resourceaccess.NewDB(db)
 	for _, relation := range relations {
-		var count privateShadowCounts
-		exists := true
-		var err error
-		if relation.table == "pm_records" {
-			exists, err = privateShadowHasPM(ctx, db)
-			if err != nil {
-				return total, err
-			}
+		count, err := comparePrivateShadowRelation(ctx, db, scoped, readers, relation, report)
+		if err != nil {
+			return total, fmt.Errorf("compare %s (%s): %w", relation.kind, relation.table, err)
 		}
-		if exists {
-			count, err = comparePrivateShadowRelation(ctx, db, scoped, readers, relation, report)
-			if err != nil {
-				return total, fmt.Errorf("compare %s (%s): %w", relation.kind, relation.table, err)
-			}
-			var physical int64
-			if err := db.QueryRowContext(ctx, "SELECT count(*) FROM main."+relation.table).Scan(&physical); err != nil {
-				return total, err
-			}
-			if count.resources != physical {
-				return total, fmt.Errorf("%s: enumerated %d of %d stored rows", relation.kind, count.resources, physical)
-			}
+		var physical int64
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM main."+relation.table).Scan(&physical); err != nil {
+			return total, err
+		}
+		if count.resources != physical {
+			return total, fmt.Errorf("%s: enumerated %d of %d stored rows", relation.kind, count.resources, physical)
 		}
 		if err := report.count(relation.kind, count); err != nil {
 			return total, err

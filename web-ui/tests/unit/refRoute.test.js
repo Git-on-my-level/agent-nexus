@@ -347,7 +347,7 @@ describe("resolveRefRoute", () => {
     const id = "inbox:human_attention:th-1:none:evt-1";
     const client = clientFor({ getInboxItem: { [id]: { item: { id } } } });
     const result = await resolveRefRoute(id, client);
-    expect(result.path).toBe(`/decide/${encodeURIComponent(id)}`);
+    expect(result.path).toBe(`/inbox/${encodeURIComponent(id)}`);
     expect(client.getInboxItem).toHaveBeenCalledWith(id);
   });
 
@@ -363,7 +363,7 @@ describe("resolveRefRoute", () => {
     const result = await resolveRefRoute(ref, client);
     expect(result).toMatchObject({
       status: "redirect",
-      path: `/decide/${encodeURIComponent(ref)}`,
+      path: `/inbox/${encodeURIComponent(ref)}`,
     });
     expect(client.getBriefDecision).toHaveBeenCalledWith(ref);
   });
@@ -394,7 +394,7 @@ describe("resolveRefRoute", () => {
       },
     });
     expect((await resolveRefRoute("event:ask-handle", client)).path).toBe(
-      "/decide/event%3Aevt-9",
+      "/inbox/event%3Aevt-9",
     );
   });
 
@@ -530,9 +530,9 @@ describe("refRouteHref", () => {
         origin: "https://app.example.test",
       }),
     ).toBe("/o/acme/w/main/threads/t?tab=timeline#event-e");
-    expect(
-      refRouteHref("acme", "main", "/decide/x", { basePath: "/anx" }),
-    ).toBe("/anx/o/acme/w/main/decide/x");
+    expect(refRouteHref("acme", "main", "/inbox/x", { basePath: "/anx" })).toBe(
+      "/anx/o/acme/w/main/inbox/x",
+    );
   });
 
   it("refuses anything that leaves the origin or the workspace", () => {

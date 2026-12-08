@@ -32,7 +32,7 @@ func TestPerformanceReceiptCacheInvalidation(t *testing.T) {
 	s, c, closePool := open()
 	defer closePool()
 	read := func(s *primitives.Store, c *perfguard.Capture) []perfguard.Statement {
-		ctx := primitives.WithAccessScope(context.Background(), primitives.AccessScope{ActorID: env.principals[0].ActorID, PMActorID: env.agent.ActorID})
+		ctx := primitives.WithAccessScope(context.Background(), primitives.AccessScope{ActorID: env.principals[0].ActorID})
 		c.Start()
 		cursor, err := s.ReceiptStreamCursor(ctx, env.replace.Replace("{thread_id}"), "receipt:scale-target-wakeup@control", func(primitives.AgentWakeup) bool { return true })
 		statements, _, _ := c.Stop()

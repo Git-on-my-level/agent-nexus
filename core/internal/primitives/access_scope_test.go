@@ -83,7 +83,7 @@ func TestResourceAccessScopeInheritanceAndMutationGuards(t *testing.T) {
 		t.Fatalf("scoped runs: %s", runIDs)
 	}
 	for _, actor := range []string{"stranger", "unselected-agent", ""} {
-		scoped := WithAccessScope(ctx, AccessScope{ActorID: actor, PMActorID: "selected-pm"})
+		scoped := WithAccessScope(ctx, AccessScope{ActorID: actor})
 		for _, r := range []ResourceRefInput{{"card", id}, {"card", ref}, {"card", "card:" + alias}, {"thread", thread}, {"board", b}, {"event", anyStringValue(event["id"])}, {"artifact", anyStringValue(artifact["id"])}} {
 			if s.CanAccessResource(scoped, r.Type, r.Ref) {
 				t.Errorf("%s can access %#v", actor, r)
@@ -102,8 +102,8 @@ func TestResourceAccessScopeInheritanceAndMutationGuards(t *testing.T) {
 			t.Errorf("JSON mutation returned %v", err)
 		}
 	}
-	for _, actor := range []string{"owner", "selected-pm"} {
-		if !s.CanAccessResource(WithAccessScope(ctx, AccessScope{ActorID: actor, PMActorID: "selected-pm"}), "card", id) {
+	for _, actor := range []string{"owner"} {
+		if !s.CanAccessResource(WithAccessScope(ctx, AccessScope{ActorID: actor}), "card", id) {
 			t.Errorf("authorized %s lost card", actor)
 		}
 	}

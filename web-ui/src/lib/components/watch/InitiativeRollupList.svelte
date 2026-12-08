@@ -345,7 +345,8 @@
           <a
             class="text-accent-text hover:underline"
             href={overTargetHref}
-            data-over-target-ask>Fold or keep? Decide →</a
+            data-over-target-ask>Fold or keep? Inbox →</a
+          >
           >
         {/if}
       </p>

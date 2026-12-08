@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { deferred, installWorkspaceApi } from "../helpers/workspaceApiMock.js";
 
-const PATH = "/o/local/w/local/decide";
+// Watch keeps the shell account menu. Inbox replaces that sidebar with its rail.
+const PATH = "/o/local/w/local/watch";
 
 // A dev persona sign-in that outlives the activation deadline is retired with
 // it. Its own cleanup is then ignored, so the resumed activation must not

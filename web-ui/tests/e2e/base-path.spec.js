@@ -53,31 +53,28 @@ test("preserves a configured mount prefix in redirects and generated links", asy
   await page.goto(appPath("/"));
 
   await expect(page).toHaveURL(
-    new RegExp(`${APP_BASE_PATH}/o/local/w/local/decide/?$`),
+    new RegExp(`${APP_BASE_PATH}/o/local/w/local/inbox/?$`),
   );
   await expect(
-    page.getByRole("heading", { name: "Decide", exact: true }),
+    page.getByRole("heading", { name: "Inbox", exact: true }),
   ).toBeVisible();
 
-  // Primary navigation is Decide / Watch; the rest is one hop down in the
-  // account menu, and its links must carry the mount prefix too.
+  // Inbox replaces the shell sidebar with its own rail. Watch, and the
+  // destinations one hop down in More, must still carry the mount prefix.
+  const rail = page.locator("[data-component='InboxRail']");
   await expect(
-    page.locator(`a[href="${appPath("/o/local/w/local/watch")}"]`).first(),
+    rail.locator(`a[href="${appPath("/o/local/w/local/watch")}"]`),
   ).toBeVisible();
-  await page.getByRole("button", { name: /^Account menu/ }).click();
+  await rail.getByRole("button", { name: "More", exact: true }).click();
+  const menu = page.getByRole("menu");
   await expect(
-    page
-      .locator(`a[href="${appPath("/o/local/w/local/initiatives")}"]`)
-      .first(),
+    menu.locator(`a[href="${appPath("/o/local/w/local/initiatives")}"]`),
   ).toBeVisible();
   await expect(
-    page.locator(`a[href="${appPath("/o/local/w/local/docs")}"]`).first(),
+    menu.locator(`a[href="${appPath("/o/local/w/local/docs")}"]`),
   ).toBeVisible();
 
-  await page
-    .locator(`a[href="${appPath("/o/local/w/local/docs")}"]`)
-    .first()
-    .click();
+  await menu.locator(`a[href="${appPath("/o/local/w/local/docs")}"]`).click();
   await expect(page).toHaveURL(
     new RegExp(`${APP_BASE_PATH}/o/local/w/local/docs/?$`),
   );
@@ -98,10 +95,10 @@ test("workspace root preserves query and fragment under a mount prefix without r
     appPath("/o/local/w/local?dashboard=weekly#overview-reports"),
   );
   await expect(page).toHaveURL(
-    `${baseURL}${appPath("/o/local/w/local/decide?dashboard=weekly#overview-reports")}`,
+    `${baseURL}${appPath("/o/local/w/local/inbox?dashboard=weekly#overview-reports")}`,
   );
   await expect(
-    page.getByRole("heading", { name: "Decide", exact: true }),
+    page.getByRole("heading", { name: "Inbox", exact: true }),
   ).toBeVisible();
   expect(documents).toHaveLength(1);
 });

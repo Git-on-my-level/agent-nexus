@@ -103,11 +103,6 @@ const ALLOWED = [
     reason: "frozen migration DDL; must equal briefPrioritySQL",
   },
   {
-    file: "core/internal/storage/pm_workspace_context.go",
-    contains: "CASE column_key WHEN 'blocked' THEN 0",
-    reason: "attention order over open columns in frozen migration DDL",
-  },
-  {
     file: "web-ui/src/lib/brief.js",
     contains: "export const PLACEMENTS",
     reason: "placements that are not blocked",

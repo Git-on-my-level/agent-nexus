@@ -67,7 +67,7 @@ func TestPerformanceReportActivitySubjectsBudgetAndPlans(t *testing.T) {
 	for _, actor := range []string{"activity-owner", "stranger"} {
 		for _, threadOnly := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/thread=%v", actor, threadOnly), func(t *testing.T) {
-				scope := p.WithAccessScope(ctx, p.AccessScope{ActorID: actor, PMActorID: actor})
+				scope := p.WithAccessScope(ctx, p.AccessScope{ActorID: actor})
 				scope, closeRead, err := store.BeginResourceRead(scope)
 				if err != nil {
 					t.Fatal(err)

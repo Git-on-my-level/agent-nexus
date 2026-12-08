@@ -17,10 +17,7 @@ func repairResourceAccessReadIndexes(ctx context.Context, tx *sql.Tx) error {
 			}
 		}
 	}
-	if err := installResourceAccessRevisionHandles(ctx, tx); err != nil {
-		return err
-	}
-	return resourceaccess.InstallPMAccess(ctx, tx, true)
+	return installResourceAccessRevisionHandles(ctx, tx)
 }
 
 // Forward-only repair for databases already at v62. Keep profile fields scoped

@@ -248,7 +248,7 @@ func TestSourceURLLookupStaysBounded(t *testing.T) {
 		}
 	}
 	checks := 0
-	items, err := s.ResolveRefs(WithAccessScope(ctx, AccessScope{ActorID: "selected-pm", PMActorID: "selected-pm"}), []string{"https://source.test/shared"}, func(string, string) bool { checks++; return true }, time.Now())
+	items, err := s.ResolveRefs(WithAccessScope(ctx, AccessScope{ActorID: "selected-pm"}), []string{"https://source.test/shared"}, func(string, string) bool { checks++; return true }, time.Now())
 	if err != nil || items[0].Resolvable || checks > 2*(2+33) {
 		t.Fatalf("unbounded URL: items=%v checks=%d err=%v", items, checks, err)
 	}

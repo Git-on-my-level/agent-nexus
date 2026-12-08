@@ -1,0 +1,458 @@
+/**
+ * State for the threaded Inbox, shared by the single-workspace `/inbox` and
+ * the hosted cross-workspace unified inbox. Both hand the store a source:
+ *
+ *   {
+ *     unified: boolean,                 // more than one workspace on screen
+ *     workspaces: [{ key, label, hue, organizationSlug, workspaceSlug,
+ *                    client, scope }],  // client = createInboxThreadsClient
+ *     listThreads({ mailbox, scope, q, filter, signal }) => Promise<{
+ *       threads,                        // InboxThreadSummary + workspaceKey
+ *       counts, perWorkspace,           // perWorkspace[key] = { counts,
+ *     }>,                               //   agents, default_recipient_actor_id,
+ *   }                                   //   source, banner, as_of }
+ *
+ * Reads live here; writes live in inboxThreadActions.js.
+ */
+import {
+  EMPTY_COUNTS,
+  filtersOn,
+  matchesThread,
+  nextRowKey,
+  normalizeCounts,
+  normalizeMailbox,
+  rowKey,
+  sortThreads,
+  splitRowKey,
+} from "./inboxThreadModel.js";
+import { createInboxActions } from "./inboxThreadActions.js";
+import { createSendJournal } from "./inboxThreadSend.js";
+import { purgeWorkspaceViews } from "./workspaceViewCache.js";
+
+const NO_FILTERS = Object.freeze({
+  unread: false,
+  proposal: false,
+  blocked: false,
+});
+
+export class InboxThreadsStore {
+  mailbox = $state("inbox");
+  /** "all" or one workspace key. */
+  scope = $state("all");
+  q = $state("");
+  filters = $state({ ...NO_FILTERS });
+
+  rows = $state([]);
+  counts = $state({ ...EMPTY_COUNTS });
+  perWorkspace = $state({});
+  loading = $state(false);
+  loaded = $state(false);
+  error = $state("");
+
+  selectedKey = $state("");
+  details = $state({});
+  detailError = $state("");
+  detailLoading = $state(false);
+
+  /** A row kept in place after it left the mailbox, so nothing jumps. */
+  ghost = $state(null);
+  banner = $state(null);
+  toast = $state(null);
+  zeroNote = $state(null);
+  waitingPreview = $state([]);
+
+  expanded = $state({});
+  drafts = $state({});
+  toOverride = $state({});
+  /** key -> [{ id, body, state: "holding" | "sending" | "failed", error }] */
+  pending = $state({});
+  /** proposal id -> option index, while a pick is held or sending. */
+  picks = $state({});
+  justPicked = $state("");
+
+  drawer = $state(false);
+  modal = $state("");
+  railOpen = $state(false);
+  reading = $state(false);
+
+  /** @type {any} */
+  source = $state.raw({ unified: false, workspaces: [], listThreads: null });
+
+  visibleRows = $derived(this.#visible(true));
+  liveRows = $derived(this.#visible(false));
+  selectedRow = $derived(
+    this.visibleRows.find((r) => r.key === this.selectedKey) ??
+      this.details[this.selectedKey]?.row ??
+      null,
+  );
+  detail = $derived(this.details[this.selectedKey]?.detail ?? null);
+  unified = $derived(Boolean(this.source?.unified));
+  workspaces = $derived(this.source?.workspaces ?? []);
+  hasFilters = $derived(filtersOn(this.filters) || Boolean(this.q.trim()));
+
+  #listAbort = null;
+  #detailAbort = null;
+  #listSeq = 0;
+  #rosterLoaded = new Set();
+
+  /**
+   * @param {any} source
+   * @param {{ journal?: ReturnType<typeof createSendJournal>, now?: () => number, onSelect?: (key: string) => void }} [options]
+   */
+  constructor(source, { journal, now = () => Date.now(), onSelect } = {}) {
+    this.source = source;
+    this.journal = journal ?? createSendJournal();
+    this.now = now;
+    this.onSelect = onSelect ?? (() => {});
+    this.actions = createInboxActions(this);
+  }
+
+  setSource(source) {
+    this.source = source;
+  }
+
+  workspace(key) {
+    return this.workspaces.find((w) => w.key === key) ?? null;
+  }
+
+  clientFor(key) {
+    return this.workspace(splitRowKey(key).workspaceKey || key)?.client ?? null;
+  }
+
+  agentsFor(workspaceKey) {
+    const detailAgents = this.detail?.agents;
+    const fromList = this.perWorkspace[workspaceKey]?.agents;
+    return (fromList?.length ? fromList : detailAgents) ?? [];
+  }
+
+  /** Fetch the full bounded agent roster (?agents=all) for recipient pickers. */
+  async ensureAllAgents(workspaceKey) {
+    const key = String(workspaceKey ?? "").trim();
+    if (!key || this.#rosterLoaded.has(key)) return;
+    const client = this.workspace(key)?.client;
+    if (!client?.list) return;
+    this.#rosterLoaded.add(key);
+    try {
+      const body = await client.list({ limit: 1, agents: "all" });
+      const agents = Array.isArray(body?.agents) ? body.agents : null;
+      if (!agents) return;
+      const cur = this.perWorkspace[key] ?? {};
+      this.perWorkspace = {
+        ...this.perWorkspace,
+        [key]: {
+          ...cur,
+          agents,
+          default_recipient_actor_id:
+            body?.default_recipient_actor_id ??
+            cur.default_recipient_actor_id ??
+            "",
+        },
+      };
+    } catch {
+      this.#rosterLoaded.delete(key);
+    }
+  }
+
+  defaultRecipient(workspaceKey) {
+    return String(
+      this.perWorkspace[workspaceKey]?.default_recipient_actor_id ?? "",
+    );
+  }
+
+  /** The agent a reply goes to: the composer override, else the owner. */
+  recipientFor(key) {
+    const row = this.rowByKey(key);
+    const id = this.toOverride[key] || row?.owner_agent?.id || "";
+    const agents = this.agentsFor(
+      row?.workspaceKey ?? splitRowKey(key).workspaceKey,
+    );
+    return agents.find((a) => a.id === id) ?? row?.owner_agent ?? null;
+  }
+
+  rowByKey(key) {
+    return (
+      this.rows.find((r) => r.key === key) ??
+      (this.ghost?.row?.key === key ? this.ghost.row : null) ??
+      this.details[key]?.row ??
+      null
+    );
+  }
+
+  countFor(mailbox, workspaceKey = this.scope) {
+    if (workspaceKey === "all" || !this.unified)
+      return this.counts[mailbox] ?? 0;
+    return normalizeCounts(this.perWorkspace[workspaceKey]?.counts)[mailbox];
+  }
+
+  #visible(includeGhost) {
+    const opts = { q: this.q, filters: this.filters };
+    const rows = this.rows.filter(
+      (r) =>
+        r.mailbox === this.mailbox &&
+        (this.scope === "all" || r.workspaceKey === this.scope) &&
+        matchesThread(r, opts),
+    );
+    const ghost = this.ghost?.row;
+    if (includeGhost && ghost && !rows.some((r) => r.key === ghost.key))
+      rows.push({ ...ghost, ghostOf: this.ghost.movedTo });
+    return sortThreads(rows);
+  }
+
+  /** @param {any[]} threads */
+  #withKeys(threads) {
+    const single = this.workspaces[0]?.key ?? "";
+    return (threads ?? []).map((t) => {
+      const workspaceKey = String(t.workspaceKey ?? single);
+      return { ...t, workspaceKey, key: rowKey(workspaceKey, t.thread_id) };
+    });
+  }
+
+  async refresh({ quiet = false } = {}) {
+    if (typeof this.source?.listThreads !== "function") return;
+    this.#listAbort?.abort();
+    const abort = new AbortController();
+    this.#listAbort = abort;
+    const seq = ++this.#listSeq;
+    if (!quiet) this.loading = true;
+    try {
+      const filter =
+        Object.entries(this.filters).find(([, on]) => on)?.[0] ?? "";
+      const result = await this.source.listThreads({
+        mailbox: this.mailbox,
+        scope: this.scope,
+        q: this.q.trim(),
+        filter,
+        signal: abort.signal,
+      });
+      if (seq !== this.#listSeq) return;
+      this.rows = this.#withKeys(result?.threads);
+      this.counts = normalizeCounts(result?.counts);
+      this.perWorkspace = result?.perWorkspace ?? {};
+      this.error = "";
+      this.loaded = true;
+      if (this.mailbox === "inbox" && !this.liveRows.length)
+        void this.#loadWaitingPreview();
+    } catch (error) {
+      if (abort.signal.aborted) return;
+      this.error = error?.message || "Threads could not be loaded.";
+      // The shell badge is the read every page makes. A denial here revokes
+      // every display snapshot for this reader, same as a denied brief.
+      const status = error?.status ?? error?.coreHttpStatus;
+      if (status === 401 || status === 403) {
+        for (const scope of new Set(
+          this.workspaces.map((ws) => ws.scope).filter(Boolean),
+        ))
+          purgeWorkspaceViews(scope, error);
+      }
+    } finally {
+      if (seq === this.#listSeq) this.loading = false;
+    }
+    if (quiet && this.selectedKey && !this.pending[this.selectedKey]?.length)
+      void this.loadDetail(this.selectedKey, { quiet: true });
+  }
+
+  async #loadWaitingPreview() {
+    try {
+      const result = await this.source.listThreads({
+        mailbox: "waiting",
+        scope: this.scope,
+        q: "",
+        filter: "",
+      });
+      this.waitingPreview = sortThreads(this.#withKeys(result?.threads)).slice(
+        0,
+        6,
+      );
+    } catch {
+      this.waitingPreview = [];
+    }
+  }
+
+  async loadDetail(key, { quiet = false } = {}) {
+    const client = this.clientFor(key);
+    const { threadId } = splitRowKey(key);
+    if (!client || !threadId) return;
+    this.#detailAbort?.abort();
+    const abort = new AbortController();
+    this.#detailAbort = abort;
+    if (!quiet) {
+      this.detailLoading = !this.details[key];
+      this.detailError = "";
+    }
+    try {
+      const detail = await client.get(threadId, { signal: abort.signal });
+      if (abort.signal.aborted) return;
+      this.applyDetail(key, detail);
+      this.detailError = "";
+    } catch (error) {
+      if (abort.signal.aborted) return;
+      if (!quiet)
+        this.detailError = error?.message || "This thread could not be loaded.";
+    } finally {
+      if (this.#detailAbort === abort) this.detailLoading = false;
+    }
+  }
+
+  /** Store a fresh InboxThreadDetail and fold its summary into the list row. */
+  applyDetail(key, detail) {
+    if (!detail?.thread) return;
+    const { workspaceKey } = splitRowKey(key);
+    const row = { ...detail.thread, workspaceKey, key };
+    this.details = { ...this.details, [key]: { detail, row } };
+    if (this.rows.some((r) => r.key === key))
+      this.rows = this.rows.map((r) => (r.key === key ? { ...r, ...row } : r));
+    else if (row.mailbox === this.mailbox) this.rows = [...this.rows, row];
+    if (this.ghost?.row?.key === key && row.mailbox === this.mailbox)
+      this.ghost = null;
+  }
+
+  /** Keep a row in the list after it moves out, marked "moved to X". */
+  holdGhost(key, movedTo) {
+    const row = this.rowByKey(key);
+    if (!row || movedTo === this.mailbox) return;
+    this.ghost = { row: { ...row }, movedTo };
+    this.rows = this.rows.filter((r) => r.key !== key);
+  }
+
+  select(key, { push = true } = {}) {
+    if (!key) {
+      this.selectedKey = "";
+      this.reading = false;
+      if (push) this.onSelect("");
+      return;
+    }
+    if (this.ghost && this.ghost.row.key !== key) this.ghost = null;
+    if (this.banner && this.banner.key !== key) this.banner = null;
+    this.zeroNote = null;
+    this.drawer = false;
+    this.selectedKey = key;
+    this.reading = true;
+    if (push) this.onSelect(key);
+    const row = this.rowByKey(key);
+    if (row?.unread) void this.actions.markRead(key, false);
+    void this.loadDetail(key);
+  }
+
+  /** J / K: move through the visible list. */
+  move(delta) {
+    const rows = this.visibleRows;
+    if (!rows.length) return "";
+    const i = rows.findIndex((r) => r.key === this.selectedKey);
+    const n =
+      rows[Math.max(0, Math.min(rows.length - 1, i < 0 ? 0 : i + delta))];
+    if (n && n.key !== this.selectedKey) this.select(n.key);
+    return n?.key ?? "";
+  }
+
+  next() {
+    const key = nextRowKey(this.visibleRows, this.selectedKey, this.mailbox);
+    this.ghost = null;
+    this.banner = null;
+    if (key) this.select(key);
+    else this.select("");
+  }
+
+  resetView() {
+    this.ghost = null;
+    this.banner = null;
+    this.zeroNote = null;
+    this.drawer = false;
+    this.railOpen = false;
+  }
+
+  setMailbox(mailbox, { autoSelect = false } = {}) {
+    this.resetView();
+    this.mailbox = normalizeMailbox(mailbox);
+    this.reading = false;
+    return this.refresh().then(() => this.#autoSelect(autoSelect));
+  }
+
+  setScope(scope, { autoSelect = false } = {}) {
+    this.resetView();
+    this.scope = scope || "all";
+    return this.refresh().then(() => this.#autoSelect(autoSelect));
+  }
+
+  #autoSelect(enabled) {
+    if (!enabled) return;
+    const current = this.liveRows.find((r) => r.key === this.selectedKey);
+    if (!current) this.select(this.liveRows[0]?.key ?? "", { push: false });
+  }
+
+  setQuery(q) {
+    this.q = q;
+    this.ghost = null;
+  }
+
+  toggleFilter(name) {
+    this.filters = { ...this.filters, [name]: !this.filters[name] };
+    this.ghost = null;
+  }
+
+  clearFilters() {
+    this.filters = { ...NO_FILTERS };
+    this.q = "";
+  }
+
+  showToast(text, { undo = null } = {}) {
+    this.toast = { text, undo, id: (this.toast?.id ?? 0) + 1 };
+  }
+
+  setDraft(key, value) {
+    this.drafts = { ...this.drafts, [key]: value };
+  }
+
+  toggleExpanded(key) {
+    this.expanded = { ...this.expanded, [key]: !this.expanded[key] };
+  }
+
+  dispose() {
+    this.#listAbort?.abort();
+    this.#detailAbort?.abort();
+    this.actions.dispose?.();
+  }
+}
+
+/**
+ * Single-workspace source: one client, counts and agents straight from
+ * `GET /inbox/threads`.
+ */
+export function singleWorkspaceSource({
+  key,
+  label,
+  organizationSlug,
+  workspaceSlug,
+  client,
+  scope = "",
+}) {
+  return {
+    unified: false,
+    workspaces: [
+      { key, label, hue: 1, organizationSlug, workspaceSlug, client, scope },
+    ],
+    async listThreads({ mailbox, q, filter, signal }) {
+      const body = await client.list({
+        mailbox,
+        q,
+        filter,
+        limit: 100,
+        signal,
+      });
+      return {
+        threads: (body?.threads ?? []).map((t) => ({
+          ...t,
+          workspaceKey: key,
+        })),
+        counts: body?.counts,
+        perWorkspace: {
+          [key]: {
+            counts: body?.counts,
+            agents: body?.agents ?? [],
+            default_recipient_actor_id: body?.default_recipient_actor_id ?? "",
+            source: "live",
+          },
+        },
+      };
+    },
+  };
+}

@@ -39,7 +39,7 @@ function list(initiatives, extra = {}) {
     rows: watchRows(brief.initiatives, NOW),
     now: NOW,
     hrefFor: (ref) => `/i/${ref}`,
-    decideHref: (row) => `/decide?initiative=${row.ref}`,
+    decideHref: (row) => `/inbox?initiative=${row.ref}`,
     ...extra,
   });
 }

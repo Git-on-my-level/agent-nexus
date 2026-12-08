@@ -17,8 +17,6 @@ type skillsFlagDefinition struct {
 var skillsFlagDefinitions = map[string][]skillsFlagDefinition{
 	"sync": {
 		{name: "dry-run", kind: preflightFlagBool, description: "Inspect without writes."},
-		{name: "pm", kind: preflightFlagBool, description: "Deprecated. The participant skill includes permission guidance."},
-		{name: "no-pm", kind: preflightFlagBool, description: "Deprecated. The participant skill includes permission guidance."},
 		{name: "auto-sync", kind: preflightFlagBool, description: "Enable detached automatic refresh."},
 		{name: "no-auto-sync", kind: preflightFlagBool, description: "Disable detached automatic refresh."},
 		{name: "home", kind: preflightFlagString, valueUsage: "<dir>", description: "Use an alternate home directory."},

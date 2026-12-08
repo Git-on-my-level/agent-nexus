@@ -73,14 +73,11 @@ describe("base URL for copied anx commands", () => {
       ["/o/local/w/ops_v2", "ops-v2"],
     ]) {
       expect(
-        resolveCliBaseUrl(
-          at(`https://anx.example.test/anx${segments}/decide`),
-          {
-            organizationSlug: "local",
-            workspaceSlug: slug,
-            workspace: { coreBaseUrl: "" },
-          },
-        ),
+        resolveCliBaseUrl(at(`https://anx.example.test/anx${segments}/inbox`), {
+          organizationSlug: "local",
+          workspaceSlug: slug,
+          workspace: { coreBaseUrl: "" },
+        }),
       ).toBe(`https://anx.example.test/anx${segments}`);
     }
   });

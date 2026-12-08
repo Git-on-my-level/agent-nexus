@@ -7,6 +7,7 @@ anx-core is the canonical state and evidence system for Agent Nexus.
 Agent Nexus is a manager and executive operating system, not a generic work-management tool. The product foundation and architecture decisions are documented in [docs/architecture/foundation.md](../../docs/architecture/foundation.md). anx-core implements the canonical runtime truth (SQLite plus a blob backend seam) and owns the institutional memory — the durable truth, the evidence trail, the coordination artifacts. It has no opinion on how actors are instantiated, orchestrated, or upgraded. An actor authenticates with an ID, reads state, does work, writes back. Whether that actor is a human, a Claude agent, an open-source agent framework, or something that doesn't exist yet is outside anx-core's scope.
 
 anx-core:
+
 - Maintains durable organizational state (events, topics, artifacts, documents, boards, cards).
 - Stores and validates structured coordination artifacts (receipts and reviews).
 - Enforces evidence-first grounding rules on restricted state transitions.
@@ -14,6 +15,7 @@ anx-core:
 - Exposes a programmatic API and contract surface that CLI/generated clients can use.
 
 anx-core does **not**:
+
 - Perform real-world side effects (sending, spending, posting, deploying).
 - Hold credentials for external systems.
 - Orchestrate, dispatch to, or manage agents.
@@ -24,20 +26,25 @@ anx-core does **not**:
 ## 1. Design constraints
 
 ### 1.1 Canonical vs derived
+
 - anx-core MUST separate **canonical truth** (events, topics, cards, boards, documents, artifacts) from **derived views** (inbox items, staleness flags).
 - Derived views MUST be regenerable from canonical data.
 - Canonical data MUST be replayable and auditable.
 
 ### 1.2 Evidence-first progress
+
 - Any state change that closes a loop (marking "done", asserting "shipped", claiming "metric improved") MUST be grounded in a receipt artifact or an explicit decision event.
 
 ### 1.3 Small, stable primitives
+
 - anx-core centers on append-only **events**, mutable **resource** records (topics, cards, boards, documents), and **artifacts** (immutable content, including packet kinds). Backing **threads** tie timelines and many packet subjects together. Everything else is a typed convention over those building blocks.
 
 ### 1.4 Actor-agnostic
+
 - anx-core treats all actors as opaque IDs. It does not distinguish between humans and agents at the API or storage level. Identity metadata (display name, tags) lives in a lightweight actor registry.
 
 ### 1.5 Implementation baseline (v0)
+
 - The reference backend implementation is Go-first.
 - Language choice MUST NOT change the external contract: HTTP/JSON API + SQLite-backed canonical state plus a replaceable blob backend remain the system boundary.
 
@@ -46,12 +53,14 @@ anx-core does **not**:
 ## 2. Storage model
 
 ### 2.1 SQLite + blob backend seam
+
 - **SQLite** stores events (rows), topics (rows), cards (rows), artifact metadata (rows), documents (rows), document_revisions (rows), actor registry (rows), and derived views (rows).
 - **Blob storage** stores artifact content. The default backend is the local filesystem; optional deployments can switch to an S3-compatible object store without changing canonical artifact/document identity, which remains content-addressed by `content_hash` and `content_type` rather than a backend-specific path.
 - Hosted deployments MUST treat blob storage as a replaceable backend seam rather than a client-visible contract.
 - Clients and agents SHOULD prefer the API, CLI, and generated clients over direct filesystem access.
 
 ### 2.2 Schema authority
+
 - `anx-schema.yaml` is the authoritative field/type definition shared between anx-core and Agent Nexus web UI.
 - anx-core MUST enforce schema constraints on writes where specified (restricted transitions, required fields, packet validation, typed ref format).
 - **Strict enums** (including `event_type` and `artifact_kind`): anx-core MUST reject unknown values.
@@ -59,6 +68,7 @@ anx-core does **not**:
 - Unknown fields on any object MUST be preserved and round-tripped.
 
 ### 2.3 Mutable resource update semantics
+
 - Topic and card updates use **patch/merge** semantics: only specified fields are updated; unspecified fields (including unknown fields) are preserved unchanged.
 - **List-valued fields** (e.g., `owner_refs`, `document_refs`, `related_refs`) are **replaced wholesale** when present in a patch. Absence means no change.
 - This prevents older clients from accidentally erasing fields they don't know about.
@@ -68,9 +78,11 @@ anx-core does **not**:
 ## 3. Canonical primitives
 
 ### 3.1 Event (append-only)
+
 A durable record that something happened or that an actor claims something happened.
 
 **Behavior:**
+
 - Event identity, ordering, refs, and payload content MUST be append-only. Corrections MUST NOT edit existing event content.
 - Event lifecycle visibility fields (`archived_at`, `archived_by`, `trashed_at`, `trashed_by`, `trash_reason`) are the bounded mutable exception on event rows. They model list/timeline visibility, not corrections to the event fact.
 - Corrections MUST be new events.
@@ -88,9 +100,11 @@ thread or no topic ownership remain visible on Events and are excluded from
 Home.
 
 ### 3.2 Mutable resources (topic/card/board/document)
+
 Topics, cards, boards, and documents are mutable current-state records.
 
 **Behavior:**
+
 - Mutable resources are updated via patch/merge (see §2.3).
 - Resource-specific mutations MUST emit the corresponding event type and reference the resource ID using its typed prefix.
 - Topic and card updates SHOULD include `changed_fields` when the implementation can report them.
@@ -100,9 +114,11 @@ Topics, cards, boards, and documents are mutable current-state records.
 Mutable resources SHOULD be small and reference larger content via artifacts.
 
 ### 3.3 Artifact (immutable content)
+
 An immutable blob representing a specific version of content at a point in time.
 
 **Behavior:**
+
 - Artifacts MUST be immutable. New versions are new artifacts.
 - Artifact metadata lives in SQLite. Content lives behind the blob backend and is resolved canonically by `content_hash`.
 - Artifact content is **generally opaque** to anx-core — it stores and retrieves but does not interpret. **Exception:** packet kinds (`receipt`, `review`) are schema-validated structured content. anx-core MUST validate their required fields, constraints, and ID consistency on write (see §5).
@@ -117,6 +133,7 @@ An immutable blob representing a specific version of content at a point in time.
 These are schema conventions over the primitives, not new primitive types.
 
 ### 4.1 Topic
+
 The unit of ongoing context — a project, incident, relationship, process, or initiative.
 
 **Fields:** per `anx-schema.yaml` → `resources.topic`
@@ -124,11 +141,13 @@ The unit of ongoing context — a project, incident, relationship, process, or i
 Topics MAY point at a backing thread through `thread_id`, but the topic is the canonical subject record.
 
 ### 4.2 Card
+
 A first-class board work item anchored to a board and optionally linked to a topic, backing thread, or document lineage.
 
 **Fields:** per `anx-schema.yaml` → `resources.card`
 
 **Restricted transitions:**
+
 - Placing a card in the **done** lane with terminal completion (`resolution → done`) requires a typed reference to a receipt artifact (`artifact:<id>`) or a decision event (`event:<id>`). Operators drive this via `column_key` and `resolution_refs`; abandonment or “won’t do” is modeled with **card trash**, not a second resolution value.
 - anx-core MUST reject completion to done if the required reference is missing.
 
@@ -139,6 +158,7 @@ A first-class board work item anchored to a board and optionally linked to a top
 Receipts and reviews are stored as artifacts with structured content. They anchor evidence to a first-class card subject.
 
 ### 5.1 Packet validation rules
+
 - Packet content ID fields (`receipt_id`, `review_id`) MUST equal the enclosing artifact's `id`. anx-core MUST reject mismatches.
 - All required fields per the packet schema MUST be present. anx-core MUST reject packets missing required fields.
 - Receipt and review packets MUST use `subject_ref` of the form `card:<card_id>`; anx-core resolves that to the card’s backing thread for event placement.
@@ -146,6 +166,7 @@ Receipts and reviews are stored as artifacts with structured content. They ancho
 - All typed ref fields in packets (e.g., `outputs`, `verification_evidence`, `evidence_refs`) MUST use typed reference strings.
 
 ### 5.2 Receipt
+
 Structured evidence that work was done.
 
 **Fields:** per `anx-schema.yaml` → `packets.receipt`
@@ -155,6 +176,7 @@ Structured evidence that work was done.
 Creating a receipt MUST emit a `receipt_added` event. Per reference conventions, the event `refs` MUST include `artifact:<receipt_artifact_id>` and `card:<card_id>` (matching `subject_ref`).
 
 ### 5.3 Review
+
 A lightweight assessment of a receipt.
 
 **Fields:** per `anx-schema.yaml` → `packets.review`
@@ -173,6 +195,7 @@ is the sole document lifecycle field and uses `active`, `archived`, or
 `trashed`, `archived_at` present -> `archived`, otherwise `active`.
 
 **Storage model:**
+
 - `documents` table: document metadata, head_revision_id, trash lifecycle fields (`trashed_at`, `trashed_by`, `trash_reason`), archive lifecycle fields (`archived_at`, `archived_by`).
 - `document_revisions` table: revision_id, document_id, revision_number, prev_revision_id, artifact_id, revision_hash.
 - Each revision's content is stored in an `artifacts` row with `kind: "doc"`. Content uses content-addressable storage (SHA-256 digest).
@@ -187,6 +210,7 @@ is the sole document lifecycle field and uses `active`, `archived`, or
 Boards are first-class canonical coordination resources. A board is a durable organizational map over work with canonical board metadata, canonical card membership, and optional links to topics and document lineages, all expressed through typed refs.
 
 **Canonical storage:**
+
 - `boards` table: durable board metadata, owners, primary topic ref, backing thread, and optimistic concurrency token.
 - `board_cards` table: explicit canonical board membership, including column placement, ordering token, and optional linked document ref.
 
@@ -217,6 +241,7 @@ All workspace data routes require authenticated principals. Writes require an
 `actor_id` or an authenticated principal that resolves to one.
 
 ### 7.1 Read / query
+
 - Get topic by ID
 - List topics (filters: type, derived lifecycle state, archive/trash visibility, search)
 - Get topic timeline (events + referenced artifacts/cards/documents/threads, ordered by time)
@@ -231,6 +256,7 @@ All workspace data routes require authenticated principals. Writes require an
 - Get workspace usage summary for operator telemetry and external aggregation (`/ops/usage-summary`, `/v1/usage/summary`)
 
 ### 7.2 Write / mutate
+
 - Register actor
 - Create topic → emits `topic_created` event with `topic:<topic_id>` in refs
 - Update topic fields (patch/merge) → emits `topic_updated`; archive/trash/restore emit dedicated lifecycle events
@@ -243,12 +269,14 @@ All workspace data routes require authenticated principals. Writes require an
 - Append event (for messages, exceptions, human attention requests/responses, and other audit facts) → validates required refs per reference conventions
 
 ### 7.3 Convenience operations
+
 - Submit receipt (validates evidence + packet + refs, creates artifact + emits `receipt_added` with required typed refs)
 - Submit review (validates packet + refs, creates artifact + emits `review_completed` with required typed refs)
 - Request human attention (emits `human_attention_requested`; prefer `anx ask|review|escalate` over raw event authoring)
 - Respond to inbox item (requires `outcome`: `answered` for a proposal or free reply, `approved`/`rejected` for explicit review actions, `acknowledged` for close without an answer; emits `human_attention_responded` with the outcome and `inbox:<inbox_item_id>` in refs). Completed Inbox reads expose that outcome.
 
 ### 7.4 Derived views
+
 - Derived views are asynchronously materialized from canonical writes; GET endpoints remain side-effect free.
 - Canonical writes enqueue affected thread projections for background refresh rather than recomputing projections inline on reads.
 - Get inbox items from the materialized projection layer (respects human response suppression; uses deterministic IDs; surfaces freshness metadata when projections are pending, missing, or errored).
@@ -265,7 +293,9 @@ the durable automation contract.
 ## 8. Provenance and grounding rules
 
 ### 8.1 Provenance shape
+
 Provenance MUST conform to the standardized shape defined in `anx-schema.yaml` → `provenance`:
+
 - `sources`: list of discrete provenance labels (never numeric confidence scores)
 - `notes`: optional free-text explanation
 - `by_field`: optional per-field provenance map, required when restricted fields are updated
@@ -275,7 +305,9 @@ Examples of source labels: `receipt:<artifact_id>`, `decision:<event_id>`, `even
 The `inferred` label indicates the system generated or updated a value without direct evidence.
 
 ### 8.2 Restricted updates
+
 The following MUST NOT be updated without a typed reference to a receipt artifact or decision event:
+
 - `card.resolution → done` when completing work in the **done** lane (requires `artifact:<receipt_id>` OR `event:<decision_event_id>` via `resolution_refs`)
 - Any "metric improved" claim
 - Any "shipped/sent/deployed" assertion
@@ -283,11 +315,14 @@ The following MUST NOT be updated without a typed reference to a receipt artifac
 anx-core MUST enforce these restrictions at the API level — reject the write if the required typed reference is missing. The provenance `by_field` map MUST include the source label for the restricted field being updated.
 
 ### 8.3 Interpretive fields
+
 The following MAY be updated without receipts:
+
 - `topic.summary`
 - `topic.title`
 
 ### 8.4 Lifecycle state
+
 - Topic, board, document, and card lifecycle state is derived from
   `archived_at` / `trashed_at` timestamps.
 - Archive, trash, and restore are explicit lifecycle operations that emit
@@ -325,9 +360,10 @@ failure.
 
 anx-core MUST enforce the reference conventions defined in `anx-schema.yaml` → `reference_conventions`.
 
-**Topic vs thread for human attention:** Operators think in Inbox, Tasks and Docs; agents address topics, cards, boards and documents by typed ref (see `docs/architecture/foundation.md`, "Operator vocabulary and core vocabulary are different on purpose"). A thread is never an operator noun. Human-attention events are still grounded by the backing thread for timeline/audit purposes: `human_attention_requested` includes `thread:<thread_id>` plus a typed `subject_ref`, and `human_attention_responded` includes `inbox:<inbox_item_id>` plus response metadata. Do not model operator requests as decision lifecycle events.
+**Topic vs thread for human attention:** Operators think in Inbox, Watch and Docs. An Inbox **thread** is a first-class conversation: flat, turn-based, and stored in `inbox_thread_state`, with the optional default recipient in `workspace_inbox_settings`. Mailboxes are `inbox`, `waiting`, `snoozed` and `done`. Replying or picking a proposal moves the thread to `waiting` and does not resolve it; Resolve is the explicit move to `done`. Agents address topics, cards, boards and documents by typed ref (see `docs/architecture/foundation.md`, "Operator vocabulary and core vocabulary are different on purpose"). A backing thread behind those primitives stays infrastructure and is inspected under Diagnostics, not as a second Inbox. Human-attention events remain grounded by `thread:<thread_id>` plus a typed `subject_ref` on `human_attention_requested`, and `human_attention_responded` includes `inbox:<inbox_item_id>` plus response metadata. Do not model operator requests as decision lifecycle events.
 
 Key rules:
+
 - All ref strings MUST use typed prefixes (`artifact:`, `event:`, `thread:`, `topic:`, `document:`, `board:`, `card:`, `url:`, `inbox:`). Unknown prefixes are preserved, not rejected.
 - All thread-scoped events MUST set `thread_id`.
 - Each event type has required and optional refs (see schema for full list).

@@ -56,12 +56,8 @@ func (s *Store) readerHidesCards(ctx context.Context) (bool, error) {
 	if !ok {
 		return false, nil
 	}
-	constraint := "unconditional=1"
-	args := []any{}
-	if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-		constraint = "(unconditional=1 OR owner<>?)"
-		args = append(args, scope.ActorID)
-	}
+	constraint := "(unconditional=1 OR owner<>?)"
+	args := []any{scope.ActorID}
 	query := `SELECT EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE ` + constraint + ` LIMIT 1)`
 	if privateAccessReader(ctx) {
 		legacy := "EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners r WHERE " + candidateRootConstraintSQL(scope, "r") + ")"
@@ -98,10 +94,7 @@ func cardDenialConstraint(ctx context.Context) (string, []any) {
 	if !ok {
 		return "", nil
 	}
-	if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-		return "(r.unconditional=1 OR r.owner<>?)", []any{scope.ActorID}
-	}
-	return "r.unconditional=1", nil
+	return "(r.unconditional=1 OR r.owner<>?)", []any{scope.ActorID}
 }
 
 func (s *Store) aggregateOneBoard(ctx context.Context, out map[string]boardSummaryCounts, boardID, nowTS, horizonTS string, hideDenied bool) error {

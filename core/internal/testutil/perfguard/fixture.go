@@ -16,47 +16,26 @@ import (
 )
 
 const Rows = 4096
-const PMRows = 1024
 const Timestamp = "2026-01-01T00:00:00Z"
 
 // Seed builds one deterministic corpus in a transaction. Call once, then reuse
 // the migrated database across route samples. Canonical triggers stay enabled:
 // the fixture must exercise the real ownership graph and reference indexes.
 func Seed(ctx context.Context, db *sql.DB, contentDir, owner string, seriesAnchor time.Time) error {
-	return seedRows(ctx, db, contentDir, owner, seriesAnchor, Rows, PMRows)
+	return seedRows(ctx, db, contentDir, owner, seriesAnchor, Rows)
 }
 
 // SeedRows retains the same canonical shapes and cardinality assertions for
 // bounded correctness fixtures. Route and performance budgets continue to use
-// Seed's fixed 4096/1024 corpus; this helper cannot increase that scale ceiling.
+// Seed's fixed 4096-row corpus; this helper cannot increase that scale ceiling.
 func SeedRows(ctx context.Context, db *sql.DB, contentDir, owner string, seriesAnchor time.Time, rows int) error {
 	if rows < 16 || rows > Rows || rows%16 != 0 {
 		return fmt.Errorf("bounded fixture rows must be a multiple of 16 between 16 and %d: %d", Rows, rows)
 	}
-	return seedRows(ctx, db, contentDir, owner, seriesAnchor, rows, rows/4)
+	return seedRows(ctx, db, contentDir, owner, seriesAnchor, rows)
 }
 
-func seedRows(ctx context.Context, db *sql.DB, contentDir, owner string, seriesAnchor time.Time, rows, pmRows int) error {
-	var current bool
-	if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='resource_access_epoch')").Scan(&current); err != nil {
-		return err
-	}
-	if current {
-		if err := InstallLegacyPM(ctx, db); err != nil {
-			return err
-		}
-	} else {
-		// Schema-58 predates epoch/mention tables. Its PM schema existed outside the
-		// migration ledger; install that table shape, not today's v61+ PM triggers.
-		// The real upgrade will install and backfill those triggers at migration 61.
-		if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS pm_records (
-    kind TEXT NOT NULL,id TEXT NOT NULL,workspace_id TEXT NOT NULL,actor_id TEXT NOT NULL,
-    parent_id TEXT NOT NULL DEFAULT '',revision INTEGER NOT NULL,body BLOB NOT NULL,
-    PRIMARY KEY(kind,id)); CREATE INDEX IF NOT EXISTS pm_records_scope ON pm_records(kind,workspace_id,actor_id,parent_id)`); err != nil {
-			return err
-		}
-	}
-
+func seedRows(ctx context.Context, db *sql.DB, contentDir, owner string, seriesAnchor time.Time, rows int) error {
 	body := strings.Repeat("Synthetic scale corpus searchable evidence. ", 384)
 	hash := sha256.Sum256([]byte(body))
 	blobHash := hex.EncodeToString(hash[:])
@@ -100,7 +79,6 @@ func seedRows(ctx context.Context, db *sql.DB, contentDir, owner string, seriesA
 		{`INSERT INTO series_definitions(name,adapter,unit,kind) VALUES('scale.series','scale-adapter','count','gauge')`, nil},
 		{`INSERT INTO series_labels(series,labels) VALUES('scale.series','{}')`, nil},
 		{`INSERT INTO series_points(series,labels,ts,value,received_day) SELECT 'scale.series','{}',?+n*1000000000,n,? FROM scale_seq`, []any{seriesAnchor.Add(-2 * time.Hour).UnixNano(), seriesAnchor.Unix() / 86400}},
-		{`INSERT INTO pm_records(kind,id,workspace_id,actor_id,parent_id,revision,body) SELECT kinds.kind,'scale-pm-'||kinds.kind||'-'||n,'ws_main',?, 'scale-pm-conversation-'||n,1,json_object('id','scale-pm-'||kinds.kind||'-'||n,'workspace_id','ws_main','actor_id',?,'conversation_id','scale-pm-conversation-'||n,'decision_id','scale-pm-decision-'||n,'work_ref','card:scale-card-'||n,'title','Scale PM record','text','Synthetic PM context','status','pending','revision',1,'created_at',?) FROM scale_seq CROSS JOIN (SELECT 'conversation' kind UNION ALL SELECT 'decision' UNION ALL SELECT 'action' UNION ALL SELECT 'turn') kinds WHERE n < ?`, []any{owner, owner, Timestamp, pmRows}},
 		{`INSERT INTO runs(id,handle,launcher,external_id,host_id,agent_id,adapter,state,liveness,result_collected,labels_json,card_ref,last_observed_at) SELECT 'scale-run-'||n,'scale-run-'||n,'test','synthetic-'||n,'scale-host','scale-agent-'||n,'test','running','alive',0,'[]','card:scale-card-'||n,? FROM scale_seq`, []any{Timestamp}},
 		{`INSERT INTO host_agents(host_id,name,agent_id,identity_kind) SELECT 'scale-host','principal-'||n,'scale-agent-'||n,'agent' FROM scale_seq`, nil},
 		{`DROP TABLE scale_seq`, nil},
@@ -126,11 +104,11 @@ func seedRows(ctx context.Context, db *sql.DB, contentDir, owner string, seriesA
 	if _, err = db.ExecContext(ctx, "ANALYZE"); err != nil {
 		return err
 	}
-	return validateRows(ctx, db, rows, pmRows)
+	return validateRows(ctx, db, rows)
 
 }
 
-func validateRows(ctx context.Context, db *sql.DB, rows, pmRows int) error {
+func validateRows(ctx context.Context, db *sql.DB, rows int) error {
 	for _, spec := range []struct{ table, key, prefix string }{
 		{"cards", "id", "scale-card-"}, {"documents", "id", "scale-doc-"},
 		{"artifacts", "id", "scale-artifact-"}, {"events", "id", "scale-event-"},
@@ -143,15 +121,6 @@ func validateRows(ctx context.Context, db *sql.DB, rows, pmRows int) error {
 		}
 		if count != rows {
 			return fmt.Errorf("%s fixture cardinality=%d, want %d", spec.table, count, rows)
-		}
-	}
-	for _, kind := range []string{"conversation", "decision", "action", "turn"} {
-		var n int
-		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM pm_records WHERE kind=? AND id LIKE 'scale-pm-%'", kind).Scan(&n); err != nil {
-			return err
-		}
-		if n != pmRows {
-			return fmt.Errorf("PM %s cardinality=%d, want %d", kind, n, pmRows)
 		}
 	}
 

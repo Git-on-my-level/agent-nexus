@@ -34,7 +34,7 @@ Where things live. Generated; never hand-edited.
 | ------------------------------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | cli/cmd/anx                                | 2     | anx is the Agent Nexus command-line runtime for agents and automation                                                                                                                                                                                                 |
 | cli/cmd/anx-docs-gen                       | 2     | anx-docs-gen writes the CLI's runtime help markdown into docs/generated so the committed documentation stays in sync with the built command surface.                                                                                                                  |
-| cli/internal/app                           | 203   | Package app implements CLI commands.                                                                                                                                                                                                                                  |
+| cli/internal/app                           | 204   | Package app implements CLI commands.                                                                                                                                                                                                                                  |
 | cli/internal/authcli                       | 2     | Package authcli defines the result and payload types shared by the CLI's authentication and auth-admin commands (invites, principals, audit events, bootstrap status) so their handlers and output envelopes keep one shape.                                          |
 | cli/internal/bridge                        | 7     | Package bridge owns the single OS-user host service, local registration and migration state.                                                                                                                                                                          |
 | cli/internal/buildinfo                     | 1     | (undocumented)                                                                                                                                                                                                                                                        |
@@ -90,9 +90,9 @@ Where things live. Generated; never hand-edited.
 | core/internal/loopstats                    | 1     | Package loopstats records bounded, numeric-only maintenance diagnostics.                                                                                                                                                                                              |
 | core/internal/observation                  | 17    | Package observation collects source evidence without granting upstream write authority.                                                                                                                                                                               |
 | core/internal/plans                        | 6     | Package plans validates initiative graphs and derives reproducible read state.                                                                                                                                                                                        |
-| core/internal/primitives                   | 196   | Package primitives is core's canonical domain layer                                                                                                                                                                                                                   |
+| core/internal/primitives                   | 198   | Package primitives is core's canonical domain layer                                                                                                                                                                                                                   |
 | core/internal/replaypolicy                 | 1     | Package replaypolicy owns the receipt/recovery window shared with the web UI.                                                                                                                                                                                         |
-| core/internal/resourceaccess               | 19    | Package resourceaccess applies the request's record policy at database reads and writes without coupling auxiliary stores to the canonical primitive store.                                                                                                           |
+| core/internal/resourceaccess               | 18    | Package resourceaccess applies the request's record policy at database reads and writes without coupling auxiliary stores to the canonical primitive store.                                                                                                           |
 | core/internal/router                       | 7     | Package router watches canonical events and routes agent wake packets to registered agent bridges, building the wake artifacts and verifying signed bridge check-ins.                                                                                                 |
 | core/internal/rulingid                     | 1     | (undocumented)                                                                                                                                                                                                                                                        |
 | core/internal/runtimememory                | 3     | Package runtimememory owns process memory policy and isolated operator diagnostics.                                                                                                                                                                                   |
@@ -102,15 +102,15 @@ Where things live. Generated; never hand-edited.
 | core/internal/secrets                      | 3     | Package secrets stores workspace secrets encrypted at rest.                                                                                                                                                                                                           |
 | core/internal/series                       | 4     | Package series owns push-only, workspace-local time series.                                                                                                                                                                                                           |
 | core/internal/seriesref                    | 2     | Package seriesref resolves bounded metric references through scoped readers.                                                                                                                                                                                          |
-| core/internal/server                       | 143   | Package server exposes core's HTTP API                                                                                                                                                                                                                                |
+| core/internal/server                       | 146   | Package server exposes core's HTTP API                                                                                                                                                                                                                                |
 | core/internal/server/stream                | 2     | Package stream registers core's long-lived HTTP endpoints (SSE, chunked streams) under a single /stream/ prefix so authentication and the route inventory classify them uniformly, and wraps each connection with its own authorization scope.                        |
 | core/internal/sidecar                      | 2     | Package sidecar hosts privileged in-process services inside anx-core                                                                                                                                                                                                  |
 | core/internal/sqliteutil                   | 2     | Package sqliteutil opens the bounded maintenance transactions used by background rebuild programs                                                                                                                                                                     |
 | core/internal/sqltext                      | 1     | Package sqltext provides deterministic projection keys shared by SQL and Go.                                                                                                                                                                                          |
-| core/internal/storage                      | 136   | Package storage owns core's SQLite persistence                                                                                                                                                                                                                        |
+| core/internal/storage                      | 137   | Package storage owns core's SQLite persistence                                                                                                                                                                                                                        |
 | core/internal/storagecodec                 | 1     | Package storagecodec implements the workspace's marked zstd storage format.                                                                                                                                                                                           |
 | core/internal/testsql                      | 1     | Package testsql instruments real SQLite reads in integration tests.                                                                                                                                                                                                   |
-| core/internal/testutil/perfguard           | 5     | Package perfguard contains synthetic data and SQL instrumentation for scale integration tests.                                                                                                                                                                        |
+| core/internal/testutil/perfguard           | 4     | Package perfguard contains synthetic data and SQL instrumentation for scale integration tests.                                                                                                                                                                        |
 | core/internal/textdiff                     | 1     | Package textdiff renders bounded line diffs.                                                                                                                                                                                                                          |
 | core/internal/workprojection               | 2     | Package workprojection builds the indexed SQL fragments that evaluate a card's effective work fields                                                                                                                                                                  |
 | core/internal/wsservicejwt                 | 1     | Package wsservicejwt implements Ed25519 (EdDSA) signing for short-lived JWT assertions issued by a hosted workspace service (anx-core) when calling the control plane—for example heartbeat POSTs and account-status checks.                                          |
@@ -140,6 +140,7 @@ Where things live. Generated; never hand-edited.
 | ---------------------------------------------------------------------------- | -------------- |
 | web-ui/src/lib                                                               | (undocumented) |
 | web-ui/src/lib/actions                                                       | (undocumented) |
+| web-ui/src/lib/api                                                           | (undocumented) |
 | web-ui/src/lib/components                                                    | (undocumented) |
 | web-ui/src/lib/components/access                                             | (undocumented) |
 | web-ui/src/lib/components/agents                                             | (undocumented) |
@@ -157,6 +158,7 @@ Where things live. Generated; never hand-edited.
 | web-ui/src/lib/components/state                                              | (undocumented) |
 | web-ui/src/lib/components/timeline                                           | (undocumented) |
 | web-ui/src/lib/components/topic-detail                                       | (undocumented) |
+| web-ui/src/lib/components/ui                                                 | (undocumented) |
 | web-ui/src/lib/components/watch                                              | (undocumented) |
 | web-ui/src/lib/components/work                                               | (undocumented) |
 | web-ui/src/lib/dev                                                           | (undocumented) |
@@ -178,14 +180,14 @@ Where things live. Generated; never hand-edited.
 | web-ui/src/routes/o/[organization]/w/[workspace]/agents                      | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/agents/[agentId]            | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/archive                     | (undocumented) |
-| web-ui/src/routes/o/[organization]/w/[workspace]/decide                      | (undocumented) |
-| web-ui/src/routes/o/[organization]/w/[workspace]/decide/[id]                 | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/decide/preferences          | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/docs                        | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/docs/[documentId]           | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/docs/[documentId]/edit      | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/docs/revisions/[revisionId] | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/events                      | (undocumented) |
+| web-ui/src/routes/o/[organization]/w/[workspace]/inbox                       | (undocumented) |
+| web-ui/src/routes/o/[organization]/w/[workspace]/inbox/[id]                  | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/initiatives                 | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/[workId]        | (undocumented) |
 | web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/new             | (undocumented) |
@@ -208,7 +210,7 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 2838  | web-ui/src/lib/devWorkspaceFixtures.js                                             |
 | 2426  | core/cmd/contract-gen/main.go                                                      |
 | 2272  | core/internal/server/handler.go                                                    |
-| 2254  | web-ui/scripts/qa-visual.mjs                                                       |
+| 2218  | web-ui/scripts/qa-visual.mjs                                                       |
 | 2078  | web-ui/src/routes/o/[organization]/w/[workspace]/docs/[documentId]/+page.svelte    |
 | 1946  | cli/dogfood/pi/run.mjs                                                             |
 | 1893  | web-ui/scripts/seed-core-from-mock.mjs                                             |
@@ -236,16 +238,14 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 948   | core/internal/auth/store.go                                                        |
 | 933   | web-ui/src/routes/o/[organization]/w/[workspace]/agents/[agentId]/+page.svelte     |
 | 926   | web-ui/scripts/qa-capture.mjs                                                      |
-| 918   | cli/internal/app/skills_sync.go                                                    |
+| 912   | cli/internal/app/skills_sync.go                                                    |
 | 909   | cli/internal/app/host_bridge_install.go                                            |
 | 908   | core/internal/primitives/watch_trends.go                                           |
 | 892   | mcp/executor/executor.go                                                           |
-| 891   | cli/internal/errnorm/enrich.go                                                     |
 | 887   | web-ui/src/lib/visualReports.js                                                    |
 | 884   | web-ui/src/lib/workSummary.js                                                      |
 | 879   | cli/internal/app/resource_messages.go                                              |
 | 871   | web-ui/src/lib/components/work/WorkViews.svelte                                    |
-| 832   | core/internal/primitives/card_leases.go                                            |
+| 829   | core/internal/primitives/card_leases.go                                            |
 | 824   | web-ui/src/lib/components/reports/LiveReportPanel.svelte                           |
 | 822   | web-ui/src/lib/components/onboarding/SpotlightTour.svelte                          |
-| 805   | web-ui/src/lib/localWorkStore.js                                                   |

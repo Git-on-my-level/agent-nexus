@@ -14,15 +14,15 @@ import (
 // AccessScope identifies the authenticated reader. Empty ActorID is anonymous,
 // not privileged. Trusted internal operations use contexts without this scope.
 type AccessScope struct {
-	ActorID, PMActorID string
-	AuthAdmin          bool
+	ActorID   string
+	AuthAdmin bool
 }
 type accessScopeKey struct{}
 
 func WithAccessScope(ctx context.Context, scope AccessScope) context.Context {
 	ctx = context.WithValue(ctx, accessScopeKey{}, scope)
 	ctx = resourceaccess.WithAuthAdmin(ctx, scope.AuthAdmin)
-	// Rebinding either principal or selected PM starts a new policy boundary.
+	// Rebinding the principal starts a new policy boundary.
 	ctx = context.WithValue(ctx, denialRequestKey{}, struct{}{})
 	ctx = context.WithValue(ctx, publicRefCacheKey{}, struct{}{})
 	policy := resourceaccess.Policy{
@@ -60,9 +60,6 @@ type accessTx = resourceaccess.Tx
 
 func deniedRootSQL(scope AccessScope) string {
 	unknown := "SELECT 'artifact',id FROM main.artifacts WHERE content_refs_json IS NULL"
-	if scope.ActorID != "" && scope.ActorID == scope.PMActorID {
-		return unknown
-	}
 	actor := "'" + strings.ReplaceAll(scope.ActorID, "'", "''") + "'"
 	return "SELECT 'thread',id FROM main.threads WHERE COALESCE(json_extract(body_json,'$.pm_actor_id'),'')<>'' AND json_extract(body_json,'$.pm_actor_id')<>" + actor + " UNION SELECT kind,id FROM main.resource_access_tombstones WHERE owner<>" + actor + " UNION " + unknown
 }
@@ -287,7 +284,6 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	}
 	add("agent_presence", cleanJSON("_row.note")+" AND "+foldedRef(resourceaccess.ReferenceSQL("_row.current_card_ref")))
 	add("agent_progress_notes", cleanJSON("_row.text")+" AND "+foldedRef(resourceaccess.ReferenceSQL("_row.card_ref")))
-	addColumns("pm_records", "rowid,*", denied("pm", "_row.id"))
 	add("derived_inbox_items", denied("inbox", "_row.id"))
 	add("scope_inbox_live", denied("inbox", "_row.id"))
 	// Search copies never confer authority. Bind every head and term to a live
@@ -322,10 +318,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			// persisted owner index, plus its unreconstructable streams while
 			// any root is denied: the canonical _anx_private_series membership.
 			prefix := "substr(json_array(def.name),1,length(json_array(def.name))-1)||','"
-			owner := "r.unconditional=1"
-			if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-				owner += " OR r.owner<>'" + strings.ReplaceAll(scope.ActorID, "'", "''") + "'"
-			}
+			owner := "r.unconditional=1 OR r.owner<>'" + strings.ReplaceAll(scope.ActorID, "'", "''") + "'"
 			privateDefinition = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 0 WHEN (SELECT ledger FROM _anx_admission_ledger)=-2 THEN 1 ELSE EXISTS (SELECT 1 FROM main.resource_access_admission_owners r WHERE r.ledger=(SELECT ledger FROM _anx_admission_ledger) AND r.kind='series' AND r.id>=" + prefix + "||'\"' AND r.id<" + prefix + "||'#' AND (" + owner + ")) OR EXISTS (SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name) END"
 		} else {
 			graph += ", _anx_private_series(series,labels) AS MATERIALIZED (SELECT json_extract(id,'$[0]'),json_extract(id,'$[1]') FROM _anx_denied WHERE kind='series' UNION SELECT series,labels FROM main.resource_access_series_unknown WHERE EXISTS (SELECT 1 FROM _anx_denied))"

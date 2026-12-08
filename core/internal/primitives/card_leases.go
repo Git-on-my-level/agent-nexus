@@ -599,9 +599,6 @@ type ExpiredCardLease struct {
 	EventID    string
 	Live       string
 	Released   bool
-	// LeadOnly marks a deferred card_unowned decision: the assignee already
-	// had its lease_expired wake, so only the lead wake remains.
-	LeadOnly bool
 }
 
 // ExpireDueCardLeases records card_lease_expired once per epoch for leases
@@ -787,7 +784,7 @@ func (s *Store) takeUnownedCardLease(ctx context.Context, cardID string) (Expire
 		// An expiry that deferred its decision left its own event id as the
 		// marker; a later release by the expired owner does not change the
 		// cause the wake reports.
-		Owner: cur.owner, Epoch: cur.epoch, Expires: cur.expiresAt, EventID: cur.unowned, Live: live, DigestOnly: digestOnly, Released: cur.releasedAt != "" && cur.unowned != cur.expired, LeadOnly: true,
+		Owner: cur.owner, Epoch: cur.epoch, Expires: cur.expiresAt, EventID: cur.unowned, Live: live, DigestOnly: digestOnly, Released: cur.releasedAt != "" && cur.unowned != cur.expired,
 	}, true, nil
 }
 

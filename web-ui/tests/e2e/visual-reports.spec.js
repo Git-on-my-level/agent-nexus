@@ -1211,7 +1211,7 @@ for (const viewport of [
     await expect(report).toContainText("2 h ago");
     await expect(
       report.getByRole("link", { name: "Which launch theme?" }),
-    ).toHaveAttribute("href", /\/decide\/completed%3Aanswered-theme$/);
+    ).toHaveAttribute("href", /\/inbox\/completed%3Aanswered-theme$/);
     await expect(report).toContainText("7 open initiatives");
     await expect(report).toContainText("This note is an authored snapshot.");
     // The read time is a header chip now, in relative time: every live panel

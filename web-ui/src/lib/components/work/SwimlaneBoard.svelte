@@ -118,7 +118,7 @@
   const href = (ref) =>
     workspaceHref(`/initiatives/${encodeURIComponent(ref)}`);
   const decisionHref = (decision) =>
-    workspaceHref(`/decide/${encodeURIComponent(decision.inboxItemId)}`);
+    workspaceHref(`/inbox/${encodeURIComponent(decision.inboxItemId)}`);
 
   // ---- Tray ---------------------------------------------------------------
   let tray = $state({ rows: [], hasMore: false, loaded: false, error: "" });
@@ -663,7 +663,7 @@
       {#if decideLink && waitingDecisions}
         <a
           class="rounded-md border border-warn px-2.5 py-1 text-micro text-warn-text"
-          href={workspaceHref("/decide")}>{waitingDecisions} in Decide →</a
+          href={workspaceHref("/inbox")}>{waitingDecisions} in Inbox →</a
         >
       {/if}
     </div>

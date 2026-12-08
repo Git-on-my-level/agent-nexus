@@ -1,0 +1,149 @@
+<script>
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import { MAILBOX_META, filtersOn } from "$lib/inboxThreadModel.js";
+  import { inboxContext } from "./inboxContext.js";
+  import ThreadRow from "./ThreadRow.svelte";
+  import InboxZero from "./InboxZero.svelte";
+
+  /** @type {{ now: number, searchInput?: HTMLInputElement | null }} */
+  let { now, searchInput = $bindable(null) } = $props();
+
+  const { store, openMenu, ui } = inboxContext();
+
+  const rows = $derived(store.visibleRows);
+  const scopeLabel = $derived(
+    store.workspaces.length < 2
+      ? ""
+      : store.scope === "all"
+        ? "All workspaces"
+        : (store.workspace(store.scope)?.label ?? ""),
+  );
+  const count = $derived(
+    store.mailbox === "done" ? 0 : store.countFor(store.mailbox),
+  );
+  const banners = $derived(
+    store.workspaces
+      .map((ws) => ({ ws, info: store.perWorkspace[ws.key] }))
+      .filter(
+        ({ ws, info }) =>
+          info?.banner && (store.scope === "all" || store.scope === ws.key),
+      ),
+  );
+
+  let searchTimer;
+  function onSearch(event) {
+    store.setQuery(event.currentTarget.value);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => void store.refresh({ quiet: true }), 250);
+  }
+
+  function clearAll() {
+    store.clearFilters();
+    if (searchInput) searchInput.value = "";
+    void store.refresh();
+  }
+</script>
+
+<section class="thread-list" data-component="ThreadList" aria-label="Threads">
+  <header class="thread-list-head">
+    <button
+      class="icon-btn mobile-only"
+      type="button"
+      aria-label="Open sidebar"
+      onclick={() => (store.railOpen = true)}
+    >
+      <Icon name="menu" />
+    </button>
+    <div class="thread-list-title">
+      <h2>{MAILBOX_META[store.mailbox].label}</h2>
+      <span class="thread-list-scope">
+        {scopeLabel}{#if scopeLabel && count}<span class="sep">·</span
+          >{/if}{#if count}<span class="tnum">{count}</span>{/if}
+      </span>
+    </div>
+    <button
+      class="icon-btn"
+      class:is-on={filtersOn(store.filters)}
+      type="button"
+      aria-label="Filter threads"
+      aria-haspopup="menu"
+      aria-expanded="false"
+      onclick={(event) =>
+        openMenu("filter", event.currentTarget, { align: "right" })}
+    >
+      <Icon name="filter" />
+    </button>
+    <button
+      class="icon-btn mobile-only"
+      type="button"
+      aria-label="New thread"
+      onclick={() => (store.modal = "compose")}
+    >
+      <Icon name="compose" />
+    </button>
+  </header>
+
+  <label class="search">
+    <Icon name="search" />
+    <span class="sr-only">Search threads</span>
+    <input
+      bind:this={searchInput}
+      type="search"
+      name="q"
+      placeholder="Search threads…"
+      autocomplete="off"
+      spellcheck="false"
+      value={store.q}
+      oninput={onSearch}
+    />
+  </label>
+
+  {#if banners.length}
+    <div class="ws-banners" role="status">
+      {#each banners as { ws, info } (ws.key)}
+        <p class="ws-banner">
+          <Icon name="moon" />
+          <span><b translate="no">{ws.label}</b> {info.banner}</span>
+        </p>
+      {/each}
+    </div>
+  {/if}
+
+  <div
+    class="thread-list-rows"
+    role="list"
+    aria-label="Thread list"
+    aria-busy={store.loading}
+  >
+    {#if store.loading && !store.loaded}
+      {#each [0, 1, 2, 3, 4] as i (i)}<div
+          class="skeleton-row"
+          aria-hidden="true"
+        ></div>{/each}
+    {:else if store.error && !rows.length}
+      <div class="thread-list-empty" role="alert">
+        {store.error}<br />
+        <button
+          class="btn btn-sm"
+          type="button"
+          onclick={() => void store.refresh()}>Try again</button
+        >
+      </div>
+    {:else if rows.length}
+      {#each rows as row (row.key)}
+        <ThreadRow {row} {now} />
+      {/each}
+    {:else if store.hasFilters}
+      <div class="thread-list-empty">
+        No threads match{store.q ? ` “${store.q}”` : " these filters"}.<br />
+        <button class="btn btn-sm" type="button" onclick={clearAll}
+          >Clear search and filters</button
+        >
+      </div>
+    {:else if store.mailbox === "inbox" && ui.mobile}
+      <InboxZero {now} />
+    {:else}
+      <div class="thread-list-empty">{MAILBOX_META[store.mailbox].empty}</div>
+    {/if}
+  </div>
+</section>

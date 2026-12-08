@@ -76,11 +76,10 @@ A reviewed agentctl config bundle may select this repository as its Skill Hub:
 }
 ```
 
-Use `cli/skills/pm.json` only for hosts on which the user wants the PM
-instructions available. Agents can support PM work with the skill (orient,
-triage, file `anx ask` recommendations, update cards); `pm.propose` and
-`pm.approve` remain human-only, and installing the skill grants no extra
-authority or approval rights.
+The participant pack at `cli/skills/participant.json` teaches the threaded
+inbox loop (`anx ask`, `anx thread`, `anx reply`) and the granted permissions
+`access.admin`, `asks.triage`, and `asks.answer_under_ruling`. Installing the
+skill grants no extra authority or approval rights.
 
 The placeholder above is deliberately not an executable configuration. Wait
 until the selected ANX revision contains these packs. Pin a reviewed commit
@@ -133,14 +132,14 @@ or permission grant. Re-running configure refreshes only unchanged owned content
 there is no force flag. Automatic refresh is a separate detached sync described
 above; status and verify never write.
 
-| State | Meaning | Configure | Verify exit |
-| --- | --- | --- | --- |
-| `missing` | No skill or marker | Installs | 3 |
-| `current` | Owned bytes and version match this CLI | No write | 0 |
-| `outdated` | Owned bytes match marker, differ from this CLI | Refreshes | 7 |
-| `unmanaged` | Existing skill has no ANX marker | Refuses | 4 |
-| `drifted` | Owned content was edited or removed | Refuses | 4 |
-| `conflict` | Invalid marker, wrong role, other manager or unsafe path | Refuses | 4 |
+| State       | Meaning                                                  | Configure | Verify exit |
+| ----------- | -------------------------------------------------------- | --------- | ----------- |
+| `missing`   | No skill or marker                                       | Installs  | 3           |
+| `current`   | Owned bytes and version match this CLI                   | No write  | 0           |
+| `outdated`  | Owned bytes match marker, differ from this CLI           | Refreshes | 7           |
+| `unmanaged` | Existing skill has no ANX marker                         | Refuses   | 4           |
+| `drifted`   | Owned content was edited or removed                      | Refuses   | 4           |
+| `conflict`  | Invalid marker, wrong role, other manager or unsafe path | Refuses   | 4           |
 
 Status and configure `--dry-run` return an inspection envelope (exit 0 for these
 states); filesystem read errors exit 1. Dry-run adds `would_change` and performs

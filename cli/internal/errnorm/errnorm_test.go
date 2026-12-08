@@ -325,281 +325,40 @@ func TestNormalizeAppliesMetadataDefaults(t *testing.T) {
 	}
 }
 
-func TestEnrichForCommandPMDecisionConflicts(t *testing.T) {
+func TestRetiredPMCommandsDoNotSuggestAnxPM(t *testing.T) {
 	t.Parallel()
 
-	revision := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"PM revision or state conflict"}}`))
-	if !strings.Contains(revision.Hint, "re-read it and retry") || strings.Contains(revision.Hint, "if_updated_at") {
-		t.Fatalf("generic conflict hint should be command-neutral: %q", revision.Hint)
+	bodies := []string{
+		`{"error":{"code":"conflict","message":"PM revision or state conflict","details":{"superseded_by":"decision-2","existing_decision_id":"decision-9"}}}`,
+		`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":{"reason":"work_missing","origin_kind":"pm_turn","action_id":"action-9"}}}`,
+		`{"error":{"code":"human_proposal_pending","message":"Human proposal decision-7 is pending","details":{"pending_decision_id":"decision-7"}}}`,
+		`{"error":{"code":"invalid_request","message":"Nothing has been delivered yet, so there is nothing to read back"}}`,
 	}
-	EnrichForCommand(revision, "pm.decisions.answer")
-	if !strings.Contains(revision.Hint, "pm decisions get") || !strings.Contains(revision.Hint, "status") {
-		t.Fatalf("expected PM status-check hint, got %q", revision.Hint)
+	commands := []string{
+		"pm.decisions.answer",
+		"pm.decisions.dispatch",
+		"pm.decisions.create",
+		"pm.actions.acknowledge",
+		"pm.actions.reconcile",
+		"pm.turns.decisions.create",
 	}
-	if strings.Contains(revision.Hint, "retry using its current") {
-		t.Fatalf("answer conflict still told the caller to retry with revision: %q", revision.Hint)
-	}
-	if strings.Contains(revision.Hint, "if_updated_at") {
-		t.Fatalf("PM conflict hint still used card/board language: %q", revision.Hint)
-	}
-
-	dispatch := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"PM revision or state conflict"}}`))
-	EnrichForCommand(dispatch, "pm.decisions.dispatch")
-	if !strings.Contains(dispatch.Hint, "status") || strings.Contains(dispatch.Hint, "retry using its current") {
-		t.Fatalf("expected dispatch to check status before retry, got %q", dispatch.Hint)
-	}
-
-	superseded := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"PM revision or state conflict","details":{"superseded_by":"decision-2","status":"superseded"}}}`))
-	EnrichForCommand(superseded, "pm.decisions.answer")
-	if !strings.Contains(superseded.Hint, "replaced") || !strings.Contains(superseded.Hint, "decision-2") {
-		t.Fatalf("expected superseded replacement id, got %q", superseded.Hint)
-	}
-	if strings.Contains(superseded.Hint, "retry using its current") {
-		t.Fatalf("superseded hint still offered a retry: %q", superseded.Hint)
-	}
-	supersededDetails, _ := superseded.Details.(map[string]any)
-	supersededRec, _ := supersededDetails["anx_cli_recovery"].(map[string]any)
-	if supersededRec["superseded_by"] != "decision-2" || supersededRec["status"] != "superseded" {
-		t.Fatalf("recovery missing superseded fields: %#v", supersededRec)
+	for _, body := range bodies {
+		for _, commandID := range commands {
+			err := FromHTTPFailure(409, []byte(body))
+			before := err.Hint
+			EnrichForCommand(err, commandID)
+			if strings.Contains(err.Hint, "anx pm") || strings.Contains(err.Hint, "pm decisions") || strings.Contains(err.Hint, "pm actions") {
+				t.Fatalf("%s hint still names a PM command: %q", commandID, err.Hint)
+			}
+			if err.Hint != before && strings.Contains(strings.ToLower(err.Hint), "the pm") {
+				t.Fatalf("%s enrichment still talks about the PM: %q", commandID, err.Hint)
+			}
+		}
 	}
 
-	dispatchSuperseded := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"PM revision or state conflict","details":{"superseded_by":"decision-9","status":"superseded"}}}`))
-	EnrichForCommand(dispatchSuperseded, "pm.decisions.dispatch")
-	if !strings.Contains(dispatchSuperseded.Hint, "decision-9") || strings.Contains(dispatchSuperseded.Hint, "retry using its current") {
-		t.Fatalf("expected dispatch superseded hint, got %q", dispatchSuperseded.Hint)
-	}
-
-	stale := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed"}}`))
-	EnrichForCommand(stale, "pm.actions.reconcile")
-	if !strings.Contains(stale.Hint, "read-back") || !strings.Contains(stale.Hint, "Propose the decision again") {
-		t.Fatalf("expected neutral stale-read-back hint, got %q", stale.Hint)
-	}
-	if strings.Contains(stale.Hint, "The PM must propose") || strings.Contains(strings.ToLower(stale.Hint), "approval") {
-		t.Fatalf("reconcile hint asserted who must propose or used approval language: %q", stale.Hint)
-	}
-
-	dispatchHuman := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":{"origin_kind":"human","proposed_by":"actor-maya"}}}`))
-	EnrichForCommand(dispatchHuman, "pm.decisions.dispatch")
-	if !strings.Contains(dispatchHuman.Hint, "Propose it again from the board") || !strings.Contains(dispatchHuman.Hint, "anx pm decisions create") || strings.Contains(dispatchHuman.Hint, "The PM must propose") {
-		t.Fatalf("expected human dispatch propose-again hint, got %q", dispatchHuman.Hint)
-	}
-
-	dispatchPM := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":{"origin_kind":"pm_turn","proposed_by":"actor-gds-pm"}}}`))
-	EnrichForCommand(dispatchPM, "pm.decisions.dispatch")
-	if !strings.Contains(dispatchPM.Hint, "The PM must propose the decision again") || strings.Contains(dispatchPM.Hint, "from the board") {
-		t.Fatalf("expected pm_turn dispatch propose-again hint, got %q", dispatchPM.Hint)
-	}
-
-	answerStale := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"target is not current","details":{"reason":"revision_changed"}}}`))
-	EnrichForCommand(answerStale, "pm.decisions.answer")
-	if !strings.Contains(answerStale.Hint, "task changed after this proposal") || !strings.Contains(answerStale.Hint, "failed at delivery") {
-		t.Fatalf("expected stale-approve delivery hint, got %q", answerStale.Hint)
-	}
-	if !strings.Contains(answerStale.Hint, "pm decisions answer <id> --from-file -") || !strings.Contains(answerStale.Hint, "pm decisions create") || !strings.Contains(answerStale.Hint, "board move") {
-		t.Fatalf("expected decline or fresh-proposal recovery, got %q", answerStale.Hint)
-	}
-	if strings.Contains(answerStale.Hint, "--decline") {
-		t.Fatalf("hint still names --decline: %q", answerStale.Hint)
-	}
-	answerDetails, _ := answerStale.Details.(map[string]any)
-	answerRec, _ := answerDetails["anx_cli_recovery"].(map[string]any)
-	if answerRec["kind"] != "stale_source_revision" || answerRec["reason"] != "revision_changed" {
-		t.Fatalf("answer recovery=%#v", answerRec)
-	}
-
-	answerMoot := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"Approved source revision has changed (approved at 0, source now 0)","details":{"reason":"already_at_target"}}}`))
-	EnrichForCommand(answerMoot, "pm.decisions.answer")
-	if !strings.Contains(answerMoot.Hint, "already where this proposal asks") || strings.Contains(answerMoot.Hint, "task changed") {
-		t.Fatalf("expected already-at-target hint, got %q", answerMoot.Hint)
-	}
-
-	answerGone := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"work missing","details":{"reason":"work_missing"}}}`))
-	EnrichForCommand(answerGone, "pm.decisions.answer")
-	if !strings.Contains(answerGone.Hint, "task no longer exists") || strings.Contains(answerGone.Hint, "task changed") {
-		t.Fatalf("expected work-missing hint, got %q", answerGone.Hint)
-	}
-
-	ack := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"PM revision or state conflict"}}`))
-	EnrichForCommand(ack, "pm.actions.acknowledge")
-	if !strings.Contains(ack.Hint, "not in a state that can be acknowledged") || !strings.Contains(ack.Hint, "pm actions reconcile") {
-		t.Fatalf("expected acknowledge state-conflict hint, got %q", ack.Hint)
-	}
-	if strings.Contains(ack.Hint, "if_updated_at") || strings.Contains(ack.Hint, "retry using its current") {
-		t.Fatalf("acknowledge hint still used revision language: %q", ack.Hint)
-	}
-
-	existing := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"PM revision or state conflict","details":{"existing_decision_id":"decision-9"}}}`))
-	EnrichForCommand(existing, "pm.decisions.create")
-	if !strings.Contains(existing.Hint, "error.details.existing_decision_id") || !strings.Contains(existing.Hint, "decision-9") {
-		t.Fatalf("expected request-key conflict to name existing_decision_id, got %q", existing.Hint)
-	}
-	details, _ := existing.Details.(map[string]any)
-	rec, _ := details["anx_cli_recovery"].(map[string]any)
-	if rec["existing_decision_id"] != "decision-9" {
-		t.Fatalf("recovery missing existing_decision_id: %#v", rec)
-	}
-
-	card := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"card has been updated; refresh and retry"}}`))
+	card := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"state conflict"}}`))
 	EnrichForCommand(card, "cards.patch")
 	if !strings.Contains(card.Hint, "if_updated_at") {
-		t.Fatalf("non-PM commands must keep card hints, got %q", card.Hint)
-	}
-
-	genericCard := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"state conflict"}}`))
-	if strings.Contains(genericCard.Hint, "if_updated_at") {
-		t.Fatalf("generic conflict should not mention if_updated_at: %q", genericCard.Hint)
-	}
-	EnrichForCommand(genericCard, "cards.patch")
-	if !strings.Contains(genericCard.Hint, "if_updated_at") {
-		t.Fatalf("card commands should keep if_updated_at wording, got %q", genericCard.Hint)
-	}
-
-	genericBoard := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"state conflict"}}`))
-	EnrichForCommand(genericBoard, "boards.patch")
-	if !strings.Contains(genericBoard.Hint, "if_board_updated_at") {
-		t.Fatalf("board commands should keep board token wording, got %q", genericBoard.Hint)
-	}
-
-	genericDoc := FromHTTPFailure(409, []byte(`{"error":{"code":"conflict","message":"state conflict"}}`))
-	EnrichForCommand(genericDoc, "docs.revisions.create")
-	if !strings.Contains(genericDoc.Hint, "if_document_updated_at") {
-		t.Fatalf("document commands should keep document token wording, got %q", genericDoc.Hint)
-	}
-
-}
-
-func TestEnrichHumanProposalPending(t *testing.T) {
-	t.Parallel()
-
-	generic := FromHTTPFailure(409, []byte(`{"error":{"code":"human_proposal_pending","message":"Human proposal decision-7 is pending; a human must decline or answer it first.","details":{"pending_decision_id":"decision-7"}}}`))
-	if strings.Contains(strings.ToLower(generic.Hint), "command help") {
-		t.Fatalf("human_proposal_pending still used the generic hint: %q", generic.Hint)
-	}
-	if !strings.Contains(generic.Hint, "A human proposal decision-7 is already waiting on this task") {
-		t.Fatalf("hint missing pending id, got %q", generic.Hint)
-	}
-	if !strings.Contains(generic.Hint, "answered or declined") || !strings.Contains(generic.Hint, "identical proposal is accepted") {
-		t.Fatalf("hint missing recovery, got %q", generic.Hint)
-	}
-	details, _ := generic.Details.(map[string]any)
-	rec, _ := details["anx_cli_recovery"].(map[string]any)
-	if rec["kind"] != "human_proposal_pending" || rec["pending_decision_id"] != "decision-7" {
-		t.Fatalf("recovery=%#v", rec)
-	}
-
-	for _, commandID := range []string{"pm.turns.decisions.create", "pm.decisions.create"} {
-		err := FromHTTPFailure(409, []byte(`{"error":{"code":"human_proposal_pending","message":"Human proposal decision-3 is pending; a human must decline or answer it first.","details":{"pending_decision_id":"decision-3"}}}`))
-		EnrichForCommand(err, commandID)
-		if !strings.Contains(err.Hint, "A human proposal decision-3 is already waiting on this task") {
-			t.Fatalf("%s hint=%q", commandID, err.Hint)
-		}
-		if strings.Contains(strings.ToLower(err.Hint), "command help") {
-			t.Fatalf("%s still used the generic hint: %q", commandID, err.Hint)
-		}
-	}
-
-	missing := FromHTTPFailure(409, []byte(`{"error":{"code":"human_proposal_pending","message":"Human proposal is pending; a human must decline or answer it first."}}`))
-	if !strings.Contains(missing.Hint, "A human proposal is already waiting on this task") {
-		t.Fatalf("missing id hint=%q", missing.Hint)
-	}
-	if strings.Contains(missing.Hint, "A human proposal  is already") {
-		t.Fatalf("missing id left a double space: %q", missing.Hint)
-	}
-}
-
-func TestEnrichStaleSourceRevisionHints(t *testing.T) {
-	t.Parallel()
-
-	dispatchWorkMissing := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":{"reason":"work_missing","origin_kind":"pm_turn","proposed_by":"actor-gds-pm"}}}`))
-	EnrichForCommand(dispatchWorkMissing, "pm.decisions.dispatch")
-	if dispatchWorkMissing.Hint != "The task this approval refers to no longer exists; nothing was sent. Acknowledge the failed action with `anx pm actions acknowledge <id>`." {
-		t.Fatalf("dispatch work_missing hint=%q", dispatchWorkMissing.Hint)
-	}
-	if strings.Contains(dispatchWorkMissing.Hint, "The PM must propose") {
-		t.Fatalf("work_missing should not add propose-again advice: %q", dispatchWorkMissing.Hint)
-	}
-
-	dispatchWorkMissingID := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":{"reason":"work_missing","decision":{"action_id":"action-9"}}}}`))
-	EnrichForCommand(dispatchWorkMissingID, "pm.decisions.dispatch")
-	if dispatchWorkMissingID.Hint != "The task this approval refers to no longer exists; nothing was sent. Acknowledge the failed action with `anx pm actions acknowledge action-9`." {
-		t.Fatalf("dispatch work_missing with action_id hint=%q", dispatchWorkMissingID.Hint)
-	}
-
-	reconcileWorkMissing := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":{"reason":"work_missing"}}}`))
-	EnrichForCommand(reconcileWorkMissing, "pm.actions.reconcile")
-	if !strings.Contains(reconcileWorkMissing.Hint, "this read-back refers to no longer exists") || !strings.Contains(reconcileWorkMissing.Hint, "anx pm actions acknowledge") {
-		t.Fatalf("reconcile work_missing hint=%q", reconcileWorkMissing.Hint)
-	}
-	if strings.Contains(strings.ToLower(reconcileWorkMissing.Hint), "approval") {
-		t.Fatalf("reconcile work_missing used approval language: %q", reconcileWorkMissing.Hint)
-	}
-
-	reconcileAcked := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":{"reason":"work_missing","status":"acknowledged","action_id":"action-acked"}}}`))
-	EnrichForCommand(reconcileAcked, "pm.actions.reconcile")
-	if reconcileAcked.Hint != "This action is already acknowledged; nothing further is needed." {
-		t.Fatalf("reconcile acknowledged work_missing hint=%q", reconcileAcked.Hint)
-	}
-	if strings.Contains(reconcileAcked.Hint, "acknowledge action-acked") {
-		t.Fatalf("acknowledged action still advised acknowledge: %q", reconcileAcked.Hint)
-	}
-
-	dispatchRevisionHuman := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":{"reason":"revision_changed","origin_kind":"human","proposed_by":"actor-maya"}}}`))
-	EnrichForCommand(dispatchRevisionHuman, "pm.decisions.dispatch")
-	if !strings.Contains(dispatchRevisionHuman.Hint, "This approval is stale") || !strings.Contains(dispatchRevisionHuman.Hint, "Propose it again from the board") || strings.Contains(dispatchRevisionHuman.Hint, "The PM must propose") {
-		t.Fatalf("dispatch revision_changed human hint=%q", dispatchRevisionHuman.Hint)
-	}
-
-	dispatchRevisionPM := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":{"reason":"revision_changed","origin_kind":"pm_turn"}}}`))
-	EnrichForCommand(dispatchRevisionPM, "pm.decisions.dispatch")
-	if !strings.Contains(dispatchRevisionPM.Hint, "This approval is stale") || !strings.Contains(dispatchRevisionPM.Hint, "The PM must propose the decision again") {
-		t.Fatalf("dispatch revision_changed pm_turn hint=%q", dispatchRevisionPM.Hint)
-	}
-
-	reconcileRevision := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"read-back refused","details":{"reason":"revision_changed","origin_kind":"pm_turn"}}}`))
-	EnrichForCommand(reconcileRevision, "pm.actions.reconcile")
-	if !strings.Contains(reconcileRevision.Hint, "This read-back is stale") || !strings.Contains(reconcileRevision.Hint, "The PM must propose the decision again") || strings.Contains(strings.ToLower(reconcileRevision.Hint), "approval") {
-		t.Fatalf("reconcile revision_changed hint=%q", reconcileRevision.Hint)
-	}
-
-	dispatchTarget := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"already at target","details":{"reason":"already_at_target","origin_kind":"pm_turn"}}}`))
-	EnrichForCommand(dispatchTarget, "pm.decisions.dispatch")
-	if dispatchTarget.Hint != "The task is already where this proposal asks, so there is nothing to deliver." {
-		t.Fatalf("dispatch already_at_target hint=%q", dispatchTarget.Hint)
-	}
-
-	reconcileTarget := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"already at target","details":{"reason":"already_at_target"}}}`))
-	EnrichForCommand(reconcileTarget, "pm.actions.reconcile")
-	if reconcileTarget.Hint != "The task is already where this proposal asks, so there is nothing to read back." {
-		t.Fatalf("reconcile already_at_target hint=%q", reconcileTarget.Hint)
-	}
-
-	dispatchNull := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":null}}`))
-	EnrichForCommand(dispatchNull, "pm.decisions.dispatch")
-	if !strings.Contains(dispatchNull.Hint, "This approval is stale") || !strings.Contains(dispatchNull.Hint, "Propose the decision again") || strings.Contains(dispatchNull.Hint, "The PM must propose") {
-		t.Fatalf("dispatch null details hint=%q", dispatchNull.Hint)
-	}
-
-	reconcileNull := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed","details":null}}`))
-	EnrichForCommand(reconcileNull, "pm.actions.reconcile")
-	if !strings.Contains(reconcileNull.Hint, "This read-back is stale") || !strings.Contains(reconcileNull.Hint, "Propose the decision again") {
-		t.Fatalf("reconcile null details hint=%q", reconcileNull.Hint)
-	}
-	if strings.Contains(reconcileNull.Hint, "The PM must propose") || strings.Contains(strings.ToLower(reconcileNull.Hint), "approval") {
-		t.Fatalf("reconcile null details asserted proposer or used approval language: %q", reconcileNull.Hint)
-	}
-
-	dispatchOmitted := FromHTTPFailure(409, []byte(`{"error":{"code":"source_revision_changed","message":"approved source revision has changed"}}`))
-	EnrichForCommand(dispatchOmitted, "pm.decisions.dispatch")
-	if !strings.Contains(dispatchOmitted.Hint, "Propose the decision again") || strings.Contains(dispatchOmitted.Hint, "The PM must propose") {
-		t.Fatalf("dispatch omitted details hint=%q", dispatchOmitted.Hint)
-	}
-}
-
-func TestEnrichForCommandPMReconcileNothingDelivered(t *testing.T) {
-	t.Parallel()
-	err := FromHTTPFailure(400, []byte(`{"error":{"code":"invalid_request","message":"invalid PM request: Nothing has been delivered yet, so there is nothing to read back"}}`))
-	EnrichForCommand(err, "pm.actions.reconcile")
-	if !strings.Contains(err.Hint, "already acknowledged") || strings.Contains(err.Hint, "deliver first or acknowledge") {
-		t.Fatalf("hint=%q", err.Hint)
+		t.Fatalf("card commands should keep if_updated_at wording, got %q", card.Hint)
 	}
 }

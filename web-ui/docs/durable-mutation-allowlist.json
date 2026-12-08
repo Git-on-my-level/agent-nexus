@@ -31,6 +31,15 @@
       "transport:invokeDirectRaw": 6
     }
   },
+  "lib/api/inboxThreads.js": {
+    "classification": "transport",
+    "reason": "Threaded Inbox HTTP client. Replies, picks, compose and fork are journaled by inboxThreadSend.js before they leave and retried with their original request_key.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "raw-fetch": 1,
+      "transport:fetchFn": 1
+    }
+  },
   "lib/askPolicySend.js": {
     "classification": "outbox",
     "reason": "Persisted ask policy edits use a base_version fence and read back the active version after conflicts. Proposal decisions use the version and requested status as their replay fence.",

@@ -1,18 +1,19 @@
 /**
- * Primary navigation is two destinations: Decide (every decision waiting on
- * the reader) and Watch (outcomes per workspace). Everything else
+ * Primary navigation is two destinations: Inbox (threaded conversations and
+ * decisions with agents; whose turn it is drives the mailboxes) and Watch
+ * (outcomes per workspace). Everything else
  * (Initiatives, Docs, Agents, Archive, Access, Secrets, Integrations, Audit,
  * Threads) is secondary: it sits in the account menu in the sidebar footer,
  * in the mobile More hub and in the command palette.
  */
 export const navigationItems = [
   {
-    label: "Decide",
-    href: "/decide",
+    label: "Inbox",
+    href: "/inbox",
     icon: "inbox",
-    hint: "Waiting on you",
-    // The shell shows how many decisions wait on the reader beside this item.
-    count: "decide-waiting",
+    hint: "Needs you",
+    // The shell shows how many threads wait on the reader beside this item.
+    count: "inbox-needs-you",
   },
   {
     label: "Watch",
@@ -118,7 +119,7 @@ export const settingsNavItems = settingsNavGroups.flatMap(
 
 const SHELL_CONTENT_RULES = [
   {
-    match: /^\/(decide|watch|initiatives|integrations)(\/|$)/,
+    match: /^\/(inbox|decide|watch|initiatives|integrations)(\/|$)/,
     mode: "fluid",
     maxWidth: "112rem",
   },

@@ -57,16 +57,10 @@ func (a *App) runSkillsSync(args []string, cfg config.Resolved) (*commandResult,
 		return nil, "skills sync", errnorm.Usage("invalid_args", "unexpected positional arguments")
 	}
 	dryRun := parsed.boolValue("dry-run")
-	pm := parsed.boolValue("pm")
-	noPM := parsed.boolValue("no-pm")
 	autoSync := parsed.boolValue("auto-sync")
 	noAutoSync := parsed.boolValue("no-auto-sync")
 	scheduled := parsed.boolValue("scheduled")
 	homeFlag := parsed.stringValue("home")
-	if pm.set || noPM.set {
-		a.writeOutput(a.Stderr, "warning: --pm and --no-pm are retired. The participant skill covers granted permissions.\n")
-	}
-
 	if autoSync.set && noAutoSync.set {
 		return nil, "skills sync", errnorm.Usage("invalid_request", "choose only one of --auto-sync/--no-auto-sync")
 	}

@@ -26,7 +26,7 @@ func compactTestSource(t *testing.T, path string, wal bool) *sql.DB {
 	}
 	for _, q := range append(pragmas,
 		`CREATE TABLE items(id INTEGER PRIMARY KEY, body BLOB)`,
-		`CREATE TABLE pm_records(kind TEXT, id TEXT)`,
+		`CREATE TABLE notes(kind TEXT, id TEXT)`,
 		`CREATE INDEX items_body ON items(body)`,
 	) {
 		if _, err := db.Exec(q); err != nil {
@@ -47,7 +47,7 @@ func compactTestSource(t *testing.T, path string, wal bool) *sql.DB {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"c1", "c2"} {
-		if _, err := db.Exec(`INSERT INTO pm_records(kind, id) VALUES('card', ?)`, id); err != nil {
+		if _, err := db.Exec(`INSERT INTO notes(kind, id) VALUES('card', ?)`, id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -85,9 +85,9 @@ func compactSchemaSnapshot(t *testing.T, db *sql.DB) []string {
 	return result
 }
 
-func compactPMRows(t *testing.T, db *sql.DB) []string {
+func compactNoteRows(t *testing.T, db *sql.DB) []string {
 	t.Helper()
-	rows, err := db.Query(`SELECT rowid, kind, id FROM pm_records ORDER BY rowid`)
+	rows, err := db.Query(`SELECT rowid, kind, id FROM notes ORDER BY rowid`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,15 +161,15 @@ func TestCompactSQLiteOfflineQuickVerify(t *testing.T) {
 	if autoVacuum != 2 || pageSize != 4096 {
 		t.Fatalf("output auto_vacuum=%d page_size=%d, want 2/4096", autoVacuum, pageSize)
 	}
-	var items, pm int
+	var items, notes int
 	if err := output.QueryRow(`SELECT count(*) FROM items`).Scan(&items); err != nil {
 		t.Fatal(err)
 	}
-	if err := output.QueryRow(`SELECT count(*) FROM pm_records`).Scan(&pm); err != nil {
+	if err := output.QueryRow(`SELECT count(*) FROM notes`).Scan(&notes); err != nil {
 		t.Fatal(err)
 	}
-	if items != 100 || pm != 2 {
-		t.Fatalf("output rows items=%d pm=%d", items, pm)
+	if items != 100 || notes != 2 {
+		t.Fatalf("output rows items=%d notes=%d", items, notes)
 	}
 
 	sourceDB := openCompactTestDB(t, source)
@@ -177,8 +177,8 @@ func TestCompactSQLiteOfflineQuickVerify(t *testing.T) {
 	if got, want := compactSchemaSnapshot(t, output), compactSchemaSnapshot(t, sourceDB); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("output schema differs from source:\n%v\n%v", got, want)
 	}
-	if got, want := compactPMRows(t, output), compactPMRows(t, sourceDB); strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("output PM rows differ from source: %v vs %v", got, want)
+	if got, want := compactNoteRows(t, output), compactNoteRows(t, sourceDB); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("output note rows differ from source: %v vs %v", got, want)
 	}
 }
 
@@ -234,38 +234,6 @@ func TestCompactSQLiteOfflineQuickVerifyDetectsSchemaMismatch(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "schema differs") {
 		t.Fatalf("expected schema mismatch, got %v", err)
-	}
-	if _, statErr := os.Stat(destination); !errors.Is(statErr, os.ErrNotExist) {
-		t.Fatalf("failed quick compaction retained output: %v", statErr)
-	}
-}
-
-func TestCompactSQLiteOfflineQuickVerifyDetectsPMMismatch(t *testing.T) {
-	dir := t.TempDir()
-	source := filepath.Join(dir, "state.sqlite")
-	destination := filepath.Join(dir, "state.compact.sqlite")
-	db := compactTestSource(t, source, false)
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	_, err := CompactSQLiteOffline(context.Background(), source, destination, CompactOptions{
-		ReserveBytes: 1,
-		Verify:       CompactVerifyQuick,
-		testAfterVacuumInto: func(destination string) error {
-			output, err := sql.Open("sqlite", "file:"+destination)
-			if err != nil {
-				return err
-			}
-			defer output.Close()
-			if _, err = output.Exec(`DELETE FROM pm_records WHERE id='c1'`); err != nil {
-				return err
-			}
-			_, err = output.Exec(`INSERT INTO pm_records(rowid, kind, id) VALUES(999, 'card', 'c1')`)
-			return err
-		},
-	})
-	if err == nil || !strings.Contains(err.Error(), "PM cursor identities") {
-		t.Fatalf("expected PM identity mismatch, got %v", err)
 	}
 	if _, statErr := os.Stat(destination); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("failed quick compaction retained output: %v", statErr)
@@ -349,7 +317,7 @@ func TestCompactSQLiteOfflineOnlineDryRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, phase := range []CompactPhase{CompactPhaseVacuumInto, CompactPhaseCheck, CompactPhaseCounts, CompactPhasePMIdentity, CompactPhaseTotal} {
+	for _, phase := range []CompactPhase{CompactPhaseVacuumInto, CompactPhaseCheck, CompactPhaseCounts, CompactPhaseTotal} {
 		if !seen[phase] {
 			t.Fatalf("online dry run did not time phase %s (saw %v)", phase, seen)
 		}
@@ -453,7 +421,6 @@ func TestCompactSQLiteOfflinePhaseObserver(t *testing.T) {
 		CompactPhaseCheck,
 		CompactPhaseSchemaSettings,
 		CompactPhaseCounts,
-		CompactPhasePMIdentity,
 		CompactPhaseFSync,
 		CompactPhaseTotal,
 	} {

@@ -152,13 +152,13 @@ source and listen port. Do not reconstruct a port from an instance name.
 
    `--verify=quick` replaces `integrity_check` with `quick_check`, skips the
    ordinary-table `EXCEPT` passes, and instead compares the full
-   `sqlite_schema` (`type`, `name`, `tbl_name`, `sql`), every table's
-   `count(*)`, and PM `rowid,kind,id` in both directions. Use it only after an
-   online dry run on the same image that passed the go/no-go rule. On a new
-   image, compact the small canary workspace (see Canary order) first with the
-   default full verification, then use quick mode for the rest.
+   `sqlite_schema` (`type`, `name`, `tbl_name`, `sql`) and every table's
+   `count(*)`. Use it only after an online dry run on the same image that
+   passed the go/no-go rule. On a new image, compact the small canary
+   workspace (see Canary order) first with the default full verification,
+   then use quick mode for the rest.
    `--timings` prints `phase=<name> elapsed_ms=<n>` for `preflight`,
-   `vacuum_into`, `check`, `schema_settings`, `counts`, `pm_identity`,
+   `vacuum_into`, `check`, `schema_settings`, `counts`,
    `except`, `fsync` and `total`, including the failed phase. `--timeout`
    defaults to 2h and can be set with `ANX_SQLITE_COMPACT_TIMEOUT`; flags take
    precedence over `ANX_SQLITE_COMPACT_VERIFY`,

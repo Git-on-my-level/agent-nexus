@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 
-import DecideNavCount from "../../src/lib/components/decide/DecideNavCount.svelte";
 import { selectedActorId } from "../../src/lib/actorSession.js";
 import { readerScopeKey } from "../../src/lib/readerScope.js";
 import { coreClient } from "$lib/coreClient";
-import { refreshBrief } from "../../src/lib/briefStore.js";
+import { mountBrief, refreshBrief } from "../../src/lib/briefStore.js";
+
+/** The nav badge used to mount this. The store is what these tests cover. */
+let stopBrief = () => {};
+function mount() {
+  stopBrief();
+  stopBrief = mountBrief();
+}
 import {
   setCurrentOrganizationSlug,
   setCurrentWorkspaceSlug,
@@ -44,7 +49,8 @@ vi.mock("$lib/coreClient", () => ({
 harness.scope = readerScopeKey;
 
 afterEach(() => {
-  cleanup();
+  stopBrief();
+  stopBrief = () => {};
   harness.inbox.length = 0;
   harness.events.length = 0;
   vi.useRealTimers();
@@ -54,13 +60,13 @@ afterEach(() => {
   setCurrentWorkspaceSlug("");
 });
 
-it("attaches the live brief subscription after a reader switch while the nav badge stays mounted", async () => {
+it("reattaches the live brief subscription after a reader switch", async () => {
   setCurrentOrganizationSlug("acme");
   setCurrentWorkspaceSlug("ops");
   selectedActorId.set("ada");
   const first = readerScopeKey();
 
-  render(DecideNavCount, { workspace: "ops", enabled: true });
+  mount();
   await tick();
 
   expect(
@@ -71,6 +77,7 @@ it("attaches the live brief subscription after a reader switch while the nav bad
 
   selectedActorId.set("grace");
   const next = readerScopeKey();
+  mount();
   await tick();
   await Promise.resolve();
 
@@ -89,7 +96,7 @@ it("bounds receipt-driven brief reads and coalesces inbox/event invalidations wi
   setCurrentOrganizationSlug("load");
   setCurrentWorkspaceSlug("brief");
   selectedActorId.set("load-reader");
-  render(DecideNavCount, { workspace: "brief", enabled: true });
+  mount();
   await tick();
   await vi.advanceTimersByTimeAsync(0);
   coreClient.getBrief.mockClear();
@@ -106,7 +113,7 @@ it("bounds receipt-driven brief reads and coalesces inbox/event invalidations wi
   await vi.advanceTimersByTimeAsync(5000);
   expect(coreClient.getBrief.mock.calls.length).toBeGreaterThan(before);
   event.onChange([{ type: "card_updated" }]);
-  cleanup();
+  stopBrief();
   const stopped = coreClient.getBrief.mock.calls.length;
   await vi.advanceTimersByTimeAsync(10_000);
   expect(coreClient.getBrief.mock.calls.length).toBe(stopped);
@@ -117,7 +124,7 @@ it("refreshes confirmed actions immediately and follows invalidations during a s
   setCurrentOrganizationSlug("slow");
   setCurrentWorkspaceSlug("brief");
   selectedActorId.set("slow-reader");
-  render(DecideNavCount, { workspace: "brief", enabled: true });
+  mount();
   await tick();
   await vi.advanceTimersByTimeAsync(0);
   coreClient.getBrief.mockClear();
@@ -147,7 +154,7 @@ it("refreshes a pending invalidation on return from a hidden tab", async () => {
   setCurrentOrganizationSlug("hidden");
   setCurrentWorkspaceSlug("brief");
   selectedActorId.set("hidden-reader");
-  render(DecideNavCount, { workspace: "brief", enabled: true });
+  mount();
   await tick();
   await vi.advanceTimersByTimeAsync(0);
   coreClient.getBrief.mockClear();

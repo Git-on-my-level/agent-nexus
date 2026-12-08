@@ -12,11 +12,14 @@ import (
 )
 
 func (a *App) runFirstClassInboxCommand(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, string, error) {
-	if len(args) == 0 {
-		return nil, "inbox", inboxSubcommandSpec.requiredError()
+	if inboxThreadListInvocation(args) {
+		result, err := a.runInboxThreadList(ctx, inboxThreadListArgs(args), cfg)
+		return result, "inbox threads", err
 	}
 	sub := inboxSubcommandSpec.normalize(args[0])
 	switch sub {
+	case "settings":
+		return a.runInboxSettings(ctx, args[1:], cfg)
 	case "summary":
 		result, err := a.runInboxSummary(ctx, args[1:], cfg)
 		return result, "inbox summary", err

@@ -304,7 +304,7 @@ async function installAgentsApi(page, overrides = {}) {
   return api;
 }
 
-test("roster groups agents by derived state and hands asks to Decide", async ({
+test("roster groups agents by derived state and hands asks to Inbox", async ({
   page,
 }) => {
   const api = await installAgentsApi(page);
@@ -347,7 +347,7 @@ test("roster groups agents by derived state and hands asks to Decide", async ({
   const inboxLink = waiting.locator("[data-agent-inbox-link]");
   await expect(inboxLink).toHaveAttribute(
     "href",
-    `${BASE}/decide/${encodeURIComponent(INBOX_ITEM.id)}`,
+    `${BASE}/inbox/${encodeURIComponent(INBOX_ITEM.id)}`,
   );
   // Waiting rows come from the roster alone: no per-agent detail reads.
   expect(api.detailCalls).toEqual([]);
@@ -368,7 +368,7 @@ test("roster groups agents by derived state and hands asks to Decide", async ({
   ).toContainText("Never checked in");
 });
 
-test("roster keys move, open and hand off to Decide", async ({ page }) => {
+test("roster keys move, open and hand off to Inbox", async ({ page }) => {
   await installAgentsApi(page);
   await page.goto(`${BASE}/agents`);
   await expect(page.locator("[data-agents-roster]")).toBeVisible();
@@ -384,7 +384,7 @@ test("roster keys move, open and hand off to Decide", async ({ page }) => {
     page.locator('[data-agent-row="claude.workstation-a"]'),
   ).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("i");
-  await expect(page).toHaveURL(/\/decide\/[^/?]+$/);
+  await expect(page).toHaveURL(/\/inbox\/[^/?]+$/);
 
   await page.goto(`${BASE}/agents`);
   await expect(page.locator("[data-agents-roster]")).toBeVisible();
@@ -419,7 +419,7 @@ test("agent page shows work, runs and notes, with credentials aside", async ({
   await expect(page.getByText("Exclude on workstation-a…")).toBeVisible();
 });
 
-test("waiting agent page links its ask into Decide", async ({ page }) => {
+test("waiting agent page links its ask into Inbox", async ({ page }) => {
   await installAgentsApi(page);
   await page.goto(`${BASE}/agents/claude.workstation-a`);
   const ask = page.locator("[data-agent-open-ask]");
@@ -427,10 +427,10 @@ test("waiting agent page links its ask into Decide", async ({ page }) => {
   // created_at is an instant: 192 minutes floors to the shared hour phrase.
   await expect(ask).toContainText("3 h ago");
   await expect(
-    ask.getByRole("link", { name: "Answer in Decide" }),
+    ask.getByRole("link", { name: "Answer in Inbox" }),
   ).toHaveAttribute(
     "href",
-    `${BASE}/decide/${encodeURIComponent(INBOX_ITEM.id)}`,
+    `${BASE}/inbox/${encodeURIComponent(INBOX_ITEM.id)}`,
   );
 });
 

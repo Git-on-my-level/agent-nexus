@@ -80,7 +80,7 @@
       `/initiatives/${encodeURIComponent(ref.replace(/^card:/, ""))}`,
     );
   const decideHref = (row) =>
-    workspaceHref(`/decide?initiative=${encodeURIComponent(row.ref)}`);
+    workspaceHref(`/inbox?initiative=${encodeURIComponent(row.ref)}`);
 
   // ?tab= and ?view=; see watchView for the links that still land.
   let params = $derived($page.url.searchParams);
@@ -552,7 +552,7 @@
     <TrendsView
       days={trendDays}
       links={{
-        decide: workspaceHref("/decide"),
+        decide: workspaceHref("/inbox"),
         initiatives: workspaceHref("/watch"),
         loops: workspaceHref("/watch?tab=loops"),
       }}
@@ -634,7 +634,7 @@
       budget={brief.initiativeBudget}
       overTarget={brief.overTarget}
       overTargetHref={countAsk
-        ? workspaceHref(`/decide/${encodeURIComponent(countAsk.inboxItemId)}`)
+        ? workspaceHref(`/inbox/${encodeURIComponent(countAsk.inboxItemId)}`)
         : ""}
       changes={brief.initiativeChanges}
       hidden={digestHidden}

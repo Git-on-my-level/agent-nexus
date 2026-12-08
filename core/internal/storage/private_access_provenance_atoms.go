@@ -12,10 +12,7 @@ import (
 	"agent-nexus-core/internal/resourceaccess"
 )
 
-var privateAccessProvenanceCandidatesSQL = map[bool]string{
-	false: privateAccessProvenanceCandidates(false),
-	true:  privateAccessProvenanceCandidates(true),
-}
+var privateAccessProvenanceCandidatesSQL = privateAccessProvenanceCandidates()
 
 var privateAccessProvenanceInputSQL = privateAccessProvenanceInputs()
 
@@ -65,7 +62,7 @@ AND NOT EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=s.id) THEN `
 	return queries
 }
 
-func privateAccessProvenanceCandidates(hasPM bool) string {
+func privateAccessProvenanceCandidates() string {
 	var existenceCases []string
 	sources := append(append([]resourceaccess.OwnershipSource{}, resourceaccess.OwnershipSources...), resourceaccess.FilterOwnershipSources()...)
 	for _, source := range sources {
@@ -75,9 +72,6 @@ func privateAccessProvenanceCandidates(hasPM bool) string {
 		}
 		existenceCases = append(existenceCases, `WHEN '`+source.Kind+`' THEN EXISTS(SELECT 1 FROM `+
 			source.Table+` s WHERE s.`+source.ID+`=e.source_id)`)
-	}
-	if hasPM {
-		existenceCases = append(existenceCases, `WHEN 'pm' THEN EXISTS(SELECT 1 FROM pm_records WHERE id=e.source_id)`)
 	}
 	body := resourceaccess.StoredAtomBodySQL("e.target_ref", "e.ref_external", true)
 	return `WITH page AS MATERIALIZED (
@@ -180,10 +174,10 @@ func (cache *privateAccessProvenanceCache) keysFor(ctx context.Context, tx *sql.
 	return keys, nil
 }
 
-func copyPrivateAccessProvenanceAtoms(ctx context.Context, tx *sql.Tx, first, last int64, hasPM bool, cache *privateAccessProvenanceCache) error {
+func copyPrivateAccessProvenanceAtoms(ctx context.Context, tx *sql.Tx, first, last int64, cache *privateAccessProvenanceCache) error {
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
-	rows, err := tx.QueryContext(ctx, privateAccessProvenanceCandidatesSQL[hasPM], first, last)
+	rows, err := tx.QueryContext(ctx, privateAccessProvenanceCandidatesSQL, first, last)
 	if err != nil {
 		return err
 	}

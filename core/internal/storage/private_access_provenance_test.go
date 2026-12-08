@@ -14,10 +14,10 @@ import (
 	"agent-nexus-core/internal/testutil/perfguard"
 )
 
-func legacyPrivateAccessAtomsInsert(table string, hasPM bool) string {
+func legacyPrivateAccessAtomsInsert(table string) string {
 	return `INSERT INTO ` + table + `
 SELECT e.source_kind,e.source_id,e.target_ref,` + resourceaccess.StoredAtomBodySQL("e.target_ref", "e.ref_external", true) + `
-FROM resource_access_edges e WHERE e.rowid BETWEEN ? AND ? AND (` + legacyPrivateAccessUnrebuildable(hasPM) + `)
+FROM resource_access_edges e WHERE e.rowid BETWEEN ? AND ? AND (` + legacyPrivateAccessUnrebuildable() + `)
 ON CONFLICT DO NOTHING`
 }
 
@@ -27,7 +27,7 @@ func provenanceExec(t *testing.T, db *sql.DB, query string, args ...any) {
 	scopeMust(t, err)
 }
 
-func privateAccessProvenanceFixture(t *testing.T, hasPM bool) (*sql.DB, *perfguard.Capture) {
+func privateAccessProvenanceFixture(t *testing.T) (*sql.DB, *perfguard.Capture) {
 	t.Helper()
 	db, capture, err := perfguard.Open(filepath.Join(t.TempDir(), "provenance.sqlite"))
 	scopeMust(t, err)
@@ -68,9 +68,6 @@ CREATE TABLE expected_atoms(
 CREATE INDEX doc_revision_document ON document_revisions(document_id,revision_id);
 CREATE INDEX doc_revision_artifact ON document_revisions(artifact_id);
 CREATE INDEX card_revision_artifact ON card_revisions(artifact_id);`)
-	if hasPM {
-		provenanceExec(t, db, `CREATE TABLE pm_records(kind,id,PRIMARY KEY(kind,id)); CREATE INDEX pm_by_id ON pm_records(id)`)
-	}
 	return db, capture
 }
 
@@ -108,14 +105,12 @@ func provenanceAtoms(t *testing.T, db *sql.DB, table string) [][4]string {
 }
 
 func TestPrivateAccessProvenanceLegacyEquivalence(t *testing.T) {
-	for _, hasPM := range []bool{false, true} {
-		t.Run(fmt.Sprintf("pm=%t", hasPM), func(t *testing.T) {
-			t.Setenv("ANX_STORAGE_COMPRESSION", "on")
-			db, _ := privateAccessProvenanceFixture(t, hasPM)
-			long := "card:" + strings.Repeat("legacy-note/", 60)
-			packed := "card:" + strings.Repeat("packed-note/", 60)
-			inlineSentinel := resourceaccess.AtomBodyPrefix + strings.Repeat("a", 64)
-			provenanceExec(t, db, `
+	t.Setenv("ANX_STORAGE_COMPRESSION", "on")
+	db, _ := privateAccessProvenanceFixture(t)
+	long := "card:" + strings.Repeat("legacy-note/", 60)
+	packed := "card:" + strings.Repeat("packed-note/", 60)
+	inlineSentinel := resourceaccess.AtomBodyPrefix + strings.Repeat("a", 64)
+	provenanceExec(t, db, `
 INSERT INTO artifacts(id,refs_json,metadata_json,content_refs_json,trash_reason) VALUES
  ('live',json_array('DoC:MiXeD','document:mixed',?,?,CAST(x'66006f' AS TEXT)),'["current-meta"]','["still-indexed"]','[1,2]'),
  ('history-only','["exclusive"]',NULL,NULL,NULL),
@@ -130,18 +125,15 @@ INSERT INTO cards(id) VALUES('loop-card');
 INSERT INTO brief_initiatives(plan_provenance_id,plan_provenance_json) VALUES('plan','["live-progress"]');
 INSERT INTO series_daily VALUES('retained','[]',9,'["daily-atom"]');
 INSERT INTO series_live_daily VALUES('retained','[]',9,'["live-daily-atom"]');`, long, packed)
-			if hasPM {
-				provenanceExec(t, db, `INSERT INTO pm_records VALUES('task','current-pm'),('plan','current-pm')`)
-			}
-			provenanceExec(t, db, `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<9)
+	provenanceExec(t, db, `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<9)
 INSERT INTO series_points SELECT 'retained','[]',i,json_array('sample-'||i) FROM n;
 WITH RECURSIVE n(i) AS (VALUES(5) UNION ALL SELECT i+1 FROM n WHERE i<9)
 INSERT INTO document_revisions(revision_id,document_id,artifact_id,refs_json)
 SELECT 'rev-0'||i,'doc','missing-artifact',json_array('rev-atom-'||i) FROM n;
 INSERT INTO document_revisions(revision_id,document_id,refs_json) VALUES ('rev-10','doc','["ninth-revision"]');`)
-			provenanceExec(t, db, `INSERT INTO resource_access_atom_bodies VALUES(unhex(?),CAST(? AS BLOB)),(unhex(?),anx_storage_pack_atom(CAST(? AS BLOB)))`,
-				resourceaccess.AtomKey(long), long, resourceaccess.AtomKey(packed), packed)
-			provenanceExec(t, db, `INSERT INTO resource_access_edges(source_kind,source_id,target_ref,ref_external) VALUES
+	provenanceExec(t, db, `INSERT INTO resource_access_atom_bodies VALUES(unhex(?),CAST(? AS BLOB)),(unhex(?),anx_storage_pack_atom(CAST(? AS BLOB)))`,
+		resourceaccess.AtomKey(long), long, resourceaccess.AtomKey(packed), packed)
+	provenanceExec(t, db, `INSERT INTO resource_access_edges(source_kind,source_id,target_ref,ref_external) VALUES
  ('artifact','live','old-card-revision-prose',0),
  ('artifact','live','DOCUMENT:MiXeD',0),('artifact','live','current-meta',0),
  ('artifact','live','still-indexed',0),('artifact','live','[1,2]',0),('artifact','live',CAST(x'66006f' AS TEXT),0),
@@ -160,29 +152,27 @@ INSERT INTO document_revisions(revision_id,document_id,refs_json) VALUES ('rev-1
  ('brief_loop','loop-facts/loop-card','event:removed-event',0),
  ('event','known-event','irrelevant-to-existence',0),('event','gone','retained-event',0),
  ('unknown-kind','sourceless',CAST(x'66006f' AS TEXT),0)`,
-				resourceaccess.AtomBodyPrefix+resourceaccess.AtomKey(long), resourceaccess.AtomBodyPrefix+resourceaccess.AtomKey(packed),
-				resourceaccess.AtomBodyPrefix+resourceaccess.AtomKey(long),
-				resourceaccess.AtomBodyPrefix+resourceaccess.AtomKey(packed), inlineSentinel)
-			// Exercise an actual upgrade with the old predicate already committed
-			// through rowid 4, including an artifact spanning the boundary.
-			provenanceExec(t, db, legacyPrivateAccessAtomsInsert("expected_atoms", hasPM), 1, 10000)
-			provenanceExec(t, db, legacyPrivateAccessAtomsInsert("ra_private_provenance_atoms", hasPM), 1, 4)
-			provenanceExec(t, db, `UPDATE ra_private_migration SET cursor=4`)
-			var cache privateAccessProvenanceCache
-			for pages := 0; !provenanceCachedBatchForTest(t, db, 3, &cache); pages++ {
-				if pages >= 20 {
-					t.Fatal("provenance did not advance across the phase boundaries")
-				}
-			}
-			if got, want := provenanceAtoms(t, db, "ra_private_provenance_atoms"), provenanceAtoms(t, db, "expected_atoms"); !reflect.DeepEqual(got, want) {
-				t.Fatalf("resumed provenance differs from the old predicate\ngot  %q\nwant %q", got, want)
-			}
-		})
+		resourceaccess.AtomBodyPrefix+resourceaccess.AtomKey(long), resourceaccess.AtomBodyPrefix+resourceaccess.AtomKey(packed),
+		resourceaccess.AtomBodyPrefix+resourceaccess.AtomKey(long),
+		resourceaccess.AtomBodyPrefix+resourceaccess.AtomKey(packed), inlineSentinel)
+	// Exercise an actual upgrade with the old predicate already committed
+	// through rowid 4, including an artifact spanning the boundary.
+	provenanceExec(t, db, legacyPrivateAccessAtomsInsert("expected_atoms"), 1, 10000)
+	provenanceExec(t, db, legacyPrivateAccessAtomsInsert("ra_private_provenance_atoms"), 1, 4)
+	provenanceExec(t, db, `UPDATE ra_private_migration SET cursor=4`)
+	var cache privateAccessProvenanceCache
+	for pages := 0; !provenanceCachedBatchForTest(t, db, 3, &cache); pages++ {
+		if pages >= 20 {
+			t.Fatal("provenance did not advance across the phase boundaries")
+		}
+	}
+	if got, want := provenanceAtoms(t, db, "ra_private_provenance_atoms"), provenanceAtoms(t, db, "expected_atoms"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("resumed provenance differs from the old predicate\ngot  %q\nwant %q", got, want)
 	}
 }
 
 func TestPrivateAccessProvenanceRandomizedEquivalence(t *testing.T) {
-	db, _ := privateAccessProvenanceFixture(t, true)
+	db, _ := privateAccessProvenanceFixture(t)
 	rng := rand.New(rand.NewSource(166))
 	const sourceCount = 20
 	for i := range sourceCount {
@@ -192,7 +182,7 @@ func TestPrivateAccessProvenanceRandomizedEquivalence(t *testing.T) {
 		provenanceExec(t, db, `INSERT INTO document_revisions(revision_id,document_id,artifact_id,refs_json)
 VALUES(?,?,?,json_array('tail-'||?))`, id, id, id, id)
 		if i%2 == 0 {
-			provenanceExec(t, db, `INSERT INTO events(id) VALUES(?); INSERT INTO pm_records VALUES('task',?)`, id, id)
+			provenanceExec(t, db, `INSERT INTO events(id) VALUES(?)`, id)
 		}
 	}
 	kinds := []string{"artifact", "series", "document_history", "card_revision", "event", "pm", "unknown"}
@@ -217,7 +207,7 @@ SELECT 11000+i,'artifact','wide-random','wide-atom-'||i FROM n;
 INSERT INTO artifacts(id,refs_json)
 SELECT 'wide-random',json_group_array(target_ref) FROM resource_access_edges
  WHERE source_id='wide-random' AND edge_id%7<>0;`)
-	provenanceExec(t, db, legacyPrivateAccessAtomsInsert("expected_atoms", true), 1, 12000)
+	provenanceExec(t, db, legacyPrivateAccessAtomsInsert("expected_atoms"), 1, 12000)
 	var cache privateAccessProvenanceCache
 	for !provenanceCachedBatchForTest(t, db, rng.Intn(90)+1, &cache) {
 	}
@@ -228,7 +218,7 @@ SELECT 'wide-random',json_group_array(target_ref) FROM resource_access_edges
 }
 
 func TestPrivateAccessProvenanceRefreshesSourceAcrossPages(t *testing.T) {
-	db, _ := privateAccessProvenanceFixture(t, false)
+	db, _ := privateAccessProvenanceFixture(t)
 	provenanceExec(t, db, `INSERT INTO artifacts(id,refs_json) VALUES('artifact','["first","second"]');
 INSERT INTO resource_access_edges(edge_id,source_kind,source_id,target_ref) VALUES
  (1,'artifact','artifact','first'),(3,'artifact','artifact','second'),(5,'artifact','artifact','third');`)
@@ -245,7 +235,7 @@ INSERT INTO resource_access_edges(edge_id,source_kind,source_id,target_ref) VALU
 }
 
 func TestPrivateAccessProvenanceFanoutWork(t *testing.T) {
-	db, capture := privateAccessProvenanceFixture(t, false)
+	db, capture := privateAccessProvenanceFixture(t)
 	provenanceExec(t, db, `
 WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20000)
 INSERT INTO resource_access_edges(edge_id,source_kind,source_id,target_ref)
@@ -315,7 +305,7 @@ UPDATE ra_private_migration SET cursor=NULL;`)
 }
 
 func TestPrivateAccessProvenanceWakeupsAndTombstonesUseKeyRange(t *testing.T) {
-	db, capture := privateAccessProvenanceFixture(t, false)
+	db, capture := privateAccessProvenanceFixture(t)
 	// Put most historical wakeups outside the requested key range.
 	provenanceExec(t, db, `
 WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10000)

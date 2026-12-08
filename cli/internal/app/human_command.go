@@ -38,7 +38,7 @@ If a human has to look at something to decide (PR, preview, screenshot, doc, car
 Use a one-line question or decision near 80 characters (hard maximum 160). Soft lint warns above 250 situation words or below 40 words for situation plus impact: add the baseline, what changed and why it matters.
 anx ask --template decision > ask.md prints a fictional narrative proposal of about 300 words with YAML frontmatter; edit it, then use --from-file ask.md. The example explains why reports that used to arrive in 10 minutes now take 45, and recommends measuring queue wait before buying capacity. See cli/docs/ask-delivery.md for the same example as friendly sections.
 ask|review|escalate share these flags. --preview prints Decide copy plus all lint results, completely locally and without creating anything (JSON includes preview, rendered and lint). --dry-run validates and prints the API request without sending it. --force --reason <explanation> records an authoring override; it cannot bypass hard limits.
-Attach to --subject-ref card:<slug>, or the current card; otherwise core uses your standing Asks card in Unsorted. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref, evidence and review_links. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
+Attach to --subject-ref card:<slug>, or the current card; otherwise core uses your standing Asks card in Unsorted. --thread-id thread:<handle> (the thread: prefix is optional) posts the ask onto that inbox thread, including a revised proposal that supersedes the open one. Omit --thread-id to open a new thread. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref, evidence and review_links. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
 Use --topic <slug> to group the ask in Decide. Supply 2–6 distinct responses as answer buttons (--recommend plus --alt), at most 240 Unicode characters each; --alt is required for a decision. --by <when> sets the deadline (default 7d). --default <proposal> applies that exact choice at the deadline for reversible asks; --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
 Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire <ask-ref> --undo.
 Revise copy: anx ask revise <ask-ref> --from-file presentation.json; anx ask revise <ask-ref> --undo. Read the concurrency token with anx ask presentation <ask-ref>.
@@ -151,7 +151,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	fs.Var(&alternativeFlags, "alternative", "Action=consequence in plain words (repeatable)")
 	fs.Var(&topLevelFlag, "top-level", "Ignore the run-label parent default for an auto-created subject")
 	fs.Var(&underFlag, "under", "Parent for an auto-created subject card")
-	fs.Var(&threadIDFlag, "thread-id", "Backing thread id")
+	fs.Var(&threadIDFlag, "thread-id", "Inbox thread id or thread:<handle>; posts this ask onto that thread")
 	fs.Var(&byFlag, "by", "When the human should decide: YYYY-MM-DD, RFC3339, or a duration like 2d")
 	fs.Var(&blocksFlags, "blocks", "Typed ref this decision blocks (repeatable, at most 20)")
 	fs.Var(&priorityFlag, "priority", "Optional badge: p0..p3 (critical/high/medium/low are accepted and sent as p0..p3)")
@@ -253,7 +253,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		title = fm.Title
 		body = strings.TrimSpace(mdBody)
 		subjectRef = fm.SubjectRef
-		threadID = fm.ThreadID
+		threadID = stripThreadRef(fm.ThreadID)
 		relatedRefs = normalizeStringFilters(fm.Refs)
 		responseProposals = proposals
 		_, proposalLintErr = buildCLIHumanAttentionResponseProposals(fm.RecommendedResponse, fm.Proposals)
@@ -281,7 +281,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 			body = strings.TrimSpace(string(content))
 		}
 
-		threadID = strings.TrimSpace(threadIDFlag.value)
+		threadID = stripThreadRef(threadIDFlag.value)
 		subjectRef = strings.TrimSpace(subjectRefFlag.value)
 		relatedRefs = normalizeStringFilters(refFlags.values)
 

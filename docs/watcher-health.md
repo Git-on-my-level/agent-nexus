@@ -6,13 +6,15 @@ asks; nothing automatically retires, resumes or reassigns a loop. The initiative
 [foundation](architecture/foundation.md) and existing receipt/promise health
 rules remain unchanged.
 
-The built-in PM presence and turn-deadline alarms were removed in 2026-11 with
-the Ask PM product. Any ordinary agent can support project PM work with the `anx-pm` skill (`pm.propose` and `pm.approve` remain human-only); there
-is no runner presence to monitor.
+The built-in PM presence and turn-deadline alarms were removed with the
+dedicated PM product. Inbox threads and Watch carry human attention and loop
+health. There is no PM runner to monitor. Generalized agent grants
+(`access.admin`, `asks.triage`, `asks.answer_under_ruling`) and standing
+rulings are unchanged.
 
 For a loop, Core retains `failing`, `overdue` and `stalled` precedence. After two
 continuous unhealthy cadences it places the card in its responsible actor's
-digest, and after four it promotes that placement to Decide. A human recipient
+digest, and after four it promotes that placement to Inbox. A human recipient
 gets one coalesced recovery ask instead of a second card placement, so an old
 attention-agent placement cannot demote the outstanding decision. For overdue loops
 the unhealthy clock starts at the known two-cadence missed-receipt boundary;
@@ -65,14 +67,14 @@ without altering `plan_health` or authored promises:
 | Variable                            | Default | Meaning                           |
 | ----------------------------------- | ------- | --------------------------------- |
 | `ANX_LOOP_HEALTH_DIGEST_CADENCES`   | `2`     | Unhealthy intervals before digest |
-| `ANX_LOOP_HEALTH_DECIDE_CADENCES`   | `4`     | Unhealthy intervals before Decide |
+| `ANX_LOOP_HEALTH_DECIDE_CADENCES`   | `4`     | Unhealthy intervals before Inbox  |
 | `ANX_WATCHER_AGENT_ACTIVITY_WITHIN` | `1h`    | Agent activity freshness          |
 | `ANX_WATCHER_REPEAT_INITIAL`        | `1h`    | Initial repeat interval           |
 | `ANX_WATCHER_REPEAT_MAX`            | `24h`   | Repeat interval cap               |
 
 Durations accept Go duration syntax, one second through 365 days. Cadence
 multipliers accept 1 through 1000. Invalid values log the variable name and use
-the default. Decide is clamped to at least digest, and the repeat cap to at least
+the default. The Inbox cadence is clamped to at least the digest cadence, and the repeat cap to at least
 the initial interval. Migration 136 creates clock bookkeeping and compact loop/receipt position tables.
 Existing partial indexes seed only annotated loop identities and live receipt
 positions; triggers maintain them with canonical changes. It adds no expression

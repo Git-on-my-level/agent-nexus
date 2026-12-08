@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
+import { fulfillQaInboxThreads, QA_INBOX_SCENES } from "./qa-inbox-threads.mjs";
 
 import {
   QA_ACTORS,
@@ -172,56 +173,7 @@ export const QA_SCENES = [
       await page.waitForSelector("text=No initiatives yet.");
     },
   },
-  {
-    name: "workspace-decide-populated",
-    path: "/o/local/w/local/decide",
-    workspaceMode: "workspace-default",
-    waitFor: async (page) => {
-      // Two-pane rows at `lg`+, the stack of cards below it.
-      await page.waitForSelector("[data-decide-row], [data-decide-card]");
-      await page.waitForSelector("text=Review fleet onboarding runbook");
-    },
-  },
-  {
-    name: "workspace-decide-empty",
-    path: "/o/local/w/local/decide",
-    workspaceMode: "workspace-default",
-    briefState: "empty",
-    waitFor: async (page) => {
-      // Clear: nothing is waiting on the reader.
-      await page.waitForSelector("text=Nothing is waiting on you.");
-    },
-  },
-  {
-    name: "workspace-decide-loading",
-    path: "/o/local/w/local/decide",
-    workspaceMode: "workspace-default",
-    briefState: "loading",
-    waitFor: async (page) => {
-      await page.waitForSelector('h1:has-text("Decide")');
-      await page.waitForSelector("[data-skeleton-list]");
-    },
-  },
-  {
-    name: "workspace-decide-error",
-    path: "/o/local/w/local/decide",
-    workspaceMode: "workspace-default",
-    briefState: "error",
-    waitFor: async (page) => {
-      await page.waitForSelector('[role="alert"]');
-      await page.waitForSelector("text=Decisions didn’t load");
-    },
-  },
-  {
-    name: "workspace-decide-permalink",
-    path: "/o/local/w/local/decide/ask-91",
-    workspaceMode: "workspace-default",
-    thresholdRatio: 0.018,
-    waitFor: async (page) => {
-      await page.waitForSelector("text=Merge battery-v2 calibration?");
-      await page.waitForSelector("[data-decision-ref]");
-    },
-  },
+  ...QA_INBOX_SCENES,
   {
     name: "workspace-initiatives",
     path: "/o/local/w/local/initiatives",
@@ -299,8 +251,7 @@ export const QA_SCENES = [
     path: "/o/local/w/local/agents",
     workspaceMode: "workspace-default",
     waitFor: async (page) => {
-      // The Decide nav hint uses the same words and is display:none, so a
-      // page-wide text selector never becomes visible. The roster heading is.
+      // The roster heading, not a page-wide text match that can hit a hidden hint.
       await page.locator("h2").filter({ hasText: "Waiting on you" }).waitFor();
       // Identities that never checked in are folded into a counted group, so
       // the roster's first screen is the agents that actually exist.
@@ -317,10 +268,10 @@ export const QA_SCENES = [
   },
   {
     name: "command-palette-open",
-    path: "/o/local/w/local/decide",
+    path: "/o/local/w/local/inbox",
     workspaceMode: "workspace-default",
     waitFor: async (page) => {
-      await page.waitForSelector("[data-decide-row], [data-decide-card]");
+      await page.waitForSelector("[data-thread-key]");
       // The sidebar trigger only exists on wide layouts; the shortcut works everywhere.
       if (await page.locator(".shell-search-trigger").isVisible()) {
         await page.click(".shell-search-trigger");
@@ -1713,6 +1664,19 @@ async function handleWorkspaceApiRoute(
     );
     return;
   }
+
+  if (
+    await fulfillQaInboxThreads(
+      route,
+      request,
+      pathname,
+      scenario,
+      qaBrief(scenario),
+      jsonResponse,
+      QA_FIXED_NOW_ISO,
+    )
+  )
+    return;
 
   if (pathname === "/inbox" && request.method() === "GET") {
     if (scenario.inboxState === "loading") {

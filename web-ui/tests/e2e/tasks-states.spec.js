@@ -730,13 +730,13 @@ for (const viewport of AUDIT_VIEWPORTS) {
       await expect(notice.getByRole("button", { name: "Undo" })).toBeVisible();
       await expectCleanLayout(page, "move notice with undo", bothEnds);
 
-      // Source-owned move posts a card note rather than a Decide ask.
+      // Source-owned move posts a card note rather than an Inbox ask.
       await focusCard(page, "card:unreachable");
       await page.keyboard.press("ArrowRight");
       await expect(notice).toContainText("Posted the move request");
       await expect(notice).toContainText("Reconcile");
       await expect(
-        notice.getByRole("link", { name: "Open in Decide" }),
+        notice.getByRole("link", { name: "Open in Inbox" }),
       ).toHaveCount(0);
       await expectCleanLayout(page, "requested move notice", bothEnds);
 
@@ -1163,7 +1163,7 @@ for (const status of [401, 403]) {
   });
 }
 
-test("a brief denial clears Tasks and rejects a pending snapshot", async ({
+test("an inbox denial clears Tasks and rejects a pending snapshot", async ({
   page,
 }) => {
   await installTasksApi(page);
@@ -1178,12 +1178,10 @@ test("a brief denial clears Tasks and rejects a pending snapshot", async ({
     resumed = true;
     await route.fallback();
   });
-  // The shell reads the reader's brief for the Decide count; a denial on
-  // it revokes every display snapshot for the principal.
-  // Match the API path exactly: a "**/brief**" glob also catches the
-  // briefStore.js module and breaks the page instead of denying the read.
+  // The shell reads /inbox/threads for the Inbox count. A denial on that
+  // read revokes every display snapshot for the principal.
   await page.route(
-    (url) => url.pathname === "/brief",
+    (url) => url.pathname === "/inbox/threads",
     (route) =>
       route.fulfill({
         status: 403,

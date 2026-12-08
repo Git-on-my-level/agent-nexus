@@ -95,7 +95,7 @@ func TestPerformancePollingAnswersSingleCPU(t *testing.T) {
 		data, err := io.ReadAll(resp.Body)
 		return resp.StatusCode, data, err
 	}
-	paths := []string{"/inbox?limit=50", "/home/unread", "/events?limit=50", "/work?limit=50", "/pm/actions?limit=50", "/pm/decisions?limit=50", "/topics/scale-topic-1/workspace", "/inbox?status=completed&limit=50"}
+	paths := []string{"/inbox?limit=50", "/home/unread", "/events?limit=50", "/work?limit=50", "/topics/scale-topic-1/workspace", "/inbox?status=completed&limit=50"}
 	for _, path := range paths {
 		env.capture.Start()
 		start := time.Now()

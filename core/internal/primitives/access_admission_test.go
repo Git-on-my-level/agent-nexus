@@ -32,7 +32,7 @@ func TestAdmissionGraphMatchesCanonical(t *testing.T) {
 			}
 		}
 	}
-	for _, scope := range []AccessScope{{ActorID: "owner"}, {ActorID: "stranger"}, {ActorID: "owner", PMActorID: "owner"}, {}} {
+	for _, scope := range []AccessScope{{ActorID: "owner"}, {ActorID: "stranger"}, {}} {
 		compareAdmissionSpellings(t, ctx, ws.DB(), scope)
 		t.Run(fmt.Sprintf("%+v", scope), func(t *testing.T) {
 			compareAdmissionGraph(t, ctx, ws.DB(), scope)
@@ -125,7 +125,7 @@ func TestAdmissionGraphRandomizedParity(t *testing.T) {
 		case 7:
 			exec(`DELETE FROM resource_access_tombstones WHERE kind='document' AND id=?`, id)
 		}
-		for _, scope := range []AccessScope{{ActorID: "owner"}, {ActorID: "stranger"}, {ActorID: "17"}, {ActorID: "owner", PMActorID: "owner"}, {}} {
+		for _, scope := range []AccessScope{{ActorID: "owner"}, {ActorID: "stranger"}, {ActorID: "17"}, {}} {
 			t.Run(fmt.Sprintf("step-%d/%+v", step, scope), func(t *testing.T) { compareAdmissionGraph(t, ctx, tx, scope) })
 		}
 	}
@@ -139,7 +139,7 @@ func TestAdmissionGraphRandomizedParity(t *testing.T) {
 		exec(`INSERT INTO ref_edges(id,source_type,source_id,target_type,target_id,edge_type,created_at,metadata_json) VALUES(?,'card','safe','card','safe',?,'now',json_object('reason',?))`, fmt.Sprintf("display-%d", i), fmt.Sprintf("tag-%d", i), value)
 		exec(`INSERT INTO resource_handle_aliases(resource_type,alias_handle,resource_id,canonical_handle,created_at,reason) VALUES('card',?,'safe','safe','now',?)`, fmt.Sprintf("display-%d", i), value)
 	}
-	for _, scope := range []AccessScope{{ActorID: "owner"}, {ActorID: "stranger"}, {ActorID: "owner", PMActorID: "owner"}, {}} {
+	for _, scope := range []AccessScope{{ActorID: "owner"}, {ActorID: "stranger"}, {}} {
 		for _, value := range []string{"legacy-source", "card:legacy-source", "safe", "card:safe", "random-0", "card:random-0", "document:random-0", "plan:random-0", "ready"} {
 			want := requireAccessibleValues(WithAccessScope(ctx, scope), tx, []string{value})
 			got := requireAccessibleValues(WithRequestAccessScope(ctx, scope), tx, []string{value})

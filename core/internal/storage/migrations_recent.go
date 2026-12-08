@@ -193,7 +193,7 @@ var recentMigrations = append([]migration{
 			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
 	}},
 	{Version: admissionLedger1Version, AfterApply: prepareAdmissionLedger1Retirement, Verify: verifyAdmissionLedger1Retired},
-}, append(compressionMigrations(), accessRequestsMigration, askPolicyMigration)...)
+}, append(compressionMigrations(), accessRequestsMigration, askPolicyMigration, pmLeftoversMigration, inboxThreadsMigration)...)
 
 func compressionMigrations() []migration {
 	if storagecodec.StorageCompressionPhase2 {

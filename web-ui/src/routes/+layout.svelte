@@ -74,7 +74,7 @@
     devActorModeReady,
   } from "$lib/workspaceContext";
   import WorkspaceTour from "$lib/components/onboarding/WorkspaceTour.svelte";
-  import DecideNavCount from "$lib/components/decide/DecideNavCount.svelte";
+  import InboxNavCount from "$lib/components/inbox/InboxNavCount.svelte";
   import PanelToggle from "$lib/components/layout/PanelToggle.svelte";
   import AccessNavCount from "$lib/components/access/AccessNavCount.svelte";
   import {
@@ -887,7 +887,7 @@
   }
 
   function isActive(href) {
-    if (href === "/decide" && currentAppPath === "/") return true;
+    if (href === "/inbox" && currentAppPath === "/") return true;
     return currentAppPath === href || currentAppPath.startsWith(`${href}/`);
   }
 
@@ -897,9 +897,9 @@
 
   function switchDestination(workspace) {
     // Resource IDs belong to one workspace. Switch to the corresponding list.
-    const rawSection = currentAppPath.split("/")[1] || "decide";
+    const rawSection = currentAppPath.split("/")[1] || "inbox";
     const section =
-      { inbox: "decide", overview: "watch", tasks: "initiatives" }[
+      { decide: "inbox", overview: "watch", tasks: "initiatives" }[
         rawSection
       ] ?? rawSection;
     return workspacePath(
@@ -932,8 +932,8 @@
   /** @param {string} href */
   function dataTourForNav(href) {
     switch (String(href)) {
-      case "/decide":
-        return "decide";
+      case "/inbox":
+        return "inbox";
       case "/watch":
         return "watch";
       case "/agents":
@@ -1300,8 +1300,8 @@
                     <span class="shell-nav-hint">{item.hint}</span>
                   {/if}
                 </span>
-                {#if item.count === "decide-waiting"}
-                  <DecideNavCount
+                {#if item.count === "inbox-needs-you"}
+                  <InboxNavCount
                     workspace={activeWorkspaceSlug}
                     enabled={identityReady &&
                       !workspaceBootstrapPending &&
@@ -1636,8 +1636,8 @@
             <path d={navIconPath(item.icon)} />
           </svg>
           <span class="shell-bottom-nav-label">{item.label}</span>
-          {#if item.count === "decide-waiting"}
-            <DecideNavCount
+          {#if item.count === "inbox-needs-you"}
+            <InboxNavCount
               workspace={activeWorkspaceSlug}
               enabled={identityReady &&
                 !workspaceBootstrapPending &&

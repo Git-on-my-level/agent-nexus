@@ -26,7 +26,7 @@ func independentPrivacyRoute(p privacyRoutePolicy) bool {
 		return true
 	}
 	switch p.Method + " " + p.Path {
-	case "GET /attention/agent", "PUT /attention/agent", "GET /health", "GET /livez", "GET /readyz", "GET /version", "GET /work/capabilities", "POST /hosts/{host_id}/bridge/check-in":
+	case "GET /attention/agent", "PUT /attention/agent", "GET /inbox/settings", "PUT /inbox/settings", "GET /health", "GET /livez", "GET /readyz", "GET /version", "GET /work/capabilities", "POST /hosts/{host_id}/bridge/check-in":
 		return true
 	}
 	return false

@@ -4,7 +4,7 @@
 
 Agent Nexus web UI is the operator interface for Agent Nexus.
 
-Agent Nexus is a manager and executive operating system, not a generic work-management tool. The product foundation and architecture decisions are documented in [docs/architecture/foundation.md](../../docs/architecture/foundation.md). Agent Nexus web UI provides visibility into the workspace maintained by anx-core and a surface for operator intervention: Inbox triage, Tasks (work projection), Docs, and settings. Boards and cards remain the store behind Tasks; threads remain inspection. It is one of many possible clients of anx-core — agents should prefer the CLI and generated clients; operators use this UI.
+Agent Nexus is a manager and executive operating system, not a generic work-management tool. The product foundation and architecture decisions are documented in [docs/architecture/foundation.md](../../docs/architecture/foundation.md). Agent Nexus web UI provides visibility into the workspace maintained by anx-core and a surface for operator intervention. The two primary destinations are Inbox (threaded conversations and decisions) and Watch (outcomes). Initiatives, Docs and settings are one hop down. Boards and cards remain the store behind Initiatives. An Inbox thread is the operator conversation; `/threads` under Diagnostics inspects backing timelines. It is one of many possible clients of anx-core — agents should prefer the CLI and generated clients; operators use this UI.
 
 Agent Nexus web UI does **not**:
 
@@ -32,7 +32,7 @@ Agent Nexus web UI does **not**:
 ### 1.3 Typed references
 
 - All ref strings use typed prefixes as defined in `/contracts/anx-schema.yaml` → `ref_format` (e.g., `artifact:<id>`, `topic:<id>`, `card:<id>`, `board:<id>`, `document:<id>`, `event:<id>`, `thread:<id>`, `inbox:<id>`, `url:<url>`).
-- Agent Nexus web UI MUST parse ref prefixes to determine link targets and render appropriate navigation (`card:` opens the Task, `document:` opens the Doc, `thread:` opens thread inspection, `url:` links open externally, `event:` links scroll to the timeline entry or, for `message_posted`, the message item). `topic:`, `board:` and `artifact:` have no operator destination and render as inert labels.
+- Agent Nexus web UI MUST parse ref prefixes to determine link targets and render appropriate navigation (`card:` opens the Initiative, `document:` opens the Doc, `inbox:` and an ask `event:` open `/inbox/{id}`, `thread:` on a backing timeline opens `/threads/{id}`, `url:` links open externally, other `event:` links scroll to the timeline entry or, for `message_posted`, the message item). `topic:`, `board:` and `artifact:` have no operator destination and render as inert labels.
 - Unknown ref prefixes MUST be rendered as raw text, not hidden or discarded.
 
 ### 1.4 Actor identity
@@ -72,102 +72,107 @@ Agent Nexus web UI does **not**:
 
 Operator-facing copy MUST use one term per concept. Banned aliases MUST NOT appear in navigation, buttons, banners, or empty states except where noted as technical exceptions.
 
-**Scope.** This is enforced on the surfaces an operator cannot avoid: primary navigation, the onboarding tour, and the page copy of Decide, Watch, Initiatives, Agents and Docs. Three places are exempt, because their whole job is to expose the core model:
+**Scope.** This is enforced on the surfaces an operator cannot avoid: primary navigation, the onboarding tour, and the page copy of Inbox, Watch, Initiatives, Agents and Docs. Three places are exempt, because their whole job is to expose the core model:
 
 1. **Diagnostics surfaces** (`/events` "Audit", `/threads`), including their nav entries and headings.
-2. **Ref-type labels**, wherever they are rendered — `RefLink` / `refLinkModel` chips and Inbox subject lines (`inboxSubjectNoun`) — because their job is to name the _ref type_. These still use the operator noun where one exists: a `card:` subject reads "Initiative", a `topic:` subject reads "Project". Types with no operator equivalent (`thread:`, `artifact:`, `board:`) keep the core name. The exemption is the label's job, not the module it lives in: any new surface that names a ref type follows the same rule, and must not introduce its own noun map.
+2. **Ref-type labels**, wherever they are rendered — `RefLink` / `refLinkModel` chips and Inbox subject lines (`inboxSubjectNoun`) — because their job is to name the _ref type_. These still use the operator noun where one exists: a `card:` subject reads "Initiative", a `topic:` subject reads "Project", and an Inbox conversation reads "Thread". Types with no operator equivalent (`artifact:`, `board:`, and a backing-timeline `thread:` on the Diagnostics inspector) keep the core name. The exemption is the label's job, not the module it lives in: any new surface that names a ref type follows the same rule, and must not introduce its own noun map.
 3. **Timeline and audit event rows**, which name the core event that occurred.
 
-Those three exemptions are the remaining places "card" (and other core nouns) may appear in operator-visible copy. Decide, Watch, Initiatives, Docs, onboarding, keyboard help, and compact `RefLink` chips use Initiative / Project. Humans never see topic, thread, board, column or revision outside Diagnostics. Do not add new leaks, and do not read an exemption as license to teach core nouns on product surfaces. Initiative creation asks the operator to choose a Board only when more than one board already exists, because `work.create` defaults the backing board.
+Those three exemptions are the remaining places "card" (and other core nouns) may appear in operator-visible copy. Inbox, Watch, Initiatives, Docs, onboarding, keyboard help, and compact `RefLink` chips use Initiative / Project / Thread. Humans never see topic, board, column or revision outside Diagnostics. **Thread** on Inbox means the conversation. **Thread** under Diagnostics means the backing timeline. Do not add new leaks, and do not read an exemption as license to teach core nouns on product surfaces. Initiative creation asks the operator to choose a Board only when more than one board already exists, because `work.create` defaults the backing board.
 
 The initiative table and board cards name the board only when more than one board is in view; with one board there is no choice to make, so there is no Board column and no board name on a card.
 
-| Concept                        | Canonical term                                                 | Banned UI aliases                                                                                                     | Allowed technical exceptions                                                                                                              |
-| ------------------------------ | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------- |
-| Soft-delete lifecycle          | Trash, trashed, move to trash, restore                         | tombstone, tombstoned                                                                                                 | HTTP paths and machine identifiers follow `contracts/` (`/trash`, `trashed_at`, `trash_reason`; list endpoints use repeated `state=active | archived | trashed`) |
-| Root work item                 | Initiative, Initiatives (single operator noun)                 | Task, Tasks, Topic, Topics, Card, Cards, backing thread, Threads, Board, Column, Revision (as operator-facing labels) | `card:` refs, `card_id`, the `work.list` / `work.get` command ids, `thread_id`, `thread:` refs, `/threads` diagnostic detail route        |
-| Project / work grouping        | Project                                                        | Topic, Topics (as operator-facing labels)                                                                             | `topic:` refs; core reports `"projects": "topics"` in `work.capabilities`                                                                 |
-| Backing board                  | Board — only where the operator has a real choice among boards | Board as a required step, label or column when the workspace has one board                                            | `board:` refs, `board_id`, the `boards.*` command family, diagnostics surfaces                                                            |
-| Document collection            | Docs                                                           | Documents (as collection label)                                                                                       | `document` for singular resources and API field names                                                                                     |
-| Inbox triage action            | Acknowledge                                                    | Dismiss                                                                                                               | —                                                                                                                                         |
-| Operator-facing actor in prose | Operator                                                       | user, end user                                                                                                        | `actor`, `principal` in identity and auth contexts                                                                                        |
-| Enrolled machine               | Host (Access), machine (prose)                                 | device, node, runner (as the concept)                                                                                 | `host:` refs, `host_id`, the `hosts.*` command family                                                                                     |
-| Human with access              | People (Access section), person                                | principal, user (as operator labels)                                                                                  | `principal` in audit copy ids and API paths                                                                                               |
-| Irreversible removal           | Permanently delete                                             | Purge (primary copy)                                                                                                  | CLI/command `purge` where it is the API surface name                                                                                      |
+| Concept                        | Canonical term                                                 | Banned UI aliases                                                                            | Allowed technical exceptions                                                                                                              |
+| ------------------------------ | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------- |
+| Soft-delete lifecycle          | Trash, trashed, move to trash, restore                         | tombstone, tombstoned                                                                        | HTTP paths and machine identifiers follow `contracts/` (`/trash`, `trashed_at`, `trash_reason`; list endpoints use repeated `state=active | archived | trashed`) |
+| Root work item                 | Initiative, Initiatives (single operator noun)                 | Task, Tasks, Topic, Topics, Card, Cards, Board, Column, Revision (as operator-facing labels) | `card:` refs, `card_id`, the `work.list` / `work.get` command ids                                                                         |
+| Inbox conversation             | Thread                                                         | Decide (as a page or destination), topic, sub-thread                                         | `thread:` refs, `inbox_thread_state`, `/inbox/{id}`; `/threads` is the Diagnostics backing-timeline inspector                             |
+| Project / work grouping        | Project                                                        | Topic, Topics (as operator-facing labels)                                                    | `topic:` refs; core reports `"projects": "topics"` in `work.capabilities`                                                                 |
+| Backing board                  | Board — only where the operator has a real choice among boards | Board as a required step, label or column when the workspace has one board                   | `board:` refs, `board_id`, the `boards.*` command family, diagnostics surfaces                                                            |
+| Document collection            | Docs                                                           | Documents (as collection label)                                                              | `document` for singular resources and API field names                                                                                     |
+| Inbox triage action            | Acknowledge                                                    | Dismiss                                                                                      | —                                                                                                                                         |
+| Operator-facing actor in prose | Operator                                                       | user, end user                                                                               | `actor`, `principal` in identity and auth contexts                                                                                        |
+| Enrolled machine               | Host (Access), machine (prose)                                 | device, node, runner (as the concept)                                                        | `host:` refs, `host_id`, the `hosts.*` command family                                                                                     |
+| Human with access              | People (Access section), person                                | principal, user (as operator labels)                                                         | `principal` in audit copy ids and API paths                                                                                               |
+| Irreversible removal           | Permanently delete                                             | Purge (primary copy)                                                                         | CLI/command `purge` where it is the API surface name                                                                                      |
 
 `Artifact` remains the umbrella object; `Receipt` and `Review` are artifact kinds only.
 
 **Domain note:** Operator vocabulary and core vocabulary are deliberately different. The boundary between them is the typed ref.
 
-- **Operator-facing nouns are Decide, Watch, Ask, Initiatives, Agents and Docs, plus Hosts and People inside Access.** An **Initiative** is the operator's only unit of work (`work.list` / `work.get` projected over cards); an initiative without a plan is still an initiative. An **Agent** is a derived principal on a host, shown by what it is doing; the Agents view is presence, not a second attention queue.
-- **Core primitives — topic, board, card, thread, artifact — are not operator nouns.** They are the durable model that agents address by typed ref (`topic:`, `card:`, `board:`, `document:` — the contract's prefixes, per `contracts/anx-schema.yaml` → `ref_format`; `doc:` is a CLI target shorthand only and is rejected inside a ref) through the CLI and generated clients. The UI renders them, but never asks an operator to think in them.
-- A **thread** is infrastructure: a durable append-only event timeline that backs topics, cards, boards and documents, and resolves packet subjects. It is never an operator-facing noun.
-- A **topic** is the core discussion/context primitive built on a thread. It has **no operator destination**; it appears only as a ref-type label (e.g. in `RefLink` or an Events filter) and as the detail rendering of its backing thread.
+- **Operator-facing nouns are Inbox, Watch, Thread, Initiative, Agents and Docs, plus Hosts and People inside Access.** **Inbox** and **Watch** are the only primary destinations. A **Thread** is the Inbox conversation: a flat timeline of messages, proposals, decisions and system events. An **Initiative** is the operator's only unit of work (`work.list` / `work.get` projected over cards); an initiative without a plan is still an initiative. An **Agent** is a derived principal on a host, shown by what it is doing; the Agents view is presence, not a second attention queue. An **Ask** is a proposal inside a thread, not a third destination.
+- **Core primitives — topic, board, card, artifact — are not operator nouns.** They are the durable model that agents address by typed ref (`topic:`, `card:`, `board:`, `document:` — the contract's prefixes, per `contracts/anx-schema.yaml` → `ref_format`; `doc:` is a CLI target shorthand only and is rejected inside a ref) through the CLI and generated clients. The UI resolves a ref to an Initiative or an Inbox thread.
+- A **backing thread** is infrastructure: the append-only event timeline behind a topic, card, board or document. Operators meet it only under Diagnostics at `/threads`. It is not the Inbox thread.
+- A **topic** is the core discussion/context primitive built on a backing thread. It has **no operator destination**; it appears only as a ref-type label (e.g. in `RefLink` or an Events filter) and as the detail rendering of its backing thread.
 
 The practical rule: if an operator has to learn a word to use the product, it belongs in the first bullet. Everything else is addressed by ref, and the UI resolves the ref to something the operator already understands.
 
 ---
 
-## 2. Core UX model: Decide and Watch
+## 2. Core UX model: Inbox and Watch
 
 ### 2.1 Primary navigation
 
-The primary destinations are **Decide** and **Watch**, in that order, in the
+The primary destinations are **Inbox** and **Watch**, in that order, in the
 sidebar on desktop and in the bottom bar on a phone (with **More**). Global
-search (⌘K) is not a PM feature. Everything else is one hop down:
+search (⌘K) is not a third destination. Everything else is one hop down:
 **Initiatives** (the table), Docs, Agents and Archive under **Workspace**;
 Access, Secrets, Integrations and Notifications under **Settings**; Audit and
 Threads under **Diagnostics**. They live in the account menu, the `/more`
 hub, the ⌘K palette, ref chips and the initiative page, never in primary nav.
-Adding a primary destination needs a DECISIONS entry (end-state §4).
+Adding a primary destination needs a DECISIONS entry.
+
+**Light and Dark** are first-class. `src/app.css` defines one semantic token
+set twice: warm alabaster under `:root[data-theme="light"]` and warm obsidian
+under `:root[data-theme="dark"]`. `static/theme-boot.js` sets `data-theme`
+before first paint from the saved choice or `prefers-color-scheme`. Pages use
+those tokens (`--bg`, `--panel`, `--fg`, and the `--bg-surface` /
+`--text-primary` names they alias). They do not hard-code a single palette.
 
 All screens and the initiative page read one `brief.v1`
 (`GET /brief`, fixture `contracts/fixtures/brief/brief.v1.json`) through
 `src/lib/briefStore.js`, so they never disagree and a cold open is one read.
 
-**Decide** (`/decide`) is every decision waiting on the reader: asks, reviews,
-access and host approvals, Decide proposals. Order is `decide_by`, then blocked
-count, then priority, then age. `src/lib/components/decide/DecisionCard.svelte`
-is the only rendering of a decision (list, permalink `/decide/{id}`, the
-initiative page). Proposals are buttons with the recommendation first; one tap
-answers. Undo is the client-held delayed send in `inboxResponseQueue.js`,
-never a retraction. Copy ref is on every row, and `c` copies the focused row's
-ref (`j`/`k` move focus). Reply drafts use the durable key
-`inbox:<item-id>:reply` on every surface. `?initiative=<ref>` narrows the list.
-Rows can be selected (checkbox, or `x` on the highlighted row) and skipped
-together; with nothing selected the bar offers Skip all. Skip is not an answer:
-it records outcome `skipped` with a note that nothing was decided, makes no
-ruling, and lets the requester ask again later. Access, host and PM decisions
-cannot be skipped and stay in the list. Skips wait behind their own Undo.
+**Inbox** (`/inbox`, and the hosted account view `/hosted/inbox`) is the
+threaded command center. `WorkspaceInbox` renders `InboxShell`
+(`src/lib/components/inbox/InboxShell.svelte`). A thread is one flat
+conversation: a subject, a mailbox, a turn, and one chronological timeline of
+messages, proposals (`DecisionBlock`), decisions and system events. There is
+no nested thread tree. Forking creates a new flat thread
+(`spawned_from_thread_id`) and logs a forked event on the parent.
 
-**How I like to be asked** (`/decide/preferences`, linked from Decide's
-header) is the workspace ask policy as a short preferences sheet: the notes
-agents read before they ask, then strictness (Off / Warn / Enforce, with an
-optional date enforcement starts), "Always require a link for approvals" and
-a word cap, then every rule in plain sentences and the raw JSON behind
-Advanced, then the version history with Restore (a new version). Version 0
-shows an empty state with a one-click solo-founder preset. Proposed policy
-versions appear at the top of Decide as items: the change as plain
-sentences, the notes as a line diff, the proposer, rationale, quote and
-evidence, Confirm change / Reject, and a mark when the change loosens what
-agents must do. A pending ruling with a matcher reads as one sentence plus
-its frozen history preview and confirms in shadow; Standing rulings show
-each matcher's sentence, effect, Shadow/Live, uses and expiry, with Go live
-for a shadow matcher the preferences allow. Decide renders a policy chip
-when the decision or batch member includes filed findings. The expanded
-chip shows the findings in plain language, any filer explanations supplied
-with the decision, and an informational note about similar skips. The
-current core projection supplies filed findings on `your_asks`. The Decide
-projection still needs findings on the reader's decisions and batch members.
+Mailboxes, in that order: **Inbox** (Needs you), **Waiting** (waiting on an
+agent), **Snoozed**, **Done** (resolved). Core stores that on
+`inbox_thread_state` (`mailbox` `inbox|waiting|snoozed|done`, `turn`
+`needs_human|waiting_on_agent|none`). The optional compose default lives in
+`workspace_inbox_settings.default_recipient_actor_id`.
 
-The preferences sheet checkpoints notes, rules, raw JSON and the base
-version in the reader's device draft. Save and restore persist the request
-before sending it through the mutation outbox. The PUT's `base_version`
-fences retries. After a 409 the sender checks whether the active version
-matches the saved request. If the version has changed again, the request
-needs review. **Review the latest** shows both versions and keeps the
-reader's draft for merging. Proposal decisions use the outbox and core
-returns the same version when it already has the requested status.
+**Reply and pick do not resolve.** Choosing a proposal or sending a reply
+appends to the thread, wakes the `To:` agent, and moves the mailbox to
+`waiting`. The reader stays on that thread. The UI does not auto-advance.
+**Resolve** is a separate explicit action, human or agent, that moves the
+thread to `done`. An agent reply on a waiting thread that does not resolve
+returns the thread to Inbox, unread for the human.
+
+**`To:` routing.** The addressee defaults to the thread's
+`owner_agent_actor_id` (the agent who opened it or spoke last). Compose
+pre-fills the workspace default recipient when one is set, and otherwise
+requires a `To:` agent. The picker or an `@mention` overrides the default.
+An offline bridge offers an inline handoff to an online agent. There is no
+dedicated PM recipient.
+
+**Ask Policy** stays at `/decide/preferences`, linked from Inbox. It is the
+workspace ask-policy sheet (notes agents read before they ask, strictness,
+rules, version history). It is not a second inbox. Proposed policy versions
+and standing rulings are threads, not a separate list. `/decide` and
+`/decide/{id}` redirect to `/inbox` and `/inbox/{id}`. `/hosted/decide`
+redirects to `/hosted/inbox`.
+
+The initiative page still renders an open decision with `DecisionCard`.
+Inside a thread the same decision is `DecisionBlock`. Undo for a decision
+answer remains the client-held delayed send in `inboxResponseQueue.js`.
+`?initiative=<ref>` narrows the list to that subject. Copy ref stays on the
+thread.
 
 **Watch** (`/watch`) is outcomes per workspace, built from the brief. The
 Initiatives list (`InitiativeRollupList`, rules in `watchList.js`) has one
@@ -180,7 +185,8 @@ third of its children), Blocked (`blocked_count` or a child in the blocked
 phase), Stale (dated evidence, none in 7 days), Moving, Proposed (still in
 Backlog). Done folds behind "Done · N". The header is one line on one basis,
 open initiatives: "5 open · 2 need you · 3 lagging · 1 stale". There are no
-counter tiles or filter chips, and no Decide button on Watch. Each row shows
+counter tiles or filter chips. Watch does not answer a thread; an open
+decision links into Inbox. Each row shows
 its title, one status line (what is late or stuck, how long it has been
 quiet, then the stated next step, worded as the initiative page words it), a
 bar from core's `progress` (else its children done), its owner and child
@@ -209,7 +215,7 @@ Each card shows the current value, the change from the previous period
 (green when it moved the good way), one plain sentence computed from those two
 numbers, and a sparkline; a capped read says "Recent only" and draws unknown
 history as a gap. The workspace default dashboard is no longer a standing tab
-(it repeated Initiatives, Loops and Decide); it stays in "More dashboards" and
+(it repeated Initiatives, Loops and Inbox); it stays in "More dashboards" and
 `?tab=dashboard` still opens it. Pinned dashboards remain tabs.
 
 Lanes (`?view=lanes`; old `?view=board` and `?layout=board` links land
@@ -221,7 +227,7 @@ proposed"). Workstream chips carry their short codes and card count ("T1 T2
 P86 · 9"). Done this week lists children whose `done_at` is in the last
 seven days; older or undated finishes are a count. The reader's open
 decisions about a lane or its children sit in its needs-you column as
-"ask · you" chips linking to Decide, in place of the child they cover. The
+"ask · you" chips linking into the Inbox thread, in place of the child they cover. The
 Unsorted tray and the budget chip sit beside the board. Each tray row says
 who created the card. "Make it an initiative" opens a saved move to top level
 with an editable reason from core's `work.move` action. Saving sends `root`
@@ -243,7 +249,7 @@ first, linked docs and refs.
 `data-source="computed:<field>"` naming a `brief.v1` field
 (`BRIEF_COMPUTED_FIELDS` in `src/lib/brief.js`), or sits in an author chip
 (`data-author-chip`). `tests/unit/briefGoldens.test.js` lints the fixture
-renders and holds the Decide and Watch goldens (I7); regenerate with `-u`.
+renders and holds the Inbox and Watch goldens (I7); regenerate with `-u`.
 
 **I5.** A failed or slow read never renders a blank screen or a raw error
 body: the screen keeps its last snapshot with a banner and Retry, or shows a
@@ -254,21 +260,21 @@ access requests wait for a decision. Counts are exact.
 
 Initiatives (`/initiatives`) is the operator table over work (`work.list` /
 `work.get`). Boards and cards remain the backing store; they are not
-separate product destinations. Threads remain the backing timeline for docs,
-inbox deep links and audit inspection at `/threads/...`.
+separate product destinations. Inbox threads are the conversation. The
+backing timeline for a card, doc or topic is inspected at `/threads/...`.
 
-`/threads` and `/events` are **Diagnostics**, not product: they expose core
-primitives that are deliberately not operator nouns. Both are reachable only
-from the account menu / `/more` hub under the "Diagnostics" group (`/events`
-as "Audit", `/threads` as "Threads"), and from the ⌘K palette's "Go to" list.
-They MUST NOT appear in primary nav.
+`/threads` and `/events` are **Diagnostics**. `/events` is Audit. `/threads`
+is the backing-timeline inspector, not the Inbox. Both are reachable only
+from the account menu / `/more` hub under the "Diagnostics" group, and from
+the ⌘K palette's "Go to" list. They MUST NOT appear in primary nav.
 A diagnostic surface is labelled and grouped rather than merely unlinked: an
 orphaned page reachable only by typing its URL is undiscoverable to the
 operator who needs it and unexplained to everyone else.
 
-`/inbox`, `/inbox/{id}`, `/overview` and `/tasks/**` redirect to `/decide`,
-`/decide/{id}`, `/watch` and `/initiatives/**`, because links to them already
-sit in notifications and agent output. The pages themselves are gone.
+`/decide` and `/decide/{id}` redirect to `/inbox` and `/inbox/{id}`.
+`/overview` redirects to `/watch`. `/tasks/**` redirects to
+`/initiatives/**`. The workspace root opens Inbox. `/decide/preferences`
+stays.
 
 `/r/{ref}` is the one link a client hands a human for any typed ref: core
 advertises the workspace's `web_url` and a client appends `/r/` plus the
@@ -276,23 +282,23 @@ path-escaped ref (a raw `:` and `%3A` both work). The page waits for a session
 (a signed-out reader signs in and returns to the same `/r/{ref}`), reads the
 ref through the route its destination uses, and replaces itself with that page:
 
-| Ref                  | Opens                                                                          |
-| -------------------- | ------------------------------------------------------------------------------ |
-| `card:`              | `/initiatives/card:{handle}`                                                   |
-| `card_revision:`     | its card's initiative page                                                     |
-| `doc:`, `document:`  | `/docs/{handle}`                                                               |
-| `document_revision:` | `/docs/{handle}?revision={revision handle}` (one bounded `/refs/resolve` read) |
-| `topic:`             | `/initiatives?project_ref=topic:{handle}`                                      |
-| `thread:`            | `/threads/{id}`                                                                |
-| `inbox:`             | `/decide/{inbox item id}`                                                      |
-| `event:` (an ask)    | `/decide/event:{id}`                                                           |
-| `event:` (other)     | its thread's message or timeline entry, else `/events#{id}`                    |
-| `actor:`, `agent:`   | `/agents/{id}`                                                                 |
-| `artifact:`          | the doc or initiative it belongs to, else the notice below                     |
-| `host:`              | its card on Access (`/access#host-{slug}`)                                     |
-| `run:`               | its agent with the run selected (`/agents/{id}?run={run}#runs`)                |
-| `board:`, `series:`  | a "doesn't have its own page" notice, after checking the ref exists            |
-| `url:`               | the same notice; external links are shown, never followed                      |
+| Ref                  | Opens                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `card:`              | `/initiatives/card:{handle}`                                                               |
+| `card_revision:`     | its card's initiative page                                                                 |
+| `doc:`, `document:`  | `/docs/{handle}`                                                                           |
+| `document_revision:` | `/docs/{handle}?revision={revision handle}` (one bounded `/refs/resolve` read)             |
+| `topic:`             | `/initiatives?project_ref=topic:{handle}`                                                  |
+| `thread:`            | `/threads/{id}` (backing-timeline inspector; an Inbox conversation opens at `/inbox/{id}`) |
+| `inbox:`             | `/inbox/{id}`                                                                              |
+| `event:` (an ask)    | `/inbox/{id}`                                                                              |
+| `event:` (other)     | its backing thread's message or timeline entry, else `/events#{id}`                        |
+| `actor:`, `agent:`   | `/agents/{id}`                                                                             |
+| `artifact:`          | the doc or initiative it belongs to, else the notice below                                 |
+| `host:`              | its card on Access (`/access#host-{slug}`)                                                 |
+| `run:`               | its agent with the run selected (`/agents/{id}?run={run}#runs`)                            |
+| `board:`, `series:`  | a "doesn't have its own page" notice, after checking the ref exists                        |
+| `url:`               | the same notice; external links are shown, never followed                                  |
 
 An unknown prefix, a malformed value, or a ref that is missing or not visible
 shows "We couldn't find this" with the ref and a link home; a core outage shows
@@ -303,7 +309,11 @@ Retry. The destination is always a path inside this workspace
 
 ### 2.2 Topic detail: timeline + workspace
 
-There is no topic detail destination. `/threads/{threadId}` is a **read-only diagnostic** view of one backing thread, reached from a typed ref, an inbox deep link, or the `/threads` Diagnostics list. It presents two complementary layers:
+There is no topic detail destination. The Inbox thread reader (`/inbox/{id}`,
+`InboxShell`) is the operator conversation. `/threads/{threadId}` is a separate
+**read-only diagnostic** of one backing timeline, reached from a typed `thread:`
+ref or the `/threads` Diagnostics list. It is not the Inbox. It presents two
+complementary layers:
 
 **Workspace (current state):** the thread's record and related cards, documents and inbox context from projection endpoints — title, summary, lifecycle state, linked refs and linked evidence. This is the "what's true right now" view.
 
@@ -317,7 +327,7 @@ Mutable fields are interpretive and versioned through events. The timeline is du
 
 - Ordering MUST be time-based and stable.
 - Different event types SHOULD be visually distinguishable (icons, colors, or labels).
-- Typed refs in event entries render per `refLinkModel`: `card:` opens the Task, `document:` opens the Doc, `thread:` / `event:` open thread inspection, `url:` opens externally. `topic:`, `board:` and `artifact:` have **no operator destination** and render as inert labels — that is deliberate, not a gap.
+- Typed refs in event entries render per `refLinkModel`: `card:` opens the Initiative, `document:` opens the Doc, `inbox:` and an ask `event:` open `/inbox/{id}`, a backing `thread:` opens `/threads/{id}`, `url:` opens externally. `topic:`, `board:` and `artifact:` have **no operator destination** and render as inert labels — that is deliberate, not a gap.
 - Artifact-typed events (receipts, reviews) SHOULD be expandable inline or navigable to the artifact detail. The UI uses event `refs` (per reference conventions) to locate the linked artifacts.
 - `topic_updated`, topic lifecycle events (`topic_archived`, `topic_trashed`, `topic_restored`, etc.), `card_updated`, and related lifecycle events SHOULD display `changed_fields` (or equivalent change details) from the event payload when available.
 - Unknown event types MUST render without breaking the timeline.
@@ -338,7 +348,10 @@ Mutable fields are interpretive and versioned through events. The timeline is du
 
 ### 3.0 Workspace root and Events
 
-The workspace root redirects to Overview. There is no Home unread-feed destination. Inbox remains the only attention surface. Agents (§3.8) is a presence view, not a home.
+The workspace root opens Inbox. There is no Home unread-feed and no Overview
+destination (`/overview` redirects to Watch). Inbox is the only attention
+surface. Agents (§3.8) is a presence view, not a home. Watch is passive
+awareness, not a second inbox.
 
 Events ("Audit") is the full workspace event browser under Diagnostics. It reads `GET /events`,
 supports URL/shareable filter intent for type, group, backing scope, topic, actor,
@@ -347,54 +360,59 @@ Events stays under More on mobile rather than a primary bottom-nav slot.
 
 ### 3.1 Inbox
 
-A dedicated surface showing items that need operator attention. It is the only attention surface; other views (Tasks, the Agents roster) link into it rather than handling items themselves.
+Inbox is the only attention surface. Watch, Initiatives and the Agents roster
+link into a thread. They do not answer it. The shell is `InboxShell`. The
+hosted account view is the same shell over `POST /account/inbox`.
 
-**Mailboxes and order:**
+**Mailboxes:**
 
-- Inbox items are grouped into three **mailboxes** — **Needs you**, **Watching**, **Handled** (`lib/inboxMailbox.js`). Item `kind` (`ask`, `review`, `escalate`) drives affordances within an item, not the grouping; unknown kinds MUST still appear rather than being dropped.
-- **Needs you** is ordered by how long the requester has been blocked (the age of the open request, compared at minute resolution), then by severity (critical, high, …), then by kind. Blocked tasks use their last update as the start of the wait, because core does not record when a task entered Blocked. **Watching** and **Handled** are newest first.
-- A `?work_ref=<card ref>` link ("Inbox for this task") narrows every mailbox to rows about that task and shows a removable "Only <task>" chip. Counts on the mailbox tabs follow the filter; the sidebar count does not.
+- Four turn-based mailboxes: **Inbox** (Needs you, `mailbox=inbox`),
+  **Waiting** (`waiting`), **Snoozed** (`snoozed`), **Done** (`done`).
+- A row is a thread, not a one-shot card. The list is flat. Unknown thread
+  fields stay visible.
+- `?subject_ref=` (or the initiative narrow) limits the list to threads about
+  that subject. The sidebar count is the Needs you count and ignores that filter.
 
-**Rows:**
+**Thread:**
 
-- An ask, review or escalation row reads: title and loud severity badge; then the requester by name and the subject ("Omar Reed · Task: Lock hub quest path"); on the right, in Needs you, how long they have waited ("3h 12m", amber from one hour). The subject prefers the task an item names over the project it was filed on (`inboxItemSubject`).
-- Names, not identifiers: requesters and responders resolve through the actor registry. When only an id exists the UI shows a short stand-in (`agent 6400c2d2`) with the full id behind a copy button; a raw UUID is never the label.
-- Watching **update** rows (`home.unread` groups) are digests in operator language built from the group's events — "Leo moved 2 tasks to review · Nina commented", "You updated 2 tasks" — never core nouns ("Board updates") or a bare count badge (`lib/inboxDigest.js`).
-- Handled rows drop core's "Human response recorded:" title prefix; the mailbox already says the item was answered.
-- Inbox item IDs are deterministic (see schema) and stable across rebuilds.
+- `/inbox` is the list. `/inbox/{id}` is the reader. Both use `InboxShell`.
+  Below `lg` the list and the reader are separate screens.
+- The timeline is chronological: messages, an inline `DecisionBlock` for an
+  open proposal, the recorded decision, and system events (snooze, reroute,
+  fork, resolve, reopen).
+- Names, not identifiers. A raw actor id stays behind a copy affordance.
+- A subject line names the Initiative or Doc. A backing timeline is not the
+  subject.
 
-**Detail pane and standalone item page:**
+**Moves:**
 
-- The first row of the current mailbox is selected automatically; the pane is never an empty placeholder while rows exist. The automatic selection stays on its row while the list refreshes, so a live update never swaps the item being answered. Below `lg` the list and the detail are separate screens and only an explicit choice (`?item=`) opens the detail.
-- The pane header says who is blocked and for how long ("Omar Reed has been blocked for 3h 12m").
-- A **context strip** shows what the item blocks — the subject task (title, phase) or doc (title, version) — and the latest progress note around it (author, age, excerpt), preferring the requester's own latest message. It reads `docs.get` and `events.list` (message events on the task's thread and the item's threads). When the requester is an agent with a presence note (`anx note`), the strip also shows that note with its age and the agent's state dot, linked to the agent page (read from the shell roster). Threads and boards are not operator subjects and get no subject line.
-- The respond surface shows agent-authored **`response_proposals`** from the backing `human_attention_requested` event, numbered 1–5. The first is marked **Recommended**. Choosing a proposal selects it and sends it; **`review`** items also offer **Approve** / **Reject**, which send fixed text. A freeform reply and **Acknowledge** complete the surface. The Inbox pane and the standalone item route (`/inbox/{id}`) share this component (`InboxRespondPanel`) and behave the same; the standalone page adds the notify-target and attachment controls.
-- Both surfaces notify the original requester by default when core can reach them (`notification_target_status.resolvable`), and nobody otherwise. Acknowledge never notifies.
-- Links from the standalone page back into the Inbox use the Inbox's own parameters (`?mailbox=handled&item=…`); `?status=` is not an Inbox parameter.
-
-**Undo:**
-
-- Sending a proposal, a reply, Approve/Reject or Acknowledge does not call core immediately. The response waits about five seconds behind an undo toast ("Sent to Omar Reed · Undo"); Undo or ⌘Z takes it back and restores the selection and draft. When the window closes the UI commits exactly the `inbox.respond` request built at send time. Queuing a second response commits the first at once; closing the tab commits a waiting response (with the browser's leave prompt to give it time). A refused commit returns the item to Needs you with a "Not sent" toast and Retry (`lib/inboxResponseQueue.js`).
-- While a response waits or has just committed, the item is filed under Handled locally so the list and the sidebar count move at once; core's projection takes over within a minute.
-- The standalone page returns to the Inbox after sending; undoing a response sent there goes back to that page with the draft, notify target and attachments restored.
-
-**Keyboard:**
-
-- `J` / `K` next and previous row, `1`–`5` send that suggested response, `R` focus the reply, `⌘Enter` send the reply, `E` acknowledge (or mark an update read, or acknowledge a failed delivery), `O` open the subject task or doc, `⌘Z` undo the waiting response, `?` the shortcut list, `Esc` close it. Single keys never fire while typing in a field, with a modifier held, or under another dialog. The pane footer shows the keys that apply to the selected row (`lib/inboxShortcuts.js`).
-
-**Live updates:**
-
-- The Inbox follows the workspace event stream through `liveWorkspaceEvents` (§6) and reloads quietly, coalescing bursts. There is no Reload button. A quiet reload never blanks the list and clears a load error once the load succeeds again.
-- The sidebar Inbox item shows the Needs you count (nothing at zero). While the Inbox page is open it publishes its own count; elsewhere the shell loads the Needs you sources itself and refreshes on the same shared stream (`lib/inboxCount.js`).
+- **Pick** (`POST /inbox/threads/{id}/decide`) or **reply**
+  (`POST /inbox/threads/{id}/reply`) appends to the thread, wakes the `To:`
+  agent, and sets `mailbox=waiting`, `turn=waiting_on_agent`. The reader stays
+  on the thread. There is no auto-advance and no auto-resolve.
+- **Resolve** (`POST /inbox/threads/{id}/resolve`) is explicit and moves the
+  thread to `done`. **Reopen** returns it to Inbox. **Snooze** parks it until
+  a time, or clears the snooze.
+- **`To:`** defaults to `owner_agent_actor_id`. Compose uses
+  `default_recipient_actor_id` when set. Otherwise the operator picks an agent.
+- Undo for a decision answer is the delayed send in `inboxResponseQueue.js`.
+  A refused send stays on the thread with Retry. It does not jump mailboxes
+  by itself.
 
 **Writes:**
 
-- Respond to an item → emits a `human_attention_responded` event with `inbox:<inbox_item_id>` in refs. Responded items are suppressed from the inbox unless a new human attention request is created.
-- Record a response (creates a `human_attention_responded` event for inbox items, or a `message_posted` event for general notes) with notes and typed refs. The write is anchored on the inbox item's backing **thread** (`thread_id` / `thread:` in event refs). Topic refs are optional context when present, never the anchor.
+- A decision emits `human_attention_responded` with `inbox:<inbox_item_id>`
+  and stays on the thread. A reply emits `message_posted`. Both are anchored
+  on `thread:<thread_id>`. Topic refs are optional context, never the anchor.
+- Resolve, reopen, snooze, reroute and fork emit the matching inbox-thread
+  lifecycle event. Fork creates a new flat thread and leaves the parent in place.
 
 ### 3.2 Thread inspection list
 
-`/threads` is a filterable inspection list of backing conversations (docs-as-rooms, inbox deep links, audit). It is not a fourth product primitive and MUST NOT appear in primary nav. It is listed under the **Diagnostics** group in the sidebar footer / `/more` hub, so it is discoverable by link rather than only by URL.
+`/threads` is the Diagnostics inspector for backing timelines (a card, a doc,
+a topic, an audit trail). It is not the Inbox and MUST NOT appear in primary
+nav. Inbox conversations are §3.1. This list is under the **Diagnostics**
+group in the sidebar footer / `/more` hub.
 
 **Filters:** lifecycle `state` (`active`, `archived`, `trashed`), archive/trash visibility flags, and search (`q`).
 
@@ -402,7 +420,7 @@ Each row shows: title, lifecycle state (when not active), last activity timestam
 
 ### 3.3 Thread / topic inspection detail
 
-Inspection, not the primary working surface. Combines current-state and timeline as in §2.2 when the operator follows an inbox or doc deep link.
+This is the Diagnostics inspector in §2.2, not the Inbox reader. An Inbox deep link opens `/inbox/{id}`. A backing-timeline deep link opens this page.
 
 **Must support:**
 
@@ -463,7 +481,7 @@ The palette (`CommandPalette.svelte`, model in `lib/commandPaletteModel.js`) is 
 2. **Go to:** Overview (G O), Inbox (G I), Agents (G A), Tasks (G T), Docs (G D), then every Settings and Diagnostics destination.
 3. **Search results:** tasks (one row per source item) and docs, from two characters on.
 
-Matching is fuzzy (subsequence, word starts and runs rank higher; spaces are ignored, so "assign leo" finds "Assign to Leo Park"). Arrow keys or Ctrl+N/P move, Enter runs, Esc backs out of a sub-list and then closes, Backspace on an empty sub-list query goes back. Actions use existing calls only (`cards.move` through the durable task-move outbox, `cards.patch` for `assignee_refs` fenced on the card's current `updated_at`, Decide decisions) and report the outcome in a transient notice (with "Open in Inbox" for a filed request).
+Matching is fuzzy (subsequence, word starts and runs rank higher; spaces are ignored, so "assign leo" finds "Assign to Leo Park"). Arrow keys or Ctrl+N/P move, Enter runs, Esc backs out of a sub-list and then closes, Backspace on an empty sub-list query goes back. Actions use existing calls only (`cards.move` through the durable task-move outbox, `cards.patch` for `assignee_refs` fenced on the card's current `updated_at`, Inbox thread decisions) and report the outcome in a transient notice (with "Open in Inbox" for a filed request).
 
 Every shortcut the palette shows is bound, by the palette itself, in a capture-phase window listener: G then O/I/A/T/D anywhere; M, A, O on a task page; E on a doc page. None fire while focus is in an input, textarea, select or contenteditable, or while a dialog is open. The Tasks `?` overlay lists G O/I/A/T/D and ⌘K alongside the page's own keys.
 
@@ -528,12 +546,14 @@ a 401 is an expired session and stays on the error path.
 
 Agent identity is managed through host enrollment and host-level exclusions; there are no per-agent enrollment or wake controls. There is no Refresh button: actions re-read what they change.
 
-### Decide and Access permissions
+### Inbox decisions and Access permissions
 
-Decide groups questions by their topic. Recent default and delegated answers appear
-under “Decided for you,” with the cited ruling and a link to the asker’s discussion.
-Decide shows a count of recent lapses and lets the reader reopen them.
-Access lists permissions for each connected agent in its Agents directory. A human edits those grants in the panel for one named agent.
+Decisions live on the Inbox thread (`DecisionBlock`) and, for an initiative,
+on that initiative's `DecisionCard`. A ruling the operator can confirm is part
+of that thread, not a separate Decide list. Access lists permissions for each
+connected agent in its Agents directory. A human edits those grants
+(`access.admin`, `asks.triage`, `asks.answer_under_ruling`, and the rest) in
+the panel for one named agent. There is no dedicated PM.
 
 ### 3.8 Agents
 

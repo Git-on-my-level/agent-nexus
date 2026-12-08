@@ -67,13 +67,13 @@ async function signOut(page) {
 
 const ROUTES = [
   {
-    name: "decide",
-    path: `${W}/decide`,
+    name: "inbox",
+    path: `${W}/inbox`,
     ready: "Review fleet onboarding runbook",
   },
   {
-    name: "decide permalink",
-    path: `${W}/decide/ask-91`,
+    name: "inbox permalink",
+    path: `${W}/inbox/ask-91`,
     ready: "Merge battery-v2 calibration?",
   },
   {
@@ -214,7 +214,7 @@ test.describe("phone sweep", () => {
       });
       await expect(
         route.ready
-          ? page.getByText(route.ready).first()
+          ? page.getByText(route.ready).filter({ visible: true }).first()
           : page.locator("main h1").first(),
       ).toBeVisible();
       await page.evaluate(() => document.fonts?.ready);

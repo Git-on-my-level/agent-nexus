@@ -3,7 +3,7 @@
   "contract_version": "0.6.0",
   "generated_by": "core/cmd/contract-gen",
   "event_type_open_enum": false,
-  "rule_count": 33,
+  "rule_count": 38,
   "rules": {
     "agent_notification_dismissed": {
       "refs_must_include": [
@@ -213,6 +213,35 @@
         "request_event_ref",
         "withdrawn_by_actor_id",
         "reason"
+      ]
+    },
+    "inbox_thread_forked": {
+      "payload_must_include": [
+        "inbox_thread_id",
+        "child_thread_id"
+      ]
+    },
+    "inbox_thread_reopened": {
+      "payload_must_include": [
+        "inbox_thread_id"
+      ]
+    },
+    "inbox_thread_rerouted": {
+      "payload_must_include": [
+        "inbox_thread_id",
+        "from_actor_id",
+        "to_actor_id"
+      ]
+    },
+    "inbox_thread_resolved": {
+      "payload_must_include": [
+        "inbox_thread_id"
+      ]
+    },
+    "inbox_thread_snoozed": {
+      "payload_must_include": [
+        "inbox_thread_id",
+        "until"
       ]
     },
     "message_posted": {

@@ -1,3 +1,10 @@
+> **Historical review note (SCA-629).** Current product truth is
+> [foundation.md](../../architecture/foundation.md): Inbox and Watch are the
+> two primary destinations, and Light and Dark both ship (`data-theme` in
+> `web-ui/src/app.css`, bootstrapped by `web-ui/static/theme-boot.js`). The
+> dark-only sentence at the bottom describes this capture, not the product
+> now.
+
 How to capture the Overview and the initiative page for a review.
 
 No images here: review binaries do not ship in this repo. Run the capture, look
@@ -45,6 +52,8 @@ What the pairs are evidence of, for SCA-629:
   is the one thing that does, deliberately. After, the left nav is the bottom
   tab bar and the right rail stacks with its content still readable.
 
-Captures are dark because the product is dark-only: `web-ui/src/app.css`
-defines a single token set, with no `data-theme` and no `prefers-color-scheme`
-block.
+These captures were taken in dark. At the time of SCA-629 the product had one
+dark token set and no `data-theme`. That is historical: `web-ui/src/app.css`
+now defines warm alabaster Light and warm obsidian Dark, and
+`web-ui/static/theme-boot.js` applies the saved choice or
+`prefers-color-scheme` before first paint.

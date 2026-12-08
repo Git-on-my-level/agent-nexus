@@ -121,6 +121,14 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 		result, err := a.runAskPolicy(ctx, args[1:], cfg)
 		return strings.Join(args[:min(len(args), 2)], " "), result, err
 	}
+	if args[0] == "thread" {
+		result, err := a.runInboxThreadShow(ctx, args[1:], cfg)
+		return "thread", result, err
+	}
+	if args[0] == "reply" {
+		result, err := a.runInboxThreadReply(ctx, args[1:], cfg)
+		return "reply", result, err
+	}
 	if args[0] == "ask" || args[0] == "review" || args[0] == "escalate" {
 		result, err := a.runHumanAttentionCommand(ctx, args[0], args[1:], cfg)
 		return args[0], result, err

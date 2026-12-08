@@ -154,7 +154,7 @@ for (const [name, viewport] of [
       );
       await expect(over.locator("[data-over-target-ask]")).toHaveAttribute(
         "href",
-        "/o/local/w/local/decide/ask-count",
+        "/o/local/w/local/inbox/ask-count",
       );
       // A reading surface: nothing in the header changes the set.
       await expect(over.locator("button")).toHaveCount(0);
@@ -359,7 +359,7 @@ for (const [name, viewport] of [
         ).toContainText("ask · you");
         await expect(
           stuck.locator('[data-ask-ref="inbox:ask-funding"]'),
-        ).toHaveAttribute("href", /\/decide\/ask-funding$/);
+        ).toHaveAttribute("href", /\/inbox\/ask-funding$/);
         // The child an ask covers is not drawn twice.
         await expect(
           stuck.locator('[data-work-ref="card:fallback-funding"]'),

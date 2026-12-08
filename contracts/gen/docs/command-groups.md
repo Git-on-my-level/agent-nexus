@@ -293,14 +293,27 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `6`
+- Commands: `19`
 - Command IDs:
   - `inbox.get` (`inbox get`)
   - `inbox.list` (`inbox list`)
   - `inbox.respond` (`inbox respond`)
   - `inbox.respond_many` (`inbox respond-many`)
+  - `inbox.settings.get` (`inbox settings get`)
+  - `inbox.settings.update` (`inbox settings update`)
   - `inbox.stream` (`inbox stream`)
   - `inbox.summary` (`inbox summary`)
+  - `inbox.threads.create` (`inbox threads create`)
+  - `inbox.threads.decide` (`inbox threads decide`)
+  - `inbox.threads.fork` (`inbox threads fork`)
+  - `inbox.threads.get` (`inbox threads get`)
+  - `inbox.threads.list` (`inbox threads list`)
+  - `inbox.threads.read` (`inbox threads read`)
+  - `inbox.threads.reopen` (`inbox threads reopen`)
+  - `inbox.threads.reply` (`inbox threads reply`)
+  - `inbox.threads.reroute` (`inbox threads reroute`)
+  - `inbox.threads.resolve` (`inbox threads resolve`)
+  - `inbox.threads.snooze` (`inbox threads snooze`)
 
 ## `integrations`
 

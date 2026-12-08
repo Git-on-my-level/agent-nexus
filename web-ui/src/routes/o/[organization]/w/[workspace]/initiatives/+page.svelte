@@ -1186,7 +1186,7 @@
       {/if}
       {#if moveNotice.href}
         <a class="ui-prose-link text-micro" href={moveNotice.href}
-          >{moveNotice.hrefLabel || "Open in Decide"}</a
+          >{moveNotice.hrefLabel || "Open in Inbox"}</a
         >
       {/if}
       <button

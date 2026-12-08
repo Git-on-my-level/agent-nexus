@@ -28,7 +28,7 @@ The CLI is **for agents and automation** (LLM tooling, CI, scripts, integrations
 
 The CLI should teach the same workspace model as the web UI:
 
-- **Inbox** is human attention (decisions, blocked/stale work, material events). Use `anx inbox ...`.
+- **Inbox** is the threaded command center (`anx inbox`, `anx thread`, `anx reply`). `anx inbox list --status` still lists your own asks.
 - **Work / Tasks** is the projection over commitments. Prefer `anx work list|get|create` and public `card:<handle>` refs. `anx cards move` is the write for Nexus-owned phase/rank changes; for source-owned work, post a note to the owner.
 - **Docs** are durable context and institutional knowledge. `docs create` and `docs revise` should prefer local files via `--body-file` (or inline `--body` on create).
 - **Topics** remain the backing discussion/context primitive. Use `topics message/messages/reply` when you are already on a topic thread.

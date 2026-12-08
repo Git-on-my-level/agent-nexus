@@ -18,7 +18,7 @@ import (
 func checkAdmissionSecurityParity(t *testing.T, db *sql.DB, stage string) {
 	t.Helper()
 	ctx := context.Background()
-	for _, scope := range []primitives.AccessScope{{ActorID: "owner"}, {ActorID: "second-owner"}, {ActorID: "human"}, {ActorID: "agent"}, {ActorID: "human", PMActorID: "owner"}, {ActorID: "owner", PMActorID: "owner"}, {ActorID: "human", AuthAdmin: true}, {ActorID: "17"}, {}} {
+	for _, scope := range []primitives.AccessScope{{ActorID: "owner"}, {ActorID: "second-owner"}, {ActorID: "human"}, {ActorID: "agent"}, {ActorID: "human", AuthAdmin: true}, {ActorID: "17"}, {}} {
 		read := func(c context.Context, q string, pinned bool) []string {
 			t.Helper()
 			if pinned {
@@ -60,12 +60,8 @@ func checkAdmissionSecurityParity(t *testing.T, db *sql.DB, stage string) {
 			want := read(old, query, false)
 			var got []string
 			if query == `SELECT json_array(kind,CAST(id AS TEXT)) FROM _anx_denied ORDER BY kind,CAST(id AS TEXT)` || query == `SELECT DISTINCT json_array(ref,CAST(typed AS TEXT)) FROM _anx_denied_atoms ORDER BY 1` {
-				constraint := "o.unconditional=1"
-				var args []any
-				if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-					constraint += " OR o.owner<>?"
-					args = append(args, scope.ActorID)
-				}
+				constraint := "o.unconditional=1 OR o.owner<>?"
+				args := []any{scope.ActorID}
 				from := ` FROM resource_access_admission_owners o WHERE o.ledger=CASE WHEN ` + resourceaccess.CompactReaderSQL + ` THEN 2 ELSE -1 END AND (` + constraint + `)`
 				indexed := `SELECT DISTINCT json_array(kind,id)` + from + ` ORDER BY kind,id`
 				if query == `SELECT DISTINCT json_array(ref,CAST(typed AS TEXT)) FROM _anx_denied_atoms ORDER BY 1` {

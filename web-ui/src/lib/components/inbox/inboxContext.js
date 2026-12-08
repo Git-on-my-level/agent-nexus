@@ -1,0 +1,28 @@
+import { getContext, setContext } from "svelte";
+
+const KEY = Symbol("anx-threaded-inbox");
+
+/**
+ * What every Inbox component reads instead of taking a dozen props:
+ *
+ *   store      InboxThreadsStore (state + reads)
+ *   actions    store.actions (writes)
+ *   ui         $state object: { mobile, menu, decisionVisible, composerFocus }
+ *   openMenu   (kind, anchor, data?) => void
+ *   closeMenu  (restoreFocus?) => void
+ *   links      { watch, initiatives, docs, agents, access, settings,
+ *                preferences, subject(ref, workspaceKey) } hrefs
+ *   me         { name, initials }
+ *   theme      ThemeStore
+ *
+ * @param {any} value
+ */
+export function setInboxContext(value) {
+  setContext(KEY, value);
+  return value;
+}
+
+/** @returns {any} */
+export function inboxContext() {
+  return getContext(KEY);
+}

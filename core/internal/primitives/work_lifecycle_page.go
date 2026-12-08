@@ -12,12 +12,8 @@ func (s *Store) hiddenWorkPage(ctx context.Context, after string, limit int, vis
 	for pass := 0; pass < maxWorkAccessFilterPasses; pass++ {
 		source := `SELECT id FROM work_lifecycle_positions WHERE ledger=(` + admissionLedgerSQL + `) AND id>?`
 		args := []any{after}
-		if scope.ActorID != "" && scope.ActorID == scope.PMActorID {
-			source += ` AND availability<>3`
-		} else {
-			source += ` AND availability=0 UNION ALL SELECT id FROM work_lifecycle_positions WHERE ledger=(` + admissionLedgerSQL + `) AND availability=1 AND owner=? AND id>?`
-			args = append(args, scope.ActorID, after)
-		}
+		source += ` AND availability=0 UNION ALL SELECT id FROM work_lifecycle_positions WHERE ledger=(` + admissionLedgerSQL + `) AND availability=1 AND owner=? AND id>?`
+		args = append(args, scope.ActorID, after)
 		args = append(args, limit+1)
 		rows, err := s.db.QueryContext(ctx, `SELECT c.id,COALESCE(c.handle,'') FROM (`+source+`) p CROSS JOIN cards c ON c.id=p.id ORDER BY p.id LIMIT ?`, args...)
 		if err != nil {

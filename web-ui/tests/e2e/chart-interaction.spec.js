@@ -101,9 +101,9 @@ async function openReport(page) {
 }
 
 /**
- * The app ships one token set and it is dark; `app.css` has no light theme and
- * no `prefers-color-scheme` block, so emulating a light colour scheme would
- * change nothing. These run against the real surface.
+ * Light and dark both exist (`data-theme` on `<html>`, honoured by
+ * `theme-boot.js`). These run against the real surface, including the light
+ * theme this file sets itself.
  */
 for (const viewport of [
   { width: 1440, height: 1000, label: "desktop" },

@@ -99,8 +99,6 @@ func TestSkillsAppRunAcceptsEverySyncFlagForm(t *testing.T) {
 		flag string
 		want string
 	}{
-		{name: "retired pm", flag: "--pm", want: "pm_enabled=false"},
-		{name: "retired no pm", flag: "--no-pm", want: "pm_enabled=false"},
 		{name: "auto sync", flag: "--auto-sync", want: "auto_sync=true"},
 		{name: "no auto sync", flag: "--no-auto-sync", want: "auto_sync=false"},
 	}

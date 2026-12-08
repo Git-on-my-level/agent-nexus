@@ -1,0 +1,106 @@
+<script>
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import {
+    agentName,
+    mailboxLabel,
+    relTime,
+    rowMeta,
+  } from "$lib/inboxThreadModel.js";
+  import { inboxContext } from "./inboxContext.js";
+
+  /** @type {{ row: any, now: number }} */
+  let { row, now } = $props();
+
+  const { store, actions, openMenu, ui } = inboxContext();
+
+  const selected = $derived(row.key === store.selectedKey);
+  const ghost = $derived(Boolean(row.ghostOf));
+  const meta = $derived(
+    ghost
+      ? { text: `moved to ${mailboxLabel(row.ghostOf)}`, tone: "", dot: "" }
+      : rowMeta(row, now),
+  );
+  const ws = $derived(store.workspace(row.workspaceKey));
+  const showWs = $derived(store.workspaces.length > 1 && store.scope === "all");
+  const quick = $derived(
+    ghost
+      ? []
+      : ({
+          inbox: ["snooze", "resolve"],
+          waiting: ["snooze", "resolve"],
+          snoozed: ["to-inbox", "resolve"],
+          done: ["reopen"],
+        }[row.mailbox] ?? []),
+  );
+  const QUICK = {
+    snooze: { icon: "moon", label: "Snooze" },
+    resolve: { icon: "check", label: "Resolve" },
+    "to-inbox": { icon: "inboxIn", label: "Move to Inbox" },
+    reopen: { icon: "inboxIn", label: "Reopen" },
+  };
+
+  function quickAction(kind, event) {
+    if (kind === "snooze")
+      openMenu("snooze", event.currentTarget, { key: row.key, align: "right" });
+    else if (kind === "resolve") void actions.resolve(row.key);
+    else if (kind === "to-inbox") void actions.snooze(null, row.key);
+    else if (kind === "reopen") void actions.reopen(row.key);
+  }
+</script>
+
+<div
+  class="thread-row"
+  class:is-selected={selected}
+  class:is-unread={row.unread && !ghost}
+  class:is-ghost={ghost}
+  data-component="ThreadRow"
+  data-thread-key={row.key}
+  role="listitem"
+>
+  <button
+    class="thread-row-main"
+    type="button"
+    aria-current={selected ? "true" : undefined}
+    onclick={() => store.select(row.key)}
+  >
+    <span class="thread-row-gutter">
+      {#if meta.dot}<i class="dot {meta.dot}" aria-hidden="true"></i>{/if}
+    </span>
+    <span class="thread-row-subject">
+      {#if row.unread}<span class="sr-only">Unread. </span>{/if}{row.subject}
+    </span>
+    <time class="thread-row-time" datetime={row.last_activity_at}
+      >{relTime(row.last_activity_at, now)}</time
+    >
+    <span class="thread-row-meta">
+      <span translate="no">{agentName(row.owner_agent ?? row.last_actor)}</span
+      >{#if meta.text}<span class="sep">·</span><span
+          class={meta.tone ? `tone-${meta.tone}` : ""}>{meta.text}</span
+        >{/if}
+    </span>
+    {#if showWs && ws}
+      <span class="thread-row-ws">
+        <span class="ws-tag">
+          <i class="ws-dot" style="background: var(--ws-{ws.hue})"></i>
+          <span translate="no">{ws.label}</span>
+        </span>
+      </span>
+    {/if}
+  </button>
+  {#if quick.length && !ui.mobile}
+    <span class="thread-row-actions">
+      {#each quick as kind (kind)}
+        <button
+          class="icon-btn"
+          type="button"
+          title={QUICK[kind].label}
+          aria-label="{QUICK[kind].label}: {row.subject}"
+          aria-haspopup={kind === "snooze" ? "menu" : undefined}
+          onclick={(event) => quickAction(kind, event)}
+        >
+          <Icon name={QUICK[kind].icon} />
+        </button>
+      {/each}
+    </span>
+  {/if}
+</div>

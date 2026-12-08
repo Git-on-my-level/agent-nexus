@@ -1,7 +1,7 @@
 /**
  * The first-run path: a new signup lands in a workspace nothing has used yet.
  *
- * Captures the surfaces that first visit goes through (Initiatives, Decide,
+ * Captures the surfaces that first visit goes through (Initiatives, Inbox,
  * Watch and Agents) and asserts each reads as empty rather than broken. The
  * connect-your-first-agent panel is unit-covered (`firstAgentPanel.test.js`).
  */
@@ -79,10 +79,10 @@ test("the first-run path reads as empty, not broken", async ({ page }) => {
   await expect(page.getByText("Nothing tracked yet")).toBeVisible(FIRST_PAINT);
   await page.screenshot({ path: `${SHOTS}/2-initiatives.png`, fullPage: true });
 
-  await page.goto(`${WS}/decide`);
+  await page.goto(`${WS}/inbox`);
   await waitForAppReady(page);
-  await expect(page.locator("[data-decide-empty]")).toBeVisible(FIRST_PAINT);
-  await page.screenshot({ path: `${SHOTS}/3-decide.png`, fullPage: true });
+  await expect(page.getByText("Inbox is clear.")).toBeVisible(FIRST_PAINT);
+  await page.screenshot({ path: `${SHOTS}/3-inbox.png`, fullPage: true });
 
   await page.goto(`${WS}/watch`);
   await waitForAppReady(page);

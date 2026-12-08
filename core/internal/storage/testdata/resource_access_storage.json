@@ -1000,6 +1000,41 @@
       "owner_kind": "internal:reader-snapshot",
       "ref": "internal:reader-snapshot"
     },
+    "inbox_thread_entries": {
+      "event_id": "scope:request-event",
+      "inbox_item_id": "scope:request-event",
+      "kind": "scope:request-event",
+      "thread_id": "scope:request-event",
+      "ts": "scope:request-event"
+    },
+    "inbox_thread_state": {
+      "anchor_event_id": "scope:request-event",
+      "anchor_thread_id": "scope:request-event",
+      "created_at": "scope:request-event",
+      "decide_by": "scope:request-event",
+      "last_activity_at": "scope:request-event",
+      "last_actor_id": "scope:request-event",
+      "last_preview": "scope:request-event",
+      "latest_proposal_event_id": "scope:request-event",
+      "mailbox": "scope:request-event",
+      "open_inbox_item_id": "scope:request-event",
+      "open_proposal_event_id": "scope:request-event",
+      "owner_agent_actor_id": "scope:request-event",
+      "participants_json": "scope:request-event",
+      "priority": "scope:request-event",
+      "recipient_actor_id": "scope:request-event",
+      "resolved_at": "scope:request-event",
+      "resolved_by": "scope:request-event",
+      "snoozed_until": "scope:request-event",
+      "spawned_from_thread_id": "scope:request-event",
+      "subject": "scope:request-event",
+      "subject_ref": "scope:request-event",
+      "summary_text": "scope:request-event",
+      "thread_id": "scope:request-event",
+      "turn": "scope:request-event",
+      "turn_count": "scope:request-event",
+      "unread_for_human": "scope:request-event"
+    },
     "initiative_card_positions": {
       "created_at": "internal:reader-cursor",
       "id": "internal:reader-cursor"
@@ -1050,68 +1085,6 @@
       "sign_count": "identity",
       "transport": "identity",
       "user_handle": "identity"
-    },
-    "pm_archive_receipts": {
-      "archive_path": "internal:schema",
-      "created_at": "internal:schema",
-      "recipients_fingerprint": "internal:schema",
-      "schema_version": "internal:schema",
-      "sha256": "internal:schema",
-      "size_bytes": "internal:schema",
-      "workspace_id": "internal:schema"
-    },
-    "pm_card_alias_positions": {
-      "alias_handle": "internal:reader-cursor",
-      "resource_id": "internal:reader-cursor",
-      "resource_type": "internal:reader-cursor"
-    },
-    "pm_card_ask_positions": {
-      "ask_id": "internal:reader-cursor",
-      "card_id": "internal:reader-cursor",
-      "open": "internal:reader-cursor"
-    },
-    "pm_card_decision_positions": {
-      "card_ref": "internal:reader-cursor",
-      "id": "internal:reader-cursor",
-      "kind": "internal:reader-cursor",
-      "status": "internal:reader-cursor",
-      "workspace_id": "internal:reader-cursor"
-    },
-    "pm_card_event_positions": {
-      "id": "internal:reader-cursor",
-      "thread_id": "internal:reader-cursor",
-      "ts": "internal:reader-cursor"
-    },
-    "pm_reader_decision_positions": {
-      "actor_id": "internal:reader-cursor",
-      "id": "internal:reader-cursor",
-      "kind": "internal:reader-cursor",
-      "status": "internal:reader-cursor",
-      "workspace_id": "internal:reader-cursor"
-    },
-    "pm_records": {
-      "actor_id": "scope:pm-closure",
-      "body": "scope:pm-closure",
-      "id": "scope:pm-closure",
-      "kind": "scope:pm-closure",
-      "parent_id": "scope:pm-closure",
-      "revision": "scope:pm-closure",
-      "workspace_id": "scope:pm-closure"
-    },
-    "pm_workspace_ask_positions": {
-      "category": "internal:reader-cursor",
-      "id": "internal:reader-cursor",
-      "recipient": "internal:reader-cursor",
-      "trigger_at": "internal:reader-cursor"
-    },
-    "pm_workspace_card_positions": {
-      "attention": "internal:reader-cursor",
-      "id": "internal:reader-cursor",
-      "updated_at": "internal:reader-cursor"
-    },
-    "pm_workspace_event_positions": {
-      "id": "internal:reader-cursor",
-      "ts": "internal:reader-cursor"
     },
     "principal_ask_readability": {
       "checked_at": "internal:delivery",
@@ -1319,11 +1292,6 @@
       "identity_id": "internal:authorization",
       "source_id": "internal:authorization",
       "source_kind": "internal:authorization"
-    },
-    "resource_access_pm_refs": {
-      "id": "internal:authorization",
-      "kind": "internal:authorization",
-      "target_ref": "internal:authorization"
     },
     "resource_access_series_refs": {
       "labels": "internal:authorization",
@@ -1776,6 +1744,12 @@
       "singleton": "parent:document",
       "updated_at": "parent:document",
       "updated_by": "parent:document"
+    },
+    "workspace_inbox_settings": {
+      "default_recipient_actor_id": "identity",
+      "singleton_id": "internal:schema",
+      "updated_at": "identity",
+      "updated_by": "identity"
     }
   },
   "writers": {
@@ -2829,10 +2803,6 @@
     "../primitives/plans_store.go:readRefProjection": "b42e9e14485e4a1c27bba530caf3e851b6f10950365a9059232e1e8891428e67",
     "../primitives/plans_store.go:type:PreviewBoard": "d56e528de9dde9c1af106b2c2f7097e0ce9b975cf18f83f2bb90b9de7f4fac29",
     "../primitives/plans_store.go:type:RefPreview": "b05f9ff41d00c947351bf30ff2e9811c70eea13853ea308b97f3143149d573d1",
-    "../primitives/pm_card_context.go:*Store:AppendApprovedCardNote": "ea6b405bd5e68b8de1c3b2fc582b1c9388ffaa72c2482a9391cdec1314b7257e",
-    "../primitives/pm_card_context.go:*Store:BeginPMCardRead": "2c858a368f9d7740ba1da19bb43b87715324243655324a5f2e6bbf9058e41d9c",
-    "../primitives/pm_card_context.go:*Store:PMCardActivity": "0a3415dbac32f1b72b455a452eae52c2cdd3423d50ff008ae0f06d0f359232e9",
-    "../primitives/pm_card_context.go:*Store:PMCardSnapshots": "f99168ab044f5b9f369e6bddbb7a9f402e5ba05b708ab75752340c303f2063a9",
     "../primitives/quota.go:*Store:GetMaintenanceWorkspaceUsageSummary": "a186d1c837535e3255acfbc96b799f1be070e3eb336a138dcc1070c15c0adc44",
     "../primitives/quota.go:*Store:GetWorkspaceUsageSummary": "9fbad49f1c0f711fc723e261592714ca6a88b33a8802d0d8b96a5a34e6a4f10b",
     "../primitives/quota.go:*Store:GetWorkspaceUsageV1Summary": "af5aa1a86e45889998646ff0b7b78cbf3e0df03a62984a7e6d6097f1fbf13efb",
@@ -3121,8 +3091,6 @@
     "../resourceaccess/database.go:ReadQuery": "6473044fc64daeebe4e9c46d0103a0139729e7e65c2de5aa5b8fede3b1d3ad79",
     "../resourceaccess/database.go:readOnDB": "587aaf349c448a43c1f35314dc751f9f885498dca758e226e1292ad95ac61a91",
     "../resourceaccess/maintenance.go:*DB:BeginMaintenanceChunk": "95c0fa4a91844db3f5b776364694005cb12bac22dd3008333a3f3a779aeb1034",
-    "../resourceaccess/pm_index.go:InstallPMAccess": "3bb5464852aacd7e8a220e848d19255ced96bcdd5d53abc2946582823e9a6642",
-    "../resourceaccess/pm_index.go:PMRefEdgeStatements": "67f770775c63c84fb6e404c2f5c7c9d3c793e2aaa39ba9a640bcb3f4898c0bdf",
     "../resourceaccess/prose_admission.go:ProseProbe:Next": "8acb526065b4335b33ffeb75307973723f6bd2801a1ba57bcad04a9c9012275a",
     "../resourceaccess/prose_admission.go:ProseStarts": "6a71fad8559bcff6d7493bc78272357b9cc305deac07aa55a49bfc4d72ac1e9a",
     "../resourceaccess/prose_admission.go:init": "86eeb6341ad9cce065799ef9e5210e289ef7766d685ffdf22f6a2ee8deca1991",
@@ -3375,7 +3343,6 @@
     "../server/card_lease_handlers.go:*CardLeaseClock:Run": "f1444e75f750fd58f19ef23500beb61f9c9c01650e0c59b1108da372b05212e8",
     "../server/card_lease_handlers.go:*CardLeaseClock:Step": "2f24ae06a3bb7092f63da1d885801ca7d33f3d69416ae6ad5269704cd7a88e5c",
     "../server/card_lease_handlers.go:*CardLeaseClock:assigneeTarget": "3a94a05a8af9d5f35e51ed33f52d00a26f9a9e085392481cd7aed3642bbf78e5",
-    "../server/card_lease_handlers.go:*CardLeaseClock:leadTarget": "05543fa57a46e21a844a4d8048cba54b316caf2a8bd3761fe5dd4e805bcb1928",
     "../server/card_lease_handlers.go:*CardLeaseClock:notify": "0e0a3eaa11477505b0bf81297017b552e8b4e8a6ed97390553e85a098161c583",
     "../server/card_lease_handlers.go:*CardLeaseClock:wake": "cefadb9ba129bf30557392066ef70e5753d7357f56c7da775686648cdcc8ce60",
     "../server/card_lease_handlers.go:handleCardLease": "2c411aadc4623d09e176359176063d6ed2cfd4432df921990d8b6e5be596b836",
@@ -3804,7 +3771,6 @@
     "../storage/access_atom_bodies.go:installLongAtomStorage": "2d4a87da904e13dec95120731ce0b1b0c2efc0731e0e6b87cbf2326e8ab4cc64",
     "../storage/access_atom_bodies.go:mentionEdgeProgramFor": "7c85c525929bbde2384c46f23675e83302eac404a2ab33f415316881c260deaf",
     "../storage/access_atom_bodies.go:reinstallIdentityAtomTrigger": "8908607187c10013d14fc50a94f6457d6162a76678ba72c024a4f3a3aaedff7c",
-    "../storage/access_atom_bodies.go:reinstallPMAtomTriggers": "9bef4f30cbb0fc8e7cf965b9f081804f00e74915da787c8af690d0c419b475a2",
     "../storage/access_atom_bodies.go:reinstallSeriesAtomTriggers": "37a1fa097979e9b080cc058eada2912690fc38d5515413e5b461227e1de4ee77",
     "../storage/access_atom_bodies.go:seriesRefEdgeStatements": "035f8b62651dcffbf9536b35548ba1d2d05b03fd32a44f096c70318d98375f8c",
     "../storage/access_atom_bodies.go:verifyExternalizedAccessAtoms": "35ec771e1c3c7d645d158a76c6ca7b629bcf63705f1d1c553f44e7254771495d",
@@ -4076,7 +4042,6 @@
     "../storage/operating_rulings.go:installOperatingRulings": "8f73e831645397f0ca9e4789f53046492d114fb19acb4d5cedfe138e33fafe84",
     "../storage/outcome_facts.go:installOutcomeFacts": "bc33f2fdd2df67d12b01dd17c74da86e87f4f3f60c47135613c9a31ecc25a455",
     "../storage/overview_indexes.go:indexBoundedOverviewReads": "bdd13b08f0d2475647709f911adc50fbec3c9b04185d9991374f6a494cded96e",
-    "../storage/pm_workspace_context.go:installPMWorkspaceContext": "871b2dd21b538ce31534186a7b78a371b73b913dc8afd725045bfa4341b692a1",
     "../storage/projection_retry.go:installProjectionRetryBackoff": "45d230cc375d4356de7b6fcff0f92a012ff853c587818337280b91d7933dbcce",
     "../storage/receipt_stream.go:indexBoundedReceiptStreamReads": "4a6bb9bc30a15286702cf72090fa97ecc82a5c427714b3c067cf96ef35405367",
     "../storage/receipt_stream_access.go:installReceiptStreamAccess": "8e2a994e7943e824fc7bbe69cb82ec9dfa5c78255dcdeeaf757a734af305984b",
@@ -4122,7 +4087,6 @@
     "../storage/sqlite_compact.go:compactCheckOutputSettings": "df6b32c1cec61ba3bc1bd1c583b50fd7bbc075c8656401923ce94a70b641b3b1",
     "../storage/sqlite_compact.go:compactCompareCounts": "24742bdc48cb733a15d844bd91f3ffdcdd396fcb30cd14ea70d32282bdd84145",
     "../storage/sqlite_compact.go:compactCompareExcept": "4e92acca75e28a48feb28379b47b35a88013d06e4e64d6dc74a8a5966574950f",
-    "../storage/sqlite_compact.go:compactComparePMIdentity": "cc178baebebbb229faffde4ced96a6eb7af4c07a86d4a452ba2c6c96257ac91d",
     "../storage/sqlite_compact.go:compactCompareSchema": "0703708cf72cac8b2968f7467e2adebb2fe8aa31b1fa551cdb14797a27c26358",
     "../storage/sqlite_compact.go:compactConvertOutputAutoVacuum": "f10cba19fce9513000895430fbb33365f93d73994d6d55630a8552ae1e4db5f2",
     "../storage/sqlite_compact.go:compactIntegrityCheck": "f1c28182f3d72a0924a54113ced6a89efd42a45f95d96b48e318b30d7ae9fdee",
@@ -4199,7 +4163,6 @@
     "../testutil/perfguard/fixture.go:SeedRows": "afca4939e3ad7a5f0a806027b3d8cd7217f0dc2f4f5b4cb5c465a4c3e6612ad8",
     "../testutil/perfguard/fixture.go:seedRows": "0b3ef52835a7ca072f8368c5565ade6f9a221e871d6259ad1df716155ddc85b7",
     "../testutil/perfguard/fixture.go:validateRows": "9849dbe39fa7636bb77960646dc47ad901323ec1a89c8a435e24980da10c10d1",
-    "../testutil/perfguard/legacy_pm.go:InstallLegacyPM": "f5da237288b272669a8c8e0d80afb1344a469f0daa3b96bc02aedeb920db4f74",
     "../testutil/perfguard/plans.go:AggregateFunctions": "61b78ac3768a7ef8240a1fb51076b9850e3a05d632d8b5e88d99cf68e6507071",
     "../testutil/perfguard/plans.go:ArgsHash": "97ccb030857a12db8c84a148cb9dc09f7300446fd816863642425f97910cf88c",
     "../testutil/perfguard/plans.go:CustomFunctions": "f457341dd65a328be055a242ff428b46d492ae11a8c8d4aee954a49c80382d92",

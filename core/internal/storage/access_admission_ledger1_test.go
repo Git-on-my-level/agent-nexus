@@ -48,9 +48,9 @@ func TestMigration163PreservesAdmission(t *testing.T) {
 		t.Helper()
 		store := primitives.NewTestStore(db, root)
 		for _, actor := range []string{"owner", "pm", "stranger"} {
-			scope := primitives.WithRequestAccessScope(ctx, primitives.AccessScope{ActorID: actor, PMActorID: "pm"})
+			scope := primitives.WithRequestAccessScope(ctx, primitives.AccessScope{ActorID: actor})
 			for _, card := range []string{"private", "public", "dependent"} {
-				want := actor != "stranger" || card == "public"
+				want := actor == "owner" || card == "public"
 				if got := store.CanAccessResource(scope, "card", card); got != want {
 					t.Errorf("%s visibility of %s = %v, want %v", actor, card, got, want)
 				}
@@ -116,7 +116,7 @@ func TestMigration163PreservesAdmission(t *testing.T) {
 	if n := migration163Count(t, db, "resource_access_admission_spellings", "origin='vertex' AND id='graph-only'"); n != 0 {
 		t.Fatal("retired graph kept the spelling of a removed vertex")
 	}
-	stranger := primitives.WithRequestAccessScope(ctx, primitives.AccessScope{ActorID: "stranger", PMActorID: "pm"})
+	stranger := primitives.WithRequestAccessScope(ctx, primitives.AccessScope{ActorID: "stranger"})
 	store := primitives.NewTestStore(db, root)
 	if !store.CanAccessResource(stranger, "card", "dependent") {
 		t.Fatal("deleting last compact dependency did not make the card public")

@@ -16,12 +16,10 @@ import sys
 # even when their names mention performance or latency.
 MEASURED = (
     'TestPerformanceRoutes',
-    'TestPerformancePMPresence',
     'TestPerformanceColdStartReads',
     'TestPerformanceWorkSummaryBudgetAndPlans',
     'TestPerformanceInboxAskStalenessBudgetAndPlans',
     'TestResourceAccessCommonReadPerformance',
-    'TestResourceAccessLargeDenialPrepareAndPMRoutes',
     'TestPerformanceStartupAndMigrations',
     'TestOverviewSmallWorkspaceLatency',
     'TestOverviewPersonalSizedWorkspaceLatency',
@@ -37,7 +35,7 @@ ADVISORY = '^(' + '|'.join(MEASURED) + ')$'
 # The advisory lane discovers by name; keep the measured fixtures that do not
 # carry a Performance/Latency suffix in its explicit run set.
 ADVISORY_RUN = ('^Test.*(Performance|Latency)'
-                '|^TestResourceAccess(CommonReadPerformance|LargeDenialPrepareAndPMRoutes)$'
+                '|^TestResourceAccessCommonReadPerformance$'
                 '|^TestMigration150DenseFixtureWALBound$'
                 '|^TestMeasureLegacyAccessLedgerReduction$')
 

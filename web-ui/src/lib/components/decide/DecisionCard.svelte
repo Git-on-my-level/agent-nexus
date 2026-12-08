@@ -391,7 +391,7 @@
     {filedBatch}
     organizationSlug={organizationSlug || $page.params.organization}
     workspaceSlug={workspaceSlug || $page.params.workspace}
-    permalink={href(`/decide/${encodeURIComponent(itemId)}`)}
+    permalink={href(`/inbox/${encodeURIComponent(itemId)}`)}
   />
 
   {#if filedBatch}
@@ -530,7 +530,7 @@
     {#if decision.rulingProposal}
       <DecisionRuling
         ruling={decision.rulingProposal}
-        href={href(`/decide/${encodeURIComponent(itemId)}`)}
+        href={href(`/inbox/${encodeURIComponent(itemId)}`)}
         workspaceHref={href}
         crossWorkspace={Boolean(binding)}
       />
@@ -711,7 +711,7 @@
         Boolean(binding) ||
         Boolean(confirming) ||
         elsewhere}
-      href={href(`/decide/${encodeURIComponent(itemId)}`)}
+      href={href(`/inbox/${encodeURIComponent(itemId)}`)}
       {onAnswered}
     />
     <button

@@ -1,0 +1,464 @@
+/**
+ * Writes for the threaded Inbox. Rules from the product charter:
+ *
+ * - Reply and Pick never auto-advance and never resolve. The thread stays on
+ *   screen, a banner confirms in place ("Sent to claude on m5-mbp. Moved to
+ *   Waiting.") with Undo, Mark resolved and Next, and the row stays in the
+ *   list marked "moved to Waiting" until the reader moves on.
+ * - Reply, Pick, Compose and Fork carry text: each is written to the send
+ *   journal before it leaves, held for a short Undo window, then sent with
+ *   its original `request_key` until core answers.
+ * - Resolve, Snooze, Reopen and Reroute apply at once; Undo sends the inverse.
+ */
+import {
+  agentName,
+  deliveredCopy,
+  mentionedAgentIds,
+  rowKey,
+  splitRowKey,
+} from "./inboxThreadModel.js";
+import { delay, newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
+
+export const UNDO_WINDOW_MS = 4000;
+
+/** @param {import("./inboxThreadsStore.svelte.js").InboxThreadsStore} store */
+export function createInboxActions(store) {
+  /** key -> AbortController for a held send */
+  const holds = new Map();
+
+  const scopeOf = (workspaceKey) => store.workspace(workspaceKey)?.scope ?? "";
+
+  function setPending(key, list) {
+    const next = { ...store.pending };
+    if (list.length) next[key] = list;
+    else delete next[key];
+    store.pending = next;
+  }
+  const updatePending = (key, id, patch) =>
+    setPending(
+      key,
+      (store.pending[key] ?? []).map((p) =>
+        p.id === id ? { ...p, ...patch } : p,
+      ),
+    );
+  const dropPending = (key, id) =>
+    setPending(
+      key,
+      (store.pending[key] ?? []).filter((p) => p.id !== id),
+    );
+
+  function clearPick(proposalId) {
+    const next = { ...store.picks };
+    delete next[proposalId];
+    store.picks = next;
+  }
+
+  /**
+   * Journal, hold for Undo, then send. Returns the confirmed detail or null.
+   * @param {{ key: string, action: string, body: any, text: string, proposalId?: string, restoreDraft?: string, send: (body: any) => Promise<any> }} job
+   */
+  async function heldSend(job) {
+    const { workspaceKey, threadId } = splitRowKey(job.key);
+    const scope = scopeOf(workspaceKey);
+    let target;
+    try {
+      target = await store.journal.record(scope, {
+        action: job.action,
+        workspaceKey,
+        threadId,
+        body: job.body,
+        createdAt: store.now(),
+      });
+    } catch (error) {
+      store.banner = {
+        key: job.key,
+        tone: "warn",
+        text:
+          error?.message ||
+          "This device could not save your message, so it was not sent.",
+      };
+      return null;
+    }
+    const id = job.body.request_key;
+    setPending(job.key, [
+      ...(store.pending[job.key] ?? []),
+      {
+        id,
+        body: job.text,
+        state: "holding",
+        action: job.action,
+        target,
+        scope,
+      },
+    ]);
+    const hold = new AbortController();
+    holds.set(job.key, { hold, id, target, scope, job });
+    const recipient = store.recipientFor(job.key);
+    store.banner = {
+      key: job.key,
+      proposalId: job.proposalId ?? "",
+      text: `Sending to ${agentName(recipient)}…`,
+      undo: true,
+      fresh: true,
+    };
+    const waited = await delay(UNDO_WINDOW_MS, hold.signal);
+    if (!waited) return null;
+    holds.delete(job.key);
+    return dispatch(job, { id, target, scope });
+  }
+
+  async function dispatch(job, { id, target, scope }) {
+    updatePending(job.key, id, { state: "sending", error: "" });
+    const fromMailbox = store.rowByKey(job.key)?.mailbox ?? store.mailbox;
+    try {
+      const detail = await sendWithRetry(() => job.send(job.body));
+      await store.journal.confirm(scope, target).catch(() => {});
+      dropPending(job.key, id);
+      if (job.proposalId) clearPick(job.proposalId);
+      const key = detail?.thread?.thread_id
+        ? rowKey(splitRowKey(job.key).workspaceKey, detail.thread.thread_id)
+        : job.key;
+      const moved = detail?.thread?.mailbox ?? "waiting";
+      if (key === store.selectedKey && moved !== store.mailbox)
+        store.holdGhost(key, moved);
+      if (detail) store.applyDetail(key, detail);
+      const copy = deliveredCopy(
+        store.recipientFor(key) ?? detail?.thread?.owner_agent,
+      );
+      store.banner = {
+        key,
+        proposalId: job.proposalId ?? "",
+        text: copy.text,
+        tone: copy.tone,
+        resolve: true,
+        next: fromMailbox === "inbox",
+        fresh: true,
+      };
+      void store.refresh({ quiet: true });
+      return detail;
+    } catch (error) {
+      const uncertain = Boolean(error?.uncertain);
+      updatePending(job.key, id, {
+        state: "failed",
+        error: uncertain
+          ? "Still trying to reach the workspace. Your message is saved on this device."
+          : error?.message || "This could not be sent.",
+        uncertain,
+      });
+      if (job.proposalId) clearPick(job.proposalId);
+      // Definitive failures stay journaled until the reader edits them.
+      store.banner = {
+        key: job.key,
+        tone: "warn",
+        text: uncertain
+          ? "Not confirmed yet. It will be retried."
+          : `Not sent. ${error?.message ?? ""}`.trim(),
+        retry: { id, target, scope, job },
+      };
+      return null;
+    }
+  }
+
+  /** Undo during the hold window, or the inverse of the last state change. */
+  async function undo(key = store.banner?.key) {
+    const held = holds.get(key);
+    if (held) {
+      held.hold.abort();
+      holds.delete(key);
+      await store.journal.confirm(held.scope, held.target).catch(() => {});
+      dropPending(key, held.id);
+      if (held.job.proposalId) clearPick(held.job.proposalId);
+      if (held.job.restoreDraft) store.setDraft(key, held.job.restoreDraft);
+      store.banner = null;
+      return;
+    }
+    const inverse =
+      store.banner?.inverse ?? store.zeroNote?.inverse ?? store.toast?.undo;
+    store.banner = null;
+    store.toast = null;
+    store.zeroNote = null;
+    if (typeof inverse === "function") await inverse();
+  }
+
+  function reply(key, text) {
+    const body = String(text ?? "").trim();
+    if (!body) return Promise.resolve(null);
+    const { workspaceKey, threadId } = splitRowKey(key);
+    const to = store.recipientFor(key);
+    const payload = {
+      body,
+      to_actor_id: to?.id ?? "",
+      mention_actor_ids: mentionedAgentIds(
+        body,
+        store.agentsFor(workspaceKey),
+        to?.id,
+      ),
+      notify_mode: "original",
+      resolve: false,
+      request_key: newRequestKey(),
+    };
+    store.setDraft(key, "");
+    return heldSend({
+      key,
+      action: "reply",
+      body: payload,
+      text: body,
+      restoreDraft: body,
+      send: (b) => store.clientFor(key).reply(threadId, b),
+    });
+  }
+
+  function pick(key, proposal, index, option, note = "") {
+    if (!proposal?.inbox_item_id || store.picks[proposal.id] !== undefined)
+      return Promise.resolve(null);
+    const { threadId } = splitRowKey(key);
+    const to = store.recipientFor(key);
+    store.picks = { ...store.picks, [proposal.id]: index };
+    store.justPicked = proposal.id;
+    setTimeout(() => {
+      if (store.justPicked === proposal.id) store.justPicked = "";
+    }, 1100);
+    const text = String(note ?? "").trim();
+    if (text) store.setDraft(key, "");
+    return heldSend({
+      key,
+      action: "decide",
+      proposalId: proposal.id,
+      text: text ? `${option.label}\n\n${text}` : option.label,
+      restoreDraft: text,
+      body: {
+        inbox_item_id: proposal.inbox_item_id,
+        proposal_index: index,
+        response_text: option.label,
+        outcome: "answered",
+        note: text,
+        to_actor_id: to?.id ?? "",
+        notify_mode: "original",
+        request_key: newRequestKey(),
+      },
+      send: (b) => store.clientFor(key).decide(threadId, b),
+    });
+  }
+
+  /** Resend a failed item with its original body and key. */
+  function retry(banner = store.banner) {
+    const r = banner?.retry;
+    if (!r) return Promise.resolve(null);
+    store.banner = null;
+    return dispatch(r.job, r);
+  }
+
+  /** Take a failed message back into the composer and forget the send. */
+  function editFailed(key, id) {
+    const item = (store.pending[key] ?? []).find((p) => p.id === id);
+    if (!item) return;
+    void store.journal.confirm(item.scope, item.target).catch(() => {});
+    dropPending(key, id);
+    if (item.action === "reply") store.setDraft(key, item.body);
+    store.banner = null;
+  }
+
+  /** Send any held message now (navigating away must not drop it). */
+  function flush() {
+    for (const [key, held] of holds) {
+      held.hold.abort();
+      holds.delete(key);
+      void dispatch(held.job, held);
+    }
+  }
+
+  /** Immediate state change with an inverse for Undo. */
+  async function change(key, { call, done, inverse, movedTo }) {
+    const here = key === store.selectedKey;
+    const { threadId } = splitRowKey(key);
+    const client = store.clientFor(key);
+    if (!client) return;
+    try {
+      const detail = await sendWithRetry(() =>
+        call(client, threadId, newRequestKey()),
+      );
+      const leaving = Boolean(movedTo && movedTo !== store.mailbox);
+      if (leaving && here) store.holdGhost(key, movedTo);
+      else if (leaving) store.rows = store.rows.filter((r) => r.key !== key);
+      if (detail?.thread) store.applyDetail(key, detail);
+      const last =
+        here && leaving && store.mailbox === "inbox" && !store.liveRows.length;
+      if (last && !store.hasFilters) {
+        // That was the last thread: go straight to Inbox Zero, with Undo.
+        store.select("");
+        store.ghost = null;
+        store.banner = null;
+        store.zeroNote = { text: done, undo: Boolean(inverse), inverse };
+      } else if (here)
+        store.banner = {
+          key,
+          text: done,
+          inverse,
+          next: store.mailbox === "inbox",
+          fresh: true,
+        };
+      else store.showToast(done, { undo: inverse });
+      void store.refresh({ quiet: true });
+    } catch (error) {
+      store.showToast(error?.message || "That did not go through. Try again.");
+    }
+  }
+
+  const resolve = (key = store.selectedKey) =>
+    change(key, {
+      movedTo: "done",
+      done: "Resolved. Moved to Done.",
+      call: (c, id, request_key) => c.resolve(id, { reason: "", request_key }),
+      inverse: () => reopen(key),
+    });
+
+  const reopen = (key = store.selectedKey) =>
+    change(key, {
+      movedTo: "inbox",
+      done: "Moved to Inbox.",
+      call: (c, id, request_key) => c.reopen(id, { request_key }),
+      inverse: () => resolve(key),
+    });
+
+  function snooze(until, key = store.selectedKey) {
+    const before = store.rowByKey(key)?.snoozed_until ?? "";
+    return change(key, {
+      movedTo: until ? "snoozed" : "inbox",
+      done: until ? "Snoozed." : "Moved to Inbox.",
+      call: (c, id, request_key) =>
+        c.snooze(id, { until: until || null, request_key }),
+      inverse: () => snooze(until ? null : before || null, key),
+    });
+  }
+
+  function reroute(toActorId, key = store.selectedKey) {
+    const from = store.rowByKey(key)?.owner_agent;
+    const agent = store
+      .agentsFor(splitRowKey(key).workspaceKey)
+      .find((a) => a.id === toActorId);
+    const next = { ...store.toOverride };
+    delete next[key];
+    store.toOverride = next;
+    return change(key, {
+      done: `Handed to ${agentName(agent)}${agent?.host ? ` on ${agent.host}` : ""}. Reply or pick and it goes straight there.`,
+      call: (c, id, request_key) =>
+        c.reroute(id, { to_actor_id: toActorId, note: "", request_key }),
+      inverse: from?.id ? () => reroute(from.id, key) : null,
+    });
+  }
+
+  async function markRead(key, unread) {
+    const client = store.clientFor(key);
+    if (!client) return;
+    store.rows = store.rows.map((r) => (r.key === key ? { ...r, unread } : r));
+    try {
+      await client.read(splitRowKey(key).threadId, { unread });
+      if (unread) store.showToast("Marked as unread");
+    } catch {
+      /* Read state is a convenience; the next refresh shows the truth. */
+    }
+  }
+
+  /** Create a thread (compose) or split one off (fork); selects the result. */
+  async function create({ workspaceKey, fromKey = "", body }) {
+    const client = store.workspace(workspaceKey)?.client;
+    if (!client) throw new Error("Choose a workspace for this thread.");
+    const scope = scopeOf(workspaceKey);
+    const payload = { ...body, request_key: newRequestKey() };
+    const target = await store.journal.record(scope, {
+      action: fromKey ? "fork" : "compose",
+      workspaceKey,
+      threadId: fromKey ? splitRowKey(fromKey).threadId : "new",
+      body: payload,
+      createdAt: store.now(),
+    });
+    const detail = await sendWithRetry(() =>
+      fromKey
+        ? client.fork(splitRowKey(fromKey).threadId, payload)
+        : client.compose(payload),
+    );
+    await store.journal.confirm(scope, target).catch(() => {});
+    const key = rowKey(workspaceKey, detail?.thread?.thread_id);
+    store.resetView();
+    store.mailbox = detail?.thread?.mailbox ?? "waiting";
+    if (store.unified && store.scope !== "all" && store.scope !== workspaceKey)
+      store.scope = workspaceKey;
+    store.applyDetail(key, detail);
+    store.select(key);
+    const copy = deliveredCopy(detail?.thread?.owner_agent);
+    store.banner = { key, text: copy.text, tone: copy.tone, fresh: true };
+    void store.refresh({ quiet: true });
+    return detail;
+  }
+
+  /** Resend everything a previous visit left unconfirmed, with original keys. */
+  async function recover() {
+    for (const ws of store.workspaces) {
+      let rows = [];
+      try {
+        rows = await store.journal.pending(ws.scope ?? "");
+      } catch {
+        continue;
+      }
+      for (const rec of rows) {
+        const t = rec.threadId;
+        const send = {
+          reply: (b) => ws.client.reply(t, b),
+          decide: (b) => ws.client.decide(t, b),
+          fork: (b) => ws.client.fork(t, b),
+          compose: (b) => ws.client.compose(b),
+        }[rec.action];
+        if (!send) continue;
+        try {
+          await sendWithRetry(() => send(rec.body), { attempts: 2 });
+          await store.journal.confirm(ws.scope ?? "", rec.target);
+        } catch (error) {
+          if (error?.uncertain) continue;
+          // Rejected for good: hand the words back instead of dropping them.
+          const words = rec.body?.body || rec.body?.note || "";
+          if (words && t !== "new") store.setDraft(rowKey(ws.key, t), words);
+          await store.journal
+            .confirm(ws.scope ?? "", rec.target)
+            .catch(() => {});
+        }
+      }
+    }
+  }
+
+  return {
+    reply,
+    pick,
+    undo,
+    retry,
+    editFailed,
+    resolve,
+    reopen,
+    snooze,
+    reroute,
+    markRead,
+    compose: (input) =>
+      create({
+        workspaceKey: input.workspaceKey,
+        body: {
+          subject: input.subject,
+          body: input.body,
+          to_actor_id: input.toActorId,
+          subject_ref: input.subjectRef ?? "",
+        },
+      }),
+    fork: (fromKey, input) =>
+      create({
+        workspaceKey: splitRowKey(fromKey).workspaceKey,
+        fromKey,
+        body: {
+          subject: input.subject,
+          body: input.body,
+          to_actor_id: input.toActorId,
+          carry_context: Boolean(input.carryContext),
+        },
+      }),
+    recover,
+    flush,
+    dispose: flush,
+  };
+}

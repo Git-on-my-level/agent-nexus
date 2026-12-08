@@ -284,7 +284,7 @@
     if (!isNexusOwned(work) && !draft.approved) {
       if (
         !window.confirm(
-          `Request moving “${work.title}” to ${phaseLabel(phase)} at ${sourceLabel(work.source)}? You approve the request in Decide.`,
+          `Request moving “${work.title}” to ${phaseLabel(phase)} at ${sourceLabel(work.source)}? You approve the request in Inbox.`,
         )
       )
         return;

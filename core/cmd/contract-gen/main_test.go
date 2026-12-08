@@ -173,29 +173,29 @@ func TestCollectCommandsUsesCLIInputAffordance(t *testing.T) {
 func TestCollectCommandsUsesAdjacentCommandMetadataOverride(t *testing.T) {
 	doc := openAPIDocument{
 		Paths: map[string]pathItem{
-			"/pm/context": {
+			"/work/where": {
 				Get: &operation{
-					CommandID: "pm.context",
-					CLIPath:   "pm context",
-					Adjacent:  []string{"pm card", "pm propose"},
+					CommandID: "work.where",
+					CLIPath:   "where",
+					Adjacent:  []string{"work show", "ask"},
 				},
 			},
-			"/pm/actions": {
-				Post: &operation{CommandID: "pm.actions.list", CLIPath: "pm actions list"},
+			"/work/capabilities": {
+				Post: &operation{CommandID: "work.capabilities", CLIPath: "work capabilities"},
 			},
 		},
 	}
 
 	commands := collectCommands(doc, anxSchemaDocument{})
 	for _, cmd := range commands {
-		if cmd.CommandID == "pm.context" {
-			if strings.Join(cmd.Adjacent, "|") != "pm card|pm propose" {
-				t.Fatalf("adjacent commands = %v, want pm card and pm propose", cmd.Adjacent)
+		if cmd.CommandID == "work.where" {
+			if strings.Join(cmd.Adjacent, "|") != "work show|ask" {
+				t.Fatalf("adjacent commands = %v, want work show and ask", cmd.Adjacent)
 			}
 			return
 		}
 	}
-	t.Fatal("pm.context command missing")
+	t.Fatal("work.where command missing")
 }
 
 func TestValidateXAnxAuthoringFailsScalarStreamingMetadata(t *testing.T) {

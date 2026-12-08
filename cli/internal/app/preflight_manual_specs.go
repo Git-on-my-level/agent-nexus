@@ -173,6 +173,8 @@ func manualPreflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 			"unread":    boolFlag,
 			"limit":     valueFlag,
 			"cursor":    valueFlag,
+			"mailbox":   valueFlag,
+			"q":         valueFlag,
 		},
 		"inbox respond": {
 			"from-file":     valueFlag,

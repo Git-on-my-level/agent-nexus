@@ -5,10 +5,8 @@ import (
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/commandcenter"
 	"agent-nexus-core/internal/primitives"
-	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/schema"
 	"agent-nexus-core/internal/testsql"
-	"agent-nexus-core/internal/testutil/perfguard"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -118,38 +116,7 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 	if _, err := env.workspace.DB().ExecContext(ctx, `INSERT INTO ref_edges(id,source_type,source_id,target_type,target_id,edge_type,created_at,metadata_json) SELECT 'placement-'||id,'board',board_id,'card',id,'board_card','2026-01-01T00:00:00Z','{}' FROM cards WHERE id LIKE '%-row-4'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := perfguard.InstallLegacyPM(ctx, env.workspace.DB()); err != nil {
-		t.Fatal(err)
-	}
-	// Real PM record kinds reference public boards, cards and their plans. Both
-	// PM bodies and inbox bodies used to take separate read-time scan paths.
-	for _, kind := range []string{"conversation", "decision", "action", "turn"} {
-		bulk, err := env.workspace.DB().BeginTx(ctx, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		stmt, err := bulk.Prepare(`INSERT INTO pm_records VALUES(?,?,'ws_main','public-writer','',1,?)`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for i := 0; i < 4096; i++ {
-			ref := fmt.Sprintf("card:%08x-row-4", i)
-			if kind == "conversation" {
-				ref = "board:" + anyString(publicBoard["id"])
-			}
-			if kind == "action" {
-				ref = fmt.Sprintf("plan:%08x-row-4", i)
-			}
-			body, _ := json.Marshal(map[string]any{"id": fmt.Sprintf("perf-%s-%d", kind, i), "work_ref": ref, "text": "Public PM evidence", "status": "declined", "created_at": "2026-01-01T00:00:00Z"})
-			if _, err = stmt.Exec(kind, fmt.Sprintf("perf-%s-%d", kind, i), body); err != nil {
-				t.Fatal(err)
-			}
-		}
-		stmt.Close()
-		if err = bulk.Commit(); err != nil {
-			t.Fatal(err)
-		}
-	}
+	// Inbox bodies reference public boards, cards and their plans.
 	bulk, err := env.workspace.DB().BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -294,26 +261,6 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 			t.Fatal("idle tick scanned history")
 		}
 	})
-	t.Run("pm-point", func(t *testing.T) {
-		db := resourceaccess.NewDB(env.workspace.DB())
-		scope := primitives.WithRequestAccessScope(ctx, primitives.AccessScope{ActorID: stranger.ActorID})
-		var samples []time.Duration
-		for i := 0; i < 27; i++ {
-			start := time.Now()
-			var body []byte
-			if err := db.QueryRowContext(scope, `SELECT body FROM pm_records WHERE kind='decision' AND id='perf-decision-0'`).Scan(&body); err != nil {
-				t.Fatal(err)
-			}
-			if i >= 2 {
-				samples = append(samples, time.Since(start))
-			}
-		}
-		p95 := performanceP95(samples)
-		t.Logf("p95=%s", p95)
-		if p95 > 200*time.Millisecond {
-			t.Logf("advisory: PM point p95=%s exceeds 200ms reference", p95)
-		}
-	})
 	t.Run("selector-and-stream-poll", func(t *testing.T) {
 		samples := []time.Duration{}
 		for i := 0; i < 27; i++ {
@@ -342,7 +289,7 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 		t.Fatalf("point fixture: %v", err)
 	}
 	client := &http.Client{Timeout: 5 * time.Second}
-	for _, path := range []string{"/agents/me", "/inbox", "/inbox/summary", "/work?limit=20", "/overview", "/work/00000000-row-4", "/pm/decisions?limit=20", "/pm/actions?limit=20", "/auth/admins?limit=20", "/hosts/scale-host-0", "/events?limit=50", "/reports/preview"} {
+	for _, path := range []string{"/agents/me", "/inbox", "/inbox/summary", "/work?limit=20", "/overview", "/work/00000000-row-4", "/auth/admins?limit=20", "/hosts/scale-host-0", "/events?limit=50", "/reports/preview"} {
 		t.Run(path, func(t *testing.T) {
 			// Reopen SQLite and construct a fresh handler/runtime for each route:
 			// first-request samples include cold application and connection caches.
@@ -364,7 +311,7 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 			}
 			for i := 0; i < iterations; i++ {
 				// Pair the overview with its canonical projection so sustained CI
-				// CPU contention raises both measurements. Bounded selector/PM
+				// CPU contention raises both measurements. Bounded selector
 				// budgets still catch workspace-wide authorization scans.
 				if path == "/overview" {
 					start := time.Now()
@@ -443,11 +390,6 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 					t.Fatal("private content leaked")
 				}
 				statementBudget := int64(70)
-				// PM preserves fresh authority while batching candidate visibility;
-				// the bound scales with the requested page, never history.
-				if strings.HasPrefix(path, "/pm/") {
-					statementBudget = 150
-				}
 				if path == "/reports/preview" {
 					statementBudget = 2500
 				}
@@ -511,11 +453,6 @@ func testResourceAccessCommonReadPerformance(t *testing.T, compact bool) {
 			// Advisory latency reference: <=500ms p95, including
 			// authorization, projection and HTTP serialization.
 			budget := 500 * time.Millisecond
-			// Newly covered PM pages retain live per-resource authority reads;
-			// their own bounded-page gate does not alter overview's 500ms target.
-			if strings.HasPrefix(path, "/pm/") {
-				budget = 900 * time.Millisecond
-			}
 			if path == "/reports/preview" {
 				budget = 45 * time.Second
 			}
@@ -541,7 +478,7 @@ func logReadPlans(t *testing.T, db *sql.DB, statements []testsql.Statement) {
 	for _, statement := range statements {
 		closedProbe := strings.Contains(statement.SQL, "column_key IN ('done','cancelled')")
 		placementSnapshot := strings.Contains(statement.SQL, "_decision_placements AS MATERIALIZED")
-		if !closedProbe && !placementSnapshot && !strings.Contains(statement.SQL, "_work_candidates") && !strings.Contains(statement.SQL, "pm_records") && !strings.Contains(statement.SQL, " FROM host_keys ") && !strings.Contains(statement.SQL, " FROM documents ") && !strings.Contains(statement.SQL, "handle = ? AND handle IS NOT NULL") && !strings.Contains(statement.SQL, "idx_agents_admin_page") {
+		if !closedProbe && !placementSnapshot && !strings.Contains(statement.SQL, "_work_candidates") && !strings.Contains(statement.SQL, " FROM host_keys ") && !strings.Contains(statement.SQL, " FROM documents ") && !strings.Contains(statement.SQL, "handle = ? AND handle IS NOT NULL") && !strings.Contains(statement.SQL, "idx_agents_admin_page") {
 			continue
 		}
 		rows, err := db.Query("EXPLAIN QUERY PLAN "+statement.SQL, statement.Args...)
@@ -564,7 +501,7 @@ func logReadPlans(t *testing.T, db *sql.DB, statements []testsql.Statement) {
 			t.Fatalf("closed superset probe lost sparse indexes: %v", details)
 		}
 		if placementSnapshot && !strings.Contains(strings.Join(details, " "), "idx_ref_edges_work_placement") {
-			t.Fatalf("PM snapshot placement lost its indexed target lookup: %v", details)
+			t.Fatalf("snapshot placement lost its indexed target lookup: %v", details)
 		}
 		if err != nil {
 			t.Fatal(err)

@@ -182,11 +182,7 @@ func privateAccessProvenanceBatch(ctx context.Context, tx *sql.Tx, limit int, ca
 		return phase+1 == len(privateAccessProvenancePages), err
 	}
 	if phase == 0 {
-		hasPM, err := sqliteTableExists(ctx, tx, "pm_records")
-		if err != nil {
-			return false, err
-		}
-		if err := copyPrivateAccessProvenanceAtoms(ctx, tx, first.Int64, last.Int64, hasPM, cache); err != nil {
+		if err := copyPrivateAccessProvenanceAtoms(ctx, tx, first.Int64, last.Int64, cache); err != nil {
 			return false, err
 		}
 	} else if _, err := tx.ExecContext(ctx, page.insert, first.Int64, last.Int64); err != nil {

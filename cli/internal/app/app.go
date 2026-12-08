@@ -330,6 +330,15 @@ func (a *App) Run(args []string) int {
 	if result != nil {
 		exitCode = result.ExitCode
 	}
+	if !resolved.JSON && result != nil && result.Text != "" && preferInboxThreadText(identity.Command) {
+		text := result.Text
+		if !strings.HasSuffix(text, "\n") {
+			text += "\n"
+		}
+		a.writeOutput(a.Stdout, text)
+		a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
+		return exitCode
+	}
 	if err := a.renderEnvelope(a.Stdout, resolved.JSON, output.Envelope{OK: true, Command: identity.Command, Result: value, Workspace: commandWorkspace(result), Warnings: warnings, NextActions: actions, OpenURL: openURL}, resolved.Verbose || resolved.Headers); err != nil {
 		return 1
 	}

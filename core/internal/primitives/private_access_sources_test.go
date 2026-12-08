@@ -125,10 +125,6 @@ func privateShadowSources() []privateShadowSource {
 	}
 
 	sources = append(sources,
-		privateShadowSource{table: "pm_records", kind: "pm", id: "r.id", fields: []privateShadowField{
-			{value: "r.body", structured: true},
-			{value: `(SELECT json_group_array(CAST(j.atom AS TEXT)) FROM json_tree(CASE WHEN json_valid(CAST(r.body AS TEXT)) THEN CAST(r.body AS TEXT) ELSE 'null' END) j WHERE j.atom IS NOT NULL)`, extracted: true},
-		}},
 		privateShadowSource{table: "events", kind: "brief_loop", id: `'loop-facts/'||substr(json_extract(r.payload_json,'$.subject_ref'),6)`,
 			where:  `r.type='run_recorded' AND substr(json_extract(r.payload_json,'$.subject_ref'),1,5)='card:' AND EXISTS(SELECT 1 FROM cards WHERE id=substr(json_extract(r.payload_json,'$.subject_ref'),6))`,
 			fields: []privateShadowField{{value: `json_array('event:'||r.id)`, extracted: true}}},
@@ -153,15 +149,6 @@ func privateShadowScan(ctx context.Context, db *sql.DB, matcher *privateShadowMa
 		if retained {
 			// The retained atom complement already covers pruned manifests.
 			source.manifestIndex = -1
-		}
-		if source.table == "pm_records" {
-			exists, err := privateShadowHasPM(ctx, db)
-			if err != nil {
-				return err
-			}
-			if !exists {
-				continue
-			}
 		}
 		if err := privateShadowScanSource(ctx, db, source, matcher); err != nil {
 			return fmt.Errorf("scan %s (%s): %w", source.table, source.kind, err)

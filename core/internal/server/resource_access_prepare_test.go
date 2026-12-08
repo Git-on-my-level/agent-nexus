@@ -1,7 +1,6 @@
 package server
 
 import (
-	"agent-nexus-core/internal/testutil/perfguard"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -37,9 +36,6 @@ func TestResourceAccessLargeDenialPrepare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := perfguard.InstallLegacyPM(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	bulk, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +48,6 @@ func TestResourceAccessLargeDenialPrepare(t *testing.T) {
 			`INSERT INTO boards(id,title,thread_id,column_schema_json,created_at,created_by,updated_at,updated_by) VALUES(?,'PrivatePrepareSentinel',?,'[]','now','owner','now','owner')`,
 			`INSERT INTO cards(id,title,board_id,handle,head_revision_id,created_at,created_by,updated_at,updated_by) VALUES(?,'PrivatePrepareSentinel',?,?,'head','now','owner','now','owner')`,
 			`INSERT INTO documents(id,title,thread_id,head_revision_id,head_revision_number,created_at,created_by,updated_at,updated_by) VALUES(?,'PrivatePrepareSentinel',?,'head',1,'now','owner','now','owner')`,
-			`INSERT INTO pm_records VALUES('decision',?,'ws_main','owner','',1,?)`,
 		} {
 			args := []any{id}
 			switch {
@@ -60,8 +55,6 @@ func TestResourceAccessLargeDenialPrepare(t *testing.T) {
 				args = append(args, id)
 			case strings.Contains(q, "INSERT INTO cards"):
 				args = append(args, id, id)
-			case strings.Contains(q, "INSERT INTO pm_records"):
-				args = append(args, fmt.Sprintf(`{"id":%q,"work_ref":%q,"instruction":"PrivatePrepareSentinel"}`, id, "card:"+id))
 			}
 			if _, err = bulk.Exec(q, args...); err != nil {
 				t.Fatal(err)
@@ -125,7 +118,6 @@ func TestResourceAccessLargeDenialPrepare(t *testing.T) {
 	client := &http.Client{Timeout: 5 * time.Second}
 	for _, tc := range []struct{ base, path, token, actor string }{
 		{env.server.URL, "/overview", reader.AccessToken, reader.ActorID},
-		// The designated PM must use the same bounded denial policy as humans.
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			var samples, denialSamples []time.Duration

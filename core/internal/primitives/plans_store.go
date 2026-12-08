@@ -788,12 +788,7 @@ func planRefsTruncated(p plans.Plan, facts map[string]plans.Fact) bool {
 // SetCardPlan commits the graph and its event together. A stale editor cannot
 // overwrite another edit. Identical retries do not create misleading movement.
 
-// PM previews use a fixed routing window before canonical event authorization.
-// A dense hidden prefix yields no message movement, never a refill through history.
-// Other callers retain their existing full-history movement projection.
+// cardMessageTimeSQL is the latest visible message time on a card's thread.
 func cardMessageTimeSQL(ctx context.Context) string {
-	if bounded, _ := ctx.Value(pmBoundedReadKey{}).(bool); bounded {
-		return `COALESCE((SELECT max(e.ts) FROM (SELECT id FROM pm_card_event_positions WHERE thread_id=COALESCE(NULLIF(trim(c.thread_id),''),trim(c.parent_thread_id)) ORDER BY ts DESC,id DESC LIMIT 6) candidates JOIN events e ON e.id=candidates.id WHERE e.type='message_posted' AND e.trashed_at IS NULL AND e.archived_at IS NULL),'')`
-	}
 	return `COALESCE((SELECT e.ts FROM events e WHERE e.thread_id=COALESCE(NULLIF(trim(c.thread_id),''),trim(c.parent_thread_id)) AND e.type='message_posted' AND e.trashed_at IS NULL AND e.archived_at IS NULL ORDER BY e.ts DESC LIMIT 1),'')`
 }

@@ -63,8 +63,6 @@ func enrichRemoteError(e *Error, httpStatus int) {
 		hint, recovery = enrichKeyMismatch(httpStatus, msg)
 	case "agent_revoked":
 		hint, recovery = enrichAgentRevoked()
-	case "human_proposal_pending":
-		hint, recovery = enrichHumanProposalPending(e)
 	}
 
 	if hint == "" && recovery == nil {
@@ -106,10 +104,7 @@ func EnrichForCommand(e *Error, commandID string) {
 		}
 		return
 	}
-	hint, recovery := enrichPMCommandError(commandID, e)
-	if hint == "" && recovery == nil {
-		hint, recovery = enrichConcurrencyCommandError(commandID, e)
-	}
+	hint, recovery := enrichConcurrencyCommandError(commandID, e)
 	if hint == "" && recovery == nil {
 		return
 	}
@@ -126,165 +121,6 @@ func EnrichForCommand(e *Error, commandID string) {
 	}
 	if strings.TrimSpace(e.Hint) != "" {
 		details["hint"] = strings.TrimSpace(e.Hint)
-	}
-}
-
-func enrichPMCommandError(commandID string, e *Error) (string, map[string]any) {
-	code := strings.TrimSpace(e.Code)
-	switch commandID {
-	case "pm.actions.acknowledge":
-		if code == "conflict" {
-			return "This action is not in a state that can be acknowledged. Reconcile first if a read-back can still advance it (`anx pm actions reconcile <id>`).",
-				map[string]any{
-					"kind":        "action_state_conflict",
-					"refresh_cli": "anx pm actions reconcile <id>",
-				}
-		}
-		return "", nil
-	case "pm.decisions.answer", "pm.decisions.dispatch", "pm.decisions.create", "pm.actions.reconcile":
-	default:
-		return "", nil
-	}
-	existingID := lookupErrorDetail(e, "existing_decision_id")
-	switch code {
-	case "human_proposal_pending":
-		return enrichHumanProposalPending(e)
-	case "invalid_request":
-		if commandID == "pm.actions.reconcile" && strings.Contains(strings.ToLower(strings.TrimSpace(e.Message)), "nothing has been delivered yet") {
-			return "This action is already acknowledged or was never delivered, so there is nothing to read back. Inspect it with `anx pm actions get <id>`.",
-				map[string]any{
-					"kind":        "nothing_delivered",
-					"refresh_cli": "anx pm actions get <id>",
-				}
-		}
-		return "", nil
-	case "source_revision_changed":
-		if commandID == "pm.decisions.answer" {
-			return enrichDecisionAnswerStale(lookupErrorDetail(e, "reason"))
-		}
-		return enrichStaleSourceRevision(commandID, e)
-	case "conflict":
-		if existingID != "" {
-			return fmt.Sprintf("This request key already names an existing decision. `error.details.existing_decision_id` is %s; inspect it with `anx pm decisions get %s` instead of creating a duplicate.", existingID, existingID),
-				map[string]any{
-					"kind":                 "resource_exists",
-					"resource":             "decision",
-					"existing_decision_id": existingID,
-					"refresh_cli":          "anx pm decisions get " + existingID,
-				}
-		}
-		if commandID == "pm.decisions.answer" || commandID == "pm.decisions.dispatch" {
-			if replaced := lookupErrorDetail(e, "superseded_by"); replaced != "" {
-				recovery := map[string]any{
-					"kind":          "decision_superseded",
-					"superseded_by": replaced,
-					"refresh_cli":   "anx pm decisions get " + replaced,
-				}
-				if status := lookupErrorDetail(e, "status"); status != "" {
-					recovery["status"] = status
-				}
-				return fmt.Sprintf("This decision was replaced by %s. Inspect the replacement with `anx pm decisions get %s`; retrying this decision cannot succeed.", replaced, replaced),
-					recovery
-			}
-			return "Re-read the decision with `anx pm decisions get <id>` and check `status` before retrying.",
-				map[string]any{
-					"kind":        "decision_state_conflict",
-					"refresh_cli": "anx pm decisions get <id>",
-				}
-		}
-		return "Re-read the decision with `anx pm decisions get <id>` and retry using its current `revision`.",
-			map[string]any{
-				"kind":        "stale_concurrency_token",
-				"field":       "revision",
-				"refresh_cli": "anx pm decisions get <id>",
-			}
-	default:
-		return "", nil
-	}
-}
-
-func enrichStaleSourceRevision(commandID string, e *Error) (string, map[string]any) {
-	reason := lookupErrorDetail(e, "reason")
-	origin := strings.ToLower(strings.TrimSpace(lookupErrorDetail(e, "origin_kind")))
-	proposedBy := lookupErrorDetail(e, "proposed_by")
-	rec := map[string]any{
-		"kind":        "stale_source_revision",
-		"refresh_cli": "anx pm decisions get <id>",
-	}
-	if reason != "" {
-		rec["reason"] = reason
-	}
-	if origin != "" {
-		rec["origin_kind"] = origin
-	}
-	if proposedBy != "" {
-		rec["proposed_by"] = proposedBy
-	}
-	reconcile := commandID == "pm.actions.reconcile"
-	noun := "approval"
-	retry := "the previous answer"
-	if reconcile {
-		noun = "read-back"
-		retry = "this read-back"
-	}
-	again := staleProposeAgain(origin)
-	switch reason {
-	case "work_missing":
-		actionID := lookupErrorDetail(e, "action_id")
-		if actionID == "" {
-			actionID = "<id>"
-		}
-		ackCLI := "anx pm actions acknowledge " + actionID
-		rec["refresh_cli"] = ackCLI
-		if actionAlreadyAcknowledged(e, commandID) {
-			rec["refresh_cli"] = "anx pm actions get " + actionID
-			return "This action is already acknowledged; nothing further is needed.", rec
-		}
-		task := "this approval"
-		if reconcile {
-			task = "this read-back"
-		}
-		return "The task " + task + " refers to no longer exists; nothing was sent. Acknowledge the failed action with `" + ackCLI + "`.", rec
-	case "already_at_target":
-		what := "deliver"
-		if reconcile {
-			what = "read back"
-		}
-		return "The task is already where this proposal asks, so there is nothing to " + what + ".", rec
-	default:
-		return "This " + noun + " is stale because the source revision changed. " + again + "; do not retry " + retry + ".", rec
-	}
-}
-
-func staleProposeAgain(originKind string) string {
-	switch originKind {
-	case "human":
-		return "Propose it again from the board (or `anx pm decisions create`)"
-	case "pm_turn":
-		return "The PM must propose the decision again"
-	default:
-		return "Propose the decision again"
-	}
-}
-
-func enrichDecisionAnswerStale(reason string) (string, map[string]any) {
-	decline := "Decline it with `anx pm decisions answer <id> --from-file -` (set `approve` to false)"
-	rec := map[string]any{
-		"kind":        "stale_source_revision",
-		"refresh_cli": "anx pm decisions get <id>",
-	}
-	if reason != "" {
-		rec["reason"] = reason
-	}
-	switch reason {
-	case "already_at_target":
-		return "The task is already where this proposal asks, so there is nothing to approve. " + decline + ".", rec
-	case "work_missing":
-		return "The task no longer exists, so this proposal cannot be approved. " + decline + ".", rec
-	case "revision_changed":
-		return "The task changed after this proposal, so approving it would have failed at delivery. " + decline + ", or ask for a fresh proposal (`anx pm decisions create`, or a board move for a human).", rec
-	default:
-		return "This proposal is no longer valid to approve. " + decline + ", or re-read it with `anx pm decisions get <id>`.", rec
 	}
 }
 
@@ -324,31 +160,6 @@ func enrichConcurrencyCommandError(commandID string, e *Error) (string, map[stri
 	default:
 		return "", nil
 	}
-}
-
-func enrichHumanProposalPending(e *Error) (string, map[string]any) {
-	id := lookupErrorDetail(e, "pending_decision_id")
-	rec := map[string]any{"kind": "human_proposal_pending"}
-	proposal := "A human proposal"
-	if id != "" {
-		rec["pending_decision_id"] = id
-		rec["refresh_cli"] = "anx pm decisions get " + id
-		proposal = "A human proposal " + id
-	}
-	return proposal + " is already waiting on this task. It must be answered or declined before the PM can propose something different; an identical proposal is accepted as the same decision.", rec
-}
-
-func actionAlreadyAcknowledged(e *Error, commandID string) bool {
-	if strings.EqualFold(lookupErrorDetail(e, "status"), "acknowledged") {
-		return true
-	}
-	if lookupErrorDetail(e, "acknowledged_at") != "" {
-		return true
-	}
-	if commandID != "pm.actions.reconcile" || e == nil {
-		return false
-	}
-	return strings.Contains(strings.ToLower(e.Message), "already acknowledged")
 }
 
 func lookupErrorDetail(e *Error, key string) string {
