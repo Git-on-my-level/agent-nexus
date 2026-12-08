@@ -86,6 +86,18 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	for _, token := range sqlIdentifiers.FindAllString(query, -1) {
 		needed[strings.ToLower(token)] = true
 	}
+	// Queries explicitly consuming internal denial relations keep the complete
+	// policy. Ordinary candidate shadows only need the settled ownership branch.
+	shape := dynamicPrivateRead
+	if private && snapshot != nil && snapshot.candidates && snapshot.privateRead.settled && snapshot.livePrivateRead() {
+		shape = settledPrivateRead
+		for token := range needed {
+			if strings.HasPrefix(token, "_anx_") {
+				shape = dynamicPrivateRead
+				break
+			}
+		}
+	}
 	// Bounded internal edge probes name main.ref_edges deliberately; their
 	// candidate event rows still use the scoped event relation. An unused edge
 	// shadow would force workspace-sized denial/ref materialization unnecessarily.
@@ -99,6 +111,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	pointPredicates := map[string]string{}
 
 	visible := func(kind, id string) string {
+		if shape == settledPrivateRead {
+			return privateAccessOwnerVisible(scope, kind, id)
+		}
 		canonical := "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind=" + kind + " AND id=" + id + ")"
 		if snapshot != nil && snapshot.candidates {
 			canonical = candidateVisibleSQL(scope, kind, id, snapshot)
@@ -110,7 +125,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			if !strings.HasPrefix(kind, "'") {
 				compareKind = "'resource'"
 			}
-			return choosePrivateAccessVertex(scope, compareKind, kind, id, canonical)
+			return shape.choosePrivateAccessVertex(scope, compareKind, kind, id, canonical)
 		}
 		return canonical
 	}
@@ -121,6 +136,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		// Buckets are conservative candidates; the full boundary matcher remains
 		// authoritative for legacy punctuation, whitespace and Unicode identities.
 		atoms := resourceaccess.ReferenceSQLAtoms(column, strings.HasSuffix(column, "_json") || column == "_row.body" || column == "_row.labels")
+		if shape == settledPrivateRead {
+			return shape.privateAccessCleanAtoms(scope, atoms, column)
+		}
 		// CASE skips atom extraction when the consuming statement's epoch-checked
 		// denial relation is empty, including a cached empty request snapshot.
 		canonical := "CASE WHEN EXISTS (SELECT 1 FROM _anx_denied) THEN NOT EXISTS (SELECT 1 FROM json_each(" + atoms + ") j WHERE EXISTS (SELECT 1 FROM _anx_denied_atoms d WHERE d.ref=j.value COLLATE NOCASE) OR EXISTS (SELECT 1 FROM json_each(anx_resource_mention_buckets(CAST(j.value AS BLOB))) b JOIN _anx_denied_prose d ON d.bucket=" + resourceaccess.MentionRefBucketSQL("b.value") + " WHERE " + resourceaccess.TextReferenceMatchSQL("j.value", "d.ref") + ")) ELSE 1 END"
@@ -128,7 +146,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			canonical = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS(SELECT 1 FROM json_each(" + atoms + ") j WHERE NOT (" + candidateCleanAtomSQL(scope, "j.value", snapshot) + ")) END"
 		}
 		if private {
-			return choosePrivateAccess("'selector'", canonical, privateAccessCleanAtoms(scope, atoms, column))
+			return shape.choosePrivateAccess("'selector'", canonical, shape.privateAccessCleanAtoms(scope, atoms, column))
 		}
 		return canonical
 	}
@@ -138,7 +156,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			canonical = `CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 OR ` + value + ` IS NULL OR ` + value + `='' THEN 1 ELSE ` + candidateCleanRefSQL(scope, value, snapshot) + ` END`
 		}
 		if private {
-			return choosePrivateAccess("'selector'", canonical, privateAccessCleanRef(scope, value, false))
+			return shape.choosePrivateAccess("'selector'", canonical, shape.privateAccessCleanRef(scope, value, false))
 		}
 		return canonical
 	}
@@ -174,7 +192,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	add("ref_edges", cleanJSON("_row.metadata_json")+" AND "+cleanRef("(_row.source_type||':'||_row.source_id)")+" AND "+cleanRef("(_row.target_type||':'||_row.target_id)"))
 	externalEdgeVisible := "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind=_row.source_kind AND id=_row.source_id)"
 	if private {
-		externalEdgeVisible = choosePrivateAccessVertex(scope, "'resource'", "_row.source_kind", "_row.source_id", externalEdgeVisible)
+		externalEdgeVisible = shape.choosePrivateAccessVertex(scope, "'resource'", "_row.source_kind", "_row.source_id", externalEdgeVisible)
 	}
 	add("resource_access_external_edges", externalEdgeVisible)
 	// Filter the whole projection by card visibility, including routing hints,
@@ -214,6 +232,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	add("brief_loop_facts", denied("card", "_row.card_id")+" AND "+denied("brief_loop", "'loop-facts/'||_row.card_id"))
 
 	add("work_metadata", denied("card", "_row.card_id"))
+	add(resourceaccess.CardUpdateManifestSource.Table, denied(resourceaccess.CardUpdateManifestSource.Kind, "_row.id"))
 	add("work_observations", denied("card", "_row.card_id")+" AND "+denied("work_observation", "_row.id"))
 	add("work_evidence_records", denied("card", "_row.card_id")+" AND "+denied("work_evidence_record", "_row.id"))
 	add("work_evidence_index", denied("card", "_row.card_id")+" AND "+denied("work_evidence_alias", "_row.id")+" AND "+denied("work_evidence_record", "_row.evidence_id"))
@@ -226,7 +245,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	add("work_participants", denied("card", "_row.card_id")+" AND "+denied("participant", "_row.id"))
 	add("card_plans", denied("plan", "_row.card_id"))
 	wakeupVisible := denied("wakeup", "_row.wakeup_id")
-	if private {
+	if private && shape == dynamicPrivateRead {
 		wakeupVisible += " AND CASE WHEN " + privateAccessOn + " AND NOT (" + privateAccessReady + ") THEN " +
 			privateAccessPendingWakeup("_row.wakeup_id", "_row.thread_id", "_row.trigger_event_id", "_row.created_at", "_row.rowid") + " ELSE 1 END"
 	}
@@ -246,7 +265,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	batchMember := "substr(COALESCE(json_extract(ans.value,'$.ask_ref'),''), 7)"
 	batchMemberVisible := "NOT EXISTS (SELECT 1 FROM _anx_denied d WHERE d.kind='event' AND d.id=" + batchMember + ")"
 	if private {
-		batchMemberVisible = choosePrivateAccessVertex(scope, "'event'", "'event'", batchMember, batchMemberVisible)
+		batchMemberVisible = shape.choosePrivateAccessVertex(scope, "'event'", "'event'", batchMember, batchMemberVisible)
 	}
 	add("human_attention_batch_response_claims", denied("inbox", "_row.inbox_item_id")+" AND "+cleanJSON("_row.response_json")+
 		" AND NOT EXISTS (SELECT 1 FROM json_each(_row.response_json,'$.answers') AS ans WHERE NOT ("+batchMemberVisible+"))")
@@ -259,9 +278,12 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		if !private {
 			return legacy
 		}
+		if shape == settledPrivateRead {
+			return "NOT EXISTS (SELECT 1 FROM main." + table + " child WHERE " + parent + " AND NOT (" + privateAccessOwnerVisible(scope, "'"+kind+"'", "child.id") + "))"
+		}
 		shadow := "CASE WHEN " + privateAccessReady + " AND NOT " + privateAccessActive(scope) + " THEN 1 ELSE " +
-			"NOT EXISTS (SELECT 1 FROM main." + table + " child WHERE " + parent + " AND NOT (" + privateAccessVisible(scope, "'"+kind+"'", "child.id") + ")) END"
-		return choosePrivateAccess("'"+kind+"'", legacy, shadow)
+			"NOT EXISTS (SELECT 1 FROM main." + table + " child WHERE " + parent + " AND NOT (" + shape.privateAccessVisible(scope, "'"+kind+"'", "child.id") + ")) END"
+		return shape.choosePrivateAccess("'"+kind+"'", legacy, shadow)
 	}
 	if needed["derived_topic_views"] {
 		add("derived_topic_views", cleanJSON("_row.data_json")+" AND "+denied("thread", "_row.thread_id")+
@@ -278,7 +300,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	foldedRef := func(value string) string {
 		canonical := "NOT EXISTS (SELECT 1 FROM _anx_denied_refs WHERE ref=" + value + " COLLATE NOCASE)"
 		if private {
-			return choosePrivateAccess("'selector'", canonical, privateAccessCleanRef(scope, value, true))
+			return shape.choosePrivateAccess("'selector'", canonical, shape.privateAccessCleanRef(scope, value, true))
 		}
 		return canonical
 	}
@@ -324,7 +346,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			graph += ", _anx_private_series(series,labels) AS MATERIALIZED (SELECT json_extract(id,'$[0]'),json_extract(id,'$[1]') FROM _anx_denied WHERE kind='series' UNION SELECT series,labels FROM main.resource_access_series_unknown WHERE EXISTS (SELECT 1 FROM _anx_denied))"
 		}
 		if private {
-			privateDefinition = choosePrivateAccess("'series'", privateDefinition, privateAccessSeriesDefinition(scope))
+			privateDefinition = shape.choosePrivateAccess("'series'", privateDefinition, shape.privateAccessSeriesDefinition(scope))
 		}
 		if needed["series_adapters"] {
 			columns := "name,description,agent_id,host_id,expected_interval,created_at,revoked_at,deleted_at,CASE WHEN EXISTS (SELECT 1 FROM main.series_definitions def WHERE def.adapter=_row.name AND (" + privateDefinition + " OR NOT (" + denied("filter/series_definitions", "def.name") + "))) THEN NULL ELSE last_push END AS last_push"
@@ -340,9 +362,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			privateSeries = candidateVisibleSQL(scope, "'series'", "json_array(_row.series,_row.labels)", snapshot) + " AND CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS (SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels) END"
 		}
 		if private {
-			shadowSeries := privateAccessVisible(scope, "'series'", "json_array(_row.series,_row.labels)") +
-				" AND (NOT (" + privateAccessSeriesUnknownActive(scope) + ") OR NOT EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels))"
-			privateSeries = choosePrivateAccess("'series'", privateSeries, shadowSeries)
+			shadowSeries := shape.privateAccessVisible(scope, "'series'", "json_array(_row.series,_row.labels)") +
+				" AND (NOT (" + shape.privateAccessSeriesUnknownActive(scope) + ") OR NOT EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels))"
+			privateSeries = shape.choosePrivateAccess("'series'", privateSeries, shadowSeries)
 		}
 		for _, table := range []string{"series_labels", "series_points", "series_daily", "series_live_daily"} {
 			add(table, "CASE WHEN _row.labels='{}' THEN 1 ELSE ("+cleanJSON("_row.labels")+") END"+" AND "+privateSeries)
@@ -351,6 +373,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	// An unused ownership graph does not filter any row, but SQLite still has
 	// to parse it. Keep graph-only callers and explicit internal dependencies.
 	if snapshot != nil && snapshot.candidates {
+		if shape == settledPrivateRead && query != "" {
+			return strings.TrimPrefix(graph, ", ")
+		}
 		needsCanonical := query == "" || strings.Contains(graph, "_anx_denied") || needed["_anx_denied"] || needed["_anx_denied_refs"] || needed["_anx_denied_atoms"] || needed["_anx_denied_prose"] || needed["_anx_resource_refs"]
 		if graph == "" && !needsCanonical {
 			return ""

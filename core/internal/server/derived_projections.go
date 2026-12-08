@@ -37,7 +37,10 @@ func refreshDerivedTopicProjection(ctx context.Context, opts handlerOptions, thr
 		return err
 	}
 
-	events, err := opts.primitiveStore.ListEventsByThread(ctx, threadID)
+	events, err := opts.primitiveStore.ListProjectionEvents(ctx, threadID, []string{
+		humanAttentionRequestedEventType, humanAttentionRespondedEventType, humanAttentionWithdrawnEventType,
+		primitives.AskRetiredEventType, primitives.AskReopenedEventType, "exception_raised",
+	})
 	if err != nil {
 		return err
 	}
@@ -65,12 +68,6 @@ func refreshDerivedTopicProjection(ctx context.Context, opts handlerOptions, thr
 	if err != nil {
 		return err
 	}
-
-	recentEvents, err := opts.primitiveStore.ListRecentEventsByThread(ctx, threadID, defaultThreadContextMaxEvents)
-	if err != nil {
-		return err
-	}
-	collaboration := buildThreadWorkspaceCollaborationSummary(map[string]any{"recent_events": recentEvents})
 
 	// Artifact count follows durable documents for the thread, not thread body `key_artifacts` (dumb threads).
 	artifactCount := len(documents)
@@ -103,9 +100,9 @@ func refreshDerivedTopicProjection(ctx context.Context, opts handlerOptions, thr
 		"stale":                      stale,
 		"inbox_count":                len(projectionItems),
 		"pending_decision_count":     pendingDecisions,
-		"recommendation_count":       workspaceIntValue(collaboration["recommendation_count"]),
-		"decision_request_count":     workspaceIntValue(collaboration["decision_request_count"]),
-		"decision_count":             workspaceIntValue(collaboration["decision_count"]),
+		"recommendation_count":       0,
+		"decision_request_count":     0,
+		"decision_count":             0,
 		"artifact_count":             artifactCount,
 		"open_work_item_count":       workItemSummary.OpenCount,
 		"at_risk_work_item_count":    workItemSummary.AtRiskCount,
@@ -133,9 +130,9 @@ func refreshDerivedTopicProjection(ctx context.Context, opts handlerOptions, thr
 		LatestStaleExceptionAt: formatOptionalTime(lastStale),
 		InboxCount:             len(projectionItems),
 		PendingDecisionCount:   pendingDecisions,
-		RecommendationCount:    workspaceIntValue(collaboration["recommendation_count"]),
-		DecisionRequestCount:   workspaceIntValue(collaboration["decision_request_count"]),
-		DecisionCount:          workspaceIntValue(collaboration["decision_count"]),
+		RecommendationCount:    0,
+		DecisionRequestCount:   0,
+		DecisionCount:          0,
 		ArtifactCount:          artifactCount,
 		OpenCardCount:          workItemSummary.OpenCount,
 		DocumentCount:          len(documents),

@@ -8,6 +8,34 @@ import {
 } from "../../src/lib/timelineUtils.js";
 
 describe("timeline utils", () => {
+  it("renders both legacy and compact card history list changes", () => {
+    const legacy = toTimelineViewEvent({
+      type: "card_updated",
+      payload: {
+        changed_fields: ["related_refs"],
+        previous_related_refs: ["topic:old"],
+        related_refs: ["topic:new"],
+      },
+    });
+    const compact = toTimelineViewEvent({
+      type: "card_updated",
+      payload: {
+        list_deltas: {
+          related_refs: {
+            added: [{ index: 0, value: "topic:new" }],
+            removed: [0],
+            count: 1,
+          },
+        },
+      },
+    });
+    expect(compact.changedFields).toEqual(legacy.changedFields);
+    expect(compact.changePreviewLines).toEqual([
+      "Related Refs: 1 added, 1 removed",
+    ]);
+    expect(legacy.changePreviewLines[0]).toContain("topic:new");
+  });
+
   it("marks unknown event types and preserves raw payload/refs", () => {
     const view = toTimelineViewEvent(
       {

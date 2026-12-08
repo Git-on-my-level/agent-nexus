@@ -150,6 +150,7 @@ func TestResourceAccessEveryOwnershipField(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixtures["attention_placements"] = "field-placement"
+	fixtures["card_update_manifest_nodes"] = "field-manifest"
 
 	for _, source := range resourceaccess.OwnershipSources {
 		if source.Table == "work_evidence_records" || source.Table == "work_evidence_index" {
@@ -169,19 +170,26 @@ func TestResourceAccessEveryOwnershipField(t *testing.T) {
 		for _, column := range source.Columns {
 			t.Run(source.Table+"."+column, func(t *testing.T) {
 				query := `SELECT COUNT(*) FROM ` + source.Table + ` WHERE ` + source.ID + `=?`
-				var original any
-				if err := ws.DB().QueryRow(`SELECT `+column+` FROM `+source.Table+` WHERE `+source.ID+`=?`, rowID).Scan(&original); err != nil {
-					t.Fatal(err)
-				}
 				payload, _ := json.Marshal(map[string]any{"evidence": []any{map[string]any{"ref": " \tCARD :\u00a0" + anyStringValue(private["id"]) + " ", "title": "SECRET"}}})
-				if _, err := ws.DB().Exec(`UPDATE `+source.Table+` SET `+column+`=? WHERE `+source.ID+`=?`, string(payload), rowID); err != nil {
-					t.Fatal(err)
-				}
-				defer func() {
-					if _, err := ws.DB().Exec(`UPDATE `+source.Table+` SET `+column+`=? WHERE `+source.ID+`=?`, original, rowID); err != nil {
+				if source.Kind == resourceaccess.CardUpdateManifestSource.Kind {
+					payload, _ = json.Marshal(resourceaccess.StructuredReferenceAtoms(string(payload)))
+					if _, err := ws.DB().Exec("INSERT INTO card_update_manifest_nodes(id,atoms_json) VALUES(?,?)", rowID, string(payload)); err != nil {
 						t.Fatal(err)
 					}
-				}()
+				} else {
+					var original any
+					if err := ws.DB().QueryRow(`SELECT `+column+` FROM `+source.Table+` WHERE `+source.ID+`=?`, rowID).Scan(&original); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := ws.DB().Exec(`UPDATE `+source.Table+` SET `+column+`=? WHERE `+source.ID+`=?`, string(payload), rowID); err != nil {
+						t.Fatal(err)
+					}
+					defer func() {
+						if _, err := ws.DB().Exec(`UPDATE `+source.Table+` SET `+column+`=? WHERE `+source.ID+`=?`, original, rowID); err != nil {
+							t.Fatal(err)
+						}
+					}()
+				}
 				for _, actor := range []string{"stranger", "unauthorized-agent", "owner", "selected-pm"} {
 					var count int
 					if err := resourceaccess.NewDB(ws.DB()).QueryRowContext(WithAccessScope(ctx, AccessScope{ActorID: actor, AuthAdmin: source.Table == "attention_placements"}), query, rowID).Scan(&count); err != nil {

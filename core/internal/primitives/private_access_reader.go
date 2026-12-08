@@ -10,6 +10,36 @@ import (
 
 type privateAccessReaderKey struct{}
 
+// Only a read-only transaction can prove that the switch and scan readiness
+// cannot change before a consuming statement runs.
+type privateReadProof struct {
+	mode    string
+	settled bool
+}
+
+func pinnedPrivateRead(ctx context.Context, db queryRower, scope AccessScope) privateReadProof {
+	pin, ok := ctx.Value(pinnedDenialKey{}).(pinnedDenial)
+	if ok && pin.db == db && pin.scope == scope && pin.snapshot.livePrivateRead() {
+		return pin.snapshot.privateRead
+	}
+	return privateReadProof{}
+}
+
+func (s *denialSnapshot) livePrivateRead() bool {
+	if s.privateRead.mode == "" {
+		return false
+	}
+	live, ok := pointSnapshots.Load(s.pointToken)
+	return ok && live == s
+}
+
+type privateReadShape uint8
+
+const (
+	dynamicPrivateRead privateReadShape = iota
+	settledPrivateRead
+)
+
 // WithPrivateAccessIndex enables the installed workspace's reader switch.
 // Keep this on the parent context so rebinding a principal or opening a
 // stream page continues to check the mode in the consuming SQL snapshot.
@@ -28,7 +58,14 @@ func withReleasedAccessReader(ctx context.Context) context.Context {
 
 func privateAccessReadContext(ctx context.Context, q resourceaccess.QueryRower) context.Context {
 	if _, inTx := q.(*sql.Tx); inTx && privateAccessReader(ctx) {
-		// Probe in the same transaction as the consuming read.
+		scope, _ := accessScopeFrom(ctx)
+		if proof := pinnedPrivateRead(ctx, q, scope); proof.mode != "" {
+			if proof.mode == "off" {
+				return withReleasedAccessReader(ctx)
+			}
+			return ctx
+		}
+		// Unpinned and borrowed write transactions must probe their current state.
 		var mode string
 		if q.QueryRowContext(ctx, resourceaccess.PrivateAccessModeSQL).Scan(&mode) == nil && mode == "off" {
 			return withReleasedAccessReader(ctx)
@@ -46,12 +83,18 @@ const privateAccessOn = `(SELECT mode FROM _anx_private_settings)='on'`
 const privateAccessReady = `(SELECT pending FROM _anx_private_settings)=0`
 const privateAccessClosureSeeded = `(SELECT seeded FROM _anx_private_settings)`
 
-func choosePrivateAccess(kind, old, next string) string {
+func (shape privateReadShape) choosePrivateAccess(kind, old, next string) string {
+	if shape == settledPrivateRead {
+		return next
+	}
 	return privateAccessDecision(kind, old, next, next, privateAccessReady)
 }
 
-func choosePrivateAccessVertex(scope AccessScope, metric, kind, id, old string) string {
-	return privateAccessDecision(metric, old, privateAccessVisible(scope, kind, id),
+func (shape privateReadShape) choosePrivateAccessVertex(scope AccessScope, metric, kind, id, old string) string {
+	if shape == settledPrivateRead {
+		return privateAccessOwnerVisible(scope, kind, id)
+	}
+	return privateAccessDecision(metric, old, shape.privateAccessVisible(scope, kind, id),
 		privateAccessOwnerVisible(scope, kind, id), privateAccessClosureSeeded)
 }
 
@@ -65,14 +108,20 @@ SELECT CASE WHEN (SELECT mode FROM _anx_private_settings)='compare' AND ` + read
 FROM (SELECT (` + old + `) AS allowed LIMIT 1 OFFSET 0) _anx_legacy) END`
 }
 
-func privateAccessDuringScan(ready, pending string) string {
+func (shape privateReadShape) privateAccessDuringScan(ready, pending string) string {
+	if shape == settledPrivateRead {
+		return ready
+	}
 	return `CASE WHEN ` + privateAccessReady + ` THEN (` + ready + `) ELSE (` + pending + `) END`
 }
 
 // Search the specified vertex's owner key. SQLite's owner column has no
 // affinity, preserving legacy numeric-owner semantics.
-func privateAccessVisible(scope AccessScope, kind, id string) string {
-	return "(" + privateAccessOwnerVisible(scope, kind, id) + " AND " + privateAccessDuringScan("1", privateAccessPendingVertex(kind, id)) + ")"
+func (shape privateReadShape) privateAccessVisible(scope AccessScope, kind, id string) string {
+	if shape == settledPrivateRead {
+		return privateAccessOwnerVisible(scope, kind, id)
+	}
+	return "(" + privateAccessOwnerVisible(scope, kind, id) + " AND " + shape.privateAccessDuringScan("1", privateAccessPendingVertex(kind, id)) + ")"
 }
 
 func privateAccessOwnerVisible(scope AccessScope, kind, id string) string {
@@ -88,14 +137,17 @@ func privateAccessActive(scope AccessScope) string {
 	return "(" + `EXISTS(SELECT 1 FROM main.ra_private_roots p WHERE p.unconditional=1)` + " OR " + base + "<" + actor + ") OR " + base + ">" + actor + "))"
 }
 
-func privateAccessCleanRef(scope AccessScope, value string, folded bool) string {
+func (shape privateReadShape) privateAccessCleanRef(scope AccessScope, value string, folded bool) string {
 	match := `p.ref=` + value
 	if folded {
 		match = `p.atom=unhex(` + resourceaccess.AtomKeySQL(value) + `)`
 	}
 	ready := `NOT EXISTS(SELECT 1 FROM main.ra_private_spellings p WHERE ` + match +
 		` AND p.mode='selector' AND p.is_ref=1 AND NOT (` + privateAccessOwnerVisible(scope, "p.kind", "p.id") + `))`
-	return privateAccessDuringScan(ready, privateAccessPendingRef(scope, value, folded))
+	if shape == settledPrivateRead {
+		return ready
+	}
+	return shape.privateAccessDuringScan(ready, privateAccessPendingRef(scope, value, folded))
 }
 
 func privateAccessCleanAtom(scope AccessScope, atom string) string {
@@ -112,14 +164,17 @@ WHERE CASE WHEN ` + resourceaccess.TextReferenceMatchSQL(atom, "p.ref") + ` THEN
 	return `NOT (` + exact + ` OR ` + prose + `)`
 }
 
-func privateAccessCleanAtoms(scope AccessScope, atoms string, input ...string) string {
+func (shape privateReadShape) privateAccessCleanAtoms(scope AccessScope, atoms string, input ...string) string {
 	ready := `CASE WHEN ` + privateAccessActive(scope) + ` THEN NOT EXISTS(
 SELECT 1 FROM json_each(` + atoms + `) j WHERE NOT (` + privateAccessCleanAtom(scope, "j.value") + `)) ELSE 1 END`
+	if shape == settledPrivateRead {
+		return ready
+	}
 	pending := privateAccessPendingAtoms(scope, atoms)
 	if len(input) != 0 {
 		pending = `CASE WHEN length(CAST(` + input[0] + ` AS BLOB))>262144 THEN 0 ELSE ` + pending + ` END`
 	}
-	return privateAccessDuringScan(ready, pending)
+	return shape.privateAccessDuringScan(ready, pending)
 }
 
 // The three disjoint index ranges skip labels the reader is allowed to see.
@@ -156,8 +211,14 @@ func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessS
 	}
 	const atomInput = "(SELECT atoms FROM _anx_private_input)"
 	cte := "_anx_private_input(atoms) AS (VALUES(?))"
-	var mode string
-	if _, inTx := q.(*sql.Tx); candidate || inTx {
+	proof := pinnedPrivateRead(ctx, q, scope)
+	if proof.settled {
+		var allowed bool
+		err := q.QueryRowContext(ctx, "WITH "+cte+" SELECT "+settledPrivateRead.privateAccessCleanAtoms(scope, atomInput), atoms).Scan(&allowed)
+		return allowed, err
+	}
+	mode := proof.mode
+	if _, inTx := q.(*sql.Tx); mode == "" && (candidate || inTx) {
 		if err := q.QueryRowContext(ctx, resourceaccess.PrivateAccessModeSQL).Scan(&mode); err != nil {
 			return false, err
 		}
@@ -195,29 +256,32 @@ WHERE j.value=d.ref COLLATE NOCASE OR (` + resourceaccess.TextReferenceCandidate
 	var allowed bool
 	decision := legacy
 	if mode != "off" {
-		decision = choosePrivateAccess("'selector'", legacy, privateAccessCleanAtoms(scope, atomInput))
+		decision = dynamicPrivateRead.choosePrivateAccess("'selector'", legacy, dynamicPrivateRead.privateAccessCleanAtoms(scope, atomInput))
 	}
 	query := "WITH RECURSIVE " + cte + " SELECT " + decision
 	err := q.QueryRowContext(ctx, query, atoms).Scan(&allowed)
 	return allowed, err
 }
 
-func privateAccessSeriesDefinition(scope AccessScope) string {
+func (shape privateReadShape) privateAccessSeriesDefinition(scope AccessScope) string {
 	const prefix = `substr(json_array(def.name),1,length(json_array(def.name))-1)||','`
 	const seriesRange = `p.kind='series' AND p.id>=` + prefix + `||'"' AND p.id<` + prefix + `||'#'`
-	unknown := privateAccessSeriesUnknownActive(scope) + ` AND EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name)`
+	unknown := shape.privateAccessSeriesUnknownActive(scope) + ` AND EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name)`
 	denied := `EXISTS(SELECT 1 FROM main.ra_private_closure p WHERE ` + seriesRange +
 		` AND (` + candidateRootConstraintSQL(scope, "p") + `))`
+	if shape == settledPrivateRead {
+		return "((" + unknown + ") OR (" + denied + "))"
+	}
 	pending := `NOT COALESCE(` + resourceaccess.CompactReaderSQL + `,0) OR
 EXISTS(SELECT 1 FROM (` + privateAccessPendingRows() + `) p WHERE ` + seriesRange + `)`
-	return `((` + unknown + `) OR (` + denied + `) OR ` + privateAccessDuringScan("0", pending) + `)`
+	return `((` + unknown + `) OR (` + denied + `) OR ` + shape.privateAccessDuringScan("0", pending) + `)`
 }
 
 // Unknown streams lack a source key to prove. Until seeding finishes, an
 // empty private root probe is insufficient to reveal their rows or metadata.
-func privateAccessSeriesUnknownActive(scope AccessScope) string {
+func (shape privateReadShape) privateAccessSeriesUnknownActive(scope AccessScope) string {
 	active := privateAccessActive(scope)
-	return privateAccessDuringScan(active, `NOT (`+privateAccessClosureSeeded+`) OR `+active)
+	return shape.privateAccessDuringScan(active, `NOT (`+privateAccessClosureSeeded+`) OR `+active)
 }
 
 func privateAccessInlineDecision(expression string) string {

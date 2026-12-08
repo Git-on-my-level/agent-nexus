@@ -124,10 +124,17 @@ func referenceAtoms(value string, structured bool) []string {
 			seen[s] = true
 		}
 	}
+	// A string contributes the same normalized atoms everywhere in this JSON
+	// document, including object keys, aliases and repeated evidence snapshots.
+	visited := make(map[string]struct{})
 	var walk func(any)
 	walk = func(v any) {
 		switch v := v.(type) {
 		case string:
+			if _, ok := visited[v]; ok {
+				return
+			}
+			visited[v] = struct{}{}
 			add(v)
 			if strings.HasPrefix(v, textReferencePrefix) {
 				return // An already-indexed candidate remains idempotent on backfill.

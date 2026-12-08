@@ -19,8 +19,8 @@ type snapshotBlockedInboxStore struct {
 	once        sync.Once
 }
 
-func (s *snapshotBlockedInboxStore) ListEventsByThread(ctx context.Context, thread string) ([]map[string]any, error) {
-	events, err := s.Store.ListEventsByThread(ctx, thread)
+func (s *snapshotBlockedInboxStore) ListProjectionEvents(ctx context.Context, thread string, types []string) ([]map[string]any, error) {
+	events, err := s.Store.ListProjectionEvents(ctx, thread, types)
 	if err != nil {
 		return nil, err
 	}

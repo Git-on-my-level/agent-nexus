@@ -6,12 +6,15 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"agent-nexus-core/internal/actors"
 	"agent-nexus-core/internal/plans"
 	"agent-nexus-core/internal/primitives"
+	"agent-nexus-core/internal/schema"
 )
 
 func planRequest(t *testing.T, method, endpoint string, body any, status int) map[string]any {
@@ -41,22 +44,63 @@ func planRequest(t *testing.T, method, endpoint string, body any, status int) ma
 func TestPlanWriteRollsBackWhenEventCannotBeStored(t *testing.T) {
 	t.Parallel()
 	requireIntegrationTest(t)
-	h := newPrimitivesTestServer(t)
-	workPostJSON(t, h.baseURL+"/actors", `{"actor":{"id":"actor-1","display_name":"One","created_at":"2026-03-04T10:00:00Z"}}`, 201)
-	work := workPostJSON(t, h.baseURL+"/work", `{"actor_id":"actor-1","title":"Atomic plan"}`, 201)["work"].(map[string]any)
-	endpoint := h.baseURL + "/cards/" + anyString(work["ref"]) + "/plan"
-	before := workGetJSON(t, endpoint, 200)
-	if _, err := h.workspace.DB().Exec(`CREATE TRIGGER reject_plan_event BEFORE INSERT ON events WHEN json_extract(NEW.payload_json,'$.payload.plan') IS NOT NULL BEGIN SELECT RAISE(ABORT,'fixture event failure'); END`); err != nil {
+	ctx := context.Background()
+	ws, err := initializeTestWorkspace(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	contract, err := schema.Load(filepath.Join("..", "..", "..", "contracts", "anx-schema.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := primitives.NewTestStore(ws.DB(), ws.Layout().ArtifactContentDir)
+	handler := NewHandler(contract.Version, WithPrimitiveStore(store), WithSchemaContract(contract),
+		WithActorRegistry(actors.NewStore(ws.DB())), WithAllowUnauthenticatedWrites(true), WithEnableDevActorMode(true))
+	request := func(method, path, body string, status int) map[string]any {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, req)
+		if resp.Code != status {
+			t.Fatalf("%s %s status=%d want=%d: %s", method, path, resp.Code, status, resp.Body)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(resp.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	request("POST", "/actors", `{"actor":{"id":"actor-1","display_name":"One","created_at":"2026-03-04T10:00:00Z"}}`, 201)
+	work := request("POST", "/work", `{"actor_id":"actor-1","title":"Atomic plan"}`, 201)["work"].(map[string]any)
+	endpoint := "/cards/" + anyString(work["ref"]) + "/plan"
+	before := request("GET", endpoint, "", 200)
+	manifestCount := func() int {
+		t.Helper()
+		var count int
+		if err := ws.DB().QueryRow(`SELECT count(*) FROM card_update_manifest_nodes`).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	beforeManifests := manifestCount()
+	if _, err := ws.DB().Exec(`CREATE TRIGGER reject_plan_event BEFORE INSERT ON events
+WHEN NEW.type='card_updated' BEGIN SELECT RAISE(ABORT,'fixture event failure'); END`); err != nil {
 		t.Fatal(err)
 	}
 	// RAISE(ABORT) fails the event insert before Commit, and Rollback leaves
 	// nothing stored. That is an internal error, not a unique-constraint
 	// conflict and not an unknown outcome. Only a failed Commit or blob
 	// Promote is 409 outcome_unknown.
-	planRequest(t, "PUT", endpoint, map[string]any{"actor_id": "actor-1", "if_updated_at": before["if_updated_at"], "plan": map[string]any{"steps": []any{}}}, 500)
-	after := workGetJSON(t, endpoint, 200)
+	token, _ := json.Marshal(before["if_updated_at"])
+	request("PUT", endpoint, `{"actor_id":"actor-1","if_updated_at":`+string(token)+`,"plan":{"steps":[]}}`, 500)
+	after := request("GET", endpoint, "", 200)
 	if after["plan"] != nil || after["if_updated_at"] != before["if_updated_at"] {
 		t.Fatal("partial mutation survived:", after)
+	}
+	if got := manifestCount(); got != beforeManifests {
+		t.Fatalf("manifest count after rollback = %d, want %d", got, beforeManifests)
 	}
 }
 
@@ -172,7 +216,7 @@ func TestPlanAPIProjectsCardsWorkReportsAndTimeline(t *testing.T) {
 	// The plan event is visible in the existing card lifecycle timeline.
 	timeline := workGetJSON(t, h.baseURL+"/cards/"+ref+"/timeline", 200)
 	raw, _ := json.Marshal(timeline)
-	if !strings.Contains(string(raw), "Initiative plan updated") || !strings.Contains(string(raw), "before_plan") {
+	if !strings.Contains(string(raw), "Initiative plan updated") || !strings.Contains(string(raw), "plan.steps") {
 		t.Fatal(timeline)
 	}
 }

@@ -66,9 +66,9 @@ func TestPlanEditsRefStateAndHistory(t *testing.T) {
 	snapshots := 0
 	for _, e := range events {
 		payload, _ := e["payload"].(map[string]any)
-		if payload["card_id"] == id && payload["plan"] != nil {
+		if change, ok := payload["plan_activity"].(map[string]any); payload["card_id"] == id && ok {
 			count++
-			if payload["before_plan"] != nil {
+			if change["had_previous"] == true {
 				snapshots++
 			}
 		}

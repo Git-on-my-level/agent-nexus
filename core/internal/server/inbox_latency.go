@@ -1,7 +1,7 @@
 package server
 
 import (
-	"agent-nexus-core/internal/primitives"
+	"agent-nexus-core/internal/requesttiming"
 	"log/slog"
 	"net/http"
 	"sync/atomic"
@@ -22,9 +22,13 @@ func (w *inboxStatusWriter) WriteHeader(status int) {
 func (w *inboxStatusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func timeInboxRequest(w http.ResponseWriter, r *http.Request) (http.ResponseWriter, *http.Request, func()) {
+	return timeResourceRequest(w, r, "inbox request")
+}
+func timeResourceRequest(w http.ResponseWriter, r *http.Request, message string) (http.ResponseWriter, *http.Request, func()) {
 	start := time.Now()
 	id := serverFaultRequestID(w, r)
-	ctx, phases := primitives.WithInboxTimings(r.Context())
+	ctx, timing := requesttiming.Start(r.Context())
+	phases := timing.Durations
 	if f := faultFrom(w); f != nil && !f.started.IsZero() {
 		phases["auth_admission"] = start.Sub(f.started)
 		start = f.started
@@ -39,6 +43,6 @@ func timeInboxRequest(w http.ResponseWriter, r *http.Request) (http.ResponseWrit
 		for k, d := range phases {
 			elapsed[k] = d.Microseconds()
 		}
-		slog.Info("inbox request", "method", r.Method, "route", routeTemplate(r), "status", writer.status, "request_id", id, "duration_us", duration.Microseconds(), "phases_us", elapsed, "canceled", ctx.Err() != nil)
+		slog.Info(message, "phase_counts", timing.Counts, "method", r.Method, "route", routeTemplate(r), "status", writer.status, "request_id", id, "duration_us", duration.Microseconds(), "phases_us", elapsed, "canceled", ctx.Err() != nil)
 	}
 }

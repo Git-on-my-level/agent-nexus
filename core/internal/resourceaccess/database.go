@@ -3,6 +3,7 @@
 package resourceaccess
 
 import (
+	"agent-nexus-core/internal/requesttiming"
 	"context"
 	"database/sql"
 	"fmt"
@@ -97,23 +98,30 @@ func (d *DB) WriteTransaction(ctx context.Context, run func(context.Context, *Tx
 		}
 		return tx.Commit()
 	}
+	endWait := requesttiming.Phase(ctx, "writer_wait")
 	tx, err := d.BeginTx(ctx, nil)
+	endWait()
 	if err != nil {
 		return err
 	}
 	hooks := &completionHooks{}
 	committed := false
+	endHold := requesttiming.Phase(ctx, "writer_hold")
 	defer func() {
 		if !committed {
 			_ = tx.Rollback()
 		}
+		endHold()
 		hooks.run(ctx, committed)
 	}()
 	bound := context.WithValue(ctx, writeTransactionKey{}, writeTransaction{d.raw, tx.raw, hooks})
 	if err := run(bound, tx); err != nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	endCommit := requesttiming.Phase(ctx, "commit")
+	err = tx.Commit()
+	endCommit()
+	if err != nil {
 		return err
 	}
 	committed = true

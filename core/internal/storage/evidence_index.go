@@ -231,3 +231,35 @@ func installExternalKeyReferenceEdges(ctx context.Context, tx *sql.Tx) error {
 	}
 	return nil
 }
+
+// Install only trigger definitions. Existing evidence rows already have their
+// aliases. Subsequent key maintenance follows individual changed evidence IDs.
+func installEvidenceKeyDeltas(ctx context.Context, tx *sql.Tx) error {
+	const records = `DELETE FROM work_evidence_records WHERE card_id=NEW.card_id AND slot NOT IN (SELECT slot FROM work_evidence_entries WHERE card_id=NEW.card_id);
+ INSERT INTO work_evidence_records(card_id,slot,evidence_json) SELECT card_id,slot,evidence_json FROM work_evidence_entries WHERE card_id=NEW.card_id
+ ON CONFLICT(card_id,slot) DO UPDATE SET evidence_json=excluded.evidence_json WHERE work_evidence_records.evidence_json IS NOT excluded.evidence_json;`
+	const addKeys = `INSERT INTO work_evidence_index(card_id,lookup_key,evidence_id)
+ SELECT card_id,lookup_key,evidence_id FROM work_evidence_keys WHERE evidence_id=NEW.id
+ ON CONFLICT(evidence_id,lookup_key) DO NOTHING;`
+	for _, statement := range []string{
+		`DROP TRIGGER IF EXISTS work_evidence_metadata_insert`, `DROP TRIGGER IF EXISTS work_evidence_metadata_update`,
+		`CREATE TRIGGER work_evidence_metadata_insert AFTER INSERT ON work_metadata BEGIN ` + records + ` END`,
+		`CREATE TRIGGER work_evidence_metadata_update AFTER UPDATE OF card_id,metadata_json,latest_observation_id,authority,connection_id,native_id,updated_at ON work_metadata BEGIN
+ DELETE FROM work_evidence_records WHERE card_id=OLD.card_id AND OLD.card_id IS NOT NEW.card_id; ` + records + ` END`,
+		// Some supported connections run with foreign_keys disabled.
+		`CREATE TRIGGER IF NOT EXISTS work_evidence_record_keys_delete AFTER DELETE ON work_evidence_records BEGIN
+ DELETE FROM work_evidence_index WHERE evidence_id=OLD.id; END`,
+		`CREATE TRIGGER IF NOT EXISTS work_evidence_record_keys_insert AFTER INSERT ON work_evidence_records WHEN json_valid(NEW.evidence_json) BEGIN ` + addKeys + ` END`,
+		`CREATE TRIGGER IF NOT EXISTS work_evidence_record_keys_update AFTER UPDATE OF evidence_json ON work_evidence_records WHEN OLD.evidence_json IS NOT NEW.evidence_json AND json_valid(NEW.evidence_json) BEGIN
+ DELETE FROM work_evidence_index WHERE evidence_id=NEW.id AND lookup_key NOT IN (SELECT lookup_key FROM work_evidence_keys WHERE evidence_id=NEW.id); ` + addKeys + ` END`,
+		// Imported or repaired evidence may be malformed. Do not parse it or
+		// retain lookup keys that belonged to its previous valid value.
+		`CREATE TRIGGER IF NOT EXISTS work_evidence_record_keys_invalid AFTER UPDATE OF evidence_json ON work_evidence_records WHEN OLD.evidence_json IS NOT NEW.evidence_json AND NOT json_valid(NEW.evidence_json) BEGIN
+ DELETE FROM work_evidence_index WHERE evidence_id=NEW.id; END`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("install evidence key deltas: %w", err)
+		}
+	}
+	return nil
+}

@@ -61,7 +61,7 @@ func (s *Store) readerHidesCards(ctx context.Context) (bool, error) {
 	query := `SELECT EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE ` + constraint + ` LIMIT 1)`
 	if privateAccessReader(ctx) {
 		legacy := "EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners r WHERE " + candidateRootConstraintSQL(scope, "r") + ")"
-		query = "SELECT " + privateAccessInlineDecision(choosePrivateAccess("'board_rollup'", legacy, "NOT ("+privateAccessReady+") OR "+privateAccessActive(scope)))
+		query = "SELECT " + privateAccessInlineDecision(dynamicPrivateRead.choosePrivateAccess("'board_rollup'", legacy, "NOT ("+privateAccessReady+") OR "+privateAccessActive(scope)))
 		args = nil
 	}
 	var hides bool
@@ -83,8 +83,8 @@ func cardDenialSQL(ctx context.Context, idExpr string) (string, []any) {
 	if privateAccessReader(ctx) {
 		scope, _ := accessScopeFrom(ctx)
 		canonical := base + " AND (" + candidateRootConstraintSQL(scope, "r") + "))"
-		next := "NOT (" + privateAccessVisible(scope, "'card'", idExpr) + ")"
-		return privateAccessInlineDecision(choosePrivateAccess("'card'", canonical, next)), nil
+		next := "NOT (" + dynamicPrivateRead.privateAccessVisible(scope, "'card'", idExpr) + ")"
+		return privateAccessInlineDecision(dynamicPrivateRead.choosePrivateAccess("'card'", canonical, next)), nil
 	}
 	return base + " AND " + constraint + ")", args
 }

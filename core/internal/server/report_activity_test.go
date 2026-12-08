@@ -38,6 +38,7 @@ func TestReportActivityImpact(t *testing.T) {
 		{"plan step", "card_updated", map[string]any{"plan": plans.Plan{Steps: []plans.Step{{ID: "one", Status: "done"}}}}, "high", "updated the plan of", "1 step done · 1/1"},
 		{"plan edit", "card_updated", map[string]any{"plan": plans.Plan{Steps: []plans.Step{{ID: "one"}}}}, "normal", "updated the plan of", "0/1 steps done"},
 		{"already done plan step", "card_updated", map[string]any{"before_plan": plans.Plan{Steps: []plans.Step{{ID: "one", Status: "done"}}}, "plan": plans.Plan{Steps: []plans.Step{{ID: "one", Status: "done", Title: "New name"}}}}, "normal", "updated the plan of", "1/1 steps done"},
+		{"compact plan step", "card_updated", map[string]any{"changed_fields": []string{"plan"}, "plan_activity": plans.EventChange{Done: 1, Total: 2, NewlyDone: 1}}, "high", "updated the plan of", "1 step done · 1/2"},
 		{"plan promise", "card_updated", map[string]any{"plan": plans.Plan{Steps: []plans.Step{{ID: "one", Due: "2026-10-21"}}}}, "high", "updated the plan of", "promise moved to 2026-10-21"},
 		{"promise", "message_posted", map[string]any{"next": map[string]any{"at": "2026-10-21"}}, "high", "set a promise for", "promise set for 2026-10-21"},
 		{"promise annotation", "card_updated", map[string]any{"patch": map[string]any{"due_at": "2026-10-21"}}, "high", "changed the promise of", "promise moved to 2026-10-21"},

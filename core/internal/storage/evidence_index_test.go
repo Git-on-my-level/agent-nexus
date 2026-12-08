@@ -2,6 +2,7 @@ package storage_test
 
 import (
 	"agent-nexus-core/internal/primitives"
+	"agent-nexus-core/internal/resourceaccess"
 	"agent-nexus-core/internal/storage"
 	"context"
 	"encoding/json"
@@ -114,4 +115,58 @@ func TestEvidenceIndex65BoundsLegacyAliasBackfill(t *testing.T) {
 		}
 		ws.Close()
 	}
+}
+
+func TestMetadataDeltaRetainsSharedAndExternalizedContributions(t *testing.T) {
+	ctx := context.Background()
+	ws, err := storage.InitializeWorkspace(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	s := primitives.NewTestStore(ws.DB(), ws.Layout().ArtifactContentDir)
+	card, err := s.CreateWork(ctx, "owner", "", map[string]any{"title": "Alias maintenance"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := card["id"].(string)
+	long := strings.Repeat("long atom ", 40) + "end"
+	ref := func(native string) map[string]any {
+		return map[string]any{"authority": "demo", "native_id": native, "aliases": []string{"SHARED"}, "detail": long}
+	}
+	update := func(refs []map[string]any, refresh string) {
+		t.Helper()
+		raw, err := json.Marshal(refs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = ws.DB().Exec("UPDATE work_metadata SET metadata_json=json_set(metadata_json,'$.source_refs',json(?)),refresh_json=? WHERE card_id=?", string(raw), refresh, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(aliasCount, edgeCount int) int64 {
+		t.Helper()
+		var n int
+		var edge int64
+		if err := ws.DB().QueryRow("SELECT count(*) FROM work_evidence_index WHERE card_id=? AND lookup_key='SHARED'", id).Scan(&n); err != nil || n != aliasCount {
+			t.Fatalf("aliases=%d want %d: %v", n, aliasCount, err)
+		}
+		if err := ws.DB().QueryRow("SELECT count(*),coalesce(max(rowid),0) FROM resource_access_edges WHERE source_kind='work_metadata' AND source_id=? AND ref_external=1 AND target_ref=?", id, resourceaccess.AtomBodyPrefix+resourceaccess.AtomKey(long)).Scan(&n, &edge); err != nil || n != edgeCount {
+			t.Fatalf("external edges=%d want %d: %v", n, edgeCount, err)
+		}
+		return edge
+	}
+	raw, _ := json.Marshal(map[string]any{"extension": long})
+	update([]map[string]any{ref("one"), ref("two")}, string(raw))
+	original := check(2, 1)
+	update([]map[string]any{ref("two")}, string(raw))
+	if check(1, 1) != original {
+		t.Fatal("retained long edge replaced")
+	}
+	update(nil, string(raw))
+	if check(0, 1) != original {
+		t.Fatal("lost refresh contribution")
+	}
+	update(nil, "{}")
+	check(0, 0)
 }

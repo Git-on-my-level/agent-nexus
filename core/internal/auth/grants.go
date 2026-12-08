@@ -324,7 +324,9 @@ func AskHumanRecipientTx(ctx context.Context, tx Transaction, actor string) (str
 
 func (s *Store) HasAgentGrants(ctx context.Context) (bool, error) {
 	var found bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM agents INDEXED BY idx_agents_live_grants
+	// This workspace-wide capability bit is also read inside a pinned brief.
+	// Retain its raw indexed auth lookup while borrowing that exact connection.
+	err := resourceaccess.NewDB(s.db).QueryRowContext(resourceaccess.WithoutPolicy(ctx), `SELECT EXISTS(SELECT 1 FROM agents INDEXED BY idx_agents_live_grants
 		WHERE revoked_at IS NULL AND (COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1
 		OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)
 		AND NOT EXISTS(SELECT 1 FROM host_agents ha WHERE ha.agent_id=agents.id AND ha.archived_at IS NOT NULL))`).Scan(&found)

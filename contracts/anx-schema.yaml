@@ -817,6 +817,24 @@ reference_conventions:
 
     card_updated:
       refs_must_include: ["card:<card_handle>", "board:<board_handle>"]
+      description: >
+        List updates can appear in payload.list_deltas, keyed by field name.
+        Work annotation events keep scalar assignments in payload.patch. Legacy
+        events carry replacement arrays in patch or before/after arrays in
+        the payload. Each delta records zero-based removed indexes in the
+        previous list and added values at their zero-based result indexes.
+        An optional order lists surviving previous indexes in result order
+        when their relative order changes. Count and sha256 describe the
+        resulting ordered JSON list with object keys sorted as in Go's JSON
+        encoding. Values in list_deltas retain stored reference spellings,
+        including internal IDs, so public handle rendering cannot change replay
+        inputs. A null result is marked explicitly. A delta for plan.steps
+        applies to the previous card plan. A delta for work_metadata.plan.steps
+        applies to the previous Work annotation plan and is independent of the
+        card plan. Replay each against its corresponding predecessor. Plan edits
+        can include plan_activity so reports can show progress without fetching
+        prior events. Compact card-plan edits carry changed_fields with plan,
+        list_deltas and plan_activity in place of the plan snapshots.
 
     card_moved:
       refs_must_include: ["card:<card_handle>", "board:<board_handle>"]

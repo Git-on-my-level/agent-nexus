@@ -415,9 +415,20 @@ func (s *Store) UpdateDocument(ctx context.Context, actorID string, documentID s
 		return nil, nil, fmt.Errorf("marshal document supersedes: %w", err)
 	}
 
+	// A replay owns the outer writer; its savepoint is not a second writer hold.
+	endWait, endHold := func() {}, func() {}
+	outer := !s.db.InWriteTransaction(ctx)
+	if outer {
+		endWait = InboxPhase(ctx, "writer_wait")
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
+	endWait()
 	if err != nil {
 		return nil, nil, fmt.Errorf("begin document update transaction: %w", err)
+	}
+	if outer {
+		endHold = InboxPhase(ctx, "writer_hold")
+		defer endHold()
 	}
 	if nextThreadID, err = ensureDocumentBackingThreadTx(ctx, tx, actorID, documentID, nextThreadID, nextTitle, now); err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {
@@ -432,7 +443,8 @@ func (s *Store) UpdateDocument(ctx context.Context, actorID string, documentID s
 		return nil, nil, fmt.Errorf("allocate document artifact handle: %w", err)
 	}
 
-	if _, err := tx.ExecContext(
+	endPhase := InboxPhase(ctx, "artifact_insert")
+	_, err = tx.ExecContext(
 		ctx,
 		`INSERT INTO artifacts(id, handle, kind, thread_id, created_at, created_by, content_type, content_hash, refs_json, metadata_json, content_refs_json)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -447,7 +459,9 @@ func (s *Store) UpdateDocument(ctx context.Context, actorID string, documentID s
 		string(refsJSON),
 		string(artifactMetadataJSON),
 		resourceaccess.ContentReferenceAtomsJSON(string(encodedContent), contentType),
-	); err != nil {
+	)
+	endPhase()
+	if err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {
 			log.Printf("tx rollback failed: %v", rbErr)
 		}
@@ -463,7 +477,8 @@ func (s *Store) UpdateDocument(ctx context.Context, actorID string, documentID s
 		return nil, nil, err
 	}
 
-	if _, err := tx.ExecContext(
+	endPhase = InboxPhase(ctx, "revision_history")
+	_, err = tx.ExecContext(
 		ctx,
 		`INSERT INTO document_revisions(
 			revision_id, document_id, revision_number, prev_revision_id, artifact_id, thread_id, refs_json, revision_hash, created_at, created_by
@@ -478,7 +493,9 @@ func (s *Store) UpdateDocument(ctx context.Context, actorID string, documentID s
 		revisionHash,
 		now,
 		actorID,
-	); err != nil {
+	)
+	endPhase()
+	if err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {
 			log.Printf("tx rollback failed: %v", rbErr)
 		}
@@ -603,21 +620,35 @@ func (s *Store) UpdateDocument(ctx context.Context, actorID string, documentID s
 		return nil, nil, err
 	}
 
-	if err := upsertDocumentFTSTx(ctx, tx, documentID, nextTitle, documentSearchBody(encodedContent, contentType), nextSummary, nextSource, nextTags, nextThreadID, revisionID); err != nil {
+	endPhase = InboxPhase(ctx, "fts")
+	err = upsertDocumentFTSTx(ctx, tx, documentID, nextTitle, documentSearchBody(encodedContent, contentType), nextSummary, nextSource, nextTags, nextThreadID, revisionID)
+	endPhase()
+	if err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {
 			log.Printf("tx rollback failed: %v", rbErr)
 		}
 		return nil, nil, err
 	}
 
-	if err := stagedContent.Promote(); err != nil {
+	endPhase = InboxPhase(ctx, "blob_promote")
+	err = stagedContent.Promote()
+	endPhase()
+	if err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {
 			log.Printf("tx rollback failed: %v", rbErr)
 		}
 		return nil, nil, fmt.Errorf("finalize document content: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
+	if outer {
+		endPhase = InboxPhase(ctx, "commit")
+	} else {
+		endPhase = InboxPhase(ctx, "savepoint_release")
+	}
+	err = tx.Commit()
+	endPhase()
+	endHold()
+	if err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {
 			log.Printf("tx rollback failed: %v", rbErr)
 		}

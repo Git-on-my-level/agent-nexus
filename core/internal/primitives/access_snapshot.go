@@ -17,6 +17,7 @@ type denialTarget struct{ kind, id string }
 type candidateTextTarget struct{ mode, value string }
 
 type denialSnapshot struct {
+	privateRead        privateReadProof
 	candidates         bool
 	candidateChanges   int64
 	candidateAllPublic bool
