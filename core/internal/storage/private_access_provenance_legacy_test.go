@@ -7,7 +7,7 @@ import (
 )
 
 // Keep the released phase-zero predicate as an independent equivalence oracle.
-func legacyPrivateAccessUnrebuildable(hasPM bool) string {
+func legacyPrivateAccessUnrebuildable() string {
 	// Compare against the same atoms that the canonical writers extract.
 	// CAST keeps legacy BLOB/NUL bytes intact through the driver's SQL functions.
 	body := resourceaccess.StoredAtomBodySQL("e.target_ref", "e.ref_external", true)
@@ -67,8 +67,5 @@ AND NOT EXISTS(SELECT 1 FROM card_revisions cr WHERE cr.artifact_id=s.id) THEN `
 	cases = append(cases, `WHEN 'document_history' THEN NOT (`+strings.Join(history, " OR ")+`)`)
 	cases = append(cases, `WHEN 'brief_loop' THEN NOT EXISTS(SELECT 1 FROM events s JOIN cards c ON c.id=substr(json_extract(s.payload_json,'$.subject_ref'),6)
 WHERE s.id=substr(CAST(`+body+` AS TEXT),7) AND s.type='run_recorded' AND json_extract(s.payload_json,'$.subject_ref')='card:'||c.id AND 'loop-facts/'||c.id=e.source_id)`)
-	if hasPM {
-		cases = append(cases, `WHEN 'pm' THEN NOT EXISTS(SELECT 1 FROM pm_records WHERE id=e.source_id)`)
-	}
 	return `CASE e.source_kind ` + strings.Join(cases, " ") + ` ELSE 1 END`
 }

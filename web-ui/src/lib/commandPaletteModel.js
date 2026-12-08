@@ -111,7 +111,7 @@ export function rankCommands(commands, query) {
 
 /** "Go to" destinations. Shortcuts listed here are the ones the palette binds. */
 export const GO_TO_SHORTCUTS = {
-  d: "/decide",
+  d: "/inbox",
   w: "/watch",
   i: "/initiatives",
   a: "/agents",
@@ -128,11 +128,11 @@ export function goToCommands({ settingsGroups = [], go }) {
     {
       id: "go:decide",
       group: "Go to",
-      label: "Decide",
-      keywords: ["inbox", "needs you", "attention", "waiting", "approve"],
+      label: "Inbox",
+      keywords: ["decide", "needs you", "attention", "waiting", "approve"],
       shortcut: ["G", "D"],
       icon: "inbox",
-      run: () => go("/decide"),
+      run: () => go("/inbox"),
     },
     {
       id: "go:watch",

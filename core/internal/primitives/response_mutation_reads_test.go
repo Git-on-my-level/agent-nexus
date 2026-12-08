@@ -16,10 +16,6 @@ func TestResponseMutationProofConsumesCurrentEpoch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	// These two shadows are constructed separately from ordinary relation shadows.
-	if _, err := ws.DB().Exec(`CREATE TABLE IF NOT EXISTS pm_records(kind TEXT,id TEXT,workspace_id TEXT,actor_id TEXT,parent_id TEXT,revision INTEGER,body BLOB,PRIMARY KEY(kind,id))`); err != nil {
-		t.Fatal(err)
-	}
 	scoped := WithAccessScope(ctx, AccessScope{ActorID: "reader"})
 	admitted, close := withResponseMutationReads(scoped)
 	defer close()
@@ -36,7 +32,6 @@ func TestResponseMutationProofConsumesCurrentEpoch(t *testing.T) {
 		{exactValueCheckSQL(), []any{`["public"]`, `["public"]`, `["public"]`, `["public"]`, `["public"]`, `["public"]`}, true},
 		{`SELECT EXISTS(SELECT 1 FROM _anx_denied_atoms WHERE ref=?)`, []any{"public"}, true},
 		{`SELECT count(*) FROM cards`, nil, false},
-		{`SELECT count(*) FROM pm_records`, nil, false},
 		{`SELECT count(*) FROM series_adapters`, nil, false},
 	}
 	for _, test := range checks {

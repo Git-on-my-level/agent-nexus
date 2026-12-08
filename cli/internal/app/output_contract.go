@@ -371,9 +371,6 @@ func deriveErrorActions(command string, err *errnorm.Error) (actions []output.Ne
 			}
 		}
 	}
-	if command == "pm card" || command == "pm propose" {
-		return []output.NextAction{action("Read pinned cards", "anx", "pm", "context")}
-	}
 	if err.Code == "not_found" || strings.HasSuffix(err.Code, "_not_found") {
 		parts := strings.Fields(command)
 		if len(parts) > 0 {

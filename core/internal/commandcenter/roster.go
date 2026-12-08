@@ -20,9 +20,21 @@ func (s SQLIdentities) ListAgents(ctx context.Context) ([]Identity, error) {
 func (s SQLIdentities) ListAgentsBounded(ctx context.Context, limit int) ([]Identity, error) {
 	return s.listAgents(ctx, limit)
 }
+
+// ListAgentsByActor reads only the named actors through idx_agents_actor, so
+// a caller that knows its agents never scans the workspace agent table.
+func (s SQLIdentities) ListAgentsByActor(ctx context.Context, actorIDs []string) ([]Identity, error) {
+	if len(actorIDs) == 0 {
+		return []Identity{}, nil
+	}
+	raw, _ := json.Marshal(actorIDs)
+	return s.listAgentsWhere(ctx, ` AND a.actor_id IN (SELECT value FROM json_each(?))`, []any{string(raw)}, 0)
+}
 func (s SQLIdentities) listAgents(ctx context.Context, limit int) ([]Identity, error) {
+	return s.listAgentsWhere(ctx, "", nil, limit)
+}
+func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args []any, limit int) ([]Identity, error) {
 	suffix := ""
-	args := []any{}
 	if limit > 0 {
 		suffix = " LIMIT ?"
 		args = append(args, limit)
@@ -42,7 +54,7 @@ func (s SQLIdentities) listAgents(ctx context.Context, limit int) ([]Identity, e
         LEFT JOIN host_bridge_presence bp ON bp.host_id=h.id
         LEFT JOIN host_bridge_jobs bj ON bj.host_id=h.id AND bj.actor_id=a.actor_id AND bj.kind='wake'
 		LEFT JOIN host_exclusions hx ON hx.host_id=ha.host_id AND hx.name=ha.name
-		WHERE COALESCE(json_extract(a.metadata_json,'$.principal_kind'),'agent')='agent'
+		WHERE COALESCE(json_extract(a.metadata_json,'$.principal_kind'),'agent')='agent'`+filter+`
 		ORDER BY a.username`+suffix, args...)
 	if e != nil {
 		return nil, e
@@ -191,6 +203,28 @@ func (s *Store) CollectionRoster(ctx context.Context, now time.Time) ([]Summary,
 func (s *Store) roster(ctx context.Context, now time.Time, limit int) ([]Summary, bool, error) {
 	return s.rosterMode(ctx, now, limit, false)
 }
+
+// RosterForActors returns liveness (bridge, presence, latest run and event) for
+// at most limit named actors. It seeks each actor by index and skips the ask
+// and card enrichment, so its cost follows the caller's actor set, never the
+// workspace roster. Unknown or human actors are omitted.
+func (s *Store) RosterForActors(ctx context.Context, actorIDs []string, limit int, now time.Time) ([]Summary, error) {
+	byActor, ok := s.Identities.(interface {
+		ListAgentsByActor(context.Context, []string) ([]Identity, error)
+	})
+	if !ok || len(actorIDs) == 0 || limit <= 0 {
+		return []Summary{}, nil
+	}
+	if len(actorIDs) > limit {
+		actorIDs = actorIDs[:limit]
+	}
+	identities, e := byActor.ListAgentsByActor(ctx, actorIDs)
+	if e != nil {
+		return nil, e
+	}
+	out, _, e := s.enrichRoster(ctx, now, identities, limit, true, false, true)
+	return out, e
+}
 func (s *Store) rosterMode(ctx context.Context, now time.Time, limit int, collection bool) ([]Summary, bool, error) {
 	var identities []Identity
 	var e error
@@ -201,11 +235,21 @@ func (s *Store) rosterMode(ctx context.Context, now time.Time, limit int, collec
 	} else {
 		identities, e = s.Identities.ListAgents(ctx)
 	}
+	if e != nil {
+		return nil, false, e
+	}
 	partial := false
 	if limit > 0 && len(identities) > limit {
 		partial = true
 		identities = identities[:limit]
 	}
+	return s.enrichRoster(ctx, now, identities, limit, collection, partial, false)
+}
+
+// enrichRoster adds presence, run and event liveness to identities; liveOnly
+// skips the ask and card enrichment that only the roster state needs.
+func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Identity, limit int, collection, partial, liveOnly bool) ([]Summary, bool, error) {
+	var e error
 	ids, actors := []string{}, []string{}
 	for _, v := range identities {
 		ids = append(ids, v.AgentID)
@@ -213,9 +257,6 @@ func (s *Store) rosterMode(ctx context.Context, now time.Time, limit int, collec
 	}
 	idJSON, _ := json.Marshal(ids)
 	actorJSON, _ := json.Marshal(actors)
-	if e != nil {
-		return nil, false, e
-	}
 	out := make([]Summary, len(identities))
 	index := map[string]int{}
 	for i, v := range identities {
@@ -327,6 +368,9 @@ func (s *Store) rosterMode(ctx context.Context, now time.Time, limit int, collec
 	rows.Close()
 	if e != nil {
 		return nil, false, e
+	}
+	if liveOnly {
+		return out, partial, nil
 	}
 	identityJSON, _ := json.Marshal(identities)
 	var asks []OpenAsk

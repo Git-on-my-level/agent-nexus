@@ -166,7 +166,7 @@ func StructuredSQLArguments(query string) map[int]bool {
 		}
 	}
 	structured := func(col string) bool {
-		return strings.HasSuffix(col, "_json") || table == "pm_records" && col == "body" || strings.HasPrefix(table, "series_") && col == "labels"
+		return strings.HasSuffix(col, "_json") || strings.HasPrefix(table, "series_") && col == "labels"
 	}
 	mark := func(expr []sqlValueToken, col string) {
 		if !structured(col) {

@@ -520,8 +520,8 @@ func TestResourceAccessMigrationRepairsLegacyProseAndUnknownRollups(t *testing.T
 				t.Fatal(err)
 			}
 			for _, actor := range []string{"owner", "selected-pm", "stranger", "unauthorized-agent"} {
-				scope := primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: actor, PMActorID: "selected-pm"})
-				allowed := actor == "owner" || actor == "selected-pm"
+				scope := primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: actor})
+				allowed := actor == "owner"
 				if got := s.CanAccessResource(scope, "document", copy["id"].(string)); got != allowed {
 					t.Fatalf("upgraded prose access %s: %v", actor, got)
 				}

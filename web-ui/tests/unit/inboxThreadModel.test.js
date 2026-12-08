@@ -1,0 +1,432 @@
+import { describe, expect, it } from "vitest";
+import {
+  cutIndex,
+  deadlineCue,
+  deliveredCopy,
+  filtersOn,
+  initials,
+  isOpenProposal,
+  matchesThread,
+  mentionQuery,
+  mentionedAgentIds,
+  nextRowKey,
+  normalizeCounts,
+  normalizeMailbox,
+  presenceOf,
+  proposalOptions,
+  proposalVerb,
+  relTime,
+  rowCue,
+  rowKey,
+  rowMeta,
+  sameTurn,
+  snoozePresets,
+  sortThreads,
+  splitRowKey,
+  stakesItems,
+  sumCounts,
+  timelineFold,
+  waitState,
+} from "../../src/lib/inboxThreadModel.js";
+
+const NOW = Date.parse("2026-12-07T15:00:00Z");
+const iso = (minutesAgo) => new Date(NOW - minutesAgo * 60_000).toISOString();
+const claude = {
+  id: "actor:claude",
+  display: "claude",
+  host: "dev-box",
+  wake_state: "online",
+  active_run: null,
+};
+const deepseek = {
+  id: "actor:deepseek",
+  display: "deepseek",
+  host: "m1",
+  wake_state: "offline",
+  active_run: null,
+};
+const hermes = {
+  id: "actor:hermes",
+  display: "hermes",
+  host: "m4",
+  wake_state: "answer_only",
+  active_run: null,
+};
+const human = { id: "actor:me", display: "me", kind: "human" };
+const agent = (a) => ({ ...a, kind: "agent" });
+
+describe("turn grammar", () => {
+  it("shows a live dot and elapsed time while the agent runs", () => {
+    const w = waitState(
+      {
+        owner_agent: claude,
+        delivery: { state: "running", started_at: iso(2) },
+      },
+      NOW,
+    );
+    expect(w).toMatchObject({ dot: "is-live", row: "working 2m", tone: "ok" });
+    expect(w.head).toBe("claude is working");
+  });
+
+  it("falls back to the owner's active run when delivery is unknown", () => {
+    const w = waitState(
+      { owner_agent: { ...claude, active_run: { started_at: iso(1) } } },
+      NOW,
+    );
+    expect(w.dot).toBe("is-live");
+  });
+
+  it("marks queued work behind an offline bridge as danger", () => {
+    const w = waitState(
+      {
+        owner_agent: deepseek,
+        delivery: { state: "queued", target_host: "m1" },
+      },
+      NOW,
+    );
+    expect(w).toMatchObject({
+      dot: "is-danger",
+      row: "queued, bridge offline",
+      tone: "danger",
+    });
+    expect(w.head).toBe("Queued until m1 reconnects");
+  });
+
+  it("says check-in agents answer later and delivered otherwise", () => {
+    expect(waitState({ owner_agent: hermes }, NOW).row).toBe(
+      "delivered, answers on check-in",
+    );
+    expect(
+      waitState({ owner_agent: claude, delivery: { state: "delivered" } }, NOW),
+    ).toMatchObject({
+      dot: "is-ring",
+      row: "delivered",
+    });
+    expect(
+      waitState({ owner_agent: claude, delivery: { state: "failed" } }, NOW)
+        .row,
+    ).toBe("delivery failed");
+  });
+});
+
+describe("row cues", () => {
+  it("picks the single highest-priority cue", () => {
+    expect(
+      rowCue({ owner_agent: deepseek, stakes: { irreversible: true } }, NOW),
+    ).toEqual({
+      text: "bridge offline",
+      tone: "danger",
+    });
+    expect(
+      rowCue(
+        {
+          owner_agent: claude,
+          decide_by: iso(120),
+          stakes: { irreversible: true },
+        },
+        NOW,
+      ),
+    ).toEqual({
+      text: "overdue 2h 0m",
+      tone: "danger",
+    });
+    expect(
+      rowCue(
+        {
+          owner_agent: claude,
+          stakes: { irreversible: true, cost: "+$180/mo" },
+        },
+        NOW,
+      ).text,
+    ).toBe("irreversible");
+    expect(
+      rowCue({ owner_agent: claude, stakes: { cost: "+$180/mo" } }, NOW),
+    ).toEqual({
+      text: "+$180/mo",
+      tone: "warn",
+    });
+    expect(
+      rowCue({ owner_agent: claude, has_open_proposal: true }, NOW).text,
+    ).toBe("needs a decision");
+    expect(rowCue({ owner_agent: claude, blocks_count: 3 }, NOW)).toEqual({
+      text: "blocks 3",
+      tone: "warn",
+    });
+    expect(rowCue({ owner_agent: claude }, NOW)).toBeNull();
+  });
+
+  it("warns when a deadline is under a day away", () => {
+    const soon = deadlineCue(new Date(NOW + 3 * 3600_000).toISOString(), NOW);
+    expect(soon.tone).toBe("warn");
+    expect(soon.text.startsWith("due ")).toBe(true);
+    expect(deadlineCue("", NOW)).toBeNull();
+  });
+
+  it("describes each mailbox in its own words", () => {
+    expect(
+      rowMeta({ mailbox: "inbox", unread: true, owner_agent: claude }, NOW),
+    ).toEqual({
+      text: "",
+      tone: "",
+      dot: "is-accent",
+    });
+    expect(
+      rowMeta(
+        {
+          mailbox: "waiting",
+          owner_agent: claude,
+          delivery: { state: "delivered" },
+        },
+        NOW,
+      ).dot,
+    ).toBe("is-ring");
+    expect(rowMeta({ mailbox: "done" }, NOW).text).toBe("resolved");
+    expect(rowMeta({ mailbox: "snoozed", snoozed_until: "" }, NOW).text).toBe(
+      "snoozed",
+    );
+    expect(
+      rowMeta(
+        { mailbox: "snoozed", snoozed_until: iso(-60) },
+        NOW,
+      ).text.startsWith("until "),
+    ).toBe(true);
+  });
+});
+
+describe("timeline fold", () => {
+  const entries = [
+    { id: "m1", kind: "message", actor: agent(claude), created_at: iso(60) },
+    {
+      id: "p1",
+      kind: "proposal",
+      actor: agent(claude),
+      created_at: iso(59),
+      superseded_by: "p2",
+    },
+    { id: "m2", kind: "message", actor: human, created_at: iso(50) },
+    { id: "s1", kind: "system", subtype: "started", created_at: iso(49) },
+    { id: "m3", kind: "message", actor: agent(claude), created_at: iso(10) },
+    {
+      id: "p2",
+      kind: "proposal",
+      actor: agent(claude),
+      created_at: iso(10),
+      status: "open",
+      revision: 2,
+    },
+  ];
+
+  it("starts the reader at the agent message leading to the open proposal", () => {
+    expect(cutIndex(entries)).toBe(4);
+    expect(timelineFold(entries, false)).toEqual({
+      collapsible: true,
+      hidden: 3,
+      start: 4,
+    });
+    expect(timelineFold(entries, true).start).toBe(0);
+  });
+
+  it("never folds a short thread", () => {
+    expect(timelineFold(entries.slice(4), false)).toEqual({
+      collapsible: false,
+      hidden: 0,
+      start: 0,
+    });
+  });
+
+  it("treats a message and the proposal right after it as one turn", () => {
+    expect(sameTurn(entries[4], entries[5])).toBe(true);
+    expect(sameTurn(entries[0], entries[1])).toBe(false);
+    expect(sameTurn(entries[2], entries[5])).toBe(false);
+  });
+
+  it("names the proposal verb", () => {
+    expect(proposalVerb(entries[1])).toBe("proposed");
+    expect(proposalVerb(entries[5])).toBe("revised the proposal");
+    expect(proposalVerb({ kind: "proposal", status: "open" })).toBe(
+      "needs your call",
+    );
+    expect(isOpenProposal({ kind: "proposal", status: "answered" })).toBe(
+      false,
+    );
+  });
+});
+
+describe("proposal options", () => {
+  it("reads labelled options and marks the recommendation", () => {
+    const options = proposalOptions({
+      recommendation: "Ship to 5%",
+      proposals: [{ label: "Ship to 5%", detail: "Ramp later" }, "Hold"],
+    });
+    expect(options).toEqual([
+      { label: "Ship to 5%", detail: "Ramp later", recommended: true },
+      { label: "Hold", detail: "", recommended: false },
+    ]);
+  });
+
+  it("builds options from a recommendation and alternatives", () => {
+    const options = proposalOptions({
+      recommendation: { text: "Approve" },
+      alternatives: ["Decline"],
+    });
+    expect(options.map((o) => [o.label, o.recommended])).toEqual([
+      ["Approve", true],
+      ["Decline", false],
+    ]);
+  });
+
+  it("lists stakes with tone", () => {
+    expect(stakesItems({ irreversible: true, cost: "$44.94" })).toEqual([
+      { text: "Irreversible", tone: "danger" },
+      { text: "$44.94", tone: "warn" },
+    ]);
+    expect(stakesItems(null)).toEqual([]);
+  });
+});
+
+describe("list helpers", () => {
+  const rows = [
+    {
+      key: "a",
+      thread_id: "a",
+      mailbox: "inbox",
+      subject: "BLE floor",
+      unread: true,
+      owner_agent: claude,
+      last_activity_at: iso(5),
+    },
+    {
+      key: "b",
+      thread_id: "b",
+      mailbox: "waiting",
+      subject: "ClickHouse tier",
+      owner_agent: deepseek,
+      last_activity_at: iso(1),
+    },
+    {
+      key: "c",
+      thread_id: "c",
+      mailbox: "inbox",
+      subject: "Renew domain",
+      has_open_proposal: true,
+      owner_agent: hermes,
+      last_activity_at: iso(30),
+    },
+  ];
+
+  it("sorts newest first and filters locally", () => {
+    expect(sortThreads(rows).map((r) => r.key)).toEqual(["b", "a", "c"]);
+    expect(
+      rows.filter((r) => matchesThread(r, { q: "click" })).map((r) => r.key),
+    ).toEqual(["b"]);
+    expect(
+      rows.filter((r) => matchesThread(r, { q: "CLAUDE" })).map((r) => r.key),
+    ).toEqual(["a"]);
+    expect(
+      rows
+        .filter((r) => matchesThread(r, { filters: { unread: true } }))
+        .map((r) => r.key),
+    ).toEqual(["a"]);
+    expect(
+      rows
+        .filter((r) => matchesThread(r, { filters: { proposal: true } }))
+        .map((r) => r.key),
+    ).toEqual(["c"]);
+    expect(
+      rows
+        .filter((r) => matchesThread(r, { filters: { blocked: true } }))
+        .map((r) => r.key),
+    ).toEqual(["b"]);
+    expect(filtersOn({ unread: false })).toBe(false);
+  });
+
+  it("finds the next row still in the mailbox, wrapping once", () => {
+    const list = sortThreads(rows);
+    expect(nextRowKey(list, "a", "inbox")).toBe("c");
+    expect(nextRowKey(list, "c", "inbox")).toBe("a");
+    expect(nextRowKey([rows[0]], "a", "inbox")).toBe("");
+  });
+
+  it("round-trips composite row keys", () => {
+    const key = rowKey("acme/omi", "thread_1");
+    expect(key).toBe("acme/omi|thread_1");
+    expect(splitRowKey(key)).toEqual({
+      workspaceKey: "acme/omi",
+      threadId: "thread_1",
+    });
+    expect(splitRowKey("bare")).toEqual({ workspaceKey: "", threadId: "bare" });
+  });
+
+  it("normalizes and sums counts", () => {
+    expect(normalizeCounts({ inbox: 2, waiting: -1, done: "3" })).toEqual({
+      inbox: 2,
+      waiting: 0,
+      snoozed: 0,
+      done: 3,
+      waiting_active: 0,
+    });
+    expect(
+      sumCounts([{ inbox: 2, waiting_active: 1 }, { inbox: 1 }]).inbox,
+    ).toBe(3);
+    expect(normalizeMailbox("nope")).toBe("inbox");
+  });
+
+  it("formats compact times", () => {
+    expect(relTime(iso(0.2), NOW)).toBe("now");
+    expect(relTime(iso(5), NOW)).toBe("5m");
+    expect(relTime(iso(180), NOW)).toBe("3h");
+    expect(relTime(iso(60 * 30), NOW)).toBe("Yesterday");
+    expect(relTime("garbage", NOW)).toBe("");
+  });
+});
+
+describe("recipients and mentions", () => {
+  it("maps wake state to presence", () => {
+    expect(presenceOf(claude)).toEqual({ dot: "is-accent", label: "online" });
+    expect(presenceOf(hermes).dot).toBe("is-ring");
+    expect(presenceOf(null).label).toBe("bridge offline");
+    expect(initials("David Zhang")).toBe("DZ");
+  });
+
+  it("finds the @token at the caret", () => {
+    expect(mentionQuery("ask @cl", 7)).toEqual({ q: "cl", start: 4 });
+    expect(mentionQuery("email@x", 7)).toBeNull();
+    expect(mentionQuery("@", 1)).toEqual({ q: "", start: 0 });
+  });
+
+  it("lists mentioned agents except the recipient", () => {
+    const agents = [claude, deepseek, hermes];
+    expect(
+      mentionedAgentIds("@claude and @Hermes, please", agents, "actor:claude"),
+    ).toEqual(["actor:hermes"]);
+    expect(mentionedAgentIds("no mentions", agents)).toEqual([]);
+  });
+
+  it("confirms delivery honestly", () => {
+    expect(deliveredCopy(claude)).toEqual({
+      text: "Sent to claude on dev-box. Moved to Waiting.",
+      tone: "",
+    });
+    expect(deliveredCopy(deepseek).tone).toBe("warn");
+    expect(deliveredCopy(hermes).text).toContain("next check-in");
+  });
+});
+
+describe("snooze presets", () => {
+  it("offers later today, tomorrow morning and next Monday", () => {
+    const monday = new Date(2026, 11, 7, 10, 0).getTime();
+    const presets = snoozePresets(monday);
+    expect(presets.map((p) => p.id)).toEqual(["later", "tomorrow", "week"]);
+    const later = new Date(presets[0].until);
+    expect(later.getDate()).toBe(7);
+    const tomorrow = new Date(presets[1].until);
+    expect([tomorrow.getDate(), tomorrow.getHours()]).toEqual([8, 9]);
+    const week = new Date(presets[2].until);
+    expect([week.getDay(), week.getDate()]).toEqual([1, 14]);
+  });
+
+  it("moves 'later today' past the evening when it is already late", () => {
+    const late = new Date(2026, 11, 7, 17, 30).getTime();
+    expect(Date.parse(snoozePresets(late)[0].until) - late).toBe(3 * 3600_000);
+  });
+});

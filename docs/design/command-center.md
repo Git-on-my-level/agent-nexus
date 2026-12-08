@@ -1,5 +1,12 @@
 # Command center: host identity, runs, and operator ergonomics
 
+> **Historical (2026-09-27 implementation brief).** Current product truth is
+> [Inbox and Watch](../architecture/foundation.md). Primary nav is Inbox and
+> Watch. `web-ui/src/lib/pm/presentation.js` does not exist; work presentation
+> lives in `web-ui/src/lib/work/presentation.js` and is not the Inbox. Threads
+> under Diagnostics are the backing-timeline inspector. Do not treat the nav
+> notes below as the current map.
+
 Status: approved for implementation (2026-09-27). Owner: operator. This is the
 shared brief for every workstream on the `command-center` integration branch. When a
 workstream makes a decision this document does not cover, record it in the "Workstream
@@ -411,12 +418,17 @@ routes remain.
 - **Source-key dedupe picks the row whose reader works**, then the most recent good read,
   then the oldest. All folded mirrors are listed on the kept task's page with their read
   state (not only mirrors with distinct evidence: telling that apart would need each
-  mirror's observations on every table load). Files: `lib/pm/presentation.js`.
+  mirror's observations on every table load). The file named in the original
+  note, `lib/pm/presentation.js`, is gone. Source-key dedupe now lives in
+  `web-ui/src/lib/work/presentation.js`. That module is the work table, not the Inbox.
 - **Docs list drops comment counts entirely.** Core has no per-reader unread state for
   docs, so a count cannot mean "new". The version chip stays; the "Versions" metric and
   the metric strip component are deleted.
-- **Audit moved from Settings to Diagnostics.** Settings is Access, Secrets,
-  Integrations; Diagnostics is Audit, Threads. Same grouping on `/more` and in ⌘K.
+- **Audit moved from Settings to Diagnostics.** The secondary menu is still
+  Settings (Access, Secrets, Integrations, and later Notifications) and
+  Diagnostics (Audit, plus Threads as the backing-timeline inspector). Primary
+  nav is Inbox and Watch, not that Diagnostics pair. The same secondary
+  grouping is on `/more` and in ⌘K.
 - **⌘K owns the letter shortcuts it shows** (G then I/T/D; M, A, O on a task; E on a
   doc) via a capture-phase window listener in `CommandPalette.svelte`, so "G then T" wins
   over the Tasks page's "T" and the layout file needed no change for shortcuts. Done is

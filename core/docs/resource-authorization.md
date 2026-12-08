@@ -58,9 +58,8 @@ repeated CTE references that duplicate the ownership graph during SQLite
 preparation. Read selector checks reuse the epoch-validated request snapshot;
 transactional mutation checks, including Overview visits, always evaluate their
 current graph. Read closures may be shared only with bounded storage keyed by
-database identity, ActorID, PMActorID and authorization epoch. Every consuming
+database identity, ActorID, and authorization epoch. Every consuming
 statement must retain epoch validation and canonical fallback.
-PM principal caches protect routing state only; authority I/O stays outside shared locks.
 Use the registered SQLite driver so the reference scalar functions are available
 to imports. Structured JSON contributes atoms, not whole container serialization;
 scalar text preserves even JSON-shaped IDs. Keep this distinction in new fields.

@@ -12,25 +12,28 @@ single/bulk lifecycle recovery are migrated; the remaining audit below is still
 open. These migrations do not claim whole-UI acceptance.
 
 SCA-781 permits reviewable stages. The existing changes cover the human-attention
-response path, the production timeout trigger, shared discussion composers, Inbox Decide answers, attachment uploads, task creation and document authoring. It does not claim that every UI
+response path, the production timeout trigger, shared discussion composers, Inbox thread answers, attachment uploads, task creation and document authoring. It does not claim that every UI
 mutation already satisfies the invariant.
 
 | Stage                            | Coverage                                                                                                                                               | Acceptance gate                                                                                                                                                           |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inbox response foundation        | Freeform responses, suggested picks, acknowledgement/access/review outcomes, and context notes in both Inbox surfaces                                  | IndexedDB/journal recovery, persisted requests, original-key retries, attention UX, cross-tab lock, privacy cleanup, timeout/524/offline/reload/duplicate tests           |
 | Discussion foundation            | Shared thread, topic, card and document replies/comments, including reply targets and selected-quote anchors                                           | Atomic message-event replay, durable composer context, shared scope lock, exact-key recovery and attention UX                                                             |
-| Decide foundation                | Inbox Decide decision responses                                                                                                                        | Reusable mutation outbox adapters; atomic replay audit for event creation, document/card comments and Decide decisions; same recovery tests per adapter                   |
+| Decide foundation                | Inbox thread decision responses (`DecisionBlock` in the thread, `DecisionCard` on the initiative page)                                                 | Reusable mutation outbox adapters; atomic replay audit for event creation, document/card comments and thread decisions; same recovery tests per adapter                   |
 | Attachment foundation            | Inbox and discussion file selections, upload bytes and completed refs                                                                                  | Atomic upload replay, original-byte/key recovery, storage denial, downloadable failures and privacy fences                                                                |
 | Task/document authoring          | New tasks; new documents, document descriptions, revisions and inline titles                                                                           | Atomic nested mutation/replay, frozen original concurrency tokens, reload/offline/attention recovery and explicit rebase                                                  |
 | Existing card/settings authoring | Assignment, moves/completion evidence, initiative creation and notification channel fields are already migrated; no card-content or plan editor exists | Existing adapter recovery gates; do not add editors merely to claim migration                                                                                             |
 | Remaining authoring              | Host exclusion names now have durable drafts; access, setup, secrets and other unaudited mutations remain explicit exceptions                          | Explicit draft target keys, replay-safe server endpoints, every mutation in the outbox, complete surface inventory guard (expanded here; remaining exceptions still open) |
 
-Decide replaced both Inbox surfaces. `DecisionCard` keeps the Inbox response
-foundation unchanged: proposal taps and replies go through
+Threaded Inbox is the attention surface again. `/decide` redirects to `/inbox`.
+`DecisionBlock` inside `InboxShell` and `DecisionCard` on the initiative page
+keep the Inbox response foundation: proposal taps and replies go through
 `inboxResponseQueue.js` (persisted before the undo window, original key on
-retry), the reply draft keeps the `inbox:<item-id>:reply` key on the list, the
-permalink and the initiative page, and a Decide decision answer goes through
-`enqueuePmDecisionAnswer`, which refuses to send when it cannot persist.
+retry). A pick or reply moves the thread to Waiting and does not auto-advance
+or resolve; Resolve is a separate explicit action. A thread decision answer
+goes through `enqueuePmDecisionAnswer`, which refuses to send when it cannot
+persist. The reply draft key stays scoped to the item on the thread and on
+the initiative page.
 Placement moves (the Initiatives board, the command palette) use
 `enqueueTaskMove`; the swimlane board's moves, folds and "Make it an
 initiative" use `enqueueGrouping`. Work moves send the persisted outbox key
@@ -42,8 +45,9 @@ translate to root or Unsorted moves with their saved identity and a reason
 sent as moves under their parent with `replay_as: "work.group"`, so core
 replays them under the original `work.group` receipt scope (`groupingSendBody`
 in `groupingPlan.js`). New promotions have an editable reason.
-`tests/e2e/decide.spec.js` covers
-one-tap answers, undo and drafts across the list and the permalink.
+The durability contract for a thread answer is `inboxResponseQueue.js`.
+`tests/e2e/decide.spec.js` still opens the old `/decide` list; it is not
+coverage of `/inbox`.
 
 The full invariant remains incomplete. Do not enable blind retries
 for an unaudited endpoint: an HTTP timeout can occur after the mutation committed.

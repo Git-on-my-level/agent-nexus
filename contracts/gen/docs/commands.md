@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `279`
+- Commands: `292`
 
 ## `access.index.status`
 
@@ -2289,6 +2289,32 @@ Generated from `contracts/anx-openapi.yaml`.
 - Output: Returns `{ results: [{ index, status, http_status?, response?, error? }] }` in request order.
 - Agent notes: Needs a signed-in human session, like inbox respond. Each item replays by its own idempotency_key, so resending a chunk after an ambiguous failure is safe; send deferred items again.
 
+## `inbox.settings.get`
+
+- CLI path: `inbox settings get`
+- HTTP: `GET /inbox/settings`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `none`
+- Why: Know who a new message goes to by default.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_token`
+- Output: Returns `{ default_recipient_actor_id, updated_at }`.
+- Agent notes: Read-only; safe to call before composing.
+
+## `inbox.settings.update`
+
+- CLI path: `inbox settings update`
+- HTTP: `PUT /inbox/settings`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: Let compose pre-fill the usual agent.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `human_required`, `invalid_token`, `invalid_request`
+- Output: Returns `{ default_recipient_actor_id, updated_at }`.
+- Agent notes: Needs a signed-in human session.
+
 ## `inbox.stream`
 
 - CLI path: `inbox stream`
@@ -2313,6 +2339,149 @@ Generated from `contracts/anx-openapi.yaml`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Output: Returns `{ open_ask_count, asks, truncated, generated_at }`; shared human asks visible to the caller, not agent answer notifications. truncated is true when open_ask_count is greater than the returned asks page.
 - Agent notes: Uses current workspace permissions; limit 0 returns the count only. No cross-workspace identity.
+
+## `inbox.threads.create`
+
+- CLI path: `inbox threads create`
+- HTTP: `POST /inbox/threads`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: Start a new conversation with one agent (or with the human) without filing a decision ask.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns `InboxThreadDetail`.
+- Agent notes: Agents normally open a thread with `anx ask` when they need a decision; compose is for conversation.
+
+## `inbox.threads.decide`
+
+- CLI path: `inbox threads decide`
+- HTTP: `POST /inbox/threads/{thread_id}/decide`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: Answer the agent's proposal in place without leaving the thread.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns `InboxThreadDetail`.
+- Agent notes: Needs a signed-in human session, like inbox respond. Reuse request_key after an ambiguous failure.
+
+## `inbox.threads.fork`
+
+- CLI path: `inbox threads fork`
+- HTTP: `POST /inbox/threads/{thread_id}/fork`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: Split a side topic into its own conversation.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns `InboxThreadDetail` of the child.
+- Agent notes: request_key replays the original child thread.
+
+## `inbox.threads.get`
+
+- CLI path: `inbox threads get`
+- HTTP: `GET /inbox/threads/{thread_id}`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `none`
+- Why: Everything an agent or human needs to continue a conversation in one read.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_token`, `not_found`
+- Output: Returns `InboxThreadDetail`.
+- Agent notes: Run this when woken on a thread, then answer with inbox threads reply.
+
+## `inbox.threads.list`
+
+- CLI path: `inbox threads list`
+- HTTP: `GET /inbox/threads`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `none`
+- Why: One bounded read gives the human (or a hosted fan-out) the active conversations, mailbox counts, recipients and the default recipient.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`
+- Output: Returns `{ threads, counts, default_recipient_actor_id, agents, next_cursor }`.
+- Agent notes: Bounded page; follow next_cursor. Counts are capped at 1000 per mailbox.
+
+## `inbox.threads.read`
+
+- CLI path: `inbox threads read`
+- HTTP: `POST /inbox/threads/{thread_id}/read`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: Keep the unread filter accurate.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `not_found`
+- Output: Returns `{ thread_id, unread }`.
+- Agent notes: Idempotent; sets the flag to the given value.
+
+## `inbox.threads.reopen`
+
+- CLI path: `inbox threads reopen`
+- HTTP: `POST /inbox/threads/{thread_id}/reopen`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: Bring a finished conversation back.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns `InboxThreadDetail`.
+- Agent notes: request_key replays the original result.
+
+## `inbox.threads.reply`
+
+- CLI path: `inbox threads reply`
+- HTTP: `POST /inbox/threads/{thread_id}/reply`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: Continue the conversation; the turn passes to the other side.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns `InboxThreadDetail`.
+- Agent notes: Agents reply with resolve=true when the conversation needs nothing more from the human.
+
+## `inbox.threads.reroute`
+
+- CLI path: `inbox threads reroute`
+- HTTP: `POST /inbox/threads/{thread_id}/reroute`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: Move a conversation to an agent that is online or better placed.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns `InboxThreadDetail`.
+- Agent notes: The new agent is woken once per request_key.
+
+## `inbox.threads.resolve`
+
+- CLI path: `inbox threads resolve`
+- HTTP: `POST /inbox/threads/{thread_id}/resolve`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: Mark the conversation finished.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns `InboxThreadDetail`.
+- Agent notes: Resolving never answers an open proposal.
+
+## `inbox.threads.snooze`
+
+- CLI path: `inbox threads snooze`
+- HTTP: `POST /inbox/threads/{thread_id}/snooze`
+- Stability: `beta`
+- Surface: `projection`
+- Input mode: `json-body`
+- Why: Hide a thread until later.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `invalid_token`, `invalid_request`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
+- Output: Returns `InboxThreadDetail`.
+- Agent notes: Send until null to unsnooze.
 
 ## `integrations.bind`
 

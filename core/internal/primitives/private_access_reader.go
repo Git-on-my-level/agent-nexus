@@ -77,19 +77,15 @@ func privateAccessVisible(scope AccessScope, kind, id string) string {
 
 func privateAccessOwnerVisible(scope AccessScope, kind, id string) string {
 	// There is at most one allowed conditional label for an ordinary reader
-	// in this PK range. A matching PM self-scope uses the unconditional key.
+	// in this PK range.
 	return `NOT EXISTS(SELECT 1 FROM main.ra_private_closure own WHERE own.kind=` + kind +
 		` AND own.id=CAST(` + id + ` AS TEXT) AND (` + candidateRootConstraintSQL(scope, "own") + `))`
 }
 
 func privateAccessActive(scope AccessScope) string {
-	active := `EXISTS(SELECT 1 FROM main.ra_private_roots p WHERE p.unconditional=1)`
-	if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-		actor := "'" + strings.ReplaceAll(scope.ActorID, "'", "''") + "'"
-		base := `EXISTS(SELECT 1 FROM main.ra_private_roots p WHERE p.unconditional=0 AND p.owner`
-		active += " OR " + base + "<" + actor + ") OR " + base + ">" + actor + ")"
-	}
-	return "(" + active + ")"
+	actor := "'" + strings.ReplaceAll(scope.ActorID, "'", "''") + "'"
+	base := `EXISTS(SELECT 1 FROM main.ra_private_roots p WHERE p.unconditional=0 AND p.owner`
+	return "(" + `EXISTS(SELECT 1 FROM main.ra_private_roots p WHERE p.unconditional=1)` + " OR " + base + "<" + actor + ") OR " + base + ">" + actor + "))"
 }
 
 func privateAccessCleanRef(scope AccessScope, value string, folded bool) string {
@@ -129,13 +125,10 @@ SELECT 1 FROM json_each(` + atoms + `) j WHERE NOT (` + privateAccessCleanAtom(s
 // The three disjoint index ranges skip labels the reader is allowed to see.
 func privateAccessDeniedLabels(scope AccessScope) string {
 	base := `SELECT kind,id FROM main.ra_private_closure INDEXED BY ra_private_closure_owner WHERE ` + privateAccessOn
-	labels := base + ` AND unconditional=1`
-	if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-		actor := "'" + strings.ReplaceAll(scope.ActorID, "'", "''") + "'"
-		labels += ` UNION ALL ` + base + ` AND unconditional=0 AND owner<` + actor +
-			` UNION ALL ` + base + ` AND unconditional=0 AND owner>` + actor
-	}
-	return labels
+	actor := "'" + strings.ReplaceAll(scope.ActorID, "'", "''") + "'"
+	return base + ` AND unconditional=1` +
+		` UNION ALL ` + base + ` AND unconditional=0 AND owner<` + actor +
+		` UNION ALL ` + base + ` AND unconditional=0 AND owner>` + actor
 }
 
 func privateAccessDeniedCTEs(scope AccessScope, released string) string {

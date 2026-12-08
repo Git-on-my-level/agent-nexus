@@ -2230,7 +2230,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "none",
 		Stability:  "beta",
 		Concepts:   []string{"inbox"},
-		Adjacent:   []string{"inbox.list", "inbox.respond", "inbox.respond_many", "inbox.stream", "inbox.summary"},
+		Adjacent:   []string{"inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
 	},
 	{
 		CommandID: "inbox.list",
@@ -2239,7 +2239,7 @@ var CommandRegistry = []CommandSpec{
 		Method:    "GET",
 		Path:      "/inbox",
 		InputMode: "none",
-		Adjacent:  []string{"inbox.get", "inbox.respond", "inbox.respond_many", "inbox.stream", "inbox.summary"},
+		Adjacent:  []string{"inbox.get", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
 	},
 	{
 		CommandID:  "inbox.respond",
@@ -2251,7 +2251,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode:  "json-body",
 		Stability:  "beta",
 		Concepts:   []string{"inbox", "write"},
-		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond_many", "inbox.stream", "inbox.summary"},
+		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
 	},
 	{
 		CommandID: "inbox.respond_many",
@@ -2262,7 +2262,29 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "json-body",
 		Stability: "beta",
 		Concepts:  []string{"inbox", "write"},
-		Adjacent:  []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.stream", "inbox.summary"},
+		Adjacent:  []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID: "inbox.settings.get",
+		CLIPath:   "inbox settings get",
+		Group:     "inbox",
+		Method:    "GET",
+		Path:      "/inbox/settings",
+		InputMode: "none",
+		Stability: "beta",
+		Concepts:  []string{"inbox"},
+		Adjacent:  []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID: "inbox.settings.update",
+		CLIPath:   "inbox settings update",
+		Group:     "inbox",
+		Method:    "PUT",
+		Path:      "/inbox/settings",
+		InputMode: "json-body",
+		Stability: "beta",
+		Concepts:  []string{"inbox", "write"},
+		Adjacent:  []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
 	},
 	{
 		CommandID: "inbox.stream",
@@ -2273,7 +2295,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"inbox"},
-		Adjacent:  []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.summary"},
+		Adjacent:  []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
 	},
 	{
 		CommandID: "inbox.summary",
@@ -2284,7 +2306,137 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "query",
 		Stability: "beta",
 		Concepts:  []string{"inbox"},
-		Adjacent:  []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.stream"},
+		Adjacent:  []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID: "inbox.threads.create",
+		CLIPath:   "inbox threads create",
+		Group:     "inbox",
+		Method:    "POST",
+		Path:      "/inbox/threads",
+		InputMode: "json-body",
+		Stability: "beta",
+		Concepts:  []string{"inbox", "write"},
+		Adjacent:  []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID:  "inbox.threads.decide",
+		CLIPath:    "inbox threads decide",
+		Group:      "inbox",
+		Method:     "POST",
+		Path:       "/inbox/threads/{thread_id}/decide",
+		PathParams: []string{"thread_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox", "write"},
+		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID:  "inbox.threads.fork",
+		CLIPath:    "inbox threads fork",
+		Group:      "inbox",
+		Method:     "POST",
+		Path:       "/inbox/threads/{thread_id}/fork",
+		PathParams: []string{"thread_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox", "write"},
+		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID:  "inbox.threads.get",
+		CLIPath:    "inbox threads get",
+		Group:      "inbox",
+		Method:     "GET",
+		Path:       "/inbox/threads/{thread_id}",
+		PathParams: []string{"thread_id"},
+		InputMode:  "none",
+		Stability:  "beta",
+		Concepts:   []string{"inbox"},
+		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID: "inbox.threads.list",
+		CLIPath:   "inbox threads list",
+		Group:     "inbox",
+		Method:    "GET",
+		Path:      "/inbox/threads",
+		InputMode: "none",
+		Stability: "beta",
+		Concepts:  []string{"inbox"},
+		Adjacent:  []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID:  "inbox.threads.read",
+		CLIPath:    "inbox threads read",
+		Group:      "inbox",
+		Method:     "POST",
+		Path:       "/inbox/threads/{thread_id}/read",
+		PathParams: []string{"thread_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox", "write"},
+		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID:  "inbox.threads.reopen",
+		CLIPath:    "inbox threads reopen",
+		Group:      "inbox",
+		Method:     "POST",
+		Path:       "/inbox/threads/{thread_id}/reopen",
+		PathParams: []string{"thread_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox", "write"},
+		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID:  "inbox.threads.reply",
+		CLIPath:    "inbox threads reply",
+		Group:      "inbox",
+		Method:     "POST",
+		Path:       "/inbox/threads/{thread_id}/reply",
+		PathParams: []string{"thread_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox", "write"},
+		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reroute", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID:  "inbox.threads.reroute",
+		CLIPath:    "inbox threads reroute",
+		Group:      "inbox",
+		Method:     "POST",
+		Path:       "/inbox/threads/{thread_id}/reroute",
+		PathParams: []string{"thread_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox", "write"},
+		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.resolve", "inbox.threads.snooze"},
+	},
+	{
+		CommandID:  "inbox.threads.resolve",
+		CLIPath:    "inbox threads resolve",
+		Group:      "inbox",
+		Method:     "POST",
+		Path:       "/inbox/threads/{thread_id}/resolve",
+		PathParams: []string{"thread_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox", "write"},
+		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.snooze"},
+	},
+	{
+		CommandID:  "inbox.threads.snooze",
+		CLIPath:    "inbox threads snooze",
+		Group:      "inbox",
+		Method:     "POST",
+		Path:       "/inbox/threads/{thread_id}/snooze",
+		PathParams: []string{"thread_id"},
+		InputMode:  "json-body",
+		Stability:  "beta",
+		Concepts:   []string{"inbox", "write"},
+		Adjacent:   []string{"inbox.get", "inbox.list", "inbox.respond", "inbox.respond_many", "inbox.settings.get", "inbox.settings.update", "inbox.stream", "inbox.summary", "inbox.threads.create", "inbox.threads.decide", "inbox.threads.fork", "inbox.threads.get", "inbox.threads.list", "inbox.threads.read", "inbox.threads.reopen", "inbox.threads.reply", "inbox.threads.reroute", "inbox.threads.resolve"},
 	},
 	{
 		CommandID: "integrations.bind",
@@ -4317,12 +4469,64 @@ func (c *Client) InboxRespondMany(ctx context.Context, opts RequestOptions) (*ht
 	return c.Invoke(ctx, "inbox.respond_many", nil, opts)
 }
 
+func (c *Client) InboxSettingsGet(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.settings.get", nil, opts)
+}
+
+func (c *Client) InboxSettingsUpdate(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.settings.update", nil, opts)
+}
+
 func (c *Client) InboxStream(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "inbox.stream", nil, opts)
 }
 
 func (c *Client) InboxSummary(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "inbox.summary", nil, opts)
+}
+
+func (c *Client) InboxThreadsCreate(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.create", nil, opts)
+}
+
+func (c *Client) InboxThreadsDecide(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.decide", pathParams, opts)
+}
+
+func (c *Client) InboxThreadsFork(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.fork", pathParams, opts)
+}
+
+func (c *Client) InboxThreadsGet(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.get", pathParams, opts)
+}
+
+func (c *Client) InboxThreadsList(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.list", nil, opts)
+}
+
+func (c *Client) InboxThreadsRead(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.read", pathParams, opts)
+}
+
+func (c *Client) InboxThreadsReopen(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.reopen", pathParams, opts)
+}
+
+func (c *Client) InboxThreadsReply(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.reply", pathParams, opts)
+}
+
+func (c *Client) InboxThreadsReroute(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.reroute", pathParams, opts)
+}
+
+func (c *Client) InboxThreadsResolve(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.resolve", pathParams, opts)
+}
+
+func (c *Client) InboxThreadsSnooze(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "inbox.threads.snooze", pathParams, opts)
 }
 
 func (c *Client) LeaseAcquire(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {

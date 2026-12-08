@@ -291,7 +291,7 @@
   <header class="space-y-1">
     <a
       class="inline-flex items-center text-micro text-fg-muted hover:text-fg max-lg:min-h-11"
-      href={href("/decide")}>← Decide</a
+      href={href("/inbox")}>← Inbox</a
     >
     <h1 class="m-0 text-title text-fg">How I like to be asked</h1>
     {#if active}
@@ -307,10 +307,10 @@
     {/if}
     {#if waiting}
       <p class="m-0 text-meta">
-        <a class="ui-prose-link" href={href("/decide")}
+        <a class="ui-prose-link" href={href("/inbox")}
           >{waiting === 1
-            ? "1 proposed change is waiting in Decide"
-            : `${waiting} proposed changes are waiting in Decide`}</a
+            ? "1 proposed change is waiting in Inbox"
+            : `${waiting} proposed changes are waiting in Inbox`}</a
         >
       </p>
     {/if}
@@ -319,7 +319,7 @@
   {#if readOnly}
     <InlineAlert variant="warn">
       Only people can change these preferences. Agents can propose a change for
-      you to review in Decide.
+      you to review in Inbox.
     </InlineAlert>
   {/if}
 

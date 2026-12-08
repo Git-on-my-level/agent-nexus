@@ -224,15 +224,15 @@
         placement: "center",
         eyebrow: "60-second tour",
         title: welcomeTitle,
-        body: "Decide is where everything waiting on you lands. Watch shows how each workspace is doing.",
+        body: "Inbox is where everything waiting on you lands. Watch shows how each workspace is doing.",
         primaryLabel: "Take the tour →",
         skipLabel: "Maybe later",
       },
       {
-        selector: '[data-tour="decide"]',
-        eyebrow: `1 of ${total} · Decide`,
-        title: "Decide is every decision waiting on you",
-        body: "Approvals, blocked work and questions from agents land here, newest first. Answer them in place.",
+        selector: '[data-tour="inbox"]',
+        eyebrow: `1 of ${total} · Inbox`,
+        title: "Inbox is everything waiting on you",
+        body: "Approvals, blocked work and questions from agents land here as threads. Answer them in place.",
       },
       {
         selector: '[data-tour="watch"]',
@@ -257,7 +257,7 @@
   });
 
   function shouldOfferTourPath(/** @type {string} */ path) {
-    return path === "/watch" || path === "/decide";
+    return path === "/watch" || path === "/inbox" || path === "/decide";
   }
 
   /**
@@ -366,7 +366,7 @@
     }
 
     if (!shouldOfferTourPath(relPath)) {
-      const dest = workspacePath(organizationSlug, workspaceSlug, "/decide");
+      const dest = workspacePath(organizationSlug, workspaceSlug, "/inbox");
       void goto(dest, { replaceState: true, noScroll: false });
       return;
     }
@@ -406,7 +406,7 @@
     if (tourOpen) return;
     pendingReplay = true;
     if (!shouldOfferTourPath(relPath)) {
-      const dest = workspacePath(organizationSlug, workspaceSlug, "/decide");
+      const dest = workspacePath(organizationSlug, workspaceSlug, "/inbox");
       void goto(dest, { replaceState: false, noScroll: false });
     }
   });

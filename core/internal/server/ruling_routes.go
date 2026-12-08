@@ -12,6 +12,7 @@ func registerRulingRoutes(registerRoute func(string, routeAccessClassifier, http
 	registerAskPolicyRoutes(registerRoute, opts)
 	registerRoute("/inbox/responses", exactRouteAccess(routeAccessWorkspaceBusiness, routeMutationBusiness, http.MethodPost), func(w http.ResponseWriter, r *http.Request) { handleRespondInboxItems(w, r, opts) })
 	registerLifecycleBatchRoutes(registerRoute, opts)
+	registerInboxThreadRoutes(registerRoute, opts)
 
 	registerRoute("/rulings", func(r *http.Request) routeAccessRequirement {
 		switch r.Method {

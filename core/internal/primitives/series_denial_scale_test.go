@@ -100,7 +100,7 @@ func TestSeriesReadsBoundedBehindDeniedWorkspace(t *testing.T) {
 		`SELECT DISTINCT labels FROM series_points WHERE series=? ORDER BY labels`,
 		`SELECT name||'='||COALESCE(last_push,'') FROM series_adapters ORDER BY name`,
 	} {
-		for _, reader := range []primitives.AccessScope{{ActorID: "reader"}, {ActorID: "owner", PMActorID: "owner"}} {
+		for _, reader := range []primitives.AccessScope{{ActorID: "reader"}, {ActorID: "owner"}} {
 			canonical, before := read(primitives.WithAccessScope(ctx, reader), query)
 			candidate, after := read(primitives.WithRequestAccessScope(ctx, reader), query)
 			if canonical != candidate {

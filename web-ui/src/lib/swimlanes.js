@@ -12,7 +12,7 @@ import { isLoop } from "$lib/brief.js";
 /**
  * Columns, left to right, and the stored phases each one holds. A child
  * waiting on the reader sits in `stuck` whatever its phase. Phase names stay
- * owned by `pm/presentation.js`; these are column names. The board heads its
+ * owned by `work/presentation.js`; these are column names. The board heads its
  * done column `heading`: it lists only what finished this week.
  */
 export const LANE_COLUMNS = [

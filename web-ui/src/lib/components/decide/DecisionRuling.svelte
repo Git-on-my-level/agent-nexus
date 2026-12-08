@@ -153,7 +153,7 @@
   {#if target && (!$mutationConfirmations[target] || open)}
     <MutationSendStatus {target} />
   {:else if open && crossWorkspace}
-    <a class="ui-btn-secondary" {href}>Open in Decide</a>
+    <a class="ui-btn-secondary" {href}>Open in Inbox</a>
   {:else if open && canDecide}
     <div class="flex flex-wrap gap-2">
       <button

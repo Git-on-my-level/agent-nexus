@@ -65,7 +65,7 @@ describe("command palette model", () => {
     expect(
       commands.map((c) => [c.label, (c.shortcut || []).join(" ")]),
     ).toEqual([
-      ["Decide", "G D"],
+      ["Inbox", "G D"],
       ["Watch", "G W"],
       ["Access", ""],
       ["Audit", ""],
@@ -80,7 +80,7 @@ describe("command palette model", () => {
       settingsGroups: settingsNavGroups,
     }).map((command) => command.label);
     expect(labels).toEqual([
-      "Decide",
+      "Inbox",
       "Watch",
       "Initiatives",
       "Docs",

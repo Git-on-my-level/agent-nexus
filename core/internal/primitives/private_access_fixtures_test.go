@@ -202,8 +202,7 @@ func assertPrivateShadowFixtureDecisions(t *testing.T, db *sql.DB, readers []pri
 	scoped := resourceaccess.NewDB(db)
 	for _, reader := range readers {
 		scope, installed := accessScopeFrom(reader.old)
-		pmSelf := scope.ActorID != "" && scope.ActorID == scope.PMActorID
-		ownerVisible := !installed || scope.ActorID == "owner" || pmSelf
+		ownerVisible := !installed || scope.ActorID == "owner"
 		placementVisible := !installed || scope.AuthAdmin || scope.ActorID == "recipient"
 		for _, c := range []context.Context{reader.old, reader.new} {
 			for _, tc := range []struct {

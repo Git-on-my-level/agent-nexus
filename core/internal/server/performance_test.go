@@ -282,6 +282,11 @@ func newPerformanceEnv(t *testing.T) performanceEnv {
 	if _, err = ps.AppendEvent(ctx, owner.ActorID, map[string]any{"id": "scale-task-ask", "type": "human_attention_requested", "thread_id": threadID, "refs": []string{"card:" + cardID}, "payload": map[string]any{"subject_ref": "card:" + cardID, "requester_actor_id": agent.ActorID}}); err != nil {
 		t.Fatal(err)
 	}
+	// A composed-style inbox thread keyed by the private target thread gives
+	// GET /inbox/threads/{thread_id} a real point selector.
+	if _, err = db.ExecContext(ctx, `INSERT INTO inbox_thread_state(thread_id,mailbox,turn,subject,last_activity_at,last_actor_id,created_at,anchor_event_id,anchor_thread_id) VALUES(?,'inbox','needs_human','Private scale target',?,?,?,?,?)`, threadID, perfguard.Timestamp, owner.ActorID, perfguard.Timestamp, anyString(event["id"]), threadID); err != nil {
+		t.Fatal(err)
+	}
 	const scaleRuling = "R-20261201-01"
 	_, err = store.ProposeOperatingRuling(ctx, owner.ActorID, primitives.OperatingRulingProposal{
 		RulingID: scaleRuling, Scope: "workspace", Topic: "measure", Title: "Measure rollout",
@@ -513,7 +518,7 @@ func TestPerformanceRoutes(t *testing.T) {
 	baseline := performanceBaselineBudgets(t, allBudgets) // expire pins before the costly corpus
 	fixtureStarted := time.Now().UnixNano()
 	env := preparePerformanceStreamCases(t, newPerformanceEnv(t), allBudgets) // every shard retains the complete privacy selector set
-	for _, selector := range []string{"{board_id}", "{card_id}", "{document_id}", "{artifact_id}", "{event_id}", "{thread_id}", "{topic_id}", "{decision_id}", "{action_id}"} {
+	for _, selector := range []string{"{board_id}", "{card_id}", "{document_id}", "{artifact_id}", "{event_id}", "{thread_id}", "{topic_id}"} {
 		if value := env.replace.Replace(selector); value == "" || value == selector {
 			t.Fatalf("shard omitted privacy selector %s", selector)
 		}
@@ -792,7 +797,7 @@ func TestPerformanceRoutes(t *testing.T) {
 						if strings.Contains(w.Body.String(), "Private scale target") {
 							t.Error("unauthorized response exposed private target title")
 						}
-						for _, selector := range []string{"{board_id}", "{card_id}", "{document_id}", "{artifact_id}", "{event_id}", "{thread_id}", "{topic_id}", "{decision_id}", "{action_id}"} {
+						for _, selector := range []string{"{board_id}", "{card_id}", "{document_id}", "{artifact_id}", "{event_id}", "{thread_id}", "{topic_id}"} {
 							if len(b.UnauthorizedExactBody) > 0 {
 								continue // the complete exact body above permits only the supplied reference
 							}

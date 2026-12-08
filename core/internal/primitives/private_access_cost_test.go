@@ -27,10 +27,9 @@ func TestPrivateAccessDenialWorkIndependentOfClosureSize(t *testing.T) {
 	defer db.Close()
 	privateAccessExec(t, ws, "UPDATE ra_private_control SET mode='on'")
 
-	// The reader owns none of the restricted data in their PM self-scope.
-	// Conditional labels are all allowed in that scope. Also exercise the
-	// ordinary owner's lower and upper range misses.
-	for _, scope := range []AccessScope{{ActorID: "owner"}, {ActorID: "reader", PMActorID: "reader"}} {
+	// Exercise the ordinary owner's lower and upper range misses: every
+	// conditional label belongs to the reader, so none is denied.
+	for _, scope := range []AccessScope{{ActorID: "owner"}} {
 		query := "WITH " + privateAccessDeniedCTEs(scope, "_anx_denied(kind,id) AS (SELECT '', '' WHERE 0)") +
 			" SELECT count(*) FROM _anx_denied"
 		measure := func() uint64 {

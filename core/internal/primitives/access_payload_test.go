@@ -35,7 +35,7 @@ func TestResourceAccessPayloadNotificationsAndPlans(t *testing.T) {
 		}
 		id := anyStringValue(e["id"])
 		for _, actor := range []string{"stranger", "unauthorized-agent"} {
-			c := WithAccessScope(ctx, AccessScope{ActorID: actor, PMActorID: "selected"})
+			c := WithAccessScope(ctx, AccessScope{ActorID: actor})
 			if s.CanAccessResource(c, "event", id) {
 				t.Fatalf("%s reads payload event", actor)
 			}
@@ -50,8 +50,8 @@ func TestResourceAccessPayloadNotificationsAndPlans(t *testing.T) {
 		if _, err = s.GetAgentWakeup(WithAccessScope(ctx, AccessScope{ActorID: "stranger"}), seed.WakeupID); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("private trigger wakeup: %v", err)
 		}
-		for _, actor := range []string{"owner", "selected"} {
-			if !s.CanAccessResource(WithAccessScope(ctx, AccessScope{ActorID: actor, PMActorID: "selected"}), "event", id) {
+		for _, actor := range []string{"owner"} {
+			if !s.CanAccessResource(WithAccessScope(ctx, AccessScope{ActorID: actor}), "event", id) {
 				t.Fatalf("authorized %s denied", actor)
 			}
 		}

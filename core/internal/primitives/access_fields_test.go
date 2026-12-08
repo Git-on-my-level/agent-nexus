@@ -184,11 +184,11 @@ func TestResourceAccessEveryOwnershipField(t *testing.T) {
 				}()
 				for _, actor := range []string{"stranger", "unauthorized-agent", "owner", "selected-pm"} {
 					var count int
-					if err := resourceaccess.NewDB(ws.DB()).QueryRowContext(WithAccessScope(ctx, AccessScope{ActorID: actor, PMActorID: "selected-pm", AuthAdmin: source.Table == "attention_placements"}), query, rowID).Scan(&count); err != nil {
+					if err := resourceaccess.NewDB(ws.DB()).QueryRowContext(WithAccessScope(ctx, AccessScope{ActorID: actor, AuthAdmin: source.Table == "attention_placements"}), query, rowID).Scan(&count); err != nil {
 						t.Fatal(err)
 					}
 					want := 0
-					if actor == "owner" || actor == "selected-pm" {
+					if actor == "owner" {
 						want = 1
 					}
 					if count != want {

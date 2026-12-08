@@ -229,7 +229,7 @@
         {#each items as item (item.id)}
           <li>
             {#if canNavigate}<a
-                href={workspaceHref(`/decide/${encodeURIComponent(item.id)}`)}
+                href={workspaceHref(`/inbox/${encodeURIComponent(item.id)}`)}
                 >{item.title}</a
               >{:else}<strong>{item.title}</strong>{/if}
             <p class="muted">

@@ -347,7 +347,7 @@ If a human has to look at something to decide (PR, preview, screenshot, doc, car
 Use a one-line question or decision near 80 characters (hard maximum 160). Soft lint warns above 250 situation words or below 40 words for situation plus impact: add the baseline, what changed and why it matters.
 anx ask --template decision > ask.md prints a fictional narrative proposal of about 300 words with YAML frontmatter; edit it, then use --from-file ask.md. The example explains why reports that used to arrive in 10 minutes now take 45, and recommends measuring queue wait before buying capacity. See cli/docs/ask-delivery.md for the same example as friendly sections.
 ask|review|escalate share these flags. --preview prints Decide copy plus all lint results, completely locally and without creating anything (JSON includes preview, rendered and lint). --dry-run validates and prints the API request without sending it. --force --reason <explanation> records an authoring override; it cannot bypass hard limits.
-Attach to --subject-ref card:<slug>, or the current card; otherwise core uses your standing Asks card in Unsorted. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref, evidence and review_links. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
+Attach to --subject-ref card:<slug>, or the current card; otherwise core uses your standing Asks card in Unsorted. --thread-id thread:<handle> (the thread: prefix is optional) posts the ask onto that inbox thread, including a revised proposal that supersedes the open one. Omit --thread-id to open a new thread. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref, evidence and review_links. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
 Use --topic <slug> to group the ask in Decide. Supply 2–6 distinct responses as answer buttons (--recommend plus --alt), at most 240 Unicode characters each; --alt is required for a decision. --by <when> sets the deadline (default 7d). --default <proposal> applies that exact choice at the deadline for reversible asks; --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
 Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire <ask-ref> --undo.
 Revise copy: anx ask revise <ask-ref> --from-file presentation.json; anx ask revise <ask-ref> --undo. Read the concurrency token with anx ask presentation <ask-ref>.
@@ -451,7 +451,7 @@ draft
 
 threads
 - Use when: You need backing-thread diagnostics: timelines, raw thread records, or thread-scoped projection bundles for troubleshooting. Reads are the normal use; the two writes (`threads message`, `threads reply`) exist only for bridge/wake routing on a thread that has no topic, card or document of its own.
-- Not for: Any coordination a typed subject can carry. If the subject is a topic, card or document, use `topics`/`cards`/`docs` so the message lands where an operator can see it. Threads are infrastructure, never an operator-facing noun.
+- Not for: Any coordination a typed subject can carry. If the subject is a topic, card or document, use `topics`/`cards`/`docs` so the message lands on that subject. Inbox conversations are operator-facing threads (`anx inbox`, `anx thread`, `anx reply`); this `threads` command is only the backing-timeline inspector.
 - Examples: backing timeline, diagnostic projection, low-level inspection, bridge/wake routing on an untyped thread
 - Read next: anx debug threads list ; anx debug threads inspect ; anx debug threads workspace
 
@@ -3288,7 +3288,7 @@ Inputs:
   - body `event.provenance.notes` (string)
   - body `event.ref` (typed_ref)
   - body `event.thread_ref` (string)
-  Enum values: event.type (strict): agent_notification_dismissed, agent_notification_read, attention_feedback, board_created, board_updated, card_archived, card_created, card_lease_acquired, card_lease_expired, card_lease_released, card_lease_renewed, card_moved, card_resolved, card_trashed, card_updated, curation_receipt, curation_suggested, document_created, document_restored, document_revised, document_trashed, exception_raised, human_attention_reopened, human_attention_requested, human_attention_responded, human_attention_retired, human_attention_retirement_audited, human_attention_revised, human_attention_withdrawn, initiative_moved, initiative_promoted, initiative_retired, message_posted, receipt_added, review_completed, run_recorded, topic_archived, topic_created, topic_restored, topic_trashed, topic_updated
+  Enum values: event.type (strict): agent_notification_dismissed, agent_notification_read, attention_feedback, board_created, board_updated, card_archived, card_created, card_lease_acquired, card_lease_expired, card_lease_released, card_lease_renewed, card_moved, card_resolved, card_trashed, card_updated, curation_receipt, curation_suggested, document_created, document_restored, document_revised, document_trashed, exception_raised, human_attention_reopened, human_attention_requested, human_attention_responded, human_attention_retired, human_attention_retirement_audited, human_attention_revised, human_attention_withdrawn, inbox_thread_forked, inbox_thread_reopened, inbox_thread_rerouted, inbox_thread_resolved, inbox_thread_snoozed, initiative_moved, initiative_promoted, initiative_retired, message_posted, receipt_added, review_completed, run_recorded, topic_archived, topic_created, topic_restored, topic_trashed, topic_updated
 
 Common authoring types:
   Communication: direct communication or important non-structured information
@@ -3533,7 +3533,7 @@ Generated Help: inbox get
 - Output: Returns `{ item, generated_at, projection_freshness }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`, `not_found`
 - Concepts: `inbox`
-- Adjacent commands: `inbox list`, `inbox respond`, `inbox respond-many`, `inbox stream`, `inbox summary`
+- Adjacent commands: `inbox list`, `inbox respond`, `inbox respond-many`, `inbox settings get`, `inbox settings update`, `inbox stream`, `inbox summary`, `inbox threads create`, `inbox threads decide`, `inbox threads fork`, `inbox threads get`, `inbox threads list`, `inbox threads read`, `inbox threads reopen`, `inbox threads reply`, `inbox threads reroute`, `inbox threads resolve`, `inbox threads snooze`
 
 Inputs:
   Required:
@@ -3562,7 +3562,7 @@ Generated Help: inbox respond
 - Output: Returns `{ event, notify }`.
 - Error codes: `auth_required`, `human_required`, `invalid_request`, `invalid_token`, `notification_target_required`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
 - Concepts: `inbox`, `write`
-- Adjacent commands: `inbox get`, `inbox list`, `inbox respond-many`, `inbox stream`, `inbox summary`
+- Adjacent commands: `inbox get`, `inbox list`, `inbox respond-many`, `inbox settings get`, `inbox settings update`, `inbox stream`, `inbox summary`, `inbox threads create`, `inbox threads decide`, `inbox threads fork`, `inbox threads get`, `inbox threads list`, `inbox threads read`, `inbox threads reopen`, `inbox threads reply`, `inbox threads reroute`, `inbox threads resolve`, `inbox threads snooze`
 
 Inputs:
   Required:
@@ -3617,7 +3617,7 @@ Generated Help: inbox stream
 - Output: SSE `inbox_item` events and `inbox_page` progress with partial/resume_cursor.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `inbox`
-- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox respond-many`, `inbox summary`
+- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox respond-many`, `inbox settings get`, `inbox settings update`, `inbox summary`, `inbox threads create`, `inbox threads decide`, `inbox threads fork`, `inbox threads get`, `inbox threads list`, `inbox threads read`, `inbox threads reopen`, `inbox threads reply`, `inbox threads reroute`, `inbox threads resolve`, `inbox threads snooze`
 
 
 Global flags:
@@ -3643,7 +3643,7 @@ Generated Help: inbox tail
 - Output: SSE `inbox_item` events and `inbox_page` progress with partial/resume_cursor.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `inbox`
-- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox respond-many`, `inbox summary`
+- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox respond-many`, `inbox settings get`, `inbox settings update`, `inbox summary`, `inbox threads create`, `inbox threads decide`, `inbox threads fork`, `inbox threads get`, `inbox threads list`, `inbox threads read`, `inbox threads reopen`, `inbox threads reply`, `inbox threads reroute`, `inbox threads resolve`, `inbox threads snooze`
 
 
 Global flags:
@@ -6115,7 +6115,7 @@ Generated Help: inbox list
 - Why: Project human_attention_requested events into a queryable inbox view.
 - Output: Returns `{ status, items, generated_at }`; completed adds `{ next_cursor }`; open projection adds `{ projection_freshness }`.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
-- Adjacent commands: `inbox get`, `inbox respond`, `inbox respond-many`, `inbox stream`, `inbox summary`
+- Adjacent commands: `inbox get`, `inbox respond`, `inbox respond-many`, `inbox settings get`, `inbox settings update`, `inbox stream`, `inbox summary`, `inbox threads create`, `inbox threads decide`, `inbox threads fork`, `inbox threads get`, `inbox threads list`, `inbox threads read`, `inbox threads reopen`, `inbox threads reply`, `inbox threads reroute`, `inbox threads resolve`, `inbox threads snooze`
 
 
 View scoping:
@@ -6171,7 +6171,7 @@ Generated Help: inbox summary
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `inbox`
 - Agent notes: Uses current workspace permissions; limit 0 returns the count only. No cross-workspace identity.
-- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox respond-many`, `inbox stream`
+- Adjacent commands: `inbox get`, `inbox list`, `inbox respond`, `inbox respond-many`, `inbox settings get`, `inbox settings update`, `inbox stream`, `inbox threads create`, `inbox threads decide`, `inbox threads fork`, `inbox threads get`, `inbox threads list`, `inbox threads read`, `inbox threads reopen`, `inbox threads reply`, `inbox threads reroute`, `inbox threads resolve`, `inbox threads snooze`
 
 Local Help: inbox summary
 
@@ -9961,7 +9961,7 @@ Inspect or maintain versioned local ANX skill files.
 Install and maintain ANX skills across detected harnesses, or inspect one explicit copy.
 
 Usage:
-  anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
+  anx skills sync [--dry-run] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
   anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
   anx skills configure --path <skill-directory> --role participant [--dry-run]
@@ -9993,7 +9993,7 @@ Inspect or maintain versioned local ANX skill files.
 Install and maintain ANX skills across detected harnesses, or inspect one explicit copy.
 
 Usage:
-  anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
+  anx skills sync [--dry-run] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
   anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
   anx skills configure --path <skill-directory> --role participant [--dry-run]
@@ -10025,7 +10025,7 @@ Inspect or maintain versioned local ANX skill files.
 Install and maintain ANX skills across detected harnesses, or inspect one explicit copy.
 
 Usage:
-  anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
+  anx skills sync [--dry-run] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
   anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
   anx skills configure --path <skill-directory> --role participant [--dry-run]
@@ -10057,7 +10057,7 @@ Inspect or maintain versioned local ANX skill files.
 Install and maintain ANX skills across detected harnesses, or inspect one explicit copy.
 
 Usage:
-  anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
+  anx skills sync [--dry-run] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
   anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
   anx skills configure --path <skill-directory> --role participant [--dry-run]
@@ -10089,7 +10089,7 @@ Inspect or maintain versioned local ANX skill files.
 Install and maintain ANX skills across detected harnesses, or inspect one explicit copy.
 
 Usage:
-  anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
+  anx skills sync [--dry-run] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
   anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
   anx skills configure --path <skill-directory> --role participant [--dry-run]

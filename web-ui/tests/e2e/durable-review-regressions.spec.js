@@ -1,18 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { setup as discussionSetup } from "./helpers/durable-discussion.js";
-import {
-  ITEM,
-  ROW,
-  URL,
-  setup as inboxSetup,
-} from "./helpers/durable-decide.js";
+import { ITEM, URL, setup as inboxSetup } from "./helpers/durable-decide.js";
 
 const discussionURL =
   "/o/local/w/local/threads/thread-durable-comment?tab=messages";
 const inboxURL = URL;
-const replyBox = (page) => page.locator(`${ROW} [data-decision-reply]`);
+const inboxDraftTarget = `inbox-thread:local/local:${ITEM.id}:reply`;
+const replyBox = (page) => page.getByRole("textbox", { name: "Reply" });
 const sendReply = (page) =>
-  page.locator(ROW).getByRole("button", { name: "Send reply" }).click();
+  page.getByRole("button", { name: "Send", exact: true }).click();
 const text = "One submission shared by two tabs.";
 const json = (route, body, status = 201) =>
   route.fulfill({
@@ -307,7 +303,7 @@ test("storage denial during an expired new-key retry keeps the request and preve
   expect(attempts).toBe(0);
 });
 
-test("confirmation preserves a newer Decide draft differing only by whitespace", async ({
+test("confirmation preserves a newer Inbox draft differing only by whitespace", async ({
   page,
   context,
 }) => {
@@ -317,42 +313,37 @@ test("confirmation preserves a newer Decide draft differing only by whitespace",
   await inboxSetup(context, async (route) => {
     attempts++;
     await gate;
-    return json(route, { event: { id: "confirmed" } });
+    return json(route, {
+      thread: { thread_id: ITEM.id, mailbox: "waiting" },
+    });
   });
   await page.goto(inboxURL);
   await replyBox(page).fill(text);
   await sendReply(page);
-  const flight = page.evaluate(async () => {
-    const queue = await import("/src/lib/inboxResponseQueue.js");
-    await queue.flushInboxResponse();
-  });
-  await expect.poll(() => attempts).toBe(1);
+  await expect.poll(() => attempts, { timeout: 10_000 }).toBe(1);
   const other = await context.newPage();
   await other.goto(inboxURL);
   await expect(replyBox(other)).toBeAttached();
   const newer = ` ${text}\n`;
   await other.evaluate(
-    async ({ id, newer }) => {
+    async ({ target, newer }) => {
       const { saveLocalWork } = await import("/src/lib/localWorkStore.js");
       const { readerScopeKey } = await import("/src/lib/readerScope.js");
-      await saveLocalWork(
-        readerScopeKey(),
-        "draft",
-        `inbox:${id}:reply`,
-        newer,
-      );
+      await saveLocalWork(readerScopeKey(), "draft", target, newer);
     },
-    { id: ITEM.id, newer },
+    { target: inboxDraftTarget, newer },
   );
   release();
-  await flight;
-  expect(await saved(other, "draft", `inbox:${ITEM.id}:reply`)).toBe(newer);
+  await expect
+    .poll(async () => (await saved(page, "inbox-thread-send")).length)
+    .toBe(0);
+  expect(await saved(other, "draft", inboxDraftTarget)).toBe(newer);
   await other.reload();
   await expect(replyBox(other)).toHaveValue(newer);
 });
 
 for (const surface of ["discussion", "inbox", "inbox-unknown-age"])
-  test(`${surface} recovery stops at the shared age cutoff and only an explicit new-key retry sends`, async ({
+  test(`${surface} recovery stops at the shared age cutoff and only an explicit retry sends`, async ({
     page,
     context,
   }, testInfo) => {
@@ -369,7 +360,7 @@ for (const surface of ["discussion", "inbox", "inbox-unknown-age"])
       return json(
         route,
         kind === "inbox"
-          ? { event: { id: "new-inbox" } }
+          ? { thread: { thread_id: ITEM.id, mailbox: "waiting" } }
           : { event: { id: "new-discussion" } },
       );
     };
@@ -383,7 +374,7 @@ for (const surface of ["discussion", "inbox", "inbox-unknown-age"])
       await page.locator("#message-text").fill(text);
       await page.getByRole("button", { name: "Send", exact: true }).click();
     }
-    const storeKind = kind === "inbox" ? "inbox-send" : "mutation";
+    const storeKind = kind === "inbox" ? "inbox-thread-send" : "mutation";
     await expect
       .poll(async () => (await saved(page, storeKind)).length)
       .toBe(1);
@@ -397,6 +388,7 @@ for (const surface of ["discussion", "inbox", "inbox-unknown-age"])
           ...record.value,
           createdAt: Date.now() - autoRetryMaxAgeMs - 1,
           nextAt: 0,
+          holdUntil: 0,
         };
         if (surface === "inbox-unknown-age") delete value.createdAt;
         await store.saveLocalWork(
@@ -405,14 +397,30 @@ for (const surface of ["discussion", "inbox", "inbox-unknown-age"])
           record.target,
           value,
         );
-        return value.request;
+        return value.request ?? value.body;
       },
       { storeKind, surface },
     );
     await page.reload();
-    // Decide's row offers Retry; the recovery panel offers "Retry as new".
-    if (kind === "inbox")
-      await page.locator("[data-unsent-indicator] summary").click();
+    if (kind === "inbox") {
+      await expect(
+        page.getByText("Saved on this device. Retry when ready."),
+      ).toBeVisible();
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "onLine", {
+          configurable: true,
+          get: () => true,
+        });
+        window.dispatchEvent(new Event("online"));
+      });
+      await page.waitForTimeout(300);
+      expect(bodies).toHaveLength(0);
+      await page.screenshot({
+        path: testInfo.outputPath(`${surface}-expired-attention.png`),
+        fullPage: true,
+      });
+      return;
+    }
     await expect(
       page.getByRole("button", { name: "Retry as new", exact: true }),
     ).toBeVisible();
@@ -424,18 +432,13 @@ for (const surface of ["discussion", "inbox", "inbox-unknown-age"])
       window.dispatchEvent(new Event("online"));
     });
     expect(bodies).toHaveLength(0);
-    await page.evaluate(async (kind) => {
-      if (kind === "inbox") {
-        const queue = await import("/src/lib/inboxResponseQueue.js");
-        await queue.retryInboxResponse("inbox-durable");
-      } else {
-        const queue = await import("/src/lib/mutationOutbox.js");
-        let entry;
-        const off = queue.mutationOutbox.subscribe((rows) => (entry = rows[0]));
-        off();
-        await queue.retryMutation(entry.key);
-      }
-    }, kind);
+    await page.evaluate(async () => {
+      const queue = await import("/src/lib/mutationOutbox.js");
+      let entry;
+      const off = queue.mutationOutbox.subscribe((rows) => (entry = rows[0]));
+      off();
+      await queue.retryMutation(entry.key);
+    });
     expect(bodies).toHaveLength(0);
     await page.screenshot({
       path: testInfo.outputPath(`${surface}-expired-attention.png`),
@@ -444,18 +447,10 @@ for (const surface of ["discussion", "inbox", "inbox-unknown-age"])
     await page
       .getByRole("button", { name: "Retry as new", exact: true })
       .click();
-    if (kind === "inbox")
-      await page.evaluate(async () => {
-        const queue = await import("/src/lib/inboxResponseQueue.js");
-        await queue.flushInboxResponse();
-      });
     await expect.poll(() => bodies.length).toBe(1);
-    const key = kind === "inbox" ? "idempotency_key" : "request_key";
+    const key = "request_key";
     expect(bodies[0][key]).not.toBe(original[key]);
-    const oldBody = {
-      ...original,
-      actor_id: kind === "inbox" ? "actor-durable-e2e" : "actor-comment",
-    };
+    const oldBody = { ...original, actor_id: "actor-comment" };
     const newBody = { ...bodies[0] };
     delete oldBody[key];
     delete newBody[key];

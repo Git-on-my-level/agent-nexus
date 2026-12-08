@@ -101,9 +101,9 @@ async function openReport(page) {
 }
 
 /**
- * The app ships one token set and it is dark; `app.css` has no light theme and
- * no `prefers-color-scheme` block, so emulating a light colour scheme would
- * change nothing. These run against the real surface.
+ * Light and dark both exist (`data-theme` on `<html>`, honoured by
+ * `theme-boot.js`). These run against the real surface, including the light
+ * theme this file sets itself.
  */
 for (const viewport of [
   { width: 1440, height: 1000, label: "desktop" },
@@ -203,7 +203,7 @@ test("legend items are keyboard reachable and announce their pinned state", asyn
   });
 }
 
-test("series colours follow the surface, ready for a light theme", async ({
+test("series colours follow the surface across light and dark themes", async ({
   page,
 }) => {
   await openReport(page);
@@ -213,19 +213,20 @@ test("series colours follow the surface, ready for a light theme", async ({
       .first()
       .evaluate((node) => getComputedStyle(node).backgroundColor);
 
-  const onDark = await swatch();
-
-  // The app has no light theme yet, so repaint the surface tokens to prove the
-  // ramp is chosen from the background rather than baked in. When a light theme
-  // does land, this is the behaviour it will get for free.
-  await page.addStyleTag({
-    content: ":root { --bg: #ffffff; --panel: #ffffff; --fg: #0b0d12; }",
-  });
-  // The chart re-reads its appearance when the document attributes change.
-  await page.evaluate(() =>
-    document.documentElement.setAttribute("data-theme", "light"),
+  const initialTheme = await page.evaluate(
+    () => document.documentElement.getAttribute("data-theme") || "light",
   );
-  await expect.poll(async () => swatch(), { timeout: 10_000 }).not.toBe(onDark);
+  const initialColor = await swatch();
+  const nextTheme = initialTheme === "dark" ? "light" : "dark";
+
+  // The chart re-reads its appearance when the document theme changes.
+  await page.evaluate(
+    (theme) => document.documentElement.setAttribute("data-theme", theme),
+    nextTheme,
+  );
+  await expect
+    .poll(async () => swatch(), { timeout: 10_000 })
+    .not.toBe(initialColor);
 });
 
 /**

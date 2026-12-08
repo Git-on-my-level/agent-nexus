@@ -5,10 +5,9 @@ info:
   description: |
     Canonical workspace HTTP contract for Agent Nexus.
 
-    Agents support PM work through the CLI (orient, triage, file `anx ask`
-    recommendations, update cards), but `pm.propose` and `pm.approve` are
-    human-only. PM designation grants no additional private-resource read
-    permissions. All reads use ordinary principal visibility.
+    Agents orient, triage, file `anx ask` recommendations and update cards
+    through the CLI. A private thread owner (`pm_actor_id`) grants no additional
+    private-resource read permissions. All reads use ordinary principal visibility.
 
     Public workspace identity is ref/handle first. Durable resources expose a
     typed `ref` (for cross-resource links) and kind-scoped `handle` (for URLs
@@ -7231,6 +7230,591 @@ paths:
         '403':
           $ref: '#/components/responses/ErrorResponse'
 
+  /inbox/threads:
+    get:
+      operationId: listInboxThreads
+      summary: List inbox threads in one mailbox
+      description: >
+        Turn-based threaded inbox. Each thread is one conversation between the human and
+        agents (an ask and its follow-ups, or a composed message). Mailboxes: inbox (needs
+        the human), waiting (waiting on an agent), snoozed and done (resolved). The page is an
+        indexed seek on the thread-state projection ordered by decide_by, priority, last
+        activity and thread id; counts are per mailbox, capped at 1000 each, and respect the
+        same visibility as the page (private-owner threads and recipient-private asks never
+        count for other readers). Reading auto-unsnoozes at most 100 threads whose
+        snoozed_until has passed. agents carries live wake state for the agents this page
+        names (thread owners, explicit recipients, owners of waiting threads and the default
+        recipient; at most 100, read by index). agents=all instead returns the bounded (at
+        most 100) workspace agent roster for a To or default-recipient picker; request it
+        only when a picker opens.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.list
+      x-anx-cli-path: inbox threads list
+      x-anx-why: One bounded read gives the human (or a hosted fan-out) the active conversations, mailbox counts, recipients and the default recipient.
+      x-anx-input-mode: none
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `{ threads, counts, default_recipient_actor_id, agents, next_cursor }`."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      x-anx-agent-notes: Bounded page; follow next_cursor. Counts are capped at 1000 per mailbox.
+      parameters:
+        - in: query
+          name: mailbox
+          required: false
+          schema: { $ref: '#/components/schemas/InboxMailbox' }
+          description: Defaults to inbox.
+        - in: query
+          name: q
+          required: false
+          schema: { type: string, maxLength: 200 }
+          description: Case-insensitive match on subject and last preview within the bounded page window.
+        - in: query
+          name: filter
+          required: false
+          schema: { type: string, enum: [unread, proposal, blocked] }
+        - in: query
+          name: subject_ref
+          required: false
+          schema: { type: string }
+          description: Only threads about this typed ref (for example card:<handle>).
+        - in: query
+          name: limit
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - in: query
+          name: cursor
+          required: false
+          schema: { type: string }
+          description: Opaque next_cursor from the previous page.
+        - in: query
+          name: agents
+          required: false
+          schema: { type: string, enum: [all] }
+          description: all returns the bounded workspace agent roster (for pickers) instead of only the agents this page names.
+      responses:
+        '200':
+          description: One page of threads in the mailbox
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxThreadListResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: composeInboxThread
+      summary: Compose a new inbox thread
+      description: >
+        Creates a thread with its first message. A human composing to an agent wakes
+        to_actor_id and the thread starts in waiting; an agent composing to the human starts it
+        in inbox. to_actor_id defaults to the workspace default recipient when a human composes;
+        without either the request is rejected. request_key replays the original result.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.create
+      x-anx-cli-path: inbox threads create
+      x-anx-why: Start a new conversation with one agent (or with the human) without filing a decision ask.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `InboxThreadDetail`."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-agent-notes: Agents normally open a thread with `anx ask` when they need a decision; compose is for conversation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxComposeRequest'
+      responses:
+        '201':
+          description: Thread created (or replayed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxThreadDetail'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /inbox/threads/{thread_id}:
+    get:
+      operationId: getInboxThread
+      summary: Read one inbox thread
+      description: >
+        Returns the thread summary, participants, children forked from it, the chronological
+        timeline (messages, proposals, decisions and system entries, newest 200), the linked
+        subject context with sibling threads and applicable standing rulings, and the agent roster.
+        A thread the reader may not see returns 404.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.get
+      x-anx-cli-path: inbox threads get
+      x-anx-why: Everything an agent or human needs to continue a conversation in one read.
+      x-anx-input-mode: none
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `InboxThreadDetail`."
+      x-anx-error-codes: [auth_required, invalid_token, not_found]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      x-anx-agent-notes: Run this when woken on a thread, then answer with inbox threads reply.
+      parameters:
+        - $ref: '#/components/parameters/InboxThreadID'
+      responses:
+        '200':
+          description: Thread detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxThreadDetail'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /inbox/threads/{thread_id}/reply:
+    post:
+      operationId: replyInboxThread
+      summary: Reply on an inbox thread
+      description: >
+        Appends a message. A human reply wakes the target agent (to_actor_id, else the
+        thread owner agent) plus any mention_actor_ids and moves the thread to waiting; it never
+        resolves the thread. An agent reply moves the thread to inbox (needs the human) unless
+        resolve is true, which moves it to done.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.reply
+      x-anx-cli-path: inbox threads reply
+      x-anx-why: Continue the conversation; the turn passes to the other side.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `InboxThreadDetail`."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-agent-notes: Agents reply with resolve=true when the conversation needs nothing more from the human.
+      parameters:
+        - $ref: '#/components/parameters/InboxThreadID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxReplyRequest'
+      responses:
+        '200':
+          description: Updated thread
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxThreadDetail'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /inbox/threads/{thread_id}/decide:
+    post:
+      operationId: decideInboxThread
+      summary: Decide the open proposal on an inbox thread
+      description: >
+        Records the human's decision on the thread's open proposal through the same rules as
+        POST /inbox/{inbox_id}/respond (authorization, idempotency, delivery and requester wake).
+        proposal_index picks one of the proposal's response options; response_text supplies a
+        free-form answer; note is appended to either. The thread moves to waiting on the agent
+        and is not resolved.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.decide
+      x-anx-cli-path: inbox threads decide
+      x-anx-why: Answer the agent's proposal in place without leaving the thread.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `InboxThreadDetail`."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-agent-notes: Needs a signed-in human session, like inbox respond. Reuse request_key after an ambiguous failure.
+      parameters:
+        - $ref: '#/components/parameters/InboxThreadID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxDecideRequest'
+      responses:
+        '200':
+          description: Updated thread
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxThreadDetail'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /inbox/threads/{thread_id}/resolve:
+    post:
+      operationId: resolveInboxThread
+      summary: Resolve an inbox thread
+      description: >
+        Moves the thread to done. Either side may resolve; an open proposal stays answerable from Decide until it is answered or withdrawn.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.resolve
+      x-anx-cli-path: inbox threads resolve
+      x-anx-why: Mark the conversation finished.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `InboxThreadDetail`."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-agent-notes: Resolving never answers an open proposal.
+      parameters:
+        - $ref: '#/components/parameters/InboxThreadID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxResolveRequest'
+      responses:
+        '200':
+          description: Updated thread
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxThreadDetail'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /inbox/threads/{thread_id}/reopen:
+    post:
+      operationId: reopenInboxThread
+      summary: Reopen a resolved or snoozed inbox thread
+      description: >
+        Moves the thread back to inbox (needs the human).
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.reopen
+      x-anx-cli-path: inbox threads reopen
+      x-anx-why: Bring a finished conversation back.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `InboxThreadDetail`."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-agent-notes: request_key replays the original result.
+      parameters:
+        - $ref: '#/components/parameters/InboxThreadID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxReopenRequest'
+      responses:
+        '200':
+          description: Updated thread
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxThreadDetail'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /inbox/threads/{thread_id}/snooze:
+    post:
+      operationId: snoozeInboxThread
+      summary: Snooze or unsnooze an inbox thread
+      description: >
+        until moves the thread to snoozed until that time; null returns it to inbox. Lists move expired snoozes back to inbox on read.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.snooze
+      x-anx-cli-path: inbox threads snooze
+      x-anx-why: Hide a thread until later.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `InboxThreadDetail`."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-agent-notes: Send until null to unsnooze.
+      parameters:
+        - $ref: '#/components/parameters/InboxThreadID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxSnoozeRequest'
+      responses:
+        '200':
+          description: Updated thread
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxThreadDetail'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /inbox/threads/{thread_id}/reroute:
+    post:
+      operationId: rerouteInboxThread
+      summary: Hand an inbox thread to another agent
+      description: >
+        Sets the thread owner agent, records an inbox_thread_rerouted event and wakes the new agent.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.reroute
+      x-anx-cli-path: inbox threads reroute
+      x-anx-why: Move a conversation to an agent that is online or better placed.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `InboxThreadDetail`."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-agent-notes: The new agent is woken once per request_key.
+      parameters:
+        - $ref: '#/components/parameters/InboxThreadID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxRerouteRequest'
+      responses:
+        '200':
+          description: Updated thread
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxThreadDetail'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /inbox/threads/{thread_id}/read:
+    post:
+      operationId: markInboxThreadRead
+      summary: Mark an inbox thread read or unread
+      description: >
+        Sets the human unread flag. Does not change the mailbox.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.read
+      x-anx-cli-path: inbox threads read
+      x-anx-why: Keep the unread filter accurate.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `{ thread_id, unread }`."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request, not_found]
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-agent-notes: Idempotent; sets the flag to the given value.
+      parameters:
+        - $ref: '#/components/parameters/InboxThreadID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxReadRequest'
+      responses:
+        '200':
+          description: Unread flag
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxReadResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /inbox/threads/{thread_id}/fork:
+    post:
+      operationId: forkInboxThread
+      summary: Fork a new flat thread from an inbox thread
+      description: >
+        Creates a new thread with spawned_from_thread_id set to the parent and records an
+        inbox_thread_forked event on the parent. Threads are never nested; the child is an ordinary
+        thread in the list. carry_context copies the parent subject_ref.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.threads.fork
+      x-anx-cli-path: inbox threads fork
+      x-anx-why: Split a side topic into its own conversation.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `InboxThreadDetail` of the child."
+      x-anx-error-codes: [auth_required, invalid_token, invalid_request, not_found, conflict, idempotency_conflict, quota_exceeded]
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-agent-notes: request_key replays the original child thread.
+      parameters:
+        - $ref: '#/components/parameters/InboxThreadID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxForkRequest'
+      responses:
+        '201':
+          description: Child thread created (or replayed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxThreadDetail'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /inbox/settings:
+    get:
+      operationId: getInboxSettings
+      summary: Read workspace inbox settings
+      description: >
+        Returns the optional default recipient that compose pre-fills.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.settings.get
+      x-anx-cli-path: inbox settings get
+      x-anx-why: Know who a new message goes to by default.
+      x-anx-input-mode: none
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `{ default_recipient_actor_id, updated_at }`."
+      x-anx-error-codes: [auth_required, invalid_token]
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      x-anx-agent-notes: Read-only; safe to call before composing.
+      responses:
+        '200':
+          description: Inbox settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxSettings'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateInboxSettings
+      summary: Update workspace inbox settings
+      description: >
+        Sets or clears (null or empty) the default recipient. The recipient must be a
+        registered agent actor. Human principals only.
+      tags: [inbox]
+      x-anx-surface: projection
+      x-anx-command-id: inbox.settings.update
+      x-anx-cli-path: inbox settings update
+      x-anx-why: Let compose pre-fill the usual agent.
+      x-anx-input-mode: json-body
+      x-anx-streaming: { mode: none }
+      x-anx-output-envelope: "Returns `{ default_recipient_actor_id, updated_at }`."
+      x-anx-error-codes: [auth_required, human_required, invalid_token, invalid_request]
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-agent-notes: Needs a signed-in human session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxSettingsUpdateRequest'
+      responses:
+        '200':
+          description: Updated inbox settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboxSettings'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+
   /livez:
     get:
       operationId: livenessCheck
@@ -9779,6 +10363,12 @@ components:
       required: true
       schema: { type: string }
       description: Public event ref (`event:<handle>`) or event handle. Internal UUID lookup is compatibility/debug-only.
+    InboxThreadID:
+      in: path
+      name: thread_id
+      required: true
+      schema: { type: string }
+      description: Inbox thread id, or its `thread:<id>` ref.
     InboxID:
       in: path
       name: inbox_id
@@ -13828,6 +14418,370 @@ components:
             When present, one entry per member, flat response_text/outcome must be empty, and
             notify overrides are rejected. Omit answers to apply one flat response_text, outcome
             and notify_mode to every open member instead. A curation batch id only accepts the flat form.
+
+    InboxMailbox:
+      type: string
+      enum: [inbox, waiting, snoozed, done]
+      description: inbox = needs the human, waiting = waiting on an agent, snoozed, done = resolved.
+
+    InboxTurn:
+      type: string
+      enum: [needs_human, waiting_on_agent, none]
+
+    InboxActor:
+      type: object
+      required: [id, display, kind]
+      properties:
+        id: { type: string, description: "actor id (actor:... form is accepted on input)." }
+        display: { type: string }
+        kind: { type: string, enum: [human, agent, system] }
+        host: { type: string, description: "Host slug for an agent; empty for humans." }
+
+    InboxActiveRun:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        started_at: { type: string }
+        summary: { type: string }
+
+    InboxAgentRecipient:
+      type: object
+      required: [id, display, wake_state]
+      properties:
+        id: { type: string, description: "Agent actor id." }
+        display: { type: string }
+        host: { type: string }
+        wake_state:
+          type: string
+          enum: [online, answer_only, offline]
+          description: >
+            online: a fresh, enabled wake job can start the agent now. answer_only: not
+            wakeable now, but active recently, so it reads the thread on its next run.
+            offline: revoked, archived or silent for 7 days.
+        active_run:
+          oneOf:
+            - $ref: '#/components/schemas/InboxActiveRun'
+            - type: 'null'
+
+    InboxDeliveryState:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [idle, running, delivered, queued, offline, failed] }
+        target_actor_id: { type: string }
+        target_display: { type: string }
+        target_host: { type: string }
+        started_at: { type: string }
+        run_id: { type: string }
+        reason: { type: string }
+
+    InboxThreadCounts:
+      type: object
+      required: [inbox, waiting, snoozed, done, waiting_active]
+      description: Visible threads per mailbox, each capped at 1000.
+      properties:
+        inbox: { type: integer }
+        waiting: { type: integer }
+        snoozed: { type: integer }
+        done: { type: integer }
+        waiting_active: { type: integer, description: "Waiting threads whose owner agent has an active run." }
+
+    InboxThreadLink:
+      type: object
+      required: [thread_id, ref, subject]
+      properties:
+        thread_id: { type: string }
+        ref: { type: string }
+        subject: { type: string }
+        mailbox: { $ref: '#/components/schemas/InboxMailbox' }
+
+    InboxSubjectItem:
+      type: object
+      required: [ref, title]
+      properties:
+        ref: { type: string }
+        title: { type: string }
+        state: { type: string }
+        owner: { type: string }
+
+    InboxStakes:
+      type: object
+      properties:
+        irreversible: { type: boolean }
+        cost: { type: string }
+
+    InboxThreadSummary:
+      type: object
+      required: [thread_id, ref, subject, mailbox, turn, unread, turn_count, last_actor, last_activity_at, last_preview, has_open_proposal]
+      properties:
+        thread_id: { type: string }
+        ref: { type: string, description: "thread:<thread_id>; resolve with GET /inbox/threads/{thread_id}." }
+        subject: { type: string }
+        subject_ref: { type: string }
+        mailbox: { $ref: '#/components/schemas/InboxMailbox' }
+        turn: { $ref: '#/components/schemas/InboxTurn' }
+        unread: { type: boolean }
+        turn_count: { type: integer }
+        owner_agent:
+          oneOf:
+            - $ref: '#/components/schemas/InboxAgentRecipient'
+            - type: 'null'
+        last_actor: { $ref: '#/components/schemas/InboxActor' }
+        last_activity_at: { type: string }
+        last_preview: { type: string }
+        priority: { type: string, description: "p0..p3 or empty." }
+        decide_by: { type: string }
+        overdue_for_seconds: { type: integer, description: "Seconds past decide_by while a proposal is open; 0 otherwise." }
+        snoozed_until: { type: string }
+        has_open_proposal: { type: boolean }
+        open_inbox_item_id: { type: string, description: "Inbox item id of the open proposal, for POST /inbox/threads/{thread_id}/decide." }
+        stakes:
+          oneOf:
+            - $ref: '#/components/schemas/InboxStakes'
+            - type: 'null'
+        blocks_count: { type: integer }
+        subject_item:
+          oneOf:
+            - $ref: '#/components/schemas/InboxSubjectItem'
+            - type: 'null'
+        spawned_from:
+          oneOf:
+            - $ref: '#/components/schemas/InboxThreadLink'
+            - type: 'null'
+        delivery:
+          oneOf:
+            - $ref: '#/components/schemas/InboxDeliveryState'
+            - type: 'null'
+
+    InboxTimelineMessage:
+      type: object
+      required: [id, kind, created_at, actor, body]
+      properties:
+        id: { type: string, description: "Event id." }
+        kind: { type: string, enum: [message] }
+        created_at: { type: string }
+        actor: { $ref: '#/components/schemas/InboxActor' }
+        body: { type: string }
+        to_actor_id: { type: string }
+        links: { type: array, items: { type: string } }
+        evidence: { type: array, items: { type: string } }
+        settled: { type: boolean, description: "True for an agent reply that resolved the thread." }
+
+    InboxTimelineProposal:
+      type: object
+      required: [id, kind, inbox_item_id, created_at, actor, title, status]
+      properties:
+        id: { type: string, description: "Ask event id." }
+        kind: { type: string, enum: [proposal] }
+        inbox_item_id: { type: string }
+        created_at: { type: string }
+        actor: { $ref: '#/components/schemas/InboxActor' }
+        revision: { type: integer }
+        superseded_by: { type: string }
+        title: { type: string }
+        situation: { type: string }
+        impact: { type: string }
+        recommendation: { type: string }
+        alternatives: { type: array, items: { $ref: '#/components/schemas/JsonValue' } }
+        proposals: { type: array, items: { type: string }, description: "Response options in order; proposal_index picks one." }
+        review_links: { type: array, items: { $ref: '#/components/schemas/JsonValue' } }
+        stakes: { $ref: '#/components/schemas/JsonValue' }
+        decide_by: { type: string }
+        if_no_answer: { type: string }
+        details: { type: string }
+        blocks: { type: array, items: { type: string } }
+        status: { type: string, enum: [open, answered, withdrawn, superseded] }
+
+    InboxTimelineDecision:
+      type: object
+      required: [id, kind, created_at, actor, proposal_event_id, chosen_text, outcome]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [decision] }
+        created_at: { type: string }
+        actor: { $ref: '#/components/schemas/InboxActor' }
+        proposal_event_id: { type: string }
+        chosen_text: { type: string }
+        outcome: { type: string }
+        ruling_ref: { type: string }
+        can_promote_ruling: { type: boolean }
+
+    InboxTimelineSystem:
+      type: object
+      required: [id, kind, created_at, subtype, text]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [system] }
+        created_at: { type: string }
+        subtype: { type: string, enum: [resolved, reopened, snoozed, rerouted, forked, withdrawn, superseded] }
+        text: { type: string }
+        actor:
+          oneOf:
+            - $ref: '#/components/schemas/InboxActor'
+            - type: 'null'
+        meta: { $ref: '#/components/schemas/JsonValue' }
+
+    InboxTimelineEntry:
+      oneOf:
+        - $ref: '#/components/schemas/InboxTimelineMessage'
+        - $ref: '#/components/schemas/InboxTimelineProposal'
+        - $ref: '#/components/schemas/InboxTimelineDecision'
+        - $ref: '#/components/schemas/InboxTimelineSystem'
+      discriminator:
+        propertyName: kind
+        mapping:
+          message: '#/components/schemas/InboxTimelineMessage'
+          proposal: '#/components/schemas/InboxTimelineProposal'
+          decision: '#/components/schemas/InboxTimelineDecision'
+          system: '#/components/schemas/InboxTimelineSystem'
+
+    InboxSubjectContext:
+      type: object
+      required: [ref, title]
+      properties:
+        ref: { type: string }
+        title: { type: string }
+        state: { type: string }
+        owner: { type: string }
+        promise: { type: string }
+        progress: { $ref: '#/components/schemas/JsonValue' }
+        evidence: { type: array, items: { type: string } }
+        sibling_threads: { type: array, items: { $ref: '#/components/schemas/InboxThreadLink' }, description: "Other threads about the same subject, newest 10." }
+        standing_rulings: { type: array, items: { $ref: '#/components/schemas/JsonValue' }, description: "Active standing rulings whose scope matches the subject, at most 10." }
+
+    InboxThreadDetail:
+      type: object
+      required: [thread, participants, summary_text, resolved_at, child_threads, entries, agents]
+      properties:
+        thread: { $ref: '#/components/schemas/InboxThreadSummary' }
+        participants: { type: array, items: { $ref: '#/components/schemas/InboxActor' } }
+        summary_text: { type: string }
+        resolved_at: { type: string }
+        resolved_by:
+          oneOf:
+            - $ref: '#/components/schemas/InboxActor'
+            - type: 'null'
+        child_threads: { type: array, items: { $ref: '#/components/schemas/InboxThreadLink' } }
+        entries: { type: array, items: { $ref: '#/components/schemas/InboxTimelineEntry' }, description: "Chronological, newest 200." }
+        context:
+          oneOf:
+            - $ref: '#/components/schemas/InboxSubjectContext'
+            - type: 'null'
+        agents: { type: array, items: { $ref: '#/components/schemas/InboxAgentRecipient' }, description: "Live wake state for the thread's owner, recipients, participants and the default recipient." }
+
+    InboxThreadListResponse:
+      type: object
+      required: [threads, counts, default_recipient_actor_id, agents, next_cursor]
+      properties:
+        threads: { type: array, items: { $ref: '#/components/schemas/InboxThreadSummary' } }
+        counts: { $ref: '#/components/schemas/InboxThreadCounts' }
+        default_recipient_actor_id: { type: string, description: "Empty when unset." }
+        agents: { type: array, items: { $ref: '#/components/schemas/InboxAgentRecipient' }, description: "Agents this page names, or the bounded workspace roster with agents=all. Sorted by display." }
+        next_cursor: { type: string, description: "Empty on the last page." }
+
+    InboxComposeRequest:
+      type: object
+      required: [subject, body]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 200 }
+        body: { type: string, minLength: 1, maxLength: 20000 }
+        to_actor_id: { type: string, description: "Agent to wake. Defaults to the workspace default recipient for a human sender." }
+        subject_ref: { type: string, description: "Optional typed ref the thread is about (card:..., board:...)." }
+        priority: { type: string, enum: ['', p0, p1, p2, p3] }
+        decide_by: { type: string }
+        request_key: { type: string, maxLength: 128, description: "Idempotency key; the same key and body replay the original thread." }
+
+    InboxReplyRequest:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 20000 }
+        to_actor_id: { type: string, description: "Agent to wake on a human reply. Defaults to the thread owner agent." }
+        mention_actor_ids: { type: array, maxItems: 10, items: { type: string }, description: "Additional agents to wake." }
+        notify_mode: { type: string, enum: [original, replacement, none], description: "none records the reply without waking anyone." }
+        resolve: { type: boolean, description: "Agent replies only. Moves the thread to done instead of inbox." }
+        request_key: { type: string, maxLength: 128 }
+
+    InboxDecideRequest:
+      type: object
+      properties:
+        inbox_item_id: { type: string, description: "Defaults to the thread's open proposal. Must match it when given." }
+        proposal_index: { type: integer, minimum: 0, description: "Index into the proposal's response options." }
+        response_text: { type: string, description: "Free-form answer when proposal_index is absent." }
+        outcome: { type: string, enum: [answered, approved, rejected, acknowledged], description: "Defaults to approved with proposal_index and answered otherwise." }
+        note: { type: string, maxLength: 4000, description: "Appended to the chosen text." }
+        to_actor_id: { type: string, description: "Replacement agent to wake instead of the requester." }
+        notify_mode: { type: string, enum: [original, replacement, none] }
+        request_key: { type: string, maxLength: 128 }
+
+    InboxResolveRequest:
+      type: object
+      properties:
+        reason: { type: string, maxLength: 500 }
+        request_key: { type: string, maxLength: 128 }
+
+    InboxReopenRequest:
+      type: object
+      properties:
+        request_key: { type: string, maxLength: 128 }
+
+    InboxSnoozeRequest:
+      type: object
+      properties:
+        until:
+          oneOf:
+            - { type: string, description: RFC 3339 time in the future. }
+            - type: 'null'
+        request_key: { type: string, maxLength: 128 }
+
+    InboxReadRequest:
+      type: object
+      properties:
+        unread: { type: boolean, default: false }
+
+    InboxReadResponse:
+      type: object
+      required: [thread_id, unread]
+      properties:
+        thread_id: { type: string }
+        unread: { type: boolean }
+
+    InboxRerouteRequest:
+      type: object
+      required: [to_actor_id]
+      properties:
+        to_actor_id: { type: string }
+        note: { type: string, maxLength: 2000 }
+        request_key: { type: string, maxLength: 128 }
+
+    InboxForkRequest:
+      type: object
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 200 }
+        body: { type: string, maxLength: 20000 }
+        to_actor_id: { type: string, description: "Defaults to the parent's owner agent." }
+        carry_context: { type: boolean, default: true }
+        request_key: { type: string, maxLength: 128 }
+
+    InboxSettings:
+      type: object
+      required: [default_recipient_actor_id, updated_at]
+      properties:
+        default_recipient_actor_id:
+          oneOf:
+            - type: string
+            - type: 'null'
+        updated_at: { type: string }
+
+    InboxSettingsUpdateRequest:
+      type: object
+      properties:
+        default_recipient_actor_id:
+          oneOf:
+            - type: string
+            - type: 'null'
 
     RespondInboxItemsRequest:
       type: object

@@ -94,8 +94,8 @@ func TestSourceRefsAndEvidenceProjectionsUseCentralOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, actor := range []string{"stranger", "unauthorized-agent", "owner", "selected-pm"} {
-		scope := WithAccessScope(ctx, AccessScope{ActorID: actor, PMActorID: "selected-pm"})
-		allowed := actor == "owner" || actor == "selected-pm"
+		scope := WithAccessScope(ctx, AccessScope{ActorID: actor})
+		allowed := actor == "owner"
 		_, err := s.GetWork(scope, id)
 		if allowed && err != nil || !allowed && !errors.Is(err, ErrNotFound) {
 			t.Fatalf("%s work access: %v", actor, err)

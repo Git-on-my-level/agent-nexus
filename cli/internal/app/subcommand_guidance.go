@@ -280,11 +280,13 @@ var eventsSubcommandSpec = subcommandSpec{
 
 var inboxSubcommandSpec = subcommandSpec{
 	command: "inbox",
-	valid:   []string{"list", "get", "summary", "respond", "read", "stream", "tail"},
+	valid:   []string{"list", "get", "summary", "respond", "read", "stream", "tail", "settings"},
 	examples: []string{
+		"anx inbox --mailbox inbox",
 		"anx inbox list --status answered",
 		"anx inbox list --unread",
 		"anx inbox read event:<ask-id>",
+		"anx inbox settings --default-recipient <actor|none>",
 		"anx inbox get --id <id-or-alias>",
 		"anx inbox respond --inbox-item-id <id-or-alias> --response-text <text>",
 	},

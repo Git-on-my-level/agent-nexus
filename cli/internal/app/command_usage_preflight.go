@@ -441,7 +441,21 @@ func preflightKnownCommandShape(args []string) error {
 		}
 	case "events":
 		return preflightSubcommand(args[1:], eventsSubcommandSpec)
+	case "thread":
+		_, err := parseInboxThreadShowArgs(args[1:])
+		return err
+	case "reply":
+		_, _, _, _, err := parseInboxReplyArgs(args[1:])
+		return err
 	case "inbox":
+		if len(args) >= 2 && inboxSubcommandSpec.normalize(args[1]) == "settings" {
+			_, _, _, err := parseInboxSettingsArgs(args[2:])
+			return err
+		}
+		if len(args) == 1 || inboxThreadListInvocation(args[1:]) {
+			_, err := parseInboxThreadListArgs(inboxThreadListArgs(args[1:]))
+			return err
+		}
 		return preflightSubcommand(args[1:], inboxSubcommandSpec)
 	case "derived":
 		return preflightSubcommand(args[1:], derivedSubcommandSpec)
@@ -525,7 +539,7 @@ func preflightRootCommands() map[string]struct{} {
 		"version": {}, "doctor": {}, "update": {}, "bridge": {}, "auth": {}, "access": {}, "host": {}, "runs": {}, "config": {}, "debug": {}, "notifications": {},
 		"import": {}, "install": {}, "skills": {}, "draft": {}, "provenance": {}, "orient": {}, "note": {}, "feedback": {}, "tell": {}, "rulings": {}, "policy": {}, "done": {}, "context": {}, "ask": {}, "review": {}, "escalate": {}, "await": {}, "secret": {}, "workspace": {}, "overview": {}, "attention": {}, "read": {}, "url": {}, "link": {}, "concepts": {}, "primitives": {},
 		"topics": {}, "cards": {}, "artifacts": {}, "boards": {}, "docs": {},
-		"api": {}, "report": {}, "inbox": {}, "move": {}, "help": {}, "--help": {}, "-h": {},
+		"api": {}, "report": {}, "inbox": {}, "thread": {}, "reply": {}, "move": {}, "help": {}, "--help": {}, "-h": {},
 	}
 }
 

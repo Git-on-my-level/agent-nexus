@@ -1,0 +1,688 @@
+/* Threaded Inbox: Tokens, primitives, menus, forms, modals and toast.
+   Ported from the north-star prototype. Every rule is
+   scoped under the .nx root so nothing leaks into the rest of the app.
+   Colour tokens come from app.css (light and dark). */
+.nx {
+  --font-serif:
+    ui-serif, "New York", "Iowan Old Style", "Charter", Georgia, serif;
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-ui: 13.5px;
+  --text-md: 14px;
+  --text-body: 15px;
+  --text-lg: 17px;
+  --text-xl: 21px;
+  --text-2xl: 24px;
+
+  --leading-tight: 1.24;
+  --leading-snug: 1.4;
+  --leading-normal: 1.5;
+  --leading-prose: 1.55;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --tracking-tight: -0.012em;
+
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 15px;
+  --radius-full: 999px;
+
+  --rail-w: 208px;
+  --list-w: 320px;
+  --measure: 664px;
+  --reader-pad: 44px;
+  --bar-h: 44px;
+  --control-sm: 26px;
+  --control-md: 30px;
+  --control-lg: 36px;
+  --icon: 15px;
+  --icon-sm: 13px;
+  --icon-stroke: 1.5;
+  --dot: 7px;
+
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --dur-3: 280ms;
+  --dur-4: 420ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --z-reader: 30;
+  --z-scrim: 50;
+  --z-drawer: 55;
+  --z-rail: 60;
+  --z-modal: 150;
+  --z-toast: 160;
+  --z-popover: 200;
+}
+
+.nx .icon {
+  width: var(--icon);
+  height: var(--icon);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nx .icon .solid {
+  fill: currentColor;
+  stroke: none;
+}
+.nx .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.nx .spacer {
+  flex: 1;
+}
+.nx .tnum {
+  font-variant-numeric: tabular-nums;
+}
+.nx .sep {
+  color: var(--text-tertiary);
+  margin: 0 0.4em;
+}
+.nx .tone-ok {
+  color: var(--status-ok);
+}
+.nx .tone-warn {
+  color: var(--status-warn);
+}
+.nx .tone-danger {
+  color: var(--status-danger);
+}
+
+.nx .dot {
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  flex: none;
+  display: inline-block;
+  position: relative;
+}
+.nx .dot.is-accent {
+  background: var(--accent);
+}
+.nx .dot.is-ring {
+  box-shadow: inset 0 0 0 1.5px var(--text-tertiary);
+}
+.nx .dot.is-danger {
+  background: var(--status-danger);
+}
+.nx .dot.is-live {
+  background: var(--accent);
+}
+.nx .dot.is-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: nx-dot-pulse 2.6s var(--ease-out) infinite;
+}
+@keyframes nx-dot-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.42;
+  }
+  70%,
+  100% {
+    transform: scale(2.7);
+    opacity: 0;
+  }
+}
+
+.nx .ws-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-block;
+  background: var(--text-tertiary);
+}
+.nx .ws-dot.is-all {
+  background: none;
+  box-shadow: inset 0 0 0 1.25px var(--text-tertiary);
+}
+.nx .ws-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  white-space: nowrap;
+}
+
+.nx .avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.01em;
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+}
+.nx .avatar.is-me {
+  background: var(--accent-bg-strong);
+  color: var(--accent-text);
+}
+
+.nx .btn {
+  height: var(--control-md);
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-2),
+    border-color var(--dur-2),
+    color var(--dur-2),
+    transform var(--dur-1);
+}
+.nx .btn:hover {
+  border-color: var(--border-strong);
+}
+.nx .btn:active {
+  transform: translateY(0.5px);
+}
+.nx .btn-primary {
+  background: var(--accent-solid);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+.nx .btn-primary:hover {
+  background: var(--accent-solid-hover);
+  border-color: transparent;
+}
+.nx .btn-sm {
+  height: var(--control-sm);
+  padding: 0 var(--space-10);
+  font-size: var(--text-xs);
+}
+.nx .btn-ghost {
+  background: transparent;
+  border-color: var(--accent-border);
+  color: inherit;
+}
+.nx .btn-ghost:hover {
+  background: var(--bg-hover);
+  border-color: currentColor;
+}
+
+.nx .icon-btn {
+  width: var(--control-md);
+  height: var(--control-md);
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+  flex: none;
+  position: relative;
+  transition:
+    background-color var(--dur-2),
+    color var(--dur-2);
+}
+.nx .icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.nx .icon-btn.is-on {
+  color: var(--accent);
+}
+.nx .icon-btn.is-on::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.nx .tool-btn {
+  height: var(--control-md);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-2),
+    color var(--dur-2);
+}
+.nx .tool-btn .icon {
+  color: var(--text-secondary);
+  transition: color var(--dur-2);
+}
+.nx .tool-btn:hover {
+  background: var(--bg-hover);
+}
+.nx .tool-btn:hover .icon {
+  color: var(--text-primary);
+}
+.nx .tool-btn.is-icon {
+  width: var(--control-md);
+  padding: 0;
+  justify-content: center;
+}
+
+.nx .text-btn {
+  height: var(--control-sm);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  white-space: nowrap;
+  transition: background-color var(--dur-2);
+}
+.nx .text-btn:hover {
+  background: var(--bg-hover);
+}
+
+.nx .link {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition:
+    text-decoration-color var(--dur-2),
+    color var(--dur-2);
+}
+.nx .link:hover {
+  text-decoration-color: currentColor;
+}
+
+.nx .progress {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+.nx .progress i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+.nx .progress.is-warn i {
+  background: var(--status-warn-solid);
+}
+
+.nx .menu {
+  position: fixed;
+  z-index: var(--z-popover);
+  min-width: 220px;
+  max-width: 300px;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-overlay);
+  border: 1px solid var(--border-subtle);
+  animation: nx-menu-in var(--dur-2) var(--ease-out) both;
+  transform-origin: top left;
+}
+@keyframes nx-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.nx .menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 32px;
+  padding: var(--space-6) var(--space-10);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-ui);
+  color: var(--text-primary);
+  transition: background-color var(--dur-1);
+}
+.nx .menu-item:hover,
+.nx .menu-item:focus-visible,
+.nx .menu-item.is-active {
+  background: var(--bg-selected);
+  outline: none;
+}
+.nx .menu-item .icon {
+  color: var(--text-secondary);
+}
+.nx .menu-item .icon.is-check {
+  color: var(--accent);
+}
+.nx .menu-item-text {
+  flex: 1;
+  min-width: 0;
+}
+.nx .menu-item-sub {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  margin-top: 1px;
+}
+.nx .menu-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.nx .menu-agent .host {
+  color: var(--text-secondary);
+}
+.nx .menu-label {
+  padding: var(--space-8) var(--space-10) var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-weight: var(--weight-medium);
+}
+.nx .menu-sep {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: var(--space-4) var(--space-6);
+}
+
+.nx .field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.nx .field > label,
+.nx .field-label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+.nx .field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-12);
+}
+.nx .input {
+  width: 100%;
+  height: var(--control-lg);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  transition:
+    border-color var(--dur-2),
+    box-shadow var(--dur-2);
+}
+.nx textarea.input {
+  height: auto;
+  min-height: 104px;
+  padding: var(--space-8) var(--space-10);
+  line-height: var(--leading-normal);
+  resize: vertical;
+}
+.nx .input::placeholder {
+  color: var(--text-tertiary);
+}
+.nx .input:hover {
+  border-color: var(--border-strong);
+}
+.nx .input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-bg-strong);
+}
+.nx .input:disabled {
+  opacity: 0.6;
+}
+.nx .input.has-error {
+  border-color: var(--status-danger);
+}
+.nx .select {
+  position: relative;
+  display: block;
+}
+.nx .select select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: var(--space-32);
+}
+.nx .select .icon {
+  position: absolute;
+  right: var(--space-10);
+  top: 50%;
+  margin-top: -7px;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+.nx .field-error {
+  font-size: var(--text-xs);
+  color: var(--status-danger);
+  display: none;
+}
+.nx .field.has-error .field-error {
+  display: block;
+}
+.nx .field.has-error .field-hint {
+  display: none;
+}
+.nx .field-hint {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.nx .check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  font-size: var(--text-ui);
+  line-height: var(--leading-snug);
+  cursor: pointer;
+  padding: var(--space-2) 0;
+}
+.nx .check input {
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--accent-solid);
+  flex: none;
+}
+
+.nx .modal-root {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 9vh var(--space-20) var(--space-20);
+  background: var(--scrim);
+  overscroll-behavior: contain;
+}
+.nx .modal-root.is-open {
+  display: flex;
+  animation: nx-fade-in var(--dur-3) var(--ease-out) both;
+}
+@keyframes nx-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.nx .modal {
+  width: 540px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-overlay);
+  border: 1px solid var(--border-subtle);
+  animation: nx-modal-in var(--dur-4) var(--ease-out) both;
+}
+.nx .modal.is-narrow {
+  width: 420px;
+}
+@keyframes nx-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.nx .modal-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-16) var(--space-12) var(--space-4) var(--space-24);
+}
+.nx .modal-head h2 {
+  font: var(--weight-semibold) var(--text-xl)/var(--leading-tight)
+    var(--font-serif);
+  letter-spacing: var(--tracking-tight);
+  flex: 1;
+}
+.nx .modal-sub {
+  padding: 0 var(--space-24);
+  color: var(--text-secondary);
+  font-size: var(--text-ui);
+  line-height: var(--leading-normal);
+}
+.nx .modal-body {
+  padding: var(--space-16) var(--space-24) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+.nx .modal-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-14) var(--space-16) var(--space-16) var(--space-24);
+}
+.nx .modal-foot .field-hint {
+  flex: 1;
+  min-width: 0;
+}
+.nx .shortcuts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-8) var(--space-20);
+  padding: var(--space-12) var(--space-24) var(--space-24);
+  font-size: var(--text-ui);
+  align-items: center;
+}
+.nx .shortcuts dt {
+  display: flex;
+  gap: var(--space-4);
+}
+.nx .shortcuts dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.nx kbd {
+  font: var(--weight-medium) var(--text-xs) var(--font-sans);
+  min-width: 22px;
+  height: 22px;
+  padding: 0 var(--space-6);
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-xs);
+  background: var(--bg-sunken);
+  color: var(--text-primary);
+  box-shadow: inset 0 -1px 0 var(--border-default);
+}
+
+.nx .toast {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-24);
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
+  border-radius: var(--radius-lg);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font-size: var(--text-ui);
+  box-shadow: var(--shadow-overlay);
+  max-width: calc(100% - 32px);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-3) var(--ease-out),
+    transform var(--dur-4) var(--ease-out);
+}
+.nx .toast.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, -4px);
+}
+.nx .toast .text-btn:hover {
+  background: var(--bg-inverse-hover);
+}
+.nx .scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-3) var(--ease-out);
+  z-index: var(--z-scrim);
+}
+.nx .scrim.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}

@@ -755,14 +755,6 @@ export function clearPrincipalLocalWork(
   } catch {
     /* IndexedDB cleanup still runs below. */
   }
-  try {
-    for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
-      const key = sessionStorage.key(i);
-      if (key?.startsWith("anx.pm.draft:")) sessionStorage.removeItem(key);
-    }
-  } catch {
-    /* Legacy session copies are never automatically restored. */
-  }
   epochs.set(principal, epoch);
   try {
     localStorage.setItem(epochKey(principal), epoch);

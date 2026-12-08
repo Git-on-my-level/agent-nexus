@@ -183,13 +183,9 @@ const DefaultCardLeaseClockInterval = 30 * time.Second
 // Wake routing:
 //
 //   - A lease end on live work (primitives cardLeaseLiveWork: in_progress, or
-//     an open --next promise) sends card_unowned to the workspace lead, which
-//     is the configured PM agent (PMActorID). With no PM configured, or a PM
-//     that cannot read the card, it falls back to the card's agent assignee.
-//     An expiry on live work also sends lease_expired to the agent assignee
-//     when that is a different principal.
+//     an open --next promise) sends card_unowned to the card's agent assignee.
 //   - An expiry on other work sends lease_expired to the card's agent
-//     assignee, or the PM when the card has none.
+//     assignee.
 //
 // Every wake goes through the durable wake path (a wake artifact plus an
 // agent_wakeups row, mirrored into the bridge delivery queue) and only to a
@@ -198,7 +194,6 @@ const DefaultCardLeaseClockInterval = 30 * time.Second
 type CardLeaseClock struct {
 	Store         *primitives.Store
 	AuthStore     *auth.Store
-	PMActorID     func() string
 	WorkspaceID   string
 	WorkspaceName string
 	Interval      time.Duration
@@ -286,23 +281,10 @@ func (c *CardLeaseClock) notify(ctx context.Context, e primitives.ExpiredCardLea
 		return sent
 	}
 	if e.Live == "" {
-		if !send(CardLeaseWakeExpired, assigneeID, assigneeHandle) {
-			leadID, leadHandle, _ := c.leadTarget(ctx)
-			send(CardLeaseWakeExpired, leadID, leadHandle)
-		}
+		send(CardLeaseWakeExpired, assigneeID, assigneeHandle)
 		return
 	}
-	leadID, leadHandle, err := c.leadTarget(ctx)
-	if err != nil {
-		c.logf("card lease clock: lead for %s: %v", e.CardRef, err)
-	}
-	leadSent := send(CardLeaseWakeUnowned, leadID, leadHandle)
-	switch {
-	case !leadSent:
-		send(CardLeaseWakeUnowned, assigneeID, assigneeHandle)
-	case !e.Released && !e.LeadOnly && assigneeID != leadID:
-		send(CardLeaseWakeExpired, assigneeID, assigneeHandle)
-	}
+	send(CardLeaseWakeUnowned, assigneeID, assigneeHandle)
 }
 
 func (c *CardLeaseClock) logf(format string, args ...any) {
@@ -330,22 +312,6 @@ func (c *CardLeaseClock) assigneeTarget(ctx context.Context, e primitives.Expire
 	case "actor":
 		p, found, err = findAgentPrincipalByActorID(ctx, c.AuthStore, id)
 	}
-	if err != nil || !found {
-		return "", "", err
-	}
-	return p.ActorID, strings.TrimSpace(p.Username), nil
-}
-
-// leadTarget resolves the workspace lead: the configured PM agent.
-func (c *CardLeaseClock) leadTarget(ctx context.Context) (actorID, handle string, err error) {
-	if c.AuthStore == nil || c.PMActorID == nil {
-		return "", "", nil
-	}
-	pm := strings.TrimSpace(c.PMActorID())
-	if pm == "" {
-		return "", "", nil
-	}
-	p, found, err := findAgentPrincipalByActorID(ctx, c.AuthStore, pm)
 	if err != nil || !found {
 		return "", "", err
 	}

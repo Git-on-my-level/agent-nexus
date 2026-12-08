@@ -2,7 +2,7 @@
 
 Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_policy.yaml`.
 
-- Command count: 279
+- Command count: 292
 - Contract version: 0.6.0
 - OpenAPI version: 3.1.0
 
@@ -32,7 +32,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | home | 2 |
 | hook | 1 |
 | host | 18 |
-| inbox | 6 |
+| inbox | 19 |
 | integrations | 7 |
 | lease | 4 |
 | meta | 9 |
@@ -63,12 +63,12 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 
 | Classification | Commands |
 | --- | --- |
-| exposed_read | 82 |
-| exposed_write | 67 |
+| exposed_read | 85 |
+| exposed_write | 75 |
 | gated_admin | 33 |
 | gated_sensitive | 11 |
 | unsupported_bootstrap_auth | 9 |
-| unsupported_interactive | 12 |
+| unsupported_interactive | 14 |
 | unsupported_other | 33 |
 | unsupported_shell_shaped | 26 |
 | unsupported_streaming | 6 |
@@ -77,11 +77,11 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 
 | Surface | Commands | Rule |
 | --- | --- | --- |
-| standalone default | 149 | exposed_read + exposed_write + adapted |
+| standalone default | 160 | exposed_read + exposed_write + adapted |
 | hosted default | 59 | explicit read-only private-app allowlist |
 | gated | 44 | requires explicit admin/sensitive policy scope |
 | adapted | 0 | provider compatibility adapters |
-| unsupported | 86 | not represented as direct MCP tools in v1 |
+| unsupported | 88 | not represented as direct MCP tools in v1 |
 
 ## Command Inventory
 
@@ -264,8 +264,21 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | inbox.list | inbox | GET | /inbox | exposed_read | bounded inbox inventory read |
 | inbox.respond | inbox | POST | /inbox/{inbox_id}/respond | unsupported_interactive | human-only response submission requires human judgment |
 | inbox.respond_many | inbox | POST | /inbox/responses | unsupported_interactive | human-only bulk response submission requires human judgment |
+| inbox.settings.get | inbox | GET | /inbox/settings | exposed_read | workspace default recipient read |
+| inbox.settings.update | inbox | PUT | /inbox/settings | unsupported_interactive | human-only workspace inbox configuration |
 | inbox.stream | inbox | GET | /stream/inbox | unsupported_streaming | SSE stream needs a bounded read adapter before MCP exposure |
 | inbox.summary | inbox | GET | /inbox/summary | exposed_read | workspace-local count and bounded human asks visible to the caller |
+| inbox.threads.create | inbox | POST | /inbox/threads | exposed_write | composes a thread to the human or an agent with request_key replay |
+| inbox.threads.decide | inbox | POST | /inbox/threads/{thread_id}/decide | unsupported_interactive | human-only decision on an agent proposal requires human judgment |
+| inbox.threads.fork | inbox | POST | /inbox/threads/{thread_id}/fork | exposed_write | creates a flat child thread with request_key replay |
+| inbox.threads.get | inbox | GET | /inbox/threads/{thread_id} | exposed_read | one visible thread with a bounded timeline |
+| inbox.threads.list | inbox | GET | /inbox/threads | exposed_read | bounded indexed page of visible inbox threads with capped counts |
+| inbox.threads.read | inbox | POST | /inbox/threads/{thread_id}/read | exposed_write | idempotent unread flag |
+| inbox.threads.reopen | inbox | POST | /inbox/threads/{thread_id}/reopen | exposed_write | moves a visible thread back to the human with request_key replay |
+| inbox.threads.reply | inbox | POST | /inbox/threads/{thread_id}/reply | exposed_write | appends a reply and passes the turn with request_key replay |
+| inbox.threads.reroute | inbox | POST | /inbox/threads/{thread_id}/reroute | exposed_write | hands a visible thread to another agent and wakes it once per request_key |
+| inbox.threads.resolve | inbox | POST | /inbox/threads/{thread_id}/resolve | exposed_write | moves a visible thread to done with request_key replay |
+| inbox.threads.snooze | inbox | POST | /inbox/threads/{thread_id}/snooze | exposed_write | snoozes or unsnoozes a visible thread with request_key replay |
 | integrations.bind | integrations | LOCAL |  | unsupported_shell_shaped | Local opt-in harness/Git configuration or callback; never a remote MCP action. |
 | integrations.disable | integrations | LOCAL |  | unsupported_shell_shaped | Local CLI harness configuration or stdin hook; never a remote MCP action. |
 | integrations.enable | integrations | LOCAL |  | unsupported_shell_shaped | Local CLI harness configuration or stdin hook; never a remote MCP action. |

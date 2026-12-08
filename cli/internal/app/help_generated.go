@@ -1064,7 +1064,10 @@ Loop (stable):
   orient                  Your brief: answers, asks waiting on a human, initiatives vs promises, next (read_only)
   context <card> [--brief] Everything about one initiative (read_only)
   note <card> ["<text>"] [--next <when> "<what>"] [--evidence <ref>]  Post progress and renew the promise (remote_coordination_write)
-  ask <title> --situation <text> --impact <text> --recommend <text> --why <text> [--preview]  Request a human decision (remote_coordination_write)
+  ask <title> --situation <text> --impact <text> --recommend <text> --why <text> [--thread-id thread:<handle>] [--preview]  Request a human decision (remote_coordination_write)
+  thread <thread-ref>     Read one inbox thread (read_only)
+  reply <thread-ref> "<message>" [--resolve] [--to <actor>]  Continue an inbox thread (remote_coordination_write)
+  inbox [--mailbox inbox|waiting|snoozed|done] [--q <query>]  List inbox threads (read_only)
   tell <card> "<headline>" [--body <text>]  Tell a human something that wants no answer; shows on Watch (remote_coordination_write)
   rulings                Read, check and propose standing rulings
   policy                 Read or propose the workspace ask policy
@@ -1196,6 +1199,9 @@ func qualifyDiagnosticExamples(text string) string {
 }
 
 func helpTopicTextRaw(topic string) (string, bool) {
+	if text, ok := inboxThreadHelp(topic); ok {
+		return text, true
+	}
 	if text, ok := workTreeHelp(topic); ok {
 		return text, true
 	}

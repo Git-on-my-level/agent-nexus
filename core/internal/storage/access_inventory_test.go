@@ -1,7 +1,6 @@
 package storage_test
 
 import (
-	"agent-nexus-core/internal/testutil/perfguard"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -270,9 +269,6 @@ func TestResourceAccessStorageInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	if err := perfguard.InstallLegacyPM(ctx, ws.DB()); err != nil {
-		t.Fatal(err)
-	}
 	if _, err = observation.NewInvestigationStore(ws.DB(), func(context.Context, string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}

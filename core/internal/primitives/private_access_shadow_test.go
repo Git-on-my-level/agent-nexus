@@ -234,8 +234,3 @@ func privateShadowLink(ctx context.Context, q privateShadowQuery, target denialT
 		append([]any{target.kind, target.id}, args...)...)
 	return err
 }
-
-// The optional PM store initializes separately from the canonical workspace.
-func privateShadowHasPM(ctx context.Context, db *sql.DB) (bool, error) {
-	return privateShadowHasTable(ctx, db, "pm_records")
-}

@@ -160,12 +160,12 @@ export function askKindLabel(kind) {
 }
 
 /**
- * Decide permalink for an open ask (`AgentOpenAsk.inbox_item_id`), or the
- * Decide list while core's inbox projection has not caught up.
+ * Inbox permalink for an open ask (`AgentOpenAsk.inbox_item_id`), or the
+ * Inbox while core's projection has not caught up.
  */
 export function inboxAskPath(ask) {
   const itemId = text(ask?.inbox_item_id);
-  return itemId ? `/decide/${encodeURIComponent(itemId)}` : "/decide";
+  return itemId ? `/inbox/${encodeURIComponent(itemId)}` : "/inbox";
 }
 
 /**

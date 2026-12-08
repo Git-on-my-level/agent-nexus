@@ -87,7 +87,7 @@ func TestRetireLegacyAccessLedgerPreservesAdmissionDecisions(t *testing.T) {
 	principals := []string{"owner", "stranger", "pm"}
 	before := map[string]bool{}
 	for _, principal := range principals {
-		scope := primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: principal, PMActorID: "pm"})
+		scope := primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: principal})
 		for name, id := range resources {
 			before[principal+"/"+name] = store.CanAccessResource(scope, kinds[name], id)
 		}
@@ -103,7 +103,7 @@ func TestRetireLegacyAccessLedgerPreservesAdmissionDecisions(t *testing.T) {
 	defer ws.Close()
 	store = primitives.NewTestStore(ws.DB(), ws.Layout().ArtifactContentDir)
 	for _, principal := range principals {
-		scope := primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: principal, PMActorID: "pm"})
+		scope := primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: principal})
 		for name, id := range resources {
 			got := store.CanAccessResource(scope, kinds[name], id)
 			if want := before[principal+"/"+name]; got != want {

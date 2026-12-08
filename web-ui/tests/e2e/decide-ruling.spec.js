@@ -1,292 +1,73 @@
 import { expect, test } from "@playwright/test";
-import { ACTOR, BRIEF, LIST, setup } from "./helpers/durable-decide.js";
+import { installWorkspaceApi } from "../helpers/workspaceApiMock.js";
 
-const id = "R-20261127-01";
-const ref = `ruling:${id}`;
-const title = "Use the new host routing rule";
-const ruling = {
-  ruling_id: id,
-  status: "proposed",
-  scope: "account",
-  topic: "routing",
-  question: title,
-  content_digest: `${id}@1234567890abcdef`,
-  source_quote: "Use the enrolled host.",
-  relations: [{ kind: "supersedes", ruling_id: "R-20261126-08" }],
+/**
+ * A ruling confirmation is a pick on the thread. It does not advance, and
+ * the standing-rulings list that used to paginate on Decide is gone.
+ */
+const INBOX = "/o/local/w/local/inbox";
+const AGENT = {
+  id: "actor:claude",
+  display: "claude",
+  host: "m5",
+  wake_state: "online",
 };
 
-const json = (route, body, status = 200) =>
-  route.fulfill({
-    status,
-    contentType: "application/json",
-    body: JSON.stringify(body),
-  });
-
-test("one tap confirms a ruling and retries the saved key after a lost receipt", async ({
+test("confirming a ruling picks the proposal and stays on the thread", async ({
   page,
-  context,
-}, testInfo) => {
-  await setup(context, (route) => route.abort());
-  await context.route("**/auth/session", (route) =>
-    json(route, {
-      authenticated: true,
-      agent: {
-        agent_id: "agent-durable-e2e",
-        actor_id: ACTOR,
-        username: "reader",
-        principal_kind: "human",
-        auth_method: "passkey",
+}) => {
+  const api = await installWorkspaceApi(page, {
+    inboxAgents: [AGENT],
+    inboxThreads: [
+      {
+        thread_id: "ruling-1",
+        ref: "thread:ruling-1",
+        subject: "Use the new host routing rule",
+        mailbox: "inbox",
+        turn: "needs_human",
+        unread: false,
+        owner_agent: AGENT,
+        last_activity_at: "2026-12-07T15:00:00Z",
       },
-    }),
-  );
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const requests = [];
-  let confirmed = false;
-  await context.route(
-    (url) => url.pathname === "/brief",
-    (route) =>
-      json(route, {
-        ...BRIEF,
-        generated_at: new Date().toISOString(),
-        decisions: confirmed
-          ? []
-          : [
-              {
-                ...BRIEF.decisions[0],
-                ref,
-                inbox_item_id: ref,
-                kind: "ruling_proposal",
-                title,
-                body: "Send work to the host enrolled for this workspace.",
-                proposals: ["Confirm ruling"],
-                ruling_proposal: ruling,
-              },
-            ],
-      }),
-  );
-  await context.route(`**/rulings/${id}/confirm`, (route) => {
-    requests.push(route.request().postDataJSON());
-    if (requests.length === 1) return route.abort("timedout");
-    confirmed = true;
-    return json(route, { ruling: { ...ruling, status: "active" } });
-  });
-  await page.goto(LIST);
-  const button = page.getByRole("button", { name: "Confirm ruling" });
-  await expect(button).toBeVisible();
-  await expect(page.getByRole("blockquote")).toContainText(ruling.source_quote);
-  await expect(page.locator("[data-decide-pick]")).toHaveCount(0);
-  await testInfo.attach("ruling-decision", {
-    body: await page.screenshot(),
-    contentType: "image/png",
-  });
-  await button.click();
-  await expect.poll(() => requests.length).toBe(1);
-  expect(requests[0].idempotency_key).toBeTruthy();
-  await page.reload();
-  await expect.poll(() => requests.length, { timeout: 15_000 }).toBe(2);
-  expect(requests[1]).toEqual(requests[0]);
-  await expect(page.locator("[data-decide-row]")).toHaveCount(0);
-});
-
-const rulingDecision = (current) => ({
-  ...BRIEF.decisions[0],
-  ref,
-  inbox_item_id: ref,
-  kind: "ruling_proposal",
-  title: current.question,
-  body: current.body || "Send work to the host enrolled for this workspace.",
-  proposals: ["Confirm ruling"],
-  ruling_proposal: current,
-});
-
-const conflicts = [
-  {
-    name: "an equivalent answer",
-    status: "active",
-    code: "ruling_already_decided",
-  },
-  {
-    name: "a different answer",
-    status: "revoked",
-    code: "ruling_already_decided",
-    message: "This proposal is closed.",
-  },
-  {
-    name: "a revised proposal",
-    status: "proposed",
-    code: "ruling_changed",
-    message: "This proposal changed after you chose to confirm it.",
-  },
-  {
-    name: "a withdrawn proposal",
-    status: "withdrawn",
-    code: "not_found",
-    message: "This proposal is no longer available.",
-  },
-];
-
-for (const scenario of conflicts) {
-  test(`reconciles a saved confirmation against ${scenario.name}`, async ({
-    page,
-    context,
-  }) => {
-    await setup(context, (route) => route.abort());
-    await context.route("**/auth/session", (route) =>
-      json(route, {
-        authenticated: true,
-        agent: {
-          agent_id: "agent-durable-e2e",
-          actor_id: ACTOR,
-          username: "reader",
-          principal_kind: "human",
-          auth_method: "passkey",
-        },
-      }),
-    );
-    let current = ruling;
-    const requests = [];
-    await context.route(
-      (url) => url.pathname === "/brief",
-      (route) =>
-        json(route, {
-          ...BRIEF,
-          decisions:
-            current.status === "proposed"
-              ? [BRIEF.decisions[0], rulingDecision(current)]
-              : BRIEF.decisions,
-        }),
-    );
-    await context.route(
-      (url) => decodeURIComponent(url.pathname) === `/brief/decisions/${ref}`,
-      (route) =>
-        current.status === "withdrawn"
-          ? json(route, { error: { code: "not_found" } }, 404)
-          : json(route, { decision: rulingDecision(current) }),
-    );
-    await context.route(`**/rulings/${id}/confirm`, (route) => {
-      requests.push(route.request().postDataJSON());
-      if (requests.length > 1) {
-        current = { ...current, status: "active" };
-        return json(route, { ruling: current });
-      }
-      current = { ...ruling, status: scenario.status };
-      if (scenario.code === "ruling_changed")
-        current = {
-          ...current,
-          content_digest: `${id}@fedcba0987654321`,
-          question: "Revised routing rule",
-          body: "Use a different host.",
-        };
-      return json(
-        route,
-        { error: { code: scenario.code } },
-        current.status === "withdrawn" ? 404 : 409,
-      );
-    });
-
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`${LIST}?item=${encodeURIComponent(ref)}`);
-    const count = page.locator("[data-decide-count]");
-    await expect(count).toHaveText("2");
-    await page.getByRole("button", { name: "Confirm ruling" }).click();
-    await expect.poll(() => requests.length).toBe(1);
-    expect(requests[0]).toMatchObject({
-      expected_content_digest: ruling.content_digest,
-      expected_status: "proposed",
-    });
-    const unsent = page.locator("[data-unsent-indicator]");
-    if (scenario.message) {
-      await expect(unsent).toContainText("1 unsent");
-      await expect(count).toHaveText(
-        scenario.status === "proposed" ? "2" : "1",
-      );
-      await page.reload();
-      await unsent.locator("summary").click();
-      await expect(unsent.getByText(scenario.message)).toBeVisible();
-      await expect(
-        unsent.getByRole("button", { name: "Retry send" }),
-      ).toHaveCount(0);
-      if (scenario.status === "proposed")
-        await expect(unsent.getByText("Use a different host.")).toBeVisible();
-      await unsent
-        .getByRole("button", { name: "Discard saved confirmation" })
-        .click();
-      await expect(unsent).toHaveCount(0);
-      expect(requests).toHaveLength(1);
-      if (scenario.status === "proposed") {
-        await expect(count).toHaveText("2");
-        await page.getByRole("button", { name: "Confirm ruling" }).click();
-        await expect(count).toHaveText("1");
-        expect(requests[1].expected_content_digest).toBe(
-          current.content_digest,
-        );
-        expect(requests[1].idempotency_key).not.toBe(
-          requests[0].idempotency_key,
-        );
-      }
-    }
-    await expect(count).toHaveText("1");
-    await expect(unsent).toHaveCount(0);
-    await page.reload();
-    await expect(count).toHaveText("1");
-    await expect(unsent).toHaveCount(0);
-    expect(requests).toHaveLength(scenario.status === "proposed" ? 2 : 1);
-  });
-}
-
-test("standing rulings restart pagination when the revision changes", async ({
-  page,
-  context,
-}, testInfo) => {
-  await setup(context, (route) => route.abort());
-  await context.route("**/auth/session", (route) =>
-    json(route, {
-      authenticated: true,
-      agent: {
-        agent_id: "agent-durable-e2e",
-        actor_id: ACTOR,
-        username: "reader",
-        principal_kind: "human",
-        auth_method: "passkey",
+    ],
+    inboxDetails: {
+      "ruling-1": {
+        entries: [
+          {
+            id: "prop-ruling",
+            kind: "proposal",
+            status: "open",
+            title: "Use the new host routing rule",
+            situation: "Send work to the host enrolled for this workspace.",
+            actor: { id: AGENT.id, display: "claude", kind: "agent" },
+            created_at: "2026-12-07T15:00:00Z",
+            inbox_item_id: "ruling:R-20261127-01",
+            proposals: [{ label: "Confirm ruling", recommended: true }],
+          },
+        ],
       },
-    }),
-  );
-  const calls = [];
-  const row = (label) => ({
-    id,
-    kind: "operating",
-    question: label,
-    active: true,
-  });
-  await context.route(
-    (url) =>
-      url.pathname === "/rulings" || url.pathname === "/rulings/projection",
-    (route) => {
-      const after = new URL(route.request().url()).searchParams.get("after");
-      calls.push(after);
-      if (calls.length === 1) {
-        return json(route, {
-          rulings: [row("Original ruling page")],
-          source_revision: "1.0",
-          next_cursor: "first",
-        });
-      }
-      return json(route, {
-        rulings: [row(after ? "Mixed revision page" : "Refreshed ruling page")],
-        source_revision: "2.0",
-      });
     },
-  );
-  await page.goto(LIST);
-  await page.getByRole("button", { name: /Standing rulings/ }).click();
-  await expect(page.getByText("Original ruling page")).toBeVisible();
-  await page.getByRole("button", { name: "Load more rulings" }).click();
-  await expect(page.getByText("Refreshed ruling page")).toBeVisible();
-  await expect(page.getByText("Mixed revision page")).toHaveCount(0);
-  await expect(page.getByText("Original ruling page")).toHaveCount(0);
-  expect(calls).toEqual([null, "first", null]);
-  await testInfo.attach("ruling-revision", {
-    body: JSON.stringify(calls),
-    contentType: "application/json",
   });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${INBOX}/ruling-1`);
+  await page
+    .getByRole("radiogroup", { name: "Options" })
+    .getByRole("radio", { name: /Confirm ruling/ })
+    .click();
+  await expect(page).toHaveURL(/\/inbox\/ruling-1$/);
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Use the new host routing rule",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect
+    .poll(
+      () => api.calls.filter((call) => call.name === "inbox:decide").length,
+      {
+        timeout: 8_000,
+      },
+    )
+    .toBeGreaterThan(0);
 });

@@ -30,7 +30,7 @@ func TestCompactSQLiteOfflineSetsIncrementalAutoVacuumAndPreservesRelations(t *t
 		`PRAGMA page_size=4096`,
 		`PRAGMA auto_vacuum=NONE`,
 		`CREATE TABLE items(id INTEGER PRIMARY KEY, body BLOB)`,
-		`CREATE TABLE pm_records(kind TEXT, id TEXT)`,
+		`CREATE TABLE notes(kind TEXT, id TEXT)`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -49,7 +49,7 @@ func TestCompactSQLiteOfflineSetsIncrementalAutoVacuumAndPreservesRelations(t *t
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO pm_records(kind, id) VALUES('card','c1')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO notes(kind, id) VALUES('card','c1')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
@@ -87,15 +87,15 @@ func TestCompactSQLiteOfflineSetsIncrementalAutoVacuumAndPreservesRelations(t *t
 	if autoVacuum != 2 || pageSize != 4096 {
 		t.Fatalf("output auto_vacuum=%d page_size=%d, want 2/4096", autoVacuum, pageSize)
 	}
-	var items, pm int
+	var items, notes int
 	if err := output.QueryRow(`SELECT count(*) FROM items`).Scan(&items); err != nil {
 		t.Fatal(err)
 	}
-	if err := output.QueryRow(`SELECT count(*) FROM pm_records`).Scan(&pm); err != nil {
+	if err := output.QueryRow(`SELECT count(*) FROM notes`).Scan(&notes); err != nil {
 		t.Fatal(err)
 	}
-	if items != 200 || pm != 1 {
-		t.Fatalf("output rows items=%d pm=%d", items, pm)
+	if items != 200 || notes != 1 {
+		t.Fatalf("output rows items=%d notes=%d", items, notes)
 	}
 
 	sourceDB := openCompactTestDB(t, source)
@@ -108,7 +108,7 @@ func TestCompactSQLiteOfflineSetsIncrementalAutoVacuumAndPreservesRelations(t *t
 	if _, err := sourceDB.Exec(`ATTACH DATABASE ? AS compact_output`, destination); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"items", "pm_records"} {
+	for _, table := range []string{"items", "notes"} {
 		for _, q := range []string{
 			`SELECT EXISTS(SELECT * FROM main.` + table + ` EXCEPT SELECT * FROM compact_output.` + table + `)`,
 			`SELECT EXISTS(SELECT * FROM compact_output.` + table + ` EXCEPT SELECT * FROM main.` + table + `)`,
@@ -209,16 +209,18 @@ func TestCompactSQLiteOfflineRemovesFailedOutput(t *testing.T) {
 	source := filepath.Join(dir, "state.sqlite")
 	destination := filepath.Join(dir, "state.compact.sqlite")
 	db := openCompactTestDB(t, source)
-	// A WITHOUT ROWID pm_records table makes the PM cursor-identity check fail
-	// after VACUUM INTO has already produced the output.
-	if _, err := db.Exec(`CREATE TABLE pm_records(kind TEXT, id TEXT, PRIMARY KEY(kind,id)) WITHOUT ROWID`); err != nil {
+	if _, err := db.Exec(`CREATE TABLE items(id INTEGER PRIMARY KEY, body TEXT)`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CompactSQLiteOffline(context.Background(), source, destination, CompactOptions{ReserveBytes: 1}); err == nil {
-		t.Fatal("expected PM identity check to fail")
+	// Fail after VACUUM INTO has already produced the output.
+	if _, err := CompactSQLiteOffline(context.Background(), source, destination, CompactOptions{
+		ReserveBytes:        1,
+		testAfterVacuumInto: func(string) error { return errors.New("injected verification failure") },
+	}); err == nil {
+		t.Fatal("expected injected failure")
 	}
 	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed compaction retained output: %v", err)
@@ -226,16 +228,6 @@ func TestCompactSQLiteOfflineRemovesFailedOutput(t *testing.T) {
 
 	// Cleanup must detach and close the output before removing it, leaving the
 	// destination free for a corrected retry rather than a stale partial file.
-	repair := openCompactTestDB(t, source)
-	if _, err := repair.Exec(`DROP TABLE pm_records`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repair.Exec(`CREATE TABLE pm_records(kind TEXT, id TEXT)`); err != nil {
-		t.Fatal(err)
-	}
-	if err := repair.Close(); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := CompactSQLiteOffline(context.Background(), source, destination, CompactOptions{ReserveBytes: 1}); err != nil {
 		t.Fatalf("retry after failed cleanup: %v", err)
 	}

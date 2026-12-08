@@ -96,9 +96,6 @@ func installLongAtomStorage(ctx context.Context, tx *sql.Tx) error {
 	if err := reinstallSeriesAtomTriggers(ctx, tx); err != nil {
 		return err
 	}
-	if err := reinstallPMAtomTriggers(ctx, tx); err != nil {
-		return err
-	}
 	for _, q := range externalAtomTriggerStatements() {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("install access atom triggers: %w", err)
@@ -160,19 +157,6 @@ func seriesRefEdgeStatements(external, backfill bool) []string {
 		`CREATE TRIGGER mention_series_refs_delete AFTER DELETE ON resource_access_series_refs BEGIN `+del+` END`,
 		`CREATE TRIGGER mention_series_refs_update AFTER UPDATE ON resource_access_series_refs BEGIN `+del+insert("NEW.", "")+` END`,
 	)
-}
-
-func reinstallPMAtomTriggers(ctx context.Context, tx *sql.Tx) error {
-	exists, err := sqliteTableExists(ctx, tx, "resource_access_pm_refs")
-	if err != nil || !exists {
-		return err
-	}
-	for _, q := range resourceaccess.PMRefEdgeStatements(true) {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return fmt.Errorf("reinstall PM atom triggers: %w", err)
-		}
-	}
-	return nil
 }
 
 func externalAtomTriggerStatements() []string {

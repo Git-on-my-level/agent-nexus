@@ -15,7 +15,7 @@ describe("navigation model", () => {
     expect(
       navigationItems.map((item) => [item.label, item.href, item.hint]),
     ).toEqual([
-      ["Decide", "/decide", "Waiting on you"],
+      ["Inbox", "/inbox", "Needs you"],
       ["Watch", "/watch", "Outcomes"],
     ]);
   });
@@ -53,7 +53,7 @@ describe("navigation model", () => {
         .filter((item) => item.count)
         .map((item) => [item.href, item.count]),
     ).toEqual([
-      ["/decide", "decide-waiting"],
+      ["/inbox", "inbox-needs-you"],
       ["/agents", "agents-working"],
       // Access sits inside the account menu, so the shell also puts this
       // number on the menu trigger.
@@ -62,12 +62,12 @@ describe("navigation model", () => {
   });
 
   it("detects known routes", () => {
-    expect(isKnownSection("/decide")).toBe(true);
+    expect(isKnownSection("/inbox")).toBe(true);
     expect(isKnownSection("/watch")).toBe(true);
     expect(isKnownSection("/initiatives")).toBe(true);
     expect(isKnownSection("/agents")).toBe(true);
     expect(isKnownSection("/overview")).toBe(false);
-    expect(isKnownSection("/inbox")).toBe(false);
+    expect(isKnownSection("/decide")).toBe(false);
     expect(isKnownSection("/tasks")).toBe(false);
     expect(isKnownSection("/docs")).toBe(true);
     expect(isKnownSection("/pm")).toBe(false);
@@ -110,7 +110,7 @@ describe("navigation model", () => {
     expect(getDestinationSkeleton("/initiatives/card-1")).toBeNull();
     expect(getDestinationSkeleton("/docs/doc-1")).toBeNull();
     expect(getDestinationSkeleton("/watch")).toBeNull();
-    expect(getDestinationSkeleton("/decide")).toBeNull();
+    expect(getDestinationSkeleton("/inbox")).toBeNull();
   });
 
   it("marks mobile More tab active for hub and settings routes", () => {
@@ -123,13 +123,13 @@ describe("navigation model", () => {
     expect(isMoreHubActivePath("/initiatives/work-1")).toBe(true);
     expect(isMoreHubActivePath("/docs")).toBe(true);
     expect(isMoreHubActivePath("/agents")).toBe(true);
-    expect(isMoreHubActivePath("/decide")).toBe(false);
+    expect(isMoreHubActivePath("/inbox")).toBe(false);
     expect(isMoreHubActivePath("/watch")).toBe(false);
     expect(isMoreHubActivePath("/pm")).toBe(false);
   });
 
-  it("keeps the fluid width for Decide, Watch and Initiatives", () => {
-    for (const path of ["/decide", "/watch", "/initiatives", "/initiatives/x"])
+  it("keeps the fluid width for Inbox, Watch and Initiatives", () => {
+    for (const path of ["/inbox", "/watch", "/initiatives", "/initiatives/x"])
       expect(getShellContentConfig(path).mode).toBe("fluid");
     expect(getShellContentConfig("/agents").mode).toBe("wide");
   });

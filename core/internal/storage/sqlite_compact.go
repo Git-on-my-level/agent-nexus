@@ -41,7 +41,6 @@ const (
 	CompactPhaseCheck          CompactPhase = "check"
 	CompactPhaseSchemaSettings CompactPhase = "schema_settings"
 	CompactPhaseCounts         CompactPhase = "counts"
-	CompactPhasePMIdentity     CompactPhase = "pm_identity"
 	CompactPhaseExcept         CompactPhase = "except"
 	CompactPhaseFSync          CompactPhase = "fsync"
 	CompactPhaseTotal          CompactPhase = "total"
@@ -401,13 +400,6 @@ func CompactSQLiteOffline(ctx context.Context, source, destination string, optio
 			phases.end()
 		}
 
-		phases.begin(CompactPhasePMIdentity)
-		if compactTableExists(countTables, "pm_records") {
-			if err = compactComparePMIdentity(ctx, conn, verify == CompactVerifyQuick, ignoreMismatch); err != nil {
-				return result, err
-			}
-		}
-		phases.end()
 	}
 
 	phases.begin(CompactPhaseFSync)
@@ -716,25 +708,6 @@ func compactCompareExcept(ctx context.Context, conn *sql.Conn, tables []string) 
 			if mismatch {
 				return errors.New("compacted file differs from source")
 			}
-		}
-	}
-	return nil
-}
-
-func compactComparePMIdentity(ctx context.Context, conn *sql.Conn, bidirectional, ignoreMismatch bool) error {
-	queries := []string{
-		`SELECT EXISTS(SELECT rowid,kind,id FROM main.pm_records EXCEPT SELECT rowid,kind,id FROM compact_output.pm_records)`,
-	}
-	if bidirectional {
-		queries = append(queries, `SELECT EXISTS(SELECT rowid,kind,id FROM compact_output.pm_records EXCEPT SELECT rowid,kind,id FROM main.pm_records)`)
-	}
-	for _, query := range queries {
-		var mismatch bool
-		if err := conn.QueryRowContext(ctx, query).Scan(&mismatch); err != nil {
-			return err
-		}
-		if mismatch && !ignoreMismatch {
-			return errors.New("compaction changed PM cursor identities")
 		}
 	}
 	return nil

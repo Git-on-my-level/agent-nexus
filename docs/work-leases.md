@@ -151,12 +151,10 @@ only if the card is live.
 - An owner releasing its own lease after the clock already recorded its expiry
   does not wake twice.
 
-**Target.** The `card_unowned` wake goes to the workspace lead, which is the
-configured **PM agent** (the core's PM runtime, `PMActorID`). When no PM is
-configured, or the PM cannot read the card, it falls back to the card's agent
-assignee. An expiry on live work also sends the ordinary `lease_expired` wake
-to the agent assignee when that is a different principal. Expiries on work
-that is not live keep the original routing: the agent assignee, else the PM.
+**Target.** The `card_unowned` wake goes to the card's agent assignee when the
+card has one and that assignee can read the card. An expiry on live work also
+sends the ordinary `lease_expired` wake to the agent assignee. Expiries on work
+that is not live keep the original routing to the agent assignee.
 
 **Shape.** Each wake is a durable wake artifact plus an `agent_wakeups` row,
 mirrored into the `deliveries` queue on channel `bridge`. The wake packet

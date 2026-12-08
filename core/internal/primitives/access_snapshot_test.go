@@ -57,7 +57,7 @@ func TestResourceAccessReadCachePrefersNewestEpochAfterDelayedFill(t *testing.T)
 	}
 }
 
-func TestResourceAccessReadCacheSeparatesDatabaseAndPMScope(t *testing.T) {
+func TestResourceAccessReadCacheSeparatesDatabaseAndPrincipal(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	var captured *denialSnapshot
@@ -84,9 +84,9 @@ func TestResourceAccessReadCacheSeparatesDatabaseAndPMScope(t *testing.T) {
 			t.Fatal("database identities shared a closure")
 		}
 		captured = snapshot
-		pmRequest := canonicalRequestScope(ctx, AccessScope{ActorID: "reader", PMActorID: "reader"})
-		if !s.CanAccessResource(pmRequest, "document", "cache-control") || denialSnapshotFrom(pmRequest) == snapshot {
-			t.Fatal("PM authority shared another scope's closure")
+		ownerRequest := canonicalRequestScope(ctx, AccessScope{ActorID: "owner"})
+		if !s.CanAccessResource(ownerRequest, "document", "cache-control") || denialSnapshotFrom(ownerRequest) == snapshot {
+			t.Fatal("owner shared another principal's closure")
 		}
 	}
 }
@@ -134,21 +134,19 @@ func TestResourceAccessRequestSnapshotInvalidatesInsideStatement(t *testing.T) {
 			t.Fatal("expected statement epoch fallback, not replacement of immutable snapshot")
 		}
 	}
-	for _, scope := range []AccessScope{{ActorID: "owner"}, {ActorID: "stranger", PMActorID: "stranger"}} {
-		nested := WithAccessScope(request, scope)
-		if denialSnapshotFrom(nested) != nil {
-			t.Fatal("rebound scope retained another principal's snapshot")
-		}
-		if !s.CanAccessResource(nested, "document", "[]") {
-			t.Fatalf("nested privileged scope lost access: %+v", scope)
-		}
+	nested := WithAccessScope(request, AccessScope{ActorID: "owner"})
+	if denialSnapshotFrom(nested) != nil {
+		t.Fatal("rebound scope retained another principal's snapshot")
 	}
-	privileged := canonicalRequestScope(ctx, AccessScope{ActorID: "stranger", PMActorID: "stranger"})
-	if !s.CanAccessResource(privileged, "document", "[]") {
-		t.Fatal("selected PM lost access")
+	if !s.CanAccessResource(nested, "document", "[]") {
+		t.Fatal("nested owner scope lost access")
 	}
-	if s.CanAccessResource(WithAccessScope(privileged, AccessScope{ActorID: "stranger"}), "document", "[]") {
-		t.Fatal("PM scope downgrade reused privileged cache")
+	ownerRequest := canonicalRequestScope(ctx, AccessScope{ActorID: "owner"})
+	if !s.CanAccessResource(ownerRequest, "document", "[]") {
+		t.Fatal("owner lost access")
+	}
+	if s.CanAccessResource(WithAccessScope(ownerRequest, AccessScope{ActorID: "stranger"}), "document", "[]") {
+		t.Fatal("scope downgrade reused the owner's cache")
 	}
 	// Empty encoded reference arrays must not become the scalar document ID [].
 	if _, err := s.CreateArtifact(request, "stranger", map[string]any{"kind": "note", "refs": []string{}}, "public artifact", "text"); err != nil {

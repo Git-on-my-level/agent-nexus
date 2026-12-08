@@ -284,7 +284,7 @@ function needsYouPreview(row, now) {
     requester: String(row.requesterLabel || ""),
     wait: Number.isFinite(waitMs) ? formatWait(waitMs) : "",
     badge: badge ? { label: badge.label, tone: badge.tone } : null,
-    href: `/decide?${params.toString()}`,
+    href: `/inbox?${params.toString()}`,
   };
 }
 
@@ -317,7 +317,7 @@ export function needsYouFromSources(
     count: rows.length,
     truncated: Boolean(truncated),
     rows: rows.slice(0, PREVIEW_LIMIT).map((row) => needsYouPreview(row, now)),
-    href: "/decide",
+    href: "/inbox",
   };
 }
 

@@ -34,8 +34,6 @@ export function requestIntent(request) {
     value,
     value.body,
     value.answer,
-    value.autoDispatch,
-    value.autoReconcile,
     value.creation,
     value.message,
     ...(value.items || []).map((item) => item.body),
@@ -89,8 +87,6 @@ export function freshRequest(request, operation = "", receipt = null) {
     value,
     value.body,
     value.answer,
-    value.autoDispatch,
-    value.autoReconcile,
     value.creation,
     value.message,
     ...(value.items || []).map((item) => item.body),
@@ -103,23 +99,8 @@ export function freshRequest(request, operation = "", receipt = null) {
       receipt?.controls?.some((done) => done.key === body.request_key)
     )
       continue;
-    if (
-      operation === "pm.decision.answer" &&
-      ((body === value.answer && receipt?.decision) ||
-        (body === value.autoDispatch && receipt?.dispatchedAction) ||
-        (body === value.autoReconcile && receipt?.reconciledAction))
-    )
-      continue;
     for (const field of ["request_key", "replay_key"]) {
       if (field in body) body[field] = randomUUID();
-    }
-  }
-  if (operation === "pm.decision.answer") {
-    if ("autoDispatchKey" in value && !receipt?.dispatchedAction) {
-      value.autoDispatchKey = randomUUID();
-    }
-    if ("autoReconcileKey" in value && !receipt?.reconciledAction) {
-      value.autoReconcileKey = randomUUID();
     }
   }
   return value;

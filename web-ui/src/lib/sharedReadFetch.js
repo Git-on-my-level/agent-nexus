@@ -8,7 +8,7 @@ export function createSharedReadFetch({ scope = () => "" } = {}) {
     const headers = new Headers(init.headers);
     if (
       method !== "GET" ||
-      !/\/(?:inbox(?:\/summary)?|work|events|agents|home\/unread|pm\/(?:actions|decisions))$/.test(
+      !/\/(?:inbox(?:\/summary|\/threads)?|work|events|agents|home\/unread)$/.test(
         String(url).split(/[?#]/)[0],
       ) ||
       /(?:^|\/)stream(?:\/|\?|$)/.test(String(url)) ||

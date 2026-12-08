@@ -279,7 +279,7 @@ for (const [name, viewport] of [
     await expect(summary).toContainText("Answers got slower (2.3 h typical)");
     await expect(
       summary.locator('[data-trend-action="decide"]'),
-    ).toHaveAttribute("href", /\/decide$/);
+    ).toHaveAttribute("href", /\/inbox$/);
     const wait = page.locator('[data-trend="answer_time"]');
     await expect(wait.locator("[data-trend-value]")).toHaveText("2.3 h");
     await expect(wait.locator("[data-trend-delta]")).toHaveText("▲ 2.3×");

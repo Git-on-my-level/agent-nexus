@@ -157,7 +157,7 @@
             type="button"
             class="rounded border border-line px-2 py-1 text-fg"
             onclick={keepInDecide}
-            title="Keep these decisions in Decide">Don't skip</button
+            title="Keep these decisions in Inbox">Don't skip</button
           >
         </div>
         {#if localError}<p class="mt-1 text-danger-text" role="alert">

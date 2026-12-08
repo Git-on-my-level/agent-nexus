@@ -228,7 +228,7 @@ async function runGoldenPath(page, request) {
 
         if (
           await page
-            .getByRole("heading", { name: "Decide", exact: true })
+            .getByRole("heading", { name: "Inbox", exact: true })
             .isVisible()
             .catch(() => false)
         ) {
@@ -282,7 +282,7 @@ async function runGoldenPath(page, request) {
     coreBaseUrl,
     actorDisplayName,
   );
-  // The dev actor asks; the registered human answers on Decide.
+  // The dev actor asks; the registered human answers in Inbox.
   const requesterActorId = actorId;
   actorId = registeredHuman.agent.actor_id;
   await page.context().addCookies([
@@ -296,7 +296,7 @@ async function runGoldenPath(page, request) {
     },
   ]);
   await page.goto("/o/local/w/local");
-  await expect(page).toHaveURL(/\/o\/local\/w\/local\/decide$/, {
+  await expect(page).toHaveURL(/\/o\/local\/w\/local\/inbox$/, {
     timeout: 30_000,
   });
   const session = await getUiJson(page.request, "/auth/session");
@@ -304,7 +304,7 @@ async function runGoldenPath(page, request) {
   expect(session.agent.actor_id).toBe(actorId);
 
   await expect(
-    page.getByRole("heading", { name: "Decide", exact: true }),
+    page.getByRole("heading", { name: "Inbox", exact: true }),
   ).toBeVisible({
     timeout: 30000,
   });
@@ -535,7 +535,7 @@ async function runGoldenPath(page, request) {
         title: `Review handoff ${runSuffix}`,
         body: "Please review the inbox item.",
         subject_ref: cardBody.card.ref,
-        // Decide lists asks waiting on the reader, never the reader's own.
+        // Inbox lists asks waiting on the reader, never the reader's own.
         requester_actor_id: requesterActorId,
         response_proposals: ["Approve", "Request changes"],
       },
@@ -548,11 +548,11 @@ async function runGoldenPath(page, request) {
     actor_id: actorId,
   });
 
-  await page.getByRole("link", { name: "Decide", exact: true }).first().click();
+  await page.getByRole("link", { name: "Inbox", exact: true }).first().click();
   // Svelte's client-side navigation resolves cold route imports after click
   // returns. Wait for navigation before applying the content assertion budget.
-  await page.waitForURL("**/o/local/w/local/decide", { timeout: 30_000 });
-  await expect(page.getByRole("heading", { name: "Decide" })).toBeVisible();
+  await page.waitForURL("**/o/local/w/local/inbox", { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
 
   // The rebuild can return before the inbox projection shows the new ask.
   // Poll the list instead of reading it once.
@@ -570,11 +570,10 @@ async function runGoldenPath(page, request) {
       { timeout: 30_000 },
     )
     .not.toBe("");
-  await page.goto(
-    `/o/local/w/local/decide/${encodeURIComponent(inboxItem.id)}`,
-  );
+  await page.goto(`/o/local/w/local/inbox/${encodeURIComponent(inboxItem.id)}`);
   await expect(
     page.getByRole("heading", {
+      level: 1,
       name: `Review handoff ${runSuffix}`,
       exact: true,
     }),
@@ -582,51 +581,47 @@ async function runGoldenPath(page, request) {
   const acknowledgeResponsePromise = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
-      response.url().includes("/respond"),
+      (response.url().includes("/decide") || response.url().includes("/reply")),
   );
-  // Decide answers with the first proposal, or a typed reply when the ask
-  // offers none. The send is held briefly for Undo, then goes out.
-  const proposal = page.locator('[data-decision-proposal="1"]');
-  if (await proposal.isVisible().catch(() => false)) await proposal.click();
+  // A pick or reply stays on the thread. The send is held briefly, then goes
+  // out on /inbox/threads/{id}/decide or /reply. Resolve is a separate action.
+  const proposal = page.locator(".decision-option").first();
+  const reply = page.getByRole("textbox", { name: "Reply" });
+  // The reply box stays on screen beside the options, so wait for the option
+  // on its own. A thread with no proposal falls through to the reply.
+  if (await proposal.isVisible()) await proposal.click();
   else {
-    await page.locator("form textarea").first().fill("Acknowledged");
-    await page.getByRole("button", { name: "Send reply" }).click();
+    await reply.fill("Acknowledged");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
   }
   const acknowledgeResponse = await acknowledgeResponsePromise;
+  const acknowledgeBody = await acknowledgeResponse.text();
+  await expect(page).toHaveURL(/\/inbox\//);
   if (acknowledgeResponse.status() === 409) {
-    // The requester has no notification route: core refuses the default
-    // target. Decide keeps the answer and offers to send it without notifying.
-    expect((await acknowledgeResponse.json()).error?.code).toBe(
+    // The requester has no notification route. Threaded Inbox keeps the
+    // answer on the thread and does not post notify_mode none for them.
+    expect(JSON.parse(acknowledgeBody).error?.code).toBe(
       "notification_target_required",
     );
-    await expect(
-      page.locator("[data-decision-unnotifiable]").first(),
-    ).toBeVisible();
-    const silentResponsePromise = page.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" &&
-        response.url().includes("/respond"),
-    );
-    await page.locator("[data-decision-answer-silently]").first().click();
-    const silentResponse = await silentResponsePromise;
-    expect(silentResponse.request().postDataJSON()?.notify_mode).toBe("none");
-    expect(silentResponse.ok()).toBeTruthy();
+    await expect(page.getByText(/Not sent|Not confirmed/)).toBeVisible();
   } else {
     expect(acknowledgeResponse.ok()).toBeTruthy();
+    // A pick moves the thread to Waiting. It does not resolve.
+    const answeredThread =
+      JSON.parse(acknowledgeBody).thread?.thread_id || inboxItem.id;
+    await expect
+      .poll(
+        async () => {
+          const detail = await request.get(
+            `${coreBaseUrl}/inbox/threads/${encodeURIComponent(answeredThread)}`,
+          );
+          if (!detail.ok()) return "";
+          return (await detail.json()).thread?.mailbox ?? "";
+        },
+        { timeout: 15_000 },
+      )
+      .toBe("waiting");
   }
-  await expect
-    .poll(
-      async () => {
-        const remainingInbox = await request.get(`${coreBaseUrl}/inbox`);
-        if (!remainingInbox.ok()) return "pending";
-        const stillThere = ((await remainingInbox.json()).items ?? []).some(
-          (item) => item.id === inboxItem.id,
-        );
-        return stillThere ? "present" : "gone";
-      },
-      { timeout: 15_000 },
-    )
-    .toBe("gone");
 
   await openThreadDetail(page, threadId, thread.title);
   const timelineTab = page.getByRole("tab", { name: "Timeline" });

@@ -598,6 +598,45 @@ commands:
   "inbox.respond_many":
     classification: unsupported_interactive
     reason: "human-only bulk response submission requires human judgment"
+  "inbox.threads.list":
+    classification: exposed_read
+    reason: "bounded indexed page of visible inbox threads with capped counts"
+  "inbox.threads.get":
+    classification: exposed_read
+    reason: "one visible thread with a bounded timeline"
+  "inbox.threads.create":
+    classification: exposed_write
+    reason: "composes a thread to the human or an agent with request_key replay"
+  "inbox.threads.reply":
+    classification: exposed_write
+    reason: "appends a reply and passes the turn with request_key replay"
+  "inbox.threads.decide":
+    classification: unsupported_interactive
+    reason: "human-only decision on an agent proposal requires human judgment"
+  "inbox.threads.resolve":
+    classification: exposed_write
+    reason: "moves a visible thread to done with request_key replay"
+  "inbox.threads.reopen":
+    classification: exposed_write
+    reason: "moves a visible thread back to the human with request_key replay"
+  "inbox.threads.snooze":
+    classification: exposed_write
+    reason: "snoozes or unsnoozes a visible thread with request_key replay"
+  "inbox.threads.read":
+    classification: exposed_write
+    reason: "idempotent unread flag"
+  "inbox.threads.reroute":
+    classification: exposed_write
+    reason: "hands a visible thread to another agent and wakes it once per request_key"
+  "inbox.threads.fork":
+    classification: exposed_write
+    reason: "creates a flat child thread with request_key replay"
+  "inbox.settings.get":
+    classification: exposed_read
+    reason: "workspace default recipient read"
+  "inbox.settings.update":
+    classification: unsupported_interactive
+    reason: "human-only workspace inbox configuration"
   "inbox.stream":
     classification: unsupported_streaming
     reason: "SSE stream needs a bounded read adapter before MCP exposure"

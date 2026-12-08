@@ -5,10 +5,10 @@ Follow this guide when adding or modifying UI in the web-ui codebase.
 
 ## Design Philosophy
 
-The UI targets a **dark-first, compact, information-dense** aesthetic inspired
-by Linear and Slack. Every pixel should earn its place. Avoid decorative
-elements, excessive shadows, and nested card hierarchies. Prefer flat surfaces
-with subtle borders.
+The UI is **compact and information-dense**, in the spirit of Linear and Slack,
+with **Light and Dark as equal themes**. Every pixel should earn its place.
+Avoid decorative elements, excessive shadows, and nested card hierarchies.
+Prefer flat surfaces with subtle borders. Do not design a screen for one theme.
 
 **Core principles:**
 
@@ -16,7 +16,7 @@ with subtle borders.
 - Flat over layered: single-level panels with dividers, not nested card stacks.
 - Monochromatic over colorful: semantic colors only for lifecycle, urgency,
   errors, warnings, and live category signals.
-- Readable over flashy: readable text must pass WCAG AA on dark backgrounds.
+- Readable over flashy: readable text must pass WCAG AA on both Light and Dark backgrounds.
 - Linkable over hidden: operator-visible view state that changes which records
   or panels are shown should default to route/query state when practical.
 - Said once: a fact belongs to one element. A badge is not paired with prose
@@ -51,31 +51,36 @@ half, so pass the extra sentence into the first rather than adding a second.
 ## Runtime Design Contract
 
 The runtime source of truth is [`src/app.css`](../src/app.css), exposed to
-Tailwind by [`tailwind.config.cjs`](../tailwind.config.cjs). The active contract
-uses short CSS variables (`--bg`, `--panel`, `--line`, `--fg`, `--accent`, etc.)
-and semantic Tailwind keys (`bg-panel`, `border-line`, `text-fg-muted`, etc.).
+Tailwind by [`tailwind.config.cjs`](../tailwind.config.cjs). Both themes set
+the same semantic tokens. Light is warm alabaster
+(`:root[data-theme="light"]`). Dark is warm obsidian
+(`:root[data-theme="dark"]`). `static/theme-boot.js` sets `data-theme` before
+first paint from the saved choice or `prefers-color-scheme`.
 
-Do **not** introduce the older `--ui-*` or `gray-*` style-guide vocabulary in new
-code. Those names described an abandoned documentation draft and are not exposed
-by the current Tailwind theme.
+Pages keep using the short names (`--bg`, `--panel`, `--line`, `--fg`,
+`--accent`). Those names alias the semantic tokens (`--bg-surface`,
+`--bg-elevated`, `--text-primary`, and the rest), so a page follows the active
+theme without a second stylesheet. Tailwind keys stay `bg-panel`,
+`border-line`, `text-fg-muted`, and so on.
 
-| Purpose                  | CSS variable     | Tailwind key                    | Value                      |
-| ------------------------ | ---------------- | ------------------------------- | -------------------------- |
-| Page background          | `--bg`           | `bg-bg`                         | `#0b0d12`                  |
-| Muted page/inset surface | `--bg-soft`      | `bg-bg-soft`                    | `#11141b`                  |
-| Panel/card surface       | `--panel`        | `bg-panel`                      | `#161922`                  |
-| Hovered panel surface    | `--panel-hover`  | `bg-panel-hover`                | `#1b1f2a`                  |
-| Subtle divider           | `--line-subtle`  | `border-line-subtle`            | `#1e2230`                  |
-| Standard divider         | `--line`         | `border-line`                   | `#2a2f3d`                  |
-| Strong divider           | `--line-strong`  | `border-line-strong`            | `#3a4050`                  |
-| Primary text             | `--fg`           | `text-fg`                       | `#e8ebf1`                  |
-| Muted readable text      | `--fg-muted`     | `text-fg-muted`                 | `#a1a7b4`                  |
-| Subtle/decorative text   | `--fg-subtle`    | `text-fg-subtle`                | `#7b8494`                  |
-| Accent/focus             | `--accent`       | `text-accent` / `border-accent` | `#22d3ee`                  |
-| Accent hover             | `--accent-hover` | `text-accent-hover`             | `#67e8f9`                  |
-| Accent solid surface     | `--accent-solid` | `bg-accent-solid`               | `#155e75`                  |
-| Accent link text         | `--accent-text`  | `text-accent-text`              | `#5eead4`                  |
-| Accent soft surface      | `--accent-soft`  | `bg-accent-soft`                | `rgba(34, 211, 238, 0.12)` |
+Do **not** introduce the older `--ui-*` or `gray-*` vocabulary, and do not
+hard-code a hex from one theme. A single dark palette (`#0b0d12` and its
+neighbors) is retired.
+
+| Purpose        | Token (both themes) | Tailwind key    | Light     | Dark      |
+| -------------- | ------------------- | --------------- | --------- | --------- |
+| App canvas     | `--bg-app`          | —               | `#e9e6df` | `#0b0a09` |
+| Rail           | `--bg-rail`         | `bg-bg-soft`    | `#f4f2ed` | `#131210` |
+| Page surface   | `--bg-surface`      | `bg-bg`         | `#fdfcfa` | `#191816` |
+| Elevated panel | `--bg-elevated`     | `bg-panel`      | `#ffffff` | `#22201d` |
+| Primary text   | `--text-primary`    | `text-fg`       | `#1d1b17` | `#ece8e1` |
+| Secondary text | `--text-secondary`  | `text-fg-muted` | `#57534b` | `#b3ada3` |
+| Accent         | `--accent`          | `text-accent`   | `#1f6f5b` | `#6fc3a4` |
+
+`--bg` maps to `--bg-surface`, `--panel` maps to `--bg-elevated`, and `--fg`
+maps to `--text-primary`. Text tokens are at least 4.5:1 on `--bg-surface`,
+`--bg-rail` and `--bg-elevated` in both themes. The full set, including
+status, workspace hues and shadows, is `src/app.css`.
 
 ### Authoring Rule
 
@@ -466,12 +471,13 @@ Mobile is for triage. Show work first, chrome second, explanatory copy last.
 
 ## Data Relationships & Navigation
 
-**Task, not topic or thread:** the operator-facing noun for the primary work
-item is **Task**. Neither **topic** nor **thread** is an operator noun — both
-are core primitives agents address by typed ref. **Thread** is correct only for
-the timeline primitive, `thread:` / `thread_id` diagnostics, and the `/threads`
-Diagnostics surface. See `anx-ui-spec.md` §1.8, which is authoritative for
-operator vocabulary and lists the enforced scope and its exemptions.
+**Initiative and Thread, not Task or topic:** the operator noun for a unit of
+work is **Initiative**. **Thread** is the Inbox conversation (a flat timeline
+in `/inbox`). **Topic**, **card** and **board** stay core primitives agents
+address by typed ref. A **backing thread** is correct only for the timeline
+behind those primitives, `thread:` / `thread_id` diagnostics, and the
+`/threads` Diagnostics inspector. See `anx-ui-spec.md` §1.8, which is
+authoritative for operator vocabulary.
 
 ### Parent/Owner Links
 
@@ -479,7 +485,7 @@ Every detail page must clearly show its parent entity. Use a labeled inline link
 in the header area:
 
 ```svelte
-<span class="text-fg-subtle">Topic</span>
+<span class="text-fg-subtle">Project</span>
 <a class="ml-1 text-accent-text hover:text-accent-hover" href={topicHref}>
   {topicTitle}
 </a>
@@ -504,24 +510,26 @@ item belongs to.
 ### Relationship Labels
 
 Labels follow the operator vocabulary in `anx-ui-spec.md` §1.8: a topic reads as
-**Project** and a card reads as **Task** on any operator-facing surface. Core
-names survive only on the diagnostics surfaces §1.8 exempts.
+**Project**, a card reads as **Initiative**, and an Inbox conversation reads as
+**Thread**. Core names survive on the diagnostics surfaces §1.8 exempts. The
+`/threads` inspector is a backing timeline, not the Inbox.
 
-| Relationship                  | Label                        | Where                                   |
-| ----------------------------- | ---------------------------- | --------------------------------------- |
-| Document -> topic             | `Project`                    | Document header                         |
-| List item -> topic            | `Project: {title or id}`     | List row metadata                       |
-| List item -> card             | `Task: {title or id}`        | List row metadata                       |
-| Board -> topic                | `Topic`                      | Board header context line (diagnostics) |
-| Artifact -> topic             | `Topic`                      | Artifact header (diagnostics)           |
-| Diagnostic / `thread:` target | `Backing thread` or `Thread` | Explicitly thread-scoped surfaces       |
+| Relationship                  | Label                       | Where                                   |
+| ----------------------------- | --------------------------- | --------------------------------------- |
+| Document -> topic             | `Project`                   | Document header                         |
+| List item -> topic            | `Project: {title or id}`    | List row metadata                       |
+| List item -> card             | `Initiative: {title or id}` | List row metadata                       |
+| Board -> topic                | `Topic`                     | Board header context line (diagnostics) |
+| Artifact -> topic             | `Topic`                     | Artifact header (diagnostics)           |
+| Inbox conversation            | `Thread`                    | `/inbox` and `/inbox/{id}`              |
+| Diagnostic / `thread:` target | `Backing thread`            | `/threads` inspector only               |
 
 ## Anti-Patterns
 
 - No keyboard-only UI on mobile.
 - No page description on mobile without `hidden sm:block`.
 - No fixed bottom elements without bottom-nav clearance.
-- No `bg-white` or light-theme surface assumptions.
+- No hard-coded light or dark surfaces (`bg-white`, a one-theme hex). Use the semantic tokens so both themes stay correct.
 - No arbitrary `gray-*` classes in new code; they are not part of the active
   Tailwind theme.
 - No stock Tailwind colors that aren't declared in `theme.colors` (the palette

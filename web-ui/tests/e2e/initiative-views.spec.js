@@ -9,11 +9,10 @@ import { installWorkspaceApi } from "../helpers/workspaceApiMock.js";
 /**
  * The Overview initiative tiles and the initiative page, in a real browser.
  *
- * Only one theme is captured because only one exists: `app.css` defines a
- * single dark token set, with no `data-theme` and no `prefers-color-scheme`
- * block. `chart-interaction.spec.js` covers the one thing a light theme would
- * change here — that chart series colours are chosen from the background
- * rather than baked in.
+ * These shots stay on one theme. The product has both: `app.css` defines
+ * `:root[data-theme="light"]` and `:root[data-theme="dark"]`, and
+ * `static/theme-boot.js` follows `prefers-color-scheme`. Chart series colours
+ * are covered in `chart-interaction.spec.js`.
  */
 
 const WORKSPACE = "/o/local/w/local";

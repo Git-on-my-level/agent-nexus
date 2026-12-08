@@ -49,8 +49,8 @@ func TestPublishedEvidenceKeysInheritOwnershipBeforeSelection(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, actor := range []string{"stranger", "unauthorized-agent", "owner", "selected-pm"} {
-				scoped := WithAccessScope(ctx, AccessScope{ActorID: actor, PMActorID: "selected-pm"})
-				allowed := actor == "owner" || actor == "selected-pm"
+				scoped := WithAccessScope(ctx, AccessScope{ActorID: actor})
+				allowed := actor == "owner"
 				loaded, _, _, err := s.loadPlans(scoped, []string{id})
 				if err != nil || (len(loaded) > 0) != allowed {
 					t.Fatalf("%s plan: %+v %v", actor, loaded, err)

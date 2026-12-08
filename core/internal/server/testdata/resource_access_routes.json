@@ -849,6 +849,73 @@
   },
   {
     "method": "GET",
+    "path": "/inbox/threads",
+    "policy": "collection"
+  },
+  {
+    "method": "POST",
+    "path": "/inbox/threads",
+    "policy": "reference-write"
+  },
+  {
+    "method": "GET",
+    "path": "/inbox/threads/{thread_id}",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/inbox/threads/{thread_id}/decide",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/inbox/threads/{thread_id}/fork",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/inbox/threads/{thread_id}/read",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/inbox/threads/{thread_id}/reopen",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/inbox/threads/{thread_id}/reply",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/inbox/threads/{thread_id}/reroute",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/inbox/threads/{thread_id}/resolve",
+    "policy": "record"
+  },
+  {
+    "method": "POST",
+    "path": "/inbox/threads/{thread_id}/snooze",
+    "policy": "record"
+  },
+  {
+    "method": "GET",
+    "path": "/inbox/settings",
+    "policy": "independent",
+    "reason": "Workspace inbox configuration (one agent actor id); no canonical board/card record ownership."
+  },
+  {
+    "method": "PUT",
+    "path": "/inbox/settings",
+    "policy": "independent",
+    "reason": "Workspace inbox configuration (one agent actor id); no canonical board/card record ownership."
+  },
+  {
+    "method": "GET",
     "path": "/livez",
     "policy": "independent",
     "reason": "Deployment, identity, credentials or telemetry service; no canonical board/card record ownership."

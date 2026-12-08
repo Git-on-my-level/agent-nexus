@@ -4,9 +4,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `279`
+- Command operations: `292`
 - Baseline-allowed required-field gaps: `119`
-- Missing recommended examples: `228`
+- Missing recommended examples: `241`
 
 ## Baseline gap counts
 
@@ -282,8 +282,21 @@ Generated from `contracts/anx-openapi.yaml`.
 - `inbox.list` `GET /inbox`
 - `inbox.respond` `POST /inbox/{inbox_id}/respond`
 - `inbox.respond_many` `POST /inbox/responses`
+- `inbox.settings.get` `GET /inbox/settings`
+- `inbox.settings.update` `PUT /inbox/settings`
 - `inbox.stream` `GET /stream/inbox`
 - `inbox.summary` `GET /inbox/summary`
+- `inbox.threads.create` `POST /inbox/threads`
+- `inbox.threads.decide` `POST /inbox/threads/{thread_id}/decide`
+- `inbox.threads.fork` `POST /inbox/threads/{thread_id}/fork`
+- `inbox.threads.get` `GET /inbox/threads/{thread_id}`
+- `inbox.threads.list` `GET /inbox/threads`
+- `inbox.threads.read` `POST /inbox/threads/{thread_id}/read`
+- `inbox.threads.reopen` `POST /inbox/threads/{thread_id}/reopen`
+- `inbox.threads.reply` `POST /inbox/threads/{thread_id}/reply`
+- `inbox.threads.reroute` `POST /inbox/threads/{thread_id}/reroute`
+- `inbox.threads.resolve` `POST /inbox/threads/{thread_id}/resolve`
+- `inbox.threads.snooze` `POST /inbox/threads/{thread_id}/snooze`
 - `meta.commands.get` `GET /meta/commands/{command_id}`
 - `meta.commands.list` `GET /meta/commands`
 - `meta.concepts.get` `GET /meta/concepts/{concept_name}`

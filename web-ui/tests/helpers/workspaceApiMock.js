@@ -157,13 +157,16 @@ export async function installWorkspaceApi(
       { id: "actor-operator", display_name: "Operator", tags: ["human"] },
     ],
     principals: [],
-    decisions: {},
     work: [],
     workCursor: "",
     capabilities: { refresh_executor_configured: true },
     secrets: [],
     revealValue: "example-secret-value-0000",
     threads: [],
+    // Threaded Inbox: InboxThreadSummary rows; details by thread id.
+    inboxThreads: [],
+    inboxDetails: {},
+    inboxAgents: [],
     events: [],
     eventsPageInfo: { has_more: false, next_cursor: "" },
     timeline: [],
@@ -276,6 +279,138 @@ export async function installWorkspaceApi(
       });
     if (path === "/home/read") return reply({ ok: true });
     if (path === "/inbox") return reply({ items: [], total: 0 });
+    if (path === "/inbox/threads" && method === "GET")
+      return respond("inboxThreads", () => {
+        const mailbox = url.searchParams.get("mailbox") || "inbox";
+        const counts = { inbox: 0, waiting: 0, snoozed: 0, done: 0 };
+        for (const t of api.inboxThreads) counts[t.mailbox] += 1;
+        return {
+          threads: api.inboxThreads.filter((t) => t.mailbox === mailbox),
+          counts: { ...counts, waiting_active: 0 },
+          default_recipient_actor_id: "",
+          agents: api.inboxAgents,
+          next_cursor: "",
+        };
+      });
+    if (/^\/inbox\/threads\/[^/]+$/.test(path) && method === "GET") {
+      const id = path.split("/").pop();
+      const thread = api.inboxThreads.find((t) => t.thread_id === id);
+      if (!thread) return reply({ error: { code: "not_found" } }, 404);
+      return respond(`inboxThread:${id}`, () => ({
+        thread,
+        participants: [],
+        summary_text: "",
+        child_threads: [],
+        entries: [],
+        context: null,
+        agents: api.inboxAgents,
+        ...api.inboxDetails[id],
+      }));
+    }
+    if (/^\/inbox\/threads\/[^/]+\/read$/.test(path))
+      return reply({ thread_id: path.split("/")[3], unread: false });
+    const threadWrite = path.match(
+      /^\/inbox\/threads\/([^/]+)(?:\/(reply|decide|resolve|reopen|snooze|fork))?$/,
+    );
+    if (threadWrite && method === "POST") {
+      const id = decodeURIComponent(threadWrite[1]);
+      const action = threadWrite[2] || "compose";
+      return respond(`inbox:${action}`, () => {
+        const body = request.postDataJSON() ?? {};
+        if (!threadWrite[2]) return { error: { code: "not_found" } };
+        const current = api.inboxThreads.find((t) => t.thread_id === id);
+        if (!current) return { error: { code: "not_found" } };
+        const patch =
+          action === "resolve"
+            ? { mailbox: "done", turn: "none" }
+            : action === "reopen"
+              ? { mailbox: "inbox", turn: "needs_human" }
+              : action === "snooze"
+                ? {
+                    mailbox: body.until ? "snoozed" : "inbox",
+                    snoozed_until: body.until ?? "",
+                  }
+                : action === "reply" || action === "decide"
+                  ? { mailbox: "waiting", turn: "waiting_on_agent" }
+                  : {};
+        Object.assign(current, patch);
+        if (action === "fork") {
+          const child = {
+            ...current,
+            thread_id: body.thread_id || `fork-${api.inboxThreads.length + 1}`,
+            subject: body.subject || "Split thread",
+            mailbox: "waiting",
+            spawned_from: { thread_id: id, subject: current.subject },
+          };
+          api.inboxThreads.push(child);
+          api.inboxDetails[child.thread_id] = {
+            entries: [
+              {
+                id: `${child.thread_id}-m`,
+                kind: "message",
+                body: body.body || "",
+                actor: {
+                  id: "actor-operator",
+                  display: "Operator",
+                  kind: "human",
+                },
+                created_at: new Date().toISOString(),
+              },
+            ],
+          };
+          return {
+            thread: child,
+            entries: api.inboxDetails[child.thread_id].entries,
+          };
+        }
+        const detail = {
+          thread: current,
+          entries: api.inboxDetails[id]?.entries ?? [],
+          agents: api.inboxAgents,
+        };
+        api.inboxDetails[id] = { ...api.inboxDetails[id], ...detail };
+        return detail;
+      });
+    }
+    if (path === "/inbox/threads" && method === "POST")
+      return respond(
+        "inbox:compose",
+        () => {
+          const body = request.postDataJSON() ?? {};
+          const thread = {
+            thread_id: `composed-${api.inboxThreads.length + 1}`,
+            ref: "thread:composed",
+            subject: body.subject || "New thread",
+            mailbox: "waiting",
+            turn: "waiting_on_agent",
+            unread: false,
+            owner_agent:
+              (api.inboxAgents ?? []).find((a) => a.id === body.to_actor_id) ??
+              api.inboxAgents?.[0] ??
+              null,
+            last_activity_at: new Date().toISOString(),
+          };
+          api.inboxThreads.push(thread);
+          const entries = [
+            {
+              id: `${thread.thread_id}-m`,
+              kind: "message",
+              body: body.body || "",
+              actor: {
+                id: "actor-operator",
+                display: "Operator",
+                kind: "human",
+              },
+              created_at: thread.last_activity_at,
+            },
+          ];
+          api.inboxDetails[thread.thread_id] = { entries };
+          return { thread, entries, agents: api.inboxAgents };
+        },
+        201,
+      );
+    if (path === "/inbox/settings")
+      return reply({ default_recipient_actor_id: null, updated_at: "" });
     if (path === "/agents") return reply({ agents: api.agents ?? [] });
     if (path === "/hosts") return reply({ hosts: api.hosts ?? [] });
     if (path === "/hosts/bridge-status" && method === "POST")
@@ -292,24 +427,6 @@ export async function installWorkspaceApi(
     if (path === "/boards") return reply({ boards: [] });
     if (path === "/topics") return reply({ topics: [] });
     if (path.startsWith("/stream/")) return holdOpenStream(page, route);
-
-    // ---- Decide ------------------------------------------------------------
-    if (/^\/pm\/decisions\/[^/]+$/.test(path)) {
-      const id = path.split("/").pop();
-      const record = api.decisions[id];
-      if (!record) {
-        api.calls.push({ name: `decision:${id}`, path, method });
-        if (api.hold[`decision:${id}`])
-          await api.hold[`decision:${id}`].promise;
-        return reply({ error: { message: "decision not found" } }, 404);
-      }
-      return respond(`decision:${id}`, () => record);
-    }
-    // Recorded, so a spec can assert that no proposal was filed at all.
-    if (path === "/pm/decisions")
-      return respond("pmDecisions", () => ({ items: [], has_more: false }));
-    if (path === "/pm/actions")
-      return respond("pmActions", () => ({ items: [], has_more: false }));
 
     // ---- Work / integrations -----------------------------------------------
     if (path === "/work/capabilities")

@@ -1,0 +1,269 @@
+<script>
+  import { tick } from "svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import { durableDraft } from "$lib/actions/durableDraft.js";
+  import { replyDraftTarget } from "$lib/inboxThreadSend.js";
+  import {
+    agentName,
+    mentionQuery,
+    presenceOf,
+  } from "$lib/inboxThreadModel.js";
+  import { inboxContext } from "./inboxContext.js";
+
+  /**
+   * Docked reply box: one row at rest, grows on focus or with a draft. `To:`
+   * shows who gets it and their live state; `@` loops someone in; an offline
+   * bridge offers a one-click handoff to an online agent.
+   *
+   * @type {{ row: any, hasProposal: boolean, decisionVisible: boolean, onJump: () => void, input?: HTMLTextAreaElement | null }}
+   */
+  let {
+    row,
+    hasProposal,
+    decisionVisible,
+    onJump,
+    input = $bindable(null),
+  } = $props();
+
+  const { store, actions, openMenu, closeMenu, ui } = inboxContext();
+
+  const key = $derived(row.key);
+  const draft = $derived(store.drafts[key] ?? "");
+  const to = $derived(store.recipientFor(key));
+  const presence = $derived(presenceOf(to));
+  const offline = $derived(to?.wake_state === "offline");
+  $effect(() => {
+    if (offline && row.workspaceKey)
+      void store.ensureAllAgents(row.workspaceKey);
+  });
+  const agents = $derived(store.agentsFor(row.workspaceKey));
+  const alt = $derived(
+    offline
+      ? agents.find((a) => a.wake_state === "online" && a.id !== to?.id)
+      : null,
+  );
+  const placeholder = $derived(
+    hasProposal && !ui.mobile
+      ? "Reply, or add a note to your choice…"
+      : `Reply to ${agentName(to)}…`,
+  );
+  const target = $derived(replyDraftTarget(row.workspaceKey, row.thread_id));
+
+  let box = $state(null);
+  let focused = $state(false);
+  let shaking = $state(false);
+  const open = $derived(
+    focused ||
+      Boolean(draft.trim()) ||
+      ui.menu?.kind === "to" ||
+      ui.menu?.kind === "mention",
+  );
+
+  function autosize() {
+    if (!input) return;
+    input.style.height = "auto";
+    input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
+  }
+
+  $effect(() => {
+    // Keep the textarea (and its saved copy) in step when the store clears it.
+    if (input && input.value !== draft) {
+      input.value = draft;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    void open;
+    void tick().then(autosize);
+  });
+
+  function syncMention() {
+    const mq = input ? mentionQuery(input.value, input.selectionStart) : null;
+    const ids = mq
+      ? agents
+          .filter((a) => agentName(a).toLowerCase().startsWith(mq.q))
+          .map((a) => a.id)
+      : [];
+    if (!ids.length) {
+      if (ui.menu?.kind === "mention") closeMenu();
+      return;
+    }
+    const idx =
+      ui.menu?.kind === "mention"
+        ? Math.min(ui.menu.data.idx, ids.length - 1)
+        : 0;
+    openMenu("mention", box, {
+      key,
+      ids,
+      start: mq.start,
+      idx,
+      up: true,
+      keepFocus: true,
+      onPick: pickMention,
+    });
+  }
+
+  function pickMention(id) {
+    const agent = agents.find((a) => a.id === id);
+    if (!input || !agent) return;
+    const end = input.selectionStart;
+    const start = ui.menu?.data?.start ?? end;
+    const ins = `@${agentName(agent)} `;
+    input.value = input.value.slice(0, start) + ins + input.value.slice(end);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    closeMenu();
+    input.focus();
+    input.setSelectionRange(start + ins.length, start + ins.length);
+  }
+
+  function onInput(event) {
+    store.setDraft(key, event.currentTarget.value);
+    autosize();
+    syncMention();
+  }
+
+  function onKeydown(event) {
+    const m = ui.menu?.kind === "mention" ? ui.menu.data : null;
+    if (m && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      event.preventDefault();
+      const n = m.ids.length;
+      ui.menu = {
+        ...ui.menu,
+        data: {
+          ...m,
+          idx: (m.idx + (event.key === "ArrowDown" ? 1 : -1) + n) % n,
+        },
+      };
+      return;
+    }
+    if (
+      m &&
+      (event.key === "Enter" || event.key === "Tab") &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey
+    ) {
+      event.preventDefault();
+      pickMention(m.ids[m.idx]);
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      send();
+    }
+  }
+
+  function send() {
+    const text = (input?.value ?? draft).trim();
+    if (!text) {
+      shaking = false;
+      void tick().then(() => (shaking = true));
+      input?.focus();
+      return;
+    }
+    input?.blur();
+    void actions.reply(key, text);
+  }
+
+  function insertAt() {
+    if (!input) return;
+    void store.ensureAllAgents(row.workspaceKey);
+    input.focus();
+    const s = input.selectionStart;
+    const pre = input.value.slice(0, s);
+    const ins = (pre && !/\s$/.test(pre) ? " " : "") + "@";
+    input.value = pre + ins + input.value.slice(s);
+    input.setSelectionRange(s + ins.length, s + ins.length);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+</script>
+
+{#if row.mailbox !== "done"}
+  <footer class="composer-dock" data-component="ThreadComposer">
+    {#if hasProposal}
+      <button
+        class="jump-chip"
+        class:is-visible={!decisionVisible}
+        type="button"
+        tabindex={decisionVisible ? -1 : 0}
+        onclick={onJump}
+      >
+        <Icon name="arrowD" /><span>Jump to the decision</span>
+      </button>
+    {/if}
+    <div class="reading-col">
+      <div class="composer" class:is-open={open} bind:this={box}>
+        {#if offline}
+          <div class="composer-handoff" role="status">
+            <Icon name="alert" />
+            <p>
+              <b>{agentName(to)}’s bridge is offline.</b> Replies queue until it reconnects.
+            </p>
+            {#if alt}
+              <button
+                class="btn btn-sm"
+                type="button"
+                onclick={() => void actions.reroute(alt.id, key)}
+              >
+                <Icon name="handoff" />Hand off to {agentName(alt)}
+              </button>
+            {/if}
+          </div>
+        {/if}
+        <div class="composer-row">
+          <button
+            class="composer-to"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-label="Recipient: {agentName(to)}{to?.host
+              ? ` on ${to.host}`
+              : ''}, {presence.label}. Change recipient"
+            onclick={(event) => {
+              void store.ensureAllAgents(row.workspaceKey);
+              openMenu("to", event.currentTarget, { key, up: true });
+            }}
+          >
+            <span class="to-label">To</span>
+            <i class="dot {presence.dot}"></i>
+            <span translate="no">{agentName(to)}</span>
+            {#if to?.host}<span class="host" translate="no">on {to.host}</span
+              >{/if}
+            <Icon name="chevD" />
+          </button>
+          <textarea
+            bind:this={input}
+            class="composer-input"
+            class:is-shaking={shaking}
+            name="reply"
+            rows="1"
+            {placeholder}
+            aria-label="Reply"
+            autocomplete="off"
+            value={draft}
+            use:durableDraft={target}
+            oninput={onInput}
+            onkeydown={onKeydown}
+            onfocus={() => (focused = true)}
+            onblur={() => (focused = false)}
+            onanimationend={() => (shaking = false)}
+          ></textarea>
+        </div>
+        <div class="composer-foot">
+          <button class="text-btn" type="button" onclick={insertAt}
+            ><Icon name="at" />Mention</button
+          >
+          <span class="composer-hint">Sending moves this thread to Waiting</span
+          >
+        </div>
+        <button
+          class="btn btn-primary composer-send"
+          type="button"
+          aria-label="Send"
+          title="Send"
+          onclick={send}
+        >
+          <Icon name="send" /><span>Send</span>
+        </button>
+      </div>
+    </div>
+  </footer>
+{/if}

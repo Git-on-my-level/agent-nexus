@@ -77,7 +77,7 @@
 
   /** A saved response belongs to the workspace it was written in. */
   function decideHref(entry) {
-    const path = `/decide/${encodeURIComponent(entry.itemId)}`;
+    const path = `/inbox/${encodeURIComponent(entry.itemId)}`;
     try {
       const [organization, workspace] = JSON.parse(entry.identity);
       return workspacePath(organization, workspace, path);
@@ -91,7 +91,7 @@
   <!--
     The chip sits in the page flow; the open list floats over the page
     instead of pushing it down. A long list used to take most of the screen
-    above Decide.
+    above the page.
   -->
   <details
     class="relative z-30 m-3 self-end shrink-0 rounded-md border border-line bg-panel px-3 py-2 shadow-[var(--shadow-menu)]"

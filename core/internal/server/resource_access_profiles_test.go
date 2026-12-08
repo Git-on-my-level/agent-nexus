@@ -96,13 +96,13 @@ func TestResourceAccessEveryProfileField(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, actor := range []string{"stranger", "owner", "selected-pm"} {
-					scope := primitives.WithRequestAccessScope(ctx, primitives.AccessScope{ActorID: actor, PMActorID: "selected-pm"})
+					scope := primitives.WithRequestAccessScope(ctx, primitives.AccessScope{ActorID: actor})
 					var count int
 					if err = resourceaccess.NewDB(db).QueryRowContext(scope, "SELECT COUNT(*) FROM "+source.Table+" WHERE "+source.ID+"=?", id).Scan(&count); err != nil {
 						t.Fatal(err)
 					}
 					want := 0
-					if actor != "stranger" {
+					if actor == "owner" {
 						want = 1
 					}
 					if count != want {

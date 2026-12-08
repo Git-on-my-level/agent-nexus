@@ -184,7 +184,8 @@ func TestRemoveBuiltinPMEmptyWorkspaceNeedsNoRecipients(t *testing.T) {
 	if err := ws.DB().QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version=138`).Scan(&applied); err != nil {
 		t.Fatal(err)
 	}
-	if err := ws.DB().QueryRow(`SELECT COUNT(*) FROM pm_archive_receipts`).Scan(&receipts); err != nil {
+	// Migration 168 drops the receipt table once 138 has run.
+	if err := ws.DB().QueryRow(`SELECT COUNT(*) FROM sqlite_schema WHERE name='pm_archive_receipts'`).Scan(&receipts); err != nil {
 		t.Fatal(err)
 	}
 	matches, err := filepath.Glob(filepath.Join(root, "state.pm-archive-138-*.tar.zst.age"))

@@ -30,7 +30,7 @@ const props = {
   rows,
   now: NOW,
   hrefFor: (ref) => `/i/${ref}`,
-  decideHref: (row) => `/decide?initiative=${row.ref}`,
+  decideHref: (row) => `/inbox?initiative=${row.ref}`,
 };
 const rowEl = (c, ref) => c.querySelector(`[data-collection-row="${ref}"]`);
 const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
@@ -91,7 +91,7 @@ describe("InitiativeRollupList", () => {
     ).toBe("1 of 9 children done");
     const status = capture.querySelector("[data-rollup-status]");
     expect(text(status)).toBe("Waiting on you");
-    expect(status.getAttribute("href")).toBe("/decide?initiative=card:capture");
+    expect(status.getAttribute("href")).toBe("/inbox?initiative=card:capture");
     expect(text(capture.querySelector("[data-rollup-children]"))).toBe(
       "9 children",
     );
@@ -195,10 +195,10 @@ describe("InitiativeRollupList", () => {
       expect(text(line)).toBe("Over target: 6 open against a target of 5.");
       expect(container.querySelector("[data-over-target-ask]")).toBeNull();
       expect(line.querySelector("button")).toBeNull();
-      await rerender({ ...setProps(brief), overTargetHref: "/decide/ask-7" });
+      await rerender({ ...setProps(brief), overTargetHref: "/inbox/ask-7" });
       expect(
         container.querySelector("[data-over-target-ask]").getAttribute("href"),
-      ).toBe("/decide/ask-7");
+      ).toBe("/inbox/ask-7");
     });
 
     it("keeps recent changes closed, last week only, with a count pill", async () => {

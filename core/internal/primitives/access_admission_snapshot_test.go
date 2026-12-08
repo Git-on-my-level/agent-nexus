@@ -133,8 +133,6 @@ var admissionSnapshotScopes = []AccessScope{
 	{ActorID: "owner"},
 	{ActorID: "stranger"},
 	{},
-	{ActorID: "owner", PMActorID: "owner"},
-	{ActorID: "stranger", PMActorID: "owner"},
 	{ActorID: "viewer-17"},
 }
 

@@ -16,11 +16,9 @@ import (
 )
 
 func admissionLedgerCTE(scope AccessScope) string {
-	active := `EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE unconditional=1 LIMIT 1)`
-	if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-		actor := `'` + strings.ReplaceAll(scope.ActorID, `'`, `''`) + `'`
-		active += ` OR EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE unconditional=0 AND owner<` + actor + ` LIMIT 1) OR EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE unconditional=0 AND owner>` + actor + ` LIMIT 1)`
-	}
+	actor := `'` + strings.ReplaceAll(scope.ActorID, `'`, `''`) + `'`
+	active := `EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE unconditional=1 LIMIT 1)` +
+		` OR EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE unconditional=0 AND owner<` + actor + ` LIMIT 1) OR EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE unconditional=0 AND owner>` + actor + ` LIMIT 1)`
 	return `_anx_admission_ledger(ledger,active) AS MATERIALIZED (SELECT ` + admissionLedgerSQL + `,(` + active + `))`
 }
 
@@ -31,11 +29,9 @@ const admissionLedgerSQL = `CASE WHEN ` + resourceaccess.CompactReaderSQL + ` TH
 // A guarded request-local proof retains the unchanged warm membership budget.
 func candidateVisibleSQL(scope AccessScope, kind, id string, proofs ...*denialSnapshot) string {
 	base := ` FROM main.resource_access_admission_owners r WHERE r.ledger=(SELECT ledger FROM _anx_admission_ledger) AND r.kind=` + kind + ` AND r.id=CAST(` + id + ` AS TEXT)`
-	denied := `EXISTS(SELECT 1` + base + ` AND r.unconditional=1 LIMIT 1)`
-	if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-		actor := `'` + strings.ReplaceAll(scope.ActorID, `'`, `''`) + `'`
-		denied += ` OR EXISTS(SELECT 1` + base + ` AND r.unconditional=0 AND r.owner<` + actor + ` LIMIT 1) OR EXISTS(SELECT 1` + base + ` AND r.unconditional=0 AND r.owner>` + actor + ` LIMIT 1)`
-	}
+	actor := `'` + strings.ReplaceAll(scope.ActorID, `'`, `''`) + `'`
+	denied := `EXISTS(SELECT 1` + base + ` AND r.unconditional=1 LIMIT 1)` +
+		` OR EXISTS(SELECT 1` + base + ` AND r.unconditional=0 AND r.owner<` + actor + ` LIMIT 1) OR EXISTS(SELECT 1` + base + ` AND r.unconditional=0 AND r.owner>` + actor + ` LIMIT 1)`
 	canonical := `CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT (` + denied + `) END`
 	if len(proofs) == 0 || proofs[0] == nil || (proofs[0].inventory && (proofs[0].candidateComplete == nil || proofs[0].candidateAllPublic)) || proofs[0].pointToken == 0 || proofs[0].epoch < 0 {
 		return canonical
@@ -73,11 +69,7 @@ func candidateTextProofSQL(scopeSQL, mode, value string, proofs ...*denialSnapsh
 }
 
 func candidateRootConstraintSQL(scope AccessScope, alias string) string {
-	where := alias + `.unconditional=1`
-	if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-		where += ` OR ` + alias + `.owner<>'` + strings.ReplaceAll(scope.ActorID, `'`, `''`) + `'`
-	}
-	return where
+	return alias + `.unconditional=1 OR ` + alias + `.owner<>'` + strings.ReplaceAll(scope.ActorID, `'`, `''`) + `'`
 }
 
 func init() {

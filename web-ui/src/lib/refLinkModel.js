@@ -321,7 +321,7 @@ const LINK_RESOLVERS = {
   inbox: ({ workspaceSlug, organizationSlug, value }) =>
     buildInternalHref(
       workspaceSlug,
-      `/decide#inbox-${asPathSegment(value)}`,
+      `/inbox/${asPathSegment(value)}`,
       organizationSlug,
     ),
   document: ({ workspaceSlug, organizationSlug, value }) =>

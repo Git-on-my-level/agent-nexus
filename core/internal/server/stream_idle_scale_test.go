@@ -42,7 +42,7 @@ func TestStreamIdleScaleProfile(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		w := &idleProfileWriter{ready: make(chan struct{})}
 		writers[i] = w
-		r := httptest.NewRequest("GET", "/stream/inbox", nil).WithContext(primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: "scale-owner", PMActorID: "scale-owner"}))
+		r := httptest.NewRequest("GET", "/stream/inbox", nil).WithContext(primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: "scale-owner"}))
 		wg.Add(1)
 		go func() { defer wg.Done(); handleInboxStream(w, r, *configured) }()
 	}
@@ -70,7 +70,7 @@ func TestStreamIdleScaleProfile(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		time.Sleep(time.Second)
 		at := time.Now()
-		_, _, err := loadInboxStreamPage(httptest.NewRequest("GET", "/stream/inbox", nil).WithContext(primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: "scale-owner", PMActorID: "scale-owner"})), handlerOptions{primitiveStore: store}, primitives.DerivedInboxListFilter{})
+		_, _, err := loadInboxStreamPage(httptest.NewRequest("GET", "/stream/inbox", nil).WithContext(primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: "scale-owner"})), handlerOptions{primitiveStore: store}, primitives.DerivedInboxListFilter{})
 		if err != nil {
 			t.Fatal(err)
 		}

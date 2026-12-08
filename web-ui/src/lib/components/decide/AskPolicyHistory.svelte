@@ -57,7 +57,7 @@
 
   const STATUS = {
     active: "In use",
-    proposed: "Waiting in Decide",
+    proposed: "Waiting in Inbox",
     superseded: "Replaced",
     rejected: "Rejected",
     withdrawn: "Withdrawn",

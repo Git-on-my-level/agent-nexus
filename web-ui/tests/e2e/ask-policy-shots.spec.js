@@ -1,14 +1,14 @@
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { ACTOR, BRIEF, LIST, setup } from "./helpers/durable-decide.js";
+import { ACTOR, BRIEF, setup } from "./helpers/durable-decide.js";
 
 /**
- * Ask policy on Decide, against a mocked core: an active policy v3, one
- * pending (relaxing) policy proposal, one pending ruling with a matcher and
- * its frozen preview, two active matcher rulings (one in shadow) and two
- * asks filed with policy findings. Screenshots go outside the repo into
- * `ASK_POLICY_SHOTS_DIR` when set, or into Playwright's output directory.
+ * Ask preferences (`/decide/preferences`) against a mocked core. The old
+ * Decide list shots are gone with that page; the preferences sheet stays.
+ * Screenshots go outside the repo into `ASK_POLICY_SHOTS_DIR` when set, or
+ * into Playwright's output directory.
  */
+const PREFERENCES = "/o/local/w/local/decide/preferences";
 const SHOTS = process.env.ASK_POLICY_SHOTS_DIR ?? "";
 const BEFORE = /\/before\/?$/.test(SHOTS);
 const DAY = 86_400_000;
@@ -483,7 +483,7 @@ const VIEWPORTS = [
   { name: "390", width: 390, height: 844 },
   { name: "1280", width: 1280, height: 900 },
 ];
-const SCHEMES = ["dark"];
+const SCHEMES = ["light", "dark"];
 
 for (const viewport of VIEWPORTS) {
   for (const scheme of SCHEMES) {
@@ -512,75 +512,7 @@ for (const viewport of VIEWPORTS) {
             });
         await testInfo.attach(name, { body, contentType: "image/png" });
       };
-      const wide = viewport.width >= 1024;
-      const card = (ref) =>
-        page.locator(`[data-decision-ref="${ref}"]:visible`);
-
-      await page.goto(LIST);
-      const firstAsk = wide
-        ? page.locator(`[data-decide-row="${FINDINGS_ASK.inbox_item_id}"]`)
-        : card(FINDINGS_ASK.ref).first();
-      await expect(firstAsk).toBeVisible();
-      if (!BEFORE) {
-        await expect(page.locator("html")).toHaveCSS("color-scheme", scheme);
-        await expect(page.locator("[data-policy-proposal]")).toBeVisible();
-      }
-      await shot("decide-list");
-
-      if (wide) await page.goto(`${LIST}?item=${FINDINGS_ASK.inbox_item_id}`);
-      const findings = card(FINDINGS_ASK.ref);
-      await expect(findings.first()).toBeVisible();
-      const toggle = findings.locator("[data-ask-lint-toggle]");
-      if (!BEFORE) {
-        await expect(toggle).toHaveText(/3 policy warnings/);
-        await toggle.click();
-        await expect(
-          findings.getByText("Filer says what changed"),
-        ).toBeVisible();
-      }
-      await shot("ask-findings", findings);
-
-      const linkAsk = card(LINK_ASK.ref);
-      if (wide) await page.goto(`${LIST}?item=${LINK_ASK.inbox_item_id}`);
-      if (!BEFORE) {
-        await linkAsk.locator("[data-ask-lint-toggle]").click();
-        await expect(
-          linkAsk.getByText(/You recently skipped a similar ask/),
-        ).toBeVisible();
-      }
-      await shot("ask-skipped", linkAsk);
-
-      if (wide)
-        await page.goto(
-          `${LIST}?item=${encodeURIComponent(RULING_DECISION.inbox_item_id)}`,
-        );
-      const ruling = card(RULING_DECISION.ref);
-      await expect(ruling.first()).toBeVisible();
-      if (!BEFORE)
-        await expect(ruling.first()).toContainText(
-          "When codex or hermes asks about workflow-edit in a BasedHardware/* repo",
-        );
-      await shot("ruling-proposal", ruling);
-
-      await page.goto(LIST);
-      const proposal = page.locator("[data-policy-proposal]");
-      if (!BEFORE) {
-        await expect(proposal).toBeVisible();
-        await expect(proposal).toContainText("Loosens");
-      }
-      await shot("policy-proposal", proposal);
-
-      const rulingsToggle = page.locator("[data-standing-rulings-toggle]");
-      await rulingsToggle.scrollIntoViewIfNeeded();
-      await rulingsToggle.click();
-      await expect(page.getByText(RULINGS[0].question)).toBeVisible();
-      if (!BEFORE)
-        await expect(
-          page.locator(`[data-standing-ruling="${RULINGS[1].id}"]`),
-        ).toContainText("Shadow");
-      await shot("rulings", page.locator("[data-standing-rulings]"));
-
-      await page.goto(`${LIST}/preferences`);
+      await page.goto(PREFERENCES);
       if (!BEFORE)
         await expect(
           page.getByRole("heading", { name: "How I like to be asked" }),
@@ -613,7 +545,7 @@ test.describe("ask policy writes", () => {
     context,
   }, testInfo) => {
     const { requests } = await mockWorkspace(context);
-    await page.goto(`${LIST}/preferences`);
+    await page.goto(PREFERENCES);
     const notes = page.locator("[data-ask-policy-notes]");
     await expect(notes).toHaveValue(NOTES_V3);
     await notes.fill(`${NOTES_V3}\nSkip the pleasantries.`);
@@ -641,7 +573,7 @@ test.describe("ask policy writes", () => {
     context,
   }) => {
     const { requests, state } = await mockWorkspace(context);
-    await page.goto(`${LIST}/preferences`);
+    await page.goto(PREFERENCES);
     const notes = page.locator("[data-ask-policy-notes]");
     await expect(notes).toHaveValue(NOTES_V3);
     await notes.fill("Only ask me about money and access.");
@@ -684,7 +616,7 @@ test.describe("ask policy writes", () => {
       },
       proposed: [],
     });
-    await page.goto(`${LIST}/preferences`);
+    await page.goto(PREFERENCES);
     await page.locator("[data-ask-policy-preset]").click();
     await expect.poll(() => requests.put.length).toBe(1);
     expect(requests.put[0]).toMatchObject({
@@ -697,69 +629,12 @@ test.describe("ask policy writes", () => {
     });
   });
 
-  test("confirms a policy proposal, a shadow ruling and a go-live", async ({
-    page,
-    context,
-  }) => {
-    const { requests } = await mockWorkspace(context);
-    await page.goto(LIST);
-    await page.locator("[data-policy-confirm]").click();
-    await expect.poll(() => requests.confirm).toEqual([4]);
-    await expect(page.locator("[data-policy-proposal]")).toHaveCount(0);
-
-    await page.goto(
-      `${LIST}?item=${encodeURIComponent(RULING_DECISION.inbox_item_id)}`,
-    );
-    await page.getByRole("button", { name: "Confirm as shadow only" }).click();
-    await expect.poll(() => requests.rulingConfirm.length).toBe(1);
-    expect(requests.rulingConfirm[0]).toMatchObject({
-      mode: "shadow",
-      expected_content_digest: MATCHER_RULING.content_digest,
-      expected_status: "proposed",
-    });
-
-    await page.locator("[data-standing-rulings-toggle]").click();
-    const shadow = page.locator(`[data-standing-ruling="${RULINGS[1].id}"]`);
-    await shadow.locator("[data-standing-ruling-live]").click();
-    await expect.poll(() => requests.rulingConfirm.length).toBe(2);
-    expect(requests.rulingConfirm[1]).toMatchObject({
-      mode: "live",
-      expected_content_digest: RULINGS[1].content_digest,
-      expected_status: "active",
-    });
-    await expect(shadow).toHaveAttribute("data-ruling-mode", "live");
-  });
-
-  test("confirms a proposal directly in live mode", async ({
-    page,
-    context,
-  }) => {
-    const { requests } = await mockWorkspace(context);
-    await page.goto(
-      `${LIST}?item=${encodeURIComponent(RULING_DECISION.inbox_item_id)}`,
-    );
-    await page.getByRole("button", { name: "Confirm", exact: true }).click();
-    await expect
-      .poll(() => requests.rulingConfirm)
-      .toMatchObject([
-        {
-          mode: "live",
-          expected_content_digest: MATCHER_RULING.content_digest,
-          expected_status: "proposed",
-        },
-      ]);
-    await page.locator("[data-standing-rulings-toggle]").click();
-    await expect(
-      page.locator(`[data-standing-ruling="${MATCHER_RULING.id}"]`),
-    ).toHaveAttribute("data-ruling-mode", "live");
-  });
-
   test("names the saver when the workspace can resolve them", async ({
     page,
     context,
   }) => {
     const { state } = await mockWorkspace(context);
-    await page.goto(`${LIST}/preferences`);
+    await page.goto(PREFERENCES);
     const summary = page.locator("[data-ask-policy-summary]");
     await expect(summary).toContainText("by Reader");
     state.active = { ...ACTIVE, decided_by: "unresolved-actor-id" };
@@ -772,7 +647,7 @@ test.describe("ask policy writes", () => {
     context,
   }) => {
     const { requests, state } = await mockWorkspace(context);
-    await page.goto(`${LIST}/preferences`);
+    await page.goto(PREFERENCES);
     await page.locator('[data-policy-restore="2"]').click();
     const review = page.getByRole("group", { name: "Restore version 2" });
     await expect(review).toContainText("over version 3");
@@ -817,17 +692,11 @@ test.describe("ask policy writes", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockWorkspace(context, { nextBefore: 1 });
-    await page.goto(LIST);
-    const link = page.getByRole("link", {
-      name: "How I like to be asked",
-      exact: true,
-    });
+    await page.goto(PREFERENCES);
     const atLeast44 = async (locator) => {
       await expect(locator).toBeVisible();
       expect((await locator.boundingBox()).height).toBeGreaterThanOrEqual(44);
     };
-    await atLeast44(link);
-    await link.click();
     for (const label of ["Off", "Warn", "Enforce"]) {
       await atLeast44(
         page.locator("label").filter({
@@ -845,7 +714,7 @@ test.describe("ask policy writes", () => {
     context,
   }) => {
     const { requests } = await mockWorkspace(context);
-    await page.goto(`${LIST}/preferences`);
+    await page.goto(PREFERENCES);
     await page.getByText("Advanced", { exact: true }).click();
     const rules = page.getByLabel("Rules as JSON");
     await expect(rules).toHaveValue(JSON.stringify(RULES_V3, null, 2));

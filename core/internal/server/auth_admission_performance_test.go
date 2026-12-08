@@ -119,7 +119,7 @@ func TestPerformanceCanonicalAdmission(t *testing.T) {
 func assertCanonicalAdmissionScaleParity(t *testing.T, db *sql.DB) {
 	t.Helper()
 	ctx := context.Background()
-	for _, scope := range []primitives.AccessScope{{ActorID: "scale-owner-actor"}, {ActorID: "scale-stranger-actor"}, {ActorID: "scale-owner-actor", PMActorID: "scale-owner-actor"}, {}} {
+	for _, scope := range []primitives.AccessScope{{ActorID: "scale-owner-actor"}, {ActorID: "scale-stranger-actor"}, {}} {
 		read := func(rows *sql.Rows, err error) map[[2]string]bool {
 			t.Helper()
 			if err != nil {
@@ -140,12 +140,8 @@ func assertCanonicalAdmissionScaleParity(t *testing.T, db *sql.DB) {
 			return out
 		}
 		want := read(resourceaccess.NewDB(db).QueryContext(primitives.WithAccessScope(ctx, scope), `SELECT kind,CAST(id AS TEXT) FROM _anx_denied`))
-		constraint := "r.unconditional=1"
-		var args []any
-		if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-			constraint += " OR r.owner<>?"
-			args = []any{scope.ActorID}
-		}
+		constraint := "r.unconditional=1 OR r.owner<>?"
+		args := []any{scope.ActorID}
 		got := read(db.QueryContext(ctx, `SELECT DISTINCT r.kind,r.id FROM resource_access_admission_owners r WHERE r.ledger=CASE WHEN `+resourceaccess.CompactReaderSQL+` THEN 2 ELSE -1 END AND (`+constraint+`)`, args...))
 		if !reflect.DeepEqual(got, want) {
 			for key := range want {
@@ -160,6 +156,6 @@ func assertCanonicalAdmissionScaleParity(t *testing.T, db *sql.DB) {
 			}
 			t.Fatal("scale canonical admission differs")
 		}
-		t.Logf("scale denial parity actor=%q pm=%q identities=%d", scope.ActorID, scope.PMActorID, len(got))
+		t.Logf("scale denial parity actor=%q identities=%d", scope.ActorID, len(got))
 	}
 }

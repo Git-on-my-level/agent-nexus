@@ -283,10 +283,10 @@ test("lists initiatives by computed state with sources tagged", async ({
     });
     await page.setViewportSize({ width: 1280, height: 720 });
   }
-  // "Waiting on you" links into Decide for that initiative.
+  // "Waiting on you" links into Inbox for that initiative.
   await fleet.locator("[data-rollup-status]").click();
   await expect(page).toHaveURL(
-    /\/decide\?initiative=card%3Afleet-onboarding|\/decide\?initiative=card:fleet-onboarding/,
+    /\/inbox\?initiative=card%3Afleet-onboarding|\/inbox\?initiative=card:fleet-onboarding/,
   );
 });
 
@@ -410,7 +410,7 @@ test.describe("lanes", () => {
       "Initiatives 6/5 · suggest folds",
     );
     await expect(page.locator("[data-watch-decide-link]")).toHaveCount(0);
-    await expect(board.getByText(/in Decide →/)).toHaveCount(0);
+    await expect(board.getByText(/in Inbox →/)).toHaveCount(0);
     if (process.env.WATCH_SHOTS)
       await page.screenshot({
         path: `${process.env.WATCH_SHOTS}/watch-lanes.png`,

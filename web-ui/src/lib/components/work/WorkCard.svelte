@@ -104,7 +104,7 @@
             class="inline-flex rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-accent"
             href={requestedHref}
             draggable="false"
-            aria-label="Answer this request in Decide"
+            aria-label="Answer this request in Inbox"
             ondragstart={(event) => event.preventDefault()}
           >
             <SignalBadge tone="warn">Requested</SignalBadge>

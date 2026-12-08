@@ -32,7 +32,7 @@ func TestScopedInboxParityFallbackAndRevocation(t *testing.T) {
 	if err = s.ReplaceDerivedInboxItems(ctx, tid, items); err != nil {
 		t.Fatal(err)
 	}
-	reader := WithRequestAccessScope(ctx, AccessScope{ActorID: "reader", PMActorID: "owner"})
+	reader := WithRequestAccessScope(ctx, AccessScope{ActorID: "reader"})
 	filter := DerivedInboxListFilter{RecipientActorID: "reader", Limit: 7, ActiveNotifications: true}
 	want, err := s.ListDerivedInboxItems(reader, filter)
 	if err != nil {
@@ -93,7 +93,7 @@ func TestScopedInboxParityFallbackAndRevocation(t *testing.T) {
 	if _, e = ws.DB().Exec(`DELETE FROM scope_inbox_live WHERE id=?`, before[0].ID); e != nil {
 		t.Fatal(e)
 	}
-	reason, e := s.compareScopeInbox(ctx, scopeInboxSample{scope: AccessScope{ActorID: "reader", PMActorID: "owner"}, filter: &shadowFilter})
+	reason, e := s.compareScopeInbox(ctx, scopeInboxSample{scope: AccessScope{ActorID: "reader"}, filter: &shadowFilter})
 	if e != nil || reason != "id_order_mismatch" {
 		t.Fatalf("shadow failed to detect missing ID: %q %v", reason, e)
 	}
@@ -113,7 +113,7 @@ func TestScopedInboxParityFallbackAndRevocation(t *testing.T) {
 	if err != nil || len(got) != 0 {
 		t.Fatalf("revoked page %v %v", scopeInboxIDs(got), err)
 	}
-	reason, err = s.compareScopeInbox(ctx, scopeInboxSample{scope: AccessScope{ActorID: "reader", PMActorID: "owner"}, options: &options})
+	reason, err = s.compareScopeInbox(ctx, scopeInboxSample{scope: AccessScope{ActorID: "reader"}, options: &options})
 	if err != nil || reason != "" {
 		t.Fatalf("shadow %q %v", reason, err)
 	}

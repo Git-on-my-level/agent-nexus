@@ -56,7 +56,7 @@ func TestPerformanceWorkSummaryBudgetAndPlans(t *testing.T) {
 	}
 	for _, principal := range env.principals {
 		for _, size := range []int{1, 50} {
-			ctx := primitives.WithRequestAccessScope(context.Background(), primitives.AccessScope{ActorID: principal.ActorID, PMActorID: env.agent.ActorID})
+			ctx := primitives.WithRequestAccessScope(context.Background(), primitives.AccessScope{ActorID: principal.ActorID})
 			page, err := s.ListWork(ctx, primitives.WorkListFilter{Limit: size})
 			if err != nil || len(page.Work) != size {
 				t.Fatalf("page size %d: rows=%d err=%v", size, len(page.Work), err)
@@ -115,7 +115,7 @@ func TestPerformanceWorkSummaryBudgetAndPlans(t *testing.T) {
 			for i, card := range page.Work {
 				refs[i] = anyString(card["ref"])
 			}
-			ctx = primitives.WithRequestAccessScope(context.Background(), primitives.AccessScope{ActorID: principal.ActorID, PMActorID: env.agent.ActorID})
+			ctx = primitives.WithRequestAccessScope(context.Background(), primitives.AccessScope{ActorID: principal.ActorID})
 			ctx, closeRead, err = s.BeginOverviewRead(ctx)
 			if err != nil {
 				t.Fatal(err)
@@ -177,7 +177,7 @@ func TestPerformanceAgentSummarySelection(t *testing.T) {
 			}
 		}
 		for _, principal := range env.principals {
-			ctx := primitives.WithRequestAccessScope(context.Background(), primitives.AccessScope{ActorID: principal.ActorID, PMActorID: env.agent.ActorID})
+			ctx := primitives.WithRequestAccessScope(context.Background(), primitives.AccessScope{ActorID: principal.ActorID})
 			ctx, closeRead, err := s.BeginOverviewRead(ctx)
 			if err != nil {
 				t.Fatal(err)

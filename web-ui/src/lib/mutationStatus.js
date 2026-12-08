@@ -69,7 +69,7 @@ export function mutationFailure(error, subject = "response") {
   }
   if (subject === "policy decision") {
     Object.assign(messages, {
-      403: "Only a person can decide this change, and only directly in Decide.",
+      403: "Only a person can decide this change, and only directly in Inbox.",
       404: "This proposed change is no longer available.",
       409: "This proposed change was already decided or replaced.",
     });

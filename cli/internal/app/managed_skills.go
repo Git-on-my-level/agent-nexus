@@ -406,7 +406,7 @@ func skillsUsageText() string {
 	return strings.TrimSpace(`Install and maintain ANX skills across detected harnesses, or inspect one explicit copy.
 
 Usage:
-  anx skills sync [--dry-run] [--pm|--no-pm] [--auto-sync|--no-auto-sync] [--home <dir>]
+  anx skills sync [--dry-run] [--auto-sync|--no-auto-sync] [--home <dir>]
   anx skills status [--home <dir>]
   anx skills adopt <path> [--expected-digest sha256:<digest>] [--role participant]
   anx skills configure --path <skill-directory> --role participant [--dry-run]

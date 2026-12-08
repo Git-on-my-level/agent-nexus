@@ -161,7 +161,7 @@ func (s *Store) ListEventStreamPage(ctx context.Context, filter EventListFilter,
 // Apply the same orphan-PM protection to payloads and client resume provenance.
 // Canonical thread/ref inheritance is enforced by the scoped events relation.
 func eventStreamLegacyPMPredicate(ctx context.Context) (string, []any) {
-	if scope, ok := accessScopeFrom(ctx); ok && (scope.ActorID == "" || scope.ActorID != scope.PMActorID) {
+	if scope, ok := accessScopeFrom(ctx); ok {
 		return ` AND (e.actor_id=? AND e.actor_id<>'' OR NOT (
 			COALESCE(trim(json_extract(e.payload_json,'$.pm_conversation_id')),'')<>''
 			OR COALESCE(json_type(e.payload_json,'$.payload.pm_turn_id'),'null')<>'null'

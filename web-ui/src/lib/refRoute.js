@@ -206,7 +206,7 @@ function routeSegment(record, kind, fallback) {
 function eventPath(event, fallbackId) {
   const id = isSafeRefValue(asText(event?.id)) ? asText(event.id) : fallbackId;
   if (asText(event?.type) === ASK_EVENT_TYPE) {
-    return `/decide/${segment(`event:${id}`)}`;
+    return `/inbox/${segment(`event:${id}`)}`;
   }
   const threadId = asText(event?.thread_id || event?.threadId);
   const safeThread = isSafeRefValue(threadId) ? threadId : "";
@@ -376,11 +376,10 @@ export async function resolveRefRoute(raw, client) {
         const { item } = (await client.getInboxItem(ref)) ?? {};
         if (!item) return notFound(ref);
         const id = isSafeRefValue(asText(item.id)) ? asText(item.id) : ref;
-        return redirectTo(ref, `/decide/${segment(id)}`);
+        return redirectTo(ref, `/inbox/${segment(id)}`);
       }
       case "ruling": {
-        // Same core route the Decide permalink uses, including a proposed
-        // operating ruling and a confirmed or revoked one.
+        // The Inbox permalink for a proposed, confirmed, or revoked ruling.
         const { decision } = (await client.getBriefDecision(ref)) ?? {};
         if (!decision) return notFound(ref);
         const destCandidate =
@@ -390,7 +389,7 @@ export async function resolveRefRoute(raw, client) {
           ref;
         const dest = isSafeRefValue(destCandidate) ? destCandidate : "";
         return dest
-          ? redirectTo(ref, `/decide/${segment(dest)}`)
+          ? redirectTo(ref, `/inbox/${segment(dest)}`)
           : notFound(ref);
       }
       case "event": {

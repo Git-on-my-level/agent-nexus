@@ -124,12 +124,8 @@ func dropDeniedBoardCardRefs(ctx context.Context, q sqlRowsQuerier, out map[stri
 		return nil
 	}
 	if !privateAccessReader(ctx) {
-		constraint := "unconditional=1"
-		rootArgs := []any{}
-		if scope.ActorID == "" || scope.ActorID != scope.PMActorID {
-			constraint = "(unconditional=1 OR owner<>?)"
-			rootArgs = append(rootArgs, scope.ActorID)
-		}
+		constraint := "(unconditional=1 OR owner<>?)"
+		rootArgs := []any{scope.ActorID}
 		rootRows, err := q.QueryContext(ctx, `SELECT 1 FROM main.resource_access_admission_root_owners WHERE `+constraint+` LIMIT 1`, rootArgs...)
 		if err != nil {
 			return fmt.Errorf("board card ref denial roots: %w", err)

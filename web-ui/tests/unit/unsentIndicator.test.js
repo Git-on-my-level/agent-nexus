@@ -49,7 +49,7 @@ it("links a saved response to Decide in that response's workspace", async () => 
   await fireEvent(details, new Event("toggle", { bubbles: true }));
   expect(
     document.querySelector("[data-unsent-indicator] a").getAttribute("href"),
-  ).toBe("/o/acme/w/ops/decide/inbox%3Aneed-a-decision");
+  ).toBe("/o/acme/w/ops/inbox/inbox%3Aneed-a-decision");
 });
 
 it("counts saved discussion work without laying out a closed status card", () => {

@@ -38,8 +38,11 @@ func commandSideEffectClass(command string) string {
 	if isLoopWork(command) {
 		return "remote_coordination_write"
 	}
-	if command == "pm card" || command == "pm context" {
+	if command == "thread" || command == "inbox threads" || command == "inbox settings" {
 		return "read_only"
+	}
+	if command == "reply" || command == "inbox settings set" {
+		return "remote_coordination_write"
 	}
 	if command == "work move" || command == "mv" || command == "work fold" || command == "work unfold" {
 		return "remote_coordination_write"

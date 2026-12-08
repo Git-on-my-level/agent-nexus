@@ -12,40 +12,10 @@
 :root {
   --font-sans:
     "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif:
+    ui-serif, "New York", "Iowan Old Style", "Charter", Georgia, serif;
   --font-mono:
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-
-  --bg: #0b0d12;
-  --bg-soft: #11141b;
-  --panel: #161922;
-  --panel-hover: #1b1f2a;
-
-  --line-subtle: #1e2230;
-  --line: #2a2f3d;
-  --line-strong: #3a4050;
-
-  --fg: #e8ebf1;
-  --fg-muted: #a1a7b4;
-  --fg-subtle: #7b8494;
-
-  /* One accent. `--accent-text` used to be teal while `--accent` was cyan,
-     so two different hues both read as "the accent" on the same screen. */
-  --accent: #22d3ee;
-  --accent-hover: #67e8f9;
-  --accent-solid: #0e7490;
-  --accent-text: #67e8f9;
-  --accent-soft: rgba(34, 211, 238, 0.12);
-
-  --danger: #ef4444;
-  --danger-text: #f87171;
-  --danger-soft: rgba(239, 68, 68, 0.1);
-  --warn: #f59e0b;
-  --warn-text: #fbbf24;
-  --warn-soft: rgba(245, 158, 11, 0.1);
-  --ok: #10b981;
-  --ok-text: #34d399;
-  --ok-soft: rgba(16, 185, 129, 0.1);
-  --info: #6b7280;
 
   --radius-sm: 4px;
   --radius: 6px;
@@ -53,15 +23,184 @@
   --radius-lg: 10px;
   --radius-full: 9999px;
 
-  --shadow-menu: 0 4px 12px rgba(0, 0, 0, 0.35);
-  --shadow-modal: 0 16px 48px rgba(0, 0, 0, 0.55);
-
   --motion-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
   --motion-base: 180ms cubic-bezier(0.2, 0, 0, 1);
   --motion-modal: 240ms cubic-bezier(0.2, 0, 0, 1);
+}
 
-  /* Native form controls (select menus, scrollbars) follow dark chrome. */
+/*
+ * Two first-class themes: warm alabaster (light) and warm obsidian (dark).
+ * `data-theme` on <html> is set before first paint by static/theme-boot.js
+ * from the saved choice or the OS preference, and kept in sync by
+ * $lib/stores/theme.svelte.js.
+ *
+ * The semantic tokens (--bg-surface, --text-primary, ...) are the design
+ * system. The older names every page already uses (--bg, --panel, --fg,
+ * --accent, ...) map onto them, so Watch, Initiatives, Docs, Agents, Access
+ * and Settings follow the theme without touching each page. Text tokens are
+ * at least 4.5:1 on --bg-surface, --bg-rail and --bg-elevated in both themes.
+ */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-app: #e9e6df;
+  --bg-rail: #f4f2ed;
+  --bg-surface: #fdfcfa;
+  --bg-elevated: #ffffff;
+  --bg-sunken: rgba(43, 38, 28, 0.05);
+  --bg-hover: rgba(43, 38, 28, 0.045);
+  --bg-selected: rgba(43, 38, 28, 0.075);
+  --bg-inverse: #24221e;
+  --bg-inverse-hover: rgba(255, 255, 255, 0.12);
+
+  --text-primary: #1d1b17;
+  --text-secondary: #57534b;
+  --text-tertiary: #69645c;
+  --text-inverse: #f6f3ee;
+
+  --border-subtle: rgba(43, 38, 28, 0.09);
+  --border-default: rgba(43, 38, 28, 0.15);
+  --border-strong: rgba(43, 38, 28, 0.3);
+  --border-control: rgba(43, 38, 28, 0.52);
+
+  --accent-solid-hover: #195e4d;
+  --on-accent: #ffffff;
+  --accent-bg: rgba(31, 111, 91, 0.07);
+  --accent-bg-strong: rgba(31, 111, 91, 0.14);
+  --accent-border: rgba(31, 111, 91, 0.32);
+  --focus-ring: rgba(31, 111, 91, 0.9);
+  --selection: rgba(31, 111, 91, 0.2);
+
+  --status-ok: #185c4b;
+  --status-warn: #874e05;
+  --status-warn-bg: rgba(170, 104, 16, 0.09);
+  --status-warn-solid: #b0700f;
+  --status-danger: #a2351e;
+  --status-danger-bg: rgba(176, 58, 36, 0.055);
+  --status-danger-border: rgba(176, 58, 36, 0.2);
+
+  --ws-1: #c48437;
+  --ws-2: #4b6cc9;
+  --ws-3: #a65f8f;
+  --ws-4: #2f8f8c;
+  --ws-5: #7a6bc4;
+  --ws-6: #c25a4a;
+  --ws-7: #6f8a35;
+  --ws-8: #8a7a66;
+
+  --shadow-xs:
+    0 1px 2px rgba(43, 38, 28, 0.07), 0 0 0 0.5px rgba(43, 38, 28, 0.05);
+  --shadow-float:
+    0 1px 2px rgba(43, 38, 28, 0.05), 0 8px 22px -10px rgba(43, 38, 28, 0.16);
+  --shadow-overlay:
+    0 1px 2px rgba(43, 38, 28, 0.06), 0 10px 28px -6px rgba(43, 38, 28, 0.16),
+    0 28px 56px -18px rgba(43, 38, 28, 0.14);
+  --shadow-sheet: -10px 0 30px -12px rgba(43, 38, 28, 0.18);
+  --scrim: rgba(43, 38, 28, 0.2);
+  --scrollbar: rgba(43, 38, 28, 0.18);
+
+  /* Legacy names, mapped onto the light semantic tokens. */
+  --bg: var(--bg-surface);
+  --bg-soft: var(--bg-rail);
+  --panel: var(--bg-elevated);
+  --panel-hover: #f1eee8;
+  --line-subtle: var(--border-subtle);
+  --line: var(--border-default);
+  --line-strong: var(--border-strong);
+  --fg: var(--text-primary);
+  --fg-muted: var(--text-secondary);
+  --fg-subtle: var(--text-tertiary);
+  --accent: #1f6f5b;
+  --accent-hover: #195e4d;
+  --accent-solid: #1f6f5b;
+  --accent-text: #185c4b;
+  --accent-soft: rgba(31, 111, 91, 0.1);
+  --danger: #b03a24;
+  --danger-text: var(--status-danger);
+  --danger-soft: rgba(176, 58, 36, 0.08);
+  --warn: var(--status-warn-solid);
+  --warn-text: var(--status-warn);
+  --warn-soft: var(--status-warn-bg);
+  --ok: #1f6f5b;
+  --ok-text: var(--status-ok);
+  --ok-soft: rgba(31, 111, 91, 0.09);
+  --info: var(--text-tertiary);
+  --shadow-menu: var(--shadow-float);
+  --shadow-modal: var(--shadow-overlay);
+}
+
+:root[data-theme="dark"] {
   color-scheme: dark;
+
+  --bg-app: #0b0a09;
+  --bg-rail: #131210;
+  --bg-surface: #191816;
+  --bg-elevated: #22201d;
+  --bg-sunken: rgba(240, 232, 220, 0.06);
+  --bg-hover: rgba(240, 232, 220, 0.05);
+  --bg-selected: rgba(240, 232, 220, 0.09);
+  --bg-inverse: #ece8e1;
+  --bg-inverse-hover: rgba(0, 0, 0, 0.08);
+
+  --text-primary: #ece8e1;
+  --text-secondary: #b3ada3;
+  --text-tertiary: #9c968c;
+  --text-inverse: #1d1b17;
+
+  --border-subtle: rgba(240, 232, 220, 0.08);
+  --border-default: rgba(240, 232, 220, 0.14);
+  --border-strong: rgba(240, 232, 220, 0.3);
+  --border-control: rgba(240, 232, 220, 0.4);
+
+  --accent-solid-hover: #256c58;
+  --on-accent: #ffffff;
+  --accent-bg: rgba(111, 195, 164, 0.1);
+  --accent-bg-strong: rgba(111, 195, 164, 0.16);
+  --accent-border: rgba(111, 195, 164, 0.34);
+  --focus-ring: rgba(111, 195, 164, 0.75);
+  --selection: rgba(111, 195, 164, 0.26);
+
+  --status-ok: #86d0b4;
+  --status-warn: #dfa55a;
+  --status-warn-bg: rgba(223, 165, 90, 0.1);
+  --status-warn-solid: #d09544;
+  --status-danger: #ec8d76;
+  --status-danger-bg: rgba(236, 141, 118, 0.075);
+  --status-danger-border: rgba(236, 141, 118, 0.24);
+
+  --ws-1: #d39a52;
+  --ws-2: #7d98e0;
+  --ws-3: #c486ae;
+  --ws-4: #5fb3b0;
+  --ws-5: #9c8fe0;
+  --ws-6: #e08672;
+  --ws-7: #9db366;
+  --ws-8: #b3a48f;
+
+  --shadow-xs:
+    0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(240, 232, 220, 0.07);
+  --shadow-float:
+    inset 0 1px 0 rgba(240, 232, 220, 0.04),
+    0 10px 26px -10px rgba(0, 0, 0, 0.6);
+  --shadow-overlay:
+    inset 0 1px 0 rgba(240, 232, 220, 0.05),
+    0 12px 32px -6px rgba(0, 0, 0, 0.55), 0 30px 60px -20px rgba(0, 0, 0, 0.5);
+  --shadow-sheet: -10px 0 30px -12px rgba(0, 0, 0, 0.5);
+  --scrim: rgba(0, 0, 0, 0.46);
+  --scrollbar: rgba(240, 232, 220, 0.18);
+
+  /* Legacy names, mapped onto the dark semantic tokens. */
+  --panel-hover: #2a2825;
+  --accent: #6fc3a4;
+  --accent-hover: #256c58;
+  --accent-solid: #2b7a64;
+  --accent-text: #86d0b4;
+  --accent-soft: rgba(111, 195, 164, 0.12);
+  --danger: #d9694f;
+  --danger-soft: rgba(236, 141, 118, 0.1);
+  --ok: #4fae8a;
+  --ok-soft: rgba(111, 195, 164, 0.1);
 }
 
 /*
@@ -110,7 +249,7 @@
   }
 
   ::selection {
-    background: var(--accent-soft);
+    background: var(--selection);
     color: var(--fg);
   }
 
@@ -144,7 +283,6 @@
    * the engine paints them (e.g. Firefox); WebKit mainly follows color-scheme.
    */
   select {
-    color-scheme: dark;
     accent-color: var(--accent);
   }
 
@@ -512,8 +650,8 @@
     display: none;
     width: 14.5rem;
     flex-shrink: 0;
-    border-right: 1px solid var(--line);
-    background: var(--panel);
+    border-right: 1px solid var(--border-subtle);
+    background: var(--bg-rail);
     padding: 0.75rem 0.625rem;
     flex-direction: column;
   }
@@ -2292,4 +2430,28 @@
       padding-bottom: env(safe-area-inset-bottom, 0px);
     }
   }
+}
+
+/*
+ * The threaded Inbox renders its own rail (mailboxes, Watch, workspaces,
+ * More). While it is on screen the shell sidebar, bottom bar and content
+ * padding step aside so there is one chrome, not two.
+ */
+.shell-frame:has([data-inbox-takeover]) > .shell-sidebar,
+body:has([data-inbox-takeover]) .shell-bottom-nav {
+  display: none;
+}
+.shell-main-scroll:has([data-inbox-takeover]) {
+  padding: 0;
+  overflow: hidden;
+}
+.shell-main-scroll:has([data-inbox-takeover]) > .shell-content {
+  max-width: none;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
 }

@@ -72,31 +72,6 @@ it("renewing an expired inbox batch keeps confirmed member keys and frozen remai
   expect(request.items[1].body.request_key).toBe("pending");
 });
 
-it("renewing auto-apply rotates only the unconfirmed stage and retains its revision", () => {
-  const request = {
-    answer: { request_key: "answered", revision: 2 },
-    autoDispatchKey: "dispatch-seed",
-    autoReconcileKey: "reconcile-seed",
-    autoDispatch: {
-      request_key: "admitted",
-      if_revision: 3,
-      if_action_revision: 1,
-    },
-    autoReconcile: { request_key: "uncertain", if_revision: 3 },
-  };
-  const fresh = freshRequest(request, "pm.decision.answer", {
-    decision: { id: "decision" },
-    dispatchedAction: { id: "action" },
-  });
-  expect(fresh.answer).toEqual(request.answer);
-  expect(fresh.autoDispatch).toEqual(request.autoDispatch);
-  expect(fresh.autoDispatchKey).toBe("dispatch-seed");
-  expect(fresh.autoReconcileKey).not.toBe("reconcile-seed");
-  expect(fresh.autoReconcile.request_key).not.toBe("uncertain");
-  expect(fresh.autoReconcile.if_revision).toBe(3);
-  expect(requestIntent(fresh)).toEqual(requestIntent(request));
-});
-
 it("computes identical SHA-256 digests and valid v4 UUIDs when crypto.subtle and crypto.randomUUID are unavailable", async () => {
   const vectors = [
     ["", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"],

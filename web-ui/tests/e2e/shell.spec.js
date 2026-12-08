@@ -41,10 +41,10 @@ test("blocks shell with actor gate when no actor is selected", async ({
   await expect(
     page.getByRole("heading", { name: "Select Actor Identity" }),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Decide" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Inbox" })).toHaveCount(0);
 });
 
-test("registers actor, unlocks shell, and opens Decide", async ({ page }) => {
+test("registers actor, unlocks shell, and opens Inbox", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("workspaceTourSeen.local", "1");
   });
@@ -53,9 +53,9 @@ test("registers actor, unlocks shell, and opens Decide", async ({ page }) => {
   await page.getByLabel("Display name").fill("E2E User");
   await page.getByRole("button", { name: "Create and continue" }).click();
 
-  await expect(page).toHaveURL(/\/o\/local\/w\/local\/decide/);
+  await expect(page).toHaveURL(/\/o\/local\/w\/local\/inbox/);
   await expect(
-    page.getByRole("heading", { name: "Decide", exact: true }),
+    page.getByRole("heading", { name: "Inbox", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Watch", exact: true }).first(),
@@ -68,7 +68,7 @@ test("registers actor, unlocks shell, and opens Decide", async ({ page }) => {
   ).toHaveCount(0);
 });
 
-test("workspace root routes to Decide after activation without reloading", async ({
+test("workspace root routes to Inbox after activation without reloading", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -86,13 +86,13 @@ test("workspace root routes to Decide after activation without reloading", async
   );
   await expect(page.getByLabel("Display name")).toBeVisible();
   const historyLength = await page.evaluate(() => history.length);
-  await unlockShellWithActor(page, `Decide User ${Date.now()}`);
+  await unlockShellWithActor(page, `Inbox User ${Date.now()}`);
 
   await expect(page).toHaveURL(
-    `${test.info().project.use.baseURL}${WS_HOME}/decide?dashboard=weekly#overview-reports`,
+    `${test.info().project.use.baseURL}${WS_HOME}/inbox?dashboard=weekly#overview-reports`,
   );
   await expect(
-    page.getByRole("heading", { name: "Decide", exact: true }),
+    page.getByRole("heading", { name: "Inbox", exact: true }),
   ).toBeVisible();
   expect(documents).toHaveLength(1);
   expect(await page.evaluate(() => history.length)).toBe(historyLength);
@@ -103,7 +103,8 @@ test("mobile bottom navigation switches workspace routes", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("workspaceTourSeen.local", "1");
   });
-  await page.goto(`${WS_HOME}/decide`);
+  // Inbox hides the shell bottom bar; Watch is where that nav renders.
+  await page.goto(`${WS_HOME}/watch`);
   await unlockShellWithActor(page, `Mobile User ${Date.now()}`);
 
   const bottomNav = page.getByRole("navigation", {
@@ -116,18 +117,18 @@ test("mobile bottom navigation switches workspace routes", async ({ page }) => {
     page.getByRole("heading", { name: "Watch", exact: true }),
   ).toBeVisible();
 
-  // Search left the bottom bar: the bar carries Decide, Watch and More.
+  // Search left the bottom bar: the bar carries Inbox, Watch and More.
   // Workspace search is ⌘K plus a button in each list header. Everything else
   // is one hop down in More.
   await expect(
     bottomNav.getByRole("button", { name: "Search workspace" }),
   ).toHaveCount(0);
-  for (const name of ["Decide", "Watch", "More"]) {
+  for (const name of ["Inbox", "Watch", "More"]) {
     await expect(bottomNav.getByRole("link", { name })).toBeVisible();
   }
   expect(await crowdedBottomNavTabs(bottomNav)).toEqual([]);
 
-  // Decide and Watch carry no search button; Initiatives and Docs do.
+  // Inbox and Watch carry no search button; Initiatives and Docs do.
   await page.goto(`${WS_HOME}/initiatives`);
   await page.getByRole("button", { name: "Search workspace" }).click();
   await expect(
@@ -160,7 +161,8 @@ test("sidebar account menu reaches settings and sign out", async ({ page }) => {
     window.localStorage.setItem("workspaceTourSeen.local", "1");
   });
 
-  await page.goto(`${WS_HOME}/decide`);
+  // Inbox hides the shell sidebar; Watch is where that account menu renders.
+  await page.goto(`${WS_HOME}/watch`);
   await unlockShellWithActor(page, `Menu User ${Date.now()}`);
 
   const sidebar = page.getByRole("complementary", { name: "Primary" });

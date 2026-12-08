@@ -108,12 +108,6 @@ func TestPerformanceResidentMemory(t *testing.T) {
 		if err := perfguard.Seed(ctx, db, w.Layout().ArtifactContentDir, "memory-owner-actor", time.Now().UTC().Truncate(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
-		if os.Getenv("ANX_MEMORY_HOSTED_SEED") == "1" {
-			if _, err := db.ExecContext(ctx, `DELETE FROM pm_records WHERE kind='turn' AND id LIKE 'scale-pm-turn-%'`); err != nil {
-				t.Fatal(err)
-			}
-			t.Log("removed read-only synthetic PM turn placeholders; live turns will use PM service")
-		}
 		t.Log("prepared synthetic fixture; rerun without ANX_MEMORY_SEED on identical copies")
 		return
 	}

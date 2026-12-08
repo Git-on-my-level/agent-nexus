@@ -41,7 +41,7 @@ func TestResourceAccessResponseClaimsFollowCurrentOwnership(t *testing.T) {
 				t.Fatal(err)
 			}
 			requestID := anyStringValue(request["id"])
-			owner := WithAccessScope(ctx, AccessScope{ActorID: "owner", PMActorID: "selected"})
+			owner := WithAccessScope(ctx, AccessScope{ActorID: "owner"})
 			response, _, err := s.AppendHumanAttentionResponse(owner, "owner", requestID, "claim-inbox", "claim-key", "claim-hash", event("response", "human_attention_responded"), nil)
 			if err != nil {
 				t.Fatal(err)
@@ -58,7 +58,7 @@ func TestResourceAccessResponseClaimsFollowCurrentOwnership(t *testing.T) {
 			}
 			assertVisible := func(actor string, visible bool) {
 				t.Helper()
-				c := WithAccessScope(ctx, AccessScope{ActorID: actor, PMActorID: "selected"})
+				c := WithAccessScope(ctx, AccessScope{ActorID: actor})
 				replay, err := s.HumanAttentionResponseReplay(c, "owner", "claim-key", "claim-hash")
 				if (visible && err != nil) || (!visible && !errors.Is(err, ErrNotFound)) {
 					t.Fatalf("%s replay visibility=%v err=%v", actor, visible, err)
@@ -90,7 +90,6 @@ func TestResourceAccessResponseClaimsFollowCurrentOwnership(t *testing.T) {
 				assertVisible(actor, false)
 			}
 			assertVisible("owner", true)
-			assertVisible("selected", true)
 			setOwner("other")
 			assertVisible("owner", false)
 			setOwner("owner")

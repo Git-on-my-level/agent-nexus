@@ -222,8 +222,6 @@ async function installSlowCore(page) {
       if (path === "/boards")
         return { boards: [{ id: "board-1", title: "Delivery" }] };
       if (path === "/inbox") return { items: [], total: 0 };
-      if (path === "/pm/decisions" || path === "/pm/actions")
-        return { items: [], next_cursor: "" };
       if (path === "/home/unread")
         return {
           groups: [],
