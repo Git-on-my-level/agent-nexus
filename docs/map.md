@@ -214,7 +214,7 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 2838  | web-ui/src/lib/devWorkspaceFixtures.js                    |
 | 2426  | core/cmd/contract-gen/main.go                             |
 | 2272  | core/internal/server/handler.go                           |
-| 2218  | web-ui/scripts/qa-visual.mjs                              |
+| 2215  | web-ui/scripts/qa-visual.mjs                              |
 | 1946  | cli/dogfood/pi/run.mjs                                    |
 | 1893  | web-ui/scripts/seed-core-from-mock.mjs                    |
 | 1594  | cli/dogfood/pi/seed/kids-lemonade-stand-chapters.mjs      |
