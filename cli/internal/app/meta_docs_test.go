@@ -153,11 +153,27 @@ func TestRunMetaDocPrintsAgentBridgeMarkdown(t *testing.T) {
 
 func TestRunMetaDocPrintsWakeRoutingMarkdown(t *testing.T) {
 	t.Parallel()
-	output := runHelpCommand(t, "debug", "meta", "doc", "wake-routing")
-	for _, part := range []string{"@<name>.<host>", "host bridge check-in", "anx runs ingest"} {
-		if !strings.Contains(output, part) {
-			t.Fatalf("missing %q in %s", part, output)
-		}
+	for _, guide := range []struct{ name, text string }{
+		{"topic", runHelpCommand(t, "debug", "meta", "doc", "wake-routing")},
+		{"source", wakeRoutingGuideText()},
+	} {
+		t.Run(guide.name, func(t *testing.T) {
+			for _, part := range []string{
+				"@<name>.<host>", "bridge check-in", "anx runs ingest",
+				"anx bridge add --as <agent> --workspace <alias> --runtime ./runtime.json\n",
+				"anx bridge start\n",
+				"anx bridge doctor\n",
+				"Pass --runtime to enable the wake job",
+				"exact runtime argv",
+			} {
+				if !strings.Contains(guide.text, part) {
+					t.Errorf("missing %q in %s", part, guide.text)
+				}
+			}
+			if strings.Contains(guide.text, "--config ./bridge.toml") {
+				t.Errorf("obsolete --config ./bridge.toml in %s", guide.text)
+			}
+		})
 	}
 }
 
