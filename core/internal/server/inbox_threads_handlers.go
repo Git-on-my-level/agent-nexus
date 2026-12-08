@@ -151,15 +151,6 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 	endUnsnooze := primitives.InboxPhase(r.Context(), "unsnooze")
 	_, _ = store.UnsnoozeDueInboxThreads(r.Context(), now)
 	endUnsnooze()
-	// The unsnooze probe may write. Pin only the subsequent authorized reads,
-	// so the page, mailbox counts and roster observe the same committed state.
-	ctx, finish, err := beginInboxRead(r.Context(), store)
-	if err != nil {
-		writeInboxThreadError(w, r, err, "failed to read inbox threads")
-		return
-	}
-	defer finish()
-	r = r.WithContext(ctx)
 	reader := inboxReader(r)
 	endList := primitives.InboxPhase(r.Context(), "list")
 	threads, next, err := store.ListInboxThreads(r.Context(), primitives.InboxThreadListFilter{
@@ -234,22 +225,8 @@ func handleGetInboxThread(w http.ResponseWriter, r *http.Request, opts handlerOp
 	writeJSON(w, http.StatusOK, detail)
 }
 
-func beginInboxRead(ctx context.Context, store inboxThreadStore) (context.Context, func(), error) {
-	if canonical, ok := store.(*primitives.Store); ok {
-		return canonical.BeginResourceRead(ctx)
-	}
-	return ctx, func() {}, nil
-}
-
 // loadInboxThreadDetail builds InboxThreadDetail for one visible thread.
 func loadInboxThreadDetail(ctx context.Context, opts handlerOptions, store inboxThreadStore, reader, threadID string) (map[string]any, error) {
-	// A mutation reaches here after commit. Re-authorize the canonical row and
-	// every joined resource together, including on an idempotent replay.
-	ctx, finish, err := beginInboxRead(ctx, store)
-	if err != nil {
-		return nil, err
-	}
-	defer finish()
 	end := primitives.InboxPhase(ctx, "detail_visibility")
 	st, err := store.GetInboxThread(ctx, threadID, reader)
 	end()
