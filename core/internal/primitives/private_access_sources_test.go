@@ -88,16 +88,38 @@ type privateShadowSource struct {
 	fields                 []privateShadowField
 	historyID              string
 	manifestIndex          int
+	scanKey                string
 }
 
-func privateShadowSources() []privateShadowSource {
+func privateShadowSources(hasCardUpdateManifest bool) []privateShadowSource {
 	var sources []privateShadowSource
 	inventory := append([]resourceaccess.OwnershipSource{}, resourceaccess.OwnershipSources...)
 	inventory = append(inventory, resourceaccess.FilterOwnershipSources()...)
 	for _, source := range inventory {
 		s := privateShadowSource{table: source.Table, kind: source.Kind, id: "r." + source.ID, manifestIndex: -1}
+		if source.Kind == resourceaccess.CardUpdateManifestSource.Kind {
+			if !hasCardUpdateManifest {
+				continue
+			}
+			s.scanKey = s.id // WITHOUT ROWID table, keyed by the content hash.
+			s.fields = []privateShadowField{{
+				value: `(SELECT json_group_array(CAST(` + resourceaccess.ProvedAtomBodySQL("j.value", true) +
+					` AS TEXT)) FROM json_each(r.atoms_json) j)`,
+				extracted: true,
+			}}
+			sources = append(sources, s)
+			continue
+		}
 		for _, column := range source.Columns {
 			value := "r." + column
+			if hasCardUpdateManifest && source.Kind == "event" {
+				switch column {
+				case "payload_json":
+					value = "CASE WHEN r.card_update_manifest IS NOT NULL THEN json_array(r.card_update_manifest) ELSE " + value + " END"
+				case "refs_json":
+					value = resourceaccess.CardUpdateManifestRefsSQL("r.")
+				}
+			}
 			if column == "content_refs_json" {
 				value = resourceaccess.ManifestSQL(value)
 				s.manifestIndex = len(s.fields)
@@ -149,7 +171,11 @@ func privateShadowSources() []privateShadowSource {
 
 func privateShadowScan(ctx context.Context, db *sql.DB, matcher *privateShadowMatcher) error {
 	retained := privateShadowProvenanceComplete(ctx, db)
-	for _, source := range privateShadowSources() {
+	hasManifest, err := privateShadowHasTable(ctx, db, resourceaccess.CardUpdateManifestSource.Table)
+	if err != nil {
+		return err
+	}
+	for _, source := range privateShadowSources(hasManifest) {
 		if retained {
 			// The retained atom complement already covers pruned manifests.
 			source.manifestIndex = -1
@@ -175,14 +201,18 @@ func privateShadowScanSource(ctx context.Context, db *sql.DB, source privateShad
 	if history == "" {
 		history = "NULL"
 	}
-	columns := []string{"r.rowid", "CAST(" + source.id + " AS TEXT)", history}
+	key := source.scanKey
+	if key == "" {
+		key = "r.rowid"
+	}
+	columns := []string{key, "CAST(" + source.id + " AS TEXT)", history}
 	for _, field := range source.fields {
 		columns = append(columns, "CAST("+field.value+" AS BLOB)")
 	}
 	base := "SELECT " + strings.Join(columns, ",") + " FROM main." + source.table + " r"
-	var after sql.NullInt64
+	var after any
 	for {
-		n, err := privateShadowScanChunk(ctx, db, source, matcher, base, &after)
+		n, err := privateShadowScanChunk(ctx, db, source, matcher, base, key, &after)
 		if err != nil {
 			return err
 		}
@@ -192,7 +222,7 @@ func privateShadowScanSource(ctx context.Context, db *sql.DB, source privateShad
 	}
 }
 
-func privateShadowScanChunk(ctx context.Context, db *sql.DB, source privateShadowSource, matcher *privateShadowMatcher, base string, after *sql.NullInt64) (int, error) {
+func privateShadowScanChunk(ctx context.Context, db *sql.DB, source privateShadowSource, matcher *privateShadowMatcher, base, key string, after *any) (int, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -200,9 +230,9 @@ func privateShadowScanChunk(ctx context.Context, db *sql.DB, source privateShado
 	defer tx.Rollback()
 	var predicates []string
 	var args []any
-	if after.Valid {
-		predicates = append(predicates, "r.rowid>?")
-		args = append(args, after.Int64)
+	if *after != nil {
+		predicates = append(predicates, key+">?")
+		args = append(args, *after)
 	}
 	if source.where != "" {
 		predicates = append(predicates, source.where)
@@ -210,7 +240,7 @@ func privateShadowScanChunk(ctx context.Context, db *sql.DB, source privateShado
 	if len(predicates) != 0 {
 		base += " WHERE " + strings.Join(predicates, " AND ")
 	}
-	rows, err := tx.QueryContext(ctx, base+" ORDER BY r.rowid LIMIT ?", append(args, privateShadowChunk)...)
+	rows, err := tx.QueryContext(ctx, base+" ORDER BY "+key+" LIMIT ?", append(args, privateShadowChunk)...)
 	if err != nil {
 		return 0, err
 	}

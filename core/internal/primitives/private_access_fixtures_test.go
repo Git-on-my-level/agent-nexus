@@ -53,7 +53,11 @@ VALUES(?,?,'2026-01-01T00:00:00Z','owner',json_object('pm_actor_id',?))`, id, ha
 	event("chain-one", "event:typed")
 	event("chain-two", "event:chain-one")
 	event("wakeup-ref", "wakeup:historic-shape")
-	for _, id := range []string{"typed", "prose", "tombstone", "published", "chain-one", "chain-two", "wakeup-ref"} {
+	exec(`INSERT INTO card_update_manifest_nodes(id,atoms_json) VALUES
+('fixture-leaf','["thread:late-private"]'),('fixture-root','["fixture-leaf"]')`)
+	exec(`INSERT INTO events(id,handle,type,ts,actor_id,refs_json,payload_json,card_update_manifest)
+VALUES('manifest-event','manifest-event','card_updated','now','owner','[]','{}','fixture-root')`)
+	for _, id := range []string{"typed", "prose", "tombstone", "published", "chain-one", "chain-two", "wakeup-ref", "manifest-event"} {
 		if !store.CanAccessResource(WithRequestAccessScope(ctx, AccessScope{ActorID: reader}), "event", id) {
 			t.Fatalf("event %s unavailable before its referenced identity existed", id)
 		}
@@ -95,7 +99,7 @@ VALUES('historic-shape','requested','unread','agent','target','public-wakeup-thr
 ('unrelated-wakeup','requested','unread','agent','target','public-wakeup-thread','','[]','now','now')`)
 
 	for _, style := range []bool{true, false} {
-		for _, id := range []string{"typed", "prose", "tombstone", "published", "chain-one", "chain-two", "wakeup-ref", "multiple-owners", "numeric-legacy", "unknown-blob-ref", "near-miss"} {
+		for _, id := range []string{"typed", "prose", "tombstone", "published", "chain-one", "chain-two", "wakeup-ref", "manifest-event", "multiple-owners", "numeric-legacy", "unknown-blob-ref", "near-miss"} {
 			for _, actor := range []string{owner, reader, "other-owner", "17"} {
 				access := WithAccessScope(ctx, AccessScope{ActorID: actor})
 				if style {
@@ -215,6 +219,7 @@ func assertPrivateShadowFixtureDecisions(t *testing.T, db *sql.DB, readers []pri
 				{"SELECT count(*) FROM attention_placements WHERE record_id='public-placement'", placementVisible},
 				{"SELECT count(*) FROM attention_placements WHERE record_id='private-placement'", placementVisible && ownerVisible},
 				{"SELECT count(*) FROM artifacts WHERE id='unknown-artifact'", !installed},
+				{"SELECT count(*) FROM events WHERE id='manifest-event'", ownerVisible},
 			} {
 				var count int
 				if err := scoped.QueryRowContext(c, tc.query).Scan(&count); err != nil || (count == 1) != tc.want {

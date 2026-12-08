@@ -3,74 +3,20 @@ package primitives
 import (
 	"agent-nexus-core/internal/carddelta"
 	"agent-nexus-core/internal/plans"
-	"agent-nexus-core/internal/resourceaccess"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 )
 
-// Build the original, immutable authorization inputs separately from the
-// inline change. Existing authorization graphs follow one reference to an
-// immutable manifest and share its unchanged branches across events.
-func storeCardUpdateManifest(ctx context.Context, tx *accessTx, legacyLists map[string]any) (string, error) {
-	raw, err := json.Marshal(legacyLists)
-	if err != nil {
-		return "", err
-	}
-	type node struct {
-		ID    string   `json:"id"`
-		Atoms []string `json:"atoms"`
-	}
-	nodes := []node{}
-	addNode := func(atoms []string) string {
-		if len(atoms) == 0 {
-			return ""
-		}
-		data, _ := json.Marshal(atoms)
-		sum := sha256.Sum256(data)
-		id := "$anx-card-update$:" + hex.EncodeToString(sum[:])
-		nodes = append(nodes, node{ID: id, Atoms: atoms})
-		return id
-	}
-	// A fixed hash partition keeps the same subtrees when an atom is inserted
-	// or deleted. Keep groups small without a row per short, shared atom.
-	var buckets [256][]string
-	for _, atom := range resourceaccess.StructuredReferenceAtoms(string(raw)) {
-		slot := sha256.Sum256([]byte(atom))[0]
-		buckets[slot] = append(buckets[slot], atom)
-	}
-	var level [256]string
-	for i, atoms := range buckets {
-		level[i] = addNode(atoms)
-	}
-	for n := len(level); n > 1; n /= 2 {
-		for i := 0; i < n; i += 2 {
-			left, right := level[i], level[i+1]
-			switch {
-			case left == "":
-				level[i/2] = right
-			case right == "":
-				level[i/2] = left
-			default:
-				level[i/2] = addNode([]string{left, right})
-			}
-		}
-	}
-	values, err := json.Marshal(nodes)
-	if err != nil {
-		return "", err
-	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO card_update_manifest_nodes(id,atoms_json)
-SELECT json_extract(value,'$.id'),json_extract(value,'$.atoms')
-FROM json_each(?) WHERE true ON CONFLICT(id) DO NOTHING`, string(values))
-	return level[0], err
+type cardUpdateProvenance struct {
+	legacy   map[string]any
+	previous map[string]any
 }
 
 // workPatchEvent excludes replacement lists from the inline event. The
 // canonical card mutation still takes the original replacement patch.
-func workPatchEvent(previous, patch map[string]any) (map[string]any, map[string]any, error) {
+func workPatchEvent(previous, patch map[string]any) (map[string]any, cardUpdateProvenance, error) {
 	scalars := cloneMap(patch)
+	priorPatch := cloneMap(patch)
 	deltas := map[string]carddelta.List{}
 	for _, field := range []string{"source_refs", "labels", "roles", "blockers", "relations", "executions"} {
 		value, ok := patch[field]
@@ -79,9 +25,10 @@ func workPatchEvent(previous, patch map[string]any) (map[string]any, map[string]
 		}
 		delta, err := carddelta.Between(previous[field], value)
 		if err != nil {
-			return nil, nil, err
+			return nil, cardUpdateProvenance{}, err
 		}
 		delete(scalars, field)
+		priorPatch[field] = previous[field]
 		deltas[field] = delta
 	}
 	payload := map[string]any{"changed_fields": []string{"work_annotations"}}
@@ -90,16 +37,13 @@ func workPatchEvent(previous, patch map[string]any) (map[string]any, map[string]
 			previousPlan := workMap(previous["plan"])
 			delta, err := carddelta.Between(previousPlan["steps"], steps)
 			if err != nil {
-				return nil, nil, err
+				return nil, cardUpdateProvenance{}, err
 			}
 			scalarPlan := cloneMap(plan)
 			delete(scalarPlan, "steps")
-			if len(scalarPlan) == 0 {
-				delete(scalars, "plan")
-			} else {
-				scalars["plan"] = scalarPlan
-			}
-			deltas["plan.steps"] = delta
+			scalars["plan"] = scalarPlan
+			priorPatch["plan"] = previous["plan"]
+			deltas["work_metadata.plan.steps"] = delta
 			// Legacy patch annotation reports took only the new plan snapshot.
 			payload["plan_activity"] = plans.SummarizeEventChange(plans.Plan{}, eventPlan(plan))
 		}
@@ -108,10 +52,12 @@ func workPatchEvent(previous, patch map[string]any) (map[string]any, map[string]
 		payload["patch"] = scalars
 	}
 	if len(deltas) == 0 {
-		return payload, nil, nil
+		return payload, cardUpdateProvenance{}, nil
 	}
 	payload["list_deltas"] = deltas
-	return payload, map[string]any{"patch": patch}, nil
+	return payload, cardUpdateProvenance{
+		legacy: map[string]any{"patch": patch}, previous: map[string]any{"patch": priorPatch},
+	}, nil
 }
 
 // AppendBoardCardUpdate compacts lists in the board lifecycle event. Legacy
@@ -120,18 +66,20 @@ func workPatchEvent(previous, patch map[string]any) (map[string]any, map[string]
 func (s *Store) AppendBoardCardUpdate(ctx context.Context, actor string, event map[string]any) (map[string]any, error) {
 	payload := workMap(event["payload"])
 	legacy := cloneMap(payload)
-	compact := false
 	deltas := map[string]carddelta.List{}
 	for _, field := range []string{"assignee_refs", "related_refs", "resolution_refs", "definition_of_done"} {
 		value, ok := payload[field]
 		if !ok {
 			continue
 		}
-		delete(payload, field)
-		compact = true
 		previous, changed := payload["previous_"+field]
 		if !changed {
 			continue
+		}
+		// Report lifecycle filtering uses the current related refs even when
+		// this edit changes them. Keep that snapshot alongside the delta.
+		if field != "related_refs" {
+			delete(payload, field)
 		}
 		delete(payload, "previous_"+field)
 		delta, err := carddelta.Between(previous, value)
@@ -150,10 +98,10 @@ func (s *Store) AppendBoardCardUpdate(ctx context.Context, actor string, event m
 		payload["changed_fields"] = changed
 		payload["list_deltas"] = deltas
 	}
-	if !compact {
+	if len(deltas) == 0 {
 		legacy = nil
 	}
-	return s.appendEvent(ctx, actor, event, legacy)
+	return s.appendEvent(ctx, actor, event, cardUpdateProvenance{legacy: legacy})
 }
 
 func eventPlan(value any) plans.Plan {
@@ -169,8 +117,9 @@ func insertPlanUpdateEvent(ctx context.Context, tx *accessTx, actor string, card
 		return err
 	}
 	payload := map[string]any{
-		"list_deltas":   map[string]carddelta.List{"plan.steps": delta},
-		"plan_activity": plans.SummarizeEventChange(old, next),
+		"changed_fields": []string{"plan"},
+		"list_deltas":    map[string]carddelta.List{"plan.steps": delta},
+		"plan_activity":  plans.SummarizeEventChange(old, next),
 	}
-	return insertWorkEventWithManifest(ctx, tx, actor, card, "card_updated", summary, payload, legacy)
+	return insertWorkEventWithManifest(ctx, tx, actor, card, "card_updated", summary, payload, cardUpdateProvenance{legacy: legacy})
 }

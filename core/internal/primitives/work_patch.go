@@ -73,7 +73,7 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	if v != version {
 		return nil, ErrConflict
 	}
-	eventPayload, legacyPayload, err := workPatchEvent(m, patch)
+	eventPayload, provenance, err := workPatchEvent(m, patch)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +137,7 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	if n != 1 {
 		return nil, ErrConflict
 	}
-	if err = insertWorkEventWithManifest(ctx, tx, actor, w, "card_updated", "Work annotations updated", eventPayload, legacyPayload); err != nil {
+	if err = insertWorkEventWithManifest(ctx, tx, actor, w, "card_updated", "Work annotations updated", eventPayload, provenance); err != nil {
 		return nil, err
 	}
 

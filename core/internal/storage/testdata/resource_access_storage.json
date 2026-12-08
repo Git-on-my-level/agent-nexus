@@ -541,6 +541,7 @@
     },
     "card_update_manifest_nodes": {
       "atoms_json": "ownership:card_update_manifest",
+      "extension_depth": "internal:authorization",
       "id": "identity"
     },
     "cards": {

@@ -1,6 +1,7 @@
 package carddelta
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -31,9 +32,22 @@ func array(value any) ([]json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	var items []json.RawMessage
-	err = json.Unmarshal(raw, &items)
-	return items, err
+	// Stored events decode object additions back into maps. Normalize object
+	// key order so a typed plan step and its JSON representation replay alike.
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var values []any
+	if err := decoder.Decode(&values); err != nil || values == nil {
+		return nil, err
+	}
+	items := make([]json.RawMessage, len(values))
+	for i, value := range values {
+		items[i], err = json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
 }
 
 func digest(items []json.RawMessage) string {
@@ -146,6 +160,9 @@ func ApplyPatch(previous, patch map[string]any, lists map[string]List) (map[stri
 		out[key] = value
 	}
 	for key, delta := range lists {
+		// The caller supplies the annotation predecessor for work events and
+		// the dedicated card-plan predecessor for plan events.
+		key = strings.TrimPrefix(key, "work_metadata.")
 		parent, field, nested := strings.Cut(key, ".")
 		base := previous[key]
 		if nested {

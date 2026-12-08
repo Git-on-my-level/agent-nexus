@@ -12,15 +12,15 @@ func insertWorkEvent(ctx context.Context, tx *accessTx, actor string, card map[s
 }
 
 func insertWorkEventRef(ctx context.Context, tx *accessTx, actor string, card map[string]any, eventType, summary string, payload map[string]any) (string, error) {
-	return insertWorkEventPrepared(ctx, tx, actor, card, eventType, summary, payload, nil)
+	return insertWorkEventPrepared(ctx, tx, actor, card, eventType, summary, payload, cardUpdateProvenance{})
 }
 
-func insertWorkEventWithManifest(ctx context.Context, tx *accessTx, actor string, card map[string]any, eventType, summary string, payload, legacyPayload map[string]any) error {
-	_, err := insertWorkEventPrepared(ctx, tx, actor, card, eventType, summary, payload, legacyPayload)
+func insertWorkEventWithManifest(ctx context.Context, tx *accessTx, actor string, card map[string]any, eventType, summary string, payload map[string]any, provenance cardUpdateProvenance) error {
+	_, err := insertWorkEventPrepared(ctx, tx, actor, card, eventType, summary, payload, provenance)
 	return err
 }
 
-func insertWorkEventPrepared(ctx context.Context, tx *accessTx, actor string, card map[string]any, eventType, summary string, payload, legacyPayload map[string]any) (string, error) {
+func insertWorkEventPrepared(ctx context.Context, tx *accessTx, actor string, card map[string]any, eventType, summary string, payload map[string]any, provenance cardUpdateProvenance) (string, error) {
 	id := workString(card["id"])
 	threadID := workString(card["thread_id"])
 	boardID := workString(card["board_id"])
@@ -31,7 +31,7 @@ func insertWorkEventPrepared(ctx context.Context, tx *accessTx, actor string, ca
 	if err != nil {
 		return "", err
 	}
-	prepared.cardUpdateLegacy = legacyPayload
+	prepared.cardUpdate = provenance
 	if err = insertPreparedEvent(ctx, tx, prepared); err != nil {
 		return "", err
 	}

@@ -4,7 +4,7 @@
   "cli/internal/app/host_bridge_install.go": 909,
   "cli/internal/app/resource_messages.go": 879,
   "cli/internal/app/skills_sync.go": 918,
-  "cli/internal/errnorm/enrich.go": 891,
+  "cli/internal/errnorm/enrich.go": 911,
   "core/cmd/contract-gen/main.go": 2426,
   "core/internal/auth/hosts.go": 1176,
   "core/internal/auth/store.go": 948,

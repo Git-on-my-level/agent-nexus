@@ -116,6 +116,7 @@ func TestResourceAccessEveryOwnershipField(t *testing.T) {
 		`INSERT INTO card_plans(card_id,body_json,updated_at) VALUES('` + id + `','{}','now')`,
 		`INSERT INTO work_participants(id,card_id,session_id,activity,sequence,request_json,created_at,last_seen_at,expires_at) VALUES('field-participant','` + id + `','fixture','active',1,'{}','now','now','later')`,
 		`INSERT INTO runs(id,handle,launcher,external_id,host_id,agent_id,adapter,state,liveness,result_collected,labels_json,last_observed_at) VALUES('field-run','field-run','fixture','fixture','fixture','owner','fixture','running','active',0,'[]','now')`,
+		`INSERT INTO card_update_manifest_nodes(id,atoms_json) VALUES('field-manifest','[]')`,
 	} {
 		if _, err = ws.DB().Exec(statement); err != nil {
 			t.Fatal(err)
@@ -150,6 +151,7 @@ func TestResourceAccessEveryOwnershipField(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixtures["attention_placements"] = "field-placement"
+	fixtures["card_update_manifest_nodes"] = "field-manifest"
 
 	for _, source := range resourceaccess.OwnershipSources {
 		if source.Table == "work_evidence_records" || source.Table == "work_evidence_index" {
@@ -174,6 +176,9 @@ func TestResourceAccessEveryOwnershipField(t *testing.T) {
 					t.Fatal(err)
 				}
 				payload, _ := json.Marshal(map[string]any{"evidence": []any{map[string]any{"ref": " \tCARD :\u00a0" + anyStringValue(private["id"]) + " ", "title": "SECRET"}}})
+				if source.Kind == resourceaccess.CardUpdateManifestSource.Kind {
+					payload, _ = json.Marshal(resourceaccess.StructuredReferenceAtoms(string(payload)))
+				}
 				if _, err := ws.DB().Exec(`UPDATE `+source.Table+` SET `+column+`=? WHERE `+source.ID+`=?`, string(payload), rowID); err != nil {
 					t.Fatal(err)
 				}

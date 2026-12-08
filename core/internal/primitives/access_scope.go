@@ -217,6 +217,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	add("brief_loop_facts", denied("card", "_row.card_id")+" AND "+denied("brief_loop", "'loop-facts/'||_row.card_id"))
 
 	add("work_metadata", denied("card", "_row.card_id"))
+	add(resourceaccess.CardUpdateManifestSource.Table, denied(resourceaccess.CardUpdateManifestSource.Kind, "_row.id"))
 	add("work_observations", denied("card", "_row.card_id")+" AND "+denied("work_observation", "_row.id"))
 	add("work_evidence_records", denied("card", "_row.card_id")+" AND "+denied("work_evidence_record", "_row.id"))
 	add("work_evidence_index", denied("card", "_row.card_id")+" AND "+denied("work_evidence_alias", "_row.id")+" AND "+denied("work_evidence_record", "_row.evidence_id"))
