@@ -51,22 +51,32 @@ type inboxRespondRequest struct {
 	// Partial lets answers cover only some open members of a filed batch;
 	// omitempty keeps the hash of every earlier batch request unchanged.
 	Partial bool `json:"partial,omitempty"`
+	// ItemVerdicts is omitted from older requests, so an empty slice leaves
+	// their idempotency hash unchanged.
+	ItemVerdicts []inboxItemVerdict `json:"item_verdicts,omitempty"`
+}
+
+type inboxItemVerdict struct {
+	ID      string `json:"id"`
+	Verdict string `json:"verdict"`
+	Note    string `json:"note,omitempty"`
 }
 
 // inboxRespondRequestCore preserves the exact field order single-ask response
 // requests have always hashed, so replays of requests sent before batch
 // answers existed still match.
 type inboxRespondRequestCore struct {
-	IdempotencyKey      string   `json:"idempotency_key"`
-	ActorID             string   `json:"actor_id"`
-	InboxItemID         string   `json:"inbox_item_id"`
-	ResponseText        string   `json:"response_text"`
-	SkipReason          string   `json:"skip_reason,omitempty"`
-	Outcome             string   `json:"outcome"`
-	RelatedRefs         []string `json:"related_refs"`
-	NotifyMode          string   `json:"notify_mode"`
-	NotifyTargetActorID string   `json:"notify_target_actor_id"`
-	NotifyTargetAgentID string   `json:"notify_target_agent_id"`
+	IdempotencyKey      string             `json:"idempotency_key"`
+	ActorID             string             `json:"actor_id"`
+	InboxItemID         string             `json:"inbox_item_id"`
+	ResponseText        string             `json:"response_text"`
+	SkipReason          string             `json:"skip_reason,omitempty"`
+	Outcome             string             `json:"outcome"`
+	RelatedRefs         []string           `json:"related_refs"`
+	NotifyMode          string             `json:"notify_mode"`
+	NotifyTargetActorID string             `json:"notify_target_actor_id"`
+	NotifyTargetAgentID string             `json:"notify_target_agent_id"`
+	ItemVerdicts        []inboxItemVerdict `json:"item_verdicts,omitempty"`
 }
 
 func (r inboxRespondRequest) core() inboxRespondRequestCore {
@@ -81,8 +91,40 @@ func (r inboxRespondRequest) core() inboxRespondRequestCore {
 		NotifyMode:          r.NotifyMode,
 		NotifyTargetActorID: r.NotifyTargetActorID,
 		NotifyTargetAgentID: r.NotifyTargetAgentID,
+		ItemVerdicts:        r.ItemVerdicts,
 	}
 }
+
+func validateItemVerdicts(payload map[string]any, verdicts []inboxItemVerdict) error {
+	if len(verdicts) == 0 {
+		return nil
+	}
+	raw, _ := payload["items"].([]any)
+	known := map[string]bool{}
+	for _, item := range raw {
+		row, _ := item.(map[string]any)
+		if id := strings.TrimSpace(anyString(row["id"])); id != "" {
+			known[id] = true
+		}
+	}
+	if len(known) == 0 {
+		return errItemVerdicts
+	}
+	seen := map[string]bool{}
+	for _, verdict := range verdicts {
+		id := strings.TrimSpace(verdict.ID)
+		if !known[id] || seen[id] || (verdict.Verdict != "approve" && verdict.Verdict != "hold" && verdict.Verdict != "reject") || utf8.RuneCountInString(verdict.Note) > 240 {
+			return errItemVerdicts
+		}
+		seen[id] = true
+	}
+	if len(seen) != len(known) {
+		return errItemVerdicts
+	}
+	return nil
+}
+
+var errItemVerdicts = errors.New("item_verdicts must cover each checklist item once with approve, hold, or reject")
 
 func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handlerOptions, pathInboxItemID string) {
 	principal, ok := requireHumanPrincipal(w, r, opts)
@@ -351,6 +393,10 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 	}
 	responseRefs = mergeUniqueSortedRefs(responseRefs...)
 
+	if err := validateItemVerdicts(itemPayload, req.ItemVerdicts); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
 	summary := buildHumanAttentionResponseSummary(kind, itemPayload, responseText)
 	responseEvent := map[string]any{
 		"type":      humanAttentionRespondedEventType,
@@ -376,6 +422,9 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 	}
 	if req.SkipReason != "" {
 		responseEvent["payload"].(map[string]any)["skip_reason"] = strings.TrimSpace(req.SkipReason)
+	}
+	if len(req.ItemVerdicts) > 0 {
+		responseEvent["payload"].(map[string]any)["item_verdicts"] = req.ItemVerdicts
 	}
 	if err := validateEventReferenceConventions(opts.contract, responseEvent, responseRefs); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())

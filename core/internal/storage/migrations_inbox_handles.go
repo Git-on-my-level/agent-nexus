@@ -11,7 +11,9 @@ import (
 )
 
 // 168 belongs to Release B (#600). Do not recycle either version.
-var inboxHandleMigration = migration{Version: 169, ApplyChunk: backfillInboxHandles}
+const inboxHandleVersion = 171
+
+var inboxHandleMigration = migration{Version: inboxHandleVersion, ApplyChunk: backfillInboxHandles}
 
 func init() {
 	sqlite.MustRegisterDeterministicScalarFunction("anx_inbox_handle", 2, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {

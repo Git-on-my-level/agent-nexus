@@ -45,6 +45,7 @@
   import DecideMore from "$lib/components/decide/DecideMore.svelte";
   import { DecidePages } from "$lib/decidePages.svelte.js";
   import {
+    canPick,
     canSkip,
     pendingSkip,
     skippingItemIds,
@@ -573,7 +574,7 @@
               >
             </div>
           {:else}
-            {#if (selecting || picked.size) && canSkip(decision)}
+            {#if (selecting || picked.size) && canPick(decision)}
               <DecidePick
                 {decision}
                 gutter
@@ -612,7 +613,7 @@
             {@const wait = rowWait(decision)}
             {@const isSelected = decision.inboxItemId === selectedId}
             <li class="flex min-w-0 items-stretch">
-              {#if canSkip(decision)}
+              {#if canPick(decision)}
                 <DecidePick
                   {decision}
                   checked={picked.has(decision.inboxItemId)}

@@ -5,12 +5,12 @@ Generated from `contracts/anx-openapi.yaml`.
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
 - Command operations: `279`
-- Baseline-allowed required-field gaps: `120`
+- Baseline-allowed required-field gaps: `119`
 - Missing recommended examples: `228`
 
 ## Baseline gap counts
 
-- `x-anx-agent-notes`: `111`
+- `x-anx-agent-notes`: `110`
 - `x-anx-cli-path`: `3`
 - `x-anx-concepts`: `1`
 - `x-anx-error-codes`: `4`
@@ -89,7 +89,6 @@ Generated from `contracts/anx-openapi.yaml`.
 - `docs.trash` `POST /docs/{document_id}/trash` missing `x-anx-agent-notes`
 - `docs.unarchive` `POST /docs/{document_id}/unarchive` missing `x-anx-agent-notes`
 - `events.archive` `POST /events/{event_id}/archive` missing `x-anx-agent-notes`
-- `events.create` `POST /events` missing `x-anx-agent-notes`
 - `events.get` `GET /events/{event_id}` missing `x-anx-agent-notes`
 - `events.list` `GET /events` missing `x-anx-agent-notes`
 - `events.restore` `POST /events/{event_id}/restore` missing `x-anx-agent-notes`

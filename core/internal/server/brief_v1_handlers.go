@@ -23,6 +23,14 @@ func handleGetBriefV1(w http.ResponseWriter, r *http.Request, opts handlerOption
 		return
 	}
 	reader := primitives.BriefReader{Kind: "human", Visible: planVisibility(r, opts)}
+	if values, ok := r.URL.Query()["rollup"]; ok {
+		summary, valid := parseBriefRollup(values)
+		if !valid {
+			writeError(w, 400, "invalid_request", "rollup must be full or summary")
+			return
+		}
+		reader.RollupSummary = summary
+	}
 	if p, ok := cachedAuthenticatedPrincipal(r); ok && p != nil {
 		reader.ActorID = strings.TrimPrefix(p.ActorID, "actor:")
 		reader.Display = firstNonEmptyBriefString(p.Username, p.AgentID, p.ActorID)
@@ -53,6 +61,13 @@ func handleGetBriefV1(w http.ResponseWriter, r *http.Request, opts handlerOption
 	if p, ok := cachedAuthenticatedPrincipal(r); ok && p != nil && reader.Kind == "agent" {
 		brief["grants"] = append([]string{}, p.Grants...)
 	}
+	if decisions, ok := brief["decisions"].([]map[string]any); ok {
+		if canonical, ok := opts.primitiveStore.(*primitives.Store); ok {
+			if err := canonical.AnnotateDecisionMoot(ctx, decisions); err != nil {
+				log.Printf("anx-core: decision moot annotation unavailable: %s", serverFaultClass(err))
+			}
+		}
+	}
 	if reader.Kind == "human" {
 		if lapsed, ok := brief["lapsed_asks"].([]map[string]any); ok && len(lapsed) > 0 && opts.authStore != nil {
 			if granted, err := opts.authStore.HasAgentGrants(r.Context()); err == nil {
@@ -69,6 +84,20 @@ func handleGetBriefV1(w http.ResponseWriter, r *http.Request, opts handlerOption
 		}
 	}
 	writeJSON(w, http.StatusOK, brief)
+}
+
+func parseBriefRollup(values []string) (summary bool, valid bool) {
+	if len(values) != 1 {
+		return false, false
+	}
+	switch values[0] {
+	case "full":
+		return false, true
+	case "summary":
+		return true, true
+	default:
+		return false, false
+	}
 }
 
 func firstNonEmptyBriefString(values ...string) string {

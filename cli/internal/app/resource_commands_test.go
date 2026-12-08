@@ -574,6 +574,16 @@ func TestHumanAskCommandCreatesHumanAttentionRequestedEvent(t *testing.T) {
 	}
 }
 
+func TestAskWithdrawHasStandaloneHelp(t *testing.T) {
+	home := t.TempDir()
+	for _, args := range [][]string{{"help", "ask", "withdraw"}, {"ask", "withdraw", "--help"}} {
+		output := runCLIForTest(t, home, nil, nil, args)
+		if !strings.Contains(output, "anx ask withdraw <event:ask-id> --reason") {
+			t.Fatalf("%v: %s", args, output)
+		}
+	}
+}
+
 func TestAskWithdrawCommandRecordsDistinctWithdrawalEvent(t *testing.T) {
 	t.Parallel()
 
@@ -6550,13 +6560,23 @@ func TestMachineFacingTargetedCommandGoldens(t *testing.T) {
 func TestInboxSummaryUsesWorkspaceReadAndLimit(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || r.URL.Path != "/inbox/summary" || r.URL.Query().Get("limit") != "0" {
+		if r.Method != "GET" || r.URL.Path != "/inbox/summary" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL)
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"open_ask_count":3,"asks":[],"generated_at":"2026-10-05T00:00:00Z"}`))
+		switch r.URL.Query().Get("limit") {
+		case "0":
+			_, _ = w.Write([]byte(`{"open_ask_count":3,"asks":[],"truncated":false,"generated_at":"2026-10-05T00:00:00Z"}`))
+		case "5":
+			_, _ = w.Write([]byte(`{"open_ask_count":6,"asks":[{"id":"a1"},{"id":"a2"},{"id":"a3"},{"id":"a4"},{"id":"a5"}],"truncated":true,"generated_at":"2026-10-05T00:00:00Z"}`))
+		case "1":
+			_, _ = w.Write([]byte(`{"open_ask_count":60,"asks":[{"id":"a1"}],"truncated":true,"generated_at":"2026-10-05T00:00:00Z"}`))
+		default:
+			t.Errorf("unexpected limit %q", r.URL.Query().Get("limit"))
+			http.NotFound(w, r)
+		}
 	}))
 	defer server.Close()
 	raw := runCLIForTest(t, t.TempDir(), map[string]string{}, nil, []string{"--json", "--base-url", server.URL, "inbox", "summary", "--limit", "0"})
@@ -6568,4 +6588,35 @@ func TestInboxSummaryUsesWorkspaceReadAndLimit(t *testing.T) {
 	if intValue(result["open_ask_count"]) != 3 {
 		t.Fatal(payload)
 	}
+	if len(asSlice(payload["warnings"])) != 0 {
+		t.Fatalf("complete page warned: %#v", payload["warnings"])
+	}
+	truncated := runCLIForTest(t, t.TempDir(), map[string]string{}, nil, []string{"--json", "--base-url", server.URL, "inbox", "summary"})
+	truncatedPayload := assertEnvelopeOK(t, truncated)
+	if !inboxSummaryWarned(t, truncatedPayload, "showing 5 of 6", "anx inbox summary --limit 50") {
+		t.Fatalf("missing truncation warning: %#v", truncatedPayload)
+	}
+	paged := runCLIForTest(t, t.TempDir(), map[string]string{}, nil, []string{"--json", "--base-url", server.URL, "inbox", "summary", "--limit", "1"})
+	pagedPayload := assertEnvelopeOK(t, paged)
+	if !inboxSummaryWarned(t, pagedPayload, "showing 1 of 60", "anx debug inbox list") {
+		t.Fatalf("missing paged next action: %#v", pagedPayload)
+	}
+}
+
+func inboxSummaryWarned(t *testing.T, payload map[string]any, message, next string) bool {
+	t.Helper()
+	warned := false
+	for _, raw := range asSlice(payload["warnings"]) {
+		warning := asMap(raw)
+		if anyString(warning["code"]) == "inbox_summary_truncated" && strings.Contains(anyString(warning["message"]), message) {
+			warned = true
+		}
+	}
+	foundNext := false
+	for _, raw := range asSlice(payload["next_actions"]) {
+		if strings.Join(stringList(asMap(raw)["argv"]), " ") == next {
+			foundNext = true
+		}
+	}
+	return warned && foundNext
 }

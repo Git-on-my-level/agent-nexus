@@ -500,6 +500,12 @@
       "card_id": "scope:progress",
       "ref": "scope:progress"
     },
+    "card_human_decisions": {
+      "decided_at": "scope:request-event",
+      "decided_by": "scope:request-event",
+      "event_id": "scope:request-event",
+      "subject_ref": "scope:request-event"
+    },
     "card_leases": {
       "acquired_at": "parent:card",
       "card_id": "parent:card",
@@ -4121,7 +4127,7 @@
     "../storage/series_rollups.go:seriesLiveDailyInsertSQL": "3c9fd56c804aa4274e20bf10e6355bf7998235353b8bb4f99e931999c1c1b6be",
     "../storage/series_rollups.go:seriesLiveDailyTableSQL": "c32b0794d6521bc488af84cd189a7ef8a9bce8dd304368fcb11ea13fc612a84e",
     "../storage/series_rollups.go:seriesLiveDailyUpdateSQL": "af01489a464623be9bb38b7a1642b2bea4ea6b9a7b7dca4ba7c7abf522c32f28",
-    "../storage/sqlite_compact.go:CompactSQLiteOffline": "9a1e035c393562c3d4076df6f13b9e1c6246a5f7c1cb9ae2ed595ff3e2b4d453",
+    "../storage/sqlite_compact.go:CompactSQLiteOffline": "9c9753b0d1b57d2d4cf5bca1547b756e25459aa391aecddd4dcf3483c21f5cc1",
     "../storage/sqlite_compact.go:compactCheckOutputQuick": "6e26b06b7935faa6e7b2da78516f72002a9bb932ca6c8a729df17c7dd3fc3485",
     "../storage/sqlite_compact.go:compactCheckOutputSettings": "df6b32c1cec61ba3bc1bd1c583b50fd7bbc075c8656401923ce94a70b641b3b1",
     "../storage/sqlite_compact.go:compactCompareCounts": "24742bdc48cb733a15d844bd91f3ffdcdd396fcb30cd14ea70d32282bdd84145",
@@ -4165,12 +4171,12 @@
     "../storage/work_tree.go:backfillWorkTree": "72e89e2a49d40290286cdb3d144de1b12f89b07d09b89eb462b0dfa2e9eca364",
     "../storage/work_tree.go:installWorkTree": "96337ce98b39d40905bd00204e8c4f534d0c162377ce2e791397ebeac9a7b517",
     "../storage/workspace.go:*Workspace:Close": "6decc4f79ed039438a48b6fccba3160dabd67701bc6883766e0bed5ccfb29e99",
-    "../storage/workspace.go:InitializeWorkspace": "bb820aaa155ad55a7e09cf1cf8711c994a8ad6887c9649b26c7cfb960065d175",
+    "../storage/workspace.go:InitializeWorkspace": "87b9e54b3d7998025428eee585fd5a15ec1ebcbbeecdd32d335d7beba237b5bf",
     "../storage/workspace.go:sqliteDSN": "c3e917ba87cb37932431794588c86fa0fdb61cbeef90735c959f8393c816a3cf",
     "../storage/workspace.go:sqliteDSNWithJournalLimit": "5af78a08f72a3ae4b4573c0dad9795a1099c9d059a483d6fb89d98f6356d80a7",
     "../storage/workspace_database.go:createEmptyWorkspaceDatabase": "7139700dddd2c5f027b1b515dbed544357628e603fd8eb77f848bc4a27ae9ac6",
-    "../storage/workspace_database.go:initializeWorkspaceDatabase": "8254510ae31ef80726e509cc3dbfb8a3a9f4fef5b4507f50f4fed239e02c0486",
-    "../storage/workspace_database.go:initializeWorkspaceDatabaseWithLink": "1e10e96594a9204c28c452d71f3fe5d644522bd7215942e160cbc38f8aa547f8",
+    "../storage/workspace_database.go:initializeWorkspaceDatabase": "8ea756016ca79ca35da42ebe236095aafd3efe5b2f1d67e5aed19aa212ec39af",
+    "../storage/workspace_database.go:initializeWorkspaceDatabaseWithLink": "65c73c000a67348deaf03b6f5a901bac74774a49185f55756ecfd0f996becc9b",
     "../storage/workspace_database.go:initializeWorkspaceHeader": "0f33395cf4faffc9ed15108047fae3fd8ca7c1404f2a2174452d7e1d2648d824",
     "../testsql/counter.go:*connector:Connect": "6c0bcceccbaad39f0a9b8405b6635e57ec5bc0ef689e3fe03e0e7dc7fde23c9e",
     "../testsql/counter.go:*countedConn:BeginTx": "cb2ce52282f9b02d66c33095801ca4f34ebb9a22db9195f3b14df5fb4bc4aea1",

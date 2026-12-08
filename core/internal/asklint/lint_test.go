@@ -30,6 +30,7 @@ func TestRuleCatalog(t *testing.T) {
 	now := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
 	p, _ := askpolicy.Preset("team", now)
 	p.Lint.Mode = askpolicy.Enforce
+	p.Ask.Provenance = "require"
 	p.Ask.MaxTitleChars = 4
 	p.Ask.MaxWords = 2
 	p.Ask.MaxAlternatives = 1
@@ -55,6 +56,10 @@ func TestRuleCatalog(t *testing.T) {
 			f.Rulings = []Ruling{{Ref: "ruling:R-20261201-01", Title: "Scope of approval"}}
 		}},
 		{"batchable", func(_ *Ask, f *Facts) { f.BatchRefs = []string{"event:a", "event:b"} }},
+		{"external_without_link", func(a *Ask, _ *Facts) { a.ReaderText = "See the PR before you answer." }},
+		{"circular_recommendation", func(a *Ask, _ *Facts) { a.Recommendation = "Decide what you approve" }},
+		{"vague_plural", func(a *Ask, _ *Facts) { a.ReaderText = "Approve the two payments." }},
+		{"unchecked_sources", func(a *Ask, _ *Facts) { a.Subject = "card:budget" }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.code, func(t *testing.T) {

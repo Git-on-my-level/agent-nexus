@@ -459,10 +459,11 @@ func (a *App) runContext(ctx context.Context, args []string, cfg config.Resolved
 // runOrient reads the caller's brief.v1 (GET /brief). JSON mode prints the
 // object verbatim in result, with local workspace metadata beside it in the envelope.
 func (a *App) runOrient(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, error) {
-	if err := parseOrientArgs(args); err != nil {
+	opts, err := parseOrientArgs(args)
+	if err != nil {
 		return nil, err
 	}
-	result, err := a.invokeTypedJSON(ctx, cfg, "orient", "brief.get", nil, nil, nil)
+	result, err := a.invokeTypedJSON(ctx, cfg, "orient", "brief.get", nil, orientRollupQuery(cfg.JSON, opts.full), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -502,18 +503,6 @@ func (a *App) runOrient(ctx context.Context, args []string, cfg config.Resolved)
 		return &commandResult{RawWritten: true}, nil
 	}
 	return &commandResult{Data: brief, Workspace: workspace, Warnings: warnings, NextActions: bridgeActions}, nil
-}
-
-func parseOrientArgs(args []string) error {
-	fs := newSilentFlagSet("orient")
-	fs.Bool("upkeep", false, "List every open upkeep suggestion, not only those about your own work")
-	if err := fs.Parse(args); err != nil {
-		return errnorm.Usage("invalid_flags", err.Error())
-	}
-	if len(fs.Args()) != 0 {
-		return errnorm.Usage("invalid_args", "orient takes no positional arguments")
-	}
-	return nil
 }
 
 func (a *App) orientIdentityLine(cfg config.Resolved) string {

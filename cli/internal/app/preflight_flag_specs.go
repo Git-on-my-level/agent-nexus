@@ -112,6 +112,7 @@ func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 		}
 	}
 	addLayer(map[string]map[string]preflightFlagSpec{
+		"orient":          {"full": {kind: preflightFlagBool}, "upkeep": {kind: preflightFlagBool}},
 		"await":           {"until": {kind: preflightFlagString}, "timeout": {kind: preflightFlagString}, "deadline": {kind: preflightFlagString}, "answers": {kind: preflightFlagBool}, "settle": {kind: preflightFlagString}, "all": {kind: preflightFlagBool}},
 		"context":         {"brief": {kind: preflightFlagBool}, "limit": {kind: preflightFlagString}, "cursor": {kind: preflightFlagString}},
 		"work start":      {},
@@ -136,6 +137,7 @@ func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 			"severity": {kind: preflightFlagString}, "actor-id": {kind: preflightFlagString},
 			"dry-run": {kind: preflightFlagBool},
 			"by":      {kind: preflightFlagString}, "blocks": {kind: preflightFlagString}, "priority": {kind: preflightFlagString},
+			"items-file": {kind: preflightFlagString}, "checked-source": {kind: preflightFlagString}, "missing-context": {kind: preflightFlagString}, "category": {kind: preflightFlagString},
 			"topic": {kind: preflightFlagString}, "default": {kind: preflightFlagString},
 		}})
 	}

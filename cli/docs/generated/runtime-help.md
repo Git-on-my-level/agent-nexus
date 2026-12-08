@@ -277,6 +277,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `host bridge wake complete` (local-helper): Complete a claimed wake for this host.
 - `host bridge wake fail` (local-helper): Record a failed claimed wake for this host.
 - `runs ingest` (local-helper): Ingest an agentctl callback or execution envelope.
+- `ask withdraw` (local-helper): Withdraw your own open ask and record why.
 - `import scan` (local-helper): Scan a folder or zip archive into a normalized inventory with text cache, repo-root hints, and cluster hints.
 - `import dedupe` (local-helper): Create exact and probable duplicate reports from a scan inventory with conservative skip recommendations.
 - `import plan` (local-helper): Build a conservative import plan that prefers collector threads, hub docs, dedupe-first writes, and low orphan rates.
@@ -306,7 +307,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `rulings pull` (local-helper): Refresh the local projection, even within its TTL.
 - `rulings check` (local-helper): Check local citations. Exit 0 for clean, 1 for findings, and 2 for usage or index errors.
 - `rulings propose` (local-helper): Send an operating ruling for human confirmation in Decide.
-- `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+- `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; the workspace ops agent may withdraw another agent's proposal with --superseded-by and --reason. Humans may withdraw any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
 - `rulings confirm` (local-helper): Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. A human can use --mode shadow to observe matches or --mode live to apply effects allowed by workspace policy.
 - `rulings import` (local-helper): Import a rulings index as proposals for human review in Decide.
 - `policy` (local-helper): Read, initialize, edit or propose a workspace ask policy.
@@ -342,7 +343,7 @@ Alternatives (--alternative): give real choices and their consequences.
 If no answer (--if-no-answer): say what happens or stays blocked, when known.
 Explain what the work does before naming its implementation. Write connected paragraphs showing why the facts lead to the decision, not terse labelled fragments. Use enough context to explain the choice; do not compress it into a tight word quota. Preserve uncertainty, conditions and numbers. Never invent facts, urgency, costs, approvals or a default. Preserve the original choices and conditions; later progress is dated context, not approval or proof that a gate passed. Use only stated facts and clearly conditional consequences; do not turn an unexplained technical term into an assumed mechanism. For an existing ask, preserve its decision conditions and answer choices without adding new choices, deadlines or dependencies. A next-step promise is not an ask deadline. Omit unused optional fields instead of padding them with "Not specified".
 Required by CLI lint: --situation, --impact, --recommend and --why. A decision also requires --alt: pass --recommend and at least one --alt (two distinct choices). With fewer than two choices, core posts a tell instead of an ask; re-run with --alt "<other option>" to ask for a decision. Optional: --alternative "Plain action=consequence" (repeatable), --if-no-answer, --details. Use plain sentences for --recommend and --alt answer buttons. Technical identifiers, code and internal history belong in collapsed --details and --evidence Label=URL.
-If a human has to look at something to decide (PR, preview, screenshot, doc, card), attach it with --review-link "Label=URL" (repeatable) or frontmatter review_links: [{label, url, kind}]. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422. Waive it with --no-review-link --reason "<at least 10 characters>".
+If a human has to look at something to decide (PR, preview, screenshot, doc, card), attach it with --review-link "Label=URL" (repeatable) or frontmatter review_links: [{label, url, kind}]. Quality lint rejects a review ask with no link (HTTP 422) unless the workspace sets lint.quality to warn or off, or ANX_ASK_REVIEW_LINKS=warn. Waive one ask with --no-review-link --reason "<at least 10 characters>". A checklist is --items-file items.json. Name what you checked with --checked-source and what you could not see with --missing-context.
 Use a one-line question or decision near 80 characters (hard maximum 160). Soft lint warns above 250 situation words or below 40 words for situation plus impact: add the baseline, what changed and why it matters.
 anx ask --template decision > ask.md prints a fictional narrative proposal of about 300 words with YAML frontmatter; edit it, then use --from-file ask.md. The example explains why reports that used to arrive in 10 minutes now take 45, and recommends measuring queue wait before buying capacity. See cli/docs/ask-delivery.md for the same example as friendly sections.
 ask|review|escalate share these flags. --preview prints Decide copy plus all lint results, completely locally and without creating anything (JSON includes preview, rendered and lint). --dry-run validates and prints the API request without sending it. --force --reason <explanation> records an authoring override; it cannot bypass hard limits.
@@ -396,7 +397,7 @@ Selection rules:
 - Use work (`anx work list` / `anx work get`) for the operator Tasks projection over those same rows (freshness, observations, annotations). Layered, not a duplicate of cards.
 - Use events for immutable facts.
 - Use inbox only for the operator human-attention queue; agents use `anx notifications`. `anx ask|review|escalate` is the way to put something in Inbox. A PM decision is part of a PM conversation and is not an operator request.
-- If a human has to inspect a PR, preview, screenshot, doc or card to decide, attach it with `anx ask --review-link Label=URL` or `review_links` in the ask payload. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422.
+- If a human has to inspect a PR, preview, screenshot, doc or card to decide, attach it with `anx ask --review-link Label=URL` or `review_links` in the ask payload. Quality lint returns HTTP 422 for a review ask with no link unless the workspace sets lint.quality to warn or off, or ANX_ASK_REVIEW_LINKS=warn.
 - Use draft when you want a local review checkpoint before a risky, broad, or human-delegated write.
 - Use threads for backing-thread diagnostics and timeline inspection, never as a coordination surface; write to a thread only for bridge/wake routing when no typed subject exists.
 
@@ -478,7 +479,7 @@ Setup and identity
 - For fleet hosts, an explicitly granted auth-admin agent creates a one-time token with `anx host tokens create --label <destination-label>`. Deliver it over an authenticated channel, then pipe it to `anx host enroll --name <destination-slug> --token-stdin` on the destination machine. Replace both placeholders with the real destination values; set the workspace base URL on both machines, disable shell tracing, and never log the secret. Only a human can use `anx auth admins grant|revoke <principal>`; revocation applies on the next request. Agents cannot revoke their own host.
 - Run `anx config workspaces` when unsure which workspace applies. Set a user-global default with `anx config use <alias>` or map a directory with `anx config map "~/work/project/**" <alias>`. Use `--workspace <alias>` for an explicit invocation; never hardcode `--base-url` in agent prompts. Preferences live outside git repositories.
 - Set `ANX_AS=<name>` or pass `--as <name>` to select an explicit stable principal. Active `agentctl identity` evidence can resolve the current caller; installed harness availability alone is not caller identity. Check the resolved handle and host in `anx orient`.
-- Run `anx doctor` before authenticated work. If `identity_resolution` fails, pass `--as <agent-name>` or set `ANX_AS=<agent-name>` to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity.
+- Run `anx doctor` before authenticated work. If `identity_resolution` fails, pass `--as <agent-name>` or set `ANX_AS=<agent-name>` to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call only with --create-persona, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity.
 - `anx host discover` inspects optional local runtime evidence without uploading it. An installed harness is not proof of a live conversation, history access, or resume support. Generic registration does not require agentctl.
 
 
@@ -500,7 +501,7 @@ Work tree
 - Top-level goals are a human's to set. Create or promote one only when a human asked, and name them: `anx work create --title <outcome> --initiative --requested-by <human>` or `anx mv <card> --root --reason <why> --requested-by <human>`. Without a named human a new card lands in Unsorted; group it under a goal or propose it with an ask.
 - Give a goal the number it is judged by: `anx work measure <card> --label "<plain name>" --direction up|down --target <n> --series series:<name>`. Publish readings with `anx series push`; Watch shows the latest value against the target. A measure does not make the card recurring work.
 - `anx plan` is a power verb for checklists with external and legacy card steps and after dependencies. Plans never establish parentage. Children are ordered by creation time.
-- Ask only for decisions owned by the human. Recommend one answer, offer 2–3 alternatives, and batch related decisions. If the reader needs to inspect something, attach it with `--review-link Label=URL`. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422. Keep next_actor on the agent; do not also block the card for the same ask. Advance with the answer as evidence: `anx done <card> --evidence event:<response_event_id>`.
+- Ask only for decisions owned by the human. Recommend one answer, offer 2–3 alternatives, and batch related decisions. If the reader needs to inspect something, attach it with `--review-link Label=URL`. Quality lint returns HTTP 422 for a review ask with no link unless the workspace sets lint.quality to warn or off, or ANX_ASK_REVIEW_LINKS=warn. Keep next_actor on the agent; do not also block the card for the same ask. Advance with the answer as evidence: `anx done <card> --evidence event:<response_event_id>`.
 
 
 Asking for decisions
@@ -733,7 +734,7 @@ Next steps:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth whoami ... ; anx --json auth whoami ... ; anx auth whoami ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `config workspaces`
@@ -755,7 +756,7 @@ Examples:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx config workspaces ... ; anx --json config workspaces ... ; anx config workspaces ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `config use`
@@ -776,7 +777,7 @@ Examples:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx config use ... ; anx --json config use ... ; anx config use ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `config map`
@@ -797,7 +798,7 @@ Examples:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx config map ... ; anx --json config map ... ; anx config map ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `config unmap`
@@ -818,7 +819,7 @@ Examples:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx config unmap ... ; anx --json config unmap ... ; anx config unmap ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `config show`
@@ -840,7 +841,7 @@ Examples:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx config show ... ; anx --json config show ... ; anx config show ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `doctor`
@@ -848,7 +849,7 @@ Global flags:
 Report workspace resolution and local/network preconditions.
 
 ```text
-Doctor: report the resolved workspace and source, enrollment, host key permissions, identity, agentctl and CLI/core version checks. An unresolved identity is a failed check. Pass --as <agent-name> or set ANX_AS=<agent-name> to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity. Missing agentctl is an optional warning for direct anx commands. Ambiguous workspace selection fails before networking.
+Doctor: report the resolved workspace and source, enrollment, host key permissions, identity, agentctl and CLI/core version checks. An unresolved identity is a failed check. Pass --as <agent-name> or set ANX_AS=<agent-name> to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call only with --create-persona, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity. Missing agentctl is an optional warning for direct anx commands. Ambiguous workspace selection fails before networking.
 
 Usage:
   anx doctor
@@ -856,7 +857,7 @@ Usage:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx doctor ... ; anx --json doctor ... ; anx doctor ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `bridge`
@@ -1095,7 +1096,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx series ... ; anx --json series ... ; anx series ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1126,7 +1127,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters ... ; anx --json adapters ... ; anx adapters ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1146,7 +1147,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx deliveries ... ; anx --json deliveries ... ; anx deliveries ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1167,7 +1168,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease ... ; anx --json lease ... ; anx lease ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1236,7 +1237,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx access ... ; anx --json access ... ; anx access ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1272,7 +1273,7 @@ Agent-facing topic surface:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics ... ; anx --json topics ... ; anx topics ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1320,7 +1321,7 @@ Read paths:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards ... ; anx --json boards ... ; anx boards ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1413,7 +1414,7 @@ Local inspection helpers:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs ... ; anx --json docs ... ; anx docs ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1457,7 +1458,7 @@ Agent-facing Card workflow:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards ... ; anx --json cards ... ; anx cards ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1510,7 +1511,7 @@ Read-only backing-thread diagnostics and direct thread messages:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads ... ; anx --json debug threads ... ; anx debug threads ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1543,7 +1544,7 @@ Local inspection helpers:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events ... ; anx --json debug events ... ; anx debug events ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1565,7 +1566,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox ... ; anx --json inbox ... ; anx inbox ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1608,7 +1609,7 @@ Lower-level helpers:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts ... ; anx --json artifacts ... ; anx artifacts ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1627,7 +1628,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug actors ... ; anx --json debug actors ... ; anx debug actors ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1645,7 +1646,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug ref-edges ... ; anx --json debug ref-edges ... ; anx debug ref-edges ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1739,7 +1740,7 @@ Generated Help: runs list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx runs list ... ; anx --json runs list ... ; anx runs list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `runs get`
@@ -1769,7 +1770,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx runs get ... ; anx --json runs get ... ; anx runs get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host list`
@@ -1796,7 +1797,7 @@ Generated Help: host list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host list ... ; anx --json host list ... ; anx host list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host bridge-status`
@@ -1826,7 +1827,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge-status ... ; anx --json host bridge-status ... ; anx host bridge-status ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `access index`
@@ -1842,7 +1843,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx access index ... ; anx --json access index ... ; anx access index ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -1870,7 +1871,7 @@ Generated Help: access index status
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx access index status ... ; anx --json access index status ... ; anx access index status ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: a signed-in browser session with the access.admin grant is required. Supply its bearer token in ANX_ACCESS_TOKEN.
 ```
@@ -1898,7 +1899,7 @@ Generated Help: auth invites list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth invites list ... ; anx --json auth invites list ... ; anx auth invites list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -1932,7 +1933,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth invites create ... ; anx --json auth invites create ... ; anx auth invites create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -1963,7 +1964,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth invites revoke ... ; anx --json auth invites revoke ... ; anx auth invites revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -1990,7 +1991,7 @@ Generated Help: auth bootstrap status
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth bootstrap status ... ; anx --json auth bootstrap status ... ; anx auth bootstrap status ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `auth principals list`
@@ -2016,7 +2017,7 @@ Generated Help: auth principals list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth principals list ... ; anx --json auth principals list ... ; anx auth principals list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `auth principals revoke`
@@ -2045,7 +2046,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth principals revoke ... ; anx --json auth principals revoke ... ; anx auth principals revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -2073,7 +2074,7 @@ Generated Help: auth audit list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth audit list ... ; anx --json auth audit list ... ; anx auth audit list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `actors list`
@@ -2099,7 +2100,7 @@ Generated Help: actors list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug actors list ... ; anx --json debug actors list ... ; anx debug actors list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `actors create`
@@ -2125,7 +2126,7 @@ Generated Help: actors create
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug actors create ... ; anx --json debug actors create ... ; anx debug actors create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics list`
@@ -2151,7 +2152,7 @@ Generated Help: topics list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics list ... ; anx --json topics list ... ; anx topics list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics get`
@@ -2180,7 +2181,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics get ... ; anx --json topics get ... ; anx topics get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics timeline`
@@ -2209,7 +2210,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics timeline ... ; anx --json topics timeline ... ; anx topics timeline ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics workspace`
@@ -2238,7 +2239,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics workspace ... ; anx --json topics workspace ... ; anx topics workspace ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics archive`
@@ -2273,7 +2274,7 @@ CLI input:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics archive ... ; anx --json topics archive ... ; anx topics archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics unarchive`
@@ -2308,7 +2309,7 @@ CLI input:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics unarchive ... ; anx --json topics unarchive ... ; anx topics unarchive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics restore`
@@ -2343,7 +2344,7 @@ CLI input:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics restore ... ; anx --json topics restore ... ; anx topics restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards list`
@@ -2369,7 +2370,7 @@ Generated Help: boards list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards list ... ; anx --json boards list ... ; anx boards list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards get`
@@ -2398,7 +2399,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards get ... ; anx --json boards get ... ; anx boards get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards archive`
@@ -2430,7 +2431,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards archive ... ; anx --json boards archive ... ; anx boards archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards unarchive`
@@ -2462,7 +2463,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards unarchive ... ; anx --json boards unarchive ... ; anx boards unarchive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards trash`
@@ -2494,7 +2495,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards trash ... ; anx --json boards trash ... ; anx boards trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards restore`
@@ -2526,7 +2527,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards restore ... ; anx --json boards restore ... ; anx boards restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards purge`
@@ -2557,7 +2558,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards purge ... ; anx --json boards purge ... ; anx boards purge ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -2588,7 +2589,7 @@ Canonical card workflow:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards cards ... ; anx --json boards cards ... ; anx boards cards ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -2632,7 +2633,7 @@ Agent tip: run `anx boards get <board-ref-or-handle> --json` (or `boards workspa
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards cards create-batch ... ; anx --json boards cards create-batch ... ; anx boards cards create-batch ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards cards get`
@@ -2662,7 +2663,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards cards get ... ; anx --json boards cards get ... ; anx boards cards get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs list`
@@ -2690,7 +2691,7 @@ Generated Help: docs list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs list ... ; anx --json docs list ... ; anx docs list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs history`
@@ -2721,7 +2722,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs history ... ; anx --json docs history ... ; anx docs history ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs revision`
@@ -2737,7 +2738,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs revision ... ; anx --json docs revision ... ; anx docs revision ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -2774,7 +2775,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs archive ... ; anx --json docs archive ... ; anx docs archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs unarchive`
@@ -2809,7 +2810,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs unarchive ... ; anx --json docs unarchive ... ; anx docs unarchive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs restore`
@@ -2845,7 +2846,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs restore ... ; anx --json docs restore ... ; anx docs restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs purge`
@@ -2878,7 +2879,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs purge ... ; anx --json docs purge ... ; anx docs purge ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -2910,7 +2911,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs revision get ... ; anx --json docs revision get ... ; anx docs revision get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards get`
@@ -2939,7 +2940,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards get ... ; anx --json cards get ... ; anx cards get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards history`
@@ -2968,7 +2969,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards history ... ; anx --json cards history ... ; anx cards history ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards archive`
@@ -3006,7 +3007,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards archive ... ; anx --json cards archive ... ; anx cards archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards purge`
@@ -3037,7 +3038,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards purge ... ; anx --json cards purge ... ; anx cards purge ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -3071,7 +3072,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards restore ... ; anx --json cards restore ... ; anx cards restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards timeline`
@@ -3100,7 +3101,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards timeline ... ; anx --json cards timeline ... ; anx cards timeline ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads list`
@@ -3126,7 +3127,7 @@ Generated Help: threads list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads list ... ; anx --json debug threads list ... ; anx debug threads list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads get`
@@ -3155,7 +3156,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads get ... ; anx --json debug threads get ... ; anx debug threads get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads timeline`
@@ -3192,7 +3193,7 @@ Note: by default, archived and trashed events are excluded from the timeline out
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads timeline ... ; anx --json debug threads timeline ... ; anx debug threads timeline ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads context`
@@ -3221,7 +3222,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads context ... ; anx --json debug threads context ... ; anx debug threads context ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events get`
@@ -3250,7 +3251,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events get ... ; anx --json debug events get ... ; anx debug events get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events create`
@@ -3268,8 +3269,9 @@ Generated Help: events create
 - Input mode: `json-body`
 - Why: Append an event that links first-class resources and evidence through typed refs.
 - Output: Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling.
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `busy`
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `quota_exceeded`, `ask_title_invalid`, `ask_title_too_long`, `ask_body_invalid`, `review_link_required`, `ask_lint_failed`, `agent_required`, `forbidden`, `not_found`, `conflict`, `busy`
 - Concepts: `events`, `write`
+- Agent notes: Use anx ask withdraw <event:ask-id> --reason <text> to withdraw your own open ask. The authenticated requesting agent must match the ask. The server records a withdrawal with that actor and reason, closes the Decide item, and preserves the original request and any human answer. Keyed withdrawals commit their replay receipt with the withdrawal.
 - Adjacent commands: `debug events archive`, `debug events get`, `debug events lifecycle-many`, `debug events list`, `debug events restore`, `debug events stream`, `debug events trash`, `debug events unarchive`
 
 Inputs:
@@ -3315,7 +3317,7 @@ Local CLI notes:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events create ... ; anx --json debug events create ... ; anx debug events create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events stream`
@@ -3341,7 +3343,7 @@ Generated Help: events stream
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events stream ... ; anx --json debug events stream ... ; anx debug events stream ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events tail`
@@ -3367,7 +3369,7 @@ Generated Help: events tail
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events tail ... ; anx --json debug events tail ... ; anx debug events tail ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events archive`
@@ -3403,7 +3405,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events archive ... ; anx --json debug events archive ... ; anx debug events archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events unarchive`
@@ -3439,7 +3441,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events unarchive ... ; anx --json debug events unarchive ... ; anx debug events unarchive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events trash`
@@ -3475,7 +3477,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events trash ... ; anx --json debug events trash ... ; anx debug events trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events restore`
@@ -3511,7 +3513,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events restore ... ; anx --json debug events restore ... ; anx debug events restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox get`
@@ -3540,7 +3542,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox get ... ; anx --json inbox get ... ; anx inbox get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox respond`
@@ -3570,6 +3572,7 @@ Inputs:
   - body `answers` (list<any>)
   - body `idempotency_key` (string)
   - body `inbox_item_id` (string)
+  - body `item_verdicts` (list<object>)
   - body `notify_mode` (string)
   - body `notify_target_actor_id` (string)
   - body `notify_target_agent_id` (string)
@@ -3593,7 +3596,7 @@ CLI flags (`inbox respond`):
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox respond ... ; anx --json inbox respond ... ; anx inbox respond ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -3621,7 +3624,7 @@ Generated Help: inbox stream
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox stream ... ; anx --json inbox stream ... ; anx inbox stream ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox tail`
@@ -3647,7 +3650,7 @@ Generated Help: inbox tail
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox tail ... ; anx --json inbox tail ... ; anx inbox tail ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts list`
@@ -3673,7 +3676,7 @@ Generated Help: artifacts list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts list ... ; anx --json artifacts list ... ; anx artifacts list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts content`
@@ -3702,7 +3705,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts content ... ; anx --json artifacts content ... ; anx artifacts content ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts download`
@@ -3731,7 +3734,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts download ... ; anx --json artifacts download ... ; anx artifacts download ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts attachments`
@@ -3747,7 +3750,7 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts attachments ... ; anx --json artifacts attachments ... ; anx artifacts attachments ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
 ```
@@ -3781,7 +3784,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts archive ... ; anx --json artifacts archive ... ; anx artifacts archive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts unarchive`
@@ -3813,7 +3816,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts unarchive ... ; anx --json artifacts unarchive ... ; anx artifacts unarchive ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts trash`
@@ -3845,7 +3848,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts trash ... ; anx --json artifacts trash ... ; anx artifacts trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts restore`
@@ -3877,7 +3880,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts restore ... ; anx --json artifacts restore ... ; anx artifacts restore ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts purge`
@@ -3908,7 +3911,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts purge ... ; anx --json artifacts purge ... ; anx artifacts purge ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -3935,7 +3938,7 @@ Generated Help: ref-edges list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug ref-edges list ... ; anx --json debug ref-edges list ... ; anx debug ref-edges list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `derived rebuild`
@@ -3960,7 +3963,7 @@ Generated Help: derived rebuild
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug derived rebuild ... ; anx --json debug derived rebuild ... ; anx debug derived rebuild ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -3988,7 +3991,7 @@ Generated Help: meta commands
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug meta commands ... ; anx --json debug meta commands ... ; anx debug meta commands ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `meta command`
@@ -4017,7 +4020,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug meta command ... ; anx --json debug meta command ... ; anx debug meta command ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `meta concepts`
@@ -4043,7 +4046,7 @@ Generated Help: meta concepts
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug meta concepts ... ; anx --json debug meta concepts ... ; anx debug meta concepts ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `meta concept`
@@ -4072,7 +4075,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug meta concept ... ; anx --json debug meta concept ... ; anx debug meta concept ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report render`
@@ -4938,7 +4941,7 @@ Generated Help: secret list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret list ... ; anx --json secret list ... ; anx secret list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -4973,7 +4976,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret create ... ; anx --json secret create ... ; anx secret create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -5005,7 +5008,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret delete ... ; anx --json secret delete ... ; anx secret delete ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -5037,7 +5040,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret get --reveal ... ; anx --json secret get --reveal ... ; anx secret get --reveal ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -5069,7 +5072,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret exec ... ; anx --json secret exec ... ; anx secret exec ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -5104,7 +5107,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx secret update ... ; anx --json secret update ... ; anx secret update ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -5295,7 +5298,7 @@ Local Help: series list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx series list ... ; anx --json series list ... ; anx series list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `series show`
@@ -5341,7 +5344,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx series show ... ; anx --json series show ... ; anx series show ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `series query`
@@ -5387,7 +5390,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx series query ... ; anx --json series query ... ; anx series query ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `series push`
@@ -5452,7 +5455,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx series push ... ; anx --json series push ... ; anx series push ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 Stability: stable
 ```
 
@@ -5509,7 +5512,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters declare ... ; anx --json adapters declare ... ; anx adapters declare ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `adapters list`
@@ -5544,7 +5547,7 @@ Local Help: adapters list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters list ... ; anx --json adapters list ... ; anx adapters list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `adapters revoke`
@@ -5586,7 +5589,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters revoke ... ; anx --json adapters revoke ... ; anx adapters revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `adapters delete`
@@ -5628,7 +5631,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters delete ... ; anx --json adapters delete ... ; anx adapters delete ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `deliveries list`
@@ -5666,7 +5669,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx deliveries list ... ; anx --json deliveries list ... ; anx deliveries list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `deliveries claim`
@@ -5721,7 +5724,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx deliveries claim ... ; anx --json deliveries claim ... ; anx deliveries claim ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `deliveries receipt`
@@ -5782,7 +5785,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx deliveries receipt ... ; anx --json deliveries receipt ... ; anx deliveries receipt ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `lease show`
@@ -5826,7 +5829,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease show ... ; anx --json lease show ... ; anx lease show ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `lease acquire`
@@ -5888,7 +5891,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease acquire ... ; anx --json lease acquire ... ; anx lease acquire ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `lease renew`
@@ -5943,7 +5946,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease renew ... ; anx --json lease renew ... ; anx lease renew ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `lease release`
@@ -6006,7 +6009,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease release ... ; anx --json lease release ... ; anx lease release ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `notifications settings get`
@@ -6027,7 +6030,7 @@ Local Help: notifications settings get
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx notifications settings get ... ; anx --json notifications settings get ... ; anx notifications settings get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `notifications settings set`
@@ -6051,7 +6054,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx notifications settings set ... ; anx --json notifications settings set ... ; anx notifications settings set ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -6095,7 +6098,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx adapters token ... ; anx --json adapters token ... ; anx adapters token ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox list`
@@ -6148,7 +6151,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox list ... ; anx --json inbox list ... ; anx inbox list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox summary`
@@ -6165,7 +6168,7 @@ Generated Help: inbox summary
 - Stability: `beta`
 - Input mode: `query`
 - Why: Cheap workspace-local human attention read for UI fan-out across existing workspace sessions.
-- Output: Returns `{ open_ask_count, asks, generated_at }`; shared human asks visible to the caller, not agent answer notifications.
+- Output: Returns `{ open_ask_count, asks, truncated, generated_at }`; shared human asks visible to the caller, not agent answer notifications. truncated is true when open_ask_count is greater than the returned asks page.
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Concepts: `inbox`
 - Agent notes: Uses current workspace permissions; limit 0 returns the count only. No cross-workspace identity.
@@ -6177,7 +6180,7 @@ Local Help: inbox summary
 - Side effect class: `read_only`
 - Summary: Count open human asks and read the top asks visible in this workspace.
 - Composition: Uses current workspace permissions; shared human asks, not requester-scoped agent answer notifications. Hosted UI aggregates existing workspace sessions.
-- JSON body: `open_ask_count`, `asks`, `generated_at`
+- JSON body: `open_ask_count`, `asks`, `generated_at`, and `truncated` when the page is shorter than the open count
 - Examples:
   - `anx inbox summary`
   - `anx --json inbox summary --limit 0`
@@ -6188,7 +6191,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox summary ... ; anx --json inbox summary ... ; anx inbox summary ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `inbox read`
@@ -6210,7 +6213,7 @@ Local Help: inbox read
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx inbox read ... ; anx --json inbox read ... ; anx inbox read ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `move`
@@ -6248,7 +6251,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lifecycle verbs ... ; anx --json lifecycle verbs ... ; anx lifecycle verbs ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics create`
@@ -6314,7 +6317,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics create ... ; anx --json topics create ... ; anx topics create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics patch`
@@ -6378,7 +6381,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics patch ... ; anx --json topics patch ... ; anx topics patch ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics trash`
@@ -6432,7 +6435,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics trash ... ; anx --json topics trash ... ; anx topics trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics message`
@@ -6466,7 +6469,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics message ... ; anx --json topics message ... ; anx topics message ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics messages`
@@ -6496,7 +6499,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics messages ... ; anx --json topics messages ... ; anx topics messages ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `topics reply`
@@ -6531,7 +6534,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx topics reply ... ; anx --json topics reply ... ; anx topics reply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards patch`
@@ -6590,7 +6593,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards patch ... ; anx --json boards patch ... ; anx boards patch ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards create`
@@ -6656,7 +6659,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards create ... ; anx --json boards create ... ; anx boards create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards list`
@@ -6701,7 +6704,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards list ... ; anx --json cards list ... ; anx cards list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs create`
@@ -6780,7 +6783,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs create ... ; anx --json docs create ... ; anx docs create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs search`
@@ -6828,7 +6831,7 @@ Generated Help: docs search
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs search ... ; anx --json docs search ... ; anx docs search ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs put`
@@ -6900,7 +6903,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs put ... ; anx --json docs put ... ; anx docs put ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs ingest`
@@ -6930,7 +6933,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs ingest ... ; anx --json docs ingest ... ; anx docs ingest ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs comment`
@@ -6986,7 +6989,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs comment ... ; anx --json docs comment ... ; anx docs comment ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs comments`
@@ -7035,7 +7038,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs comments ... ; anx --json docs comments ... ; anx docs comments ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs comments reply`
@@ -7089,7 +7092,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs comments reply ... ; anx --json docs comments reply ... ; anx docs comments reply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs get`
@@ -7136,7 +7139,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs get ... ; anx --json docs get ... ; anx docs get ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs comments edit`
@@ -7188,7 +7191,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs comments edit ... ; anx --json docs comments edit ... ; anx docs comments edit ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs comments delete`
@@ -7236,7 +7239,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs comments delete ... ; anx --json docs comments delete ... ; anx docs comments delete ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards create`
@@ -7332,7 +7335,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards create ... ; anx --json cards create ... ; anx cards create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards patch`
@@ -7398,7 +7401,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards patch ... ; anx --json cards patch ... ; anx cards patch ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards message`
@@ -7431,7 +7434,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards message ... ; anx --json cards message ... ; anx cards message ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards messages`
@@ -7462,7 +7465,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards messages ... ; anx --json cards messages ... ; anx cards messages ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards reply`
@@ -7495,7 +7498,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards reply ... ; anx --json cards reply ... ; anx cards reply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards revise`
@@ -7555,7 +7558,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards revise ... ; anx --json cards revise ... ; anx cards revise ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads message`
@@ -7587,7 +7590,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads message ... ; anx --json debug threads message ... ; anx debug threads message ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads reply`
@@ -7620,7 +7623,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads reply ... ; anx --json debug threads reply ... ; anx debug threads reply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards move`
@@ -7682,7 +7685,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards move ... ; anx --json cards move ... ; anx cards move ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards assign`
@@ -7711,7 +7714,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards assign ... ; anx --json cards assign ... ; anx cards assign ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards resolve`
@@ -7750,7 +7753,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards resolve ... ; anx --json cards resolve ... ; anx cards resolve ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards reopen`
@@ -7778,7 +7781,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards reopen ... ; anx --json cards reopen ... ; anx cards reopen ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `cards trash`
@@ -7829,7 +7832,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx cards trash ... ; anx --json cards trash ... ; anx cards trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events list`
@@ -7879,7 +7882,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events list ... ; anx --json debug events list ... ; anx debug events list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events validate`
@@ -7905,7 +7908,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events validate ... ; anx --json debug events validate ... ; anx debug events validate ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `events explain`
@@ -7931,7 +7934,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug events explain ... ; anx --json debug events explain ... ; anx debug events explain ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts create`
@@ -7985,7 +7988,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts create ... ; anx --json artifacts create ... ; anx artifacts create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts attachments create`
@@ -8030,7 +8033,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts attachments create ... ; anx --json artifacts attachments create ... ; anx artifacts attachments create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `artifacts inspect`
@@ -8056,7 +8059,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx artifacts inspect ... ; anx --json artifacts inspect ... ; anx artifacts inspect ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads inspect`
@@ -8103,7 +8106,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads inspect ... ; anx --json debug threads inspect ... ; anx debug threads inspect ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `threads workspace`
@@ -8150,7 +8153,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug threads workspace ... ; anx --json debug threads workspace ... ; anx debug threads workspace ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards workspace`
@@ -8193,7 +8196,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards workspace ... ; anx --json boards workspace ... ; anx boards workspace ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `boards cards list`
@@ -8237,7 +8240,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx boards cards list ... ; anx --json boards cards list ... ; anx boards cards list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `workspace summary`
@@ -8260,7 +8263,7 @@ Local Help: workspace summary
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx workspace summary ... ; anx --json workspace summary ... ; anx workspace summary ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs revise`
@@ -8326,7 +8329,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs revise ... ; anx --json docs revise ... ; anx docs revise ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs trash`
@@ -8381,7 +8384,7 @@ Inputs:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs trash ... ; anx --json docs trash ... ; anx docs trash ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs content`
@@ -8406,7 +8409,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs content ... ; anx --json docs content ... ; anx docs content ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs messages`
@@ -8440,7 +8443,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs messages ... ; anx --json docs messages ... ; anx docs messages ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs message`
@@ -8473,7 +8476,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs message ... ; anx --json docs message ... ; anx docs message ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `docs reply`
@@ -8507,7 +8510,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx docs reply ... ; anx --json docs reply ... ; anx docs reply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `auth access-requests request`
@@ -8535,7 +8538,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth access-requests request ... ; anx --json auth access-requests request ... ; anx auth access-requests request ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -8561,7 +8564,7 @@ Local Help: auth access-requests list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth access-requests list ... ; anx --json auth access-requests list ... ; anx auth access-requests list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -8587,7 +8590,7 @@ Local Help: auth access-requests approve
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth access-requests approve ... ; anx --json auth access-requests approve ... ; anx auth access-requests approve ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -8616,7 +8619,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth access-requests deny ... ; anx --json auth access-requests deny ... ; anx auth access-requests deny ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -8642,7 +8645,7 @@ Local Help: auth access-requests summary
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth access-requests summary ... ; anx --json auth access-requests summary ... ; anx auth access-requests summary ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -8671,7 +8674,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host enroll ... ; anx --json host enroll ... ; anx host enroll ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `auth admins list`
@@ -8711,7 +8714,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth admins list ... ; anx --json auth admins list ... ; anx auth admins list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `auth admins grant`
@@ -8751,7 +8754,7 @@ Local Help: auth admins grant
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth admins grant ... ; anx --json auth admins grant ... ; anx auth admins grant ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -8793,7 +8796,7 @@ Local Help: auth admins revoke
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx auth admins revoke ... ; anx --json auth admins revoke ... ; anx auth admins revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
 ```
@@ -8831,7 +8834,7 @@ Local Help: host enrollments list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host enrollments list ... ; anx --json host enrollments list ... ; anx host enrollments list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host enrollments approve`
@@ -8871,7 +8874,7 @@ Local Help: host enrollments approve
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host enrollments approve ... ; anx --json host enrollments approve ... ; anx host enrollments approve ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host enrollments deny`
@@ -8911,7 +8914,7 @@ Local Help: host enrollments deny
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host enrollments deny ... ; anx --json host enrollments deny ... ; anx host enrollments deny ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host tokens create`
@@ -8958,7 +8961,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host tokens create ... ; anx --json host tokens create ... ; anx host tokens create ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host tokens list`
@@ -8994,7 +8997,7 @@ Local Help: host tokens list
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host tokens list ... ; anx --json host tokens list ... ; anx host tokens list ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host tokens revoke`
@@ -9034,7 +9037,7 @@ Local Help: host tokens revoke
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host tokens revoke ... ; anx --json host tokens revoke ... ; anx host tokens revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host revoke`
@@ -9072,7 +9075,7 @@ Local Help: host revoke
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host revoke ... ; anx --json host revoke ... ; anx host revoke ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `meta skill`
@@ -9102,7 +9105,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx debug meta skill ... ; anx --json debug meta skill ... ; anx debug meta skill ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `install skill`
@@ -9358,7 +9361,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx bridge run ... ; anx --json bridge run ... ; anx bridge run ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `bridge remove`
@@ -9379,7 +9382,7 @@ Local Help: bridge remove
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx bridge remove ... ; anx --json bridge remove ... ; anx bridge remove ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `bridge add`
@@ -9400,7 +9403,7 @@ Local Help: bridge add
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx bridge add ... ; anx --json bridge add ... ; anx bridge add ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `bridge install`
@@ -9421,7 +9424,7 @@ Local Help: bridge install
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx bridge install ... ; anx --json bridge install ... ; anx bridge install ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `bridge doctor`
@@ -9442,7 +9445,7 @@ Local Help: bridge doctor
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx bridge doctor ... ; anx --json bridge doctor ... ; anx bridge doctor ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `sync enable`
@@ -9521,7 +9524,7 @@ Local Help: host token
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host token ... ; anx --json host token ... ; anx host token ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host bridge check-in`
@@ -9543,7 +9546,7 @@ Local Help: host bridge check-in
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge check-in ... ; anx --json host bridge check-in ... ; anx host bridge check-in ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host bridge wake claim`
@@ -9565,7 +9568,7 @@ Local Help: host bridge wake claim
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge wake claim ... ; anx --json host bridge wake claim ... ; anx host bridge wake claim ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host bridge wake complete`
@@ -9587,7 +9590,7 @@ Local Help: host bridge wake complete
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge wake complete ... ; anx --json host bridge wake complete ... ; anx host bridge wake complete ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `host bridge wake fail`
@@ -9609,7 +9612,7 @@ Local Help: host bridge wake fail
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host bridge wake fail ... ; anx --json host bridge wake fail ... ; anx host bridge wake fail ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `runs ingest`
@@ -9666,7 +9669,30 @@ Local Help: runs ingest
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx runs ingest ... ; anx --json runs ingest ... ; anx runs ingest ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
+## `ask withdraw`
+
+Withdraw your own open ask and record why.
+
+```text
+Local Help: ask withdraw
+
+- Kind: `local helper`
+- Side effect class: `remote_coordination_write`
+- Summary: Withdraw your own open ask and record why.
+- Quick start: anx ask withdraw <event:ask-id> --reason <text>
+
+Flags:
+  --reason <text>              Required audit reason.
+  --dry-run                    Preview without submitting.
+
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx ask withdraw ... ; anx --json ask withdraw ... ; anx ask withdraw ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `import scan`
@@ -9695,7 +9721,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx import scan ... ; anx --json import scan ... ; anx import scan ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `import dedupe`
@@ -9722,7 +9748,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx import dedupe ... ; anx --json import dedupe ... ; anx import dedupe ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `import plan`
@@ -9752,7 +9778,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx import plan ... ; anx --json import plan ... ; anx import plan ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `import apply`
@@ -9780,7 +9806,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx import apply ... ; anx --json import apply ... ; anx import apply ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `integrations list`
@@ -10142,7 +10168,7 @@ Local Help: report templates
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report templates ... ; anx --json report templates ... ; anx report templates ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report init`
@@ -10170,7 +10196,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report init ... ; anx --json report init ... ; anx report init ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report preview`
@@ -10197,7 +10223,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report preview ... ; anx --json report preview ... ; anx report preview ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report schema`
@@ -10219,7 +10245,7 @@ Local Help: report schema
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report schema ... ; anx --json report schema ... ; anx report schema ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report validate`
@@ -10245,7 +10271,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report validate ... ; anx --json report validate ... ; anx report validate ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `report publish`
@@ -10275,7 +10301,7 @@ Flags:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx report publish ... ; anx --json report publish ... ; anx report publish ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `rulings test`
@@ -10337,11 +10363,11 @@ Send an operating ruling for human confirmation in Decide.
 
 ## `rulings withdraw`
 
-Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+Withdraw unconfirmed proposals and free their names. Agents withdraw their own; the workspace ops agent may withdraw another agent's proposal with --superseded-by and --reason. Humans may withdraw any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
 
 ```text
-anx rulings withdraw R-YYYYMMDD-NN...
-Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+anx rulings withdraw R-YYYYMMDD-NN... [--superseded-by R-YYYYMMDD-NN --reason text]
+Withdraw unconfirmed proposals and free their names. Agents withdraw their own; the workspace ops agent may withdraw another agent's proposal with --superseded-by and --reason. Humans may withdraw any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
 To merge proposals, withdraw them, then propose the merged ruling with --alias for each withdrawn date ID and legacy name.
 ```
 
@@ -10483,7 +10509,7 @@ Local Help: host discover
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx host discover ... ; anx --json host discover ... ; anx host discover ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
 ## `mv`

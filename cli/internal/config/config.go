@@ -19,15 +19,16 @@ const (
 )
 
 type Overrides struct {
-	JSON      *bool
-	BaseURL   *string
-	Workspace *string
-	As        *string
-	ConfigDir *string
-	NoColor   *bool
-	Verbose   *bool
-	Headers   *bool
-	Timeout   *time.Duration
+	JSON          *bool
+	BaseURL       *string
+	Workspace     *string
+	As            *string
+	ConfigDir     *string
+	NoColor       *bool
+	Verbose       *bool
+	Headers       *bool
+	Timeout       *time.Duration
+	CreatePersona *bool
 }
 
 type Resolved struct {
@@ -47,6 +48,7 @@ type Resolved struct {
 	Timeout              time.Duration
 	AccessToken          string
 	AccessTokenExpiresAt string
+	CreatePersona        bool
 	AgentID              string
 	ActorID              string
 	Username             string
@@ -121,6 +123,9 @@ func Resolve(overrides Overrides, env Environment) (Resolved, error) {
 	if overrides.As != nil {
 		resolved.As = strings.TrimSpace(*overrides.As)
 		resolved.IdentitySource = "flag:--as"
+	}
+	if overrides.CreatePersona != nil {
+		resolved.CreatePersona = *overrides.CreatePersona
 	}
 	resolved.ConfigDir = strings.TrimSpace(getenv("ANX_CONFIG_DIR"))
 	if overrides.ConfigDir != nil {

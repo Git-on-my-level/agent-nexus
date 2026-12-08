@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"agent-nexus-cli/internal/config"
+	"agent-nexus-cli/internal/output"
 )
 
 const cardListPageSize = "50"
@@ -17,6 +19,8 @@ func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, comman
 	var first *commandResult
 	var cards []any
 	seen := map[string]struct{}{}
+	resume := ""
+	capped := false
 	for page := 0; page < cardListPageCap; page++ {
 		result, err := a.invokeTypedJSON(ctx, cfg, commandName, commandID, pathParams, query, nil)
 		if err != nil {
@@ -29,23 +33,40 @@ func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, comman
 			first = result
 		}
 		if cursor == "" {
+			resume = ""
 			if page == 0 {
 				return result, nil
 			}
 			break
 		}
 		if _, dup := seen[cursor]; dup {
+			resume = ""
 			break
 		}
 		seen[cursor] = struct{}{}
+		resume = cursor
 		query = withQueryValue(query, "cursor", cursor)
+		if page == cardListPageCap-1 {
+			capped = true
+		}
 	}
 	body := commandResultBody(first)
 	if body == nil {
 		return first, nil
 	}
 	body["cards"] = cards
+	// Card list commands do not accept --cursor, so never emit next_cursor
+	// (which would synthesize an unrunnable `--cursor` next_action). When the
+	// page cap is reached with more pages remaining, surface list_truncated
+	// and a warning instead of making the inventory look complete.
 	delete(body, "next_cursor")
+	if capped && resume != "" {
+		body["list_truncated"] = true
+		first.Warnings = append(first.Warnings, output.Warning{
+			Code:    "list_truncated",
+			Message: fmt.Sprintf("showing %d cards; reached the %d-page limit", len(cards), cardListPageCap),
+		})
+	}
 	status := intValue(asMap(first.Data)["status_code"])
 	first.Text = formatTypedCommandText(commandID, status, headerValues(asMap(first.Data)["headers"]), body, cfg.Verbose, cfg.Headers)
 	return first, nil

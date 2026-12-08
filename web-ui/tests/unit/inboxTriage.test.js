@@ -402,6 +402,7 @@ describe("inbox response queue", () => {
     [409, "conflict", "An unrelated conflict", false],
     [409, "idempotency_conflict", "Ask is no longer open", false],
     [409, "conflict", "Ask is no longer open", true],
+    [409, "conflict", "this ask batch has already been answered", true],
   ])(
     "keeps failed %s responses and only marks explicit resolutions closed",
     async (status, code, message, closed) => {

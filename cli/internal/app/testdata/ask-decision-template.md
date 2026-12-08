@@ -38,7 +38,7 @@ evidence: []
 # Omit unused optional fields; do not add filler.
 # Keep the title near 80 characters. Answer buttons must stand alone.
 # Attach anything the reader must inspect under review_links: [{label, url, kind}].
-# Core warns by default. A server with ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422.
+# Quality lint returns HTTP 422 for a review ask with no link unless lint.quality is warn or off, or ANX_ASK_REVIEW_LINKS=warn.
 # Set review_links_waived to a reason of at least 10 characters if needed.
 # Put technical Markdown and supporting evidence in the collapsed details.
 # When asked for a draft from supplied context, use only that context without

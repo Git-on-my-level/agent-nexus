@@ -4825,7 +4825,12 @@ paths:
     post:
       operationId: createEvent
       summary: Create event
-      description: The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
+      description: The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review are rejected with HTTP 422 when they lack a link or valid waiver, unless the workspace sets lint.quality to warn or off or ANX_ASK_REVIEW_LINKS=warn. ANX_ASK_REVIEW_LINKS=off accepts them silently. ANX_ASK_REVIEW_LINKS=enforce also returns HTTP 422. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
+      x-anx-agent-notes: >-
+        Use anx ask withdraw <event:ask-id> --reason <text> to withdraw your own open ask.
+        The authenticated requesting agent must match the ask. The server records a withdrawal
+        with that actor and reason, closes the Decide item, and preserves the original request
+        and any human answer. Keyed withdrawals commit their replay receipt with the withdrawal.
       tags: [events]
       x-anx-surface: canonical
       x-anx-command-id: events.create
@@ -4834,7 +4839,7 @@ paths:
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
       x-anx-output-envelope: "Returns `{ event, ask_lint? }` or a filing receipt for a duplicate, redirect or standing ruling."
-      x-anx-error-codes: [auth_required, invalid_request, invalid_token, quota_exceeded, ask_title_invalid, ask_title_too_long, ask_body_invalid, review_link_required, ask_lint_failed, busy]
+      x-anx-error-codes: [auth_required, invalid_request, invalid_token, quota_exceeded, ask_title_invalid, ask_title_too_long, ask_body_invalid, review_link_required, ask_lint_failed, agent_required, forbidden, not_found, conflict, busy]
       x-anx-concepts: [events, write]
       x-anx-stability: beta
       requestBody:
@@ -4872,6 +4877,10 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '401':
           $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
         '422':
           $ref: '#/components/responses/ErrorResponse'
 
@@ -4890,12 +4899,21 @@ paths:
       x-anx-why: One brief for the human surfaces and the agent orient loop.
       x-anx-input-mode: none
       x-anx-streaming: { mode: none }
-      x-anx-output-envelope: "HTTP returns bare brief.v1. CLI orient --json preserves it verbatim in result and adds a separate top-level workspace field (alias, base_url, source, other_aliases)."
-      x-anx-error-codes: [auth_required, invalid_token]
+      x-anx-output-envelope: "HTTP returns bare brief.v1. rollup=summary compacts each initiatives[] and loops[] rollup (counts kept; at most 10 children, past_promise then needs_viewer then existing order, nested rollup null, workstreams []); full is the default. CLI orient --json requests rollup=summary unless --full and preserves the response verbatim in result, plus a separate top-level workspace field (alias, base_url, source, other_aliases). Text mode omits rollup."
+      x-anx-error-codes: [auth_required, invalid_request, invalid_token]
       x-anx-concepts: [home, inbox, cards]
       x-anx-stability: stable
       parameters:
         - {name: ask_policy_digest, in: query, schema: {type: string}, description: Optional policy digest from the previous brief.}
+        - name: rollup
+          in: query
+          schema: {type: string, enum: [full, summary], default: full}
+          description: >
+            full returns every visible child and workstream (default; the web UI omits this parameter).
+            summary keeps total, by_state, past_promise, needing_viewer and earliest_promise_at on each
+            initiatives[] and loops[] rollup. children keeps at most 10 rows ordered past_promise first,
+            then needs_viewer, then existing order, and each child's nested rollup is null. workstreams
+            is []. has_more is true when any row was dropped. CLI orient --json requests summary unless --full.
       responses:
         '200':
           description: The caller's brief.
@@ -6257,7 +6275,7 @@ paths:
     post:
       operationId: withdrawOperatingRulings
       summary: Withdraw unconfirmed operating ruling proposals
-      description: Removes proposals that were never confirmed, with their names, so a merged ruling can carry those names as aliases. Each withdrawn row is archived whole. An agent withdraws only its own proposals; a human may withdraw any. The set is atomic. A remaining ruling that still relates to one in the set fails the request. Active and retired rulings cannot be withdrawn.
+      description: Removes proposals that were never confirmed, with their names, so a merged ruling can carry those names as aliases. Each withdrawn row is archived whole. An agent withdraws only its own proposals, unless it is the workspace ops agent and names the active ruling that superseded them plus a reason. A human may withdraw any. The set is atomic. A remaining ruling that still relates to one in the set fails the request. Active and retired rulings cannot be withdrawn.
       tags: [inbox]
       x-anx-surface: canonical
       x-anx-command-id: rulings.withdraw
@@ -6281,6 +6299,8 @@ paths:
               properties:
                 ruling_ids: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/OperatingRulingID' } }
                 idempotency_key: { type: string, minLength: 1, maxLength: 256 }
+                superseded_by: { $ref: '#/components/schemas/OperatingRulingID', description: Active ruling in the same scope and topic. Required when the caller is the ops agent and did not author the proposal. }
+                reason: { type: string, minLength: 10, maxLength: 500, description: Why the proposal is withdrawn. Required with superseded_by for a non-author ops agent. }
       responses:
         '200':
           description: The withdrawn ruling IDs.
@@ -8207,7 +8227,7 @@ paths:
     post:
       operationId: issueAuthToken
       summary: Exchange host assertion or refresh auth tokens
-      description: 'grant_type=host_assertion requires host_id, key_id, agent_name, signed_at, signature. Sign UTF-8 bytes of `anx-host-agent-token|<host_id>|<key_id>|<agent_name>|<signed_at>` with the host Ed25519 key and send base64 signature. signed_at is RFC3339 UTC, within 5 minutes of server time. Core atomically records a hash of message and signature; replay fails. The name is lowercase `[a-z][a-z0-9-]*` (1–32 characters). Discovered adapters use claude, codex, cursor, omp, or generic; other names are explicit personas. The returned agent handle is `<agent_name>.<host_slug>`. Missing agents are created lazily with stable actor ID. Excluded names, manually archived names (agent_archived; a human restores them on the Access page), revoked agents, and revoked hosts receive no token; a manually archived name is never silently re-created. A name the inactivity sweep archived (archived_reason inactive) is only hidden: this assertion unarchives it for the same principal, records one `host_agent_unarchived` audit event with reason reused, clears any grant the principal still held, and mints normally. When a call creates a new persona, the response sets `registered: true` and lists up to five active names on the same host that share its stem (trailing `-rN`, `-vN` or `-N` removed) in `similar_names`. Host grants return only a short-lived agent access token, no refresh token. Existing grants apply only to their existing eligible principals; agent-key assertion cannot mint derived agents. grant_type=workspace_human_grant and workspace_managed_agent_grant exchange a signed grant from the configured trusted issuer; send issue_refresh_token=false to receive an access token without a refresh token. Grant exchanges are rate limited per caller address (each attempt reserves a request before signature work; grants that verify and are unused return it) and per principal and grant type for grants that verify (issuer and subject for humans; issuer, workspace, organization and slot for managed agents); replays never spend the principal budget. Both return 429 with Retry-After. SQLite writer contention returns a recoverable 503 busy error with Retry-After; retry signed requests with a fresh proof.'
+      description: 'grant_type=host_assertion requires host_id, key_id, agent_name, signed_at, signature. Sign UTF-8 bytes of `anx-host-agent-token|<host_id>|<key_id>|<agent_name>|<signed_at>` with the host Ed25519 key and send base64 signature. signed_at is RFC3339 UTC, within 5 minutes of server time. Core atomically records a hash of message and signature; replay fails. The name is lowercase `[a-z][a-z0-9-]*` (1–32 characters). Discovered adapters use claude, codex, cursor, omp, or generic; other names are explicit personas. The returned agent handle is `<agent_name>.<host_slug>`. Missing agents are created lazily with a stable actor ID unless create is false, which returns persona_unknown and inserts nothing. Excluded names, manually archived names (agent_archived; a human restores them on the Access page), revoked agents, and revoked hosts receive no token; a manually archived name is never silently re-created. A name the inactivity sweep archived (archived_reason inactive) is only hidden: this assertion unarchives it for the same principal, records one `host_agent_unarchived` audit event with reason reused, clears any grant the principal still held, and mints normally. When a call creates a new persona, the response sets `registered: true` and lists up to five active names on the same host that share its stem (trailing `-rN`, `-vN` or `-N` removed) in `similar_names`. Host grants return only a short-lived agent access token, no refresh token. Existing grants apply only to their existing eligible principals; agent-key assertion cannot mint derived agents. grant_type=workspace_human_grant and workspace_managed_agent_grant exchange a signed grant from the configured trusted issuer; send issue_refresh_token=false to receive an access token without a refresh token. Grant exchanges are rate limited per caller address (each attempt reserves a request before signature work; grants that verify and are unused return it) and per principal and grant type for grants that verify (issuer and subject for humans; issuer, workspace, organization and slot for managed agents); replays never spend the principal budget. Both return 429 with Retry-After. SQLite writer contention returns a recoverable 503 busy error with Retry-After; retry signed requests with a fresh proof.'
       tags: [auth]
       x-anx-surface: utility
       x-anx-command-id: auth.token
@@ -8216,7 +8236,7 @@ paths:
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
       x-anx-output-envelope: "Host assertion returns `{ agent, tokens: { access_token, token_type, expires_in } }`; other grants retain their existing `{ tokens }` envelope."
-      x-anx-error-codes: [invalid_request, invalid_token, key_mismatch, host_revoked, agent_excluded, agent_archived, agent_handle_taken, agent_revoked, rate_limited, auth_unavailable, busy]
+      x-anx-error-codes: [invalid_request, invalid_token, key_mismatch, host_revoked, agent_excluded, agent_archived, agent_handle_taken, agent_revoked, persona_unknown, rate_limited, auth_unavailable, busy]
       x-anx-concepts: [auth]
       x-anx-stability: beta
       requestBody:
@@ -9041,7 +9061,7 @@ paths:
       x-anx-why: Cheap workspace-local human attention read for UI fan-out across existing workspace sessions.
       x-anx-input-mode: query
       x-anx-streaming: { mode: none }
-      x-anx-output-envelope: "Returns `{ open_ask_count, asks, generated_at }`; shared human asks visible to the caller, not agent answer notifications."
+      x-anx-output-envelope: "Returns `{ open_ask_count, asks, truncated, generated_at }`; shared human asks visible to the caller, not agent answer notifications. truncated is true when open_ask_count is greater than the returned asks page."
       x-anx-error-codes: [auth_required, invalid_request, invalid_token]
       x-anx-concepts: [inbox]
       x-anx-stability: beta
@@ -9060,6 +9080,7 @@ paths:
                 properties:
                   open_ask_count: {type: integer, minimum: 0}
                   asks: {type: array, items: { $ref: '#/components/schemas/JsonObject' }}
+                  truncated: {type: boolean, description: True when open_ask_count is greater than the number of returned asks.}
                   generated_at: {type: string, format: date-time}
         '400':
           $ref: '#/components/responses/ErrorResponse'
@@ -10494,6 +10515,9 @@ components:
           type: boolean
           default: true
           description: 'Only for workspace_human_grant and workspace_managed_agent_grant. false issues an access token alone: the response has no refresh_token and core stores no refresh session. Callers that exchange a fresh grant whenever they need access should send false. Rejected with invalid_request for other grant types.'
+        create:
+          type: boolean
+          description: 'host_assertion only. Omit or true keeps lazy registration of a missing name. false returns 404 persona_unknown when that name is not already a persona on the host and does not insert one. An archived name still exists and follows agent_archived or unarchive rules. The CLI sends false for an explicit --as or ANX_AS on an ordinary command unless --create-persona is set. auth whoami and host token register the named persona.'
       required: [grant_type]
     AuthTokenResponse:
       type: object
@@ -11293,7 +11317,7 @@ components:
         needing_viewer: {type: integer}
         workstreams: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/WorkChild'}}
         children: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/WorkChild'}}
-        has_more: {type: boolean, description: True when visible stored children exceed this bounded expansion. Each parent admits at most 200 children. Hidden children never affect this field.}
+        has_more: {type: boolean, description: True when visible stored children exceed this bounded expansion, or when rollup=summary drops any child or workstream row. Each parent admits at most 200 children. Hidden children never affect this field.}
     WorkChild:
       type: object
       required: [ref, title, step_id, state, past_promise, needs_viewer]
@@ -12172,7 +12196,7 @@ components:
         flagged: {type: boolean}
         reason: {type: string, description: "Evidence sentence over observed sources only, for example \"all 2 linked sources are merged\", or the code next_ask_decided when that rule is what flagged the card."}
         sources: {type: integer, description: Number of known linked sources; zero when any linked source is unobserved or of unknown state, which withholds the source rule. The next-ask rule can flag with sources still zero.}
-        code: {type: string, description: "Machine reason. next_ask_decided when the latest note cites a visible inbox ask or review that is already answered, resolved, withdrawn, or expired. Omitted for the linked-source rule."}
+        code: {type: string, description: "Machine reason. next_ask_decided when the latest note cites a visible inbox ask or review that is already answered, resolved, withdrawn, or expired. subject_decided when a later note with decided_by is on the ask subject. linked_ruling when a newer active ruling names the ask event as source. Omitted for the linked-source rule."}
         ask_ref: {type: string, description: "event ref of the decided ask. Omitted unless code is next_ask_decided. Never set for an ask the reader cannot see."}
         decided_at: {type: string, format: date-time, description: "When that ask was answered, withdrawn, or expired. Omitted unless code is next_ask_decided."}
     PlanStepDigestList:
@@ -12634,6 +12658,7 @@ components:
             default_after: {type: string}
             max_by: {type: string}
             tone: {type: string, enum: [plain, terse, detailed]}
+            provenance: {type: string, enum: [off, require], description: require rejects an ask with a subject or review link and no checked_sources or missing_context.}
             batching:
               type: object
               properties:
@@ -12644,6 +12669,14 @@ components:
           type: object
           properties:
             mode: { $ref: '#/components/schemas/AskLintLevel' }
+            quality: { $ref: '#/components/schemas/AskLintLevel', description: Base level for the stranger-test rules. Omitted means enforce. Set warn to keep those findings non-blocking. }
+            hook:
+              type: object
+              description: Optional external semantic lint. Off unless url is set and mode is warn or enforce. Transport failures warn and do not block.
+              properties:
+                url: {type: string, maxLength: 200}
+                mode: { $ref: '#/components/schemas/AskLintLevel' }
+                timeout_ms: {type: integer, minimum: 100, maximum: 3000}
             enforce_after: {type: string, format: date}
             rules: {type: object, additionalProperties: { $ref: '#/components/schemas/AskLintLevel' }}
             waivable: {type: object, additionalProperties: {type: boolean}}
@@ -12659,6 +12692,10 @@ components:
           type: object
           properties:
             agents_may_propose: {type: boolean}
+        routing:
+          type: object
+          properties:
+            ops_agent: {type: string, description: Actor id that receives ops-hygiene asks before a human.}
     AskPolicyBrief:
       type: object
       properties:
@@ -12809,6 +12846,36 @@ components:
           items: {$ref: '#/components/schemas/AskReviewLink'}
           description: At most 8 when authored. Projections combine stored review links and structured evidence in that order, deduplicated by normalized URL.
         review_links_waived: {type: string, minLength: 10, description: Reason for filing a review ask without a link.}
+        items:
+          type: array
+          maxItems: 12
+          description: Checklist. Each item gets its own verdict on the response.
+          items:
+            type: object
+            required: [id, label]
+            properties:
+              id: {type: string, maxLength: 64}
+              label: {type: string, maxLength: 200}
+              summary: {type: string, maxLength: 500}
+              impact: {type: string, maxLength: 500}
+              recommendation: {type: string, enum: [approve, hold, reject]}
+              links: {type: array, maxItems: 4, items: { $ref: '#/components/schemas/AskReviewLink' }}
+        checked_sources:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            required: [ref]
+            properties:
+              ref: {type: string, maxLength: 200}
+              note: {type: string, maxLength: 200}
+        missing_context: {type: string, maxLength: 500}
+        category: {type: string, enum: [human_decision, ops_hygiene]}
+        escalation:
+          type: object
+          properties:
+            reason: {type: string, maxLength: 500}
+            attempted: {type: string, maxLength: 500}
         evidence:
           type: array
           items:
@@ -13801,6 +13868,17 @@ components:
           description: Defaults to original requester when resolvable.
         notify_target_actor_id: { type: string }
         notify_target_agent_id: { type: string }
+        item_verdicts:
+          type: array
+          maxItems: 12
+          description: One verdict for every checklist item on the ask. Omit when the ask has no items.
+          items:
+            type: object
+            required: [id, verdict]
+            properties:
+              id: {type: string}
+              verdict: {type: string, enum: [approve, hold, reject]}
+              note: {type: string, maxLength: 240}
         answers:
           type: array
           items: { $ref: '#/components/schemas/RespondInboxItemAnswer' }
@@ -13997,6 +14075,16 @@ components:
         response_text: { type: string }
         outcome: { $ref: '#/components/schemas/HumanAttentionResponseOutcome' }
         responding_actor_id: { type: string }
+        item_verdicts:
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            required: [id, verdict]
+            properties:
+              id: {type: string}
+              verdict: {type: string, enum: [approve, hold, reject]}
+              note: {type: string, maxLength: 240}
       required: [inbox_item_id, kind, response_text, outcome, responding_actor_id]
 
     HumanAttentionWithdrawnPayload:

@@ -32,6 +32,13 @@ var Codes = []string{
 	"review_link_required", "title_too_long", "too_long", "pointer_only", "named_pr_without_link",
 	"too_many_alternatives", "possible_duplicate", "duplicate_other_requester",
 	"recently_skipped", "already_ruled", "batchable",
+	"external_without_link", "circular_recommendation", "vague_plural", "unchecked_sources",
+}
+
+// QualityCodes are the deterministic 30-second-stranger checks. An empty
+// lint.quality means enforce. Per-rule overrides and ANX_ASK_LINT still cap them.
+var QualityCodes = []string{
+	"external_without_link", "circular_recommendation", "vague_plural", "unchecked_sources",
 }
 
 type Rules struct {
@@ -40,6 +47,7 @@ type Rules struct {
 	Lint     Lint     `json:"lint"`
 	Rulings  Rulings  `json:"rulings"`
 	Learning Learning `json:"learning"`
+	Routing  Routing  `json:"routing,omitempty"`
 }
 
 type Ask struct {
@@ -53,6 +61,9 @@ type Ask struct {
 	MaxBy           string     `json:"max_by,omitempty"`
 	Tone            string     `json:"tone,omitempty"`
 	Batching        Batching   `json:"batching"`
+	// Provenance is off or require. require bounces asks that cite a
+	// subject or review link without checked_sources or missing_context.
+	Provenance string `json:"provenance,omitempty"`
 }
 
 type ReviewLink struct {
@@ -67,11 +78,30 @@ type Batching struct {
 }
 
 type Lint struct {
-	Mode             Level            `json:"mode"`
+	Mode Level `json:"mode"`
+	// Quality governs the stranger-test rules. Empty means enforce so a
+	// workspace that never set it still rejects context-free asks. Set warn
+	// or off to restore the previous non-blocking behavior for those rules.
+	Quality          Level            `json:"quality,omitempty"`
 	EnforceAfter     string           `json:"enforce_after,omitempty"`
 	Rules            map[string]Level `json:"rules,omitempty"`
 	Waivable         map[string]bool  `json:"waivable,omitempty"`
 	ExemptRequesters []string         `json:"exempt_requesters,omitempty"`
+	// Hook is an optional external checker. Empty URL and mode stay off.
+	// The product does not call a model; the workspace supplies the hook.
+	Hook Hook `json:"hook,omitempty"`
+}
+
+// Hook is the optional external semantic lint. Mode off or an empty URL skips it.
+type Hook struct {
+	URL       string `json:"url,omitempty"`
+	Mode      Level  `json:"mode,omitempty"`
+	TimeoutMS int    `json:"timeout_ms,omitempty"`
+}
+
+// Routing names the agent that receives mechanical ops asks before a human does.
+type Routing struct {
+	OpsAgent string `json:"ops_agent,omitempty"`
 }
 
 type Rulings struct {
@@ -134,9 +164,17 @@ func Decode(raw []byte) (Rules, error) {
 
 func (r Rules) Validate() error {
 	a, l, m := r.Ask, r.Lint, r.Rulings
-	if r.Schema != 1 || !validLevel(l.Mode) || !oneOf(a.ReviewLink.RequiredFor, "none", "approval", "all") ||
+	if r.Schema != 1 || !validLevel(l.Mode) || (l.Quality != "" && !validLevel(l.Quality)) ||
+		!oneOf(a.ReviewLink.RequiredFor, "none", "approval", "all") ||
+		!oneOf(a.Provenance, "", "off", "require") ||
 		!oneOf(a.Tone, "", "plain", "terse", "detailed") || !oneOf(m.AutoResolve, "off", "tell", "answer_reversible") {
 		return errors.New("invalid policy schema, lint mode, review-link requirement, tone or ruling effect")
+	}
+	if err := l.Hook.validate(); err != nil {
+		return err
+	}
+	if r.Routing.OpsAgent != "" && (len(r.Routing.OpsAgent) > 96 || strings.ContainsAny(r.Routing.OpsAgent, " \r\n\t")) {
+		return errors.New("routing.ops_agent must be an actor id")
 	}
 	if a.MaxTitleChars < 0 || a.MaxTitleChars > 160 || a.MaxWords < 0 || a.MaxWords > 10000 ||
 		a.MaxAlternatives < 0 || a.MaxAlternatives > 5 || a.Batching.MinGroup < 0 || a.Batching.MinGroup > 64 ||
@@ -210,6 +248,30 @@ func Rank(v Level) int {
 	default:
 		return 0
 	}
+}
+
+// QualityBase is enforce when the workspace has not set lint.quality.
+func (l Lint) QualityBase() Level {
+	if l.Quality == "" {
+		return Enforce
+	}
+	return l.Quality
+}
+
+func (h Hook) validate() error {
+	if h.Mode != "" && !validLevel(h.Mode) {
+		return errors.New("lint.hook.mode must be off, warn or enforce")
+	}
+	if h.TimeoutMS != 0 && (h.TimeoutMS < 100 || h.TimeoutMS > 3000) {
+		return errors.New("lint.hook.timeout_ms must be from 100 to 3000")
+	}
+	if h.URL == "" {
+		return nil
+	}
+	if len(h.URL) > 200 || !strings.HasPrefix(h.URL, "https://") || strings.ContainsAny(h.URL, " \r\n\t") {
+		return errors.New("lint.hook.url must be an https URL of at most 200 characters")
+	}
+	return nil
 }
 
 func (l Lint) Effective(code string, base Level, now time.Time, cap Level) Level {

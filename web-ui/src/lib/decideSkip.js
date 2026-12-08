@@ -68,6 +68,16 @@ export function canSkip(decision) {
   return !decision.accessRequestId;
 }
 
+/** Asks and reviews can be skipped. Ruling proposals can be selected to dismiss. */
+export function canPick(decision) {
+  if (
+    decision?.kind === "ruling_proposal" &&
+    decision.rulingProposal?.ruling_id
+  )
+    return true;
+  return canSkip(decision);
+}
+
 function skipRequest(decision) {
   // Core wakes only an agent requester; anyone else reads it from their asks.
   const notify = decision.requestedBy?.kind === "agent" ? "original" : "none";

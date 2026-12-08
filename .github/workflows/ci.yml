@@ -245,6 +245,10 @@ jobs:
     timeout-minutes: 30
     needs: changes
     if: needs.changes.outputs.core == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.go_shared == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
@@ -262,13 +266,41 @@ jobs:
           GOMAXPROCS: "2"
           GOFLAGS: "-p=4 -count=1"
         run: |
-          python3 ../scripts/ci-core.py primitives
+          python3 ../scripts/ci-core.py primitives --shard ${{ matrix.shard }}
+
+  core-storage-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.go_shared == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Setup Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Run core partition
+        working-directory: core
+        # Use the 4-vCPU runner; keep fixtures at -parallel=2 and execute every run.
+        env:
+          GOMAXPROCS: "4"
+          GOFLAGS: "-p=4 -count=1"
+        run: |
+          python3 ../scripts/ci-core.py storage --shard ${{ matrix.shard }}
 
   core-other-checks:
     runs-on: ubuntu-latest
-    # The storage package already takes ~21m on a slow runner on main; the
-    # partition timeout is 45m, so leave room for setup and the static checks.
-    timeout-minutes: 55
+    # Storage has its own shards. This lane's longest packages finish in a few
+    # minutes; the 20-minute test budget still reports a hang before the job dies.
+    timeout-minutes: 30
     needs: changes
     if: needs.changes.outputs.core == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.go_shared == 'true'
     steps:
@@ -590,6 +622,7 @@ jobs:
       - contracts-check
       - core-server-checks
       - core-primitives-checks
+      - core-storage-checks
       - core-other-checks
       - mcp-checks
       - cli-checks

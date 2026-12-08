@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Time, cfg WatcherHealthConfig) error {
+func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Time, cfg WatcherHealthConfig, change *watcherRecoveryChange) error {
 	return s.watcherWriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		a, err := loadWatcherAlarm(ctx, tx, "loop:"+id, id)
 		if err != nil {
@@ -17,7 +17,7 @@ func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Tim
 		card, err := s.loadBoardCardByGlobalID(ctx, tx, id, true)
 		subject := "card:" + id
 		if errors.Is(err, ErrNotFound) {
-			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", "", subject, "", nil, now, cfg)
+			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", "", subject, "", nil, now, cfg, change)
 		}
 		if err != nil {
 			return err
@@ -31,14 +31,14 @@ func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Tim
 		m := watcherMetadata(raw)
 		cadence := workMap(m["cadence"])
 		if card.ColumnKey == "done" || card.ColumnKey == "cancelled" || card.ArchivedAt.Valid || card.TrashedAt.Valid || len(cadence) == 0 && len(workMap(m["goal"])) == 0 {
-			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg)
+			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
 		}
 		recipient, humanOwner, err := watcherRecipient(ctx, tx, firstCardLeaseAssignee(card.Assignee.String), id, now, cfg.AgentActivityWithin, false)
 		if err != nil {
 			return err
 		}
 		if recipient == "" {
-			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg)
+			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
 		}
 		scoped := WithAccessScope(ctx, AccessScope{ActorID: recipient})
 		facts, stop, err := watcherLoopFacts(scoped, tx, id, now)
@@ -96,13 +96,13 @@ func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Tim
 				return saveWatcherAlarm(ctx, tx, a)
 			}
 			reason := "The loop stop rule has tripped. Decide whether to retire it or fix and resume it."
-			return s.reconcileWatcherAlarm(humanCtx, tx, a, "decide", human, "stop", thread, subject, reason, hf.refs, now, cfg)
+			return s.reconcileWatcherAlarm(humanCtx, tx, a, "decide", human, "stop", thread, subject, reason, hf.refs, now, cfg, change)
 		}
 		if !known {
 			return saveWatcherAlarm(ctx, tx, a)
 		}
 		if !unhealthy {
-			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg)
+			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
 		}
 		age := now.Sub(parseWatcherTime(a.Since))
 		if age.Seconds()/interval.Seconds() < float64(cfg.LoopDigestCadences) {
@@ -117,7 +117,7 @@ func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Tim
 			}
 		}
 		reason := "Loop is " + state + ": " + workString(loop["health_reason"]) + ". Record recovery or hand off."
-		return s.reconcileWatcherAlarm(scoped, tx, a, level, recipient, kind, thread, subject, reason, facts.refs, now, cfg)
+		return s.reconcileWatcherAlarm(scoped, tx, a, level, recipient, kind, thread, subject, reason, facts.refs, now, cfg, change)
 	})
 }
 

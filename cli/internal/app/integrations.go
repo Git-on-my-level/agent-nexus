@@ -523,7 +523,7 @@ func (a *App) drainIntegrationQueue(ctx context.Context, cfg config.Resolved, di
 		principal := "actor:" + auth.ActorID
 		if auth.ActorID == "" {
 			if auth.AgentID == "" {
-				return errnorm.Local("identity_unresolved", "derived principal is unavailable")
+				return a.withKnownHostNames(routed, errnorm.Local("identity_unresolved", "derived principal is unavailable"))
 			}
 			principal = "agent:" + auth.AgentID
 		}

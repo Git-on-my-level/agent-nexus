@@ -102,6 +102,30 @@ export function normalizeAskPresentation(raw, includeRewrite = true) {
     evidence: (Array.isArray(raw.evidence) ? raw.evidence : [])
       .filter((v) => v && typeof v === "object")
       .map((v) => ({ label: text(v.label), url: text(v.url) })),
+    items: (Array.isArray(raw.items) ? raw.items : [])
+      .filter((v) => v && typeof v === "object" && text(v.id) && text(v.label))
+      .map((v) => ({
+        id: text(v.id),
+        label: text(v.label),
+        summary: text(v.summary),
+        impact: text(v.impact),
+        recommendation: text(v.recommendation),
+      })),
+    checkedSources: (Array.isArray(raw.checked_sources)
+      ? raw.checked_sources
+      : []
+    )
+      .filter((v) => v && typeof v === "object" && text(v.ref))
+      .map((v) => ({ ref: text(v.ref), note: text(v.note) })),
+    missingContext: text(raw.missing_context),
+    possiblyMoot:
+      raw.possibly_moot && raw.possibly_moot.flagged === true
+        ? {
+            flagged: true,
+            reason: text(raw.possibly_moot.reason),
+            code: text(raw.possibly_moot.code),
+          }
+        : null,
   };
 }
 

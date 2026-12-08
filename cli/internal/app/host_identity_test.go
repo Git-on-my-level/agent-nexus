@@ -82,6 +82,8 @@ func TestIdentityResolutionOrder(t *testing.T) {
 		{name: "claude", env: map[string]string{"CLAUDECODE": "1"}, want: "claude", source: "harness:claude"},
 		{name: "codex", env: map[string]string{"CODEX_THREAD_ID": "thread-one"}, want: "codex", source: "harness:codex"},
 		{name: "cursor", env: map[string]string{"CURSOR_AGENT_COMPLETED_PATH": "/tmp/out"}, want: "cursor", source: "harness:cursor"},
+		{name: "grok", env: map[string]string{"GROK_AGENT": "1"}, want: "grok", source: "harness:grok"},
+		{name: "grok wins inherited claude marker", env: map[string]string{"GROK_AGENT": "1", "CLAUDECODE": "1"}, want: "grok", source: "harness:grok"},
 		{name: "omp", env: map[string]string{"AGENT": "1"}, want: "omp", source: "harness:omp"},
 		{name: "missing", env: map[string]string{}, fails: true},
 	}

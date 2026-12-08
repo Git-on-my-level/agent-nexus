@@ -27,7 +27,7 @@ func TestPhase1WorkspaceSchemaMatchesV01386(t *testing.T) {
 	}
 	defer w.Close()
 	var version, mode, compression164 int
-	if err := w.DB().QueryRowContext(ctx, "SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 169 {
+	if err := w.DB().QueryRowContext(ctx, "SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != inboxHandleVersion {
 		t.Fatalf("migration version = %d, %v", version, err)
 	}
 	if err := w.DB().QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations WHERE version=164").Scan(&compression164); err != nil || compression164 != 0 {
@@ -37,9 +37,17 @@ func TestPhase1WorkspaceSchemaMatchesV01386(t *testing.T) {
 		t.Fatalf("auto_vacuum = %d, %v", mode, err)
 	}
 
-	// Hash the Phase 1 schema through inbox handle migration 169, omitting
-	// physical root pages. Migration 164 remains Phase 2 only.
-	want, err := os.ReadFile("testdata/workspace_schema_v169.sha256")
+	// Compare the full Phase 1 schema for both release orders, omitting
+	// physical root pages. Migration 170 adds the card-update manifest.
+	var manifestApplied bool
+	if err := w.DB().QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=170)").Scan(&manifestApplied); err != nil {
+		t.Fatal(err)
+	}
+	fixture := "testdata/workspace_schema_v171.sha256"
+	if manifestApplied {
+		fixture = "testdata/workspace_schema_v171_with_v170.sha256"
+	}
+	want, err := os.ReadFile(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}

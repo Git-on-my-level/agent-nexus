@@ -30,7 +30,7 @@
   "web-ui/src/lib/components/work/SwimlaneBoard.svelte": 1320,
   "web-ui/src/lib/components/work/WorkViews.svelte": 871,
   "web-ui/src/lib/devWorkspaceFixtures.js": 2838,
-  "web-ui/src/lib/inboxResponseQueue.js": 1271,
+  "web-ui/src/lib/inboxResponseQueue.js": 1268,
   "web-ui/src/lib/localWorkStore.js": 805,
   "web-ui/src/lib/mutationOutbox.js": 1221,
   "web-ui/src/lib/server/authSession.js": 1251,

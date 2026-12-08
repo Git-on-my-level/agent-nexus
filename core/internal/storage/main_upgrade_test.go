@@ -4,7 +4,19 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
+	"sync"
 	"testing"
+)
+
+// Historical databases are immutable for a canonical registry. The first test
+// that asks for a version builds it; later tests copy that checkpoint. A
+// higher version resumes from the newest lower checkpoint instead of
+// replaying the shared prefix. Tests that replace the migration registry
+// bypass the cache and keep their own snapshot.
+var (
+	historyMu    sync.Mutex
+	historyCache = map[int][]byte{}
 )
 
 // Replay migrations through the given version using this checkout's code.
@@ -12,17 +24,81 @@ import (
 // from the released versions.
 func mainHistoryDatabase(t *testing.T, root string, version int) *sql.DB {
 	t.Helper()
-	ctx := context.Background()
-	db, err := sql.Open("sqlite", sqliteDSN(NewLayout(root).DatabasePath))
+	canonical := migrationsAreCanonical()
+	snapshot := append([]migration(nil), migrations...)
+	path := NewLayout(root).DatabasePath
+	if !canonical {
+		return buildHistoryDatabase(t, path, version, snapshot, 0, nil)
+	}
+	historyMu.Lock()
+	defer historyMu.Unlock()
+	if data, ok := historyCache[version]; ok {
+		return openHistorySnapshot(t, path, data)
+	}
+	baseVersion := 0
+	var base []byte
+	for cached, data := range historyCache {
+		if cached < version && cached > baseVersion {
+			baseVersion, base = cached, data
+		}
+	}
+	db := buildHistoryDatabase(t, path, version, snapshot, baseVersion, base)
+	if migrationsAreCanonical() {
+		historyCache[version] = snapshotHistoryFile(t, db, path)
+	}
+	return db
+}
+
+func openHistorySnapshot(t *testing.T, path string, data []byte) *sql.DB {
+	t.Helper()
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", sqliteDSN(path))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.ExecContext(ctx, createMigrationsTableSQL); err != nil {
+	return db
+}
+
+func snapshotHistoryFile(t *testing.T, db *sql.DB, path string) []byte {
+	t.Helper()
+	var busy, logPages, checkpointed int
+	if err := db.QueryRowContext(context.Background(), `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logPages, &checkpointed); err != nil || busy != 0 {
+		t.Fatalf("history checkpoint: busy=%d err=%v", busy, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range migrations {
+	if len(data) == 0 {
+		t.Fatal("empty history snapshot")
+	}
+	return append([]byte(nil), data...)
+}
+
+func buildHistoryDatabase(t *testing.T, path string, version int, snapshot []migration, baseVersion int, base []byte) *sql.DB {
+	t.Helper()
+	ctx := context.Background()
+	var db *sql.DB
+	if base != nil {
+		db = openHistorySnapshot(t, path, base)
+	} else {
+		var err error
+		db, err = sql.Open("sqlite", sqliteDSN(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, createMigrationsTableSQL); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, m := range snapshot {
 		if m.Version > version {
 			break
+		}
+		if m.Version <= baseVersion {
+			continue
 		}
 		if err := applyMigration(ctx, db, m); err != nil {
 			t.Fatalf("history %d: %v", m.Version, err)

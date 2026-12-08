@@ -102,3 +102,49 @@ func TestInboxHandleMigrationResumesAndReservesSpelling(t *testing.T) {
 	}
 	checkCount(529)
 }
+
+func TestInboxHandleMigrationUpgradesExistingWorkspace(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	// Build the real predecessor schema, including 170 when it is registered.
+	db := mainHistoryDatabase(t, root, 170)
+	prior, err := loadAppliedVersions(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !prior[cardDecisionVersion] || prior[inboxHandleVersion] {
+		t.Fatalf("unexpected predecessor ledger: decision index=%t, inbox handles=%t", prior[cardDecisionVersion], prior[inboxHandleVersion])
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO events(id,type,ts,actor_id)
+		VALUES('historical-answer','human_attention_responded','2026-12-05T00:00:00Z','system')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	ws, err := InitializeWorkspace(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	applied, err := loadAppliedVersions(ctx, ws.DB())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(applied) != len(prior)+1 || !applied[inboxHandleVersion] {
+		t.Fatal("workspace upgrade should apply only the inbox-handle migration")
+	}
+	for version := range prior {
+		var appliedAt string
+		if err := ws.DB().QueryRowContext(ctx, "SELECT applied_at FROM schema_migrations WHERE version=?", version).Scan(&appliedAt); err != nil || appliedAt != "historical-main" {
+			t.Fatalf("prior migration %d was changed: applied_at=%q, err=%v", version, appliedAt, err)
+		}
+	}
+
+	const item = "completed:historical-answer"
+	var handle string
+	if err := ws.DB().QueryRowContext(ctx, "SELECT handle FROM inbox_handles WHERE inbox_id=?", item).Scan(&handle); err != nil || handle != handles.InboxCandidate(item, 0) {
+		t.Fatalf("historical answer handle = %q, %v", handle, err)
+	}
+}
