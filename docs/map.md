@@ -237,10 +237,10 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 933   | web-ui/src/routes/o/[organization]/w/[workspace]/agents/[agentId]/+page.svelte     |
 | 926   | web-ui/scripts/qa-capture.mjs                                                      |
 | 918   | cli/internal/app/skills_sync.go                                                    |
+| 911   | cli/internal/errnorm/enrich.go                                                     |
 | 909   | cli/internal/app/host_bridge_install.go                                            |
 | 908   | core/internal/primitives/watch_trends.go                                           |
 | 892   | mcp/executor/executor.go                                                           |
-| 891   | cli/internal/errnorm/enrich.go                                                     |
 | 887   | web-ui/src/lib/visualReports.js                                                    |
 | 884   | web-ui/src/lib/workSummary.js                                                      |
 | 879   | cli/internal/app/resource_messages.go                                              |

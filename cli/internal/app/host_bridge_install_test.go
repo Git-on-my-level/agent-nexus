@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/pelletier/go-toml/v2"
 
 	hostbridge "agent-nexus-cli/internal/bridge"
 	"agent-nexus-cli/internal/hostidentity"
@@ -416,5 +419,18 @@ func TestHostBridgeImportsPythonRuntimeWithoutLosingAnswerRegistrations(t *testi
 	got := r.Workspaces[0].Agents[0]
 	if !got.Jobs["wake"] || !got.Jobs["answers"] || got.Runtime == nil || got.Runtime.Argv[0] != "/bin/cat" || got.Runtime.Env["RUNTIME_MODE"] != "fixture" || got.RegistryDirs[0] != agent.RegistryDirs[0] {
 		t.Fatal(got)
+	}
+}
+
+func TestImportPythonBridgeRejectsLegacyRouterTable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bridge.toml")
+	if err := os.WriteFile(path, []byte("[router]\nenabled = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var registry hostbridge.Registry
+	err := newTestApp(t).importPythonBridge(context.Background(), hostbridge.LegacyInvocation{PythonConfig: path}, &registry)
+	var unknown *toml.StrictMissingError
+	if !errors.As(err, &unknown) || len(unknown.Errors) != 1 || strings.Join(unknown.Errors[0].Key(), ".") != "router" {
+		t.Fatalf("expected rejection of the legacy [router] table, got %v", err)
 	}
 }

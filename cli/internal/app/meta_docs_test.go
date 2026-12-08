@@ -153,6 +153,8 @@ func TestRunMetaDocPrintsAgentBridgeMarkdown(t *testing.T) {
 
 func TestRunMetaDocPrintsWakeRoutingMarkdown(t *testing.T) {
 	t.Parallel()
+	const enroll = "anx host enroll --base-url <url>"
+	const add = "anx bridge add --as <agent> --workspace <alias> --runtime ./runtime.json"
 	for _, guide := range []struct{ name, text string }{
 		{"topic", runHelpCommand(t, "debug", "meta", "doc", "wake-routing")},
 		{"source", wakeRoutingGuideText()},
@@ -160,9 +162,7 @@ func TestRunMetaDocPrintsWakeRoutingMarkdown(t *testing.T) {
 		t.Run(guide.name, func(t *testing.T) {
 			for _, part := range []string{
 				"@<name>.<host>", "bridge check-in", "anx runs ingest",
-				"anx bridge add --as <agent> --workspace <alias> --runtime ./runtime.json\n",
-				"anx bridge start\n",
-				"anx bridge doctor\n",
+				enroll, "anx bridge install", add, "anx bridge start", "anx bridge doctor",
 				"Pass --runtime to enable the wake job",
 				"exact runtime argv",
 			} {
@@ -170,8 +170,13 @@ func TestRunMetaDocPrintsWakeRoutingMarkdown(t *testing.T) {
 					t.Errorf("missing %q in %s", part, guide.text)
 				}
 			}
-			if strings.Contains(guide.text, "--config ./bridge.toml") {
-				t.Errorf("obsolete --config ./bridge.toml in %s", guide.text)
+			if enrollAt, addAt := strings.Index(guide.text, enroll), strings.Index(guide.text, add); addAt >= 0 && enrollAt > addAt {
+				t.Errorf("enrollment must precede registration in %s", guide.text)
+			}
+			for _, obsolete := range []string{"--config ./bridge.toml", "host enroll --workspace"} {
+				if strings.Contains(guide.text, obsolete) {
+					t.Errorf("obsolete %q in %s", obsolete, guide.text)
+				}
 			}
 		})
 	}

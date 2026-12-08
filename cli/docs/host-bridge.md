@@ -76,6 +76,8 @@ self-reported readiness grants authorization or proves a completed callback.
 
 ## Legacy install migration
 
+Remove the `[router]` table from legacy Python bridge TOML and rerun `anx bridge install`.
+
 `install --dry-run` previews labels/PIDs and registration counts without changing
 services, units or the bridge registry. Identity preflight can refresh existing
 auth caches.

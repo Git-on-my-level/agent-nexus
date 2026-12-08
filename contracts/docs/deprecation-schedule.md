@@ -55,7 +55,7 @@ Each row lists **owner** (code area), **reason** (why the shim exists), **remova
 | Surface | Owner | Reason | Removal gate | References |
 |--------|-------|--------|--------------|------------|
 | Legacy cadence preset strings (`daily`, `weekly`, …) | Contract + core | Interim bridge before cron-only cadence | Stored snapshots migrated; contract may tighten; docs should describe lifecycle using `state`/`q` plus archive/trash, not cadence filters | `anx-schema.yaml` / thread cadence; integration tests under `core/internal/server/*_integration_test.go` |
-| Bridge TOML `[router]` section | Bridge / ops | Older per-agent Python bridge configs could include this section after routing moved into core | The host bridge installer rejects `[router]` in legacy Python TOML. Keep this entry until migration of affected configs is documented or supported. | `cli/internal/app/host_bridge_install.go` (`importPythonBridge`) |
+| Bridge TOML `[router]` section | Bridge / ops | Older per-agent Python bridge configs could include this section after routing moved into core | The host bridge installer rejects `[router]` in legacy Python TOML. See [Legacy install migration](../../cli/docs/host-bridge.md#legacy-install-migration) for the removal step. | `cli/internal/app/host_bridge_install.go` (`importPythonBridge`) |
 
 ## Process
 
