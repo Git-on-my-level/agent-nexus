@@ -112,8 +112,14 @@
       {:else if pending.state === "sending"}Sending…
       {:else}
         <span>{pending.error}</span>
-        {#if onRetry}<button class="text-btn" type="button" onclick={onRetry}
-            >Retry</button
+        {#if onRetry}<button
+            class="text-btn"
+            type="button"
+            title={pending.expired
+              ? "Confirmation window expired; sending again uses a new key and may duplicate."
+              : undefined}
+            onclick={onRetry}
+            >{pending.expired ? "Retry as new" : "Retry"}</button
           >{/if}
         {#if onEdit}<button class="text-btn" type="button" onclick={onEdit}
             >Edit</button

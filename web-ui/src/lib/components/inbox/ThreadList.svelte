@@ -124,13 +124,18 @@
           <button
             class="btn btn-sm"
             type="button"
-            onclick={() => void store.actions.retryPending(key, item.id)}
-            >Retry</button
+            title={item.expired
+              ? "Confirmation window expired; sending again uses a new key and may duplicate."
+              : undefined}
+            onclick={() =>
+              void store.actions.retryPending(key, item.id, {
+                asNew: Boolean(item.expired),
+              })}>{item.expired ? "Retry as new" : "Retry"}</button
           >
           <button
             class="btn btn-sm btn-ghost"
             type="button"
-            onclick={() => store.actions.discardPending(key, item.id)}
+            onclick={() => void store.actions.discardPending(key, item.id)}
             >Discard</button
           >
         </div>

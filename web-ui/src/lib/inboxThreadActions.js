@@ -62,14 +62,15 @@ export function createInboxActions(store) {
     const { workspaceKey, threadId } = splitRowKey(job.key);
     const scope = scopeOf(workspaceKey);
     let target;
+    const createdAt = store.now();
     try {
       target = await store.journal.record(scope, {
         action: job.action,
         workspaceKey,
         threadId,
         body: job.body,
-        createdAt: store.now(),
-        holdUntil: store.now() + UNDO_WINDOW_MS,
+        createdAt,
+        holdUntil: createdAt + UNDO_WINDOW_MS,
       });
     } catch (error) {
       if (job.proposalId) clearPick(job.proposalId);
@@ -91,6 +92,8 @@ export function createInboxActions(store) {
         body: job.text,
         subject: job.body?.subject ?? "",
         payload: job.body,
+        createdAt,
+        expired: false,
         state: "holding",
         action: job.action,
         target,
@@ -256,8 +259,12 @@ export function createInboxActions(store) {
     return dispatch(r.job, r);
   }
 
-  /** Resend any failed pending item (including recovered reply/decide/compose/fork) with its original request_key. */
-  async function retryPending(key, id) {
+  /**
+   * Resend a failed pending item. Within the replay-age window this reuses the
+   * original request_key; expired or unknown-age records refuse same-key retry
+   * and require an explicit `asNew: true` call that mints a fresh request_key.
+   */
+  async function retryPending(key, id, { asNew = false } = {}) {
     const item = (store.pending[key] ?? []).find((p) => p.id === id);
     if (!item || !item.payload) return null;
     const { workspaceKey, threadId } = splitRowKey(key);
@@ -270,24 +277,78 @@ export function createInboxActions(store) {
       compose: (b) => client.compose(b),
     }[item.action];
     if (!send) return null;
+
+    const ageMs =
+      typeof item.createdAt === "number"
+        ? store.now() - item.createdAt
+        : Infinity;
+    const expired = !(ageMs >= 0 && ageMs <= autoRetryMaxAgeMs);
+    if (expired && !asNew) {
+      updatePending(key, id, {
+        expired: true,
+        error:
+          "Confirmation window expired. Use Retry as new to send with a fresh key (may duplicate).",
+      });
+      return null;
+    }
+
+    let payload = item.payload;
+    let nextId = item.id;
+    let nextTarget = item.target;
+    if (expired && asNew) {
+      const freshKey = newRequestKey();
+      const freshCreatedAt = store.now();
+      payload = { ...item.payload, request_key: freshKey };
+      try {
+        nextTarget = await store.journal.record(item.scope, {
+          action: item.action,
+          workspaceKey,
+          threadId,
+          body: payload,
+          createdAt: freshCreatedAt,
+        });
+      } catch (error) {
+        store.showToast(
+          error?.message || "This device could not save the retry.",
+        );
+        return null;
+      }
+      await store.journal.confirm(item.scope, item.target).catch(() => {});
+      nextId = freshKey;
+      updatePending(key, id, {
+        id: nextId,
+        target: nextTarget,
+        payload,
+        createdAt: freshCreatedAt,
+        expired: false,
+      });
+    }
     if (store.banner?.retry?.id === id) store.banner = null;
     return dispatch(
       {
         key,
         action: item.action,
-        body: item.payload,
+        body: payload,
         text: item.body,
         send,
       },
-      { id: item.id, target: item.target, scope: item.scope },
+      { id: nextId, target: nextTarget, scope: item.scope },
     );
   }
 
-  /** Explicitly discard a failed pending item and clear its journal record. */
-  function discardPending(key, id) {
+  /** Explicitly discard a failed pending item only after its journal entry clears. */
+  async function discardPending(key, id) {
     const item = (store.pending[key] ?? []).find((p) => p.id === id);
     if (!item) return;
-    void store.journal.confirm(item.scope, item.target).catch(() => {});
+    try {
+      await store.journal.confirm(item.scope, item.target);
+    } catch (error) {
+      store.showToast(
+        error?.message ||
+          "Could not clear the saved item from this device. Try again.",
+      );
+      return;
+    }
     dropPending(key, id);
     if (store.banner?.retry?.id === id) store.banner = null;
   }
@@ -476,6 +537,9 @@ export function createInboxActions(store) {
                 body: text,
                 subject: rec.body?.subject ?? "",
                 payload: rec.body,
+                createdAt:
+                  typeof rec.createdAt === "number" ? rec.createdAt : null,
+                expired: true,
                 state: "failed",
                 action: rec.action,
                 target: rec.target,
@@ -502,6 +566,9 @@ export function createInboxActions(store) {
                 body: text,
                 subject: rec.body?.subject ?? "",
                 payload: rec.body,
+                createdAt:
+                  typeof rec.createdAt === "number" ? rec.createdAt : null,
+                expired: false,
                 state: "failed",
                 action: rec.action,
                 target: rec.target,

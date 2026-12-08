@@ -126,7 +126,10 @@
       {...slugs}
       pending={p}
       onRetry={p.state === "failed"
-        ? () => void actions.retryPending(row.key, p.id)
+        ? () =>
+            void actions.retryPending(row.key, p.id, {
+              asNew: Boolean(p.expired),
+            })
         : undefined}
       onEdit={p.state === "failed" && p.action === "reply"
         ? () => actions.editFailed(row.key, p.id)
