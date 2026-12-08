@@ -18,10 +18,10 @@ const agent = (id, name, host, wake_state, extra = {}) => ({
 });
 
 const roster = [
-  agent("a1", "a1", "m4-air", "offline"),
-  agent("a2", "a2", "m4-air", "offline"),
+  agent("a1", "a1", "dev-laptop", "offline"),
+  agent("a2", "a2", "dev-laptop", "offline"),
   agent("cl1", "claude", "omi-control-01", "online"),
-  agent("cl2", "claude", "m4-air", "answer_only"),
+  agent("cl2", "claude", "dev-laptop", "answer_only"),
   agent("he", "hermes", "omi-control-01", "online", {
     last_signal_at: "2026-12-08T10:00:00Z",
   }),
@@ -96,7 +96,7 @@ describe("filter and mentions", () => {
       "cl1",
       "cl2",
     ]);
-    expect(mentionMatches(roster, "claude.m4").map((a) => a.id)).toEqual([
+    expect(mentionMatches(roster, "claude.dev").map((a) => a.id)).toEqual([
       "cl2",
     ]);
   });
@@ -142,10 +142,10 @@ describe("filter and mentions", () => {
   });
 
   it("matches and labels a host by its friendly display name", () => {
-    const renamed = agent("r", "codex", "davids-macbook-pro-local", "online", {
-      host_display: "m5-mbp",
+    const renamed = agent("r", "codex", "workstation-pro-local", "online", {
+      host_display: "build-box",
     });
-    expect(matchesAgent(renamed, "m5-mbp")).toBe(true);
-    expect(pickerGroups([renamed]).visible[0].hostLabel).toBe("m5-mbp");
+    expect(matchesAgent(renamed, "build-box")).toBe(true);
+    expect(pickerGroups([renamed]).visible[0].hostLabel).toBe("build-box");
   });
 });

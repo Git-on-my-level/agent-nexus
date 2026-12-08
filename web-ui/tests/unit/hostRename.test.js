@@ -28,12 +28,12 @@ import HostCard from "../../src/lib/components/access/HostCard.svelte";
 const scope = JSON.stringify(["org", "workspace", "human", "actor"]);
 const host = {
   id: "host-one",
-  slug: "davids-macbook-pro-local",
-  display_name: "davids-macbook-pro-local",
+  slug: "workstation-pro-local",
+  display_name: "workstation-pro-local",
   excluded_names: [],
 };
 const target = "host:host-one:rename";
-const label = "Display name for davids-macbook-pro-local";
+const label = "Display name for workstation-pro-local";
 
 afterEach(async () => {
   cleanup();
@@ -52,12 +52,12 @@ it("renames a machine and clears the confirmed draft", async () => {
   const onrename = vi.fn(async () => {});
   const { save } = await openRename({ onrename });
   await fireEvent.input(screen.getByLabelText(label), {
-    target: { value: "  m5-mbp " },
+    target: { value: "  build-box " },
   });
   await waitFor(() => expect(save.disabled).toBe(false));
   await fireEvent.submit(screen.getByLabelText(label).closest("form"));
   await waitFor(() => expect(onrename).toHaveBeenCalledTimes(1));
-  expect(onrename.mock.calls[0][1]).toBe("  m5-mbp ");
+  expect(onrename.mock.calls[0][1]).toBe("  build-box ");
   await waitFor(() => expect(screen.queryByLabelText(label)).toBeNull());
   expect(await loadLocalWork(scope, "draft", target)).toBeNull();
 });
@@ -68,27 +68,27 @@ it("keeps the typed name when the rename is not confirmed", async () => {
   });
   await openRename({ onrename });
   await fireEvent.input(screen.getByLabelText(label), {
-    target: { value: "m5-mbp" },
+    target: { value: "build-box" },
   });
   await fireEvent.submit(screen.getByLabelText(label).closest("form"));
   await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-  expect(screen.getByLabelText(label).value).toBe("m5-mbp");
+  expect(screen.getByLabelText(label).value).toBe("build-box");
   expect(await loadLocalWork(scope, "draft", target)).toEqual({
-    name: "m5-mbp",
+    name: "build-box",
   });
 });
 
 it("offers the slug back once a friendly name is set", async () => {
   const onrename = vi.fn(async () => {});
   render(HostCard, {
-    host: { ...host, display_name: "m5-mbp" },
+    host: { ...host, display_name: "build-box" },
     canManage: true,
     onrename,
   });
-  expect(screen.getAllByText("m5-mbp").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("build-box").length).toBeGreaterThan(0);
   await fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
   const reset = await screen.findByRole("button", {
-    name: "Use davids-macbook-pro-local",
+    name: "Use workstation-pro-local",
   });
   await waitFor(() => expect(reset.disabled).toBe(false));
   await fireEvent.click(reset);

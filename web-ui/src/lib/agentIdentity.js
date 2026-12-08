@@ -152,7 +152,7 @@ export function isRawAgentId(value) {
 
 /**
  * The short, human name a row shows for an owner label: the agent's name
- * without its host (`claude on m4-air` → `claude`), or `fallback` when all
+ * without its host (`claude on dev-laptop` → `claude`), or `fallback` when all
  * there is is a raw id. The full label belongs in the element's title.
  *
  * @param {unknown} label

@@ -20,9 +20,9 @@ const recipientEligible = ` AND COALESCE(a.revoked_at,'')='' AND COALESCE(ha.arc
 // recipientMatch narrows candidates to a case-insensitive substring of the
 // handle, persona name, actor display name, host slug or host display name.
 // The single bound argument is the lowercased query.
-const recipientMatch = ` AND (instr(lower(a.username),?1)>0 OR instr(lower(COALESCE(ha.name,'')),?1)>0
- OR instr(lower(COALESCE(x.display_name,'')),?1)>0 OR instr(lower(COALESCE(h.slug,'')),?1)>0
- OR instr(lower(COALESCE(h.display_name,'')),?1)>0)`
+const recipientMatch = ` AND (instr(anx_unicode_lower(a.username),?1)>0 OR instr(anx_unicode_lower(COALESCE(ha.name,'')),?1)>0
+ OR instr(anx_unicode_lower(COALESCE(x.display_name,'')),?1)>0 OR instr(anx_unicode_lower(COALESCE(h.slug,'')),?1)>0
+ OR instr(anx_unicode_lower(COALESCE(h.display_name,'')),?1)>0)`
 
 // RecipientRoster admits the ranked identities before loading runs or event
 // payloads. Only the explicit picker uses this ordering. Point lookups into

@@ -252,9 +252,9 @@ func TestHostIdentityLifecycle(t *testing.T) {
 	hostStatus(t, status, 401, p)
 	status, p = hostHTTP(t, "PATCH", url+"/hosts/"+id, access, map[string]any{"excluded_names": []string{"codex"}})
 	hostStatus(t, status, 403, p)
-	status, p = hostHTTP(t, "PATCH", url+"/hosts/"+id, admin, map[string]any{"display_name": "  m5-mbp  "})
+	status, p = hostHTTP(t, "PATCH", url+"/hosts/"+id, admin, map[string]any{"display_name": "  build-box  "})
 	hostStatus(t, status, 200, p)
-	if renamed := p["host"].(map[string]any); renamed["display_name"] != "m5-mbp" {
+	if renamed := p["host"].(map[string]any); renamed["display_name"] != "build-box" {
 		t.Fatalf("rename was not trimmed: %#v", renamed)
 	}
 	status, p = hostHTTP(t, "PATCH", url+"/hosts/"+id, admin, map[string]any{"display_name": " "})

@@ -62,7 +62,7 @@
   // none there.
   let ownerRef = $derived(initiative.owner || plan?.owner || "");
   // A row shows the short name ("claude", never "agent_7402d7a4-…" or
-  // "claude on m4-air"); the full label is the hover.
+  // "claude on dev-laptop"); the full label is the hover.
   let owner = $derived.by(() => {
     if (!ownerRef) return null;
     const full = actorDisplayLabel(

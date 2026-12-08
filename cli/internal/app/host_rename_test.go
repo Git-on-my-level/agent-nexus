@@ -14,8 +14,8 @@ func TestHostRenameParse(t *testing.T) {
 		args            []string
 		target, display string
 	}{
-		{[]string{"davids-macbook-pro-local", "  m5-mbp "}, "davids-macbook-pro-local", "m5-mbp"},
-		{[]string{"m5-mbp", "--clear"}, "m5-mbp", ""},
+		{[]string{"workstation-local", "  build-box "}, "workstation-local", "build-box"},
+		{[]string{"build-box", "--clear"}, "build-box", ""},
 		{[]string{"--clear", "host-1"}, "host-1", ""},
 		{[]string{"host-1", ""}, "host-1", ""},
 	} {
@@ -36,13 +36,13 @@ func TestHostRenameWithAdminBearer(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"host", "rename", "davids-macbook-pro-local", "m5-mbp"}, "m5-mbp"},
-		{[]string{"host", "rename", "davids-macbook-pro-local", "--clear"}, ""},
+		{[]string{"host", "rename", "workstation-local", "build-box"}, "build-box"},
+		{[]string{"host", "rename", "workstation-local", "--clear"}, ""},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			seen := false
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != "PATCH" || r.URL.Path != "/hosts/davids-macbook-pro-local" || r.Header.Get("Authorization") != "Bearer admin-test" {
+				if r.Method != "PATCH" || r.URL.Path != "/hosts/workstation-local" || r.Header.Get("Authorization") != "Bearer admin-test" {
 					t.Errorf("unexpected request: %s %s auth=%q", r.Method, r.URL.Path, r.Header.Get("Authorization"))
 				}
 				var body map[string]any
@@ -51,7 +51,7 @@ func TestHostRenameWithAdminBearer(t *testing.T) {
 				}
 				seen = true
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"host":{"id":"host-1","slug":"davids-macbook-pro-local","display_name":"m5-mbp"}}`))
+				_, _ = w.Write([]byte(`{"host":{"id":"host-1","slug":"workstation-local","display_name":"build-box"}}`))
 			}))
 			defer server.Close()
 			a := newTestApp(t)
@@ -81,7 +81,7 @@ func TestHostRenameOtherHostNeedsAdmin(t *testing.T) {
 		t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 	}))
 	defer server.Close()
-	out := runCLIForTest(t, t.TempDir(), map[string]string{"ANX_BASE_URL": server.URL}, nil, []string{"--json", "--as", "generic", "host", "rename", "some-other-host", "m1-studio"})
+	out := runCLIForTest(t, t.TempDir(), map[string]string{"ANX_BASE_URL": server.URL}, nil, []string{"--json", "--as", "generic", "host", "rename", "some-other-host", "studio-box"})
 	payload := assertEnvelopeError(t, out)
 	if code := asMap(payload["error"])["code"]; code != "host_rename_requires_admin" {
 		t.Fatalf("wrong error: %s", out)
@@ -95,10 +95,10 @@ func TestHostRenameSelfUsesHostProof(t *testing.T) {
 			t.Errorf("expected a host-proof PATCH: %s %s", r.Method, r.URL.Path)
 		}
 		seen = true
-		_, _ = w.Write([]byte(`{"host":{"id":"host-test","display_name":"m5-mbp"}}`))
+		_, _ = w.Write([]byte(`{"host":{"id":"host-test","display_name":"build-box"}}`))
 	}))
 	defer server.Close()
-	out := runCLIForTest(t, t.TempDir(), map[string]string{"ANX_BASE_URL": server.URL}, nil, []string{"--json", "--as", "generic", "host", "rename", "host-test", "m5-mbp"})
+	out := runCLIForTest(t, t.TempDir(), map[string]string{"ANX_BASE_URL": server.URL}, nil, []string{"--json", "--as", "generic", "host", "rename", "host-test", "build-box"})
 	if !seen || !strings.Contains(out, `"ok": true`) {
 		t.Fatalf("self rename failed: %s", out)
 	}

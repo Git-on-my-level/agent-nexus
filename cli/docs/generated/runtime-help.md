@@ -5493,8 +5493,8 @@ Local Help: host rename
 - Summary: Give a machine a friendly display name (at most 120 characters, trimmed) that Agents, Inbox and pickers show instead of its slug. An empty name or --clear restores the slug; the slug, handles and host key never change. A human auth-admin ANX_ACCESS_TOKEN may rename any host; without one, this machine renames only itself with its host-key proof.
 - Quick start: anx host rename <host-id-or-slug> <display-name>
 - Examples:
-  - `anx host rename davids-macbook-pro-local m5-mbp`
-  - `anx host rename m5-mbp --clear`
+  - `anx host rename workstation-local build-box`
+  - `anx host rename build-box --clear`
 
 Flags:
   <host-id-or-slug>            Accepted by host rename.

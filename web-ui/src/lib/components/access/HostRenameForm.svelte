@@ -12,7 +12,7 @@
 
   /**
    * Inline rename for one machine: a friendly display name (for example
-   * `m5-mbp`) that Agents, Inbox and pickers show instead of the enrolled
+   * `build-box`) that Agents, Inbox and pickers show instead of the enrolled
    * slug. Empty restores the slug; the slug and host ID never change.
    *
    * The text is a device draft under `host:<id>:rename`, checkpointed before

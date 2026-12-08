@@ -25,13 +25,17 @@ describe("parseAgentIdentity", () => {
     });
     // A display that merely ends in "on <something else>" keeps its words.
     expect(
-      parseAgentIdentity({ display: "lights on staging", host: "m4-air" }).name,
+      parseAgentIdentity({ display: "lights on staging", host: "dev-laptop" })
+        .name,
     ).toBe("lights on staging");
   });
 
   it("matches the host suffix case-insensitively", () => {
     expect(
-      parseAgentIdentity({ display: "Hermes on M4-Air", host: "m4-air" }).name,
+      parseAgentIdentity({
+        display: "Hermes on Dev-Laptop",
+        host: "dev-laptop",
+      }).name,
     ).toBe("Hermes");
   });
 
@@ -74,7 +78,7 @@ describe("parseAgentIdentity", () => {
 
 describe("shortHost", () => {
   it("drops generic suffixes and DNS tails", () => {
-    expect(shortHost("davids-macbook-pro-local")).toBe("davids-macbook-pro");
+    expect(shortHost("workstation-pro-local")).toBe("workstation-pro");
     expect(shortHost("box.local")).toBe("box");
     expect(shortHost("build.tail1234.ts.net")).toBe("build");
     expect(shortHost("api.example.com")).toBe("api");
@@ -83,8 +87,8 @@ describe("shortHost", () => {
   });
 
   it("prefers a host display name that differs from the slug", () => {
-    expect(shortHost("davids-macbook-pro-local", "m5-mbp")).toBe("m5-mbp");
-    expect(shortHost("m4-air", "M4-AIR")).toBe("m4-air");
+    expect(shortHost("workstation-pro-local", "build-box")).toBe("build-box");
+    expect(shortHost("dev-laptop", "DEV-LAPTOP")).toBe("dev-laptop");
   });
 });
 

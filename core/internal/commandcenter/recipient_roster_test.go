@@ -54,7 +54,7 @@ func TestRecipientRosterPageSearchesAndCounts(t *testing.T) {
 	for _, q := range []string{
 		`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<150) INSERT INTO actors(id,display_name,tags_json,created_at,metadata_json) SELECT printf('actor-%03d',i),'agent','[]','2026-01-01','{}' FROM n`,
 		`INSERT INTO agents(id,username,actor_id,created_at,updated_at,metadata_json) SELECT id,id,id,'2026-01-01','2026-01-01','{}' FROM actors WHERE id LIKE 'actor-%'`,
-		`INSERT INTO hosts(id,slug,display_name,os_user,hostname,discovered_adapters_json,created_at) VALUES('h','davids-macbook-pro-local','m5-mbp','test','host','[]','2026-01-01')`,
+		`INSERT INTO hosts(id,slug,display_name,os_user,hostname,discovered_adapters_json,created_at) VALUES('h','workstation-pro-local','Build-Box Café','test','host','[]','2026-01-01')`,
 		`INSERT INTO host_agents(host_id,name,agent_id,identity_kind) VALUES('h','codex','actor-150','derived'),('h','claude','actor-149','derived')`,
 		`UPDATE host_agents SET archived_at='2026-12-01' WHERE name='claude'`,
 		`UPDATE agents SET revoked_at='2026-12-01' WHERE id='actor-001'`,
@@ -71,12 +71,12 @@ func TestRecipientRosterPageSearchesAndCounts(t *testing.T) {
 	if len(rows) != 100 || total != 148 {
 		t.Fatalf("unfiltered page: rows=%d total=%d", len(rows), total)
 	}
-	for _, q := range []string{"  M5-MBP ", "macbook", "codex"} {
+	for _, q := range []string{"  BUILD-BOX ", "café", "CAFÉ", "workstation", "codex"} {
 		rows, total, err = s.RecipientRosterPage(ctx, now, 100, q)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(rows) != 1 || total != 1 || rows[0].ID != "actor-150" || rows[0].HostDisplay == nil || *rows[0].HostDisplay != "m5-mbp" {
+		if len(rows) != 1 || total != 1 || rows[0].ID != "actor-150" || rows[0].HostDisplay == nil || *rows[0].HostDisplay != "Build-Box Café" {
 			t.Fatalf("%q: rows=%v total=%d", q, rows, total)
 		}
 	}
