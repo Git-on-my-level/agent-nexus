@@ -87,8 +87,8 @@ const ROSTER_MODEL = {
 };
 
 describe("AgentRosterRow", () => {
-  it("lists a host-derived agent once, handle on the title", () => {
-    const { container, getByText } = render(AgentRosterRow, {
+  it("lists a host-derived agent once: name, then its machine as a tag", () => {
+    const { container } = render(AgentRosterRow, {
       agent: {
         id: "agent-priya",
         handle: "priya.dev-host",
@@ -98,7 +98,12 @@ describe("AgentRosterRow", () => {
       model: ROSTER_MODEL,
       href: "/agents/priya.dev-host",
     });
-    expect(getByText("priya on dev-host")).toBeTruthy();
+    const link = container.querySelector("[data-agent-link]");
+    expect(link?.textContent?.trim()).toBe("priya");
+    expect(container.querySelector(".pg-tag")?.textContent?.trim()).toBe(
+      "dev-host",
+    );
+    expect(container.textContent).not.toContain("on dev-host");
     expect(container.querySelector("[data-agent-handle]")).toBeNull();
     expect(
       container.querySelector("[data-agent-link]")?.getAttribute("title"),

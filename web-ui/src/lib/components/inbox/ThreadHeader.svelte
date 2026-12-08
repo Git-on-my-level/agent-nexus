@@ -9,7 +9,12 @@
   import { rowKey } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
 
-  /** @type {{ row: any, now: number, variant?: "desktop" | "mobile" }} */
+  /**
+   * `desktop`: the bar above the reader (back, crumbs, actions).
+   * `mobile`: the crumbs alone, above the title on phones.
+   * `status`: the due/waiting line under the title, on every width.
+   * @type {{ row: any, now: number, variant?: "desktop" | "mobile" | "status" }}
+   */
   let { row, now, variant = "desktop" } = $props();
 
   const { store, actions, openMenu } = inboxContext();
@@ -33,6 +38,8 @@
 </script>
 
 {#snippet crumbs(cls)}
+  <!-- Line 1: where the thread lives. The initiative title is the crumb
+       that matters, so it keeps at least 12ch and the rest give way. -->
   <div class="thread-crumbs {cls}">
     {#if showWs}
       <span class="ws-tag">
@@ -44,44 +51,60 @@
       {#if showWs}<Icon name="chevR" class="crumb-sep" />{/if}
       {#if hasContext}
         <button
-          class="crumb-link"
+          class="crumb-link is-initiative"
           type="button"
-          title="Open initiative"
+          title={row.subject_item.title}
           onclick={() => (store.drawer = true)}>{row.subject_item.title}</button
         >
       {:else}
-        <span class="crumb-link">{row.subject_item.title}</span>
+        <span class="crumb-link is-initiative" title={row.subject_item.title}
+          >{row.subject_item.title}</span
+        >
       {/if}
     {/if}
     {#if row.spawned_from?.thread_id}
       {#if showWs || row.subject_item?.title}<span class="sep">·</span>{/if}
-      <button class="crumb-link" type="button" onclick={openParent}
-        >Split from {row.spawned_from.subject}</button
+      <button
+        class="crumb-link"
+        type="button"
+        title="Split from {row.spawned_from.subject}"
+        onclick={openParent}>Split from {row.spawned_from.subject}</button
       >
-    {/if}
-    {#if due}
-      {#if hasLead}<span class="sep">·</span>{/if}
-      <span class="crumb-due" class:tone-danger={due.tone === "danger"}
-        ><Icon name="clock" />{due.text}</span
-      >
-    {/if}
-    {#if wait}
-      {#if hasLead || due}<span class="sep">·</span>{/if}
-      <span class="crumb-state"><i class="dot {wait.dot}"></i>{wait.head}</span>
-    {:else if row.mailbox === "snoozed" && row.snoozed_until}
-      {#if hasLead || due}<span class="sep">·</span>{/if}
-      <span class="crumb-state"
-        >Snoozed until {stampTime(row.snoozed_until, now)}</span
-      >
-    {:else if row.mailbox === "done"}
-      {#if hasLead || due}<span class="sep">·</span>{/if}
-      <span class="crumb-state">Resolved</span>
     {/if}
   </div>
 {/snippet}
 
+{#snippet status()}
+  <!-- Line 2, under the title: about the thread, not navigation. -->
+  {#if due || wait || (row.mailbox === "snoozed" && row.snoozed_until) || row.mailbox === "done"}
+    <p class="thread-status" data-component="ThreadStatus">
+      {#if due}
+        <span class="crumb-due" class:tone-danger={due.tone === "danger"}
+          ><Icon name="clock" />{due.text}</span
+        >
+      {/if}
+      {#if wait}
+        {#if due}<span class="sep">·</span>{/if}
+        <span class="crumb-state"
+          ><i class="dot {wait.dot}"></i>{wait.head}</span
+        >
+      {:else if row.mailbox === "snoozed" && row.snoozed_until}
+        {#if due}<span class="sep">·</span>{/if}
+        <span class="crumb-state"
+          >Snoozed until {stampTime(row.snoozed_until, now)}</span
+        >
+      {:else if row.mailbox === "done"}
+        {#if due}<span class="sep">·</span>{/if}
+        <span class="crumb-state">Resolved</span>
+      {/if}
+    </p>
+  {/if}
+{/snippet}
+
 {#if variant === "mobile"}
-  {@render crumbs("mobile-only")}
+  {#if hasLead}{@render crumbs("mobile-only")}{/if}
+{:else if variant === "status"}
+  {@render status()}
 {:else}
   <header class="thread-header" data-component="ThreadHeader">
     <div class="thread-header-in reading-col">

@@ -114,13 +114,20 @@ test("machine bridge liveness ages, recovers and stays distinct from wake covera
     );
     await expect(badge("zero")).toHaveAttribute("data-bridge-state", "live");
     await expect(badge("live")).toContainText("Live on bridge");
-    await badge("live").locator("summary").click();
-    await expect(badge("live")).toContainText("File sync");
-    await expect(badge("none")).toContainText("anx bridge install");
-    await expect(badge("live")).not.toContainText("anx bridge install");
-    await expect(
-      page.locator('[data-agent-bridge="offline"]').first(),
-    ).toBeVisible();
+    // Setup is said once, behind "Set up N", naming the machines that need
+    // it; no machine chip repeats the command or the explanation.
+    const setupToggle = page.locator("[data-bridge-setup-toggle]");
+    await expect(setupToggle).toHaveText("Set up 2 ›");
+    await expect(page.getByText("anx bridge install")).toHaveCount(0);
+    await setupToggle.click();
+    const setup = page.locator("[data-bridge-setup]");
+    await expect(setup).toContainText("anx bridge install");
+    await expect(setup).toContainText("Machine none");
+    await expect(setup).toContainText("Machine stale");
+    await expect(setup).not.toContainText("Machine live");
+    await expect(page.getByText("anx bridge install")).toHaveCount(1);
+    // Bridge trouble is carried by the machine tag, not a glyph on each row.
+    await expect(page.locator("[data-agent-bridge]")).toHaveCount(0);
     expect(batches.some((ids) => ids.length === 4)).toBe(true);
     await page.clock.fastForward(121000);
     await expect(badge("live")).toHaveAttribute("data-bridge-state", "stale");

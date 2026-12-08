@@ -311,32 +311,40 @@ test("roster groups agents by derived state and hands asks to Inbox", async ({
   await page.goto(`${BASE}/agents`);
   const roster = page.locator("[data-agents-roster]");
   await expect(roster).toBeVisible();
-  // "Stale" is reserved for a silence with work riding on it; an agent that
-  // is simply not running is offline, and one that never checked in is folded
-  // into a counted group rather than listed beside working agents.
-  await expect(roster.locator("section > h2")).toHaveText([
+  // Waiting, working and idle lead; everything not running (stale,
+  // offline, never checked in) folds behind one counted row.
+  await expect(roster.locator(".pg-section-head")).toHaveText([
     /Waiting on you\s*1/,
     /Working\s*1/,
     /Idle\s*1/,
-    /Stale\s*1/,
-    /Offline\s*1/,
   ]);
   await expect(page.locator("[data-agent-summary]")).toContainText(
     "1 waiting on you",
   );
   // Five agents that exist in practice; the never-run identity is counted apart.
   await expect(page.locator("[data-agent-summary]")).toContainText("5 agents");
-  const folded = page.locator('[data-agents-fold="inactive"]');
-  await expect(folded).toContainText("Inactive identities");
-  await expect(folded).toContainText("(1)");
+  const folded = page.locator('[data-agents-fold="quiet"]');
+  await expect(folded).toContainText("Show 3 quiet agents");
+  await expect(folded).toContainText(
+    "1 stale · 1 offline · 1 never checked in",
+  );
   // Folded shut: its rows are not on the first screen.
   await expect(
     page.locator('[data-agent-row="release-bot.workstation-a"]'),
   ).toBeHidden();
-  await expect(page.locator('[data-agent-dot="stale"]').first()).toBeVisible();
+  await expect(
+    page.locator('[data-agent-row="builder.workstation-a"]'),
+  ).toBeHidden();
 
   const working = page.locator('[data-agent-row="codex.workstation-a"]');
-  await expect(working).toContainText("codex sol");
+  // One line: the name, its machine once as a tag, never "on <host>" again.
+  await expect(working.locator("[data-agent-link]")).toHaveText("codex");
+  await expect(working).not.toContainText("codex on workstation-a");
+  // Handle and runtime ride on the name's tooltip.
+  await expect(working.locator("[data-agent-link]")).toHaveAttribute(
+    "title",
+    /codex sol/,
+  );
   await expect(working).toContainText("Parry window at 120 ms");
   await expect(working).toContainText("14m");
 
@@ -354,18 +362,45 @@ test("roster groups agents by derived state and hands asks to Inbox", async ({
   // The roster never answers: no response controls on the page.
   await expect(page.getByRole("button", { name: /Send/ })).toHaveCount(0);
 
+  await folded.getByRole("button", { name: /Show 3 quiet agents/ }).click();
   // Silence only reads as an alarm where something is waiting on it.
+  await expect(page.locator('[data-agent-dot="stale"]').first()).toBeVisible();
   await expect(
     page.locator('[data-agent-row="builder.workstation-a"]'),
   ).toContainText("No signal for 2d 2h on this initiative");
   await expect(
     page.locator('[data-agent-row="packager.workstation-a"]'),
   ).toContainText("Not running");
-
-  await folded.locator("summary").click();
   await expect(
     page.locator('[data-agent-row="release-bot.workstation-a"]'),
   ).toContainText("Never checked in");
+});
+
+test("roster filters by text and the All view lists every agent", async ({
+  page,
+}) => {
+  await installAgentsApi(page);
+  await page.goto(`${BASE}/agents`);
+  await expect(page.locator("[data-agents-roster]")).toBeVisible();
+
+  await page.keyboard.press("/");
+  const filter = page.getByRole("searchbox", { name: "Filter agents" });
+  await expect(filter).toBeFocused();
+  await filter.fill("pack");
+  // A filter shows its quiet matches unfolded rather than hiding them.
+  await expect(
+    page.locator('[data-agent-row="packager.workstation-a"]'),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-agent-row="codex.workstation-a"]'),
+  ).toHaveCount(0);
+  await filter.press("Escape");
+  await expect(filter).toHaveValue("");
+
+  await page.getByRole("button", { name: /^All \d+/ }).click();
+  await expect(
+    page.locator('[data-agent-row="release-bot.workstation-a"]'),
+  ).toBeVisible();
 });
 
 test("roster keys move, open and hand off to Inbox", async ({ page }) => {
@@ -399,9 +434,13 @@ test("agent page shows work, runs and notes, with credentials aside", async ({
 }) => {
   await installAgentsApi(page);
   await page.goto(`${BASE}/agents/codex.workstation-a`);
+  // The host prints once, as a tag beside the name.
   await expect(
-    page.getByRole("heading", { name: "codex on workstation-a" }),
+    page.getByRole("heading", { name: "codex", exact: true }),
   ).toBeVisible();
+  await expect(page.locator("[data-agent-header] .pg-tag")).toHaveText(
+    "workstation-a",
+  );
   await expect(page.locator("[data-agent-state-label]")).toHaveText("Working");
   const run = page.locator('[data-run-id="run-1"]');
   await expect(run).toContainText("exec-7f3a");

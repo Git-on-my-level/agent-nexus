@@ -1,78 +1,13 @@
-/* Threaded Inbox: Tokens, primitives, menus, forms, modals and toast.
+/* Threaded Inbox: primitives, menus, forms, modals and toast.
    Ported from the north-star prototype. Every rule is
    scoped under the .nx root so nothing leaks into the rest of the app.
-   Colour tokens come from app.css (light and dark). */
+   Type, space, radius, motion and z tokens live on :root in
+   $lib/styles/tokens.css; colour tokens come from app.css. Only the
+   Inbox's own layout widths stay here. */
 .nx {
-  --font-serif:
-    ui-serif, "New York", "Iowan Old Style", "Charter", Georgia, serif;
-  --font-mono:
-    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-ui: 13.5px;
-  --text-md: 14px;
-  --text-body: 15px;
-  --text-lg: 17px;
-  --text-xl: 21px;
-  --text-2xl: 24px;
-
-  --leading-tight: 1.24;
-  --leading-snug: 1.4;
-  --leading-normal: 1.5;
-  --leading-prose: 1.55;
-  --weight-regular: 400;
-  --weight-medium: 500;
-  --weight-semibold: 600;
-  --tracking-tight: -0.012em;
-
-  --space-2: 2px;
-  --space-4: 4px;
-  --space-6: 6px;
-  --space-8: 8px;
-  --space-10: 10px;
-  --space-12: 12px;
-  --space-14: 14px;
-  --space-16: 16px;
-  --space-20: 20px;
-  --space-24: 24px;
-  --space-32: 32px;
-  --space-40: 40px;
-
-  --radius-xs: 5px;
-  --radius-sm: 7px;
-  --radius-md: 9px;
-  --radius-lg: 12px;
-  --radius-xl: 15px;
-  --radius-full: 999px;
-
   --rail-w: 208px;
-  --list-w: 320px;
-  --measure: 664px;
+  --list-w: clamp(320px, 26vw, 400px);
   --reader-pad: 44px;
-  --bar-h: 44px;
-  --control-sm: 26px;
-  --control-md: 30px;
-  --control-lg: 36px;
-  --icon: 15px;
-  --icon-sm: 13px;
-  --icon-stroke: 1.5;
-  --dot: 7px;
-
-  --dur-1: 120ms;
-  --dur-2: 180ms;
-  --dur-3: 280ms;
-  --dur-4: 420ms;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-
-  --z-reader: 30;
-  --z-scrim: 50;
-  --z-drawer: 55;
-  --z-rail: 60;
-  --z-modal: 150;
-  --z-toast: 160;
-  --z-popover: 200;
 }
 
 .nx .icon {

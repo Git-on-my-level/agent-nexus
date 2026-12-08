@@ -1,6 +1,6 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { agentName, waitState } from "$lib/inboxThreadModel.js";
+  import { agentLabel, waitState } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
 
   /** @type {{ now: number }} */
@@ -58,7 +58,7 @@
             <span class="inbox-zero-row-text">
               <span class="inbox-zero-row-subject">{row.subject}</span>
               <span class="inbox-zero-row-meta">
-                <span translate="no">{agentName(row.owner_agent)}</span><span
+                <span translate="no">{agentLabel(row.owner_agent)}</span><span
                   class="sep">·</span
                 ><span class={w.tone ? `tone-${w.tone}` : ""}>{w.row}</span>
               </span>

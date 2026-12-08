@@ -1,10 +1,7 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import {
-    agentName,
-    presenceOf,
-    snoozePresets,
-  } from "$lib/inboxThreadModel.js";
+  import { agentLabel, snoozePresets } from "$lib/inboxThreadModel.js";
+  import AgentPicker from "./AgentPicker.svelte";
   import { copyText } from "$lib/clipboard.js";
   import InboxMenu from "./InboxMenu.svelte";
   import { inboxContext } from "./inboxContext.js";
@@ -14,12 +11,19 @@
    * opened from the sliding mobile rail still positions against the viewport.
    * `ui.menu` = { kind, anchor, data }.
    */
-  const { store, actions, ui, closeMenu, links, theme } = inboxContext();
+  const { store, actions, ui, closeMenu, links, theme, me } = inboxContext();
 
   const menu = $derived(ui.menu);
   const data = $derived(menu?.data ?? {});
   const row = $derived(data.key ? store.rowByKey(data.key) : store.selectedRow);
-  const agents = $derived(row ? store.agentsFor(row.workspaceKey) : []);
+  const agents = $derived(
+    data.workspaceKey
+      ? store.agentsFor(data.workspaceKey)
+      : row
+        ? store.agentsFor(row.workspaceKey)
+        : [],
+  );
+  const PICKERS = new Set(["to", "mention", "compose-to"]);
   const recipient = $derived(row ? store.recipientFor(row.key) : null);
   const FILTERS = [
     { id: "unread", label: "Unread", sub: "" },
@@ -59,7 +63,8 @@
     onClose={closeMenu}
     align={data.align ?? "left"}
     up={Boolean(data.up)}
-    keepFocus={Boolean(data.keepFocus)}
+    keepFocus={Boolean(data.keepFocus) || PICKERS.has(menu.kind)}
+    variant={PICKERS.has(menu.kind) ? "picker" : ""}
   >
     {#if menu.kind === "snooze"}
       <div class="menu-label">Snooze until</div>
@@ -119,66 +124,49 @@
         <Icon name="link" /><span class="menu-item-text">Copy link</span>
       </button>
     {:else if menu.kind === "to" && row}
-      <div class="menu-label">Send to</div>
-      {#each agents as a (a.id)}
-        {@const on = a.id === recipient?.id}
-        <button
-          class="menu-item"
-          type="button"
-          role="menuitemradio"
-          aria-checked={on}
-          onclick={() => setTo(a.id)}
-        >
-          <span class="menu-item-text">
-            <span class="menu-agent"
-              ><i class="dot {presenceOf(a).dot}"></i><span translate="no"
-                >{agentName(a)}</span
-              >{#if a.host}<span class="host">on {a.host}</span>{/if}</span
-            >
-            <span class="menu-item-sub">{presenceOf(a).label}</span>
-          </span>
-          {#if on}<Icon name="check" class="is-check" />{/if}
-        </button>
-      {/each}
-      {#if recipient && row.owner_agent?.id && recipient.id !== row.owner_agent.id}
-        <div class="menu-sep"></div>
-        <button
-          class="menu-item"
-          type="button"
-          role="menuitem"
-          onclick={() => act(() => void actions.reroute(recipient.id, row.key))}
-        >
-          <Icon name="handoff" /><span class="menu-item-text"
-            >Make {agentName(recipient)} the owner<span class="menu-item-sub"
-              >Future replies go there too</span
-            ></span
-          >
-        </button>
-      {/if}
+      <AgentPicker
+        {agents}
+        selectedId={recipient?.id ?? ""}
+        ownerId={row.owner_agent?.id ?? ""}
+        onPick={setTo}
+      >
+        {#snippet footer()}
+          {#if recipient && row.owner_agent?.id && recipient.id !== row.owner_agent.id}
+            <div class="picker-actions">
+              <button
+                class="menu-item"
+                type="button"
+                role="menuitem"
+                onclick={() =>
+                  act(() => void actions.reroute(recipient.id, row.key))}
+              >
+                <Icon name="handoff" /><span class="menu-item-text"
+                  >Make {agentLabel(recipient)} the owner<span
+                    class="menu-item-sub">Future replies go there too</span
+                  ></span
+                >
+              </button>
+            </div>
+          {/if}
+        {/snippet}
+      </AgentPicker>
+    {:else if menu.kind === "compose-to"}
+      <AgentPicker
+        {agents}
+        selectedId={data.selectedId ?? ""}
+        onPick={(id) => {
+          data.onPick?.(id);
+          closeMenu(true);
+        }}
+      />
     {:else if menu.kind === "mention"}
-      <div class="menu-label">Loop someone in</div>
-      {#each data.ids ?? [] as id, i (id)}
-        {@const a = agents.find((x) => x.id === id)}
-        <button
-          class="menu-item"
-          class:is-active={i === data.idx}
-          type="button"
-          role="menuitem"
-          tabindex="-1"
-          onmousedown={(event) => event.preventDefault()}
-          onclick={() => data.onPick?.(id)}
-        >
-          <Icon name="at" />
-          <span class="menu-item-text"
-            ><span class="menu-agent"
-              ><span translate="no">{agentName(a)}</span>{#if a?.host}<span
-                  class="host">on {a.host}</span
-                >{/if}</span
-            ></span
-          >
-          <i class="dot {presenceOf(a).dot}"></i>
-        </button>
-      {/each}
+      <AgentPicker
+        {agents}
+        mode="mention"
+        ids={data.ids ?? []}
+        activeIndex={data.idx ?? 0}
+        onPick={(id) => data.onPick?.(id)}
+      />
     {:else if menu.kind === "filter"}
       <div class="menu-label">Show only</div>
       {#each FILTERS as f (f.id)}
@@ -219,6 +207,15 @@
         </button>
       {/if}
     {:else if menu.kind === "rail-more"}
+      <div class="menu-account">
+        <span class="avatar is-me" aria-hidden="true">{me.initials}</span>
+        <span class="menu-item-text"
+          ><span class="menu-account-name" translate="no">{me.name}</span
+          >{#if me.secondary}<span class="menu-item-sub">{me.secondary}</span
+            >{/if}</span
+        >
+      </div>
+      <div class="menu-sep"></div>
       {#each links.more ?? [] as item (item.href)}
         <a
           class="menu-item"

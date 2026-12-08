@@ -37,6 +37,7 @@ Two primary destinations: **Inbox** (flat threads of messages and inline decisio
 
 - Hosted workspace API is a two-hop BFF under `/ws/{org}/{workspace}/...`. Shared API changes start in [../contracts/AGENTS.md](../contracts/AGENTS.md).
 - Treat Command and Control as equivalent modifiers. Hint labels come from `src/lib/keyboardHints.js`. Inbox thread keys belong to `InboxShell`.
+- New page UI uses the shared surfaces (`src/lib/components/page/`, `src/lib/styles/surfaces.css`) and semantic Tailwind colours (`text-secondary`, `bg-sunken`, `border-hairline`). No new `bg-bg-soft` bordered containers. Agent names go through `src/lib/agentIdentity.js` so a host never prints twice.
 
 ## Validation
 

@@ -1,8 +1,9 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
+  import HostTag from "$lib/components/page/HostTag.svelte";
+  import { parseAgentIdentity } from "$lib/agentIdentity.js";
   import {
-    agentName,
     deadlineCue,
     initials,
     isOpenProposal,
@@ -29,6 +30,7 @@
    *   organizationSlug?: string,
    *   workspaceSlug?: string,
    *   optionsEl?: HTMLElement | null,
+   *   showHost?: boolean,
    * }}
    */
   let {
@@ -40,7 +42,10 @@
     organizationSlug = "",
     workspaceSlug = "",
     optionsEl = $bindable(null),
+    showHost = true,
   } = $props();
+
+  const who = $derived(parseAgentIdentity(entry.actor ?? {}));
 
   const { store, actions } = inboxContext();
 
@@ -100,11 +105,11 @@
 {#snippet byline(verb)}
   <div class="byline">
     <span class="avatar" aria-hidden="true"
-      >{initials(agentName(entry.actor)).slice(0, 1)}</span
+      >{initials(who.name).slice(0, 1)}</span
     >
-    <span class="byline-who" translate="no">{agentName(entry.actor)}</span>
-    {#if entry.actor?.host}<span class="byline-host" translate="no"
-        >{entry.actor.host}</span
+    <span class="byline-who" translate="no" title={who.full}>{who.name}</span>
+    {#if showHost && who.host}<span class="byline-host"
+        ><HostTag host={who.host} /></span
       >{/if}
     <span class="byline-what">{verb}</span>
     <time datetime={entry.created_at}>{stampTime(entry.created_at, now)}</time>

@@ -67,6 +67,15 @@
       "setPrincipalGrants": 1
     }
   },
+  "lib/components/agents/AgentIdentityAside.svelte": {
+    "classification": "stage-2",
+    "reason": "TODO: host edits and principal revocation require original intent/base/authority recovery.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "patchHost": 1,
+      "revokePrincipal": 1
+    }
+  },
   "lib/components/onboarding/WorkspaceTour.svelte": {
     "classification": "stage-2",
     "reason": "TODO: enrollment token creation and cleanup need private-result and original-receipt design.",
@@ -215,15 +224,6 @@
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
       "createActor": 2
-    }
-  },
-  "routes/o/[organization]/w/[workspace]/agents/[agentId]/+page.svelte": {
-    "classification": "stage-2",
-    "reason": "TODO: host edits and principal revocation require original intent/base/authority recovery.",
-    "followup": "durable-user-work.md#stage-2-handoff",
-    "references": {
-      "patchHost": 1,
-      "revokePrincipal": 1
     }
   },
   "routes/o/[organization]/w/[workspace]/events/+page.svelte": {

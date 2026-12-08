@@ -1,0 +1,293 @@
+/* Threaded Inbox: the compact agent picker (To menu, @ menu, New thread
+   recipient) and the quiet offline dot. Scoped under .nx like the rest. */
+
+.nx .dot.is-off {
+  box-shadow: inset 0 0 0 1.5px var(--text-tertiary);
+  background: transparent;
+}
+
+.nx .menu.is-picker {
+  width: 320px;
+  min-width: 280px;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: min(60vh, 440px);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.nx .menu.is-picker > .picker {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.nx .picker-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-4) 0;
+  background: var(--bg-elevated);
+}
+.nx .picker-head .menu-label {
+  flex: none;
+}
+.nx .picker-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  margin: var(--space-4) var(--space-4) 0 auto;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--text-tertiary);
+}
+.nx .picker-filter .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.nx .picker-filter input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  outline: none;
+}
+.nx .picker-filter:focus-within {
+  box-shadow: 0 0 0 2px var(--accent-bg-strong);
+}
+.nx .picker-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+  overscroll-behavior: contain;
+}
+.nx .picker-group {
+  padding: var(--space-8) var(--space-10) var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.nx .menu-item.picker-row,
+.nx .menu-item.picker-fold {
+  display: grid;
+  grid-template-columns: 14px minmax(0, auto) auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-8);
+  min-height: 32px;
+  height: 32px;
+  padding: 0 var(--space-10);
+  white-space: nowrap;
+}
+.nx .menu-item.picker-fold {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  color: var(--text-secondary);
+}
+.nx .picker-row .dot,
+.nx .picker-fold .dot {
+  justify-self: center;
+}
+.nx .picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+.nx .picker-fold .picker-name {
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
+}
+.nx .picker-trail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-6);
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.nx .picker-working {
+  color: var(--status-ok);
+}
+.nx .picker-empty {
+  margin: 0;
+  padding: var(--space-10);
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+}
+.nx .picker-foot {
+  margin: 0;
+  padding: var(--space-6) var(--space-12) var(--space-8);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  background: var(--bg-elevated);
+}
+.nx .picker > .menu-sep:last-of-type {
+  margin-top: 0;
+}
+.nx .picker-actions {
+  padding: 0 var(--space-4) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+.nx .picker-actions .menu-item {
+  margin-top: var(--space-4);
+}
+
+/* New thread: the recipient field is a button that opens the picker. */
+.nx .picker-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  text-align: left;
+  cursor: pointer;
+}
+.nx .picker-field .picker-name {
+  flex: 0 1 auto;
+}
+.nx .picker-field .placeholder {
+  color: var(--text-tertiary);
+  font-size: var(--text-md);
+  flex: 1 1 auto;
+}
+.nx .picker-field > .icon:last-child {
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+
+/* Account header at the top of the rail account menu. */
+.nx .menu-account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-8) var(--space-10) var(--space-6);
+  min-width: 0;
+}
+.nx .menu-account-name {
+  display: block;
+  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Composer `To` chip: short name + quiet host tag, never more than 40% of
+   the row so the reply box always keeps the rest. */
+.nx .composer-to {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+}
+.nx .composer-to-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx .composer-to .host {
+  display: inline-flex;
+  min-width: 0;
+}
+.nx .composer-to .pg-tag {
+  max-width: 12ch;
+}
+@media (max-width: 719px) {
+  .nx .composer-to .host {
+    display: none;
+  }
+}
+
+/* Thread header, line 1: the initiative crumb never shrinks to "UI a…". */
+.nx .thread-header .thread-crumbs {
+  flex: 1 1 auto;
+}
+.nx .thread-crumbs .crumb-link.is-initiative {
+  flex: 1 1 auto;
+  min-width: 12ch;
+  max-width: max-content;
+}
+/* Line 2: status under the title. */
+.nx .thread-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  margin: calc(var(--space-6) * -1) 0 var(--space-16);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.nx .thread-status .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.nx .thread-status .crumb-due {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--status-warn);
+}
+.nx .thread-status .crumb-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.nx .thread-status .sep {
+  color: var(--text-tertiary);
+}
+@media (max-width: 1279px) {
+  .nx .thread-actions .tool-btn-label {
+    display: none;
+  }
+}
+
+/* Empty reader: InboxZero's quiet language, plus the way to move. */
+.nx .reader-empty .inbox-zero-in > .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--text-tertiary);
+  margin: 0 auto var(--space-8);
+}
+.nx .reader-empty-hint {
+  margin-top: var(--space-6);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.nx .reader-empty-hint kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-sunken);
+}
+
+/* Inline ref chips in message prose: a dot there reads as status, so prose
+   chips wear the link glyph instead (the chip's own tone stays in its
+   preview). */
+.nx .prose .anx-ref-chip__dot,
+.nx .prose .anx-ref-chip__dot[data-tone] {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 0;
+  transform: none;
+  background: var(--text-tertiary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M6.9 9.1a2.5 2.5 0 0 0 3.55 0l2.05-2.05a2.5 2.5 0 0 0-3.55-3.55l-.6.6'/%3E%3Cpath d='M9.1 6.9a2.5 2.5 0 0 0-3.55 0L3.5 8.95a2.5 2.5 0 0 0 3.55 3.55l.6-.6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M6.9 9.1a2.5 2.5 0 0 0 3.55 0l2.05-2.05a2.5 2.5 0 0 0-3.55-3.55l-.6.6'/%3E%3Cpath d='M9.1 6.9a2.5 2.5 0 0 0-3.55 0L3.5 8.95a2.5 2.5 0 0 0 3.55 3.55l.6-.6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* Byline host tag sits on the text baseline. */
+.nx .byline-host {
+  display: inline-flex;
+  min-width: 0;
+}

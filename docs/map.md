@@ -152,6 +152,7 @@ Where things live. Generated; never hand-edited.
 | web-ui/src/lib/components/loops                                              | (undocumented) |
 | web-ui/src/lib/components/onboarding                                         | (undocumented) |
 | web-ui/src/lib/components/overview                                           | (undocumented) |
+| web-ui/src/lib/components/page                                               | (undocumented) |
 | web-ui/src/lib/components/participation                                      | (undocumented) |
 | web-ui/src/lib/components/reports                                            | (undocumented) |
 | web-ui/src/lib/components/setup                                              | (undocumented) |
@@ -214,11 +215,11 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 2078  | web-ui/src/routes/o/[organization]/w/[workspace]/docs/[documentId]/+page.svelte    |
 | 1946  | cli/dogfood/pi/run.mjs                                                             |
 | 1893  | web-ui/scripts/seed-core-from-mock.mjs                                             |
-| 1705  | web-ui/src/routes/+layout.svelte                                                   |
 | 1594  | cli/dogfood/pi/seed/kids-lemonade-stand-chapters.mjs                               |
 | 1550  | web-ui/src/lib/components/timeline/MessagesTab.svelte                              |
 | 1527  | web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/[workId]/+page.svelte |
 | 1505  | web-ui/src/lib/anxCoreClient.js                                                    |
+| 1361  | web-ui/src/routes/+layout.svelte                                                   |
 | 1351  | web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/+page.svelte          |
 | 1321  | web-ui/src/lib/components/DiscussionDrawer.svelte                                  |
 | 1320  | web-ui/src/lib/components/work/SwimlaneBoard.svelte                                |
@@ -236,7 +237,6 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 1016  | web-ui/scripts/game-dev-studio-seed-data.mjs                                       |
 | 959   | core/internal/server/stream_handlers.go                                            |
 | 948   | core/internal/auth/store.go                                                        |
-| 933   | web-ui/src/routes/o/[organization]/w/[workspace]/agents/[agentId]/+page.svelte     |
 | 926   | web-ui/scripts/qa-capture.mjs                                                      |
 | 912   | cli/internal/app/skills_sync.go                                                    |
 | 909   | cli/internal/app/host_bridge_install.go                                            |

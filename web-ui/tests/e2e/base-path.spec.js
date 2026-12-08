@@ -59,22 +59,26 @@ test("preserves a configured mount prefix in redirects and generated links", asy
     page.getByRole("heading", { name: "Inbox", exact: true }),
   ).toBeVisible();
 
-  // Inbox replaces the shell sidebar with its own rail. Watch, and the
-  // destinations one hop down in More, must still carry the mount prefix.
+  // Inbox paints the shared rail in live mode. Watch, Initiatives and Docs
+  // are rail links there, and the account menu holds the rest; every one
+  // must carry the mount prefix.
   const rail = page.locator("[data-component='InboxRail']");
   await expect(
     rail.locator(`a[href="${appPath("/o/local/w/local/watch")}"]`),
   ).toBeVisible();
-  await rail.getByRole("button", { name: "More", exact: true }).click();
+  await expect(
+    rail.locator(`a[href="${appPath("/o/local/w/local/initiatives")}"]`),
+  ).toBeVisible();
+  await rail
+    .getByRole("button", { name: "Account and settings", exact: true })
+    .click();
   const menu = page.getByRole("menu");
   await expect(
-    menu.locator(`a[href="${appPath("/o/local/w/local/initiatives")}"]`),
+    menu.locator(`a[href="${appPath("/o/local/w/local/access")}"]`),
   ).toBeVisible();
-  await expect(
-    menu.locator(`a[href="${appPath("/o/local/w/local/docs")}"]`),
-  ).toBeVisible();
+  await page.keyboard.press("Escape");
 
-  await menu.locator(`a[href="${appPath("/o/local/w/local/docs")}"]`).click();
+  await rail.locator(`a[href="${appPath("/o/local/w/local/docs")}"]`).click();
   await expect(page).toHaveURL(
     new RegExp(`${APP_BASE_PATH}/o/local/w/local/docs/?$`),
   );

@@ -60,12 +60,12 @@ test("registers actor, unlocks shell, and opens Inbox", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: "Watch", exact: true }).first(),
   ).toBeVisible();
-  // Docs is one hop down, not a primary destination.
+  // Initiatives, Docs and Agents sit in the rail on every page, Inbox too.
   await expect(
     page
-      .getByRole("navigation", { name: "Primary" })
+      .locator("[data-component='InboxRail']")
       .getByRole("link", { name: "Docs", exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
 });
 
 test("workspace root routes to Inbox after activation without reloading", async ({
@@ -172,18 +172,17 @@ test("sidebar account menu reaches settings and sign out", async ({ page }) => {
 
   await sidebar.getByRole("button", { expanded: false }).last().click();
 
+  // Initiatives and Docs moved up into the rail itself.
+  for (const name of ["Initiatives", "Docs", "Agents"])
+    await expect(
+      sidebar.getByRole("link", { name, exact: true }),
+    ).toBeVisible();
+
   const menu = page.getByRole("menu");
-  for (const name of [
-    "Initiatives",
-    "Docs",
-    "Access",
-    "Secrets",
-    "Integrations",
-    "Audit",
-  ]) {
+  for (const name of ["Access", "Secrets", "Integrations", "Audit"]) {
     await expect(menu.getByRole("menuitem", { name })).toBeVisible();
   }
   await expect(
-    menu.getByRole("button", { name: /Sign out|Switch identity/ }),
+    menu.getByRole("menuitem", { name: /Sign out|Switch identity/ }),
   ).toBeVisible();
 });

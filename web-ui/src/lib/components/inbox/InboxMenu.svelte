@@ -13,6 +13,7 @@
    *   up?: boolean,
    *   keepFocus?: boolean,
    *   label?: string,
+   *   variant?: string,
    *   children: import("svelte").Snippet,
    * }}
    */
@@ -23,6 +24,7 @@
     up = false,
     keepFocus = false,
     label = "",
+    variant = "",
     children,
   } = $props();
 
@@ -75,7 +77,13 @@
     });
     document.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("resize", place);
+    // A menu that grows (the picker's Offline group expanding, a filter
+    // narrowing it) re-places so an upward menu stays above its anchor.
+    const ro =
+      typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
+    if (el) ro?.observe(el);
     return () => {
+      ro?.disconnect();
       anchor?.setAttribute("aria-expanded", "false");
       document.removeEventListener("pointerdown", onPointer, true);
       window.removeEventListener("resize", place);
@@ -85,7 +93,7 @@
 
 <div
   bind:this={el}
-  class="menu"
+  class="menu {variant ? `is-${variant}` : ''}"
   role="menu"
   tabindex="-1"
   aria-label={label || undefined}

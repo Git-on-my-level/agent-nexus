@@ -63,7 +63,7 @@
     getShellContentConfig,
     isMoreHubActivePath,
     navigationItems,
-    settingsNavGroups,
+    railNavItems,
     settingsNavItems,
   } from "$lib/navigation";
   import {
@@ -76,6 +76,9 @@
   import WorkspaceTour from "$lib/components/onboarding/WorkspaceTour.svelte";
   import InboxNavCount from "$lib/components/inbox/InboxNavCount.svelte";
   import PanelToggle from "$lib/components/layout/PanelToggle.svelte";
+  import AppRail from "$lib/components/layout/AppRail.svelte";
+  import AppAccountMenu from "$lib/components/layout/AppAccountMenu.svelte";
+  import WorkspaceSwitcher from "$lib/components/layout/WorkspaceSwitcher.svelte";
   import AccessNavCount from "$lib/components/access/AccessNavCount.svelte";
   import {
     pendingAccessCount,
@@ -170,7 +173,6 @@
   let workspacePickerOpen = $state(false);
   let commandPaletteOpen = $state(false);
   let accountMenuOpen = $state(false);
-  let personaSubmenuOpen = $state(false);
   let devFixturePersonas = $state([]);
   let devPersonaBusy = $state(false);
   let devPersonaError = $state("");
@@ -191,13 +193,6 @@
   let activeOrganizationSlug = $derived(
     activeWorkspace?.organizationSlug ?? $page.params?.organization ?? "",
   );
-  let hasMultipleWorkspaces = $derived((data.workspaces ?? []).length > 1);
-  let workspaceSwitcherSub = $derived.by(() => {
-    const d = String(activeWorkspace?.description ?? "").trim();
-    if (d) return d;
-    if (hostedMode) return "Workspace";
-    return "Agent Nexus";
-  });
   let currentAppPath = $derived(
     activeWorkspaceSlug && activeOrganizationSlug
       ? stripWorkspacePath(
@@ -949,15 +944,6 @@
     }
   }
 
-  function workspaceInitials(label) {
-    return (label || "?")
-      .split(/[\s-]+/)
-      .map((w) => w[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
-  }
-
   function toggleWorkspacePicker() {
     workspacePickerOpen = !workspacePickerOpen;
   }
@@ -1003,16 +989,12 @@
 
   function closeAccountMenu({ restoreFocus = false } = {}) {
     accountMenuOpen = false;
-    personaSubmenuOpen = false;
-    if (restoreFocus) document.querySelector(".shell-account-row")?.focus?.();
+    if (restoreFocus) document.querySelector(".app-rail-account")?.focus?.();
   }
 
   function toggleAccountMenu() {
     accountMenuOpen = !accountMenuOpen;
-    if (!accountMenuOpen) {
-      personaSubmenuOpen = false;
-      return;
-    }
+    if (!accountMenuOpen) return;
     // A menu that opens without taking the keyboard is invisible to a
     // screen reader; the first item gets focus, Escape hands it back.
     void tick().then(() =>
@@ -1123,199 +1105,61 @@
     </main>
   {:else}
     <div class="shell-frame">
-      <aside
-        class="shell-sidebar"
-        class:shell-sidebar--collapsed={navCollapsed}
-        aria-label="Primary"
+      <AppRail
+        mode="links"
+        class="shell-sidebar {navCollapsed ? 'shell-sidebar--collapsed' : ''}"
+        collapsed={navCollapsed}
         data-shell-nav={navCollapsed ? "collapsed" : "expanded"}
+        nav={railNavItems.map((item) => ({
+          ...item,
+          href: workspaceHref(item.href),
+          active: isActive(item.href),
+        }))}
+        identity={{
+          name: shellIdentity.primaryLabel,
+          initials,
+        }}
+        accountLabel={accountMenuLabel}
+        accountOpen={accountMenuOpen}
+        accountId="shell-account-container"
+        unsent={identityReady && !renderLoginOnly && !gateVisible}
+        onSearch={() => (commandPaletteOpen = true)}
+        composeHref={workspaceHref("/inbox?compose=1")}
+        onAccount={toggleAccountMenu}
       >
-        <div class="shell-sidebar-top">
-          <!--
-            The toggle sits above Search in both states, so the control that
-            collapses the nav does not move when you use it.
-          -->
-          <div class="shell-sidebar-toggle-row">
-            <PanelToggle
-              label="menu"
-              side="left"
-              collapsed={navCollapsed}
-              auto={navAutoCollapsed}
-              onToggle={toggleNav}
+        {#snippet head()}
+          <WorkspaceSwitcher
+            workspaces={data.workspaces ?? []}
+            current={activeWorkspace}
+            open={workspacePickerOpen}
+            onToggle={toggleWorkspacePicker}
+            onPick={pickWorkspace}
+            onPreload={preloadWorkspace}
+          />
+        {/snippet}
+        {#snippet toggle()}
+          <PanelToggle
+            label="menu"
+            side="left"
+            collapsed={navCollapsed}
+            auto={navAutoCollapsed}
+            onToggle={toggleNav}
+          />
+        {/snippet}
+        {#snippet navCount(item)}
+          {#if item.count === "inbox-needs-you"}
+            <InboxNavCount
+              workspace={activeWorkspaceSlug}
+              enabled={identityReady &&
+                !workspaceBootstrapPending &&
+                !shouldRedirectToLogin}
+              variant="rail"
             />
-          </div>
-          <button
-            class="shell-search-trigger"
-            onclick={() => (commandPaletteOpen = true)}
-            type="button"
-            aria-label="Search the workspace"
-            title={navCollapsed ? "Search the workspace" : undefined}
-          >
-            <svg
-              class="shell-search-trigger-icon"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d={navIconPath("search")} />
-            </svg>
-            <span class="shell-nav-copy">Search</span>
-            <kbd class="shell-search-kbd">⌘K</kbd>
-          </button>
-        </div>
-
-        <div class="shell-sidebar-main">
-          {#if hasMultipleWorkspaces}
-            <div class="workspace-switcher" id="workspace-picker-container">
-              <button
-                class="workspace-switcher-trigger"
-                onclick={toggleWorkspacePicker}
-                aria-expanded={workspacePickerOpen}
-                aria-haspopup="listbox"
-                type="button"
-              >
-                <span class="workspace-switcher-icon" aria-hidden="true">
-                  {workspaceInitials(activeWorkspace?.label)}
-                </span>
-                <span class="workspace-switcher-label">
-                  <span class="workspace-switcher-name"
-                    >{activeWorkspace?.label ||
-                      activeWorkspaceSlug ||
-                      "Workspace"}</span
-                  >
-                  <span class="workspace-switcher-sub"
-                    >{workspaceSwitcherSub}</span
-                  >
-                </span>
-                <svg
-                  class="workspace-switcher-chevron"
-                  class:workspace-switcher-chevron--open={workspacePickerOpen}
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path
-                    fill-rule="evenodd"
-                    d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
-                    clip-rule="evenodd"
-                  />
-                </svg>
-              </button>
-
-              {#if workspacePickerOpen}
-                <div
-                  class="workspace-switcher-dropdown"
-                  role="listbox"
-                  aria-label="Switch workspace"
-                >
-                  {#each data.workspaces ?? [] as workspace}
-                    {@const isCurrent =
-                      workspace.slug === activeWorkspaceSlug &&
-                      workspace.organizationSlug === activeOrganizationSlug}
-                    {@const loadFailed = workspace._loadFailed}
-                    <button
-                      class="workspace-switcher-option"
-                      class:workspace-switcher-option--active={isCurrent}
-                      role="option"
-                      aria-selected={isCurrent}
-                      onclick={() => !loadFailed && pickWorkspace(workspace)}
-                      onpointerenter={() => preloadWorkspace(workspace)}
-                      onfocus={() => preloadWorkspace(workspace)}
-                      disabled={loadFailed}
-                      type="button"
-                    >
-                      <span
-                        class="workspace-switcher-option-icon"
-                        aria-hidden="true"
-                      >
-                        {workspaceInitials(workspace.label)}
-                      </span>
-                      <span class="workspace-switcher-option-label">
-                        <span
-                          >{workspace.label ||
-                            workspace.slug ||
-                            "(unknown)"}</span
-                        >
-                        {#if loadFailed}
-                          <span
-                            class="workspace-switcher-option-desc text-fg-subtle"
-                            >(failed to load)</span
-                          >
-                        {:else if workspace.description}
-                          <span class="workspace-switcher-option-desc"
-                            >{workspace.description}</span
-                          >
-                        {/if}
-                      </span>
-                      {#if isCurrent}
-                        <svg
-                          class="workspace-switcher-check"
-                          viewBox="0 0 20 20"
-                          fill="currentColor"
-                          aria-hidden="true"
-                        >
-                          <path
-                            fill-rule="evenodd"
-                            d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
-                            clip-rule="evenodd"
-                          />
-                        </svg>
-                      {/if}
-                    </button>
-                  {/each}
-                </div>
-              {/if}
-            </div>
           {/if}
-
-          <nav class="shell-nav" aria-label="Primary">
-            {#each navigationItems as item (item.href)}
-              {@const active = isActive(item.href)}
-              {@const tour = dataTourForNav(item.href)}
-              <a
-                class={`shell-nav-link ${active ? "shell-nav-link--active" : ""}`}
-                href={workspaceHref(item.href)}
-                aria-label={item.label}
-                title={navCollapsed ? item.label : undefined}
-                data-tour={tour}
-              >
-                <svg
-                  class="shell-nav-icon"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d={navIconPath(item.icon)} />
-                </svg>
-                <span class="shell-nav-copy">
-                  <span>{item.label}</span>
-                  {#if item.hint}
-                    <span class="shell-nav-hint">{item.hint}</span>
-                  {/if}
-                </span>
-                {#if item.count === "inbox-needs-you"}
-                  <InboxNavCount
-                    workspace={activeWorkspaceSlug}
-                    enabled={identityReady &&
-                      !workspaceBootstrapPending &&
-                      !shouldRedirectToLogin}
-                  />
-                {/if}
-              </a>
-            {/each}
-          </nav>
-        </div>
-
-        <div class="shell-sidebar-footer">
+        {/snippet}
+        {#snippet footNote()}
           {#if devPersonaError}
-            <p class="shell-persona-error" role="alert">
+            <p class="app-menu-error" role="alert">
               {devPersonaError}
               <button
                 class="ui-prose-link"
@@ -1324,230 +1168,42 @@
               >
             </p>
           {/if}
-          <div class="shell-account" id="shell-account-container">
-            {#if accountMenuOpen}
-              <div class="shell-account-menu" role="menu">
-                <div class="shell-account-menu-header">
-                  <p class="shell-account-menu-identity">
-                    {shellIdentity.primaryLabel}
-                  </p>
-                  {#if shellIdentity.secondaryLabel}
-                    <p
-                      class="shell-account-menu-handle"
-                      title={shellIdentity.secondaryLabel}
-                    >
-                      {shellIdentity.secondaryLabel}
-                    </p>
-                  {/if}
-                </div>
-
-                <!-- Settings, then Diagnostics, each under its own label;
-                     Sign out stays last. -->
-                {#each settingsNavGroups as group, groupIndex (group.label)}
-                  {#if groupIndex > 0}
-                    <div class="shell-account-menu-divider"></div>
-                  {/if}
-                  <div
-                    class="shell-account-menu-section"
-                    role="group"
-                    aria-labelledby={`shell-account-group-${groupIndex}`}
-                  >
-                    <p
-                      class="shell-account-menu-group-label"
-                      id={`shell-account-group-${groupIndex}`}
-                    >
-                      {group.label}
-                    </p>
-                    {#each group.items as item}
-                      {@const active = isActive(item.href)}
-                      {@const tour = dataTourForNav(item.href)}
-                      <a
-                        class={`shell-settings-link ${active ? "shell-settings-link--active" : ""}`}
-                        href={workspaceHref(item.href)}
-                        role="menuitem"
-                        data-tour={tour}
-                        onclick={closeAccountMenu}
-                      >
-                        <svg
-                          class="shell-settings-icon"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          stroke-width="1.5"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d={navIconPath(item.icon)} />
-                        </svg>
-                        <span class="shell-settings-link-text"
-                          >{item.label}</span
-                        >
-                        {#if item.count === "access-pending"}
-                          <AccessNavCount
-                            workspace={activeWorkspaceSlug}
-                            enabled={accessBadgeEnabled}
-                          />
-                        {/if}
-                      </a>
-                    {/each}
-                  </div>
-                {/each}
-
-                {#if $devActorMode && devFixturePersonas.length > 0}
-                  <div class="shell-account-menu-divider"></div>
-                  <button
-                    class="shell-account-menu-action"
-                    type="button"
-                    aria-expanded={personaSubmenuOpen}
-                    disabled={devPersonaBusy}
-                    onclick={() => (personaSubmenuOpen = !personaSubmenuOpen)}
-                  >
-                    <svg
-                      class="shell-account-icon"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d={navIconPath("persona")} />
-                    </svg>
-                    <span class="shell-nav-copy">Switch fixture persona</span>
-                    <svg
-                      class={`shell-account-menu-chevron ${personaSubmenuOpen ? "shell-account-menu-chevron--open" : ""}`}
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </button>
-                  {#if personaSubmenuOpen}
-                    <div class="shell-account-persona-list">
-                      {#each devFixturePersonas as persona}
-                        <button
-                          class="shell-account-menu-action"
-                          type="button"
-                          disabled={devPersonaBusy}
-                          onclick={() => {
-                            closeAccountMenu();
-                            void switchDevFixturePersona(persona.persona_id);
-                          }}
-                        >
-                          <span class="shell-nav-copy"
-                            >{persona.display_label}</span
-                          >
-                        </button>
-                      {/each}
-                    </div>
-                  {/if}
-                {/if}
-
-                <div class="shell-account-menu-divider"></div>
-                <div class="shell-account-menu-section">
-                  {#if hostedMode}
-                    <a
-                      class="shell-account-link"
-                      href={hostedAccountPath}
-                      role="menuitem"
-                      onclick={closeAccountMenu}
-                    >
-                      <svg
-                        class="shell-account-icon"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        stroke-width="1.5"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d={navIconPath("account")} />
-                      </svg>
-                      <span class="shell-account-link-text">Account</span>
-                    </a>
-                  {/if}
-                  <button
-                    class="shell-account-menu-action shell-account-menu-action--danger"
-                    type="button"
-                    onclick={() => {
-                      closeAccountMenu();
-                      void switchIdentity();
-                    }}
-                  >
-                    <svg
-                      class="shell-account-icon"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d={navIconPath("signOut")} />
-                    </svg>
-                    <span class="shell-nav-copy"
-                      >{$authenticatedAgent
-                        ? "Sign out"
-                        : "Switch identity"}</span
-                    >
-                  </button>
-                </div>
-              </div>
-            {/if}
-
-            <button
-              class={`shell-account-row ${accountMenuOpen ? "shell-account-row--open" : ""}`}
-              type="button"
-              aria-expanded={accountMenuOpen}
-              aria-haspopup="menu"
-              aria-label={accountMenuLabel}
-              onclick={toggleAccountMenu}
-            >
-              <span class="shell-account-avatar" aria-hidden="true"
-                >{initials}</span
-              >
-              <span
-                class="shell-account-name"
-                title={shellIdentity.primaryLabel}
-                >{shellIdentity.primaryLabel}</span
-              >
-              <!-- Access lives inside this menu, so what waits there has to
-                   be visible while the menu is shut. -->
-              <AccessNavCount
-                workspace={activeWorkspaceSlug}
-                enabled={accessBadgeEnabled}
-                variant="trigger"
-              />
-              <svg
-                class="shell-account-chevron"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M19 9l-7 7-7-7" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      </aside>
+        {/snippet}
+        {#snippet accountBadge()}
+          <!-- Access lives inside this menu, so what waits there has to
+               be visible while the menu is shut. -->
+          <AccessNavCount
+            workspace={activeWorkspaceSlug}
+            enabled={accessBadgeEnabled}
+            variant="trigger"
+          />
+        {/snippet}
+        {#snippet accountMenu()}
+          {#if accountMenuOpen}
+            <AppAccountMenu
+              identity={shellIdentity}
+              workspaceLabel={activeWorkspace?.label ?? ""}
+              organizationSlug={activeOrganizationSlug}
+              workspaceSlug={activeWorkspaceSlug}
+              href={workspaceHref}
+              {isActive}
+              {accessBadgeEnabled}
+              hostedAccountPath={hostedMode ? hostedAccountPath : ""}
+              signedIn={Boolean($authenticatedAgent)}
+              personas={$devActorMode ? devFixturePersonas : []}
+              personaBusy={devPersonaBusy}
+              onPersona={(id) => void switchDevFixturePersona(id)}
+              onSignOut={() => void switchIdentity()}
+              onClose={() => closeAccountMenu()}
+            />
+          {/if}
+        {/snippet}
+      </AppRail>
 
       <div class="shell-main">
         <UpdateAvailable />
         {#if identityReady && !renderLoginOnly && !gateVisible}
-          <UnsentIndicator />
+          <div class="app-unsent-float"><UnsentIndicator floating /></div>
         {/if}
         <main class="shell-main-scroll">
           <div
@@ -1593,7 +1249,7 @@
                       <div class="p-6" role="alert" data-workspace-render-error>
                         <p>This page could not be displayed.</p>
                         <button
-                          class="btn-secondary mt-3"
+                          class="ui-btn-secondary mt-3"
                           type="button"
                           onclick={() => {
                             recoverStaleChunk(error);

@@ -60,4 +60,15 @@ describe("computeWorkspaceShellIdentity", () => {
     expect(out.primaryLabel).toBe("dev.actor");
     expect(out.secondaryLabel).toBe("");
   });
+
+  it("never labels anyone with a machine-minted handle", () => {
+    const out = computeWorkspaceShellIdentity({
+      hostedMode: true,
+      hostedAccount: null,
+      selectedActorName: "external.4f9a1c",
+      authenticatedAgent: { username: "external.4f9a1c" },
+    });
+    expect(out.primaryLabel).toBe("You");
+    expect(out.initials).not.toBe("E4");
+  });
 });

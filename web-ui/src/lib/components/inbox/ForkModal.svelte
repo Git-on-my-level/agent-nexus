@@ -1,7 +1,8 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import { durableDraft } from "$lib/actions/durableDraft.js";
-  import { agentName, presenceOf } from "$lib/inboxThreadModel.js";
+  import { parseAgentIdentity } from "$lib/agentIdentity.js";
+  import { presenceOf } from "$lib/inboxThreadModel.js";
   import InboxModal from "./InboxModal.svelte";
   import { inboxContext } from "./inboxContext.js";
 
@@ -96,8 +97,7 @@
         <select class="input" id="nx-f-to" bind:value={toActorId}>
           {#each agents as a (a.id)}
             <option value={a.id}
-              >{agentName(a)}{a.host ? ` on ${a.host}` : ""} ({presenceOf(a)
-                .label})</option
+              >{parseAgentIdentity(a).full} ({presenceOf(a).label})</option
             >
           {/each}
         </select>

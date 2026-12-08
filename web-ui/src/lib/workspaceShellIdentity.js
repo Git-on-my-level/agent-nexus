@@ -46,7 +46,13 @@ export function computeWorkspaceShellIdentity({
     }
   }
 
-  const primary = coreDisplay || username || "Unknown identity";
+  // A machine-minted handle (`external.4f…`) is never a label: before the
+  // account profile loads it would read as initials like "E4".
+  const named = [coreDisplay, username].find(
+    (label) => label && !isMachineHandle(label),
+  );
+  const primary =
+    named || (coreDisplay || username ? "You" : "Unknown identity");
   return {
     primaryLabel: primary,
     secondaryLabel: "",

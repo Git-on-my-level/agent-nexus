@@ -3,6 +3,7 @@
   import "./inbox-layout.css";
   import "./inbox-reader.css";
   import "./inbox-extras.css";
+  import "./inbox-picker.css";
   import { onMount, tick } from "svelte";
   import { goto } from "$app/navigation";
   import Icon from "$lib/components/ui/Icon.svelte";

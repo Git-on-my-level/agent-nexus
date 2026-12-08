@@ -1,13 +1,26 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
+  import AppRail from "$lib/components/layout/AppRail.svelte";
   import { MAILBOX_META, MAILBOX_ORDER } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
 
-  const { store, openMenu, links, me, theme, ui } = inboxContext();
+  /**
+   * The Inbox's rail: the shared AppRail in live mode. Mailboxes are live
+   * store buttons; Watch and the other destinations are links, so the
+   * chrome is the same one every other page shows.
+   */
+  const { store, openMenu, links, me, ui } = inboxContext();
 
   const live = $derived(store.counts.waiting_active > 0);
-  const dark = $derived(theme.resolved === "dark");
   const showWorkspaces = $derived(store.workspaces.length > 1);
+  const nav = $derived(
+    (
+      links.nav ??
+      (links.watch
+        ? [{ label: "Watch", href: links.watch, icon: "eye", tour: "watch" }]
+        : [])
+    ).map((item) => ({ ...item, active: false })),
+  );
 
   function pickMailbox(mailbox) {
     store.railOpen = false;
@@ -24,27 +37,21 @@
   const asleep = (key) => store.perWorkspace[key]?.source === "cached";
 </script>
 
-<aside
-  class="rail"
+<AppRail
+  mode="live"
+  label="Mailboxes and workspaces"
+  {nav}
+  identity={me}
+  accountLabel="Account and settings"
+  onCompose={() => {
+    store.railOpen = false;
+    store.modal = "compose";
+  }}
+  onAccount={(event) =>
+    openMenu("rail-more", event.currentTarget, { up: true })}
   data-component="InboxRail"
-  aria-label="Mailboxes and workspaces"
 >
-  <div class="rail-brand">
-    <Icon name="brand" /><span translate="no">Nexus</span>
-  </div>
-  <button
-    class="rail-compose"
-    type="button"
-    title="New thread"
-    onclick={() => {
-      store.railOpen = false;
-      store.modal = "compose";
-    }}
-  >
-    <Icon name="compose" /><span>New thread</span>
-  </button>
-
-  <nav class="rail-scroll" aria-label="Mailboxes">
+  {#snippet primary()}
     <div class="rail-group">
       {#each MAILBOX_ORDER as mailbox (mailbox)}
         {@const on = store.mailbox === mailbox}
@@ -68,17 +75,8 @@
         </button>
       {/each}
     </div>
-
-    <div class="rail-group">
-      <a
-        class="rail-item"
-        href={links.watch}
-        data-sveltekit-preload-data="hover"
-      >
-        <Icon name="eye" /><span class="rail-item-label">Watch</span>
-      </a>
-    </div>
-
+  {/snippet}
+  {#snippet extra()}
     {#if showWorkspaces}
       <h2 class="rail-label" id="nx-ws-label">Workspaces</h2>
       <div class="rail-group" role="group" aria-labelledby="nx-ws-label">
@@ -115,29 +113,5 @@
         {/each}
       </div>
     {/if}
-  </nav>
-
-  <div class="rail-foot">
-    <button
-      class="rail-item"
-      type="button"
-      aria-haspopup="menu"
-      aria-expanded="false"
-      onclick={(event) =>
-        openMenu("rail-more", event.currentTarget, { up: true })}
-    >
-      <span class="avatar is-me" aria-hidden="true">{me.initials}</span>
-      <span class="rail-item-label">More</span>
-      <span class="rail-count"><Icon name="chevU" /></span>
-    </button>
-    <button
-      class="icon-btn"
-      type="button"
-      aria-label="Switch to {dark ? 'light' : 'dark'} appearance"
-      title="Switch to {dark ? 'light' : 'dark'} appearance"
-      onclick={() => theme.toggle()}
-    >
-      <Icon name={dark ? "sun" : "moon"} />
-    </button>
-  </div>
-</aside>
+  {/snippet}
+</AppRail>

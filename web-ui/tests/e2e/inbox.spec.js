@@ -129,7 +129,9 @@ test("snooze moves the thread to Snoozed", async ({ page }) => {
 test("compose starts a thread in Waiting", async ({ page }) => {
   await openInbox(page);
   await page.getByRole("button", { name: "New thread" }).click();
-  await page.getByLabel("To", { exact: true }).selectOption(AGENT.id);
+  // The recipient is the shared agent picker, not a native select.
+  await page.getByLabel("To", { exact: true }).click();
+  await page.getByRole("menuitemradio", { name: /^claude\b/ }).click();
   await page
     .getByLabel("Subject", { exact: true })
     .fill("Pixel 8 BLE callback");

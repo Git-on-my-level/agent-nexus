@@ -1,7 +1,13 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
-  import { agentName, initials, stampTime } from "$lib/inboxThreadModel.js";
+  import HostTag from "$lib/components/page/HostTag.svelte";
+  import { parseAgentIdentity } from "$lib/agentIdentity.js";
+  import {
+    initials,
+    stampTime,
+    stripSubjectEcho,
+  } from "$lib/inboxThreadModel.js";
 
   /**
    * One message: author line, prose (markdown, sanitized, tables included),
@@ -18,6 +24,8 @@
    *   pending?: any,
    *   onEdit?: () => void,
    *   onRetry?: () => void,
+   *   showHost?: boolean,
+   *   subject?: string,
    * }}
    */
   let {
@@ -30,10 +38,16 @@
     pending = null,
     onEdit,
     onRetry,
+    showHost = true,
+    subject = "",
   } = $props();
 
   const human = $derived(entry.actor?.kind === "human");
-  const name = $derived(human ? "You" : agentName(entry.actor));
+  const who = $derived(parseAgentIdentity(entry.actor ?? {}));
+  const name = $derived(human ? "You" : who.name);
+  // `subject` is set only on a thread's first message: its opening line
+  // often repeats the title verbatim.
+  const body = $derived(stripSubjectEcho(entry.body ?? "", subject));
   const refs = $derived(
     [...(entry.links ?? []), ...(entry.evidence ?? [])]
       .map((l) =>
@@ -61,9 +75,9 @@
     {:else}
       <span class="avatar" aria-hidden="true">{initials(name).slice(0, 1)}</span
       >
-      <span class="byline-who" translate="no">{name}</span>
-      {#if entry.actor?.host}<span class="byline-host" translate="no"
-          >{entry.actor.host}</span
+      <span class="byline-who" translate="no" title={who.full}>{name}</span>
+      {#if showHost && who.host}<span class="byline-host"
+          ><HostTag host={who.host} /></span
         >{/if}
     {/if}
     {#if what}<span class="byline-what">{what}</span>{/if}
@@ -72,11 +86,7 @@
     >
   </div>
   <div class="prose">
-    <MarkdownRenderer
-      source={entry.body ?? ""}
-      {organizationSlug}
-      {workspaceSlug}
-    />
+    <MarkdownRenderer source={body} {organizationSlug} {workspaceSlug} />
   </div>
   {#if refs.length}
     <div class="refs">
