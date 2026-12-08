@@ -348,7 +348,7 @@
   let shellIdentity = $derived(
     computeWorkspaceShellIdentity({
       hostedMode,
-      hostedAccount: hostedSessionSnap.account,
+      hostedSession: hostedSessionSnap,
       selectedActorName,
       authenticatedAgent: $authenticatedAgent,
     }),

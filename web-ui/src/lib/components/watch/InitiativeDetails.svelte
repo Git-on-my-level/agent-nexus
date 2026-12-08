@@ -26,6 +26,7 @@
     rollupModel,
   } from "$lib/initiativeDetails.js";
   import ActorLabel from "$lib/components/ActorLabel.svelte";
+  import { readableOwnerName } from "$lib/agentIdentity.js";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
 
   let {
@@ -60,18 +61,17 @@
   // The brief names the owner; the card read answers for a core that sends
   // none there.
   let ownerRef = $derived(initiative.owner || plan?.owner || "");
-  let owner = $derived(
-    ownerRef
-      ? {
-          id: ownerRef,
-          label: actorDisplayLabel(
-            ownerRef,
-            $actorRegistry,
-            $principalRegistry,
-          ),
-        }
-      : null,
-  );
+  // A row shows the short name ("claude", never "agent_7402d7a4-…" or
+  // "claude on m4-air"); the full label is the hover.
+  let owner = $derived.by(() => {
+    if (!ownerRef) return null;
+    const full = actorDisplayLabel(
+      ownerRef,
+      $actorRegistry,
+      $principalRegistry,
+    );
+    return { id: ownerRef, full, label: readableOwnerName(full) || "Agent" };
+  });
 
   let ticket = 0;
   async function load() {
@@ -163,9 +163,11 @@
     <span class="inline-flex items-center gap-1.5" data-details-owner>
       Owner
       {#if owner}
-        <ActorLabel label={owner.label} seed={owner.id} size="xs" />
+        <span title={owner.full} data-details-owner-name
+          ><ActorLabel label={owner.label} seed={owner.id} size="xs" /></span
+        >
       {:else if status === "ready"}
-        <span class="text-primary">not assigned</span>
+        <span class="text-primary">Unassigned</span>
       {:else}
         <span>—</span>
       {/if}
@@ -225,14 +227,16 @@
       <div data-details-owner>
         <p class="ui-label mb-0.5">Owner</p>
         {#if owner}
-          <ActorLabel label={owner.label} seed={owner.id} size="xs" />
+          <span title={owner.full} data-details-owner-name
+            ><ActorLabel label={owner.label} seed={owner.id} size="xs" /></span
+          >
         {:else if status === "loading"}
           <span
             class="ui-skeleton-reveal inline-block h-3 w-24 rounded bg-sunken align-middle"
             aria-hidden="true"
           ></span>
         {:else if status === "ready"}
-          <p class="text-secondary">Not assigned</p>
+          <p class="text-secondary">Unassigned</p>
         {:else}
           <p class="text-secondary">—</p>
         {/if}

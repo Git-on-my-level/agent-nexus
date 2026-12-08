@@ -2,7 +2,9 @@
   import "./appRail.css";
   import Icon from "$lib/components/ui/Icon.svelte";
   import UnsentIndicator from "$lib/components/inbox/UnsentIndicator.svelte";
+  import ThemeGlyph from "$lib/components/ui/ThemeGlyph.svelte";
   import { theme } from "$lib/stores/theme.svelte.js";
+  import { sharedInboxLink } from "$lib/extensions/shellLinks.js";
 
   /**
    * The one left rail, on every workspace page, so moving between Inbox and
@@ -12,6 +14,10 @@
    * `mode="links"`: the workspace shell, every destination a link.
    * `mode="live"`: the Inbox, whose mailboxes are live buttons passed in as
    * the `primary` snippet. Anything else differs only in what is passed in.
+   *
+   * Where the deployment has a cross-workspace inbox (`sharedInboxLink`),
+   * it is the first rail entry on every page; pass `sharedInbox={null}` on
+   * that inbox itself.
    *
    * @type {{
    *   mode?: "links" | "live",
@@ -36,6 +42,7 @@
    *   accountBadge?: import("svelte").Snippet,
    *   accountMenu?: import("svelte").Snippet,
    *   footNote?: import("svelte").Snippet,
+   *   sharedInbox?: { label: string, href: string, icon?: string } | null,
    *   rest?: Record<string, any>,
    * }}
    */
@@ -62,6 +69,7 @@
     accountBadge,
     accountMenu,
     footNote,
+    sharedInbox = sharedInboxLink(),
     ...rest
   } = $props();
 
@@ -124,6 +132,21 @@
   {/if}
 
   <nav class="rail-scroll" aria-label={mode === "live" ? "Mailboxes" : label}>
+    {#if sharedInbox}
+      <div class="rail-group">
+        <a
+          class="rail-item rail-shared-inbox"
+          href={sharedInbox.href}
+          aria-label={sharedInbox.label}
+          title={collapsed ? sharedInbox.label : undefined}
+          data-shared-inbox-link="rail"
+        >
+          <Icon name={sharedInbox.icon || "inbox"} />
+          <span class="rail-item-label">{sharedInbox.label}</span>
+          <span class="rail-count"><Icon name="arrowR" /></span>
+        </a>
+      </div>
+    {/if}
     {@render primary?.()}
     {#if nav.length}
       <div class="rail-group">
@@ -164,8 +187,18 @@
         title={collapsed ? identity.name : undefined}
         onclick={onAccount}
       >
-        <span class="avatar is-me" aria-hidden="true">{identity.initials}</span>
-        <span class="rail-item-label" translate="no">{identity.name}</span>
+        {#if identity.name}
+          <span class="avatar is-me" aria-hidden="true"
+            >{identity.initials}</span
+          >
+          <span class="rail-item-label" translate="no">{identity.name}</span>
+        {:else}
+          <!-- The account is still loading: a quiet placeholder, not a
+               stand-in name that flips to the real one. -->
+          <span class="avatar is-me is-pending" aria-hidden="true"></span>
+          <span class="rail-item-label rail-identity-pending" aria-hidden="true"
+          ></span>
+        {/if}
         {@render accountBadge?.()}
         <span class="rail-count"><Icon name="chevU" /></span>
       </button>
@@ -177,7 +210,7 @@
           title={themeLabel}
           onclick={() => theme.toggle()}
         >
-          <Icon name={dark ? "sun" : "moon"} />
+          <ThemeGlyph />
         </button>
       {/if}
     </div>

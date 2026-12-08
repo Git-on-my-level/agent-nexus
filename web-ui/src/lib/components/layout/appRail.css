@@ -246,6 +246,37 @@
   color: var(--text-tertiary);
 }
 
+/* The account row while the account loads: shapes, no stand-in name. */
+.app-rail .avatar.is-pending {
+  background: var(--bg-hover);
+  color: transparent;
+}
+.app-rail .rail-identity-pending {
+  flex: 0 1 72px;
+  height: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+}
+
+/* The cross-workspace inbox: first entry, set apart from this workspace's. */
+.app-rail .rail-shared-inbox {
+  color: var(--text-secondary);
+}
+.app-rail .rail-shared-inbox .rail-count .icon {
+  color: var(--text-tertiary);
+}
+.app-rail .rail-shared-inbox:hover .rail-count .icon {
+  color: var(--text-secondary);
+}
+.app-rail.is-collapsed .rail-shared-inbox .rail-count {
+  display: none;
+}
+.app-rail .rail-group:has(> .rail-shared-inbox) {
+  padding-bottom: var(--space-6);
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: var(--space-6);
+}
+
 /* Workspace switcher (rail head). */
 .app-rail-ws {
   position: relative;

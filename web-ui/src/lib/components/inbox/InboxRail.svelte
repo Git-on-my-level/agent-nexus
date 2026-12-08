@@ -1,6 +1,8 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { goto, preloadData } from "$app/navigation";
   import AppRail from "$lib/components/layout/AppRail.svelte";
+  import WorkspaceSwitcher from "$lib/components/layout/WorkspaceSwitcher.svelte";
   import AgentsNavCount from "$lib/components/agents/AgentsNavCount.svelte";
   import { MAILBOX_META, MAILBOX_ORDER } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
@@ -9,6 +11,11 @@
    * The Inbox's rail: the shared AppRail in live mode. Mailboxes are live
    * store buttons; Watch and the other destinations are links, so the
    * chrome is the same one every other page shows.
+   *
+   * A workspace's own Inbox heads the rail with the same workspace switcher
+   * as every other page (`links.switcher`). The cross-workspace Inbox has no
+   * one workspace to name; its Workspaces section scopes the list, and a
+   * scoped workspace gets one link into its own pages (`links.openWorkspace`).
    */
   const { store, openMenu, links, me, ui } = inboxContext();
 
@@ -33,13 +40,42 @@
     void store.setScope(key, { autoSelect: !ui.mobile });
   }
 
+  const PICKER_ID = "inbox-workspace-picker";
+  let pickerOpen = $state(false);
+  function pickWorkspace(ws) {
+    pickerOpen = false;
+    void goto(links.switcher.href(ws));
+  }
+  function preloadWorkspace(ws) {
+    if (!ws._loadFailed)
+      void preloadData(links.switcher.href(ws)).catch(() => {});
+  }
+  function closeOnOutside(event) {
+    if (!pickerOpen) return;
+    const picker = document.getElementById(PICKER_ID);
+    if (picker && !picker.contains(event.target)) pickerOpen = false;
+  }
+  const openScoped = $derived(
+    store.scope !== "all" && links.openWorkspace
+      ? links.openWorkspace(store.scope)
+      : null,
+  );
+
   const wsCount = (key) =>
     key === "all" ? store.counts.inbox : store.countFor("inbox", key);
   const asleep = (key) => store.perWorkspace[key]?.source === "cached";
 </script>
 
+<svelte:window
+  onclick={closeOnOutside}
+  onkeydown={(event) => {
+    if (event.key === "Escape" && pickerOpen) pickerOpen = false;
+  }}
+/>
+
 <AppRail
   mode="live"
+  sharedInbox={links.sharedInbox}
   label="Mailboxes and workspaces"
   {nav}
   identity={me}
@@ -52,6 +88,23 @@
     openMenu("rail-more", event.currentTarget, { up: true })}
   data-component="InboxRail"
 >
+  {#snippet head()}
+    {#if links.switcher}
+      <WorkspaceSwitcher
+        id={PICKER_ID}
+        workspaces={links.switcher.workspaces}
+        current={links.switcher.current}
+        open={pickerOpen}
+        onToggle={() => (pickerOpen = !pickerOpen)}
+        onPick={pickWorkspace}
+        onPreload={preloadWorkspace}
+      />
+    {:else}
+      <div class="rail-brand">
+        <Icon name="brand" /><span translate="no">Nexus</span>
+      </div>
+    {/if}
+  {/snippet}
   {#snippet primary()}
     <div class="rail-group">
       {#each MAILBOX_ORDER as mailbox (mailbox)}
@@ -117,6 +170,18 @@
             </span>
           </button>
         {/each}
+        {#if openScoped}
+          <a
+            class="rail-item rail-open-ws"
+            href={openScoped.href}
+            data-open-workspace={store.scope}
+          >
+            <Icon name="arrowR" />
+            <span class="rail-item-label" translate="no"
+              >Open {openScoped.label}</span
+            >
+          </a>
+        {/if}
       </div>
     {/if}
   {/snippet}

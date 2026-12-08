@@ -137,3 +137,31 @@ export function mentionHandle(agent, agents) {
   if (!host || !ambiguousNames(agents).has(name.toLowerCase())) return token;
   return `${token}.${host}`;
 }
+
+/**
+ * A raw machine id rather than a name: `agent_7402d7a4-6f7b-…`, a bare UUID,
+ * or a long hex handle. A visual surface never leads with one of these.
+ */
+const RAW_ID =
+  /^(?:actor:)?(?:(?:agent|actor)[_-])?(?:[0-9a-f]{8}-[0-9a-f]{4}-|[0-9a-f]{16,}$)/i;
+
+/** @param {unknown} value */
+export function isRawAgentId(value) {
+  return RAW_ID.test(text(value));
+}
+
+/**
+ * The short, human name a row shows for an owner label: the agent's name
+ * without its host (`claude on m4-air` → `claude`), or `fallback` when all
+ * there is is a raw id. The full label belongs in the element's title.
+ *
+ * @param {unknown} label
+ * @param {{ fallback?: string }} [options]
+ */
+export function readableOwnerName(label, { fallback = "Agent" } = {}) {
+  const raw = text(label);
+  if (!raw) return "";
+  if (isRawAgentId(raw)) return fallback;
+  const { name } = parseAgentIdentity({ display: raw });
+  return isRawAgentId(name) ? fallback : name;
+}

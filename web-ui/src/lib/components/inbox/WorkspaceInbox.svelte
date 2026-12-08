@@ -14,7 +14,7 @@
   import { computeWorkspaceShellIdentity } from "$lib/workspaceShellIdentity.js";
   import { coreClient } from "$lib/coreClient";
   import { readerScope } from "$lib/readerScope.js";
-  import { bindWorkspaceHref } from "$lib/workspacePaths";
+  import { bindWorkspaceHref, workspacePath } from "$lib/workspacePaths";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
   import {
     normalizeMailbox,
@@ -73,7 +73,7 @@
   const me = $derived.by(() => {
     const identity = computeWorkspaceShellIdentity({
       hostedMode: $page.data?.shellCapabilities?.mode === "hosted",
-      hostedAccount: $hostedSession?.account ?? null,
+      hostedSession: $hostedSession,
       selectedActorName: actorName,
       authenticatedAgent: $authenticatedAgent,
     });
@@ -89,6 +89,18 @@
   const links = {
     get workspace() {
       return $page.params.workspace ?? "";
+    },
+    // The rail head names this workspace and switches to another's Inbox,
+    // as every other workspace page's rail does.
+    get switcher() {
+      return {
+        workspaces: $page.data?.workspaces ?? [],
+        current: $page.data?.workspace ?? {
+          slug: workspace,
+          organizationSlug: organization,
+        },
+        href: (ws) => workspacePath(ws.organizationSlug, ws.slug, "/inbox"),
+      };
     },
     watch: href("/watch"),
     nav: [

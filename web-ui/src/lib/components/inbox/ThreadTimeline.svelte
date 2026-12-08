@@ -98,6 +98,7 @@
         {...slugs}
         continued={i > 0 && sameTurn(shown[i - 1], entry)}
         showHost={showHost(entry.actor)}
+        subject={detail?.thread?.subject ?? row.subject ?? ""}
         decision={decisions.get(entry.id) ?? null}
         bind:optionsEl
       />

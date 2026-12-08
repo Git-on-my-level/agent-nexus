@@ -1,10 +1,12 @@
 <script>
   import ActorAvatar from "$lib/components/ActorAvatar.svelte";
-  import { navIconPath } from "$lib/icons.js";
+  import { isRawAgentId } from "$lib/agentIdentity.js";
 
   /**
-   * One owner in a dense list: a name, an agent marked as an agent, and the
-   * role / host / handle in the title.
+   * One owner in a dense list: an avatar and a short name, with the role /
+   * host / handle in the title. An agent is marked for assistive tech only:
+   * a glyph beside every agent's name read as noise. A raw machine id never
+   * leads: it reads "Agent", with the id one hover away.
    *
    * The cell comes from `buildOwnerDisplay` so the page resolves ids once for
    * the whole list. A pending cell is a placeholder of the same height and
@@ -17,6 +19,20 @@
    *   class?: string,
    * }} */
   let { cell = null, size = "xs", class: extraClass = "" } = $props();
+
+  let name = $derived(
+    cell && isRawAgentId(cell.name) ? "Agent" : (cell?.name ?? ""),
+  );
+  let title = $derived(
+    cell
+      ? [
+          cell.title,
+          name !== cell.name && cell.title !== cell.name ? cell.name : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "",
+  );
 </script>
 
 {#if !cell}
@@ -35,28 +51,13 @@
 {:else}
   <span
     class="inline-flex min-w-0 items-center gap-1.5 {extraClass}"
-    title={cell.title}
-    data-owner-name={cell.name}
+    {title}
+    data-owner-name={name}
+    data-owner-agent={cell.isAgent ? "" : undefined}
   >
-    <ActorAvatar label={cell.name} seed={cell.seed} {size} />
-    <span class="min-w-0 truncate text-meta text-fg">{cell.name}</span>
-    {#if cell.isAgent}
-      <!-- The pulse line the Agents nav uses: agents are presence. One glyph
-           rather than the word, because the column is 10rem wide. -->
-      <svg
-        class="h-3 w-3 shrink-0 text-fg-subtle"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        role="img"
-        aria-label="agent"
-      >
-        <path d={navIconPath("agents")} />
-      </svg>
-    {/if}
+    <ActorAvatar label={name} seed={cell.seed} {size} />
+    <span class="min-w-0 truncate text-meta text-fg">{name}</span>
+    {#if cell.isAgent}<span class="sr-only">(agent)</span>{/if}
   </span>
 {/if}
 

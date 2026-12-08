@@ -5,6 +5,7 @@
   import { parseAgentIdentity } from "$lib/agentIdentity.js";
   import {
     deadlineCue,
+    echoesSubject,
     initials,
     isOpenProposal,
     proposalOptions,
@@ -31,6 +32,7 @@
    *   workspaceSlug?: string,
    *   optionsEl?: HTMLElement | null,
    *   showHost?: boolean,
+   *   subject?: string,
    * }}
    */
   let {
@@ -43,6 +45,8 @@
     workspaceSlug = "",
     optionsEl = $bindable(null),
     showHost = true,
+    /** The thread's subject; a title that only repeats it is not drawn. */
+    subject = "",
   } = $props();
 
   const who = $derived(parseAgentIdentity(entry.actor ?? {}));
@@ -151,7 +155,9 @@
     aria-label="Proposal"
   >
     {#if !continued}{@render byline(proposalVerb(entry))}{/if}
-    <h3 class="decision-title">{entry.title}</h3>
+    {#if !echoesSubject(entry.title, subject)}
+      <h3 class="decision-title">{entry.title}</h3>
+    {/if}
     {#if prose}
       <div class="prose">
         <MarkdownRenderer source={prose} {organizationSlug} {workspaceSlug} />

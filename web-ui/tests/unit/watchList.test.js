@@ -4,6 +4,7 @@ import { normalizeBrief } from "../../src/lib/brief.js";
 import {
   groupSections,
   isBlocked,
+  isBookkeepingStep,
   isLagging,
   isStale,
   lineText,
@@ -12,6 +13,8 @@ import {
   sectionCounts,
   sectionOf,
   statusParts,
+  subtaskBadge,
+  summaryParts,
   watchRows,
   watchSummary,
 } from "../../src/lib/watchList.js";
@@ -259,7 +262,14 @@ describe("row parts", () => {
     });
     expect(
       at(row({ state: "past_promise", pastPromiseFor: 7 * 86_400 })).text,
-    ).toBe("7d past");
+    ).toBe("7d overdue");
+    expect(
+      at(
+        row({
+          rollup: { total: 7, pastPromise: 3, byState: {} },
+        }),
+      ).text,
+    ).toBe("3 of 7 behind");
     expect(at(row({ blockedCount: 1 })).text).toBe("Blocked");
     expect(at(row({ proposed: true })).text).toBe("Not started");
     expect(at(row({ promise: { at: daysAgo(-2), what: "" } }))).toMatchObject({
@@ -271,5 +281,57 @@ describe("row parts", () => {
       at(row({ promise: { at: daysAgo(-2), what: "Ship" } })).sub,
     ).toBeUndefined();
     expect(at(row({ state: "done" })).text).toBe("Done");
+  });
+});
+
+describe("the human summary line", () => {
+  const texts = (r) => summaryParts(r, NOW).map((p) => p.text);
+
+  it("leads with decisions waiting and what is stuck", () => {
+    expect(
+      texts(
+        row({
+          waitingOnYouCount: 2,
+          blockedCount: 3,
+          rollup: { total: 7, byState: { blocked: 1 } },
+          promise: { at: daysAgo(-1), what: "Ship the beta" },
+        }),
+      ),
+    ).toEqual([
+      "2 decisions waiting",
+      "1 sub-task blocked",
+      "waiting on 1 answer",
+    ]);
+  });
+
+  it("shows the next milestone, never agent bookkeeping or raw jargon", () => {
+    expect(
+      texts(row({ promise: { at: daysAgo(-1), what: "Ship the beta" } })),
+    ).toEqual(["Ship the beta"]);
+    expect(
+      texts(row({ promise: { at: daysAgo(-1), what: "report progress" } })),
+    ).toEqual([]);
+    const late = texts(
+      row({
+        state: "past_promise",
+        pastPromiseFor: 3600,
+        promise: { at: daysAgo(1), what: "Ship" },
+        rollup: { total: 7, pastPromise: 3 },
+      }),
+    ).join(" · ");
+    expect(late).not.toMatch(/own promise|past|next:/);
+  });
+
+  it("tells bookkeeping from a milestone", () => {
+    for (const what of ["report progress", "Post a status update", "check-in"])
+      expect(isBookkeepingStep(what)).toBe(true);
+    for (const what of ["Report the outage to legal", "Ship the beta"])
+      expect(isBookkeepingStep(what)).toBe(false);
+  });
+
+  it("badges sub-tasks only when there are any", () => {
+    expect(subtaskBadge(row({ rollup: { total: 7 } }))).toBe("7 sub-tasks");
+    expect(subtaskBadge(row({ rollup: { total: 1 } }))).toBe("1 sub-task");
+    expect(subtaskBadge(row())).toBe("");
   });
 });

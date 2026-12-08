@@ -296,20 +296,22 @@ export function rowStatus(row, now = Date.now()) {
         decide: true,
         sub: due,
       };
-    case "lagging":
+    case "lagging": {
+      const { past, total } = pastOf(row);
       return row.state === "past_promise"
         ? {
-            text: `${formatSpan(row.pastPromiseFor)} past`,
+            text: `${formatSpan(row.pastPromiseFor)} overdue`,
             tone: "danger",
             field: "initiatives.past_promise_for",
             sub: due,
           }
         : {
-            text: "Children late",
+            text: `${past} of ${total} behind`,
             tone: "warn",
             field: "initiatives.rollup.past_promise",
             sub: due,
           };
+    }
     case "blocked":
       return {
         text: "Blocked",
@@ -350,6 +352,83 @@ export function childrenCount(row) {
   const total = row.rollup?.total ?? 0;
   if (!total) return "No children";
   return `${total} ${total === 1 ? "child" : "children"}`;
+}
+
+/** The quiet badge beside a title: "7 sub-tasks", or "" with none. */
+export function subtaskBadge(row) {
+  const total = Math.max(0, row.rollup?.total ?? 0);
+  if (!total) return "";
+  return `${total} ${total === 1 ? "sub-task" : "sub-tasks"}`;
+}
+
+/**
+ * Agent bookkeeping that reads as a next step but tells a person nothing:
+ * "report progress", "post a status update". Generic phrasing only.
+ */
+const BOOKKEEPING =
+  /^(?:(?:report|post|send|share|give|write|file)\s+(?:an?\s+|the\s+)?(?:progress|status)(?:\s+(?:update|report))?|(?:status|progress)\s+(?:update|report)|check[\s-]?in)s?\.?$/i;
+
+/** Is this stated next step agent bookkeeping rather than a milestone? */
+export function isBookkeepingStep(what) {
+  return BOOKKEEPING.test(plainInline(what).trim());
+}
+
+/**
+ * The one human line under a title on Watch: what needs a person, what is
+ * stuck, or the next milestone — never the agent's own bookkeeping. The
+ * full status line (`statusParts`) reads in the open row.
+ *
+ * @returns {{ text: string, field: string, tone?: string }[]}
+ */
+export function summaryParts(row, now = Date.now()) {
+  const parts = [];
+  const waiting = Math.max(
+    0,
+    row.waitingOnYouCount || row.rollup?.needingViewer || 0,
+  );
+  if (waiting)
+    parts.push({
+      text: `${waiting} ${waiting === 1 ? "decision" : "decisions"} waiting`,
+      field:
+        row.waitingOnYouCount > 0
+          ? "initiatives.waiting_on_you_count"
+          : "initiatives.rollup.needing_viewer",
+      tone: "warn",
+    });
+  const blocked = blockedChildren(row);
+  if (blocked)
+    parts.push({
+      text: `${blocked} ${blocked === 1 ? "sub-task" : "sub-tasks"} blocked`,
+      field: "initiatives.rollup.by_state",
+      tone: "danger",
+    });
+  const asks = Math.max(
+    0,
+    (row.blockedCount ?? 0) - (row.waitingOnYouCount ?? 0),
+  );
+  if (asks)
+    parts.push({
+      text: `waiting on ${asks} ${asks === 1 ? "answer" : "answers"}`,
+      field: "initiatives.blocked_count",
+    });
+  if (row.state === "done") {
+    const at = formatAgo(row.lastEvidenceAt, now);
+    if (at)
+      parts.push({
+        text: `finished ${at}`,
+        field: "initiatives.last_evidence_at",
+      });
+    return parts;
+  }
+  if (isStale(row, now))
+    parts.push({
+      text: `no update ${formatAgo(row.lastEvidenceAt, now)}`,
+      field: "initiatives.last_evidence_at",
+    });
+  const what = plainInline(row.promise?.what);
+  if (!parts.length && what && !isBookkeepingStep(what))
+    parts.push({ text: what, field: "initiatives.promise" });
+  return parts;
 }
 
 /**

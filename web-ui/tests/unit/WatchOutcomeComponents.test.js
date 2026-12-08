@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/svelte";
+import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { readable } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -72,11 +72,10 @@ describe("a Watch row with a measure", () => {
     expect(line.querySelector("[data-measure-sparkline] polyline")).not.toBe(
       null,
     );
-    // The measure comes before the next-step line.
-    const main = line.parentElement;
-    expect([...main.children].indexOf(line)).toBeLessThan(
-      [...main.children].indexOf(main.querySelector("[data-rollup-next]")),
-    );
+    // The measure reads right under the title, before any summary line.
+    expect(
+      line.previousElementSibling.querySelector("[data-watch-title]"),
+    ).not.toBe(null);
     expect(lintComputed(container)).toEqual([]);
   });
 
@@ -127,7 +126,7 @@ describe("a Watch row with a measure", () => {
     expect(lintComputed(container)).toEqual([]);
   });
 
-  it("demotes a late promise to a reporting note, only on measured rows", () => {
+  it("demotes a late promise to a reporting note, only on measured rows", async () => {
     const late = {
       state: "past_promise",
       past_promise_for_seconds: 3 * 3600,
@@ -142,14 +141,21 @@ describe("a Watch row with a measure", () => {
       }),
       initiative({ ref: "card:b", title: "Plain", ...late }),
     ]);
-    const next = (ref) =>
-      text(
-        container.querySelector(
-          `[data-collection-row="${ref}"] [data-rollup-next]`,
-        ),
-      );
-    expect(next("card:a")).toBe("reporting late 3h · next: ship it · Oct 15");
-    expect(next("card:b")).toBe("own promise 3h past · next: ship it · Oct 15");
+    const row = (ref) =>
+      container.querySelector(`[data-collection-row="${ref}"]`);
+    const at = (ref, sel) => text(row(ref).querySelector(sel));
+    // Closed, a row reads the milestone and one plain status.
+    expect(at("card:a", "[data-rollup-next]")).toBe("ship it");
+    expect(at("card:b", "[data-rollup-status]")).toBe("3h overdue");
+    // The agent's own bookkeeping reads only in the open row.
+    for (const ref of ["card:a", "card:b"])
+      await fireEvent.click(row(ref).querySelector("[data-collection-toggle]"));
+    expect(at("card:a", "[data-rollup-detail]")).toBe(
+      "reporting late 3h · next: ship it · Oct 15",
+    );
+    expect(at("card:b", "[data-rollup-detail]")).toBe(
+      "own promise 3h past · next: ship it · Oct 15",
+    );
     expect(
       container.querySelector(
         '[data-collection-row="card:b"] [data-rollup-measure]',

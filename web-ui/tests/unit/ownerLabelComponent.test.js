@@ -36,20 +36,40 @@ describe("OwnerLabel", () => {
     });
     expect(getByText("Maya Chen")).toBeTruthy();
     expect(queryByLabelText("agent")).toBeNull();
+    expect(container.querySelector("[data-owner-agent]")).toBeNull();
     expect(container.querySelector("[title]")?.getAttribute("title")).toBe(
       "Maya Chen · Studio producer",
     );
   });
 
   it("marks an agent and keeps its host and handle in the title", () => {
-    const { getByText, getByLabelText, container } = render(OwnerLabel, {
+    const { getByText, container } = render(OwnerLabel, {
       cell: ownerCell("actor-priya"),
     });
     expect(getByText("priya")).toBeTruthy();
-    expect(getByLabelText("agent")).toBeTruthy();
+    // Marked for assistive tech only: no glyph beside the name.
+    expect(container.querySelector("[data-owner-agent]")).not.toBeNull();
+    expect(getByText("(agent)").className).toContain("sr-only");
+    expect(container.querySelector("svg")).toBeNull();
     expect(container.querySelector("[title]")?.getAttribute("title")).toBe(
       "priya · on dev-host · @priya.dev-host",
     );
+  });
+
+  it("never leads with a raw agent id", () => {
+    const raw = "agent_7402d7a4-6f7b-4c1e-9a1b-2b3c4d5e6f70";
+    const { getByText, container } = render(OwnerLabel, {
+      cell: {
+        pending: false,
+        name: raw,
+        isAgent: true,
+        title: raw,
+        seed: raw,
+      },
+    });
+    expect(getByText("Agent")).toBeTruthy();
+    expect(container.textContent).not.toContain("agent_7402");
+    expect(container.querySelector("[title]")?.getAttribute("title")).toBe(raw);
   });
 
   it("holds a placeholder instead of a handle it would replace", () => {

@@ -190,7 +190,7 @@
             host={chip.host.slug}
             display={chip.host.display_name}
             dot={chip.dot}
-            count={chip.count}
+            count={chip.count > 0 ? chip.count : null}
             strong
             title={`${chip.host.display_name || chip.host.slug} · ${chip.badge.label}. ${BRIDGE_STATE_HELP[chip.badge.state] ?? ""}`}
             pressed={machine === chip.host.id}

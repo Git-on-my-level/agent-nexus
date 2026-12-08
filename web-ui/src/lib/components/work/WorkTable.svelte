@@ -10,16 +10,19 @@
   } from "$lib/work/presentation.js";
   import { formatTimestamp, formatAbsoluteDateTime } from "$lib/formatDate";
   import { deadlineCue } from "$lib/inboxThreadModel.js";
+  import { isRawAgentId } from "$lib/agentIdentity.js";
 
   /**
    * The Initiatives list: hairline rows, no bordered table. One row reads
-   * status dot · title (and who is next) · computed status · owner · due ·
-   * last checked. Below 640px it is the Inbox's two-line row: the title,
-   * then status and the last read.
+   * status dot · title (and who is next) · health · workflow state · steps
+   * · owner · due · last checked. Every column after the title has a fixed
+   * width, so each one lines up down the whole list however long its text
+   * is in any one row. Below 768px it is the Inbox's two-line row: the
+   * title, then health and the last read.
    *
-   * The status is the computed one (`WorkSummary`), not the stored phase,
-   * so this list cannot call a card "In progress" while the Overview calls
-   * it blocked.
+   * The health pill is the computed status (`WorkSummary`), not the stored
+   * phase, so this list cannot call a card "In progress" while the Overview
+   * calls it blocked; the stored phase reads beside it in its own column.
    */
   let {
     rows = [],
@@ -41,14 +44,18 @@
   // no source, so the column exists only when a source-backed task is in view.
   let anySourced = $derived(rows.some((work) => !isNexusOwned(work)));
   let anyDue = $derived(rows.some((work) => work?.due_at));
+  // Each row is its own grid, so a content-sized track would size per row
+  // and the right-hand columns would wander. Fixed tracks line them up.
   let template = $derived(
     [
       "20px",
       "minmax(0, 1fr)",
-      "minmax(0, max-content)",
-      "minmax(0, 9rem)",
-      anyDue ? "minmax(0, max-content)" : "",
-      anySourced ? "minmax(0, max-content)" : "",
+      "116px",
+      "96px",
+      "54px",
+      "120px",
+      anyDue ? "72px" : "",
+      anySourced ? "84px" : "",
     ]
       .filter(Boolean)
       .join(" "),
@@ -63,7 +70,8 @@
     // painting a directory name the roster may replace.
     const cell = ownerCellFor(work.next_actor);
     if (!cell || cell.pending) return "";
-    return cell.name;
+    // A raw machine id says nothing a reader can act on.
+    return isRawAgentId(cell.name) ? "" : cell.name;
   }
 
   /**
@@ -124,17 +132,37 @@
               onfocus={() => prefetch(work)}
               >{work.title || "Untitled initiative"}</a
             >
-            {#if next || multipleBoards}
+            {#if next || multipleBoards || summary?.attention}
               <span class="work-row-sub">
-                {[multipleBoards ? boardLabel(work) : "", next]
+                {#if summary?.attention}<span
+                    class="work-row-asks"
+                    data-summary-attention={summary.attention.count}
+                    >{summary.attention.label} waiting on you</span
+                  >{#if next || multipleBoards}{" · "}{/if}{/if}{[
+                  multipleBoards ? boardLabel(work) : "",
+                  next,
+                ]
                   .filter(Boolean)
                   .join(" · ")}
               </span>
             {/if}
           </span>
           <span class="work-row-status">
-            <WorkSummary {summary} density="row" title={work.title} {now} />
+            <WorkSummary {summary} density="badge" title={work.title} {now} />
           </span>
+          <span class="work-row-phase" data-work-phase>
+            <WorkSummary {summary} density="phase" />
+          </span>
+          <span
+            class="work-row-steps"
+            data-summary-progress
+            role={summary?.progress ? "img" : undefined}
+            aria-label={summary?.progress
+              ? `${work.title || "Initiative"}: ${summary.progress.sentence}`
+              : undefined}
+            title={summary?.progress?.sentence}
+            >{summary?.progress?.count ?? "—"}</span
+          >
           <span class="work-row-owner">
             <OwnerLabel class="max-w-full" cell={ownerCellFor(work.owner)} />
           </span>
@@ -217,10 +245,28 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .work-row-asks {
+    color: var(--status-warn);
+    font-weight: var(--weight-medium);
+  }
   .work-row-status {
     min-width: 0;
-    max-width: 14rem;
     overflow: hidden;
+  }
+  .work-row-phase {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+  }
+  .work-row-steps {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-align: right;
   }
   .work-row-owner {
     min-width: 0;
@@ -243,7 +289,7 @@
   }
 
   /* The phone row: title, then status and the last read on one line. */
-  @media (max-width: 639px) {
+  @media (max-width: 767px) {
     .work-row {
       grid-template-columns: 20px minmax(0, max-content) minmax(0, 1fr);
       row-gap: var(--space-2);
@@ -266,6 +312,8 @@
       align-self: center;
     }
     .work-row-owner,
+    .work-row-phase,
+    .work-row-steps,
     .work-row-due,
     .work-row-sub {
       display: none;

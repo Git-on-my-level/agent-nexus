@@ -1106,7 +1106,7 @@ test("the Owner column reads one way for a person and an agent", async ({
     "priya · on dev-host · @priya.dev-host",
   );
   // Only the agent is marked as one.
-  await expect(table.getByLabel("agent")).toHaveCount(1);
+  await expect(table.locator("[data-owner-agent]")).toHaveCount(1);
 });
 
 test("Tasks restores its list on reload while revalidation is held", async ({

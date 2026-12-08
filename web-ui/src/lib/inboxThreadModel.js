@@ -481,6 +481,15 @@ export function stripSubjectEcho(body, subject) {
   return source.slice(m[0].length).replace(/^\s*\n/, "");
 }
 
+/**
+ * Does a heading say the same as the thread's subject, by the same rule as
+ * `stripSubjectEcho`? Then the reader's title already says it.
+ */
+export function echoesSubject(heading, subject) {
+  const want = plain(subject);
+  return Boolean(want) && plain(heading) === want;
+}
+
 /** In-place confirmation after a reply or pick lands. */
 export function deliveredCopy(agent) {
   const id = parseAgentIdentity(agent ?? {});
