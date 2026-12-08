@@ -286,6 +286,12 @@ func prepareEventForInsert(actorID string, event map[string]any) (preparedEvent,
 }
 
 func insertPreparedEvent(ctx context.Context, exec *accessTx, prepared preparedEvent) error {
+	return insertEvent(ctx, exec, prepared, true)
+}
+
+// Inbox mutations return freshly authorized thread detail. They need the event
+// ID and clock inside the transaction, but never its public response projection.
+func insertEvent(ctx context.Context, exec *accessTx, prepared preparedEvent, render bool) error {
 	// Capture canonical references before response fields are converted to handles.
 	threadIDs := []string{prepared.ThreadID}
 	if payload, ok := prepared.Body["payload"].(map[string]any); ok {
@@ -333,24 +339,27 @@ func insertPreparedEvent(ctx context.Context, exec *accessTx, prepared preparedE
 	}
 	prepared.Body["handle"] = handle
 	prepared.Body["ref"] = "event:" + handle
-	ctx = batchPublicRefValue(ctx, exec, map[string]any{"payload": prepared.Body, "thread_ref": "thread:" + prepared.ThreadID})
-	if prepared.ThreadID != "" {
-		prepared.Body["thread_ref"] = makePublicTypedRef(ctx, exec, "thread", prepared.ThreadID)
-	}
-	if refs, err := normalizeStringSlice(prepared.Body["refs"]); err == nil {
-		prepared.Body["refs"] = publicTypedRefs(ctx, exec, refs)
-	}
-	if payload, ok := prepared.Body["payload"]; ok {
-		prepared.Body["payload"] = publicRefsInValue(ctx, exec, payload)
-	}
-	for k, v := range prepared.Body {
-		switch k {
-		case "id", "type", "ts", "actor_id", "thread_id", "thread_ref", "refs", "payload":
-			continue
-		default:
-			prepared.Body[k] = publicRefsInField(ctx, exec, k, v)
+	if render {
+		ctx = batchPublicRefValue(ctx, exec, map[string]any{"payload": prepared.Body, "thread_ref": "thread:" + prepared.ThreadID})
+		if prepared.ThreadID != "" {
+			prepared.Body["thread_ref"] = makePublicTypedRef(ctx, exec, "thread", prepared.ThreadID)
+		}
+		if refs, err := normalizeStringSlice(prepared.Body["refs"]); err == nil {
+			prepared.Body["refs"] = publicTypedRefs(ctx, exec, refs)
+		}
+		if payload, ok := prepared.Body["payload"]; ok {
+			prepared.Body["payload"] = publicRefsInValue(ctx, exec, payload)
+		}
+		for k, v := range prepared.Body {
+			switch k {
+			case "id", "type", "ts", "actor_id", "thread_id", "thread_ref", "refs", "payload":
+				continue
+			default:
+				prepared.Body[k] = publicRefsInField(ctx, exec, k, v)
+			}
 		}
 	}
+	endInsert := InboxPhase(ctx, "event_insert_triggers")
 	if _, err := exec.ExecContext(
 		ctx,
 		`INSERT INTO events(id, handle, type, ts, actor_id, thread_id, refs_json, payload_json, created_at)
@@ -364,11 +373,13 @@ func insertPreparedEvent(ctx context.Context, exec *accessTx, prepared preparedE
 		prepared.RefsJSON,
 		prepared.PayloadJSON,
 	); err != nil {
+		endInsert()
 		if isUniqueViolation(err) {
 			return ErrConflict
 		}
 		return fmt.Errorf("insert event: %w", err)
 	}
+	endInsert()
 	if err := replaceRefEdges(ctx, exec, "event", eventID, prepared.RefTargets); err != nil {
 		return err
 	}

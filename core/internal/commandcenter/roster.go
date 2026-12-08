@@ -28,12 +28,12 @@ func (s SQLIdentities) ListAgentsByActor(ctx context.Context, actorIDs []string)
 		return []Identity{}, nil
 	}
 	raw, _ := json.Marshal(actorIDs)
-	return s.listAgentsWhere(ctx, ` AND a.actor_id IN (SELECT value FROM json_each(?))`, []any{string(raw)}, 0)
+	return s.listAgentsWhere(ctx, ` AND a.actor_id IN (SELECT value FROM json_each(?))`, []any{string(raw)}, "a.username", 0)
 }
 func (s SQLIdentities) listAgents(ctx context.Context, limit int) ([]Identity, error) {
-	return s.listAgentsWhere(ctx, "", nil, limit)
+	return s.listAgentsWhere(ctx, "", nil, "a.username", limit)
 }
-func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args []any, limit int) ([]Identity, error) {
+func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args []any, order string, limit int) ([]Identity, error) {
 	suffix := ""
 	if limit > 0 {
 		suffix = " LIMIT ?"
@@ -55,7 +55,7 @@ func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args 
         LEFT JOIN host_bridge_jobs bj ON bj.host_id=h.id AND bj.actor_id=a.actor_id AND bj.kind='wake'
 		LEFT JOIN host_exclusions hx ON hx.host_id=ha.host_id AND hx.name=ha.name
 		WHERE COALESCE(json_extract(a.metadata_json,'$.principal_kind'),'agent')='agent'`+filter+`
-		ORDER BY a.username`+suffix, args...)
+		ORDER BY `+order+suffix, args...)
 	if e != nil {
 		return nil, e
 	}

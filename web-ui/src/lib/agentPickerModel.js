@@ -47,7 +47,9 @@ export function rankAgents(agents, { pinnedId = "", ownerId = "" } = {}) {
       (x, y) =>
         lead(x.a) - lead(y.a) ||
         RANK[presenceBucket(x.a)] - RANK[presenceBucket(y.a)] ||
-        signalMs(y.a) - signalMs(x.a) ||
+        (Number.isInteger(x.a.pickerRank) && Number.isInteger(y.a.pickerRank)
+          ? x.a.pickerRank - y.a.pickerRank
+          : signalMs(y.a) - signalMs(x.a)) ||
         x.id.name.localeCompare(y.id.name) ||
         x.id.host.localeCompare(y.id.host),
     )

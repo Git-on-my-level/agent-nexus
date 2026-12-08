@@ -148,12 +148,11 @@
     const key = rowKey(workspaceKey, id);
     untrack(() => {
       if (store.selectedKey === key) return;
-      store.select(key, { push: false });
-      void store.loadDetail(key).then(() => {
+      void store.select(key, { push: false }).then(() => {
         const mailbox = store.details[key]?.row?.mailbox;
-        if (mailbox && mailbox !== store.mailbox) {
+        if (store.selectedKey === key && mailbox && mailbox !== store.mailbox) {
           store.mailbox = mailbox;
-          void store.refresh({ quiet: true });
+          void store.refresh({ quiet: true, detail: false });
         }
       });
     });

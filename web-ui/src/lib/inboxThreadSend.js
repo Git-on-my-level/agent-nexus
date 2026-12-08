@@ -92,8 +92,8 @@ export function createSendJournal({ persistence = null } = {}) {
      */
     async record(scope, record) {
       const target = `${record.workspaceKey}|${record.threadId}|${record.action}|${record.body.request_key}`;
-      bucket(scope).set(target, record);
       if (await durable(scope)) await persistence.save(scope, target, record);
+      bucket(scope).set(target, record);
       return target;
     },
     async confirm(scope, target) {

@@ -108,6 +108,26 @@ test("a pick stays on the thread until Resolve", async ({ page }) => {
   await expect(page.getByText("Resolved. Moved to Done.")).toBeVisible();
 });
 
+test("resolved Waiting thread keeps its row and immediately offers Reopen", async ({
+  page,
+}) => {
+  await openInbox(page);
+  await page.locator("[data-mailbox='waiting']").click();
+  await rowSubject(page, "Waiting on the rig").click();
+  const header = page.locator(".thread-header");
+  await header.getByRole("button", { name: "Resolve", exact: true }).click();
+  await expect(
+    page.getByText("Resolved. Moved to Done.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    header.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeVisible();
+  await expect(
+    header.getByRole("button", { name: "Resolve", exact: true }),
+  ).toHaveCount(0);
+  await expect(rowSubject(page, "Waiting on the rig")).toBeVisible();
+});
+
 test("a reply sends and leaves the thread open", async ({ page }) => {
   await openInbox(page, { threadId: "t-merge" });
   const reply = page.getByRole("textbox", { name: "Reply" });

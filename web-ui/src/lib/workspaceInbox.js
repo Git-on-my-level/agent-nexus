@@ -93,7 +93,7 @@ export function workspaceInboxStore({ scope, label = "", onSelect }) {
 export function watchWorkspaceInbox(store, coreClient) {
   let entry = watchers.get(store);
   if (!entry) {
-    const refresh = () => store.refresh({ quiet: true });
+    const refresh = (events) => store.invalidate(events);
     entry = {
       count: 0,
       stops: [

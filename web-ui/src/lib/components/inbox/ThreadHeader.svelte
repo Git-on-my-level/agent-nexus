@@ -19,6 +19,7 @@
 
   const { store, actions, openMenu } = inboxContext();
 
+  const pending = $derived(store.transitions[row.key]);
   const ws = $derived(store.workspace(row.workspaceKey));
   const showWs = $derived(store.workspaces.length > 1 && ws);
   const due = $derived(
@@ -76,7 +77,16 @@
 
 {#snippet status()}
   <!-- Line 2, under the title: about the thread, not navigation. -->
-  {#if due || wait || (row.mailbox === "snoozed" && row.snoozed_until) || row.mailbox === "done"}
+  {#if pending}
+    <p class="thread-status" role="status">
+      {pending.text}
+      {#if pending.retry && store.banner?.key !== row.key}
+        <button class="text-btn" type="button" onclick={pending.retry}
+          >Retry</button
+        >
+      {/if}
+    </p>
+  {:else if due || wait || (row.mailbox === "snoozed" && row.snoozed_until) || row.mailbox === "done"}
     <p class="thread-status" data-component="ThreadStatus">
       {#if due}
         <span class="crumb-due" class:tone-danger={due.tone === "danger"}

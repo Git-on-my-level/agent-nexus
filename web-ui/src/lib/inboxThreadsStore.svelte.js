@@ -80,20 +80,35 @@ export class InboxThreadsStore {
 
   visibleRows = $derived(this.#visible(true));
   liveRows = $derived(this.#visible(false));
-  selectedRow = $derived(
-    this.visibleRows.find((r) => r.key === this.selectedKey) ??
-      this.details[this.selectedKey]?.row ??
-      null,
-  );
+  transitions = $state({});
+  selectedRow = $derived.by(() => {
+    const key = this.selectedKey;
+    const row = this.rowByKey(key);
+    return row && this.transitions[key]
+      ? { ...row, ...this.transitions[key].patch }
+      : row;
+  });
   detail = $derived(this.details[this.selectedKey]?.detail ?? null);
   unified = $derived(Boolean(this.source?.unified));
   workspaces = $derived(this.source?.workspaces ?? []);
   hasFilters = $derived(filtersOn(this.filters) || Boolean(this.q.trim()));
 
+  #listRead = null;
+  #detailRead = null;
   #listAbort = null;
   #detailAbort = null;
   #listSeq = 0;
   #rosterLoaded = new Set();
+  #pickerAgents = $state({});
+  #detailGeneration = new Map();
+  #denials = new Map();
+  #writes = 0;
+  #reconcile = false;
+  #externalEvents = new Set();
+  #recentEvents = new Set();
+  #scheduled = false;
+  epoch = 0;
+  disposed = false;
 
   /**
    * @param {any} source
@@ -108,6 +123,7 @@ export class InboxThreadsStore {
   }
 
   setSource(source) {
+    if (this.source !== source) this.clearReader();
     this.source = source;
   }
 
@@ -120,7 +136,12 @@ export class InboxThreadsStore {
   }
 
   agentsFor(workspaceKey) {
-    const detailAgents = this.detail?.agents;
+    if (this.#pickerAgents[workspaceKey])
+      return this.#pickerAgents[workspaceKey];
+    const detailAgents =
+      this.selectedRow?.workspaceKey === workspaceKey
+        ? this.detail?.agents
+        : [];
     const fromList = this.perWorkspace[workspaceKey]?.agents;
     return (fromList?.length ? fromList : detailAgents) ?? [];
   }
@@ -132,10 +153,19 @@ export class InboxThreadsStore {
     const client = this.workspace(key)?.client;
     if (!client?.list) return;
     this.#rosterLoaded.add(key);
+    const epoch = this.epoch;
     try {
       const body = await client.list({ limit: 1, agents: "all" });
+      if (this.epoch !== epoch) return;
       const agents = Array.isArray(body?.agents) ? body.agents : null;
-      if (!agents) return;
+      if (!agents) {
+        this.#rosterLoaded.delete(key);
+        return;
+      }
+      this.#pickerAgents = {
+        ...this.#pickerAgents,
+        [key]: agents.map((agent, pickerRank) => ({ ...agent, pickerRank })),
+      };
       const cur = this.perWorkspace[key] ?? {};
       this.perWorkspace = {
         ...this.perWorkspace,
@@ -148,7 +178,9 @@ export class InboxThreadsStore {
             "",
         },
       };
-    } catch {
+    } catch (error) {
+      if (epoch !== this.epoch) return;
+      if ([401, 403].includes(error?.status)) this.clearReader();
       this.#rosterLoaded.delete(key);
     }
   }
@@ -171,9 +203,9 @@ export class InboxThreadsStore {
 
   rowByKey(key) {
     return (
+      this.details[key]?.row ??
       this.rows.find((r) => r.key === key) ??
       (this.ghost?.row?.key === key ? this.ghost.row : null) ??
-      this.details[key]?.row ??
       null
     );
   }
@@ -207,7 +239,33 @@ export class InboxThreadsStore {
     });
   }
 
-  async refresh({ quiet = false } = {}) {
+  refresh({ quiet = false, detail = quiet, preview = true } = {}) {
+    const query = JSON.stringify([
+      this.scope,
+      this.mailbox,
+      this.q.trim(),
+      this.filters,
+    ]);
+    const current = this.#listRead;
+    if (current?.seq === this.#listSeq && current.query === query) {
+      current.detail ||= detail;
+      current.preview ||= preview;
+      if (!quiet) this.loading = true;
+      return current.promise;
+    }
+    const read = { query, seq: this.#listSeq + 1, quiet, detail, preview };
+    this.#listRead = read;
+    read.promise = this.#fetchList(read).finally(() => {
+      if (this.#listRead === read) {
+        this.#listRead = null;
+        this.#schedule();
+      }
+    });
+    return read.promise;
+  }
+
+  async #fetchList(read) {
+    const { quiet } = read;
     if (typeof this.source?.listThreads !== "function") return;
     this.#listAbort?.abort();
     const abort = new AbortController();
@@ -230,28 +288,36 @@ export class InboxThreadsStore {
       this.perWorkspace = result?.perWorkspace ?? {};
       this.error = "";
       this.loaded = true;
-      if (this.mailbox === "inbox" && !this.liveRows.length)
+      if (read.preview && this.mailbox === "inbox" && !this.liveRows.length)
         void this.#loadWaitingPreview();
     } catch (error) {
-      if (abort.signal.aborted) return;
+      if (abort.signal.aborted || seq !== this.#listSeq) return;
       this.error = error?.message || "Threads could not be loaded.";
       // The shell badge is the read every page makes. A denial here revokes
       // every display snapshot for this reader, same as a denied brief.
       const status = error?.status ?? error?.coreHttpStatus;
       if (status === 401 || status === 403) {
+        this.clearReader();
         for (const scope of new Set(
           this.workspaces.map((ws) => ws.scope).filter(Boolean),
         ))
           purgeWorkspaceViews(scope, error);
       }
+      return;
     } finally {
       if (seq === this.#listSeq) this.loading = false;
     }
-    if (quiet && this.selectedKey && !this.pending[this.selectedKey]?.length)
+    if (
+      read.detail &&
+      seq === this.#listSeq &&
+      this.selectedKey &&
+      !this.pending[this.selectedKey]?.length
+    )
       void this.loadDetail(this.selectedKey, { quiet: true });
   }
 
   async #loadWaitingPreview() {
+    const seq = this.#listSeq;
     try {
       const result = await this.source.listThreads({
         mailbox: "waiting",
@@ -259,16 +325,34 @@ export class InboxThreadsStore {
         q: "",
         filter: "",
       });
+      if (seq !== this.#listSeq) return;
       this.waitingPreview = sortThreads(this.#withKeys(result?.threads)).slice(
         0,
         6,
       );
     } catch {
-      this.waitingPreview = [];
+      if (seq === this.#listSeq) this.waitingPreview = [];
     }
   }
 
-  async loadDetail(key, { quiet = false } = {}) {
+  loadDetail(key, { quiet = false } = {}) {
+    const generation = this.#detailGeneration.get(key);
+    const current = this.#detailRead;
+    if (
+      current?.key === key &&
+      current.generation === generation &&
+      !this.#detailAbort?.signal.aborted
+    )
+      return current.promise;
+    const read = { key, generation };
+    this.#detailRead = read;
+    read.promise = this.#fetchDetail(key, quiet, generation).finally(() => {
+      if (this.#detailRead === read) this.#detailRead = null;
+    });
+    return read.promise;
+  }
+
+  async #fetchDetail(key, quiet, generation) {
     const client = this.clientFor(key);
     const { threadId } = splitRowKey(key);
     if (!client || !threadId) return;
@@ -281,16 +365,183 @@ export class InboxThreadsStore {
     }
     try {
       const detail = await client.get(threadId, { signal: abort.signal });
-      if (abort.signal.aborted) return;
+      if (
+        abort.signal.aborted ||
+        generation !== this.#detailGeneration.get(key)
+      )
+        return;
       this.applyDetail(key, detail);
       this.detailError = "";
+      return detail;
     } catch (error) {
-      if (abort.signal.aborted) return;
-      if (!quiet)
+      if (
+        abort.signal.aborted ||
+        generation !== this.#detailGeneration.get(key)
+      )
+        return;
+      this.deny(key, error);
+      if (!quiet || !this.details[key])
         this.detailError = error?.message || "This thread could not be loaded.";
     } finally {
       if (this.#detailAbort === abort) this.detailLoading = false;
     }
+  }
+
+  clearReader() {
+    this.actions.dispose?.();
+    this.epoch++;
+    this.#listSeq++;
+    this.#listAbort?.abort();
+    this.#detailAbort?.abort();
+    this.loading = this.detailLoading = this.loaded = false;
+    this.selectedKey = "";
+    this.reading = false;
+    this.rows = this.waitingPreview = [];
+    this.details = this.perWorkspace = this.#pickerAgents = {};
+    this.counts = { ...EMPTY_COUNTS };
+    this.pending =
+      this.transitions =
+      this.drafts =
+      this.toOverride =
+      this.picks =
+        {};
+    this.ghost = this.banner = this.toast = this.zeroNote = null;
+    this.#rosterLoaded.clear();
+    this.#recentEvents.clear();
+    this.#externalEvents.clear();
+    this.#detailGeneration.clear();
+    this.#denials.clear();
+    this.#reconcile = false;
+    this.#writes = 0;
+  }
+
+  accessVersion(key) {
+    return this.#denials.get(key) ?? 0;
+  }
+
+  deny(key, error) {
+    if (![401, 403, 404].includes(error?.status ?? error?.coreHttpStatus))
+      return;
+    if ((error.status ?? error.coreHttpStatus) === 401) this.clearReader();
+    else {
+      this.#denials.set(key, this.accessVersion(key) + 1);
+      const transitions = { ...this.transitions };
+      delete transitions[key];
+      this.transitions = transitions;
+      this.#listSeq++;
+      this.#listAbort?.abort();
+      this.loading = false;
+      this.#detailGeneration.set(
+        key,
+        (this.#detailGeneration.get(key) ?? 0) + 1,
+      );
+      const details = { ...this.details };
+      delete details[key];
+      this.details = details;
+      this.rows = this.rows.filter((r) => r.key !== key);
+      this.waitingPreview = this.waitingPreview.filter((r) => r.key !== key);
+      if (this.ghost?.row?.key === key) this.ghost = null;
+      if (this.banner?.key === key) this.banner = null;
+    }
+    const scope = this.workspace(splitRowKey(key).workspaceKey)?.scope;
+    if (scope) purgeWorkspaceViews(scope, error);
+  }
+
+  beginWrite(key) {
+    this.#writes++;
+    this.#detailGeneration.set(key, (this.#detailGeneration.get(key) ?? 0) + 1);
+    this.#listSeq++;
+    this.#listAbort?.abort();
+    this.loading = false;
+    return this.epoch;
+  }
+
+  finishWrite(epoch) {
+    if (epoch !== this.epoch) return;
+    this.#writes--;
+    this.#schedule();
+  }
+
+  applyMutation(key, detail) {
+    if (!detail?.thread) return;
+    this.#detailGeneration.set(key, (this.#detailGeneration.get(key) ?? 0) + 1);
+    this.#listSeq++;
+    this.loading = false;
+    for (const entry of detail.entries ?? []) {
+      if (entry.id) this.#recentEvents.add(entry.id);
+    }
+    while (this.#recentEvents.size > 512)
+      this.#recentEvents.delete(this.#recentEvents.values().next().value);
+    this.applyDetail(key, detail);
+    if (key === this.selectedKey) {
+      this.detailLoading = false;
+      this.detailError = "";
+    }
+    this.#reconcile = true;
+  }
+
+  patchCounts(key, from, to) {
+    const workspaceKey = splitRowKey(key).workspaceKey;
+    const info = this.perWorkspace[workspaceKey];
+    if (
+      !info?.counts ||
+      from === to ||
+      !Object.hasOwn(EMPTY_COUNTS, from) ||
+      !Object.hasOwn(EMPTY_COUNTS, to) ||
+      info.source === "none"
+    )
+      return;
+    const counts = normalizeCounts(info.counts);
+    // A capped mailbox's exact size is unknown until the next list read.
+    const subtract = counts[from] > 0 && counts[from] < 1000 ? 1 : 0;
+    const add = counts[to] < 1000 ? 1 : 0;
+    counts[from] -= subtract;
+    counts[to] += add;
+    this.perWorkspace = {
+      ...this.perWorkspace,
+      [workspaceKey]: { ...info, counts },
+    };
+    this.counts = {
+      ...this.counts,
+      [from]: Math.max(0, this.counts[from] - subtract),
+      [to]: this.counts[to] + add,
+    };
+  }
+
+  invalidate(events) {
+    if (events?.some((e) => e?.type === "agents_changed"))
+      this.#rosterLoaded.clear();
+    for (const event of events?.length ? events : [null]) {
+      const id = event?.id || "";
+      if (!id || !this.#recentEvents.has(id)) this.#externalEvents.add(id);
+    }
+    if (this.#externalEvents.size > 512) this.#externalEvents = new Set([""]);
+    this.#schedule();
+  }
+
+  #schedule() {
+    if (
+      this.disposed ||
+      this.#writes ||
+      this.#scheduled ||
+      (!this.#externalEvents.size && !this.#reconcile)
+    )
+      return;
+    // An event received during a read may have committed after its snapshot.
+    // Reconcile once on completion, sharing that trailing read across bursts.
+    if (this.#listRead?.seq === this.#listSeq) return;
+    this.#scheduled = true;
+    queueMicrotask(() => {
+      this.#scheduled = false;
+      if (this.disposed || this.#writes) return;
+      const external = [...this.#externalEvents].some(
+        (id) => !this.#recentEvents.has(id),
+      );
+      this.#externalEvents.clear();
+      if (!external && !this.#reconcile) return;
+      this.#reconcile = false;
+      void this.refresh({ quiet: true, detail: external, preview: external });
+    });
   }
 
   /** Store a fresh InboxThreadDetail and fold its summary into the list row. */
@@ -314,8 +565,9 @@ export class InboxThreadsStore {
     this.rows = this.rows.filter((r) => r.key !== key);
   }
 
-  select(key, { push = true } = {}) {
+  select(key, { push = true, confirmed = false } = {}) {
     if (!key) {
+      this.#detailAbort?.abort();
       this.selectedKey = "";
       this.reading = false;
       if (push) this.onSelect("");
@@ -330,7 +582,7 @@ export class InboxThreadsStore {
     if (push) this.onSelect(key);
     const row = this.rowByKey(key);
     if (row?.unread) void this.actions.markRead(key, false);
-    void this.loadDetail(key);
+    if (!confirmed) return this.loadDetail(key);
   }
 
   /** J / K: move through the visible list. */
@@ -407,9 +659,8 @@ export class InboxThreadsStore {
   }
 
   dispose() {
-    this.#listAbort?.abort();
-    this.#detailAbort?.abort();
-    this.actions.dispose?.();
+    this.disposed = true;
+    this.clearReader();
   }
 }
 

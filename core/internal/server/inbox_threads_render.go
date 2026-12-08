@@ -76,7 +76,7 @@ func loadInboxRoster(ctx context.Context, opts handlerOptions, now time.Time, ac
 	var summaries []commandcenter.Summary
 	var err error
 	if all {
-		summaries, _, err = opts.runStore.CollectionRoster(ctx, now)
+		summaries, err = opts.runStore.RecipientRoster(ctx, now, inboxRosterCap)
 	} else {
 		summaries, err = opts.runStore.RosterForActors(ctx, inboxActorSet(actorIDs), inboxRosterCap, now)
 	}
@@ -97,7 +97,9 @@ func loadInboxRoster(ctx context.Context, opts handlerOptions, now time.Time, ac
 		roster.agents = append(roster.agents, agent)
 		roster.byActor[agent.ActorID] = agent
 	}
-	sort.SliceStable(roster.agents, func(i, j int) bool { return roster.agents[i].Display < roster.agents[j].Display })
+	if !all {
+		sort.SliceStable(roster.agents, func(i, j int) bool { return roster.agents[i].Display < roster.agents[j].Display })
+	}
 	return roster
 }
 

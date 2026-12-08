@@ -13,6 +13,12 @@ import (
 	"agent-nexus-core/internal/blob"
 )
 
+const documentRevisionSelect = `SELECT dr.document_id, dr.revision_id, dr.revision_number, dr.prev_revision_id, dr.artifact_id, dr.thread_id, dr.refs_json, dr.revision_hash, dr.created_at, dr.created_by,
+		        COALESCE(d.handle, d.id, dr.document_id), a.metadata_json, a.content_type, a.content_hash, a.handle
+		 FROM document_revisions dr
+		 LEFT JOIN documents d ON d.id = dr.document_id
+		 LEFT JOIN artifacts a ON a.id = dr.artifact_id`
+
 func (s *Store) ListDocumentHistory(ctx context.Context, documentID string) ([]map[string]any, error) {
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("primitives store database is not initialized")
@@ -24,7 +30,7 @@ func (s *Store) ListDocumentHistory(ctx context.Context, documentID string) ([]m
 		return nil, err
 	}
 
-	rows, err := s.db.QueryContext(ctx, `SELECT revision_id FROM document_revisions WHERE document_id = ? ORDER BY revision_number ASC`, documentID)
+	rows, err := s.db.QueryContext(ctx, documentRevisionSelect+` WHERE dr.document_id = ? ORDER BY dr.revision_number ASC`, documentID)
 	if err != nil {
 		return nil, fmt.Errorf("query document history: %w", err)
 	}
@@ -32,11 +38,7 @@ func (s *Store) ListDocumentHistory(ctx context.Context, documentID string) ([]m
 
 	history := make([]map[string]any, 0)
 	for rows.Next() {
-		var revisionID string
-		if err := rows.Scan(&revisionID); err != nil {
-			return nil, fmt.Errorf("scan document history row: %w", err)
-		}
-		revision, err := s.loadDocumentRevision(ctx, documentID, revisionID, false)
+		revision, err := scanDocumentRevision(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -46,6 +48,20 @@ func (s *Store) ListDocumentHistory(ctx context.Context, documentID string) ([]m
 		return nil, fmt.Errorf("iterate document history rows: %w", err)
 	}
 
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	values := make([]any, len(history))
+	for i, revision := range history {
+		values[i] = documentRevisionRefs(revision)
+	}
+	ctx, err = withBatchPublicRefs(ctx, s.db, values)
+	if err != nil {
+		return nil, err
+	}
+	for _, revision := range history {
+		s.renderDocumentRevision(ctx, revision)
+	}
 	return history, nil
 }
 
@@ -92,6 +108,32 @@ func (s *Store) loadDocumentRevision(ctx context.Context, documentID string, rev
 		return nil, fmt.Errorf("revision_id is required")
 	}
 
+	row := s.db.QueryRowContext(ctx, documentRevisionSelect+` WHERE dr.document_id = ? AND dr.revision_id = ?`, documentID, revisionID)
+	revision, err := scanDocumentRevision(row)
+	if err != nil {
+		return nil, err
+	}
+	s.renderDocumentRevision(ctx, revision)
+
+	if includeContent {
+		if s.blob == nil {
+			return nil, fmt.Errorf("blob backend is not configured")
+		}
+		contentBytes, err := s.blob.Read(ctx, anyStringValue(revision["content_hash"]))
+		if err != nil {
+			if errors.Is(err, blob.ErrBlobNotFound) {
+				return nil, ErrNotFound
+			}
+			return nil, fmt.Errorf("read document revision content: %w", err)
+		}
+		setDocumentContentValue(revision, contentBytes, anyStringValue(revision["content_type"]))
+	}
+
+	return revision, nil
+}
+
+func scanDocumentRevision(row interface{ Scan(...any) error }) (map[string]any, error) {
+
 	var (
 		outDocumentID    string
 		outRevisionID    string
@@ -104,23 +146,13 @@ func (s *Store) loadDocumentRevision(ctx context.Context, documentID string, rev
 		createdAt        string
 		createdBy        string
 		documentHandle   string
-		artifactMetaJSON string
-		contentType      string
-		contentHash      string
+		artifactMetaJSON sql.NullString
+		contentType      sql.NullString
+		contentHash      sql.NullString
 		artifactHandle   sql.NullString
 	)
 
-	err := s.db.QueryRowContext(
-		ctx,
-		`SELECT dr.document_id, dr.revision_id, dr.revision_number, dr.prev_revision_id, dr.artifact_id, dr.thread_id, dr.refs_json, dr.revision_hash, dr.created_at, dr.created_by,
-		        COALESCE(d.handle, d.id, dr.document_id), a.metadata_json, a.content_type, a.content_hash, a.handle
-		 FROM document_revisions dr
-		 LEFT JOIN documents d ON d.id = dr.document_id
-		 JOIN artifacts a ON a.id = dr.artifact_id
-		 WHERE dr.document_id = ? AND dr.revision_id = ?`,
-		documentID,
-		revisionID,
-	).Scan(
+	err := row.Scan(
 		&outDocumentID,
 		&outRevisionID,
 		&revisionNumber,
@@ -148,14 +180,19 @@ func (s *Store) loadDocumentRevision(ctx context.Context, documentID string, rev
 	if err != nil {
 		return nil, err
 	}
-	artifact, err := decodeArtifactMetadataJSON(artifactMetaJSON)
+	if !artifactMetaJSON.Valid {
+		return nil, ErrNotFound
+	}
+	artifact, err := decodeArtifactMetadataJSON(artifactMetaJSON.String)
 	if err != nil {
 		return nil, fmt.Errorf("decode document revision artifact: %w", err)
 	}
 
 	publicRevisionHandle := revisionHandle(documentHandle, revisionNumber)
 	publicArtifactHandle := firstNonEmpty(strings.TrimSpace(artifactHandle.String), artifactID)
-	publicizeArtifactMetadata(ctx, s.db, artifact, artifactID, publicArtifactHandle)
+	if artifact != nil {
+		artifact["handle"] = publicArtifactHandle
+	}
 	revision := map[string]any{
 		"ref":             "document_revision:" + publicRevisionHandle,
 		"handle":          publicRevisionHandle,
@@ -165,23 +202,23 @@ func (s *Store) loadDocumentRevision(ctx context.Context, documentID string, rev
 		"artifact_id":     artifactID,
 		"artifact_ref":    "artifact:" + publicArtifactHandle,
 		"revision_number": revisionNumber,
-		"refs":            publicTypedRefs(ctx, s.db, refs),
+		"refs":            refs,
 		"created_at":      createdAt,
 		"created_by":      createdBy,
-		"content_type":    contentType,
+		"content_type":    contentType.String,
 		"revision_hash":   revisionHashVal,
 		"artifact":        artifact,
 	}
-	if contentHash != "" {
-		revision["content_hash"] = contentHash
+	if contentHash.String != "" {
+		revision["content_hash"] = contentHash.String
 	}
 	if prevRevisionID.Valid && strings.TrimSpace(prevRevisionID.String) != "" {
 		revision["prev_revision_id"] = prevRevisionID.String
-		revision["prev_revision_ref"] = makePublicTypedRef(ctx, s.db, "document_revision", strings.TrimSpace(prevRevisionID.String))
+		revision["prev_revision_ref"] = "document_revision:" + strings.TrimSpace(prevRevisionID.String)
 	}
 	if threadID.Valid && strings.TrimSpace(threadID.String) != "" {
 		revision["thread_id"] = threadID.String
-		revision["thread_ref"] = makePublicTypedRef(ctx, s.db, "thread", threadID.String)
+		revision["thread_ref"] = "thread:" + threadID.String
 	}
 	if summary := strings.TrimSpace(anyStringValue(artifact["summary"])); summary != "" {
 		revision["summary"] = summary
@@ -190,21 +227,24 @@ func (s *Store) loadDocumentRevision(ctx context.Context, documentID string, rev
 		revision["provenance"] = cloneProvenance(raw)
 	}
 
-	if includeContent {
-		if s.blob == nil {
-			return nil, fmt.Errorf("blob backend is not configured")
-		}
-		contentBytes, err := s.blob.Read(ctx, contentHash)
-		if err != nil {
-			if errors.Is(err, blob.ErrBlobNotFound) {
-				return nil, ErrNotFound
-			}
-			return nil, fmt.Errorf("read document revision content: %w", err)
-		}
-		setDocumentContentValue(revision, contentBytes, contentType)
-	}
-
 	return revision, nil
+}
+
+func documentRevisionRefs(r map[string]any) any {
+	artifact, _ := r["artifact"].(map[string]any)
+	return map[string]any{"refs": r["refs"], "artifact": map[string]any{"refs": artifact["refs"]}, "prev_revision_ref": r["prev_revision_ref"], "thread_ref": r["thread_ref"]}
+}
+
+func (s *Store) renderDocumentRevision(ctx context.Context, r map[string]any) {
+	refs, _ := r["refs"].([]string)
+	r["refs"] = publicTypedRefs(ctx, s.db, refs)
+	artifact, _ := r["artifact"].(map[string]any)
+	publicizeArtifactMetadata(ctx, s.db, artifact, anyStringValue(r["artifact_id"]), anyStringValue(artifact["handle"]))
+	for _, field := range []string{"prev_revision_ref", "thread_ref"} {
+		if kind, id, ok := normalizeTypedRef(anyStringValue(r[field])); ok {
+			r[field] = makePublicTypedRef(ctx, s.db, kind, id)
+		}
+	}
 }
 
 func canonicalDocumentSubjectRef(threadID string) string {

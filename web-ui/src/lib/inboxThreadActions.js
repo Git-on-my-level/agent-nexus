@@ -20,6 +20,8 @@ import {
 import { delay, newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
 import { autoRetryMaxAgeMs } from "./replayPolicy.js";
 
+import { createInboxTransitions } from "./inboxTransitions.js";
+
 export const UNDO_WINDOW_MS = 4000;
 
 /** @param {import("./inboxThreadsStore.svelte.js").InboxThreadsStore} store */
@@ -63,6 +65,7 @@ export function createInboxActions(store) {
     const scope = scopeOf(workspaceKey);
     let target;
     const createdAt = store.now();
+    const epoch = store.epoch;
     try {
       target = await store.journal.record(scope, {
         action: job.action,
@@ -73,6 +76,7 @@ export function createInboxActions(store) {
         holdUntil: createdAt + UNDO_WINDOW_MS,
       });
     } catch (error) {
+      if (epoch !== store.epoch || store.disposed) return null;
       if (job.proposalId) clearPick(job.proposalId);
       store.banner = {
         key: job.key,
@@ -83,6 +87,7 @@ export function createInboxActions(store) {
       };
       return null;
     }
+    if (epoch !== store.epoch || store.disposed) return null;
     job.onJournaled?.();
     const id = job.body.request_key;
     setPending(job.key, [
@@ -119,9 +124,15 @@ export function createInboxActions(store) {
   async function dispatch(job, { id, target, scope }) {
     updatePending(job.key, id, { state: "sending", error: "" });
     const fromMailbox = store.rowByKey(job.key)?.mailbox ?? store.mailbox;
+    const epoch = store.beginWrite(job.key);
     try {
-      const detail = await sendWithRetry(() => job.send(job.body));
+      const detail = await sendWithRetry(() => {
+        if (epoch !== store.epoch || store.disposed)
+          throw new Error("Reader changed.");
+        return job.send(job.body);
+      });
       await store.journal.confirm(scope, target).catch(() => {});
+      if (epoch !== store.epoch) return detail;
       dropPending(job.key, id);
       if (job.proposalId) clearPick(job.proposalId);
       const key = detail?.thread?.thread_id
@@ -130,7 +141,10 @@ export function createInboxActions(store) {
       const moved = detail?.thread?.mailbox ?? "waiting";
       if (key === store.selectedKey && moved !== store.mailbox)
         store.holdGhost(key, moved);
-      if (detail) store.applyDetail(key, detail);
+      if (detail) {
+        store.patchCounts(key, fromMailbox, moved);
+        store.applyMutation(key, detail);
+      }
       const copy = deliveredCopy(
         store.recipientFor(key) ?? detail?.thread?.owner_agent,
       );
@@ -143,9 +157,10 @@ export function createInboxActions(store) {
         next: fromMailbox === "inbox",
         fresh: true,
       };
-      void store.refresh({ quiet: true });
+
       return detail;
     } catch (error) {
+      if (epoch !== store.epoch) return null;
       const uncertain = Boolean(error?.uncertain);
       updatePending(job.key, id, {
         state: "failed",
@@ -165,6 +180,8 @@ export function createInboxActions(store) {
         retry: { id, target, scope, job },
       };
       return null;
+    } finally {
+      store.finishWrite(epoch);
     }
   }
 
@@ -372,90 +389,16 @@ export function createInboxActions(store) {
     }
   }
 
-  /** Immediate state change with an inverse for Undo. */
-  async function change(key, { call, done, inverse, movedTo }) {
-    const here = key === store.selectedKey;
-    const { threadId } = splitRowKey(key);
-    const client = store.clientFor(key);
-    if (!client) return;
-    const request_key = newRequestKey();
-    try {
-      const detail = await sendWithRetry(() =>
-        call(client, threadId, request_key),
-      );
-      const leaving = Boolean(movedTo && movedTo !== store.mailbox);
-      if (leaving && here) store.holdGhost(key, movedTo);
-      else if (leaving) store.rows = store.rows.filter((r) => r.key !== key);
-      if (detail?.thread) store.applyDetail(key, detail);
-      const last =
-        here && leaving && store.mailbox === "inbox" && !store.liveRows.length;
-      if (last && !store.hasFilters) {
-        // That was the last thread: go straight to Inbox Zero, with Undo.
-        store.select("");
-        store.ghost = null;
-        store.banner = null;
-        store.zeroNote = { text: done, undo: Boolean(inverse), inverse };
-      } else if (here)
-        store.banner = {
-          key,
-          text: done,
-          inverse,
-          next: store.mailbox === "inbox",
-          fresh: true,
-        };
-      else store.showToast(done, { undo: inverse });
-      void store.refresh({ quiet: true });
-    } catch (error) {
-      store.showToast(error?.message || "That did not go through. Try again.");
-    }
-  }
-
-  const resolve = (key = store.selectedKey) =>
-    change(key, {
-      movedTo: "done",
-      done: "Resolved. Moved to Done.",
-      call: (c, id, request_key) => c.resolve(id, { reason: "", request_key }),
-      inverse: () => reopen(key),
-    });
-
-  const reopen = (key = store.selectedKey) =>
-    change(key, {
-      movedTo: "inbox",
-      done: "Moved to Inbox.",
-      call: (c, id, request_key) => c.reopen(id, { request_key }),
-      inverse: () => resolve(key),
-    });
-
-  function snooze(until, key = store.selectedKey) {
-    const before = store.rowByKey(key)?.snoozed_until ?? "";
-    return change(key, {
-      movedTo: until ? "snoozed" : "inbox",
-      done: until ? "Snoozed." : "Moved to Inbox.",
-      call: (c, id, request_key) =>
-        c.snooze(id, { until: until || null, request_key }),
-      inverse: () => snooze(until ? null : before || null, key),
-    });
-  }
-
-  function reroute(toActorId, key = store.selectedKey) {
-    const from = store.rowByKey(key)?.owner_agent;
-    const agent = store
-      .agentsFor(splitRowKey(key).workspaceKey)
-      .find((a) => a.id === toActorId);
-    const next = { ...store.toOverride };
-    delete next[key];
-    store.toOverride = next;
-    return change(key, {
-      done: `Handed to ${agentName(agent)}${agent?.host ? ` on ${agent.host}` : ""}. Reply or pick and it goes straight there.`,
-      call: (c, id, request_key) =>
-        c.reroute(id, { to_actor_id: toActorId, note: "", request_key }),
-      inverse: from?.id ? () => reroute(from.id, key) : null,
-    });
-  }
-
+  const transitions = createInboxTransitions(store);
   async function markRead(key, unread) {
     const client = store.clientFor(key);
     if (!client) return;
+    const cached = store.details[key];
+    if (cached)
+      store.applyDetail(key, {
+        ...cached.detail,
+        thread: { ...cached.detail.thread, unread },
+      });
     store.rows = store.rows.map((r) => (r.key === key ? { ...r, unread } : r));
     try {
       await client.read(splitRowKey(key).threadId, { unread });
@@ -470,35 +413,47 @@ export function createInboxActions(store) {
     const client = store.workspace(workspaceKey)?.client;
     if (!client) throw new Error("Choose a workspace for this thread.");
     const scope = scopeOf(workspaceKey);
-    const payload = { ...body, request_key: newRequestKey() };
-    const target = await store.journal.record(scope, {
-      action: fromKey ? "fork" : "compose",
-      workspaceKey,
-      threadId: fromKey ? splitRowKey(fromKey).threadId : "new",
-      body: payload,
-      createdAt: store.now(),
-    });
-    const detail = await sendWithRetry(() =>
-      fromKey
-        ? client.fork(splitRowKey(fromKey).threadId, payload)
-        : client.compose(payload),
-    );
-    await store.journal.confirm(scope, target).catch(() => {});
-    const key = rowKey(workspaceKey, detail?.thread?.thread_id);
-    store.resetView();
-    store.mailbox = detail?.thread?.mailbox ?? "waiting";
-    if (store.unified && store.scope !== "all" && store.scope !== workspaceKey)
-      store.scope = workspaceKey;
-    store.applyDetail(key, detail);
-    store.select(key);
-    const copy = deliveredCopy(detail?.thread?.owner_agent);
-    store.banner = { key, text: copy.text, tone: copy.tone, fresh: true };
-    void store.refresh({ quiet: true });
-    return detail;
+    const epoch = store.beginWrite(fromKey);
+    try {
+      const payload = { ...body, request_key: newRequestKey() };
+      const target = await store.journal.record(scope, {
+        action: fromKey ? "fork" : "compose",
+        workspaceKey,
+        threadId: fromKey ? splitRowKey(fromKey).threadId : "new",
+        body: payload,
+        createdAt: store.now(),
+      });
+      const detail = await sendWithRetry(() => {
+        if (store.epoch !== epoch || store.disposed)
+          throw new Error("Reader changed.");
+        return fromKey
+          ? client.fork(splitRowKey(fromKey).threadId, payload)
+          : client.compose(payload);
+      });
+      await store.journal.confirm(scope, target).catch(() => {});
+      if (epoch !== store.epoch) return detail;
+      const key = rowKey(workspaceKey, detail?.thread?.thread_id);
+      store.resetView();
+      store.mailbox = detail?.thread?.mailbox ?? "waiting";
+      if (
+        store.unified &&
+        store.scope !== "all" &&
+        store.scope !== workspaceKey
+      )
+        store.scope = workspaceKey;
+      store.applyMutation(key, detail);
+      store.select(key, { confirmed: true });
+      const copy = deliveredCopy(detail?.thread?.owner_agent);
+      store.banner = { key, text: copy.text, tone: copy.tone, fresh: true };
+      return detail;
+    } finally {
+      store.finishWrite(epoch);
+    }
   }
 
   /** Resend everything a previous visit left unconfirmed, with original keys. */
   async function recover() {
+    const epoch = store.epoch;
     for (const ws of store.workspaces) {
       let rows = [];
       try {
@@ -507,6 +462,12 @@ export function createInboxActions(store) {
         continue;
       }
       for (const rec of rows) {
+        if (epoch !== store.epoch || store.disposed) return;
+        const replay = transitions.recover(ws, rec);
+        if (replay) {
+          await replay;
+          continue;
+        }
         const t = rec.threadId;
         const key = rowKey(ws.key, t);
         // Never race ahead of an active Undo hold window in this or another tab.
@@ -551,9 +512,17 @@ export function createInboxActions(store) {
           continue;
         }
         try {
-          await sendWithRetry(() => send(rec.body), { attempts: 2 });
+          await sendWithRetry(
+            () => {
+              if (epoch !== store.epoch || store.disposed)
+                throw new Error("Reader changed.");
+              return send(rec.body);
+            },
+            { attempts: 2 },
+          );
           await store.journal.confirm(ws.scope ?? "", rec.target);
         } catch (error) {
+          if (epoch !== store.epoch || store.disposed) return;
           if (error?.uncertain) continue;
           // Definitive failure: keep the journal record and surface it for
           // explicit retry/edit instead of deleting unconfirmed user work.
@@ -590,10 +559,7 @@ export function createInboxActions(store) {
     retryPending,
     discardPending,
     editFailed,
-    resolve,
-    reopen,
-    snooze,
-    reroute,
+    ...transitions,
     markRead,
     compose: (input) =>
       create({
@@ -618,6 +584,9 @@ export function createInboxActions(store) {
       }),
     recover,
     flush,
-    dispose: flush,
+    dispose() {
+      for (const { hold } of holds.values()) hold.abort();
+      holds.clear();
+    },
   };
 }

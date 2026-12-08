@@ -21,7 +21,15 @@ import (
 var inboxThreadActions = map[string]bool{"reply": true, "decide": true, "resolve": true, "reopen": true, "snooze": true, "read": true, "reroute": true, "fork": true}
 
 func registerInboxThreadRoutes(registerRoute func(string, routeAccessClassifier, http.HandlerFunc), opts handlerOptions) {
-	registerRoute("/inbox/threads", func(r *http.Request) routeAccessRequirement {
+	timedRoute := func(pattern string, classify routeAccessClassifier, handler http.HandlerFunc) {
+		registerRoute(pattern, classify, func(w http.ResponseWriter, r *http.Request) {
+			var finish func()
+			w, r, finish = timeInboxRequest(w, r)
+			defer finish()
+			handler(w, r)
+		})
+	}
+	timedRoute("/inbox/threads", func(r *http.Request) routeAccessRequirement {
 		switch r.Method {
 		case http.MethodGet:
 			return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, mutation: routeMutationNone, supported: true}
@@ -39,7 +47,7 @@ func registerInboxThreadRoutes(registerRoute func(string, routeAccessClassifier,
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only GET and POST are supported")
 		}
 	})
-	registerRoute("/inbox/threads/", func(r *http.Request) routeAccessRequirement {
+	timedRoute("/inbox/threads/", func(r *http.Request) routeAccessRequirement {
 		id, action := splitInboxThreadPath(r.URL.Path)
 		switch {
 		case id == "":
@@ -140,22 +148,39 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 	now := time.Now().UTC()
 	// Expired snoozes return to the inbox before the read. A failure (for
 	// example a read-only workspace) leaves them for the next writer.
+	endUnsnooze := primitives.InboxPhase(r.Context(), "unsnooze")
 	_, _ = store.UnsnoozeDueInboxThreads(r.Context(), now)
+	endUnsnooze()
+	// The unsnooze probe may write. Pin only the subsequent authorized reads,
+	// so the page, mailbox counts and roster observe the same committed state.
+	ctx, finish, err := beginInboxRead(r.Context(), store)
+	if err != nil {
+		writeInboxThreadError(w, r, err, "failed to read inbox threads")
+		return
+	}
+	defer finish()
+	r = r.WithContext(ctx)
 	reader := inboxReader(r)
+	endList := primitives.InboxPhase(r.Context(), "list")
 	threads, next, err := store.ListInboxThreads(r.Context(), primitives.InboxThreadListFilter{
 		ReaderActorID: reader, Mailbox: query.Get("mailbox"), Query: query.Get("q"), Filter: query.Get("filter"),
 		SubjectRef: query.Get("subject_ref"), Limit: limit, Cursor: query.Get("cursor"),
 	})
+	endList()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to list inbox threads")
 		return
 	}
+	endCounts := primitives.InboxPhase(r.Context(), "counts")
 	counts, waitingByOwner, err := store.CountInboxThreads(r.Context(), reader)
+	endCounts()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to count inbox threads")
 		return
 	}
+	endSettings := primitives.InboxPhase(r.Context(), "settings")
 	settings, err := store.GetInboxSettings(r.Context())
+	endSettings()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to read inbox settings")
 		return
@@ -163,6 +188,7 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 	// Liveness is read for the agents this page names (and waiting-thread
 	// owners), never the whole workspace roster; agents=all asks for the
 	// bounded collection roster a recipient picker needs.
+	endRoster := primitives.InboxPhase(r.Context(), "roster")
 	actorIDs := inboxPageActors(threads, settings.DefaultRecipientActorID)
 	for owner := range waitingByOwner {
 		actorIDs = append(actorIDs, owner)
@@ -176,12 +202,16 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 			}
 		}
 	}
+	endRoster()
 	counts["waiting_active"] = roster.waitingActive(waitingByOwner)
+	endSummaries := primitives.InboxPhase(r.Context(), "summaries")
 	sc := newInboxSummaryContext(r.Context(), opts, store, reader, threads, roster, now)
 	out := make([]map[string]any, 0, len(threads))
 	for _, st := range threads {
 		out = append(out, sc.summary(st))
 	}
+	endSummaries()
+	defer primitives.InboxPhase(r.Context(), "encode")()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"threads": out, "counts": counts, "default_recipient_actor_id": settings.DefaultRecipientActorID,
 		"agents": roster.recipients(), "next_cursor": next,
@@ -193,22 +223,43 @@ func handleGetInboxThread(w http.ResponseWriter, r *http.Request, opts handlerOp
 	if !ok {
 		return
 	}
+	end := primitives.InboxPhase(r.Context(), "hydrate")
 	detail, err := loadInboxThreadDetail(r.Context(), opts, store, inboxReader(r), threadID)
+	end()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to read inbox thread")
 		return
 	}
+	defer primitives.InboxPhase(r.Context(), "encode")()
 	writeJSON(w, http.StatusOK, detail)
+}
+
+func beginInboxRead(ctx context.Context, store inboxThreadStore) (context.Context, func(), error) {
+	if canonical, ok := store.(*primitives.Store); ok {
+		return canonical.BeginResourceRead(ctx)
+	}
+	return ctx, func() {}, nil
 }
 
 // loadInboxThreadDetail builds InboxThreadDetail for one visible thread.
 func loadInboxThreadDetail(ctx context.Context, opts handlerOptions, store inboxThreadStore, reader, threadID string) (map[string]any, error) {
+	// A mutation reaches here after commit. Re-authorize the canonical row and
+	// every joined resource together, including on an idempotent replay.
+	ctx, finish, err := beginInboxRead(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
+	end := primitives.InboxPhase(ctx, "detail_visibility")
 	st, err := store.GetInboxThread(ctx, threadID, reader)
+	end()
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
+	end = primitives.InboxPhase(ctx, "timeline")
 	rows, err := store.InboxThreadTimeline(ctx, st.ThreadID)
+	end()
 	if err != nil {
 		return nil, err
 	}
