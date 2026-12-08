@@ -33,6 +33,7 @@ type ActorRegistry interface {
 
 type PrimitiveStore interface {
 	AppendEvent(ctx context.Context, actorID string, event map[string]any) (map[string]any, error)
+	AppendBoardCardUpdate(ctx context.Context, actorID string, event map[string]any) (map[string]any, error)
 	GetEvent(ctx context.Context, id string) (map[string]any, error)
 	ArchiveEvent(ctx context.Context, actorID, eventID string) (map[string]any, error)
 	UnarchiveEvent(ctx context.Context, actorID, eventID string) (map[string]any, error)

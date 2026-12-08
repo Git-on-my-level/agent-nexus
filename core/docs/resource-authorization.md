@@ -99,6 +99,20 @@ resolution reads that one shared body; a missing body fails closed. Short
 atoms, and any legacy ID that only looks like a sentinel, stay inline. The
 rewrite is a bounded cursor: each batch commits on its own, and a mismatch
 between a sentinel, its body and its compact digest aborts the upgrade.
+Migration 170 stores a root atom for compact card-update events. The root
+points to an immutable tree of shared reference atoms extracted from the
+original authorization inputs. A list addition or removal replaces only the
+affected branches. The root retains the historical event decision after a
+reference disappears from the current card or resolves to a private resource
+later. For work annotation removals, the delta stores previous indexes so a
+private removed value is absent from the newly visible event. Board updates
+retain both sides of changed lists in their authorization inputs, matching the
+legacy event. Event attachment and initial manifest nodes commit atomically.
+Keep the manifest table and root column together in SQLite backups and copies.
+The preceding binary reads the stored root through its existing edge graph,
+writes legacy events with a NULL root, and shows scalar changes and the event
+summary. It displays list delta extensions as raw JSON. Use current storage
+maintenance binaries for access-ledger rebuilds on a database with these roots.
 Event content and navigational `ref_edges` also commit in a single transaction.
 Filtering a linked plan suppresses its stored refs and titles, not merely live
 reference previews. Never serialize a shared maintenance error to a reader.

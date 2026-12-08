@@ -172,7 +172,7 @@ func TestPlanAPIProjectsCardsWorkReportsAndTimeline(t *testing.T) {
 	// The plan event is visible in the existing card lifecycle timeline.
 	timeline := workGetJSON(t, h.baseURL+"/cards/"+ref+"/timeline", 200)
 	raw, _ := json.Marshal(timeline)
-	if !strings.Contains(string(raw), "Initiative plan updated") || !strings.Contains(string(raw), "before_plan") {
+	if !strings.Contains(string(raw), "Initiative plan updated") || !strings.Contains(string(raw), "plan.steps") {
 		t.Fatal(timeline)
 	}
 }

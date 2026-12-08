@@ -520,7 +520,7 @@ func handlePatchCard(w http.ResponseWriter, r *http.Request, opts handlerOptions
 			return nil, err
 		}
 		if anyString(result.Card["updated_at"]) != anyString(beforeCard["updated_at"]) || anyString(result.Card["version"]) != anyString(beforeCard["version"]) {
-			stored, emitErr := opts.primitiveStore.AppendEvent(ctx, actorID, buildCardUpdatedEvent(result.Board, beforeCard, result.Card, changedFields))
+			stored, emitErr := opts.primitiveStore.AppendBoardCardUpdate(ctx, actorID, buildCardUpdatedEvent(result.Board, beforeCard, result.Card, changedFields))
 			if keyed {
 				if emitErr != nil {
 					return nil, emitErr

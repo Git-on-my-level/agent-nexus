@@ -13,9 +13,16 @@ type OwnershipSource struct {
 
 var AttentionPlacementSource = OwnershipSource{Table: "attention_placements", Kind: "filter/attention_placement", ID: "record_id", Columns: []string{"payload_json"}}
 
+var CardUpdateManifestSource = OwnershipSource{
+	Table: "card_update_manifest_nodes", Kind: "card_update_manifest", ID: "id", Columns: []string{"atoms_json"},
+}
+
+var EventOwnershipSource = OwnershipSource{Table: "events", Kind: "event", ID: "id", Columns: []string{"refs_json", "payload_json", "trash_reason"}}
+
 var OwnershipSources = []OwnershipSource{
 	AttentionPlacementSource,
-	{"events", "event", "id", []string{"refs_json", "payload_json", "trash_reason"}},
+	EventOwnershipSource,
+	CardUpdateManifestSource,
 	{"threads", "thread", "id", []string{"body_json", "provenance_json", "trash_reason"}},
 	{"topics", "topic", "id", []string{"title", "summary", "provenance_json", "extensions_json", "trash_reason"}},
 	{"boards", "board", "id", []string{"title", "summary", "owners_json", "refs_json", "column_schema_json", "role", "trash_reason"}},

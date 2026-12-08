@@ -539,6 +539,10 @@
       "summary_bytes": "parent:card_revision",
       "thread_id": "parent:card_revision"
     },
+    "card_update_manifest_nodes": {
+      "atoms_json": "ownership:card_update_manifest",
+      "id": "identity"
+    },
     "cards": {
       "archived_at": "parent:card",
       "archived_by": "parent:card",
@@ -800,6 +804,7 @@
       "actor_id": "parent:event",
       "archived_at": "parent:event",
       "archived_by": "parent:event",
+      "card_update_manifest": "parent:card_update_manifest",
       "created_at": "parent:event",
       "handle": "parent:event",
       "id": "parent:event",

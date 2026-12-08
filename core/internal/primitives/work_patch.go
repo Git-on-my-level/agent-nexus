@@ -73,6 +73,10 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	if v != version {
 		return nil, ErrConflict
 	}
+	eventPayload, legacyPayload, err := workPatchEvent(m, patch)
+	if err != nil {
+		return nil, err
+	}
 	sourceChanged := sourceEvidenceChanged(m["source_refs"], patch["source_refs"])
 	for k, val := range patch {
 		m[k] = val
@@ -133,7 +137,7 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	if n != 1 {
 		return nil, ErrConflict
 	}
-	if err = insertWorkEvent(ctx, tx, actor, w, "card_updated", "Work annotations updated", map[string]any{"changed_fields": []string{"work_annotations"}, "patch": patch}); err != nil {
+	if err = insertWorkEventWithManifest(ctx, tx, actor, w, "card_updated", "Work annotations updated", eventPayload, legacyPayload); err != nil {
 		return nil, err
 	}
 

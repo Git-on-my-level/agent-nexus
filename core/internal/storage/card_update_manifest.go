@@ -1,0 +1,57 @@
+package storage
+
+import (
+	"agent-nexus-core/internal/resourceaccess"
+	"context"
+	"database/sql"
+	"strings"
+)
+
+// The root is an ordinary exact atom, so both the legacy and private index
+// readers follow it with their existing ownership graph. The previous writer
+// leaves the column NULL and uses the original authorization scan.
+var cardUpdateManifestMigration = migration{
+	Version: 170,
+	Statements: []string{
+		`CREATE TABLE card_update_manifest_nodes (
+			id TEXT PRIMARY KEY,
+			atoms_json TEXT NOT NULL
+		) WITHOUT ROWID`,
+		`ALTER TABLE events ADD COLUMN card_update_manifest TEXT REFERENCES card_update_manifest_nodes(id)`,
+	},
+	AfterApply: func(ctx context.Context, tx *sql.Tx) error {
+		if err := installResourceAccessSourceEdges(ctx, tx, []resourceaccess.OwnershipSource{resourceaccess.CardUpdateManifestSource}); err != nil {
+			return err
+		}
+		return installCardUpdateEventAccess(ctx, tx)
+	},
+}
+
+func installCardUpdateEventAccess(ctx context.Context, tx *sql.Tx) error {
+	source := resourceaccess.EventOwnershipSource
+	columns := source.Columns
+	insert := accessSourceInsertWithColumn(source, columns, cardUpdateAccessColumnSQL)
+	const clear = "DELETE FROM resource_access_edges WHERE source_kind='event' AND source_id=OLD.id;"
+	for _, statement := range []string{
+		`DROP TRIGGER access_events_insert`,
+		`DROP TRIGGER access_events_update`,
+		`CREATE TRIGGER access_events_insert AFTER INSERT ON events BEGIN ` + insert("NEW.", "") + ` END`,
+		`CREATE TRIGGER access_events_update AFTER UPDATE OF id,card_update_manifest,` + strings.Join(columns, ",") +
+			` ON events BEGIN ` + clear + insert("NEW.", "") + ` END`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// The manifest fits the exact atom graph even when the event is a legacy row
+// without a root. Repeat the selection when the triggers are rebuilt.
+func cardUpdateAccessColumnSQL(prefix, column string) string {
+	if column == "payload_json" {
+		return "CASE WHEN " + prefix + "card_update_manifest IS NOT NULL THEN json_array(" + prefix +
+			"card_update_manifest) ELSE " + resourceaccess.ManifestColumnSQL(prefix, column) + " END"
+	}
+	return resourceaccess.ManifestColumnSQL(prefix, column)
+}

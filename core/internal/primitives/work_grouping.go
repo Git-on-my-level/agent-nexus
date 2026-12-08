@@ -515,6 +515,16 @@ func workSubtreeHeight(ctx context.Context, tx *accessTx, id string) (int, error
 }
 
 func (s *Store) saveGroupingPlan(ctx context.Context, tx *accessTx, actor string, parent boardCardRow, p plans.Plan) error {
+	var oldRaw string
+	if err := tx.QueryRowContext(ctx, `SELECT body_json FROM card_plans WHERE card_id=?`, parent.CardID).Scan(&oldRaw); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	var old plans.Plan
+	if oldRaw != "" {
+		if err := json.Unmarshal([]byte(oldRaw), &old); err != nil {
+			return err
+		}
+	}
 	raw, _ := json.Marshal(p)
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO card_plans(card_id,body_json,updated_at) VALUES(?,?,?) ON CONFLICT(card_id) DO UPDATE SET body_json=excluded.body_json,updated_at=excluded.updated_at`, parent.CardID, string(raw), now); err != nil {
@@ -530,7 +540,7 @@ func (s *Store) saveGroupingPlan(ctx context.Context, tx *accessTx, actor string
 	if err != nil {
 		return err
 	}
-	return insertWorkEvent(ctx, tx, actor, card, "card_updated", "Card grouped in plan", map[string]any{"changed_fields": []string{"plan"}, "plan": p})
+	return insertPlanUpdateEvent(ctx, tx, actor, card, "Card grouped in plan", old, p, map[string]any{"changed_fields": []string{"plan"}, "plan": p})
 }
 
 func (s *Store) GroupWork(ctx context.Context, actor, id, under, after string) (map[string]any, error) {

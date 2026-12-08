@@ -26,15 +26,20 @@ type eventExec interface {
 }
 
 type preparedEvent struct {
-	Body        map[string]any
-	Type        string
-	ThreadID    string
-	RefsJSON    string
-	RefTargets  []refEdgeTarget
-	PayloadJSON string
+	Body             map[string]any
+	Type             string
+	ThreadID         string
+	RefsJSON         string
+	RefTargets       []refEdgeTarget
+	PayloadJSON      string
+	cardUpdateLegacy map[string]any
 }
 
 func (s *Store) AppendEvent(ctx context.Context, actorID string, event map[string]any) (map[string]any, error) {
+	return s.appendEvent(ctx, actorID, event, nil)
+}
+
+func (s *Store) appendEvent(ctx context.Context, actorID string, event, legacyPayload map[string]any) (map[string]any, error) {
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("primitives store database is not initialized")
 	}
@@ -47,6 +52,7 @@ func (s *Store) AppendEvent(ctx context.Context, actorID string, event map[strin
 	if err != nil {
 		return nil, err
 	}
+	prepared.cardUpdateLegacy = legacyPayload
 	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
 		return nil, err
 	}
@@ -161,7 +167,7 @@ func decodeEventBodyFromRow(
 
 	if inner, ok := wrapper["payload"].(map[string]any); ok {
 		out["payload"] = inner
-		out["payload"] = publicRefsInValue(ctx, q, out["payload"])
+		out["payload"] = publicEventPayload(ctx, q, typeValue, inner)
 		for k, v := range wrapper {
 			if k == "payload" {
 				continue
@@ -234,6 +240,19 @@ func (s *Store) GetEvent(ctx context.Context, id string) (map[string]any, error)
 	return body, nil
 }
 
+// List delta values are hashed in their stored form. Handle changes must
+// not change those replay inputs when an already authorized event is read.
+func publicEventPayload(ctx context.Context, q queryRower, kind string, payload map[string]any) any {
+	if delta, ok := payload["list_deltas"]; kind == "card_updated" && ok {
+		copy := cloneMap(payload)
+		delete(copy, "list_deltas")
+		public := publicRefsInValue(ctx, q, copy).(map[string]any)
+		public["list_deltas"] = delta
+		return public
+	}
+	return publicRefsInValue(ctx, q, payload)
+}
+
 func prepareEventForInsert(actorID string, event map[string]any) (preparedEvent, error) {
 	if anyStringValue(event["type"]) == "human_attention_requested" && asMapValue(event["payload"])["curation"] != nil {
 		return preparedEvent{}, workInvalid("curation suggestions are retired")
@@ -290,7 +309,11 @@ func insertPreparedEvent(ctx context.Context, exec *accessTx, prepared preparedE
 	threadIDs := []string{prepared.ThreadID}
 	if payload, ok := prepared.Body["payload"].(map[string]any); ok {
 		for _, field := range []string{"related_refs", "previous_related_refs"} {
-			for _, ref := range anyStringSlice(payload[field]) {
+			value := payload[field]
+			if legacy, ok := prepared.cardUpdateLegacy[field]; ok {
+				value = legacy
+			}
+			for _, ref := range anyStringSlice(value) {
 				if kind, _, ok := splitTypedRef(ref); ok && kind == "thread" {
 					resolved, err := resolveResourceRef(ctx, exec, ResourceRefInput{Type: kind, Ref: ref})
 					if err != nil {
@@ -341,7 +364,9 @@ func insertPreparedEvent(ctx context.Context, exec *accessTx, prepared preparedE
 		prepared.Body["refs"] = publicTypedRefs(ctx, exec, refs)
 	}
 	if payload, ok := prepared.Body["payload"]; ok {
-		prepared.Body["payload"] = publicRefsInValue(ctx, exec, payload)
+		if inner, ok := payload.(map[string]any); ok {
+			prepared.Body["payload"] = publicEventPayload(ctx, exec, prepared.Type, inner)
+		}
 	}
 	for k, v := range prepared.Body {
 		switch k {
@@ -351,10 +376,29 @@ func insertPreparedEvent(ctx context.Context, exec *accessTx, prepared preparedE
 			prepared.Body[k] = publicRefsInField(ctx, exec, k, v)
 		}
 	}
+	var updateManifest any
+	if len(prepared.cardUpdateLegacy) != 0 {
+		var legacyWrapper map[string]any
+		if err := json.Unmarshal([]byte(prepared.PayloadJSON), &legacyWrapper); err != nil {
+			return err
+		}
+		legacyPayload := workMap(legacyWrapper["payload"])
+		delete(legacyPayload, "list_deltas")
+		delete(legacyPayload, "plan_activity")
+		for field, value := range prepared.cardUpdateLegacy {
+			legacyPayload[field] = value
+		}
+		legacyWrapper["payload"] = legacyPayload
+		root, err := storeCardUpdateManifest(ctx, exec, legacyWrapper)
+		if err != nil {
+			return fmt.Errorf("store card update provenance: %w", err)
+		}
+		updateManifest = root
+	}
 	if _, err := exec.ExecContext(
 		ctx,
-		`INSERT INTO events(id, handle, type, ts, actor_id, thread_id, refs_json, payload_json, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+		`INSERT INTO events(id, handle, type, ts, actor_id, thread_id, refs_json, payload_json, card_update_manifest, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
 		eventID,
 		handle,
 		prepared.Type,
@@ -363,12 +407,14 @@ func insertPreparedEvent(ctx context.Context, exec *accessTx, prepared preparedE
 		prepared.ThreadID,
 		prepared.RefsJSON,
 		prepared.PayloadJSON,
+		updateManifest,
 	); err != nil {
 		if isUniqueViolation(err) {
 			return ErrConflict
 		}
 		return fmt.Errorf("insert event: %w", err)
 	}
+
 	if err := replaceRefEdges(ctx, exec, "event", eventID, prepared.RefTargets); err != nil {
 		return err
 	}
