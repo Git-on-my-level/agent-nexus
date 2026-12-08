@@ -81,6 +81,12 @@ func (a *App) identityName(cfg config.Resolved) (string, string, error) {
 	if managedContext {
 		return "", "", errnorm.Usage("identity_unresolved", "managed runtime identity is incomplete; pass --as <name> or set ANX_AS")
 	}
+	// Grok tool shells export GROK_AGENT=1 (observed in T3 Code on 2026-12-05).
+	// Parent markers such as CLAUDECODE are inherited in that nest and must not
+	// rename the process that is actually running.
+	if a.Getenv("GROK_AGENT") == "1" {
+		return "grok", "harness:grok", nil
+	}
 	if a.ambiguousNativeHarness() {
 		return "", "", errnorm.Usage("identity_unresolved", "multiple inherited harness markers are present; pass --as <name> or set ANX_AS")
 	}
@@ -102,6 +108,9 @@ func (a *App) identityName(cfg config.Resolved) (string, string, error) {
 	// environment marker. Identify its installed omp launcher in parent argv.
 	if a.Getenv("AGENT") == "1" && a.hasOMPAncestor != nil && a.hasOMPAncestor() {
 		return "omp", "harness:omp", nil
+	}
+	if name, source, ok := a.configuredIdentity(cfg); ok {
+		return name, source, nil
 	}
 	return "", "", unresolvedIdentityError("cannot resolve agent identity")
 }
@@ -241,7 +250,15 @@ func (a *App) resolveHostAgent(ctx context.Context, cfg config.Resolved) (config
 		resp, err := client.HostAssertion(ctx, func() []byte {
 			signed := time.Now().UTC().Format(time.RFC3339Nano)
 			msg := "anx-host-agent-token|" + host.ID + "|" + host.KeyID + "|" + name + "|" + signed
-			body, _ := json.Marshal(map[string]any{"grant_type": "host_assertion", "host_id": host.ID, "key_id": host.KeyID, "agent_name": name, "signed_at": signed, "signature": base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(msg)))})
+			bodyMap := map[string]any{"grant_type": "host_assertion", "host_id": host.ID, "key_id": host.KeyID, "agent_name": name, "signed_at": signed, "signature": base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(msg)))}
+			// An explicit name on an ordinary command is a typo guard once this
+			// host already has a persona. auth whoami and host token set
+			// CreatePersona so they register the name. The first name (no
+			// token cache yet) registers on any command.
+			if explicitIdentitySource(source) && !cfg.CreatePersona && len(a.knownHostPersonaNames(cfg)) > 0 {
+				bodyMap["create"] = false
+			}
+			body, _ := json.Marshal(bodyMap)
 			return body
 		})
 		if err != nil {
@@ -347,6 +364,12 @@ func saveHostTokenCache(path string, cached tokenCache) error {
 }
 
 func (a *App) runHostWhoAmI(ctx context.Context, cfg config.Resolved) (*commandResult, error) {
+	// whoami is the identity and registration command. An explicit --as or
+	// ANX_AS name is established here, including the first persona after
+	// enroll. host token does the same when it mints a bearer. Ordinary
+	// commands still refuse a name this host has not used unless
+	// --create-persona is set.
+	cfg.CreatePersona = true
 	auth, err := a.resolveHostAgent(ctx, cfg)
 	if err != nil {
 		return nil, err

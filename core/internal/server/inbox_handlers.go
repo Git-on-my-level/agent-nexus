@@ -486,5 +486,5 @@ func handleGetInboxSummary(w http.ResponseWriter, r *http.Request, opts handlerO
 		asks = append(asks, payloadFromDerivedInboxItem(item))
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"open_ask_count": count, "asks": asks, "generated_at": time.Now().UTC().Format(time.RFC3339Nano)})
+	writeJSON(w, 200, map[string]any{"open_ask_count": count, "asks": asks, "truncated": count > len(asks), "generated_at": time.Now().UTC().Format(time.RFC3339Nano)})
 }

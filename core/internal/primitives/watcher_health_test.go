@@ -76,7 +76,7 @@ func TestWatcherLoopEscalatesFallsBackAndRecovers(t *testing.T) {
 	// The owner stops using the workspace. The human gets one recovery ask.
 	watcherStep(t, s, ctx, now.Add(2*time.Hour))
 	got := watcherNotices(t, s, ctx, "human", true)
-	if len(got) != 1 || got[0].Title != "Restore reliable loop runs?" {
+	if len(got) != 1 || got[0].Title != `Restore reliable runs of "Recurring audit"?` {
 		t.Fatal("human decide skipped recovery ask", got)
 	}
 	watcherStep(t, s, ctx, now.Add(2*time.Hour))
@@ -105,7 +105,7 @@ func TestWatcherHumanOwnedLoopDecideOpensRecoveryAsk(t *testing.T) {
 	}
 	watcherStep(t, s, ctx, now.Add(6*time.Minute))
 	got := watcherNotices(t, s, ctx, "human", true)
-	if len(got) != 1 || got[0].Title != "Restore reliable loop runs?" {
+	if len(got) != 1 || got[0].Title != `Restore reliable runs of "Recurring audit"?` {
 		t.Fatal("human decide skipped recovery ask", got)
 	}
 }

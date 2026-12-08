@@ -53,6 +53,7 @@ func handleIssueAuthToken(w http.ResponseWriter, r *http.Request, opts handlerOp
 		SignedAt        string `json:"signed_at"`
 		Signature       string `json:"signature"`
 		Assertion       string `json:"assertion"`
+		Create          *bool  `json:"create"`
 		// Nil keeps the default; only grant exchanges accept it.
 		IssueRefreshToken *bool `json:"issue_refresh_token"`
 	}
@@ -73,7 +74,11 @@ func handleIssueAuthToken(w http.ResponseWriter, r *http.Request, opts handlerOp
 	)
 	switch strings.TrimSpace(req.GrantType) {
 	case "host_assertion":
-		agent, issued, issueErr := opts.authStore.IssueHostAgentToken(r.Context(), req.HostID, req.KeyID, req.AgentName, req.SignedAt, req.Signature, req.ExistingActorID)
+		ctx := r.Context()
+		if req.Create != nil && !*req.Create {
+			ctx = auth.WithRefusePersonaCreate(ctx)
+		}
+		agent, issued, issueErr := opts.authStore.IssueHostAgentToken(ctx, req.HostID, req.KeyID, req.AgentName, req.SignedAt, req.Signature, req.ExistingActorID)
 		if issueErr != nil {
 			hostCeremonyError(w, r, issueErr)
 			return

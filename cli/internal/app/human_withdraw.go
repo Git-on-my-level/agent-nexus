@@ -11,6 +11,17 @@ import (
 
 const humanAttentionWithdrawnEventType = "human_attention_withdrawn"
 
+func init() {
+	localHelperTopics = append(localHelperTopics, localHelperTopic{
+		Path: "ask withdraw", Summary: "Withdraw your own open ask and record why.",
+		QuickStart: "anx ask withdraw <event:ask-id> --reason <text>",
+		Flags: []localHelperFlag{
+			{Name: "--reason <text>", Description: "Required audit reason."},
+			{Name: "--dry-run", Description: "Preview without submitting."},
+		},
+	})
+}
+
 func humanWithdrawUsageText() string {
 	return "Withdraw one of your open asks: anx ask withdraw <event:ask-id> --reason \"<short reason>\". The withdrawal is recorded separately from a human answer."
 }

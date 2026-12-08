@@ -35,7 +35,7 @@ func TestAgentErgonomicsAgainstCore(t *testing.T) {
 	calls, failures, outputBytes := 0, 0, 0
 	run := func(jsonMode bool, input any, args ...string) cliResult {
 		t.Helper()
-		argv := []string{"--base-url", h.baseURL, "--as", "worker", "--config-dir", filepath.Join(h.homeDir, ".config", "anx")}
+		argv := []string{"--base-url", h.baseURL, "--as", "worker", "--create-persona", "--config-dir", filepath.Join(h.homeDir, ".config", "anx")}
 		if jsonMode {
 			argv = append(argv, "--json")
 		}

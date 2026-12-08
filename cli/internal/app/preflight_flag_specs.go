@@ -112,6 +112,7 @@ func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 		}
 	}
 	addLayer(map[string]map[string]preflightFlagSpec{
+		"orient":          {"full": {kind: preflightFlagBool}, "upkeep": {kind: preflightFlagBool}},
 		"await":           {"until": {kind: preflightFlagString}, "timeout": {kind: preflightFlagString}, "deadline": {kind: preflightFlagString}, "answers": {kind: preflightFlagBool}, "settle": {kind: preflightFlagString}, "all": {kind: preflightFlagBool}},
 		"context":         {"brief": {kind: preflightFlagBool}, "limit": {kind: preflightFlagString}, "cursor": {kind: preflightFlagString}},
 		"work start":      {},

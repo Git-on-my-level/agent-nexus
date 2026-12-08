@@ -8,12 +8,24 @@ import (
 	"agent-nexus-core/internal/askpolicy"
 )
 
-func (s *Store) opsHygieneAgent(ctx context.Context) string {
-	policy, err := s.activeAskPolicy(ctx, s.db)
+// Watcher asks retain their responsibility owner for alarm reconciliation.
+// Route delivery to the ops agent only when that agent can read all evidence.
+func (s *Store) watcherAskAudience(ctx context.Context, tx *accessTx, recipient string, refs []string) (context.Context, string, string, error) {
+	policy, err := s.activeAskPolicy(ctx, tx)
 	if err != nil {
-		return ""
+		return ctx, "", "", err
 	}
-	return strings.TrimSpace(policy.Rules.Routing.OpsAgent)
+	if agent := stripActor(policy.Rules.Routing.OpsAgent); agent != "" {
+		scoped := WithAccessScope(ctx, AccessScope{ActorID: agent})
+		readable, err := tx.ReadableValues(scoped, refs)
+		if err != nil {
+			return ctx, "", "", err
+		}
+		if readable {
+			return scoped, agent, "ops_hygiene", nil
+		}
+	}
+	return ctx, recipient, "human_decision", nil
 }
 
 // mechanicalAsk matches system and agent prompts that are operational triage,

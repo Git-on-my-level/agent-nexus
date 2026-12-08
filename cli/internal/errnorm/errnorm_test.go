@@ -243,6 +243,29 @@ func TestEnrichPatchStatusNotSupported(t *testing.T) {
 	}
 }
 
+func TestEnrichCursorRejectionsShareRecovery(t *testing.T) {
+	t.Parallel()
+	for _, msg := range []string{
+		"cursor is invalid",
+		"invalid cursor",
+		"invalid card cursor",
+		"invalid dashboard cursor",
+		"invalid inbox stream cursor",
+		"That page cursor is not valid.",
+		"cursor is not valid for this workspace",
+	} {
+		err := FromHTTPFailure(400, []byte(fmt.Sprintf(`{"error":{"code":"invalid_request","message":%q,"recoverable":true}}`, msg)))
+		if !strings.Contains(err.Hint, "Do not invent or truncate cursor values") {
+			t.Fatalf("%q hint = %q", msg, err.Hint)
+		}
+		details, _ := err.Details.(map[string]any)
+		rec, _ := details["anx_cli_recovery"].(map[string]any)
+		if rec["kind"] != "invalid_pagination" || rec["field"] != "cursor" {
+			t.Fatalf("%q recovery = %#v", msg, rec)
+		}
+	}
+}
+
 func TestEnrichLimitPagination(t *testing.T) {
 	t.Parallel()
 
