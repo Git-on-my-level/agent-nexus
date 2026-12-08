@@ -203,8 +203,7 @@ export function watchStandingAnswers() {
     // A failure here is the outbox's to show; the answer itself is sent.
     void enqueueStandingAnswer(intent).catch(() => {});
   });
-  // Once core confirms an ask went back, read the brief again so the row is
-  // gone because core says so, not only because this tab hid it.
+  // Refresh Decide after core confirms a sent-back ask or a ruling change.
   const seen = new Set();
   const prefix = notADecisionTarget("");
   const stopConfirmed = mutationConfirmations.subscribe((rows) => {
@@ -219,9 +218,7 @@ export function watchStandingAnswers() {
       )
         continue;
       seen.add(key);
-      const revokedRuling =
-        entry.operation === RULING_REVOKE ? entry.result?.ruling : undefined;
-      void refreshBrief({ revokedRuling })?.catch?.(() => {});
+      void refreshBrief({ ruling: entry.result?.ruling })?.catch?.(() => {});
     }
   });
   const reviewed = new Set();

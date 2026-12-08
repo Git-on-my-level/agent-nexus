@@ -99,69 +99,97 @@ const rulingDecision = (current) => ({
   ruling_proposal: current,
 });
 
-test("a dismissed ruling stays out of Decide when reloading before the brief refresh finishes", async ({
-  page,
-  context,
-}) => {
-  await setup(context, (route) => route.abort());
-  await context.route("**/auth/session", (route) =>
-    json(route, {
-      authenticated: true,
-      agent: {
-        agent_id: "agent-durable-e2e",
-        actor_id: ACTOR,
-        username: "reader",
-        principal_kind: "human",
-        auth_method: "passkey",
+for (const { button, action, status, proposal } of [
+  {
+    button: "Dismiss proposal",
+    action: "revoke",
+    status: "revoked",
+    proposal: ruling,
+  },
+  {
+    button: "Reject",
+    action: "revoke",
+    status: "revoked",
+    proposal: {
+      ...ruling,
+      content_digest: `${id}@abcdef1234567890`,
+      matcher: {
+        predicates: [{ field: "topic", op: "eq", value: "routing" }],
+        effect: "surface",
+        mode: "shadow",
       },
-    }),
-  );
-  let revoked = false;
-  let finishReads;
-  const resumeReads = new Promise((resolve) => {
-    finishReads = resolve;
-  });
-  await context.route(
-    (url) => url.pathname === "/brief",
-    async (route) => {
-      if (revoked) {
-        await resumeReads;
-        return json(route, BRIEF);
-      }
-      return json(route, {
-        ...BRIEF,
-        decisions: [BRIEF.decisions[0], rulingDecision(ruling)],
-      });
     },
-  );
-  await context.route(`**/rulings/${id}/revoke`, (route) => {
-    expect(route.request().method()).toBe("POST");
-    revoked = true;
-    return json(route, { ruling: { ...ruling, id, status: "revoked" } });
-  });
+  },
+  {
+    button: "Confirm ruling",
+    action: "confirm",
+    status: "active",
+    proposal: ruling,
+  },
+]) {
+  test(`${button} keeps the proposal out of Decide when reloading before the brief refresh finishes`, async ({
+    page,
+    context,
+  }) => {
+    await setup(context, (route) => route.abort());
+    await context.route("**/auth/session", (route) =>
+      json(route, {
+        authenticated: true,
+        agent: {
+          agent_id: "agent-durable-e2e",
+          actor_id: ACTOR,
+          username: "reader",
+          principal_kind: "human",
+          auth_method: "passkey",
+        },
+      }),
+    );
+    let decided = false;
+    let finishReads;
+    const resumeReads = new Promise((resolve) => {
+      finishReads = resolve;
+    });
+    await context.route(
+      (url) => url.pathname === "/brief",
+      async (route) => {
+        if (decided) {
+          await resumeReads;
+          try {
+            await json(route, BRIEF);
+          } catch {
+            /* Reload or teardown already closed the request. */
+          }
+          return;
+        }
+        return json(route, {
+          ...BRIEF,
+          decisions: [BRIEF.decisions[0], rulingDecision(proposal)],
+        });
+      },
+    );
+    await context.route(`**/rulings/${id}/${action}`, (route) => {
+      expect(route.request().method()).toBe("POST");
+      decided = true;
+      return json(route, { ruling: { ...proposal, id, status } });
+    });
 
-  try {
-    await page.goto(`${LIST}?item=${encodeURIComponent(ref)}`);
-    const proposal = page.locator(`[data-decision-ref="${ref}"]`);
-    await expect(proposal).toBeVisible();
-    const refreshing = page.waitForRequest(
-      (request) => revoked && new URL(request.url()).pathname === "/brief",
-    );
-    await page.getByRole("button", { name: "Dismiss proposal" }).click();
-    await refreshing;
-    await page.reload();
-    await expect(page.getByText(BRIEF.decisions[0].title)).toBeVisible();
-    await expect(proposal).toHaveCount(0);
-    const refreshed = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === "/brief",
-    );
-    finishReads();
-    await refreshed;
-    await expect(proposal).toHaveCount(0);
-  } finally {
-    finishReads();
-  }
-});
+    try {
+      await page.goto(`${LIST}?item=${encodeURIComponent(ref)}`);
+      const row = page.locator(`[data-decision-ref="${ref}"]`);
+      await expect(row).toBeVisible();
+      const refreshing = page.waitForRequest(
+        (request) => decided && new URL(request.url()).pathname === "/brief",
+      );
+      await page.getByRole("button", { name: button, exact: true }).click();
+      await refreshing;
+      await page.reload();
+      await expect(page.getByText(BRIEF.decisions[0].title)).toBeVisible();
+      await expect(row).toHaveCount(0);
+    } finally {
+      finishReads();
+    }
+  });
+}
 
 const conflicts = [
   {

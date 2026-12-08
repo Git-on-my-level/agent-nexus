@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/svelte";
 import { tick } from "svelte";
+import { get } from "svelte/store";
 import { afterEach, expect, it, vi } from "vitest";
 
 import DecideNavCount from "../../src/lib/components/decide/DecideNavCount.svelte";
 import { selectedActorId } from "../../src/lib/actorSession.js";
 import { readerScopeKey } from "../../src/lib/readerScope.js";
 import { coreClient } from "$lib/coreClient";
-import { refreshBrief } from "../../src/lib/briefStore.js";
+import {
+  briefStore,
+  refreshBrief,
+  withoutRulingProposal,
+} from "../../src/lib/briefStore.js";
 import {
   setCurrentOrganizationSlug,
   setCurrentWorkspaceSlug,
@@ -53,6 +58,97 @@ afterEach(() => {
   setCurrentOrganizationSlug("");
   setCurrentWorkspaceSlug("");
 });
+
+const rulingProposal = {
+  ruling_id: "R-20261127-01",
+  content_digest: "R-20261127-01@1234567890abcdef",
+};
+const decision = { rulingProposal };
+const brief = { decisions: [decision] };
+
+it.each(["active", "superseded", "revoked"])(
+  "removes the matching proposal for a ruling with status %s",
+  (status) => {
+    const unrelated = [
+      { kind: "ask" },
+      { rulingProposal: { ...rulingProposal, ruling_id: "R-20261127-02" } },
+    ];
+    const snapshot = { decisions: [unrelated[0], decision, unrelated[1]] };
+    const updated = withoutRulingProposal(snapshot, {
+      ...rulingProposal,
+      status,
+    });
+    expect(updated.decisions).toEqual(unrelated);
+    expect(snapshot.decisions).toContain(decision);
+  },
+);
+
+it.each([
+  ["a different digest", { content_digest: "R-20261127-01@abcdef1234567890" }],
+  ["a missing digest", { content_digest: undefined }],
+  ["a missing ID", { ruling_id: undefined }],
+  ["a proposed status", { status: "proposed" }],
+  ["an unknown status", { status: "unknown" }],
+])(
+  "preserves the cached proposal for a receipt with %s",
+  (_label, overrides) => {
+    expect(
+      withoutRulingProposal(brief, {
+        ...rulingProposal,
+        status: "revoked",
+        ...overrides,
+      }),
+    ).toBe(brief);
+  },
+);
+
+it("leaves a missing snapshot or receipt unchanged", () => {
+  expect(
+    withoutRulingProposal(null, { ...rulingProposal, status: "revoked" }),
+  ).toBeNull();
+  expect(withoutRulingProposal(brief, undefined)).toBe(brief);
+});
+
+it.each(["active", "revoked"])(
+  "persists a ruling receipt with status %s before the refreshed brief arrives",
+  async (status) => {
+    vi.useFakeTimers();
+    setCurrentOrganizationSlug("receipt");
+    setCurrentWorkspaceSlug("brief");
+    selectedActorId.set("reader");
+    const ask = { ref: "inbox:keep", kind: "ask" };
+    coreClient.getBrief.mockResolvedValueOnce({
+      schema: "brief.v1",
+      decisions: [
+        ask,
+        {
+          ref: `ruling:${rulingProposal.ruling_id}`,
+          kind: "ruling_proposal",
+          ruling_proposal: rulingProposal,
+        },
+      ],
+    });
+    await refreshBrief();
+    const { updatedAt } = get(briefStore());
+    vi.setSystemTime(updatedAt + 1000);
+
+    const read = Promise.withResolvers();
+    coreClient.getBrief.mockReturnValueOnce(read.promise);
+    const refreshing = refreshBrief({ ruling: { ...rulingProposal, status } });
+    try {
+      const { entries } = JSON.parse(
+        window.sessionStorage.getItem("anx.workspace-views.v1"),
+      );
+      const cached = new Map(entries).get(`${readerScopeKey()}::brief.v1`);
+      expect(cached.value.decisions.map(({ ref }) => ref)).toEqual([ask.ref]);
+      expect(cached.at).toBe(updatedAt);
+      expect(get(briefStore()).refreshing).toBe(true);
+    } finally {
+      read.resolve({ schema: "brief.v1", decisions: [ask] });
+      await refreshing;
+    }
+  },
+);
 
 it("attaches the live brief subscription after a reader switch while the nav badge stays mounted", async () => {
   setCurrentOrganizationSlug("acme");

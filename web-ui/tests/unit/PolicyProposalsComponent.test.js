@@ -51,6 +51,7 @@ vi.mock("$lib/askPolicyWork.js", () => ({
 import { authenticatedAgent } from "$lib/authSession.js";
 import PolicyProposals from "$lib/components/decide/PolicyProposals.svelte";
 import DecisionRuling from "$lib/components/decide/DecisionRuling.svelte";
+import { RULING_REVOKE } from "$lib/standingRulingSend.js";
 
 afterEach(() => {
   cleanup();
@@ -88,6 +89,32 @@ it.each([
     );
   },
 );
+
+it("queues a revoke when the reader rejects a matcher proposal", async () => {
+  authenticatedAgent.set({ principal_kind: "human" });
+  const id = "R-20261201-01";
+  const { getByRole } = render(DecisionRuling, {
+    ruling: {
+      ruling_id: id,
+      question: "Ruling with a matcher",
+      status: "proposed",
+      matcher: {
+        effect: "surface",
+        predicates: [{ field: "topic", op: "eq", value: "rollout" }],
+      },
+    },
+    href: "/decide",
+  });
+  await fireEvent.click(getByRole("button", { name: "Reject", exact: true }));
+  expect(stores.enqueueLocalMutation).toHaveBeenCalledOnce();
+  expect(stores.enqueueLocalMutation).toHaveBeenCalledWith(
+    expect.objectContaining({
+      target: `ruling-revoke:${id}`,
+      operation: RULING_REVOKE,
+      request: { id },
+    }),
+  );
+});
 
 it("renders each evidence link once and waits for a known human to offer a decision", async () => {
   const { container } = render(PolicyProposals, { href: (path) => path });

@@ -110,6 +110,7 @@
     "../primitives/brief.go:*briefBuild:initiativeSection": "b95b09c15a52c76a510121339c22b1023b0d584fc81e5ee1188bc594453e3bf5",
     "../primitives/brief_rollup.go:enrichBriefHierarchy": "f8f757256c3180beaef94cd53147aefa51ad57aefd3bd39c28bf45cbd4944eee",
     "../primitives/operating_rulings.go:*Store:ConfirmOperatingRuling": "0079f2d67bdbf6361bf964fedf3a9ce9a9c8b98419b9446ef20b7db6fa885937",
+    "../primitives/operating_rulings.go:*Store:RevokeOperatingRuling": "385a00a09ddab117eee98a8f8c83c468358a28d961920d36e1ed8b3c7692c86e",
     "../primitives/private_access_reader.go:*Store:beginPrivateAccessRead": "7968923b8f79c798cc1dfa48f99ea6310df26a82516e8a2a95cb3172a89d3a60",
     "../primitives/private_access_reader.go:privateAccessReadContext": "f18c4893acdc5fbca84aab29427c670d09641e5278a87cf41ce92181f090e502",
     "../primitives/private_access_reader.go:privateAccessValuesAllowed": "cfda02890484d4ec731ef93732dc43d083d2c95e2ba571046ad9eed63a81ff41",

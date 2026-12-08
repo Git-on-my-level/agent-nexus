@@ -22,11 +22,13 @@ vi.mock("$lib/briefStore.js", () => brief);
 import {
   NOT_A_DECISION_REASON,
   canRuleOn,
+  confirmRulingTarget,
   enqueueNotADecision,
   enqueueRulingConfirm,
   intend,
   notADecisionTarget,
   resetStandingAnswers,
+  revokeTarget,
   sentBackItemIds,
   standingAnswerIntent,
   watchStandingAnswers,
@@ -207,6 +209,26 @@ describe("outbox senders", () => {
     ).rejects.toThrow("Ruling receipt is incomplete.");
   });
 });
+
+it.each([
+  ["active", confirmRulingTarget, RULING_CONFIRM],
+  ["revoked", revokeTarget, RULING_REVOKE],
+])(
+  "forwards a ruling receipt with status %s to the brief",
+  (status, targetFor, operation) => {
+    watchStandingAnswers();
+    const id = "R-20261127-01";
+    const ruling = {
+      ruling_id: id,
+      content_digest: `${id}@1234567890abcdef`,
+      status,
+    };
+    outbox.mutationConfirmations.set({
+      [targetFor(id)]: { operation, result: { ruling } },
+    });
+    expect(brief.refreshBrief.mock.calls).toEqual([[{ ruling }]]);
+  },
+);
 
 it("persists the confirmation key and requires a matching committed receipt", async () => {
   await enqueueRulingConfirm({

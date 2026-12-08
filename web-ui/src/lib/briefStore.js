@@ -140,25 +140,38 @@ export function mountBrief() {
   };
 }
 
-/** Force a refresh, for a confirmed mutation. */
-export function refreshBrief({ revokedRuling } = {}) {
-  const store = briefStore();
+/** Remove only the proposal version identified by a decided ruling receipt. */
+export function withoutRulingProposal(brief, ruling) {
   if (
-    revokedRuling?.status === "revoked" &&
-    revokedRuling.ruling_id &&
-    revokedRuling.content_digest
-  ) {
+    !brief ||
+    !ruling?.ruling_id ||
+    !ruling.content_digest ||
+    !["active", "superseded", "revoked"].includes(ruling.status)
+  )
+    return brief;
+
+  // A different digest may be a replacement proposal under the same ID.
+  // Keep it until the next authoritative read.
+  const decisions = brief.decisions.filter(
+    ({ rulingProposal }) =>
+      rulingProposal?.ruling_id !== ruling.ruling_id ||
+      rulingProposal.content_digest !== ruling.content_digest,
+  );
+  return decisions.length === brief.decisions.length
+    ? brief
+    : { ...brief, decisions };
+}
+
+/** Update the cached snapshot from a ruling receipt before refreshing.
+ * Persist the change to sessionStorage on a best-effort basis.
+ */
+export function refreshBrief({ ruling } = {}) {
+  const store = briefStore();
+  if (ruling) {
     const { data } = get(store);
-    if (data) {
-      const decisions = data.decisions.filter(
-        ({ rulingProposal }) =>
-          rulingProposal?.ruling_id !== revokedRuling.ruling_id ||
-          rulingProposal.content_digest !== revokedRuling.content_digest,
-      );
-      // Persist the receipt's effect before a reload can restore this brief.
-      if (decisions.length !== data.decisions.length)
-        store.setData({ ...data, decisions });
-    }
+    const updated = withoutRulingProposal(data, ruling);
+    // Preserve the last fetch time. The receipt only updates one decision.
+    if (updated !== data) store.setData(updated);
   }
   return store.refresh({ force: true, replace: true });
 }
