@@ -129,6 +129,13 @@ function findWants() {
   });
 }
 
+/** Access is tabbed (People · Agents · Machines · Pending · Audit). */
+async function openTab(name) {
+  await fireEvent.click(
+    await screen.findByRole("tab", { name: new RegExp(`^${name}`) }),
+  );
+}
+
 const ACCESS_REQUEST = {
   id: "areq_1",
   principal_id: "agent-fleet",
@@ -196,6 +203,7 @@ describe("access page", () => {
     render(AccessPage, {
       props: { data: { outOfWorkspaceMode: "hosted", cliBaseUrl: "" } },
     });
+    await openTab("People");
     const organizationsLink = await screen.findByRole("link", {
       name: /your account/i,
     });
@@ -212,6 +220,7 @@ describe("access page", () => {
     render(AccessPage, {
       props: { data: { outOfWorkspaceMode: "local", cliBaseUrl: "" } },
     });
+    await openTab("People");
     const invite = await screen.findByRole("button", {
       name: "Invite a person",
     });
@@ -262,9 +271,6 @@ describe("access page", () => {
     });
     expect(await screen.findByText("J6FA-N4XI")).toBeTruthy();
     expect(screen.getByText("203.0.113.17")).toBeTruthy();
-    expect(
-      screen.getByText("anx --base-url 'http://127.0.0.1:8081' host enroll"),
-    ).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: "Approve…" }));
     expect(coreClientMock.approveHostEnrollment).not.toHaveBeenCalled();
@@ -280,6 +286,13 @@ describe("access page", () => {
       );
     });
     expect(await screen.findByText(/Approved workstation-a/)).toBeTruthy();
+    // With no machine yet, Machines carries the setup command.
+    await openTab("Machines");
+    expect(
+      await screen.findByText(
+        "anx --base-url 'http://127.0.0.1:8081' host enroll",
+      ),
+    ).toBeTruthy();
   });
 
   it("flips to Enrolled on the roster signal, with no poll of its own", async () => {
@@ -300,6 +313,8 @@ describe("access page", () => {
         },
       },
     });
+    // Something is pending, so the page opens on Pending; setup is on Machines.
+    await openTab("Machines");
     await screen.findByText("Connect an agent");
     const rosterReads = coreClientMock.listHosts.mock.calls.length;
 
@@ -388,6 +403,7 @@ describe("access page", () => {
     expired.status = 401;
     coreClientMock.listPrincipals.mockRejectedValue(expired);
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
+    await openTab("People");
     expect(await screen.findByText(/unauthorized/i)).toBeTruthy();
     expect(
       screen.queryByText(
@@ -555,7 +571,9 @@ describe("access page", () => {
     });
     coreClientMock.listAccessRequests.mockRejectedValue(refused);
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
+    await openTab("Pending");
     // Nothing to list, but the reader must not conclude nothing is waiting.
+    expect(screen.queryByText("Nothing is waiting on you.")).toBeNull();
     expect(
       await screen.findByText(
         "Agents asking for a grant are shown to people only.",
@@ -674,9 +692,11 @@ describe("access page", () => {
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
     expect(await findWants()).toBeTruthy();
     // The people list shows this principal once.
+    await openTab("People");
     await waitFor(() =>
       expect(screen.getAllByText("someone@example.com").length).toBe(1),
     );
+    await openTab("Pending");
 
     const refused = new Error("forbidden");
     refused.status = 403;
@@ -698,6 +718,7 @@ describe("access page", () => {
     );
     expect(screen.queryByText(/ship the release/)).toBeNull();
     // People is refused the same way, and must not keep its roster either.
+    await openTab("People");
     await waitFor(() =>
       expect(screen.queryAllByText("someone@example.com")).toHaveLength(0),
     );
@@ -745,6 +766,7 @@ describe("access page", () => {
       new Error("core unreachable"),
     );
     render(AccessPage, { props: { data: { outOfWorkspaceMode: "local" } } });
+    await openTab("Pending");
     expect(
       await screen.findByText(/Access requests did not load/),
     ).toBeTruthy();

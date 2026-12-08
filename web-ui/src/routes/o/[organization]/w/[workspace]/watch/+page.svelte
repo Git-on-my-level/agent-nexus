@@ -12,7 +12,7 @@
    * tab reads the same way. Initiatives also lay out as the swimlane board
    * (`?view=lanes`), with the Ungrouped tray and the budget chip.
    */
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import { coreClient } from "$lib/coreClient";
@@ -51,9 +51,10 @@
   import { layoutPatch, watchView } from "$lib/watchView.js";
   import WorkspacePageShell from "$lib/components/layout/WorkspacePageShell.svelte";
   import SkeletonList from "$lib/components/state/SkeletonList.svelte";
-  import Banner from "$lib/components/Banner.svelte";
   import Button from "$lib/components/Button.svelte";
-  import InlineAlert from "$lib/components/InlineAlert.svelte";
+  import Callout from "$lib/components/page/Callout.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
   import DashboardPicker from "$lib/components/overview/DashboardPicker.svelte";
   import VisualReport from "$lib/components/reports/VisualReport.svelte";
   import SwimlaneBoard from "$lib/components/work/SwimlaneBoard.svelte";
@@ -63,6 +64,8 @@
   import LoopCard from "$lib/components/loops/LoopCard.svelte";
   import CollectionTable from "$lib/components/collection/CollectionTable.svelte";
   import TrendsView from "$lib/components/watch/TrendsView.svelte";
+  import WatchTabs from "$lib/components/watch/WatchTabs.svelte";
+  import WatchToggle from "$lib/components/watch/WatchToggle.svelte";
 
   const store = briefStore();
   let brief = $derived($store.data);
@@ -327,24 +330,6 @@
     };
   });
 
-  // A tab picked off-screen (a dashboard from the menu, a link to Loops on a
-  // phone) scrolls into the hidden-scrollbar row.
-  let tabList = $state(null);
-  let activeTabKey = $derived(tabs.find((t) => t.active)?.key ?? "");
-  $effect(() => {
-    if (!activeTabKey || !tabList) return;
-    const list = tabList;
-    // Sideways only: scrollIntoView would also move the page.
-    void tick().then(() => {
-      const el = list.querySelector('[aria-selected="true"]');
-      if (!(el instanceof HTMLElement)) return;
-      const right = el.offsetLeft + el.offsetWidth;
-      if (el.offsetLeft < list.scrollLeft) list.scrollLeft = el.offsetLeft;
-      else if (right > list.scrollLeft + list.clientWidth)
-        list.scrollLeft = right - list.clientWidth;
-    });
-  });
-
   usePageTitle(() => "Watch · Agent Nexus");
 </script>
 
@@ -373,99 +358,43 @@
 {/snippet}
 
 <WorkspacePageShell>
-  <header class="space-y-3" data-watch-header>
-    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <div class="min-w-0">
-        <h1 class="text-title font-semibold text-fg">Watch</h1>
-        <p
-          class="mt-1 flex flex-wrap items-center gap-x-1.5 text-meta text-fg-muted"
-          data-watch-summary
-        >
+  <div data-watch-header>
+    <PageHeader title="Watch">
+      {#snippet subtitle()}
+        <p class="flex flex-wrap items-center gap-x-1.5" data-watch-summary>
           <!-- The board prints its own inventory line beside the budget. -->
           {#if brief && tab === "initiatives" && layout === "list"}
             {#each summary as part (part.key)}<span
                 data-source="computed:{part.field}"
                 data-watch-count={part.key}>{part.text}</span
-              ><span aria-hidden="true">{" · "}</span>{/each}
+              ><span aria-hidden="true" class="text-tertiary">{" · "}</span
+              >{/each}
           {/if}
           {#if brief}
-            <span data-source="computed:generated_at"
+            <span class="text-tertiary" data-source="computed:generated_at"
               >{freshnessLabel(brief.asOf, now)}</span
             >
           {/if}
           {#if refreshing}
             <span
-              class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-line border-t-fg-muted align-middle"
+              class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-hairline border-t-secondary align-middle"
               role="status"
               aria-label="Updating"
             ></span>
           {/if}
         </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
+      {/snippet}
+      {#snippet actions()}
         {#if tab === "initiatives"}{@render initiativeActions()}{/if}
         {#if tab === "trends"}{@render rangeToggle()}{/if}
-      </div>
-    </div>
-    <div class="tab-row flex items-end gap-2">
-      <div
-        class="tabs flex min-w-0 flex-1 gap-1"
-        role="tablist"
-        aria-label="Watch views"
-        bind:this={tabList}
-        data-watch-tabs
-      >
-        {#each tabs as t (t.key)}
-          <button
-            type="button"
-            role="tab"
-            class="tab"
-            class:tab--on={t.active}
-            aria-selected={t.active}
-            onclick={t.select}
-            data-watch-tab={t.key}
-          >
-            {#if t.pinned}<svg
-                class="h-3 w-3 text-fg-subtle"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-label="Pinned"
-                ><path d="M12 17v5" /><path d="M9 3h6l-1 6 4 4H6l4-4z" /></svg
-              >{/if}
-            <span class="truncate">{t.label}</span>
-            {#if t.badge > 0}<span
-                class="tab-badge"
-                aria-label="{t.badge} need you">{t.badge}</span
-              >{/if}
-          </button>
-        {/each}
-      </div>
-      {#if reports.length}
-        <div class="shrink-0 pb-1.5" data-watch-more-dashboards>
-          <DashboardPicker
-            {reports}
-            selected={tab === "dashboard" ? selectedReport : null}
-            {pinnedRefs}
-            triggerLabel="More dashboards"
-            pinLabel="Pin as tab"
-            unpinLabel="Unpin tab"
-            hasMore={Boolean(dashboards?.has_more)}
-            loading={loadingMore}
-            onload={() => void loadMoreReports()}
-            onselect={(id) => selectTab("dashboard", id || reports[0]?.id)}
-            onpin={(ref) =>
-              ref ? pinDashboard(ref) : unpinDashboard(selectedReport?.ref)}
-          />
-        </div>
-      {/if}
-    </div>
-  </header>
+      {/snippet}
+    </PageHeader>
+    <WatchTabs {tabs} trailing={reports.length ? morePicker : undefined} />
+  </div>
 
   <!-- The lanes say this themselves, beside the board. -->
   {#if failed && brief && layout !== "lanes"}
-    <Banner>
+    <Callout tone="warn">
       Couldn't refresh. Showing data from {staleAge}.
       {#snippet actions()}
         <Button
@@ -474,10 +403,10 @@
           onclick={() => refreshBrief()}>Retry</Button
         >
       {/snippet}
-    </Banner>
+    </Callout>
   {/if}
   {#if pinError || pinAttention}<p
-      class="text-meta text-danger-text"
+      class="text-sm text-danger-text"
       role="alert"
       data-watch-pin-error
     >
@@ -486,16 +415,18 @@
         "Couldn't save your pin change. It's kept in your unsent work."}
     </p>{/if}
   {#if tab === "dashboard" && pinsReadFailed}
-    <InlineAlert variant="warn">
+    <Callout tone="warn">
       Couldn't read your pinned tabs, so some may be missing here. Pinning still
       works.
-      <button
-        type="button"
-        class="text-accent-text underline"
-        onclick={() => void loadPins()}
-        data-watch-pins-retry>Retry reading pins</button
-      >
-    </InlineAlert>
+      {#snippet actions()}
+        <button
+          type="button"
+          class="text-sm font-medium text-accent-text hover:underline"
+          onclick={() => void loadPins()}
+          data-watch-pins-retry>Retry reading pins</button
+        >
+      {/snippet}
+    </Callout>
   {/if}
 
   {#if tab === "dashboard"}
@@ -518,7 +449,7 @@
             >
           {/if}
           <a
-            class="text-meta text-accent-text hover:underline"
+            class="text-sm text-accent-text hover:underline"
             href={workspaceHref(
               `/docs/${encodeURIComponent(selectedReport.segment)}`,
             )}>Open document</a
@@ -533,9 +464,9 @@
         />
       </section>
     {:else if dashboards}
-      <p class="text-meta text-fg-muted">That dashboard isn't available.</p>
+      <EmptyState icon="doc" text="That dashboard isn't available." />
     {:else if dashboardsFailed}
-      <Banner>
+      <Callout tone="warn">
         Couldn't load dashboards. Initiatives and loops are unaffected.
         {#snippet actions()}
           <Button
@@ -544,7 +475,7 @@
             onclick={() => loadDashboards()}>Retry</Button
           >
         {/snippet}
-      </Banner>
+      </Callout>
     {:else}
       <SkeletonList rows={4} />
     {/if}
@@ -567,7 +498,7 @@
       decideLink={false}
     />
   {:else if !brief && failed}
-    <Banner>
+    <Callout tone="danger">
       Couldn't load Watch. Your work is safe; try again in a moment.
       {#snippet actions()}
         <Button
@@ -576,20 +507,20 @@
           onclick={() => refreshBrief()}>Retry</Button
         >
       {/snippet}
-    </Banner>
+    </Callout>
   {:else if !brief}
     <SkeletonList rows={6} />
   {:else if tab === "loops"}
     {#if !loopRows}
-      <div
-        class="rounded-md border border-dashed border-line px-4 py-8 text-center"
-        data-watch-loops-empty
-      >
-        <p class="text-meta text-fg">No loops yet.</p>
-        <p class="mt-1 text-micro text-fg-muted">
-          A loop is an initiative that runs on a cadence. Record each run with
-          <code>anx work receipt</code> and it shows up here.
-        </p>
+      <div data-watch-loops-empty>
+        <EmptyState icon="run" text="No loops yet." centered>
+          {#snippet action()}
+            <p class="max-w-md text-xs">
+              A loop is an initiative that runs on a cadence. Record each run
+              with <code>anx work receipt</code> and it shows up here.
+            </p>
+          {/snippet}
+        </EmptyState>
       </div>
     {:else}
       <CollectionTable
@@ -602,18 +533,18 @@
       />
     {/if}
   {:else if !rollup.length}
-    <div
-      class="rounded-md border border-dashed border-line px-4 py-8 text-center"
-      data-watch-empty
-    >
-      <p class="text-meta text-fg">No initiatives yet.</p>
-      <p class="mt-1 text-meta text-fg-muted">
-        Initiatives appear here once an agent or a person files one.
-        <a
-          class="text-accent-text hover:underline"
-          href={workspaceHref("/initiatives/new")}>Create one</a
-        >
-      </p>
+    <div data-watch-empty>
+      <EmptyState icon="layers" text="No initiatives yet." centered>
+        {#snippet action()}
+          <p class="text-sm">
+            Initiatives appear here once an agent or a person files one.
+            <a
+              class="text-accent-text hover:underline"
+              href={workspaceHref("/initiatives/new")}>Create one</a
+            >
+          </p>
+        {/snippet}
+      </EmptyState>
     </div>
     <!-- The set can be empty because its last initiative was just retired,
          or trimmed to digest-only work; the week's changes still read. -->
@@ -643,8 +574,10 @@
   {/if}
   {#if tab === "initiatives" && brief && digestCollection.counts.digest && layout !== "list"}
     <section data-source="computed:daily_digest" aria-label="Daily digest">
-      <h2 class="mb-2 text-meta font-semibold text-fg-muted">
-        Needs an owner's look ({digestCollection.counts.digest})
+      <h2 class="pg-section-head pg-section-label">
+        Needs an owner's look<span class="pg-section-count"
+          >({digestCollection.counts.digest})</span
+        >
       </h2>
       <CollectionTable
         collection={digestCollection}
@@ -660,11 +593,11 @@
 {#snippet digestHidden()}
   {#if digestCollection.counts.digest}
     <a
-      class="flex min-h-11 items-center justify-between gap-3 border-b border-line-subtle px-1 py-2 text-meta text-fg-muted hover:text-fg"
+      class="flex min-h-10 items-center justify-between gap-3 rounded-sm px-2 py-2 text-sm text-secondary hover:bg-hover hover:text-primary"
       href={workspaceHref("/watch?view=lanes")}
       data-watch-digest-hidden
       ><span
-        ><span class="font-medium text-fg"
+        ><span class="font-medium text-primary"
           >Cards awaiting an owner · <span data-source="computed:daily_digest"
             >{digestCollection.counts.digest}</span
           ></span
@@ -689,105 +622,47 @@
 {/snippet}
 
 {#snippet rangeToggle()}
-  <div
-    class="inline-flex rounded-md border border-line bg-bg-soft p-0.5"
-    role="group"
-    aria-label="Period"
-    data-watch-trend-range
-  >
-    {#each TREND_RANGES as days (days)}
-      <button
-        type="button"
-        class="rounded px-3 py-1 text-meta font-medium transition-colors max-md:min-h-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent {trendDays ===
-        days
-          ? 'bg-panel-hover text-fg shadow-sm'
-          : 'text-fg-muted hover:text-fg'}"
-        aria-pressed={trendDays === days}
-        aria-label="{days}d — last {days} days"
-        data-watch-trend-days={days}
-        onclick={() => navigate({ range: days === 30 ? "" : `${days}d` })}
-        >{days}d</button
-      >
-    {/each}
-  </div>
+  <WatchToggle
+    label="Period"
+    group={{ "data-watch-trend-range": "" }}
+    value={trendDays}
+    options={TREND_RANGES.map((days) => ({
+      key: days,
+      text: `${days}d`,
+      ariaLabel: `${days}d — last ${days} days`,
+      attrs: { "data-watch-trend-days": days },
+    }))}
+    onSelect={(days) => navigate({ range: days === 30 ? "" : `${days}d` })}
+  />
 {/snippet}
 
 {#snippet layoutToggle(options)}
-  <div
-    class="inline-flex rounded-md border border-line bg-bg-soft p-0.5"
-    role="group"
-    aria-label="Layout"
-    data-watch-view-toggle
-  >
-    {#each options as [key, text] (key)}
-      <button
-        type="button"
-        class="rounded px-3 py-1 text-meta font-medium transition-colors max-md:min-h-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent {layout ===
-        key
-          ? 'bg-panel-hover text-fg shadow-sm'
-          : 'text-fg-muted hover:text-fg'}"
-        aria-pressed={layout === key}
-        data-watch-view={key}
-        onclick={() => navigate(layoutPatch(key))}>{text}</button
-      >
-    {/each}
-  </div>
+  <WatchToggle
+    label="Layout"
+    group={{ "data-watch-view-toggle": "" }}
+    value={layout}
+    options={options.map(([key, text]) => ({
+      key,
+      text,
+      attrs: { "data-watch-view": key },
+    }))}
+    onSelect={(key) => navigate(layoutPatch(key))}
+  />
 {/snippet}
 
-<style>
-  /*
-   * The row's rule is an inset shadow, not a border, so the active tab's
-   * underline covers it without a negative margin. That margin overflowed
-   * the scrolling tab list by a pixel, which drew a stray vertical
-   * scrollbar beside "More dashboards".
-   */
-  .tab-row {
-    box-shadow: inset 0 -1px 0 var(--line);
-  }
-  /* Tabs that do not fit scroll sideways, with no visible scrollbar. */
-  .tabs {
-    position: relative;
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-  }
-  .tabs::-webkit-scrollbar {
-    display: none;
-  }
-  .tab {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 0.4rem;
-    max-width: 16rem;
-    min-height: 2.75rem;
-    padding: 0.5rem 0.75rem;
-    border-bottom: 2px solid transparent;
-    color: var(--fg-muted);
-    font-size: 14px;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-  .tab:hover {
-    color: var(--fg);
-  }
-  .tab--on {
-    border-bottom-color: var(--accent-solid);
-    color: var(--fg);
-    font-weight: 600;
-  }
-  .tab:focus-visible {
-    outline: 2px solid var(--accent-solid);
-    outline-offset: -2px;
-  }
-  .tab-badge {
-    border-radius: 999px;
-    padding: 0 6px;
-    background: var(--warn-text);
-    color: var(--bg);
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 16px;
-  }
-</style>
+{#snippet morePicker()}
+  <DashboardPicker
+    {reports}
+    selected={tab === "dashboard" ? selectedReport : null}
+    {pinnedRefs}
+    triggerLabel="More dashboards"
+    pinLabel="Pin as tab"
+    unpinLabel="Unpin tab"
+    hasMore={Boolean(dashboards?.has_more)}
+    loading={loadingMore}
+    onload={() => void loadMoreReports()}
+    onselect={(id) => selectTab("dashboard", id || reports[0]?.id)}
+    onpin={(ref) =>
+      ref ? pinDashboard(ref) : unpinDashboard(selectedReport?.ref)}
+  />
+{/snippet}

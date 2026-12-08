@@ -60,6 +60,11 @@ module.exports = {
     // steps: a size token that also sets weight cannot be reused for a label
     // and a value, and every caller then fights it with `font-medium`.
     fontSize: {
+      // The shared type scale ($lib/styles/tokens.css), used by the page
+      // primitives and every page built on them.
+      xs: ["var(--text-xs)", { lineHeight: "var(--leading-normal)" }],
+      sm: ["var(--text-sm)", { lineHeight: "var(--leading-normal)" }],
+      ui: ["var(--text-ui)", { lineHeight: "var(--leading-snug)" }],
       micro: ["11px", { lineHeight: "16px" }],
       meta: ["13px", { lineHeight: "18px" }],
       mono: ["12px", { lineHeight: "18px" }],

@@ -397,6 +397,11 @@ button.pg-tag[aria-pressed="true"] {
 .pg-fold-sub {
   color: var(--text-tertiary);
 }
+@media (pointer: coarse) {
+  .pg-fold {
+    min-height: 40px;
+  }
+}
 
 /* ---- EmptyState ------------------------------------------------------- */
 .pg-empty {
@@ -437,7 +442,8 @@ button.pg-tag[aria-pressed="true"] {
   border-radius: var(--radius-sm);
   background: var(--bg-sunken);
 }
-.pg-segmented > button {
+.pg-segmented > button,
+.pg-segmented > a {
   height: 24px;
   padding: 0 var(--space-10);
   border-radius: var(--radius-xs);
@@ -445,10 +451,17 @@ button.pg-tag[aria-pressed="true"] {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
-.pg-segmented > button:hover {
+.pg-segmented > a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.pg-segmented > button:hover,
+.pg-segmented > a:hover {
   color: var(--text-primary);
 }
-.pg-segmented > button[aria-pressed="true"] {
+.pg-segmented > button[aria-pressed="true"],
+.pg-segmented > a[aria-current="page"] {
   background: var(--bg-elevated);
   color: var(--text-primary);
   box-shadow: var(--shadow-xs);

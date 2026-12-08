@@ -2,7 +2,7 @@
   import HostCard from "$lib/components/access/HostCard.svelte";
 
   /**
-   * Enrolled hosts as one bordered list, one line per machine. A lone host
+   * Enrolled hosts as one grouped card, one line per machine. A lone host
    * opens by default; with several, each opens on its own so seven machines
    * read as seven lines rather than seven screens of personas.
    */
@@ -18,10 +18,7 @@
 </script>
 
 {#if hosts.length}
-  <div
-    class="overflow-hidden rounded-md border border-line bg-bg-soft"
-    data-host-list
-  >
+  <div class="pg-card overflow-hidden" data-host-list>
     {#each hosts as host (host.id)}
       <HostCard
         {host}

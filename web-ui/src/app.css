@@ -6,6 +6,7 @@
 @import "@fontsource/ibm-plex-mono/500.css";
 @import "./lib/styles/tokens.css";
 @import "./lib/styles/surfaces.css";
+@import "./lib/styles/pages.css";
 
 @tailwind base;
 @tailwind components;
@@ -1236,6 +1237,32 @@
     padding: 0.1rem 0.3rem;
   }
 
+  /* A 40-hex commit SHA (markdownSha.js): head…tail, the middle clipped
+     but still in the DOM for search and copy; click copies the whole. */
+  .markdown-rendered .md-sha {
+    white-space: nowrap;
+    cursor: copy;
+  }
+  .markdown-rendered .md-sha-mid {
+    display: inline-block;
+    width: 0;
+    overflow: hidden;
+    vertical-align: bottom;
+  }
+  .markdown-rendered .md-sha-tail::before {
+    content: "…";
+    color: var(--text-tertiary);
+  }
+  .markdown-rendered .md-sha:hover,
+  .markdown-rendered .md-sha:focus-visible {
+    background: var(--bg-selected);
+  }
+  .markdown-rendered .md-sha.is-copied .md-sha-tail::after {
+    content: " copied";
+    font-family: var(--font-sans);
+    color: var(--accent-text);
+  }
+
   .markdown-rendered pre {
     margin: 0.5rem 0;
     background: var(--bg);
@@ -1742,8 +1769,8 @@
     right: 0;
     z-index: 20;
     display: flex;
-    border-top: 1px solid var(--line);
-    background: var(--bg-soft);
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg-rail);
   }
 
   .shell-bottom-nav-item {
@@ -1758,8 +1785,8 @@
        chrome below the actual link hit targets and taps appear offset upward. */
     padding: 0.5rem 0.25rem calc(0.4rem + env(safe-area-inset-bottom, 0px));
     text-decoration: none;
-    color: var(--fg-muted);
-    font-size: 0.625rem;
+    color: var(--text-secondary);
+    font-size: 0.6875rem;
     font-weight: 500;
     letter-spacing: 0.01em;
     transition: color 120ms ease;
@@ -1792,22 +1819,29 @@
     cursor: pointer;
   }
 
-  .shell-bottom-nav-item svg {
-    width: 1.25rem;
-    height: 1.25rem;
+  .shell-bottom-nav-item svg.icon {
+    width: 18px;
+    height: 18px;
   }
 
   .shell-bottom-nav-item--active {
-    color: var(--fg);
+    color: var(--text-primary);
   }
 
+  /* The rail's active pill: the glyph sits in a selected-tone capsule. */
   .shell-bottom-nav-glyph {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2rem;
-    height: 1.5rem;
+    width: 3rem;
+    height: 1.625rem;
     border-radius: var(--radius-full);
+    transition: background-color var(--dur-2);
+  }
+
+  .shell-bottom-nav-item--active .shell-bottom-nav-glyph {
+    background: var(--bg-selected);
+    color: var(--accent);
   }
 
   @media (min-width: 640px) {

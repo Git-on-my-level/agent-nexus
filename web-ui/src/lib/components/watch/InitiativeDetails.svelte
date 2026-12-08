@@ -98,7 +98,7 @@
   });
 
   const DOT = {
-    not_started: "bg-fg-subtle",
+    not_started: "bg-tertiary",
     moving: "bg-accent",
     stuck: "bg-warn",
     done: "bg-ok",
@@ -127,9 +127,8 @@
   {:else if plan?.steps.length}
     <ol class="inline">
       {#each plan.steps as step, i (step.id)}
-        <li class="inline text-fg [overflow-wrap:anywhere]">
-          {#if i > 0}<span aria-hidden="true" class="mx-1 text-fg-subtle"
-              >·</span
+        <li class="inline text-primary [overflow-wrap:anywhere]">
+          {#if i > 0}<span aria-hidden="true" class="mx-1 text-tertiary">·</span
             >{/if}{i + 1}. {step.title}
         </li>
       {/each}
@@ -144,7 +143,7 @@
 
 {#if compact}
   <div
-    class="flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-meta text-fg-muted"
+    class="flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-meta text-secondary"
     data-initiative-details
   >
     <span class="min-w-0 [overflow-wrap:anywhere]" data-details-evidence>
@@ -166,7 +165,7 @@
       {#if owner}
         <ActorLabel label={owner.label} seed={owner.id} size="xs" />
       {:else if status === "ready"}
-        <span class="text-fg">not assigned</span>
+        <span class="text-primary">not assigned</span>
       {:else}
         <span>—</span>
       {/if}
@@ -192,8 +191,8 @@
           class="[overflow-wrap:anywhere] {promise.tone === 'warning'
             ? 'text-warn-text'
             : promise.tone === 'muted'
-              ? 'text-fg-muted'
-              : 'text-fg'}"
+              ? 'text-secondary'
+              : 'text-primary'}"
           data-source="computed:{promise.field}"
         >
           {promise.text}
@@ -202,12 +201,12 @@
 
       <div data-details-evidence>
         <p class="ui-label mb-0.5">Latest evidence</p>
-        <p class="text-fg-muted" data-source="computed:{evidence.field}">
+        <p class="text-secondary" data-source="computed:{evidence.field}">
           {evidence.text}
         </p>
         {#if initiative.note}
           <blockquote
-            class="mt-1 border-l-2 border-line-strong pl-2 text-micro text-fg [overflow-wrap:anywhere]"
+            class="mt-1 border-l-2 border-edge pl-2 text-micro text-primary [overflow-wrap:anywhere]"
           >
             <MarkdownRenderer
               inline
@@ -216,7 +215,7 @@
               organizationSlug={$page.params.organization}
               workspaceSlug={$page.params.workspace}
             />
-            <span class="text-fg-muted" data-author-chip
+            <span class="text-secondary" data-author-chip
               >— {initiative.note.author?.display || "Unknown"}</span
             >
           </blockquote>
@@ -229,13 +228,13 @@
           <ActorLabel label={owner.label} seed={owner.id} size="xs" />
         {:else if status === "loading"}
           <span
-            class="ui-skeleton-reveal inline-block h-3 w-24 rounded bg-panel-hover align-middle"
+            class="ui-skeleton-reveal inline-block h-3 w-24 rounded bg-sunken align-middle"
             aria-hidden="true"
           ></span>
         {:else if status === "ready"}
-          <p class="text-fg-muted">Not assigned</p>
+          <p class="text-secondary">Not assigned</p>
         {:else}
-          <p class="text-fg-muted">—</p>
+          <p class="text-secondary">—</p>
         {/if}
       </div>
     </div>
@@ -260,7 +259,7 @@
               >{/if}
           </p>
           <div
-            class="flex h-1.5 gap-0.5 overflow-hidden rounded-sm bg-panel-hover"
+            class="flex h-1.5 gap-0.5 overflow-hidden rounded-sm bg-sunken"
             role="img"
             aria-label={rollup.segments
               .map((s) => `${s.count} ${s.label}`)
@@ -285,11 +284,11 @@
                 ></span>
                 {#if childHref}
                   <a
-                    class="min-w-0 flex-1 truncate text-fg hover:text-accent-text"
+                    class="min-w-0 flex-1 truncate text-primary hover:text-accent-text"
                     href={childHref(child.ref)}>{child.title}</a
                   >
                 {:else}
-                  <span class="min-w-0 flex-1 truncate text-fg"
+                  <span class="min-w-0 flex-1 truncate text-primary"
                     >{child.title}</span
                   >
                 {/if}
@@ -298,7 +297,7 @@
                     ? 'text-danger-text'
                     : child.pastPromise
                       ? 'text-warn-text'
-                      : 'text-fg-muted'}"
+                      : 'text-secondary'}"
                   >{child.pastPromise && !child.needsViewer
                     ? "Past promise"
                     : child.stateLabel}</span
@@ -307,7 +306,7 @@
             {/each}
           </ul>
           {#if rollup.more}
-            <p class="mt-1 text-micro text-fg-muted">
+            <p class="mt-1 text-micro text-secondary">
               {rollup.more} more on the initiative
             </p>
           {/if}
@@ -326,15 +325,13 @@
         {:else if status === "loading"}
           <p class="sr-only" role="status">Loading the plan…</p>
           <div class="space-y-1.5" aria-hidden="true">
-            <span
-              class="ui-skeleton-reveal block h-3 w-3/4 rounded bg-panel-hover"
+            <span class="ui-skeleton-reveal block h-3 w-3/4 rounded bg-sunken"
             ></span>
-            <span
-              class="ui-skeleton-reveal block h-3 w-1/2 rounded bg-panel-hover"
+            <span class="ui-skeleton-reveal block h-3 w-1/2 rounded bg-sunken"
             ></span>
           </div>
         {:else if status === "failed"}
-          <p class="text-fg-muted">
+          <p class="text-secondary">
             Couldn't load the plan.
             <button
               type="button"
@@ -344,20 +341,20 @@
             >
           </p>
         {:else if plan?.steps.length}
-          <ol class="list-decimal space-y-0.5 pl-5 text-fg">
+          <ol class="list-decimal space-y-0.5 pl-5 text-primary">
             {#each plan.steps as step (step.id)}
               <li class="[overflow-wrap:anywhere]">{step.title}</li>
             {/each}
           </ol>
           {#if plan.more}
-            <p class="mt-0.5 text-micro text-fg-muted">
+            <p class="mt-0.5 text-micro text-secondary">
               {plan.more} more ready
             </p>
           {/if}
         {:else if plan?.hasPlan}
-          <p class="text-fg-muted">No step is ready to start.</p>
+          <p class="text-secondary">No step is ready to start.</p>
         {:else}
-          <p class="text-fg-muted">No plan yet.</p>
+          <p class="text-secondary">No plan yet.</p>
         {/if}
       </div>
     </div>

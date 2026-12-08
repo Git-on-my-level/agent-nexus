@@ -9,6 +9,9 @@
   import InlineAlert from "$lib/components/InlineAlert.svelte";
   import { coreClient } from "$lib/coreClient";
   import Time from "$lib/time/Time.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
+  import SettingsLayout from "$lib/components/page/SettingsLayout.svelte";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
 
   let secrets = $state([]);
@@ -118,25 +121,27 @@
   usePageTitle(() => "Secrets · Agent Nexus");
 </script>
 
-<div class="mx-auto max-w-3xl sm:px-4 sm:py-6">
-  <div class="mb-3 flex items-center justify-between gap-3 sm:mb-4">
-    <h1 class="text-title text-fg">Secrets</h1>
-    {#if isHuman}
-      <Button
-        variant="primary"
-        onclick={() => {
-          showCreateForm = !showCreateForm;
-        }}
+<SettingsLayout>
+  <PageHeader title="Secrets">
+    {#snippet subtitle()}
+      <span class="hidden sm:inline"
+        >Workspace credentials for agent use. Values are encrypted at rest.
+        Reveals are logged in audit.</span
       >
-        {showCreateForm ? "Cancel" : "New secret"}
-      </Button>
-    {/if}
-  </div>
-
-  <p class="mb-4 hidden text-micro text-fg-muted sm:block">
-    Workspace credentials for agent use. Values are encrypted at rest. Reveals
-    are logged in audit.
-  </p>
+    {/snippet}
+    {#snippet actions()}
+      {#if isHuman}
+        <Button
+          variant={showCreateForm ? "ghost" : "primary"}
+          onclick={() => {
+            showCreateForm = !showCreateForm;
+          }}
+        >
+          {showCreateForm ? "Cancel" : "New secret"}
+        </Button>
+      {/if}
+    {/snippet}
+  </PageHeader>
 
   {#if pageError}
     <InlineAlert class="mb-3">
@@ -145,176 +150,150 @@
   {/if}
 
   {#if showCreateForm}
-    <div
-      class="mb-4 rounded-md border border-line bg-panel p-4"
-      data-anx-save-scope
-    >
-      <h2 class="mb-3 text-meta font-medium text-fg">Create secret</h2>
+    <section class="mb-8" data-anx-save-scope>
+      <h2 class="pg-group-title">Create secret</h2>
       {#if createError}
         <InlineAlert class="mb-2" variant="danger">{createError}</InlineAlert>
       {/if}
-      <div class="space-y-3">
-        <div>
-          <label
-            class="mb-1 block text-micro font-medium text-fg-muted"
-            for="secret-name">Name</label
-          >
+      <div class="pg-group">
+        <div class="pg-group-row secret-field">
+          <label class="pg-group-label" for="secret-name">Name</label>
           <input
             id="secret-name"
             type="text"
             placeholder="OPENAI_API_KEY"
             bind:value={newName}
-            class="w-full rounded-md border border-line bg-bg px-3 py-1.5 text-meta text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+            class="secret-input font-mono"
           />
         </div>
-        <div>
-          <label
-            class="mb-1 block text-micro font-medium text-fg-muted"
-            for="secret-value">Value</label
-          >
+        <div class="pg-group-row secret-field">
+          <label class="pg-group-label" for="secret-value">Value</label>
           <input
             id="secret-value"
             type="password"
             placeholder="sk-..."
             bind:value={newValue}
-            class="w-full rounded-md border border-line bg-bg px-3 py-1.5 font-mono text-meta text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+            class="secret-input font-mono"
           />
         </div>
-        <div>
-          <label
-            class="mb-1 block text-micro font-medium text-fg-muted"
-            for="secret-desc">Description (optional)</label
+        <div class="pg-group-row secret-field">
+          <label class="pg-group-label" for="secret-desc"
+            >Description (optional)</label
           >
           <input
             id="secret-desc"
             type="text"
             placeholder="API key for the summarizer agent"
             bind:value={newDescription}
-            class="w-full rounded-md border border-line bg-bg px-3 py-1.5 text-meta text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
+            class="secret-input"
           />
         </div>
-        <div class="flex justify-end gap-2">
-          <Button
-            variant="ghost"
-            onclick={() => {
-              showCreateForm = false;
-            }}>Cancel</Button
-          >
-          <Button
-            variant="primary"
-            disabled={creating || !newName.trim() || !newValue}
-            onclick={handleCreate}
-            saveShortcut
-            aria-keyshortcuts="Meta+S Control+S"
-            title={`Create (${formatShortcut("S")})`}
-          >
-            {creating ? "Creating..." : "Create"}
-          </Button>
-        </div>
       </div>
-    </div>
+      <div class="mt-3 flex justify-end gap-2">
+        <Button
+          variant="ghost"
+          onclick={() => {
+            showCreateForm = false;
+          }}>Cancel</Button
+        >
+        <Button
+          variant="primary"
+          disabled={creating || !newName.trim() || !newValue}
+          onclick={handleCreate}
+          saveShortcut
+          aria-keyshortcuts="Meta+S Control+S"
+          title={`Create (${formatShortcut("S")})`}
+        >
+          {creating ? "Creating..." : "Create"}
+        </Button>
+      </div>
+    </section>
   {/if}
 
   {#if loading}
-    <div class="py-8 text-center text-meta text-fg-muted">
+    <p class="py-8 text-center text-sm text-tertiary" role="status">
       Loading secrets...
-    </div>
+    </p>
   {:else if secrets.length === 0}
-    <div class="rounded-md border border-line bg-panel px-4 py-8 text-center">
-      <p class="text-meta text-fg-muted">No secrets configured.</p>
-      {#if isHuman}
-        <p class="mt-1 text-micro text-fg-subtle">
-          Create a secret to store API keys and credentials for agent use.
-        </p>
-      {/if}
-    </div>
+    <EmptyState icon="shield" centered text="No secrets configured.">
+      {#snippet action()}
+        {#if isHuman}
+          <p class="text-xs text-tertiary">
+            Create a secret to store API keys and credentials for agent use.
+          </p>
+        {/if}
+      {/snippet}
+    </EmptyState>
   {:else}
-    <div class="overflow-hidden rounded-md border border-line bg-bg-soft">
-      {#each secrets as secret, i}
+    <div class="pg-group">
+      {#each secrets as secret (secret.id)}
         {@const revealed = revealedSecrets[secret.id]}
-        <div
-          class="px-3 py-2.5 sm:px-4 sm:py-3 {i > 0
-            ? 'border-t border-line'
-            : ''}"
-        >
-          <!-- The actions carry a revealed value; below ~`sm` they take the
-               whole row instead of squeezing the name to one letter a line. -->
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-[10rem] flex-1">
-              <div class="flex min-w-0 items-center gap-2">
-                <span
-                  class="min-w-0 break-words font-mono text-meta font-medium text-fg"
-                  >{secret.name}</span
+        <!-- The actions carry a revealed value; below ~`sm` they take the
+             whole row instead of squeezing the name to one letter a line. -->
+        <div class="pg-group-row flex-wrap items-start">
+          <div class="pg-group-label min-w-[10rem]">
+            <span class="secret-name">{secret.name}</span>
+            {#if secret.description}
+              <small class="hidden sm:block">{secret.description}</small>
+            {/if}
+            <small>Updated <Time value={secret.updated_at} /></small>
+          </div>
+          <div
+            class="pg-group-control min-w-0 flex-wrap justify-end"
+            style="flex: 0 1 auto"
+          >
+            {#if revealed}
+              <div class="secret-revealed">
+                <code class="max-w-[200px] truncate font-mono text-micro"
+                  >{revealed}</code
                 >
-              </div>
-              {#if secret.description}
-                <p class="mt-0.5 hidden text-micro text-fg-muted sm:block">
-                  {secret.description}
-                </p>
-              {/if}
-              <p class="mt-0.5 text-micro text-fg-subtle sm:mt-1">
-                Updated <Time value={secret.updated_at} />
-              </p>
-            </div>
-            <div
-              class="flex min-w-0 flex-wrap items-center justify-end gap-1.5"
-            >
-              {#if revealed}
-                <div
-                  class="flex min-w-0 items-center gap-1.5 rounded-md border border-line bg-bg px-2 py-1"
-                >
-                  <code
-                    class="max-w-[200px] truncate font-mono text-micro text-fg"
-                    >{revealed}</code
-                  >
-                  <button
-                    class="cursor-pointer text-micro text-accent hover:text-accent-hover"
-                    onclick={() => copyToClipboard(revealed)}
-                    type="button"
-                    title="Copy"
-                  >
-                    Copy
-                  </button>
-                  <button
-                    class="cursor-pointer text-micro text-fg-muted hover:text-fg"
-                    onclick={() => hideReveal(secret.id)}
-                    type="button"
-                  >
-                    Hide
-                  </button>
-                </div>
-              {:else}
                 <button
-                  class="cursor-pointer rounded px-2 py-1 text-micro font-medium text-accent hover:bg-accent-soft disabled:opacity-50"
-                  disabled={revealingId === secret.id}
-                  onclick={() => handleReveal(secret.id)}
+                  class="secret-link"
+                  onclick={() => copyToClipboard(revealed)}
+                  type="button"
+                  title="Copy"
+                >
+                  Copy
+                </button>
+                <button
+                  class="secret-link is-quiet"
+                  onclick={() => hideReveal(secret.id)}
                   type="button"
                 >
-                  {revealingId === secret.id ? "Revealing..." : "Reveal"}
+                  Hide
                 </button>
-              {/if}
-              {#if isHuman}
-                <Button
-                  variant="destructive"
-                  disabled={deleting === secret.id}
-                  onclick={() => {
-                    deleteConfirm = {
-                      open: true,
-                      id: secret.id,
-                      name: secret.name,
-                    };
-                  }}
-                >
-                  {deleting === secret.id ? "Deleting..." : "Delete"}
-                </Button>
-              {/if}
-            </div>
+              </div>
+            {:else}
+              <button
+                class="secret-link"
+                disabled={revealingId === secret.id}
+                onclick={() => handleReveal(secret.id)}
+                type="button"
+              >
+                {revealingId === secret.id ? "Revealing..." : "Reveal"}
+              </button>
+            {/if}
+            {#if isHuman}
+              <Button
+                variant="destructive"
+                disabled={deleting === secret.id}
+                onclick={() => {
+                  deleteConfirm = {
+                    open: true,
+                    id: secret.id,
+                    name: secret.name,
+                  };
+                }}
+              >
+                {deleting === secret.id ? "Deleting..." : "Delete"}
+              </Button>
+            {/if}
           </div>
         </div>
       {/each}
     </div>
   {/if}
-</div>
+</SettingsLayout>
 
 <ConfirmModal
   open={deleteConfirm.open}
@@ -331,3 +310,70 @@
     deleteConfirm = { open: false, id: "", name: "" };
   }}
 />
+
+<style>
+  /* Descriptions can carry an unbroken token; wrap it, never clip it. */
+  .pg-group-label {
+    overflow-wrap: anywhere;
+  }
+  .secret-field {
+    flex-wrap: wrap;
+  }
+  .secret-field .pg-group-label {
+    flex: 0 0 11rem;
+    color: var(--text-secondary);
+  }
+  .secret-input {
+    flex: 1 1 14rem;
+    min-width: 0;
+    height: var(--control-md);
+    padding: 0 var(--space-10);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+  }
+  .secret-input::placeholder {
+    color: var(--text-tertiary);
+  }
+  .secret-input:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
+  }
+  .secret-name {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+  .secret-revealed {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-6);
+    padding: 2px var(--space-8);
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    color: var(--text-primary);
+  }
+  .secret-link {
+    padding: 2px var(--space-6);
+    border-radius: var(--radius-xs);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--accent-text);
+    cursor: pointer;
+  }
+  .secret-link:hover {
+    background: var(--bg-hover);
+  }
+  .secret-link.is-quiet {
+    color: var(--text-secondary);
+  }
+  .secret-link:disabled {
+    opacity: 0.5;
+  }
+</style>

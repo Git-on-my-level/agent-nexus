@@ -39,7 +39,7 @@
 </script>
 
 <section
-  class="space-y-3 rounded-md border border-line bg-warn-soft px-4 py-3 text-meta"
+  class="space-y-3 rounded-md bg-warn-soft px-4 py-3 text-meta"
   aria-labelledby="ask-policy-conflict"
   data-ask-policy-conflict
 >
@@ -70,9 +70,7 @@
   {#if notesChanged(notes)}
     <div>
       <p class="ui-label">Their notes, and yours</p>
-      <div
-        class="max-h-64 overflow-auto rounded-md border border-line-subtle bg-bg-soft py-1.5"
-      >
+      <div class="max-h-64 overflow-auto rounded-md bg-sunken py-1.5">
         {#each notes as line, index (index)}
           <p
             class="m-0 whitespace-pre-wrap px-3 [overflow-wrap:anywhere] {line.type ===

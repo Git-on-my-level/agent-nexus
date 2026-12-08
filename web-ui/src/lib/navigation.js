@@ -140,7 +140,13 @@ export const railNavItems = [
     tour: "initiatives",
   },
   { label: "Docs", href: "/docs", icon: "doc", tour: "docs" },
-  { label: "Agents", href: "/agents", icon: "agents", tour: "agents" },
+  {
+    label: "Agents",
+    href: "/agents",
+    icon: "agents",
+    tour: "agents",
+    count: "agents-working",
+  },
 ];
 
 const RAIL_HREFS = new Set(railNavItems.map((item) => item.href));
@@ -168,6 +174,27 @@ export const accountMenuGroups = settingsNavGroups
       })),
   }))
   .filter((group) => group.items.length);
+
+/**
+ * The Settings layout sub-nav: the account-menu destinations plus Ask
+ * preferences, in the same groups. Access stays listed (it has its own wide
+ * tabbed page) so the sub-nav is a complete index.
+ */
+export const settingsSubnavGroups = accountMenuGroups.map((group) =>
+  group.label === "Settings"
+    ? {
+        ...group,
+        items: [
+          ...group.items,
+          {
+            label: "Ask preferences",
+            href: "/decide/preferences",
+            railIcon: "sliders",
+          },
+        ],
+      }
+    : group,
+);
 
 const SHELL_CONTENT_RULES = [
   {

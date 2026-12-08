@@ -2,9 +2,7 @@
   import { tick } from "svelte";
   import { flip } from "svelte/animate";
   import WorkCard from "./WorkCard.svelte";
-  import SignalBadge from "./SignalBadge.svelte";
-  import WorkSummary from "$lib/components/WorkSummary.svelte";
-  import OwnerLabel from "$lib/components/OwnerLabel.svelte";
+  import WorkTable from "./WorkTable.svelte";
   import {
     actorDirectoryLoaded,
     actorRegistry,
@@ -19,13 +17,11 @@
     isNexusOwned,
     workKey,
     taskDetailPath,
-    workFreshness,
     sortWorkBoardItems,
     sortWorkByAttention,
     isClosedWork,
     CLOSED_PHASES,
   } from "$lib/work/presentation.js";
-  import { formatTimestamp, formatAbsoluteDateTime } from "$lib/formatDate";
   import { coreClient } from "$lib/coreClient";
   import { prefetchWork, primeWorkSummary } from "$lib/workCache.js";
   import { isComputedClosed, workSummaryModel } from "$lib/workSummary.js";
@@ -86,18 +82,6 @@
         .map((work) => String(work?.board_ref ?? "").trim())
         .filter(Boolean),
     ).size > 1,
-  );
-  // "Last checked" means "last read from the source"; a task created here has
-  // no source, so the column exists only when a source-backed task is in view.
-  let anySourced = $derived(tableRows.some((work) => !isNexusOwned(work)));
-  let columns = $derived(
-    [
-      "Initiative",
-      multipleBoards ? "Group" : "",
-      "Status",
-      "Owner",
-      anySourced ? "Last checked" : "",
-    ].filter(Boolean),
   );
   let groups = $derived(
     phaseGroups(records)
@@ -181,41 +165,6 @@
       agentsLoaded: $agentDirectoryLoaded,
     }),
   );
-  function nextActorLabel(work) {
-    if (!work?.next_actor) return "";
-    // The same cell the Owner column uses, so one row does not call the
-    // same agent two things. A pending cell stays blank rather than
-    // painting a directory name the roster may replace. Free-text
-    // annotations keep their words once both reads have answered.
-    const cell = ownerCellFor(work.next_actor);
-    if (!cell || cell.pending) return "";
-    return cell.name;
-  }
-
-  /**
-   * The last time we read this task from its source. A task created here has
-   * no source to read, so its cell stays empty rather than repeating "created
-   * here" down the table.
-   */
-  function lastChecked(work, tick = now) {
-    // `tick` is the page's 30s clock: naming it here is what makes the
-    // relative labels recompute when it advances.
-    void tick;
-    const observed = work?.freshness?.last_observed_at;
-    if (observed) {
-      return {
-        text: formatTimestamp(observed),
-        title: formatAbsoluteDateTime(observed),
-        datetime: observed,
-        muted: false,
-      };
-    }
-    if (isNexusOwned(work)) {
-      return { text: "", title: "", datetime: "", muted: true };
-    }
-    return { text: "never", title: "", datetime: "", muted: true };
-  }
-
   const ARROW_SKIPPED_PHASES = new Set(["blocked", "cancelled"]);
   function orderedPhases() {
     return groups.map((group) => group.key);
@@ -501,7 +450,7 @@
         !(drag && pointerMoved && hover?.phase === group.key)}
       {@const slots = folded ? [] : slotsFor(group)}
       <section
-        class="w-72 shrink-0 rounded-md bg-bg-soft p-2 xl:w-auto xl:min-w-[10.5rem] xl:flex-1 {hover?.phase ===
+        class="pg-lane w-72 shrink-0 xl:w-auto xl:min-w-[10.5rem] xl:flex-1 {hover?.phase ===
         group.key
           ? 'ring-1 ring-accent/40'
           : ''}"
@@ -510,9 +459,9 @@
         data-work-phase={group.key}
       >
         <div class="mb-2 flex items-baseline justify-between gap-2 px-1 py-1">
-          <h2 class="ui-label mb-0 truncate">{group.label}</h2>
+          <h2 class="pg-section-label truncate">{group.label}</h2>
           <span
-            class="shrink-0 text-micro tabular-nums text-fg-subtle"
+            class="pg-section-count shrink-0"
             title={truncated
               ? "At least this many; not every initiative is loaded"
               : undefined}
@@ -531,7 +480,7 @@
                 data-sveltekit-keepfocus>Show {group.items.length}</a
               >
             {:else}
-              <p class="px-2 py-6 text-center text-micro text-fg-subtle">
+              <p class="px-2 py-6 text-center text-xs text-tertiary">
                 Nothing here
               </p>
             {/if}
@@ -590,7 +539,7 @@
                 {/if}
               </div>
             {:else}
-              <p class="px-2 py-6 text-center text-micro text-fg-subtle">
+              <p class="px-2 py-6 text-center text-xs text-tertiary">
                 Nothing here
               </p>
             {/each}
@@ -601,7 +550,7 @@
   </div>
   {#if drag && pointerMoved}
     <div
-      class="pointer-events-none fixed left-0 top-0 z-[100] rounded-md shadow-lg ring-1 ring-line-strong"
+      class="pointer-events-none fixed left-0 top-0 z-[100] rounded-lg shadow-lg"
       data-work-drag-overlay
       aria-hidden="true"
       style="width: {drag.width}px; transform: translate3d({pointerX -
@@ -618,245 +567,43 @@
     </div>
   {/if}
 {:else}
-  <!-- Scroll regions must be keyboard-focusable for horizontal navigation. -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  {#if !tableRows.length}
-    <p class="py-8 text-center text-meta text-fg-muted">
-      Nothing open. {closedLabel ? `Closed work: ${closedLabel}.` : ""}
-    </p>
-  {:else}
-    <div
-      class="wide-scroll overflow-x-auto rounded-md border border-line"
-      role="region"
-      aria-label="Initiative table"
-      tabindex="0"
-    >
-      <!--
-      One DOM for both widths. Below 640px the same rows collapse into the
-      two-line row the Inbox uses (title, then `board · status · time`) — a
-      four-column table that scrolls sideways on a phone is a table nobody
-      reads, and a second markup for mobile is a second thing to keep true.
-    -->
-      <table class="work-table w-full border-collapse text-left text-meta">
-        <caption class="sr-only"
-          >Tracked initiatives, most in need of attention first</caption
-        >
-        <thead class="text-micro uppercase tracking-wide text-fg-subtle">
-          <tr>
-            {#each columns as heading}
-              <th
-                scope="col"
-                class="whitespace-nowrap border-b border-line px-3 py-2 font-semibold"
-                >{heading}</th
-              >
-            {/each}
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-line-subtle bg-panel">
-          {#each tableRows as work (workKey(work))}
-            {@const checked = lastChecked(work, now)}
-            {@const read = workFreshness(work, now)}
-            {@const summary = summaryOf(work)}
-            <tr
-              class="h-10 align-middle hover:bg-panel-hover"
-              data-work-ref={work.ref}
-            >
-              <th scope="row" class="min-w-56 max-w-96 px-3 py-1.5 font-normal">
-                <a
-                  class="block truncate font-medium text-fg hover:text-accent-text"
-                  href={href(work)}
-                  onpointerenter={() => prefetch(work)}
-                  onfocus={() => prefetch(work)}
-                  >{work.title || "Untitled initiative"}</a
-                >
-                {#if work.next_actor || work.next_action}
-                  <p class="truncate text-micro text-fg-muted">
-                    {[nextActorLabel(work), work.next_action]
-                      .filter(Boolean)
-                      .join(" — ")}
-                  </p>
-                {/if}
-              </th>
-              {#if multipleBoards}
-                <td class="max-w-40 px-3 py-1.5">
-                  <span class="block truncate text-fg-muted"
-                    >{boardLabel(work)}</span
-                  >
-                </td>
-              {/if}
-              <!--
-                The computed status, not the stored phase. Core says what
-                state the card is actually in and, when the board disagrees,
-                what it is filed as — "Blocked · marked in progress" — which
-                is the disagreement this column used to hide. Capped so one
-                verbose source status cannot push Last checked off the right
-                edge of the table for every row.
-              -->
-              <td class="work-status-cell max-w-48 px-3 py-1.5">
-                <WorkSummary {summary} density="row" title={work.title} {now} />
-              </td>
-              <!--
-                Below 640px the columns to the right are gone, so what they
-                said rides on a second line under the status: where the card
-                lives, whether its read is failing, and when it was last read.
-                A cell rather than a span inside the title, so the status line
-                comes first — and one cell, not a hidden duplicate of the
-                summary, which cost a second component tree on every row.
-              -->
-              <td class="work-meta-cell text-micro text-fg-muted">
-                {#if multipleBoards}
-                  <span class="min-w-0 truncate">{boardLabel(work)}</span>
-                {/if}
-                {#if read.key === "error"}
-                  <SignalBadge tone="warn">{read.label}</SignalBadge>
-                {/if}
-                {#if checked.text}
-                  <span class="ml-auto shrink-0 tabular-nums"
-                    >{checked.text}</span
-                  >
-                {/if}
-              </td>
-              <!--
-                One owner format for people and agents: the name, an agent
-                marked as one, and the role, host and handle in the title.
-                A name the directory has not answered for yet holds a
-                placeholder instead of printing the raw handle and taking it
-                back a moment later.
-              -->
-              <td class="max-w-40 overflow-hidden px-3 py-1.5">
-                <OwnerLabel
-                  class="max-w-full"
-                  cell={ownerCellFor(work.owner)}
-                />
-              </td>
-              {#if anySourced}
-                <td class="whitespace-nowrap px-3 py-1.5">
-                  {#if read.key === "error"}
-                    <SignalBadge tone="warn">{read.label}</SignalBadge>
-                    <span class="ml-1.5 text-fg-subtle">{checked.text}</span>
-                  {:else if checked.datetime}
-                    <time
-                      class="tabular-nums text-fg-muted"
-                      datetime={checked.datetime}
-                      title={checked.title}>{checked.text}</time
-                    >
-                  {:else if checked.text}
-                    <span class="text-fg-subtle">{checked.text}</span>
-                  {/if}
-                </td>
-              {/if}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-  {/if}
-  {#if closedRows.length && closedHref}
-    <!-- Closed work is one quiet line under the table, not the first rows
-         of it. -->
-    <a
-      class="-mt-1 inline-flex w-fit items-center gap-1.5 rounded-sm text-micro text-fg-muted hover:text-fg"
-      href={closedHref}
-      aria-expanded={showClosed}
-      data-sveltekit-noscroll
-      data-sveltekit-keepfocus
-      data-work-closed-toggle
-      ><svg
-        class="h-2.5 w-2.5 transition-transform {showClosed ? 'rotate-90' : ''}"
-        viewBox="0 0 20 20"
-        fill="currentColor"
-        aria-hidden="true"><path d="M7 4l7 6-7 6V4z" /></svg
-      >{showClosed ? `Hide ${closedLabel}` : closedLabel}{truncated
-        ? " (and more)"
-        : ""}</a
-    >
-  {/if}
+  <WorkTable
+    rows={tableRows}
+    {now}
+    {multipleBoards}
+    {truncated}
+    {showClosed}
+    {closedHref}
+    {closedLabel}
+    hasClosed={closedRows.length > 0}
+    {href}
+    {prefetch}
+    {summaryOf}
+    {ownerCellFor}
+    {boardLabel}
+  />
 {/if}
 
 <style>
   /*
-   * The phone row's second line. It is a real cell so the status can sit
-   * above it; above 640px its contents have columns of their own, so it is
-   * removed from the layout and from the accessibility tree with it.
+   * The horizontal scrollbar is the only cue that board columns continue off
+   * screen; the 6px overlay bar the rest of the app uses is invisible here.
    */
-  .work-meta-cell {
-    display: none;
-  }
-
-  @media (max-width: 639px) {
-    .work-table,
-    .work-table tbody,
-    .work-table th[scope="row"] {
-      display: block;
-    }
-
-    .work-table thead,
-    .work-table td {
-      display: none;
-    }
-
-    /*
-     * Two exceptions: a row's state follows its title, and the second line
-     * carries what the dropped columns said. Everything else is gone.
-     */
-    .work-table td.work-status-cell {
-      display: block;
-      grid-column: 1;
-      min-width: 0;
-      max-width: none;
-      padding: 2px 0 8px 12px;
-    }
-
-    .work-table td.work-meta-cell {
-      display: flex;
-      grid-column: 2;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      padding: 2px 12px 8px 0;
-    }
-
-    /* Status and its meta share the second line instead of stacking. */
-    .work-table tr {
-      display: grid;
-      grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-      column-gap: 8px;
-      height: auto;
-    }
-
-    .work-table th[scope="row"] {
-      grid-column: 1 / -1;
-      max-width: none;
-      min-width: 0;
-      padding: 8px 12px 2px;
-    }
-  }
-
-  /*
-   * The horizontal scrollbar is the only cue that columns continue off screen
-   * — on the board, and on the table between 640px and the width where all
-   * five columns fit; the 6px overlay bar the rest of the app uses is
-   * invisible here.
-   */
-  .board-scroll,
-  .wide-scroll {
+  .board-scroll {
     scrollbar-width: auto;
   }
 
-  .board-scroll::-webkit-scrollbar,
-  .wide-scroll::-webkit-scrollbar {
+  .board-scroll::-webkit-scrollbar {
     height: 10px;
   }
 
-  .board-scroll::-webkit-scrollbar-thumb,
-  .wide-scroll::-webkit-scrollbar-thumb {
-    background: var(--line-strong);
+  .board-scroll::-webkit-scrollbar-thumb {
+    background: var(--border-default);
     border-radius: 999px;
   }
 
-  .board-scroll::-webkit-scrollbar-track,
-  .wide-scroll::-webkit-scrollbar-track {
-    background: var(--bg-soft);
+  .board-scroll::-webkit-scrollbar-track {
+    background: var(--bg-sunken);
     border-radius: 999px;
   }
 

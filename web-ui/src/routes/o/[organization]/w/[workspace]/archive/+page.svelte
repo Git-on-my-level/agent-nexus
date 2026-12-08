@@ -4,8 +4,11 @@
   import { coreClient } from "$lib/coreClient";
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import { resourceRouteSegment } from "$lib/resourceIdentity.js";
-  import WorkspacePageShell from "$lib/components/layout/WorkspacePageShell.svelte";
-  import WorkspacePageHeader from "$lib/components/layout/WorkspacePageHeader.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
+  import Section from "$lib/components/page/Section.svelte";
+  import ListRow from "$lib/components/page/ListRow.svelte";
+  import Callout from "$lib/components/page/Callout.svelte";
+  import SettingsLayout from "$lib/components/page/SettingsLayout.svelte";
   import Skeleton from "$lib/components/state/Skeleton.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
   import { listAllPages } from "$lib/listAllPages.js";
@@ -80,6 +83,14 @@
       error = e instanceof Error ? e.message : "Archive could not be loaded.";
     }
   }
+  function itemHref(group, item) {
+    const segment =
+      group.kind === "board" || group.kind === "topic"
+        ? item.thread_id ||
+          String(item.thread_ref || "").replace(/^thread:/, "")
+        : resourceRouteSegment(item, group.kind);
+    return href(group.route + encodeURIComponent(segment));
+  }
   onMount(() => {
     void load();
   });
@@ -87,10 +98,10 @@
   usePageTitle(() => "Archive · Agent Nexus");
 </script>
 
-<WorkspacePageShell>
+<SettingsLayout>
   <!-- No subtitle: "Archived work and context remain available here" under a
        heading reading "Archive" is the heading again. -->
-  <WorkspacePageHeader title="Archive" />
+  <PageHeader title="Archive" />
   {#if error}<StateError
       title="Archive is unavailable"
       message={error}
@@ -99,38 +110,25 @@
   {:else if !groups}<Skeleton rows={6} />
   {:else}
     {#each groups as group (group.kind)}
-      <section class="rounded-md border border-line bg-panel">
-        <h2 class="border-b border-line px-3 py-2 text-subtitle">
-          {group.title}
-        </h2>
-        {#if group.partial}<p class="px-3 py-2 text-micro text-warn-text">
-            Some archived items are not shown.
-          </p>{/if}
-        {#if !group.items.length}<p class="px-3 py-3 text-meta text-fg-muted">
-            Nothing archived.
-          </p>{/if}
-        <ul class="divide-y divide-line-subtle">
+      <Section
+        label={group.title}
+        count={group.items.length || null}
+        quiet={group.items.length || group.partial ? "" : "Nothing archived."}
+      >
+        {#if group.partial}
+          <div class="mb-2">
+            <Callout tone="warn">Some archived items are not shown.</Callout>
+          </div>
+        {/if}
+        <div class="pg-list">
           {#each group.items as item (item.ref || item.id)}
-            <li>
-              <a
-                class="block px-3 py-3 text-meta hover:bg-panel-hover"
-                href={href(
-                  group.route +
-                    encodeURIComponent(
-                      group.kind === "board" || group.kind === "topic"
-                        ? item.thread_id ||
-                            String(item.thread_ref || "").replace(
-                              /^thread:/,
-                              "",
-                            )
-                        : resourceRouteSegment(item, group.kind),
-                    ),
-                )}>{item.title || item.ref}</a
-              >
-            </li>
+            <ListRow
+              href={itemHref(group, item)}
+              title={item.title || item.ref}
+            />
           {/each}
-        </ul>
-      </section>
+        </div>
+      </Section>
     {/each}
   {/if}
-</WorkspacePageShell>
+</SettingsLayout>

@@ -18,11 +18,11 @@
 </script>
 
 <article
-  class="people"
+  class="people pg-card"
   data-trend={panel.id}
   data-source="computed:watch_trends.{panel.id}"
 >
-  <h3 class="text-meta font-semibold text-fg">{panel.title}</h3>
+  <h3 class="text-meta font-semibold text-primary">{panel.title}</h3>
   {#if rows.length}
     <ol class="mt-3 space-y-2" data-trend-rows>
       {#each rows as row (row.principal?.id)}
@@ -43,7 +43,7 @@
       {/each}
     </ol>
   {:else}
-    <p class="mt-2 text-meta text-fg-muted" data-trend-takeaway>
+    <p class="mt-2 text-meta text-secondary" data-trend-takeaway>
       {panel.truncated
         ? "Too busy to rank everyone in this period."
         : "Nobody yet in this period."}
@@ -55,9 +55,6 @@
   .people {
     min-width: 0;
     padding: 1rem 1.125rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--panel);
   }
   .row {
     display: grid;
@@ -70,13 +67,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg);
+    color: var(--text-primary);
   }
   .track {
     display: block;
     height: 0.5rem;
     border-radius: 3px;
-    background: var(--bg-soft);
+    background: var(--bg-sunken);
     overflow: hidden;
   }
   .fill {
@@ -86,11 +83,11 @@
     background: var(--accent);
   }
   .count {
-    color: var(--fg);
+    color: var(--text-primary);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .was {
-    color: var(--fg-subtle);
+    color: var(--text-tertiary);
   }
 </style>

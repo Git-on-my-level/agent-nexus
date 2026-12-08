@@ -17,7 +17,7 @@
   <p class="sr-only" role="status">Loading access…</p>
   {#each SECTIONS as section (section.title)}
     <div aria-hidden="true">
-      <p class="mb-2 text-meta font-semibold text-fg-subtle">
+      <p class="mb-2 text-micro font-semibold text-tertiary">
         {section.title}
       </p>
       <SkeletonList rows={section.rows} rowClass={section.rowClass} />

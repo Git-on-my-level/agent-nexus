@@ -34,9 +34,13 @@
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
   import InlineAlert from "$lib/components/InlineAlert.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
+  import Callout from "$lib/components/page/Callout.svelte";
+  import SettingsLayout from "$lib/components/page/SettingsLayout.svelte";
   import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import Time from "$lib/time/Time.svelte";
   import AskPolicyControls from "$lib/components/decide/AskPolicyControls.svelte";
+  import AskPolicyAdvanced from "$lib/components/decide/AskPolicyAdvanced.svelte";
   import AskPolicyConflict from "$lib/components/decide/AskPolicyConflict.svelte";
   import AskPolicyHistory from "$lib/components/decide/AskPolicyHistory.svelte";
   import {
@@ -280,281 +284,239 @@
     draft.rules = next;
     draft.rules_text = rulesText(next);
   }
-
-  function rulesTyped(event) {
-    const result = parseRules(event.currentTarget.value);
-    if (result.rules) draft.rules = result.rules;
-  }
 </script>
 
-<div class="mx-auto w-full max-w-2xl space-y-6 pb-10 sm:px-2 sm:py-4">
-  <header class="space-y-1">
-    <a
-      class="inline-flex items-center text-micro text-fg-muted hover:text-fg max-lg:min-h-11"
-      href={href("/inbox")}>← Inbox</a
-    >
-    <h1 class="m-0 text-title text-fg">How I like to be asked</h1>
-    {#if active}
-      <p class="m-0 text-meta text-fg-muted" data-ask-policy-summary>
-        {#if Number(active.version) === 0}
-          No workspace preferences yet.
-        {:else}
-          Version {active.version} · {modeLabel}{#if startsOn}{" "}
-            · enforcing from {startsOn}{/if}{#if active.decided_at}{" "}
-            · saved <Time value={active.decided_at} /> by {savedBy}{/if}
-        {/if}
-      </p>
-    {/if}
-    {#if waiting}
-      <p class="m-0 text-meta">
-        <a class="ui-prose-link" href={href("/inbox")}
-          >{waiting === 1
-            ? "1 proposed change is waiting in Inbox"
-            : `${waiting} proposed changes are waiting in Inbox`}</a
-        >
-      </p>
-    {/if}
-  </header>
-
-  {#if readOnly}
-    <InlineAlert variant="warn">
-      Only people can change these preferences. Agents can propose a change for
-      you to review in Inbox.
-    </InlineAlert>
-  {/if}
-
-  {#if loadState === "failed" && !active}
-    <InlineAlert>
-      Your preferences couldn’t be loaded.
-      <button
-        type="button"
-        class="ml-1 underline"
-        onclick={() => loadAskPolicy({ force: true })}>Try again</button
-      >
-    </InlineAlert>
-  {:else if !active || !draft}
-    <p class="text-meta text-fg-muted">Loading your preferences…</p>
-  {/if}
-
-  <div
-    class="space-y-6"
-    data-anx-save-scope
-    use:durableForm={{
-      target,
-      value: snapshot(),
-      read: snapshot,
-      onRestore: restore,
-      onReady: (ready) => {
-        draftReady = ready;
-      },
-      checkpointClicks: false,
-    }}
-    onlocal-save-error={() => {
-      saveError =
-        "This device isn’t keeping a copy of your edits. Copy your notes before closing this page.";
-    }}
-  >
-    {#if active && draft && unset}
-      <section
-        class="space-y-3 rounded-md border border-line-subtle bg-panel px-5 py-6"
-        data-ask-policy-empty
-      >
-        <h2 class="m-0 text-body font-medium text-fg">
-          Tell agents how you like to be asked
-        </h2>
-        <p class="m-0 max-w-prose text-meta text-fg-muted">
-          The solo-founder preset asks for a topic, a deadline, a default and a
-          recommendation, keeps asks short, and wants a link with every
-          approval. For the first 22 days agents only get warnings.
-        </p>
-        <div class="flex flex-wrap items-center gap-2 pt-1">
-          <button
-            type="button"
-            class="ui-btn-primary max-lg:min-h-11"
-            disabled={locked}
-            data-ask-policy-preset
-            onclick={startFromPreset}>Start from the solo-founder preset</button
-          >
-          <button
-            type="button"
-            class="ui-btn-secondary max-lg:min-h-11"
-            disabled={locked}
-            onclick={() => (writing = true)}>Write my own</button
-          >
-        </div>
-      </section>
-    {:else if active && draft}
-      {#if conflict || stale}
-        <InlineAlert variant="warn">
-          {conflict
-            ? "Someone saved these preferences after you started. Your version is kept here."
-            : `Your edits started from version ${draft.base_version}. Version ${active.version} is in use now.`}
-          <button
-            type="button"
-            class="ml-1 font-medium underline"
-            data-ask-policy-review
-            disabled={reviewingLatest}
-            onclick={review}
-            >{reviewingLatest ? "Loading latest…" : "Review the latest"}</button
-          >
-        </InlineAlert>
-      {:else if reviewing}
-        <AskPolicyConflict
-          latest={reviewing}
-          {draft}
-          ondone={() => (reviewing = null)}
-        />
-      {/if}
-
-      <form
-        class="space-y-6"
-        onsubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <section class="space-y-1.5">
-          <label
-            class="block text-meta font-medium text-fg"
-            for="ask-policy-notes">Notes for agents</label
-          >
-          <p class="m-0 text-micro text-fg-muted" id="ask-policy-notes-help">
-            Agents read this before they ask you anything. Plain words are fine.
-          </p>
-          <textarea
-            id="ask-policy-notes"
-            class="ui-input min-h-44 text-body leading-relaxed"
-            aria-describedby="ask-policy-notes-help"
-            placeholder={NOTES_EXAMPLE}
-            maxlength="8000"
-            readonly={locked}
-            bind:value={draft.notes_md}
-            data-ask-policy-notes
-          ></textarea>
-          {#if notesLength > 7000}
-            <p class="m-0 text-right text-micro text-fg-muted">
-              {notesLength} of 8000 characters
-            </p>
+<SettingsLayout>
+  <PageHeader title="How I like to be asked">
+    {#snippet subtitle()}
+      {#if active}
+        <p class="m-0" data-ask-policy-summary>
+          {#if Number(active.version) === 0}
+            No workspace preferences yet.
+          {:else}
+            Version {active.version} · {modeLabel}{#if startsOn}{" "}
+              · enforcing from {startsOn}{/if}{#if active.decided_at}{" "}
+              · saved <Time value={active.decided_at} /> by {savedBy}{/if}
           {/if}
-        </section>
-
-        {#if parsed.error}
-          <p class="m-0 text-micro text-fg-muted">
-            Fix the rules under Advanced to use these controls again.
-          </p>
-        {/if}
-        <AskPolicyControls
-          rules={draft.rules}
-          disabled={locked || Boolean(parsed.error)}
-          onchange={setRules}
-        />
-
-        <details class="group rounded-md border border-line-subtle bg-panel">
-          <summary
-            class="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-meta text-fg max-lg:min-h-11 [&::-webkit-details-marker]:hidden"
+        </p>
+      {/if}
+      {#if waiting}
+        <p class="m-0 mt-1">
+          <a class="ui-prose-link" href={href("/inbox")}
+            >{waiting === 1
+              ? "1 proposed change is waiting in Inbox"
+              : `${waiting} proposed changes are waiting in Inbox`}</a
           >
-            <span
-              class="text-fg-subtle transition-transform group-open:rotate-90 motion-reduce:transition-none"
-              aria-hidden="true">›</span
-            >
-            <span class="font-medium">Advanced</span>
-            <span class="text-fg-muted">· all {sentences.length} rules</span>
-          </summary>
-          <div class="space-y-3 border-t border-line-subtle px-4 py-3">
-            <ul class="m-0 list-disc space-y-1 pl-4 text-meta text-fg">
-              {#each sentences as rule (rule.key)}
-                <li>{rule.text}</li>
-              {/each}
-            </ul>
-            <label class="block space-y-1">
-              <span class="block text-micro font-medium text-fg-muted"
-                >Rules as JSON</span
-              >
-              <textarea
-                class="ui-input min-h-72 font-mono text-mono"
-                spellcheck="false"
-                aria-invalid={parsed.error ? "true" : undefined}
-                aria-describedby={parsed.error
-                  ? "ask-policy-rules-error"
-                  : undefined}
-                disabled={locked}
-                bind:value={draft.rules_text}
-                oninput={rulesTyped}
-                data-ask-policy-rules
-              ></textarea>
-            </label>
-            {#if parsed.error}
-              <p
-                id="ask-policy-rules-error"
-                class="m-0 text-meta text-danger-text"
-                role="alert"
-              >
-                {parsed.error}
-              </p>
-            {/if}
-          </div>
-        </details>
+        </p>
+      {/if}
+    {/snippet}
+  </PageHeader>
 
-        {#if pending && !conflict}
-          <MutationSendStatus entry={pending} />
-        {/if}
-        {#if saveError}
-          <InlineAlert>
-            {saveError}
+  <div class="space-y-8 pb-10">
+    {#if readOnly}
+      <Callout tone="warn">
+        Only people can change these preferences. Agents can propose a change
+        for you to review in Inbox.
+      </Callout>
+    {/if}
+
+    {#if loadState === "failed" && !active}
+      <InlineAlert>
+        Your preferences couldn’t be loaded.
+        <button
+          type="button"
+          class="ml-1 underline"
+          onclick={() => loadAskPolicy({ force: true })}>Try again</button
+        >
+      </InlineAlert>
+    {:else if !active || !draft}
+      <p class="text-meta text-tertiary">Loading your preferences…</p>
+    {/if}
+
+    <div
+      class="space-y-8"
+      data-anx-save-scope
+      use:durableForm={{
+        target,
+        value: snapshot(),
+        read: snapshot,
+        onRestore: restore,
+        onReady: (ready) => {
+          draftReady = ready;
+        },
+        checkpointClicks: false,
+      }}
+      onlocal-save-error={() => {
+        saveError =
+          "This device isn’t keeping a copy of your edits. Copy your notes before closing this page.";
+      }}
+    >
+      {#if active && draft && unset}
+        <section class="pg-group space-y-3 px-5 py-6" data-ask-policy-empty>
+          <h2 class="m-0 text-body font-medium text-fg">
+            Tell agents how you like to be asked
+          </h2>
+          <p class="m-0 max-w-prose text-meta text-secondary">
+            The solo-founder preset asks for a topic, a deadline, a default and
+            a recommendation, keeps asks short, and wants a link with every
+            approval. For the first 22 days agents only get warnings.
+          </p>
+          <div class="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
-              class="ml-1 underline"
-              onclick={async () => {
-                notice = (await copyText(draft.notes_md))
-                  ? "Notes copied."
-                  : "Select and copy your notes from the field above.";
-              }}>Copy notes</button
-            >
-          </InlineAlert>
-        {/if}
-        {#if notice && !pending}
-          <p class="m-0 text-meta text-ok-text" role="status">{notice}</p>
-        {/if}
-
-        <div
-          class="flex flex-wrap items-end gap-3 border-t border-line-subtle pt-4"
-        >
-          <label class="min-w-0 flex-1 basis-56 space-y-1">
-            <span class="block text-micro font-medium text-fg-muted"
-              >What changed (optional, for the history)</span
-            >
-            <input
-              class="ui-input"
-              maxlength="500"
+              class="ui-btn-primary max-lg:min-h-11"
               disabled={locked}
-              bind:value={draft.change_note}
-            />
-          </label>
-          <div class="flex gap-2">
+              data-ask-policy-preset
+              onclick={startFromPreset}
+              >Start from the solo-founder preset</button
+            >
             <button
               type="button"
               class="ui-btn-secondary max-lg:min-h-11"
-              disabled={!dirty || locked}
-              onclick={discard}>Discard changes</button
-            >
-            <button
-              type="submit"
-              class="ui-btn-primary max-lg:min-h-11"
-              disabled={!canSave}
-              data-anx-save-shortcut
-              data-ask-policy-save>{preparing ? "Saving…" : "Save"}</button
+              disabled={locked}
+              onclick={() => (writing = true)}>Write my own</button
             >
           </div>
-        </div>
-      </form>
+        </section>
+      {:else if active && draft}
+        {#if conflict || stale}
+          <InlineAlert variant="warn">
+            {conflict
+              ? "Someone saved these preferences after you started. Your version is kept here."
+              : `Your edits started from version ${draft.base_version}. Version ${active.version} is in use now.`}
+            <button
+              type="button"
+              class="ml-1 font-medium underline"
+              data-ask-policy-review
+              disabled={reviewingLatest}
+              onclick={review}
+              >{reviewingLatest
+                ? "Loading latest…"
+                : "Review the latest"}</button
+            >
+          </InlineAlert>
+        {:else if reviewing}
+          <AskPolicyConflict
+            latest={reviewing}
+            {draft}
+            ondone={() => (reviewing = null)}
+          />
+        {/if}
+
+        <form
+          class="space-y-8"
+          onsubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <section class="space-y-1.5">
+            <label class="pg-group-title block" for="ask-policy-notes"
+              >Notes for agents</label
+            >
+            <p class="m-0 text-micro text-tertiary" id="ask-policy-notes-help">
+              Agents read this before they ask you anything. Plain words are
+              fine.
+            </p>
+            <textarea
+              id="ask-policy-notes"
+              class="ui-input min-h-44 text-body leading-relaxed"
+              aria-describedby="ask-policy-notes-help"
+              placeholder={NOTES_EXAMPLE}
+              maxlength="8000"
+              readonly={locked}
+              bind:value={draft.notes_md}
+              data-ask-policy-notes
+            ></textarea>
+            {#if notesLength > 7000}
+              <p class="m-0 text-right text-micro text-fg-muted">
+                {notesLength} of 8000 characters
+              </p>
+            {/if}
+          </section>
+
+          {#if parsed.error}
+            <p class="m-0 text-micro text-tertiary">
+              Fix the rules under Advanced to use these controls again.
+            </p>
+          {/if}
+          <section>
+            <h2 class="pg-group-title">Asks</h2>
+            <AskPolicyControls
+              rules={draft.rules}
+              disabled={locked || Boolean(parsed.error)}
+              onchange={setRules}
+            />
+          </section>
+
+          <AskPolicyAdvanced
+            bind:draft
+            {sentences}
+            error={parsed.error}
+            disabled={locked}
+          />
+
+          {#if pending && !conflict}
+            <MutationSendStatus entry={pending} />
+          {/if}
+          {#if saveError}
+            <InlineAlert>
+              {saveError}
+              <button
+                type="button"
+                class="ml-1 underline"
+                onclick={async () => {
+                  notice = (await copyText(draft.notes_md))
+                    ? "Notes copied."
+                    : "Select and copy your notes from the field above.";
+                }}>Copy notes</button
+              >
+            </InlineAlert>
+          {/if}
+          {#if notice && !pending}
+            <p class="m-0 text-meta text-ok-text" role="status">{notice}</p>
+          {/if}
+
+          <div
+            class="flex flex-wrap items-end gap-3 border-t border-hairline pt-4"
+          >
+            <label class="min-w-0 flex-1 basis-56 space-y-1">
+              <span class="block text-micro font-medium text-secondary"
+                >What changed (optional, for the history)</span
+              >
+              <input
+                class="ui-input"
+                maxlength="500"
+                disabled={locked}
+                bind:value={draft.change_note}
+              />
+            </label>
+            <div class="flex gap-2">
+              <button
+                type="button"
+                class="ui-btn-secondary max-lg:min-h-11"
+                disabled={!dirty || locked}
+                onclick={discard}>Discard changes</button
+              >
+              <button
+                type="submit"
+                class="ui-btn-primary max-lg:min-h-11"
+                disabled={!canSave}
+                data-anx-save-shortcut
+                data-ask-policy-save>{preparing ? "Saving…" : "Save"}</button
+              >
+            </div>
+          </div>
+        </form>
+      {/if}
+    </div>
+
+    {#if active && Number(active.version) > 0}
+      <AskPolicyHistory
+        {active}
+        href={href("/decide/preferences")}
+        disabled={readOnly}
+      />
     {/if}
   </div>
-
-  {#if active && Number(active.version) > 0}
-    <AskPolicyHistory
-      {active}
-      href={href("/decide/preferences")}
-      disabled={readOnly}
-    />
-  {/if}
-</div>
+</SettingsLayout>

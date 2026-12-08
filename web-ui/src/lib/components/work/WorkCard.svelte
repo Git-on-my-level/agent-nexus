@@ -65,9 +65,7 @@
   );
 </script>
 
-<div
-  class="rounded-md border border-line bg-panel transition-colors hover:border-line-strong hover:bg-panel-hover"
->
+<div class="pg-card work-card">
   <a
     {href}
     draggable="false"
@@ -77,7 +75,7 @@
     onfocus={() => onprefetch?.(work)}
   >
     <h3
-      class="line-clamp-2 break-words text-meta font-medium leading-snug text-fg"
+      class="line-clamp-2 break-words text-sm font-medium leading-snug text-primary"
     >
       {work.title || "Untitled initiative"}
     </h3>

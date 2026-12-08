@@ -96,15 +96,15 @@
     danger: "text-danger-text",
     ok: "text-ok-text",
     accent: "text-accent-text",
-    muted: "text-fg-muted",
-    subtle: "text-fg-subtle",
+    muted: "text-secondary",
+    subtle: "text-tertiary",
   };
   /** Dot and bar colour by the section's tone. */
   const FILL = {
     warn: "bg-warn",
     danger: "bg-danger",
-    muted: "bg-fg-subtle",
-    subtle: "bg-fg-subtle",
+    muted: "bg-tertiary",
+    subtle: "bg-tertiary",
     accent: "bg-accent",
     ok: "bg-ok",
   };
@@ -138,7 +138,7 @@
       <span class="main min-w-0">
         <button
           type="button"
-          class="title-toggle text-left font-semibold text-fg [overflow-wrap:anywhere]"
+          class="title-toggle text-left font-medium text-primary [overflow-wrap:anywhere]"
           aria-expanded={isRowOpen}
           aria-controls={isRowOpen ? detailsId(row.ref) : undefined}
           onclick={() => toggle(row)}
@@ -147,20 +147,21 @@
         >
         {#if row.measure}<MeasureLine measure={row.measure} />{/if}
         <span
-          class="mt-0.5 block truncate text-meta text-fg-muted"
+          class="mt-0.5 block truncate text-meta text-secondary"
           title={lineText(parts)}
           data-rollup-next
         >
           {#each parts as part, i (i)}{#if i > 0}<span
                 aria-hidden="true"
-                class="text-fg-subtle">{" · "}</span
+                class="text-tertiary">{" · "}</span
               >{/if}{#if part.prefix}<span
                 class={part.tone ? TONE[part.tone] : ""}
                 >{part.prefix}{" "}</span
               >{/if}<span
               class={part.tone ? TONE[part.tone] : ""}
               data-source="computed:{part.field}"
-              >{#if part.label}<b class="font-semibold text-fg">{part.label}</b
+              >{#if part.label}<b class="font-semibold text-primary"
+                  >{part.label}</b
                 >{" "}{/if}{part.text}</span
             >{/each}
         </span>
@@ -180,14 +181,14 @@
         {/if}
       </span>
       <span class="who min-w-0 text-meta" data-rollup-owner>
-        <span class="block truncate text-fg"
+        <span class="block truncate text-primary"
           >{row.owner ? ownerLabel(row.owner) : "Unassigned"}</span
         >
-        <span class="block truncate text-fg-muted" data-rollup-children
+        <span class="block truncate text-secondary" data-rollup-children
           >{#if row.proposed && row.section !== "proposed"}<span
               data-source="computed:initiatives.proposed"
               data-rollup-proposed>Not started</span
-            ><span aria-hidden="true" class="mx-1 text-fg-subtle">·</span
+            ><span aria-hidden="true" class="mx-1 text-tertiary">·</span
             >{/if}<span data-source="computed:initiatives.rollup.total"
             >{childrenCount(row)}</span
           ></span
@@ -212,7 +213,7 @@
         {/if}
         {#if status.sub}
           <span
-            class="sub block truncate text-fg-muted"
+            class="sub block truncate text-secondary"
             data-source="computed:{status.sub.field}">{status.sub.text}</span
           >
         {/if}
@@ -228,7 +229,7 @@
       >
         {#if outcome}
           <p
-            class="text-body text-fg [overflow-wrap:anywhere]"
+            class="text-body text-primary [overflow-wrap:anywhere]"
             data-source="computed:initiatives.outcome"
             data-rollup-outcome
           >
@@ -245,14 +246,14 @@
               <div class="kid" data-rollup-kid={kid.ref}>
                 <span class="min-w-0 [overflow-wrap:anywhere]">
                   <a
-                    class="text-fg hover:text-accent-text"
+                    class="text-primary hover:text-accent-text"
                     href={hrefFor(kid.ref)}>{kid.title}</a
                   >{#if kid.codes}<span
-                      class="text-fg-muted"
+                      class="text-secondary"
                       data-source="computed:initiatives.rollup.workstreams.rollup.children.short_code"
                       data-kid-codes>{` · ${kid.codes}`}</span
                     >{/if}{#if kid.cards}<span
-                      class="text-fg-muted"
+                      class="text-secondary"
                       data-source="computed:initiatives.rollup.workstreams.rollup.total"
                       data-kid-cards
                       >{` · ${kid.cards} ${kid.cards === 1 ? "card" : "cards"}`}</span
@@ -261,7 +262,7 @@
                 <span
                   class={kid.stateTone === "needs"
                     ? "font-medium text-warn-text"
-                    : "text-fg-muted"}
+                    : "text-secondary"}
                   title={kid.stateTitle || undefined}
                   data-source="computed:{kid.stateField}"
                   data-kid-state
@@ -272,7 +273,7 @@
                 <span
                   class="col-wide {kid.promise.tone === 'warn'
                     ? 'text-warn-text'
-                    : 'text-fg-muted'}"
+                    : 'text-secondary'}"
                   data-source={kid.promise.field
                     ? `computed:${kid.promise.field}`
                     : undefined}
@@ -280,17 +281,17 @@
                 >
                 <span class="col-wide min-w-0 truncate" data-kid-owner>
                   {#if kid.next.kind === "you"}
-                    <span class="font-semibold text-fg">You</span>
+                    <span class="font-semibold text-primary">You</span>
                   {:else if kid.next.kind === "owner"}
                     <span
-                      class="text-fg-muted"
+                      class="text-secondary"
                       data-source={kid.workstream
                         ? "computed:initiatives.rollup.workstreams.owner"
                         : "computed:initiatives.rollup.children.owner"}
                       >{ownerLabel(kid.next.ref)}</span
                     >
                   {:else}
-                    <span class="text-fg-muted">—</span>
+                    <span class="text-secondary">—</span>
                   {/if}
                 </span>
               </div>
@@ -365,7 +366,9 @@
           data-watch-section={section.key}
         >
           <h2 id="watch-section-{section.key}" class="group-head" data-ui-label>
-            {section.label} · {section.rows.length}
+            {section.label}<span class="head-count"
+              >{" · "}{section.rows.length}</span
+            >
           </h2>
           {#each section.rows as row (row.ref)}
             {@render rowView(row)}
@@ -382,8 +385,10 @@
               onclick={() => (showDone = !showDone)}
               data-collection-folded
             >
-              <span class="font-medium text-fg">Done · {done.length}</span>
-              <span class="text-fg-muted">{showDone ? "Hide" : "Show"}</span>
+              <span class="font-semibold text-secondary"
+                >Done<span class="head-count">{" · "}{done.length}</span></span
+              >
+              <span class="text-tertiary">{showDone ? "Hide" : "Show"}</span>
             </button>
           </h2>
           {#if showDone}
@@ -423,7 +428,7 @@
     row-gap: 4px;
     margin: 0;
     border-radius: var(--radius-md);
-    background: var(--warn-soft);
+    background: var(--status-warn-bg);
     padding: 8px 12px;
   }
   .list {
@@ -435,21 +440,24 @@
     min-width: 0;
   }
   .group + .group {
-    margin-top: 20px;
+    margin-top: var(--space-32);
   }
+  /* Section-style heads (Section.svelte grammar): no slab border. */
   .group-head {
     margin: 0;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--line);
-    color: var(--fg-muted);
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    padding: 0 4px 6px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     line-height: 18px;
-    text-transform: uppercase;
+  }
+  .head-count {
+    color: var(--text-tertiary);
+    font-weight: var(--weight-regular);
+    font-variant-numeric: tabular-nums;
   }
   .item {
-    border-bottom: 1px solid var(--line-subtle);
+    border-bottom: 1px solid var(--border-subtle);
   }
   .row {
     display: grid;
@@ -459,8 +467,11 @@
     align-items: start;
     padding: 14px 4px;
   }
+  .row {
+    border-radius: var(--radius-sm);
+  }
   .row:hover {
-    background: var(--panel-hover);
+    background: var(--bg-hover);
   }
   .dot {
     grid-area: dot;
@@ -481,7 +492,7 @@
   }
   .title-toggle {
     border-radius: 4px;
-    font-size: 16px;
+    font-size: var(--text-body);
     line-height: 22px;
   }
   .title-toggle:hover {
@@ -489,7 +500,7 @@
   }
   .title-toggle:focus-visible,
   .fold:focus-visible {
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   .bar {
@@ -497,7 +508,7 @@
     height: 6px;
     margin-top: 8px;
     border-radius: 999px;
-    background: var(--line);
+    background: var(--border-default);
     overflow: hidden;
   }
   .fill {
@@ -511,14 +522,14 @@
     padding: 4px 4px 14px 28px;
   }
   .kids {
-    border-top: 1px solid var(--line-subtle);
+    border-top: 1px solid var(--border-subtle);
   }
   .kid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 170px 120px 120px;
     column-gap: 14px;
     padding: 8px 0;
-    border-bottom: 1px solid var(--line-subtle);
+    border-bottom: 1px solid var(--border-subtle);
     font-size: 13px;
     line-height: 18px;
   }
@@ -527,15 +538,14 @@
     width: 100%;
     align-items: center;
     justify-content: space-between;
-    min-height: 2.75rem;
+    min-height: 36px;
     padding: 0 4px;
-    border-bottom: 1px solid var(--line-subtle);
-    border-radius: 0;
-    font-size: 14px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
     text-align: left;
   }
   .fold:hover {
-    background: var(--panel-hover);
+    background: var(--bg-hover);
   }
 
   /* Wide: changes and the notice sit in a column beside the list. */
@@ -560,9 +570,9 @@
       padding-bottom: 8px;
     }
     .item {
-      border: 1px solid var(--line);
+      border: 1px solid var(--border-subtle);
       border-radius: var(--radius-lg);
-      background: var(--panel);
+      background: var(--bg-elevated);
     }
     .item + .item {
       margin-top: 10px;
@@ -588,7 +598,7 @@
     .who > span + span::before {
       content: "·";
       margin-right: 6px;
-      color: var(--fg-subtle);
+      color: var(--text-tertiary);
     }
     .status .sub {
       display: none;
@@ -604,7 +614,6 @@
     }
     .fold {
       margin-top: 16px;
-      border-top: 1px solid var(--line-subtle);
     }
   }
 </style>

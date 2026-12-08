@@ -87,6 +87,9 @@
   });
 
   const links = {
+    get workspace() {
+      return $page.params.workspace ?? "";
+    },
     watch: href("/watch"),
     nav: [
       { label: "Watch", href: href("/watch"), icon: "eye", tour: "watch" },
@@ -102,6 +105,7 @@
         href: href("/agents"),
         icon: "agents",
         tour: "agents",
+        count: "agents-working",
       },
     ],
     more: [

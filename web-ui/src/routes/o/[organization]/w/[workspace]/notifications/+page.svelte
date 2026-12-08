@@ -6,6 +6,7 @@
     isHumanWorkspacePrincipal,
   } from "$lib/authSession";
   import Button from "$lib/components/Button.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import InlineAlert from "$lib/components/InlineAlert.svelte";
   import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import { durableForm } from "$lib/actions/durableForm.js";
@@ -28,6 +29,10 @@
     validateDraft,
   } from "$lib/notificationSettings.js";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
+  import Callout from "$lib/components/page/Callout.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
+  import SettingsLayout from "$lib/components/page/SettingsLayout.svelte";
 
   let settings = $state(null);
   let draft = $state(null);
@@ -176,17 +181,19 @@
   usePageTitle(() => "Notifications · Agent Nexus");
 </script>
 
-<div class="mx-auto max-w-3xl sm:px-4 sm:py-6">
-  <h1 class="mb-1 text-title text-fg">Notifications</h1>
-  <p class="mb-4 text-micro text-fg-muted">
-    Choose where this workspace reaches you when something needs your decision.
-  </p>
+<SettingsLayout>
+  <PageHeader title="Notifications">
+    {#snippet subtitle()}
+      Choose where this workspace reaches you when something needs your
+      decision.
+    {/snippet}
+  </PageHeader>
 
   {#if !isHuman}
-    <InlineAlert variant="warn">
+    <Callout tone="warn">
       Notification settings belong to people. Sign in as a person to change
       them.
-    </InlineAlert>
+    </Callout>
   {:else}
     <div
       use:durableForm={{
@@ -220,24 +227,23 @@
         <InlineAlert class="mb-3">{saveError}</InlineAlert>
       {/if}
       {#if notice && !pending}
-        <p class="mb-3 text-meta text-fg-muted" role="status">{notice}</p>
+        <p class="mb-3 text-sm text-secondary" role="status">{notice}</p>
       {/if}
 
       {#if loading && !settings}
-        <p class="text-meta text-fg-muted">Loading notification settings…</p>
+        <p class="text-sm text-tertiary">Loading notification settings…</p>
       {:else if settings && available.length === 0}
-        <div
-          class="rounded-md border border-line bg-panel p-4 text-meta text-fg"
-        >
-          <p class="font-medium">No notification channels are installed.</p>
-          <p class="mt-1 text-fg-muted">
-            An operator needs to install a channel adapter for email or Telegram
-            first. Once it is running, the channel appears here.
-          </p>
-        </div>
+        <EmptyState icon="bell" text="No notification channels are installed.">
+          {#snippet action()}
+            <span class="text-tertiary"
+              >An operator needs to install a channel adapter for email or
+              Telegram first. Once it is running, the channel appears here.</span
+            >
+          {/snippet}
+        </EmptyState>
       {:else if settings && draft}
         <form
-          class="space-y-4"
+          class="space-y-6"
           onsubmit={(event) => {
             event.preventDefault();
             void save();
@@ -245,82 +251,100 @@
         >
           {#each draft.rows as row (row.channel)}
             {#if isPrincipalRow(row)}
-              <fieldset class="rounded-md border border-line bg-panel p-4">
-                <legend class="px-1 text-meta font-medium text-fg"
+              <fieldset class="notify-set">
+                <legend class="pg-group-title"
                   >{channelLabel(row.channel, row.label)}</legend
                 >
-                <label class="flex items-start gap-2 text-meta text-fg">
-                  <input
-                    type="checkbox"
-                    class="mt-0.5"
-                    data-testid="notify-{row.channel}-enabled"
-                    disabled={Boolean(pending) || preparing}
-                    checked={rowEnabled(row)}
-                    onchange={(event) =>
-                      setRowEnabled(row, event.currentTarget.checked)}
-                  />
-                  <span>
-                    Send notifications from this workspace
-                    <span class="mt-0.5 block text-micro text-fg-muted">
-                      On by default. Off stops every one of these notifications
-                      from this workspace; your other workspaces are unaffected.
+                <div class="pg-group">
+                  <label class="pg-group-row">
+                    <span class="pg-group-label">
+                      Send notifications from this workspace
+                      <small>
+                        On by default. Off stops every one of these
+                        notifications from this workspace; your other workspaces
+                        are unaffected.
+                      </small>
                     </span>
-                  </span>
-                </label>
-                {#if row.manageUrl}
-                  <a
-                    class="mt-3 inline-block text-meta text-accent-text hover:underline"
-                    href={row.manageUrl}
-                    {...sameOrigin(row.manageUrl)
-                      ? {}
-                      : { target: "_blank", rel: "noopener noreferrer" }}
-                    >Choose which notifications this workspace sends</a
-                  >
-                {/if}
+                    <span class="pg-group-control">
+                      <input
+                        type="checkbox"
+                        data-testid="notify-{row.channel}-enabled"
+                        disabled={Boolean(pending) || preparing}
+                        checked={rowEnabled(row)}
+                        onchange={(event) =>
+                          setRowEnabled(row, event.currentTarget.checked)}
+                      />
+                    </span>
+                  </label>
+                  {#if row.manageUrl}
+                    <a
+                      class="pg-group-row"
+                      href={row.manageUrl}
+                      {...sameOrigin(row.manageUrl)
+                        ? {}
+                        : { target: "_blank", rel: "noopener noreferrer" }}
+                      ><span class="pg-group-label"
+                        >Choose which notifications this workspace sends</span
+                      ><span class="pg-group-control" aria-hidden="true"
+                        ><Icon name="chevR" /></span
+                      ></a
+                    >
+                  {/if}
+                </div>
               </fieldset>
             {:else}
-              <fieldset class="rounded-md border border-line bg-panel p-4">
-                <legend class="px-1 text-meta font-medium text-fg"
+              <fieldset class="notify-set">
+                <legend class="pg-group-title"
                   >{channelLabel(row.channel, row.label)}</legend
                 >
-                <label
-                  class="mb-1 block text-micro font-medium text-fg-muted"
-                  for="notify-{row.channel}-address"
-                  >{addressLabel(row.channel)}</label
-                >
-                <input
-                  id="notify-{row.channel}-address"
-                  type={row.channel === "email" ? "email" : "text"}
-                  autocomplete="off"
-                  disabled={Boolean(pending) || preparing}
-                  bind:value={row.address}
-                  class="w-full rounded-md border border-line bg-bg px-3 py-1.5 text-meta text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
-                />
+                <div class="pg-group">
+                  <div class="pg-group-row notify-address">
+                    <label
+                      class="pg-group-label"
+                      for="notify-{row.channel}-address"
+                      >{addressLabel(row.channel)}</label
+                    >
+                    <input
+                      id="notify-{row.channel}-address"
+                      type={row.channel === "email" ? "email" : "text"}
+                      autocomplete="off"
+                      disabled={Boolean(pending) || preparing}
+                      bind:value={row.address}
+                      class="notify-input"
+                    />
+                  </div>
+                  <label class="pg-group-row">
+                    <span class="pg-group-label"
+                      >Immediate alerts when a decision is overdue</span
+                    >
+                    <span class="pg-group-control">
+                      <input
+                        type="checkbox"
+                        disabled={Boolean(pending) || preparing}
+                        bind:checked={row.push_enabled}
+                      />
+                    </span>
+                  </label>
+                  <label class="pg-group-row">
+                    <span class="pg-group-label">Daily digest</span>
+                    <span class="pg-group-control">
+                      <input
+                        type="checkbox"
+                        disabled={Boolean(pending) || preparing}
+                        bind:checked={row.digest_enabled}
+                      />
+                    </span>
+                  </label>
+                </div>
                 {#if problems[row.channel]}
-                  <p class="mt-1 text-micro text-danger-text" role="alert">
+                  <p class="pg-group-caption is-danger" role="alert">
                     {problems[row.channel]}
                   </p>
                 {:else}
-                  <p class="mt-1 text-micro text-fg-subtle">
+                  <p class="pg-group-caption">
                     Leave blank to stop notifications on this channel.
                   </p>
                 {/if}
-                <label class="mt-3 flex items-center gap-2 text-meta text-fg">
-                  <input
-                    type="checkbox"
-                    disabled={Boolean(pending) || preparing}
-                    bind:checked={row.push_enabled}
-                  />
-                  Immediate alerts when a decision is overdue
-                </label>
-                <label class="mt-2 flex items-center gap-2 text-meta text-fg">
-                  <input
-                    type="checkbox"
-                    disabled={Boolean(pending) || preparing}
-                    bind:checked={row.digest_enabled}
-                  />
-                  Daily digest
-                </label>
               </fieldset>
             {/if}
           {/each}
@@ -345,4 +369,44 @@
       {/if}
     </div>
   {/if}
-</div>
+</SettingsLayout>
+
+<style>
+  .notify-set {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .notify-set > legend {
+    float: left;
+    width: 100%;
+  }
+  .notify-set > legend + * {
+    clear: both;
+  }
+  .notify-address {
+    flex-wrap: wrap;
+  }
+  .notify-address .pg-group-label {
+    flex: 0 0 9rem;
+  }
+  .notify-input {
+    flex: 1 1 14rem;
+    min-width: 0;
+    height: var(--control-md);
+    padding: 0 var(--space-10);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+  }
+  .notify-input:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
+  }
+  .pg-group-caption.is-danger {
+    color: var(--status-danger);
+  }
+</style>

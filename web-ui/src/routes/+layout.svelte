@@ -45,7 +45,7 @@
   import SessionEndedOverlay from "$lib/components/SessionEndedOverlay.svelte";
   import CommandPalette from "$lib/components/CommandPalette.svelte";
   import TooltipHost from "$lib/components/TooltipHost.svelte";
-  import { navIconPath } from "$lib/icons.js";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import { commandPaletteRequests } from "$lib/stores/commandPalette.js";
   import {
     hostedSession,
@@ -75,6 +75,7 @@
   } from "$lib/workspaceContext";
   import WorkspaceTour from "$lib/components/onboarding/WorkspaceTour.svelte";
   import InboxNavCount from "$lib/components/inbox/InboxNavCount.svelte";
+  import AgentsNavCount from "$lib/components/agents/AgentsNavCount.svelte";
   import PanelToggle from "$lib/components/layout/PanelToggle.svelte";
   import AppRail from "$lib/components/layout/AppRail.svelte";
   import AppAccountMenu from "$lib/components/layout/AppAccountMenu.svelte";
@@ -924,6 +925,10 @@
     return startWorkspaceSessionMaintenance();
   });
 
+  /** The phone bar uses the rail's icons. */
+  const railIconFor = (href) =>
+    railNavItems.find((item) => item.href === href)?.icon ?? "inbox";
+
   /** @param {string} href */
   function dataTourForNav(href) {
     switch (String(href)) {
@@ -1155,6 +1160,13 @@
                 !shouldRedirectToLogin}
               variant="rail"
             />
+          {:else if item.count === "agents-working"}
+            <AgentsNavCount
+              workspace={activeWorkspaceSlug}
+              enabled={identityReady &&
+                !workspaceBootstrapPending &&
+                !shouldRedirectToLogin}
+            />
           {/if}
         {/snippet}
         {#snippet footNote()}
@@ -1271,26 +1283,16 @@
     <nav class="shell-bottom-nav" aria-label="Primary navigation">
       {#each navigationItems as item (item.href)}
         {@const active = isActive(item.href)}
-        {@const tour = dataTourForNav(item.href)}
         <a
-          class="shell-bottom-nav-item relative {active
-            ? 'shell-bottom-nav-item--active'
-            : ''}"
+          class="shell-bottom-nav-item relative"
+          class:shell-bottom-nav-item--active={active}
           href={workspaceHref(item.href)}
           aria-current={active ? "page" : undefined}
-          data-tour={tour}
+          data-tour={dataTourForNav(item.href)}
         >
-          <svg
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+          <span class="shell-bottom-nav-glyph"
+            ><Icon name={railIconFor(item.href)} /></span
           >
-            <path d={navIconPath(item.icon)} />
-          </svg>
           <span class="shell-bottom-nav-label">{item.label}</span>
           {#if item.count === "inbox-needs-you"}
             <InboxNavCount
@@ -1304,23 +1306,12 @@
         </a>
       {/each}
       <a
-        class="shell-bottom-nav-item {moreBottomNavActive
-          ? 'shell-bottom-nav-item--active'
-          : ''}"
+        class="shell-bottom-nav-item"
+        class:shell-bottom-nav-item--active={moreBottomNavActive}
         href={workspaceHref("/more")}
         aria-current={moreBottomNavActive ? "page" : undefined}
       >
-        <svg
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          stroke-width="2.25"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d={navIconPath("more")} />
-        </svg>
+        <span class="shell-bottom-nav-glyph"><Icon name="more" /></span>
         <span class="shell-bottom-nav-label">More</span>
       </a>
     </nav>

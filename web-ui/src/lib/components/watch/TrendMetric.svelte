@@ -79,22 +79,22 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.625rem 0;
-    border-top: 1px solid var(--line-subtle);
+    border-top: 1px solid var(--border-subtle);
   }
   .label {
     font-size: 13px;
-    color: var(--fg-muted);
+    color: var(--text-secondary);
   }
   .value {
     font-size: 1.125rem;
     font-weight: 600;
     line-height: 1.25;
-    color: var(--fg);
+    color: var(--text-primary);
     font-variant-numeric: tabular-nums;
   }
   .partial {
     font-size: 11px;
-    color: var(--fg-subtle);
+    color: var(--text-tertiary);
   }
   .spark {
     display: block;
@@ -116,12 +116,12 @@
     font-variant-numeric: tabular-nums;
   }
   .delta--good {
-    color: var(--ok-text);
+    color: var(--status-ok);
   }
   .delta--bad {
-    color: var(--danger-text);
+    color: var(--status-danger);
   }
   .delta--flat {
-    color: var(--fg-muted);
+    color: var(--text-secondary);
   }
 </style>

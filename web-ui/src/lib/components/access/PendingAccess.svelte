@@ -1,6 +1,8 @@
 <script>
   import AccessRequestRow from "$lib/components/access/AccessRequestRow.svelte";
   import HostEnrollmentRequest from "$lib/components/access/HostEnrollmentRequest.svelte";
+  import Callout from "$lib/components/page/Callout.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
 
   /**
    * Everything waiting on a decision, above everything already settled.
@@ -35,26 +37,18 @@
     aria-labelledby="pending-access-title"
     data-pending-access
   >
-    <h2
-      id="pending-access-title"
-      class="mb-2 flex items-center gap-2 text-meta font-semibold text-fg"
-    >
-      <span
-        class="h-2 w-2 rounded-full {count ? 'bg-warn' : 'bg-fg-subtle'}"
-        aria-hidden="true"
-      ></span>
+    <div class="pg-section-head">
       <!-- An approved ceremony is waiting on its machine, not on the
            reader, so a section holding only those does not claim to
            need a decision and the badge stays dark. -->
-      {count ? "Waiting for you" : "Enrollment in progress"}
+      <h2 id="pending-access-title" class="pg-section-label">
+        {count ? "Waiting for you" : "Enrollment in progress"}
+      </h2>
       {#if count}
-        <span
-          class="rounded-full bg-warn-soft px-1.5 text-micro font-semibold tabular-nums text-warn-text"
-          data-pending-access-count>{count}</span
-        >
+        <span class="pending-count" data-pending-access-count>{count}</span>
       {/if}
-    </h2>
-    <ul class="pending-list divide-y divide-line-subtle">
+    </div>
+    <ul class="pending-list">
       {#each requests as request (request.id)}
         <AccessRequestRow
           {request}
@@ -80,41 +74,48 @@
     </ul>
   </section>
 {:else if enrollmentsForbidden}
-  <p class="text-meta text-fg-muted" data-pending-access-forbidden>
+  <p class="pg-section-quiet" data-pending-access-forbidden>
     Only workspace administrators can see access requests.
   </p>
+{:else if !enrollmentsError && !requestsError && !requestsHidden}
+  <EmptyState icon="done" text="Nothing is waiting on you." />
 {/if}
 <!-- Deciding a grant is human-only, so an agent administrator can read
      enrollments and not requests. Saying "ask for administration" there
      would be advice that cannot work. -->
 {#if requestsHidden}
-  <p class="text-micro text-fg-muted" data-access-requests-forbidden>
+  <p class="mt-2 text-micro text-tertiary" data-access-requests-forbidden>
     Agents asking for a grant are shown to people only.
   </p>
 {/if}
 <!-- A read that failed says so. An empty section that quietly dropped
      one of its two sources would read as "nothing is waiting". -->
 {#if enrollmentsError}
-  <p class="rounded-md bg-danger-soft px-3 py-2 text-micro text-danger-text">
-    Pending host requests did not load: {enrollmentsError}
-  </p>
+  <div class="mt-2">
+    <Callout tone="danger"
+      >Pending host requests did not load: {enrollmentsError}</Callout
+    >
+  </div>
 {/if}
 {#if requestsError}
-  <p
-    class="rounded-md bg-danger-soft px-3 py-2 text-micro text-danger-text"
-    data-access-requests-error
-  >
-    Access requests did not load: {requestsError}
-  </p>
+  <div class="mt-2" data-access-requests-error>
+    <Callout tone="danger"
+      >Access requests did not load: {requestsError}</Callout
+    >
+  </div>
 {/if}
 
 <style>
-  .pending-list {
-    overflow: hidden;
-    border-radius: var(--radius-md);
-    background: var(--bg-soft);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--warn) 32%, var(--line)),
-      0 0 0 3px color-mix(in srgb, var(--warn) 5%, transparent);
+  .pending-count {
+    padding: 0 var(--space-6);
+    border-radius: var(--radius-full);
+    background: var(--status-warn-bg);
+    color: var(--status-warn);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+  }
+  .pending-list > :global(li + li) {
+    border-top: 1px solid var(--border-subtle);
   }
 </style>

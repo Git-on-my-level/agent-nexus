@@ -1,0 +1,423 @@
+/*
+ * Page-level layouts built on the `.pg-*` surface language (surfaces.css):
+ * the underline tab bar, the Settings layout and its grouped lists, the
+ * reading column with a key-value aside, reader prose, the Activity
+ * timeline and the compact filter bar. Thin Svelte wrappers live in
+ * $lib/components/page/.
+ */
+
+/* ---- Tabs: 36px underline tab bar ------------------------------------- */
+.pg-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-16);
+  height: 36px;
+  /* An inset hairline, not a border: a horizontally scrolling bar clips
+     anything below its box, so the active underline sits inside it. */
+  box-shadow: inset 0 -1px 0 var(--border-subtle);
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: var(--space-20);
+}
+.pg-tabs::-webkit-scrollbar {
+  display: none;
+}
+.pg-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex: none;
+  padding: 0 var(--space-2);
+  font-size: var(--text-ui);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color var(--dur-1);
+}
+.pg-tab:hover {
+  color: var(--text-primary);
+}
+.pg-tab[aria-selected="true"],
+.pg-tab[aria-current="page"] {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+}
+.pg-tab[aria-selected="true"]::after,
+.pg-tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--text-primary);
+}
+.pg-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-xs);
+}
+.pg-tab-count {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+.pg-tab-count.is-warn {
+  color: var(--status-warn);
+  font-weight: var(--weight-medium);
+}
+
+/* ---- Settings layout: left sub-nav + 640px column ---------------------- */
+.pg-settings {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 640px);
+  gap: var(--space-40);
+  align-items: start;
+}
+.pg-settings-nav {
+  position: sticky;
+  top: var(--space-24);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.pg-settings-nav-label {
+  padding: 0 var(--space-10);
+  margin: var(--space-16) 0 var(--space-4);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-tertiary);
+}
+.pg-settings-nav-label:first-child {
+  margin-top: 0;
+}
+.pg-settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: var(--control-md);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--text-ui);
+  text-decoration: none;
+}
+.pg-settings-nav-item .icon {
+  color: var(--text-secondary);
+}
+.pg-settings-nav-item:hover {
+  background: var(--bg-hover);
+}
+.pg-settings-nav-item[aria-current="page"] {
+  background: var(--bg-selected);
+  font-weight: var(--weight-medium);
+}
+.pg-settings-nav-item[aria-current="page"] .icon {
+  color: var(--accent);
+}
+.pg-settings-main {
+  min-width: 0;
+}
+@media (max-width: 899px) {
+  .pg-settings {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .pg-settings-nav {
+    display: none;
+  }
+}
+
+/* ---- Grouped list (macOS-style settings group) ------------------------- */
+.pg-group {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.pg-group + .pg-group,
+.pg-group-caption + .pg-group {
+  margin-top: var(--space-8);
+}
+.pg-group-title {
+  margin: var(--space-24) 0 var(--space-8);
+  padding: 0 var(--space-4);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+}
+.pg-group-title:first-child {
+  margin-top: 0;
+}
+.pg-group-caption {
+  margin: var(--space-6) var(--space-4) 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  line-height: var(--leading-snug);
+}
+.pg-group-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 44px;
+  padding: var(--space-8) var(--space-14);
+  font-size: var(--text-ui);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.pg-group-row + .pg-group-row {
+  box-shadow: inset 0 1px 0 var(--border-subtle);
+}
+a.pg-group-row:hover,
+button.pg-group-row:hover {
+  background: var(--bg-hover);
+}
+button.pg-group-row {
+  width: 100%;
+  text-align: left;
+}
+.pg-group-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pg-group-label > small,
+.pg-group-hint {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  line-height: var(--leading-snug);
+  margin-top: 1px;
+}
+.pg-group-control {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.pg-group-row > .icon:first-child {
+  color: var(--text-secondary);
+}
+
+/* ---- Reading column + key-value aside --------------------------------- */
+.pg-reading {
+  display: grid;
+  grid-template-columns: minmax(0, var(--measure)) 260px;
+  gap: var(--space-40);
+  align-items: start;
+}
+.pg-reading-main {
+  min-width: 0;
+}
+.pg-reading-aside {
+  position: sticky;
+  top: var(--space-24);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+@media (max-width: 1099px) {
+  .pg-reading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-24);
+  }
+  .pg-reading-aside {
+    position: static;
+  }
+}
+.pg-kv {
+  margin: 0;
+}
+.pg-kv > div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: var(--space-12);
+  align-items: baseline;
+  padding: 7px 0;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+.pg-kv > div:first-child {
+  border-top: 0;
+}
+.pg-kv dt {
+  color: var(--text-tertiary);
+}
+.pg-kv dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Reader prose (the Inbox reading style outside .nx) ---------------- */
+.pg-prose {
+  max-width: var(--measure);
+  font-size: var(--text-body);
+  line-height: var(--leading-prose);
+  color: var(--text-primary);
+}
+.pg-prose h1 {
+  font-family: var(--font-serif);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+.pg-prose h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+.pg-prose h3 {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---- Activity timeline (SystemEvent grammar) --------------------------- */
+.pg-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pg-event {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+.pg-event > .icon,
+.pg-event > .pg-dot {
+  margin-top: 4px;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.pg-event > .pg-dot {
+  width: var(--dot);
+  height: var(--dot);
+  margin: 6px 3px 0;
+}
+.pg-event-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pg-event-body b {
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+.pg-event time,
+.pg-event .pg-event-time {
+  margin-left: auto;
+  padding-left: var(--space-12);
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  line-height: 1.65;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pg-event.is-danger {
+  color: var(--status-danger);
+}
+.pg-event.is-ok > .icon {
+  color: var(--accent);
+}
+
+/* ---- Compact filter bar ----------------------------------------------- */
+.pg-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: var(--space-16);
+}
+.pg-search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: var(--control-md);
+  min-width: 200px;
+  flex: 1 1 220px;
+  max-width: 320px;
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  color: var(--text-tertiary);
+}
+.pg-search:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.pg-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  outline: none;
+  padding: 0;
+}
+.pg-search input::placeholder {
+  color: var(--text-tertiary);
+}
+.pg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--control-sm);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-full);
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pg-chip:hover {
+  color: var(--text-primary);
+}
+.pg-chip.is-active,
+.pg-chip[aria-pressed="true"],
+.pg-chip[aria-expanded="true"] {
+  background: var(--bg-selected);
+  color: var(--text-primary);
+}
+select.pg-chip {
+  appearance: none;
+  border: 0;
+  padding-right: var(--space-24);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 13px) 50%,
+    calc(100% - 9px) 50%;
+  background-size:
+    4px 4px,
+    4px 4px;
+  background-repeat: no-repeat;
+  background-color: var(--bg-sunken);
+}
+.pg-popover {
+  position: absolute;
+  z-index: var(--z-popover);
+  min-width: 260px;
+  padding: var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-overlay, var(--shadow-xs));
+}
+
+/* ---- Board lanes ------------------------------------------------------ */
+.pg-lane {
+  background: var(--bg-sunken);
+  border-radius: var(--radius-lg);
+  padding: var(--space-8);
+}

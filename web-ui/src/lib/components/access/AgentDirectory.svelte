@@ -84,19 +84,16 @@
   aria-labelledby="agents-title"
   data-agent-directory
 >
-  <div class="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-    <h2 id="agents-title" class="text-meta font-semibold text-fg">Agents</h2>
-  </div>
+  <h2 id="agents-title" class="sr-only">Agents</h2>
 
-  <div class="mb-3 flex flex-wrap items-center gap-2" role="search">
-    <label class="directory-search">
-      <Icon name="search" class="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
+  <div class="pg-filterbar" role="search">
+    <label class="pg-search directory-search">
+      <Icon name="search" class="h-3.5 w-3.5 shrink-0" />
       <span class="sr-only">Search agents</span>
       <input
         value={filters.query}
         oninput={(event) => set("query", event.currentTarget.value)}
         type="search"
-        class="min-w-0 flex-1 bg-transparent text-meta text-fg placeholder:text-fg-subtle focus:outline-none"
         placeholder="Search by agent, host or permission"
         autocomplete="off"
         spellcheck="false"
@@ -107,7 +104,8 @@
     <select
       value={filters.hostId}
       onchange={(event) => set("hostId", event.currentTarget.value)}
-      class="directory-select"
+      class="pg-chip directory-select"
+      class:is-active={filters.hostId}
       aria-label="Filter by host"
       data-directory-host
     >
@@ -119,7 +117,8 @@
     <select
       value={filters.permission}
       onchange={(event) => set("permission", event.currentTarget.value)}
-      class="directory-select"
+      class="pg-chip directory-select"
+      class:is-active={filters.permission}
       aria-label="Filter by permission"
       data-directory-permission
     >
@@ -129,7 +128,11 @@
     </select>
   </div>
 
-  <div class="directory-tabs" role="group" aria-label="Which agents to show">
+  <div
+    class="pg-segmented directory-tabs"
+    role="group"
+    aria-label="Which agents to show"
+  >
     {#each TABS as tab (tab.key)}
       <button
         type="button"
@@ -184,7 +187,7 @@
         {/each}
       {/key}
     {:else}
-      <div class="px-4 py-6 text-meta text-fg-muted" data-directory-empty>
+      <div class="px-2 py-4 text-meta text-tertiary" data-directory-empty>
         {#if filtering}
           <p>
             No {filters.tab === "overview"
@@ -204,7 +207,7 @@
           </p>
           <button
             type="button"
-            class="mt-2 text-micro text-fg-muted underline-offset-2 hover:text-fg hover:underline"
+            class="mt-2 text-micro text-secondary underline-offset-2 hover:text-primary hover:underline"
             onclick={clearFilters}>Clear search and filters</button
           >
         {:else if filters.tab === "overview"}
@@ -227,17 +230,14 @@
       </div>
     {/if}
     {#if filters.tab === "archived"}
-      <p
-        class="border-t border-line-subtle px-4 py-2 text-micro text-fg-muted"
-        data-archived-note
-      >
+      <p class="mt-3 px-2 text-micro text-tertiary" data-archived-note>
         Auto-archived agents come back when they are used again. Names a person
         archived stay reserved and cannot act until restored, and restoring
         never brings back their permissions. Revoked agents are permanent.
       </p>
     {/if}
     {#if restoreError}
-      <p class="px-4 pb-2 text-micro text-danger-text" role="alert">
+      <p class="mt-2 px-2 text-micro text-danger-text" role="alert">
         {restoreError}
       </p>
     {/if}
@@ -249,35 +249,19 @@
     container: directory / inline-size;
   }
   .directory-search {
-    display: flex;
+    max-width: none;
     flex: 1 1 18rem;
-    min-width: 0;
-    align-items: center;
-    gap: 0.5rem;
-    height: 2.25rem;
-    padding: 0 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--bg-soft);
-  }
-  .directory-search:focus-within {
-    border-color: var(--accent);
   }
   .directory-select {
-    flex: 1 1 9rem;
+    flex: 0 1 auto;
     max-width: 14rem;
-    height: 2.25rem;
-    padding: 0 0.5rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--bg-soft);
-    color: var(--fg);
-    font-size: 13px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .directory-tabs {
-    display: flex;
-    gap: 0.25rem;
-    margin-bottom: 0.75rem;
+    max-width: 100%;
+    margin-bottom: var(--space-12);
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -285,35 +269,11 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 0.375rem;
-    height: 2rem;
-    padding: 0 0.75rem;
-    border-radius: var(--radius);
-    color: var(--fg-muted);
-    font-size: 13px;
-    transition:
-      background-color var(--motion-fast),
-      color var(--motion-fast);
-  }
-  .directory-tab:hover {
-    color: var(--fg);
-    background: var(--panel-hover);
-  }
-  .directory-tab[aria-pressed="true"] {
-    color: var(--fg);
-    background: var(--panel);
-    box-shadow: inset 0 0 0 1px var(--line);
+    gap: var(--space-6);
   }
   .directory-tab__count {
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-    color: var(--fg-muted);
-  }
-  .directory-panel {
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--bg-soft);
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
   }
   .directory-head {
     display: none;
@@ -325,12 +285,11 @@
     }
     .directory-select {
       flex: 1 1 0;
-      min-width: 0;
       max-width: none;
       height: 2.75rem;
     }
-    .directory-tab {
-      height: 2.75rem;
+    .directory-tabs > :global(button) {
+      height: 2.5rem;
     }
   }
   @container directory (min-width: 46rem) {
@@ -340,10 +299,10 @@
         0.5rem minmax(0, 1fr) minmax(0, 11rem) 6.5rem 5rem minmax(0, 13rem)
         4.5rem;
       column-gap: 0.75rem;
-      padding: 0.5rem 1rem;
-      border-bottom: 1px solid var(--line);
-      font-size: 11px;
-      color: var(--fg-muted);
+      padding: 0 var(--space-8) var(--space-6);
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: var(--text-xs);
+      color: var(--text-tertiary);
     }
   }
 </style>

@@ -180,24 +180,30 @@ test("lists agents in the directory and people by name", async ({ page }) => {
     route.fulfill(json({ agents: [agent] })),
   );
 
+  // Nothing pending and one machine: Access opens on People.
   await page.goto("/o/local/w/local/access");
   const main = page.getByRole("main");
+  await expect(main.getByText("riley@example.com")).toBeVisible();
+  // The principal id is a copy affordance, not the row's label.
+  await expect(
+    main.locator('[data-principal="agent-ops-human"] p').first(),
+  ).toHaveText(/^riley@example\.com/);
   // A working agent is in Overview by name, with its host beside it and the
   // raw handle kept to a tooltip.
+  await main.getByRole("tab", { name: "Agents" }).click();
+  await expect(page).toHaveURL(/\?tab=agents$/);
   const row = main.locator('[data-directory-agent="codex.workstation-a"]');
   await expect(row).toBeVisible();
   await expect(row).toContainText("workstation-a");
   await expect(row).toContainText("Working");
   await expect(row).not.toContainText("@codex.workstation-a");
-  await expect(main.getByText("riley@example.com")).toBeVisible();
   // The derived agent is not repeated as a principal, and invites stay human-only.
   await expect(main.locator('[data-principal="agent-codex"]')).toHaveCount(0);
   await expect(main.getByText("Standalone agents")).toHaveCount(0);
   await expect(main.getByLabel("Kind")).toHaveCount(0);
-  // The principal id is a copy affordance, not the row's label.
-  await expect(
-    main.locator('[data-principal="agent-ops-human"] p').first(),
-  ).toHaveText(/^riley@example\.com/);
+  // Machines is the one home of host cards.
+  await main.getByRole("tab", { name: "Machines" }).click();
+  await expect(main.locator('[data-host="workstation-a"]')).toBeVisible();
 });
 
 test("badges pending access on the account trigger and the Access item", async ({
@@ -319,6 +325,10 @@ test("badges pending access on the account trigger and the Access item", async (
   await page.route(/\/agents$/, (route) => route.fulfill(json({ agents: [] })));
 
   await page.goto("/o/local/w/local/access");
+  // Something waits on a decision, so Access opens on Pending, counted.
+  await expect(
+    page.getByRole("tab", { name: /^Pending/, selected: true }),
+  ).toContainText("2");
 
   // One number covering both kinds, on the trigger that hides Access. The
   // approved enrollment waits on its machine, so it is not in it.

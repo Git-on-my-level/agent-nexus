@@ -76,20 +76,20 @@
   />
   <div class="min-w-0 flex-1">
     <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <p class="min-w-0 text-meta text-fg [overflow-wrap:anywhere]">
+      <p class="min-w-0 text-meta text-primary [overflow-wrap:anywhere]">
         <span class="font-semibold">{who}</span>{#if host}{" "}<span
-            class="text-fg-muted">on</span
+            class="text-secondary">on</span
           >{" "}<span class="font-medium">{host}</span>{/if}
       </p>
       {#if askedAt}
         <span
-          class="text-micro text-fg-muted {confirming ? '' : 'max-sm:hidden'}"
+          class="text-micro text-secondary {confirming ? '' : 'max-sm:hidden'}"
           >asked <Time value={askedAt} {now} /></span
         >
       {/if}
     </div>
-    <p class="mt-0.5 text-meta text-fg" data-access-request-wants>
-      <span class="text-fg-muted">wants</span>
+    <p class="mt-0.5 text-meta text-primary" data-access-request-wants>
+      <span class="text-secondary">wants</span>
       <span class="font-medium">{grantPhrase(grants)}</span>
       {#if highRisk}
         <span
@@ -99,18 +99,18 @@
       {/if}
     </p>
     <p
-      class="mt-2 text-meta text-fg [overflow-wrap:anywhere]"
+      class="mt-2 text-meta text-primary [overflow-wrap:anywhere]"
       data-access-request-reason
     >
-      {#if request.reason}“{request.reason}”{:else}<span class="text-fg-muted"
+      {#if request.reason}“{request.reason}”{:else}<span class="text-secondary"
           >No reason given.</span
         >{/if}
     </p>
-    <ul class="mt-2 space-y-0.5 text-micro text-fg-muted">
+    <ul class="mt-2 space-y-0.5 text-micro text-secondary">
       {#each grants as id (id)}
         {@const info = grantInfo(id)}
         <li class:text-warn-text={info.risk === "high"}>
-          {#if grants.length > 1}<span class="font-medium text-fg"
+          {#if grants.length > 1}<span class="font-medium text-primary"
               >{info.label}:</span
             >{" "}{/if}{info.description}
         </li>
@@ -131,11 +131,11 @@
         tabindex="-1"
         bind:this={confirmEl}
       >
-        <p class="text-meta font-semibold text-fg">
+        <p class="text-meta font-semibold text-primary">
           Give {who}{host ? ` on ${host}` : ""}
           {grantPhrase(grants)}?
         </p>
-        <p class="text-micro text-fg-muted">
+        <p class="text-micro text-secondary">
           {describeGrantAuthority({
             who: host ? `${who} on ${host}` : who,
             grants,
@@ -172,11 +172,11 @@
           ondeny(request, reason.trim());
         }}
       >
-        <label class="block text-micro font-medium text-fg-muted">
+        <label class="block text-micro font-medium text-secondary">
           Tell {who} why (optional)
           <input
             bind:value={reason}
-            class="mt-1 w-full rounded-md border border-line bg-bg-soft px-2.5 py-1.5 text-meta text-fg placeholder:text-fg-subtle max-sm:h-11"
+            class="mt-1 w-full rounded-md border border-edge bg-sunken px-2.5 py-1.5 text-meta text-primary placeholder:text-tertiary max-sm:h-11"
             maxlength="4000"
             autocomplete="off"
             placeholder="e.g. Use the release bot for this"
@@ -218,7 +218,7 @@
           onclick={() => startConfirm("deny")}>Deny…</Button
         >
         {#if expiresIn || askedAt}
-          <span class="ml-auto text-right text-micro text-fg-muted">
+          <span class="ml-auto text-right text-micro text-secondary">
             {#if askedAt}<span class="block sm:hidden"
                 >asked <Time value={askedAt} {now} /></span
               >{/if}
@@ -235,7 +235,7 @@
   .request-row {
     display: flex;
     gap: 0.75rem;
-    padding: 1rem;
+    padding: 1rem var(--space-8);
   }
   @media (max-width: 639px) {
     .request-row {
@@ -245,15 +245,13 @@
   .request-confirm {
     padding: 0.75rem;
     border-radius: var(--radius-md);
-    background: var(--bg);
-    box-shadow: inset 0 0 0 1px var(--line);
+    background: var(--bg-sunken);
   }
   .request-confirm:focus {
     outline: none;
   }
   .request-confirm--high {
-    background: var(--warn-soft);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent);
+    background: var(--status-warn-bg);
   }
   /* The highest-risk grant confirms in the same amber as the grant panel. */
   .request-confirm :global(.request-confirm__high) {

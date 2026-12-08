@@ -1,7 +1,7 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import AccessNavCount from "$lib/components/access/AccessNavCount.svelte";
-  import { accountMenuGroups } from "$lib/navigation";
+  import { settingsSubnavGroups } from "$lib/navigation";
   import { shellLinks } from "$lib/extensions/shellLinks.js";
   import { theme } from "$lib/stores/theme.svelte.js";
 
@@ -52,23 +52,7 @@
   const sub = $derived(
     [identity.secondaryLabel, workspaceLabel].filter(Boolean).join(" · "),
   );
-  const groups = $derived(
-    accountMenuGroups.map((group) =>
-      group.label === "Settings"
-        ? {
-            ...group,
-            items: [
-              ...group.items,
-              {
-                label: "Ask preferences",
-                href: "/decide/preferences",
-                railIcon: "sliders",
-              },
-            ],
-          }
-        : group,
-    ),
-  );
+  const groups = settingsSubnavGroups;
 </script>
 
 <div class="app-menu" role="menu" aria-label="Account">

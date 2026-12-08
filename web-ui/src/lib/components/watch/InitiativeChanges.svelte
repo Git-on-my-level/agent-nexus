@@ -50,7 +50,7 @@
 </script>
 
 <section
-  class="changes"
+  class="changes pg-card"
   aria-labelledby="initiative-changes-heading"
   data-source="computed:initiative_changes"
   data-initiative-changes
@@ -66,13 +66,13 @@
         onclick={() => (open = !open)}
         data-initiative-changes-toggle
       >
-        <span class="font-semibold text-fg">Recent changes</span>
+        <span class="font-semibold text-primary">Recent changes</span>
         <span class="pill" data-initiative-changes-count>{pill}</span>
-        <span class="ml-auto text-fg-muted">{open ? "Hide" : "Show"}</span>
+        <span class="ml-auto text-secondary">{open ? "Hide" : "Show"}</span>
       </button>
     {:else}
       <span class="toggle">
-        <span class="font-semibold text-fg">Recent changes</span>
+        <span class="font-semibold text-primary">Recent changes</span>
         <span class="pill" data-initiative-changes-count>{pill}</span>
       </span>
     {/if}
@@ -82,17 +82,17 @@
       {#each shown as change (change.ref)}
         {@const line = changeLine(change, actorLabel, now)}
         <li
-          class="change text-meta text-fg-muted [overflow-wrap:anywhere]"
+          class="change text-meta text-secondary [overflow-wrap:anywhere]"
           data-initiative-change={change.type}
         >
-          <span class="font-medium text-fg">{line.verb}</span>
+          <span class="font-medium text-primary">{line.verb}</span>
           <a
-            class="text-fg underline decoration-line underline-offset-2 hover:text-accent-text"
+            class="text-primary underline decoration-line underline-offset-2 hover:text-accent-text"
             href={hrefFor(change.subjectRef)}>{line.title}</a
           >
           — by {line.actor}{#if line.reason}: {line.reason}{/if}{#if line.time}<span
               class="sr-only">,</span
-            ><span aria-hidden="true" class="mx-1 text-fg-subtle">·</span><time
+            ><span aria-hidden="true" class="mx-1 text-tertiary">·</span><time
               datetime={change.ts}
               title={change.ts}>{line.time}</time
             >{/if}
@@ -100,7 +100,7 @@
       {/each}
     </ul>
     {#if items.length > CHANGES_PREVIEW || clipped}
-      <p class="mt-1 text-meta text-fg-muted">
+      <p class="mt-1 text-meta text-secondary">
         {#if items.length > CHANGES_PREVIEW}
           <button
             type="button"
@@ -125,10 +125,8 @@
 </section>
 
 <style>
+  /* A Card (.pg-card): a visual summary beside the list. */
   .changes {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--panel);
     padding: 4px 14px 8px;
   }
   .toggle {
@@ -141,21 +139,21 @@
     text-align: left;
   }
   .pill {
-    border: 1px solid var(--line);
+    background: var(--bg-sunken);
     border-radius: 999px;
     padding: 0 8px;
-    color: var(--fg-muted);
+    color: var(--text-secondary);
     font-size: 12px;
     line-height: 18px;
     white-space: nowrap;
   }
   .change {
     padding: 6px 0;
-    border-top: 1px solid var(--line-subtle);
+    border-top: 1px solid var(--border-subtle);
   }
   .toggle:focus-visible,
   .more:focus-visible {
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   .more {
@@ -167,6 +165,7 @@
       border-width: 1px 0 0;
       border-radius: 0;
       background: transparent;
+      box-shadow: none;
       padding: 0 0 8px;
     }
   }

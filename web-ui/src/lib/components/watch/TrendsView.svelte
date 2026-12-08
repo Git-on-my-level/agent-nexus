@@ -79,7 +79,7 @@
 
 <div class="space-y-5" data-watch-trends>
   {#if restricted}
-    <p class="text-meta text-fg-muted" data-trend-restricted>
+    <p class="text-meta text-secondary" data-trend-restricted>
       Trends are worked out from every item in this workspace, so they need
       access to all of it. Some items here aren't visible to you.
     </p>
@@ -131,22 +131,18 @@
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    padding: 1.125rem 1.25rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--panel);
   }
   .lead {
     margin: 0;
     max-width: 60rem;
-    font-size: 1.125rem;
-    font-weight: 600;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-medium);
     line-height: 1.4;
-    color: var(--fg);
+    color: var(--text-primary);
   }
   .rest {
     font-weight: 400;
-    color: var(--fg-muted);
+    color: var(--text-secondary);
   }
   .actions {
     display: flex;
@@ -161,14 +157,14 @@
     align-items: center;
     min-height: 2rem;
     padding: 0 0.75rem;
-    border: 1px solid var(--line);
+    background: var(--bg-sunken);
     border-radius: var(--radius-full);
     font-size: 13px;
-    color: var(--fg);
+    color: var(--text-primary);
     text-decoration: none;
   }
   .chip:hover {
-    background: var(--panel-hover);
+    background: var(--bg-hover);
   }
   .areas {
     display: grid;

@@ -1,6 +1,7 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import AppRail from "$lib/components/layout/AppRail.svelte";
+  import AgentsNavCount from "$lib/components/agents/AgentsNavCount.svelte";
   import { MAILBOX_META, MAILBOX_ORDER } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
 
@@ -75,6 +76,11 @@
         </button>
       {/each}
     </div>
+  {/snippet}
+  {#snippet navCount(item)}
+    {#if item.count === "agents-working" && links.workspace}
+      <AgentsNavCount workspace={links.workspace} enabled />
+    {/if}
   {/snippet}
   {#snippet extra()}
     {#if showWorkspaces}

@@ -104,20 +104,20 @@
     data-anx-save-scope
   >
     <label class="min-w-[12rem] flex-1">
-      <span class="mb-1 block text-micro text-fg-muted">Label</span>
+      <span class="mb-1 block text-micro text-secondary">Label</span>
       <input
         bind:value={label}
-        class="w-full rounded-md border border-line bg-bg px-2 py-1.5 text-meta text-fg"
+        class="w-full rounded-md border border-edge bg-elevated px-2 py-1.5 text-meta text-primary"
         placeholder="e.g. GitHub Actions runner"
         maxlength="120"
         autocomplete="off"
       />
     </label>
     <label>
-      <span class="mb-1 block text-micro text-fg-muted">Valid for</span>
+      <span class="mb-1 block text-micro text-secondary">Valid for</span>
       <select
         bind:value={lifetime}
-        class="rounded-md border border-line bg-bg px-2 py-1.5 text-meta text-fg"
+        class="rounded-md border border-edge bg-elevated px-2 py-1.5 text-meta text-primary"
       >
         {#each LIFETIMES as option (option.minutes)}
           <option value={option.minutes}>{option.label}</option>
@@ -148,19 +148,19 @@
           once; run this on the machine before it expires.
         </p>
         <button
-          class="shrink-0 text-micro text-fg-muted hover:text-fg"
+          class="shrink-0 text-micro text-secondary hover:text-primary"
           type="button"
           onclick={() => (created = null)}>Dismiss</button
         >
       </div>
-      <div class="flex items-center gap-1 rounded bg-bg px-2 py-1.5">
+      <div class="flex items-center gap-1 rounded bg-elevated px-2 py-1.5">
         <code
-          class="min-w-0 flex-1 break-all font-mono text-micro text-fg"
+          class="min-w-0 flex-1 break-all font-mono text-micro text-primary"
           data-host-token-command>{command}</code
         >
         <CopyButton value={command} label="Copy command" />
       </div>
-      <div class="flex items-center gap-1 text-micro text-fg-muted">
+      <div class="flex items-center gap-1 text-micro text-secondary">
         Token only:
         <CopyButton value={created.token} label="Copy token" />
       </div>
@@ -168,17 +168,19 @@
   {/if}
 
   {#if rows.length}
-    <ul class="overflow-hidden rounded-md border border-line-subtle text-micro">
+    <ul class="overflow-hidden rounded-md border border-hairline text-micro">
       {#each showUsed ? [...activeRows, ...otherRows] : activeRows as row (row.token.id)}
         <li
-          class="flex items-center gap-3 border-t border-line-subtle px-3 py-1.5 first:border-t-0"
+          class="flex items-center gap-3 border-t border-hairline px-3 py-1.5 first:border-t-0"
           data-host-token={row.token.id}
         >
-          <span class="min-w-0 flex-1 truncate text-fg">{row.token.label}</span>
+          <span class="min-w-0 flex-1 truncate text-primary"
+            >{row.token.label}</span
+          >
           <span
             class="shrink-0 {row.status.key === 'active'
-              ? 'text-fg-muted'
-              : 'text-fg-subtle'}"
+              ? 'text-secondary'
+              : 'text-tertiary'}"
             title={`Created ${formatAbsoluteDateTime(row.token.created_at)}`}
             use:tooltip={`Created ${formatAbsoluteDateTime(row.token.created_at)}`}
             >{row.status.text}{#if row.status.key === "used"}
@@ -196,12 +198,12 @@
           {/if}
         </li>
       {:else}
-        <li class="px-3 py-1.5 text-fg-subtle">No unused tokens.</li>
+        <li class="px-3 py-1.5 text-tertiary">No unused tokens.</li>
       {/each}
     </ul>
     {#if otherRows.length}
       <button
-        class="text-micro text-fg-muted hover:text-fg"
+        class="text-micro text-secondary hover:text-primary"
         type="button"
         onclick={() => (showUsed = !showUsed)}
         >{showUsed

@@ -156,7 +156,7 @@
 
 <article
   id={`host-${host.slug}`}
-  class="scroll-mt-20 border-t border-line-subtle first:border-t-0 {revoked
+  class="scroll-mt-20 border-t border-hairline first:border-t-0 {revoked
     ? 'opacity-70'
     : ''}"
   data-host={host.slug}
@@ -184,17 +184,17 @@
     >
       <Icon
         name="chevronRight"
-        class="h-3.5 w-3.5 shrink-0 text-fg-muted transition-transform {expanded
+        class="h-3.5 w-3.5 shrink-0 text-secondary transition-transform {expanded
           ? 'rotate-90'
           : ''}"
       />
       <span class="min-w-0">
         <span
-          class="flex min-w-0 items-center gap-2 text-meta font-semibold text-fg"
+          class="flex min-w-0 items-center gap-2 text-meta font-semibold text-primary"
         >
           <span class="truncate">{host.display_name || host.slug}</span>
           {#if host.display_name && host.display_name !== host.slug}
-            <span class="truncate font-normal text-fg-muted">{host.slug}</span>
+            <span class="truncate font-normal text-secondary">{host.slug}</span>
           {/if}
           {#if revoked}
             <span
@@ -203,14 +203,14 @@
             >
           {/if}
         </span>
-        <span class="block truncate text-micro text-fg-muted"
+        <span class="block truncate text-micro text-secondary"
           >{host.os_user}@{host.hostname}</span
         >
       </span>
     </button>
     {#if counts && !revoked}
       <span
-        class="shrink-0 text-micro tabular-nums text-fg-muted max-sm:hidden"
+        class="shrink-0 text-micro tabular-nums text-secondary max-sm:hidden"
         data-host-counts
         >{counts.active} active · {counts.idle} idle{counts.archived
           ? ` · ${counts.archived} archived`
@@ -225,29 +225,29 @@
   </header>
 
   {#if expanded}
-    <div id={bodyId} class="border-t border-line-subtle">
+    <div id={bodyId} class="border-t border-hairline">
       <dl
         class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 px-4 py-3 text-micro sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]"
       >
-        <dt class="text-fg-muted">{revoked ? "Revoked" : "Enrolled"}</dt>
-        <dd class="text-fg">
+        <dt class="text-secondary">{revoked ? "Revoked" : "Enrolled"}</dt>
+        <dd class="text-primary">
           <Time value={revoked ? host.revoked_at : host.created_at} {now} />
         </dd>
-        <dt class="text-fg-muted">Host key</dt>
+        <dt class="text-secondary">Host key</dt>
         <dd class="min-w-0">
           <CopyableId value={host.key_id} label="Copy host key id" />
         </dd>
         {#if counts && !revoked}
-          <dt class="text-fg-muted sm:hidden">Agents</dt>
-          <dd class="text-fg sm:hidden">
+          <dt class="text-secondary sm:hidden">Agents</dt>
+          <dd class="text-primary sm:hidden">
             {counts.active} active · {counts.idle} idle{counts.archived
               ? ` · ${counts.archived} archived`
               : ""}
           </dd>
         {/if}
         {#if unusedAdapters.length && !revoked}
-          <dt class="text-fg-muted">Also installed</dt>
-          <dd class="text-fg">{unusedAdapters.join(", ")}</dd>
+          <dt class="text-secondary">Also installed</dt>
+          <dd class="text-primary">{unusedAdapters.join(", ")}</dd>
         {/if}
       </dl>
       {#if !revoked}
@@ -270,19 +270,19 @@
     </div>
 
     {#if !revoked}
-      <footer class="space-y-2 border-t border-line-subtle px-4 py-2.5">
+      <footer class="space-y-2 border-t border-hairline px-4 py-2.5">
         <div class="flex flex-wrap items-center gap-2 text-micro">
-          <span class="text-fg-subtle">Excluded</span>
+          <span class="text-tertiary">Excluded</span>
           {#if excluded.length}
             {#each excluded as name (name)}
               <span
-                class="inline-flex items-center gap-1 rounded bg-line-subtle px-1.5 py-0.5 text-fg-muted"
+                class="inline-flex items-center gap-1 rounded bg-sunken px-1.5 py-0.5 text-secondary"
                 data-host-exclusion={name}
               >
                 {name}
                 {#if editing && canManage}
                   <button
-                    class="text-fg-subtle hover:text-danger-text"
+                    class="text-tertiary hover:text-danger-text"
                     type="button"
                     aria-label={`Allow ${name} on ${host.slug} again`}
                     disabled={savingExclusions}
@@ -295,11 +295,11 @@
               </span>
             {/each}
           {:else}
-            <span class="text-fg-muted">none</span>
+            <span class="text-secondary">none</span>
           {/if}
           {#if canManage && !editing}
             <button
-              class="text-fg-muted hover:text-fg hover:underline"
+              class="text-secondary hover:text-primary hover:underline"
               type="button"
               disabled={!draftReady}
               onclick={() => (editing = true)}>Edit</button
@@ -327,7 +327,7 @@
             <div class="min-w-0">
               <input
                 bind:value={newName}
-                class="w-44 rounded-md border border-line bg-bg px-2 py-1 text-micro text-fg"
+                class="w-44 rounded-md border border-edge bg-elevated px-2 py-1 text-micro text-primary"
                 placeholder="Name to block, e.g. cursor"
                 aria-label={`Name to exclude on ${host.slug}`}
                 autocomplete="off"
@@ -352,7 +352,7 @@
                 exclusionsError = "";
               }}>Done</Button
             >
-            <p class="basis-full text-micro text-fg-subtle">
+            <p class="basis-full text-micro text-tertiary">
               An excluded name cannot act from this machine; its open sessions
               end and its history stays.
             </p>
@@ -373,7 +373,7 @@
             style="border-color: color-mix(in srgb, var(--danger) 45%, var(--line))"
             data-host-revoke-confirm
           >
-            <p class="text-micro text-fg">
+            <p class="text-micro text-primary">
               Revoking <span class="font-semibold">{host.slug}</span> cuts off
               {activeAgents.length === 1
                 ? "its only agent"
@@ -395,7 +395,7 @@
             >
               <input
                 bind:value={revokeTyped}
-                class="w-44 rounded-md border border-line bg-bg px-2 py-1 font-mono text-micro text-fg"
+                class="w-44 rounded-md border border-edge bg-elevated px-2 py-1 font-mono text-micro text-primary"
                 placeholder={host.slug}
                 aria-label={`Type ${host.slug} to confirm`}
                 autocomplete="off"

@@ -27,7 +27,6 @@
   "web-ui/src/lib/components/reports/LiveReportPanel.svelte": 824,
   "web-ui/src/lib/components/timeline/MessagesTab.svelte": 1550,
   "web-ui/src/lib/components/work/SwimlaneBoard.svelte": 1320,
-  "web-ui/src/lib/components/work/WorkViews.svelte": 871,
   "web-ui/src/lib/devWorkspaceFixtures.js": 2838,
   "web-ui/src/lib/inboxResponseQueue.js": 1271,
   "web-ui/src/lib/mutationOutbox.js": 1221,
@@ -35,9 +34,5 @@
   "web-ui/src/lib/visualReportCharts.js": 1074,
   "web-ui/src/lib/visualReports.js": 887,
   "web-ui/src/lib/workSummary.js": 884,
-  "web-ui/src/routes/+layout.svelte": 1361,
-  "web-ui/src/routes/o/[organization]/w/[workspace]/docs/+page.svelte": 1039,
-  "web-ui/src/routes/o/[organization]/w/[workspace]/docs/[documentId]/+page.svelte": 2078,
-  "web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/+page.svelte": 1351,
-  "web-ui/src/routes/o/[organization]/w/[workspace]/initiatives/[workId]/+page.svelte": 1527
+  "web-ui/src/routes/+layout.svelte": 1352
 }

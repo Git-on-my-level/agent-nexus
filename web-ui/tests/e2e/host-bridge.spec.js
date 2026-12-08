@@ -145,7 +145,7 @@ test("machine bridge liveness ages, recovers and stays distinct from wake covera
     // last card below the fold so the check never depends on font metrics
     // or banners above it, then read it as a reader would: scrolled to.
     await page.setViewportSize({ width: 1280, height: 540 });
-    await page.goto(`${BASE}/access`);
+    await page.goto(`${BASE}/access?tab=machines`);
     await badge("zero").scrollIntoViewIfNeeded();
     await expect(badge("zero")).toHaveAttribute("data-bridge-state", "live");
     await expect(badge("none")).toContainText("No bridge");
@@ -200,7 +200,7 @@ test("an old core shows checking then unavailable without inventing bridge absen
     await expect(badge).toContainText("Bridge unavailable");
     await expect(badge).not.toContainText("No bridge");
     await expect(page.locator("[data-bridge-fleet-summary]")).toHaveCount(0);
-    await page.goto(`${BASE}/access`);
+    await page.goto(`${BASE}/access?tab=machines`);
     await expect(badge).toHaveAttribute("data-bridge-state", "unknown");
     expect(errors).toEqual([]);
   } finally {

@@ -39,9 +39,8 @@ describe("operator vocabulary", () => {
   });
 
   it("labels the Audit preset Watching, not Home feed", () => {
-    const src = readSrc(
-      "routes/o/[organization]/w/[workspace]/events/+page.svelte",
-    );
+    // The preset select lives in the Audit page's compact filter bar.
+    const src = readSrc("lib/components/settings/AuditFilterBar.svelte");
     expect(src).toContain(`<option value={HOME_FEED_PRESET}>Watching</option>`);
     expect(src).not.toMatch(/>\s*Home feed\s*</);
   });

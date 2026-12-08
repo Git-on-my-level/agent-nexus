@@ -652,3 +652,11 @@ div.app-rail-ws-trigger:hover {
     display: none;
   }
 }
+.app-rail .rail-working {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.app-rail .rail-working .dot.is-live {
+  background: var(--accent);
+}

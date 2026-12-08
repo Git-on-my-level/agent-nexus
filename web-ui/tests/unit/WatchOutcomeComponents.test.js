@@ -122,7 +122,7 @@ describe("a Watch row with a measure", () => {
       "text-danger-text",
     );
     expect(line.querySelector("[data-measure-stale]").className).toContain(
-      "text-fg-muted",
+      "text-secondary",
     );
     expect(lintComputed(container)).toEqual([]);
   });
