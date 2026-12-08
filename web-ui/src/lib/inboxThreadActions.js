@@ -89,6 +89,8 @@ export function createInboxActions(store) {
       {
         id,
         body: job.text,
+        subject: job.body?.subject ?? "",
+        payload: job.body,
         state: "holding",
         action: job.action,
         target,
@@ -254,13 +256,49 @@ export function createInboxActions(store) {
     return dispatch(r.job, r);
   }
 
-  /** Take a failed message back into the composer and forget the send. */
-  function editFailed(key, id) {
+  /** Resend any failed pending item (including recovered reply/decide/compose/fork) with its original request_key. */
+  async function retryPending(key, id) {
+    const item = (store.pending[key] ?? []).find((p) => p.id === id);
+    if (!item || !item.payload) return null;
+    const { workspaceKey, threadId } = splitRowKey(key);
+    const client = store.workspace(workspaceKey)?.client;
+    if (!client) return null;
+    const send = {
+      reply: (b) => client.reply(threadId, b),
+      decide: (b) => client.decide(threadId, b),
+      fork: (b) => client.fork(threadId, b),
+      compose: (b) => client.compose(b),
+    }[item.action];
+    if (!send) return null;
+    if (store.banner?.retry?.id === id) store.banner = null;
+    return dispatch(
+      {
+        key,
+        action: item.action,
+        body: item.payload,
+        text: item.body,
+        send,
+      },
+      { id: item.id, target: item.target, scope: item.scope },
+    );
+  }
+
+  /** Explicitly discard a failed pending item and clear its journal record. */
+  function discardPending(key, id) {
     const item = (store.pending[key] ?? []).find((p) => p.id === id);
     if (!item) return;
     void store.journal.confirm(item.scope, item.target).catch(() => {});
     dropPending(key, id);
-    if (item.action === "reply") store.setDraft(key, item.body);
+    if (store.banner?.retry?.id === id) store.banner = null;
+  }
+
+  /** Take a failed reply back into the composer before removing its journal record. */
+  function editFailed(key, id) {
+    const item = (store.pending[key] ?? []).find((p) => p.id === id);
+    if (!item || item.action !== "reply") return;
+    store.setDraft(key, item.body);
+    void store.journal.confirm(item.scope, item.target).catch(() => {});
+    dropPending(key, id);
     store.banner = null;
   }
 
@@ -436,6 +474,8 @@ export function createInboxActions(store) {
               {
                 id,
                 body: text,
+                subject: rec.body?.subject ?? "",
+                payload: rec.body,
                 state: "failed",
                 action: rec.action,
                 target: rec.target,
@@ -460,6 +500,8 @@ export function createInboxActions(store) {
               {
                 id,
                 body: text,
+                subject: rec.body?.subject ?? "",
+                payload: rec.body,
                 state: "failed",
                 action: rec.action,
                 target: rec.target,
@@ -478,6 +520,8 @@ export function createInboxActions(store) {
     pick,
     undo,
     retry,
+    retryPending,
+    discardPending,
     editFailed,
     resolve,
     reopen,

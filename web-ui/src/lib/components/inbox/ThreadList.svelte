@@ -29,6 +29,15 @@
           info?.banner && (store.scope === "all" || store.scope === ws.key),
       ),
   );
+  const pendingComposes = $derived(
+    Object.entries(store.pending)
+      .filter(([key]) => key.endsWith("|new"))
+      .flatMap(([key, list]) =>
+        (list ?? [])
+          .filter((p) => p.state === "failed")
+          .map((item) => ({ key, item })),
+      ),
+  );
 
   let searchTimer;
   function onSearch(event) {
@@ -98,13 +107,33 @@
     />
   </label>
 
-  {#if banners.length}
+  {#if banners.length || pendingComposes.length}
     <div class="ws-banners" role="status">
       {#each banners as { ws, info } (ws.key)}
         <p class="ws-banner">
           <Icon name="moon" />
           <span><b translate="no">{ws.label}</b> {info.banner}</span>
         </p>
+      {/each}
+      {#each pendingComposes as { key, item } (item.id)}
+        <div class="ws-banner">
+          <span>
+            <b>Unsent thread:</b>
+            {item.subject || item.body}
+          </span>
+          <button
+            class="btn btn-sm"
+            type="button"
+            onclick={() => void store.actions.retryPending(key, item.id)}
+            >Retry</button
+          >
+          <button
+            class="btn btn-sm btn-ghost"
+            type="button"
+            onclick={() => store.actions.discardPending(key, item.id)}
+            >Discard</button
+          >
+        </div>
       {/each}
     </div>
   {/if}

@@ -125,10 +125,10 @@
       {me}
       {...slugs}
       pending={p}
-      onRetry={p.state === "failed" && store.banner?.retry
-        ? () => void actions.retry()
+      onRetry={p.state === "failed"
+        ? () => void actions.retryPending(row.key, p.id)
         : undefined}
-      onEdit={p.state === "failed"
+      onEdit={p.state === "failed" && p.action === "reply"
         ? () => actions.editFailed(row.key, p.id)
         : undefined}
     />

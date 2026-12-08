@@ -436,6 +436,12 @@ func handleDecideInboxThread(w http.ResponseWriter, r *http.Request, opts handle
 	if notify == "" && strings.TrimSpace(req.ToActorID) != "" {
 		notify = "replacement"
 	}
+	if reqKey != "" {
+		if err := store.RecordInboxDecideItem(r.Context(), st.ThreadID, reader, reqKey, item); err != nil {
+			writeInboxThreadError(w, r, err, "failed to record decide replay key")
+			return
+		}
+	}
 	status, body := callRespondInboxItem(r, opts, item, inboxRespondRequest{
 		IdempotencyKey: reqKey, InboxItemID: item, ResponseText: text, Outcome: outcome,
 		NotifyMode: notify, NotifyTargetActorID: strings.TrimPrefix(strings.TrimSpace(req.ToActorID), "actor:"),
@@ -443,9 +449,6 @@ func handleDecideInboxThread(w http.ResponseWriter, r *http.Request, opts handle
 	if status < 200 || status >= 300 {
 		writeJSON(w, status, body)
 		return
-	}
-	if reqKey != "" {
-		_ = store.RecordInboxDecideItem(r.Context(), st.ThreadID, reader, reqKey, item)
 	}
 	writeInboxThreadResult(w, r, opts, store, http.StatusOK, st.ThreadID)
 }

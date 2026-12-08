@@ -80,15 +80,29 @@ func (s *Store) lookupInboxMutationReplay(ctx context.Context, m InboxMutation) 
 	return stored.ThreadID, true, nil
 }
 
-// RecordInboxDecideItem stores the resolved inbox_item_id for a decide
-// request_key so retries that omit optional inbox_item_id still replay cleanly.
+// RecordInboxDecideItem durably binds a decide request_key to its resolved
+// inbox_item_id before dispatch so retries that omit optional inbox_item_id
+// always replay cleanly even across crashes or closed proposals.
 func (s *Store) RecordInboxDecideItem(ctx context.Context, threadID, actorID, requestKey, inboxItemID string) error {
 	if s == nil || s.db == nil || requestKey == "" || inboxItemID == "" {
 		return nil
 	}
+	scope := "inbox_thread_decide:" + threadID
+	var existing string
+	err := s.db.QueryRowContext(ctx, `SELECT request_hash FROM idempotency_replays WHERE scope=? AND actor_id=? AND request_key=?`,
+		scope, actorID, requestKey).Scan(&existing)
+	if err == nil {
+		if existing != inboxItemID {
+			return ErrInboxThreadReplayConflict
+		}
+		return nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	raw, _ := json.Marshal(map[string]string{"inbox_item_id": inboxItemID})
-	_, err := s.db.ExecContext(ctx, `INSERT INTO idempotency_replays(scope,actor_id,request_key,request_hash,response_status,response_json) VALUES(?,?,?,?,200,?) ON CONFLICT(scope,actor_id,request_key) DO NOTHING`,
-		"inbox_thread_decide:"+threadID, actorID, requestKey, inboxItemID, string(raw))
+	_, err = s.db.ExecContext(ctx, `INSERT INTO idempotency_replays(scope,actor_id,request_key,request_hash,response_status,response_json) VALUES(?,?,?,?,200,?)`,
+		scope, actorID, requestKey, inboxItemID, string(raw))
 	return err
 }
 
