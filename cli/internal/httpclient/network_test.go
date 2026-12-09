@@ -187,3 +187,36 @@ func TestSlowNetworkDefaultTimeout(t *testing.T) {
 		t.Fatalf("slow working network failed: status=%d err=%v", resp.StatusCode, err)
 	}
 }
+
+func TestManagedTransportRotatesAfterTransportFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/drop" {
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+			return
+		}
+		fmt.Fprint(w, `{"ok":true}`)
+	}))
+	defer srv.Close()
+
+	c, err := New(config.Resolved{BaseURL: srv.URL, Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := currentNetworkTransport()
+	if _, err := c.RawCall(context.Background(), RawRequest{Method: "POST", Path: "/drop"}); err == nil {
+		t.Fatal("expected dropped connection error")
+	}
+	after := currentNetworkTransport()
+	if after == before {
+		t.Fatal("expected transport rotation after dropped connection")
+	}
+
+	// Caller-initiated cancellation must not rotate a healthy transport.
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _ = c.RawCall(canceled, RawRequest{Method: "GET", Path: "/ok"})
+	if currentNetworkTransport() != after {
+		t.Fatal("caller cancellation unexpectedly rotated transport")
+	}
+}

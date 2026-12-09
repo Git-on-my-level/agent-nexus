@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,6 +23,8 @@ import (
 	"agent-nexus-cli/internal/integrations"
 	"agent-nexus-cli/internal/streaming"
 )
+
+var errWakeStreamOpen = errors.New("wake stream open failed")
 
 func (a *App) consumeAskWakes(ctx context.Context, cfg config.Resolved, dir string, maxAttempts int, timeout time.Duration) error {
 	return a.consumeRegisteredWakes(ctx, cfg, []string{dir}, maxAttempts, timeout, true, nil, nil)
@@ -118,7 +121,7 @@ func (a *App) consumeRegisteredWakes(ctx context.Context, cfg config.Resolved, d
 	defer stopStream()
 	resp, err := client.OpenStream(streamCtx, httpclient.RawRequest{Method: http.MethodGet, Path: streamPath, Headers: map[string]string{"Accept": "text/event-stream", "Last-Event-ID": strings.TrimSpace(string(cursor))}})
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errWakeStreamOpen, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {

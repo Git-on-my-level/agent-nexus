@@ -3,6 +3,7 @@ package httpclient
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -10,23 +11,84 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	contractsclient "agent-nexus-contracts-go-client/client"
 
 	"agent-nexus-cli/internal/buildinfo"
 	"agent-nexus-cli/internal/config"
+	"agent-nexus-cli/internal/errnorm"
 )
 
 var CLIVersion = buildinfo.Current
 
 var stockTransport = http.DefaultTransport
-var networkTransport = func() *http.Transport {
+var networkTransport = newNetworkTransport()
+var activeNetworkTransport atomic.Pointer[http.Transport]
+
+func init() {
+	activeNetworkTransport.Store(networkTransport)
+}
+
+func newNetworkTransport() *http.Transport {
 	transport := stockTransport.(*http.Transport).Clone()
-	transport.DialContext = (&net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}).DialContext
+	dialer := &net.Dialer{
+		Timeout: connectTimeout,
+		KeepAliveConfig: net.KeepAliveConfig{
+			Enable:   true,
+			Idle:     15 * time.Second,
+			Interval: 5 * time.Second,
+			Count:    3,
+		},
+		Control: dialSocketControl,
+	}
+	transport.DialContext = dialer.DialContext
 	transport.TLSHandshakeTimeout = connectTimeout
 	return transport
-}()
+}
+
+func currentNetworkTransport() *http.Transport {
+	if tr := activeNetworkTransport.Load(); tr != nil {
+		return tr
+	}
+	return networkTransport
+}
+
+func resetNetworkTransport(failed *http.Transport) {
+	if failed == nil {
+		return
+	}
+	replacement := newNetworkTransport()
+	if activeNetworkTransport.CompareAndSwap(failed, replacement) {
+		failed.CloseIdleConnections()
+	}
+}
+
+func shouldResetTransport(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	switch errnorm.TransportClass(err) {
+	case "timeout", "connection_refused", "connection_reset", "connection_closed", "connection_error":
+		return true
+	}
+	return false
+}
+
+// managedTransport reads the current shared http.Transport and rotates it on
+// transport timeouts/resets so a half-open HTTP/2 connection cannot keep
+// pinning heartbeats and SSE reconnects onto a dead TCP socket.
+type managedTransport struct{}
+
+func (managedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	tr := currentNetworkTransport()
+	resp, err := tr.RoundTrip(req)
+	if shouldResetTransport(err) {
+		resetNetworkTransport(tr)
+	}
+	return resp, err
+}
 
 type noWriteReplay struct{ base http.RoundTripper }
 
@@ -80,7 +142,7 @@ func New(resolved config.Resolved) (*Client, error) {
 	}
 	transport := http.DefaultTransport
 	if transport == stockTransport {
-		transport = networkTransport
+		transport = managedTransport{}
 	}
 	httpClient := &http.Client{Timeout: timeout, Transport: attributionFallback{base: noWriteReplay{base: transport}}}
 	return &Client{

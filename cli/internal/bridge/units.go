@@ -29,7 +29,10 @@ func UnitFor(goos, home, exe string, uid int) (UnitPlan, error) {
 	}
 	if goos == "linux" {
 		q := func(s string) string { return strconv.Quote(strings.ReplaceAll(s, "%", "%%")) }
-		return UnitPlan{filepath.Join(home, ".config", "systemd", "user", Unit), Unit, "systemd-user", "[Unit]\nDescription=Agent Nexus host bridge\nAfter=network-online.target\n[Service]\nExecStart=" + q(exe) + " bridge run\nWorkingDirectory=" + q(home) + "\nEnvironment=" + q("HOME="+home) + "\nEnvironment=\"ANX_AS=\"\nEnvironment=" + q("PATH="+path) + "\nRestart=on-failure\nRestartSec=5\n[Install]\nWantedBy=default.target\n"}, nil
+		// systemd rejects quoted WorkingDirectory= values ("path is not absolute");
+		// escape only specifiers (%) and keep the raw absolute path unquoted.
+		wd := strings.ReplaceAll(home, "%", "%%")
+		return UnitPlan{filepath.Join(home, ".config", "systemd", "user", Unit), Unit, "systemd-user", "[Unit]\nDescription=Agent Nexus host bridge\nAfter=network-online.target\n[Service]\nExecStart=" + q(exe) + " bridge run\nWorkingDirectory=" + wd + "\nEnvironment=" + q("HOME="+home) + "\nEnvironment=\"ANX_AS=\"\nEnvironment=" + q("PATH="+path) + "\nRestart=on-failure\nRestartSec=5\n[Install]\nWantedBy=default.target\n"}, nil
 	}
 	return UnitPlan{}, fmt.Errorf("bridge service supports macOS and Linux")
 }

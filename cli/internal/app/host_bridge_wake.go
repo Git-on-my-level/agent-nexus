@@ -17,6 +17,7 @@ import (
 
 	hostbridge "agent-nexus-cli/internal/bridge"
 	"agent-nexus-cli/internal/config"
+	"agent-nexus-cli/internal/errnorm"
 	"agent-nexus-cli/internal/integrations"
 )
 
@@ -118,10 +119,17 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 			}
 			packet, err := a.invokeRawJSON(ctx, cfg, "bridge packet", "GET", "/artifacts/"+url.PathEscape(wake)+"/content", nil)
 			if err != nil {
-				return err
+				// Human Inbox reply wakes carry their prompt directly in trigger_text
+				// and related_refs without creating a separate packet artifact.
+				if typed, ok := err.(*errnorm.Error); !ok || typed.Code != "not_found" || strings.TrimSpace(anyString(item["trigger_text"])) == "" {
+					return err
+				}
+			} else {
+				p = commandResultBody(packet)
 			}
-			p = commandResultBody(packet)
-			prompt = fmt.Sprintf("Agent Nexus wake for %s\nSubject: %s\nThread: %s\nTrigger: %s\nUse anx to read context and post your response.\n", cfg.As, firstNonEmpty(anyString(p["subject_ref"]), anyString(asMap(p["resolved_subject"])["ref"])), anyString(item["thread_id"]), firstNonEmpty(anyString(asMap(p["trigger"])["text"]), anyString(item["trigger_text"])))
+			subject := firstNonEmpty(anyString(p["subject_ref"]), anyString(asMap(p["resolved_subject"])["ref"]), wakeSubjectRef(item))
+			trigger := firstNonEmpty(anyString(asMap(p["trigger"])["text"]), anyString(item["trigger_text"]))
+			prompt = fmt.Sprintf("Agent Nexus wake for %s\nSubject: %s\nThread: %s\nTrigger: %s\nUse anx to read context and post your response.\n", cfg.As, subject, anyString(item["thread_id"]), trigger)
 		}
 		if workers != nil {
 			select {
@@ -168,6 +176,23 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 	receipt.State = "acknowledged"
 	return integrations.PrivateWrite(path, integrations.JSON(receipt))
 }
+func wakeSubjectRef(item map[string]any) string {
+	fallback := ""
+	for _, raw := range asSlice(item["related_refs"]) {
+		ref := strings.TrimSpace(anyString(raw))
+		if ref == "" || strings.HasPrefix(ref, "artifact:") {
+			continue
+		}
+		if strings.HasPrefix(ref, "card:") {
+			return ref
+		}
+		if fallback == "" {
+			fallback = ref
+		}
+	}
+	return fallback
+}
+
 func (a *App) loadAddressedWakePrompt(ctx context.Context, cfg config.Resolved, id string) (string, error) {
 	result, err := a.invokeRawJSON(ctx, cfg, "agent handoffs get", "GET", "/agent-handoffs/"+url.PathEscape(id), nil)
 	if err != nil {
