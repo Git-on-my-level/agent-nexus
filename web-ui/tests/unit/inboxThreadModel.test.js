@@ -93,9 +93,49 @@ describe("turn grammar", () => {
     expect(w.head).toBe("Queued until m1 reconnects");
   });
 
+  it("keeps a queued check-in agent neutral, not offline", () => {
+    const w = waitState(
+      {
+        owner_agent: hermes,
+        delivery: {
+          state: "queued",
+          target_host: "m4",
+          reason:
+            "Agent is not wakeable now; it reads the thread on its next run.",
+        },
+      },
+      NOW,
+    );
+    expect(w).toMatchObject({
+      dot: "is-ring",
+      row: "reads on check-in",
+      tone: "",
+    });
+    expect(w.head).toBe(
+      "Agent is not wakeable now; it reads the thread on its next run.",
+    );
+    expect(waitState({ owner_agent: hermes }, NOW).head).toBe(
+      "Delivered — reads on next check-in",
+    );
+  });
+
+  it("reserves danger for a truly offline agent", () => {
+    expect(
+      waitState({ owner_agent: deepseek, delivery: { state: "offline" } }, NOW)
+        .tone,
+    ).toBe("danger");
+    expect(waitState({ owner_agent: deepseek }, NOW).row).toBe(
+      "queued · offline",
+    );
+    // Queued for an unknown owner is not an alarm either.
+    expect(
+      waitState({ owner_agent: claude, delivery: { state: "queued" } }, NOW),
+    ).toMatchObject({ dot: "is-ring", row: "queued", tone: "" });
+  });
+
   it("says check-in agents answer later and delivered otherwise", () => {
     expect(waitState({ owner_agent: hermes }, NOW).row).toBe(
-      "delivered, answers on check-in",
+      "reads on check-in",
     );
     expect(
       waitState({ owner_agent: claude, delivery: { state: "delivered" } }, NOW),
@@ -385,6 +425,16 @@ describe("recipients and mentions", () => {
   it("maps wake state to presence", () => {
     expect(presenceOf(claude)).toEqual({ dot: "is-accent", label: "online" });
     expect(presenceOf(hermes).dot).toBe("is-ring");
+    expect(
+      presenceOf({ ...claude, host: "", wake_transport: "webhook" }),
+    ).toEqual({ dot: "is-accent", label: "online · webhook" });
+    expect(presenceOf({ ...claude, wake_transport: "bridge" }).label).toBe(
+      "online",
+    );
+    // A webhook transport never makes an offline agent look online.
+    expect(presenceOf({ ...deepseek, wake_transport: "webhook" }).label).toBe(
+      "bridge offline",
+    );
     expect(presenceOf(null)).toEqual({
       dot: "is-off",
       label: "bridge offline",

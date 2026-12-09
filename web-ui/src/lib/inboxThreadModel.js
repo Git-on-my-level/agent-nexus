@@ -33,6 +33,8 @@ export const MAILBOX_ORDER = ["inbox", "waiting", "snoozed", "done"];
 
 export const PRESENCE = {
   online: { dot: "is-accent", label: "online" },
+  // A standing webhook wakes the agent; it is online without a local bridge.
+  online_webhook: { dot: "is-accent", label: "online · webhook" },
   answer_only: { dot: "is-ring", label: "answers on next check-in" },
   // Offline is quiet (a hollow dot), not an alarm: red is reserved for a
   // thread that is actually blocked.
@@ -80,6 +82,8 @@ export function sumCounts(list) {
 
 /** @param {any} agent */
 export function presenceOf(agent) {
+  if (agent?.wake_state === "online" && agent?.wake_transport === "webhook")
+    return PRESENCE.online_webhook;
   return PRESENCE[agent?.wake_state] ?? PRESENCE.offline;
 }
 
@@ -155,18 +159,6 @@ export function waitState(thread, now = Date.now()) {
       since,
     };
   }
-  if (
-    state === "queued" ||
-    state === "offline" ||
-    owner?.wake_state === "offline"
-  )
-    return {
-      dot: "is-danger",
-      row: "queued · offline",
-      head: `Queued until ${host || "the bridge"} reconnects`,
-      tone: "danger",
-      since: 0,
-    };
   if (state === "failed")
     return {
       dot: "is-danger",
@@ -175,11 +167,31 @@ export function waitState(thread, now = Date.now()) {
       tone: "danger",
       since: 0,
     };
+  // No live wake target, but the agent is still seen: the thread is not
+  // blocked, it is read on the agent's next check-in. Neutral, never red.
   if (owner?.wake_state === "answer_only")
     return {
       dot: "is-ring",
-      row: "delivered, answers on check-in",
-      head: `Delivered, ${name} checks in soon`,
+      row: "reads on check-in",
+      head:
+        text(thread?.delivery?.reason) || "Delivered — reads on next check-in",
+      tone: "",
+      since: 0,
+    };
+  // Red only when the agent is actually gone.
+  if (state === "offline" || owner?.wake_state === "offline")
+    return {
+      dot: "is-danger",
+      row: "queued · offline",
+      head: `Queued until ${host || "the bridge"} reconnects`,
+      tone: "danger",
+      since: 0,
+    };
+  if (state === "queued")
+    return {
+      dot: "is-ring",
+      row: "queued",
+      head: `Queued for ${name}`,
       tone: "",
       since: 0,
     };

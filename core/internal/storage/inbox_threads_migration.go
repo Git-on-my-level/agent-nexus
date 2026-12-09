@@ -147,13 +147,22 @@ func installInboxThreads(ctx context.Context, tx *sql.Tx) error {
 
 // backfillInboxThreads gives every existing ask its own thread once, from the
 // brief_asks projection (one row per ask) and its resolution. Open asks need
-// the human; answers from the last three days wait on the agent; older
-// answers and withdrawals are done. One statement per table at upgrade time.
+// the human; answers from the last three days wait on the agent unless their
+// recorded answer_disposition (migration 172) is done; older answers and
+// withdrawals are done. One statement per table, so a rebuild is deterministic.
 func backfillInboxThreads(ctx context.Context, tx *sql.Tx) error {
 	exists, err := sqliteTableExists(ctx, tx, "brief_asks")
 	if err != nil || !exists {
 		return err
 	}
+	// Before migration 172 every answer has the legacy empty disposition.
+	disposition := `''`
+	if has, err := sqliteTableHasColumn(ctx, tx, "human_attention_request_resolutions", "answer_disposition"); err != nil {
+		return err
+	} else if has {
+		disposition = `r.answer_disposition`
+	}
+	waiting := `(r.resolution_type='answered' AND ` + disposition + `<>'done' AND r.created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 days'))`
 	for _, q := range []string{
 		`INSERT OR IGNORE INTO inbox_thread_entries(event_id,thread_id,ts,kind,inbox_item_id)
 		 SELECT a.ask_id,a.ask_id,a.created_at,'proposal',a.inbox_item_id FROM brief_asks a`,
@@ -164,11 +173,11 @@ func backfillInboxThreads(ctx context.Context, tx *sql.Tx) error {
 		  resolved_at,resolved_by,unread_for_human,turn_count,open_proposal_event_id,open_inbox_item_id,latest_proposal_event_id,
 		  last_activity_at,last_actor_id,last_preview,created_at,anchor_event_id,anchor_thread_id,recipient_actor_id)
 		 SELECT a.ask_id,
-		  CASE WHEN r.request_event_id IS NULL THEN 'inbox' WHEN r.resolution_type='answered' AND r.created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 days') THEN 'waiting' ELSE 'done' END,
-		  CASE WHEN r.request_event_id IS NULL THEN 'needs_human' WHEN r.resolution_type='answered' AND r.created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 days') THEN 'waiting_on_agent' ELSE 'none' END,
+		  CASE WHEN r.request_event_id IS NULL THEN 'inbox' WHEN ` + waiting + ` THEN 'waiting' ELSE 'done' END,
+		  CASE WHEN r.request_event_id IS NULL THEN 'needs_human' WHEN ` + waiting + ` THEN 'waiting_on_agent' ELSE 'none' END,
 		  substr(a.title,1,200),a.subject_ref,a.requester,json_array(a.requester),` + inboxPrioritySQL("a.priority") + `,COALESCE(a.decide_by,''),
-		  CASE WHEN r.request_event_id IS NULL OR (r.resolution_type='answered' AND r.created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 days')) THEN '' ELSE r.created_at END,
-		  CASE WHEN r.request_event_id IS NULL OR (r.resolution_type='answered' AND r.created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-3 days')) THEN '' ELSE r.actor_id END,
+		  CASE WHEN r.request_event_id IS NULL OR ` + waiting + ` THEN '' ELSE r.created_at END,
+		  CASE WHEN r.request_event_id IS NULL OR ` + waiting + ` THEN '' ELSE r.actor_id END,
 		  CASE WHEN r.request_event_id IS NULL THEN 1 ELSE 0 END,
 		  CASE WHEN r.request_event_id IS NULL THEN 1 ELSE 2 END,
 		  CASE WHEN r.request_event_id IS NULL THEN a.ask_id ELSE '' END,

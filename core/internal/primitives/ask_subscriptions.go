@@ -167,7 +167,13 @@ func (s *Store) RecordAskDelivery(ctx context.Context, actor, subscription, askR
 	if err != nil {
 		return err
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE ask_deliveries SET state=?,reason=?,attempts=?,last_at=? WHERE subscription_id=? AND ask_id=? AND EXISTS(SELECT 1 FROM ask_subscriptions s WHERE s.id=? AND s.actor_id=? AND s.kind IN ('bridge','await'))`, state, reason, attempts, time.Now().UTC().Format(time.RFC3339Nano), subscription, ref.ID, subscription, actor)
+	at := time.Now().UTC().Format(time.RFC3339Nano)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE ask_deliveries SET state=?,reason=?,attempts=?,last_at=? WHERE subscription_id=? AND ask_id=? AND EXISTS(SELECT 1 FROM ask_subscriptions s WHERE s.id=? AND s.actor_id=? AND s.kind IN ('bridge','await'))`, state, reason, attempts, at, subscription, ref.ID, subscription, actor)
 	if err != nil {
 		return err
 	}
@@ -175,5 +181,11 @@ func (s *Store) RecordAskDelivery(ctx context.Context, actor, subscription, askR
 	if n != 1 {
 		return fmt.Errorf("%w: delivery", ErrNotFound)
 	}
-	return nil
+	// A confirmed pickup closes a waiting_pickup thread in the same commit.
+	if state == "delivered" {
+		if err := finalizeDeliveredAskThreadTx(ctx, tx, ref.ID, at); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }

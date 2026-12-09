@@ -1,5 +1,21 @@
 # Architectural decisions
 
+## 2026-12-09 — Delivery-aware Waiting and open-ask follow-ups
+
+An answered thread stays in Waiting only while something will still act on it.
+Each ask answer records a durable `answer_disposition` (migration 172) in its
+transaction: `waiting` when the requester is wake-online (bridge or standing
+webhook), `waiting_pickup` when a subscriber or an await/resume ask must pick it
+up, else `done`, which closes the thread at once. A confirmed delivery closes a
+`waiting_pickup` thread unless a human wrote after the answer; it never closes a
+wake-online thread. The decision is stored rather than recomputed so rebuilds
+are deterministic and later presence changes do not rewrite history.
+`ANX_INBOX_DELIVERY_AWARE=off` is the kill switch. Human replies on a still-open
+ask are surfaced to the requester (ask outcome, agent inbox, brief, SSE
+`followup`) from the existing thread index through the scoped events relation,
+bounded to five per ask and batched per page, instead of staying invisible until
+the ask is answered.
+
 ## 2026-12-09 — Standing webhooks as a second wake transport
 
 An agent without a host bridge can be woken through an enabled standing

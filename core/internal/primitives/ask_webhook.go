@@ -161,13 +161,40 @@ func (s *Store) deliverAskWebhooks(ctx context.Context, active func(context.Cont
 		if _, e = s.db.ExecContext(ctx, `INSERT OR REPLACE INTO ask_delivery_attempts(delivery_id,attempt,status_code,latency_ms,at) VALUES(?,?,?,?,?)`, j.ID, j.Attempts, code, latency, time.Now().UTC().Format(time.RFC3339Nano)); e != nil {
 			return e
 		}
-		next := time.Now().Add(time.Duration(1<<uint(j.Attempts)) * time.Second).UTC().Format(time.RFC3339Nano)
-		_, e = s.db.ExecContext(ctx, `UPDATE ask_deliveries SET state=?,reason=?,status_code=?,latency_ms=?,last_at=?,next_at=? WHERE id=? AND attempts=?`, state, reason, code, latency, time.Now().UTC().Format(time.RFC3339Nano), next, j.ID, j.Attempts)
-		if e != nil {
+		if e = s.recordAskWebhookResult(ctx, j, state, reason, code, latency); e != nil {
 			return e
 		}
 	}
 	return nil
+}
+
+// recordAskWebhookResult stores one attempt's outcome. A 2xx on a per-ask
+// webhook is a confirmed pickup and closes a waiting_pickup thread in the
+// same commit; standing webhooks are a wake transport, never a pickup.
+func (s *Store) recordAskWebhookResult(ctx context.Context, j askWebhookJob, state, reason string, code int, latency int64) error {
+	at := time.Now().UTC().Format(time.RFC3339Nano)
+	next := time.Now().Add(time.Duration(1<<uint(j.Attempts)) * time.Second).UTC().Format(time.RFC3339Nano)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE ask_deliveries SET state=?,reason=?,status_code=?,latency_ms=?,last_at=?,next_at=? WHERE id=? AND attempts=?`, state, reason, code, latency, at, next, j.ID, j.Attempts)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 1 && state == "delivered" {
+		var perAsk bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ask_subscriptions WHERE id=? AND ask_id=?)`, j.Subscription, j.Ask).Scan(&perAsk); err != nil {
+			return err
+		}
+		if perAsk {
+			if err := finalizeDeliveredAskThreadTx(ctx, tx, j.Ask, at); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 func (s *Store) sendAskWebhook(ctx context.Context, j askWebhookJob, active func(context.Context, string) bool, client *http.Client) (string, string, int, int64) {
 	if active == nil || !active(ctx, j.Actor) {

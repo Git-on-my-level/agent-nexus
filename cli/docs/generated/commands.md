@@ -173,7 +173,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `agents`, `inbox`
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Output: Returns `{ items, page_info }` with keyset pagination.
-- Agent notes: Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline.
+- Agent notes: Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline. Open asks carry human_replies and latest_human_reply when a human replied on the thread after filing; answer them with anx reply on inbox_thread_ref.
 
 ## `agent.inbox.subscribe`
 
@@ -625,7 +625,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Why: Await one ask with indexed point reads and no projection recomputation.
 - Concepts: `inbox`
 - Error codes: `not_found`, `auth_required`
-- Output: SSE outcome contains AskOutcome; stream ends on terminal state.
+- Output: SSE outcome contains AskOutcome; stream ends on terminal state. While the ask is open, each new human reply on its inbox thread is also sent as a followup event carrying AskHumanReply plus ask_id and inbox_thread_ref; replies already in the first outcome are not repeated.
 - Agent notes: Current resource access applies on every poll.
 
 ## `asks.subscribe`

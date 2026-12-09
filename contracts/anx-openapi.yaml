@@ -7095,7 +7095,7 @@ paths:
       x-anx-agent-notes: Current resource access applies on every poll.
       x-anx-concepts: [inbox]
       x-anx-stability: beta
-      x-anx-output-envelope: SSE outcome contains AskOutcome; stream ends on terminal state.
+      x-anx-output-envelope: SSE outcome contains AskOutcome; stream ends on terminal state. While the ask is open, each new human reply on its inbox thread is also sent as a followup event carrying AskHumanReply plus ask_id and inbox_thread_ref; replies already in the first outcome are not repeated.
       x-anx-error-codes: [not_found, auth_required]
       parameters:
         - {name: ask_id, in: path, required: true, description: "Event id, event:<id>, public event handle, event:<handle>, or access-request:<id>. An access-request event resolves only for the requesting agent.", schema: {type: string}}
@@ -10002,7 +10002,7 @@ paths:
       x-anx-command-id: agent.inbox.asks.list
       x-anx-cli-path: agent inbox asks list
       x-anx-why: Requester-scoped projection of open and answered asks, including per-answer read state.
-      x-anx-agent-notes: Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline.
+      x-anx-agent-notes: Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline. Open asks carry human_replies and latest_human_reply when a human replied on the thread after filing; answer them with anx reply on inbox_thread_ref.
       x-anx-input-mode: none
       x-anx-streaming: { mode: none }
       x-anx-output-envelope: "Returns `{ items, page_info }` with keyset pagination."
@@ -10022,7 +10022,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JsonValue'
+                $ref: '#/components/schemas/AgentInboxAsksPage'
         '400':
           $ref: '#/components/responses/ErrorResponse'
         '401':
@@ -14431,6 +14431,55 @@ components:
           type: array
           maxItems: 32
           items: {$ref: '#/components/schemas/AskDelivery'}
+        human_replies:
+          type: array
+          maxItems: 5
+          items: {$ref: '#/components/schemas/AskHumanReply'}
+          description: Present only while status is open and someone other than the requester replied on the ask's inbox thread after it was filed. The newest five, oldest first, filtered by the reader's current resource access.
+        latest_human_reply: {$ref: '#/components/schemas/AskHumanReply'}
+        inbox_thread_ref: {type: string, description: "thread:<id> of the ask's inbox thread; present with human_replies. Reply with anx reply <ref> \"<message>\"."}
+    AskHumanReply:
+      type: object
+      description: A follow-up message on an open ask's inbox thread, posted after the ask by someone other than the requester or system.
+      required: [event_id, actor_id, actor_display, text, at]
+      properties:
+        event_id: {type: string}
+        actor_id: {type: string}
+        actor_display: {type: string}
+        text: {type: string}
+        at: {type: string, format: date-time}
+    AgentInboxAskItem:
+      type: object
+      required: [ask_id, status, requested_at, answer_unread]
+      properties:
+        ask_id: {type: string}
+        title: {type: string}
+        subject_ref: {type: string}
+        requested_at: {type: string, format: date-time}
+        status: {type: string, enum: [open, answered, needs_context]}
+        delivery: {type: string}
+        answer: {type: object, nullable: true, additionalProperties: true}
+        answer_unread: {type: boolean}
+        human_replies:
+          type: array
+          maxItems: 5
+          items: {$ref: '#/components/schemas/AskHumanReply'}
+          description: Open asks only; batch-loaded for the page in one read.
+        latest_human_reply: {$ref: '#/components/schemas/AskHumanReply'}
+        inbox_thread_ref: {type: string}
+    AgentInboxAsksPage:
+      type: object
+      required: [items, page_info]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items: {$ref: '#/components/schemas/AgentInboxAskItem'}
+        page_info:
+          type: object
+          properties:
+            next_cursor: {type: string}
+            has_more: {type: boolean}
     AskDelivery:
       type: object
       required: [kind, label, state, attempts]
@@ -16242,6 +16291,9 @@ components:
         - type: object
           properties:
             lint: { $ref: '#/components/schemas/AskLintResult' }
+            latest_human_reply: { $ref: '#/components/schemas/AskHumanReply' }
+            human_replies_count: { type: integer, minimum: 1, description: "Replies found after the ask (a lower bound past 50). Present only with latest_human_reply." }
+            inbox_thread_ref: { type: string, description: "thread:<id> to answer the follow-up on." }
     BriefDecision:
       type: object
       required: [ref, inbox_item_id, kind, title, requested_by, created_at, age_seconds, decide_by, overdue_for_seconds, blocks, blocks_count, proposals]

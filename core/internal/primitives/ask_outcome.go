@@ -99,5 +99,14 @@ func (s *Store) AskOutcome(ctx context.Context, ref string) (map[string]any, err
 		return nil, err
 	}
 	out["delivery"] = deliveries
+	// Human follow-ups on a still-open ask: the requester sees them while it
+	// waits instead of the replies vanishing until the ask is answered.
+	if out["status"] == "open" {
+		followups, err := s.LoadAskFollowups(ctx, []string{id})
+		if err != nil {
+			return nil, err
+		}
+		followups[id].Attach(out)
+	}
 	return out, nil
 }

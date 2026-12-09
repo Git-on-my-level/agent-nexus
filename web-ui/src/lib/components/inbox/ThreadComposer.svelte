@@ -32,16 +32,26 @@
   const presence = $derived(presenceOf(to));
   const who = $derived(parseAgentIdentity(to ?? {}));
   const offline = $derived(to?.wake_state === "offline");
+  // Seen recently but nothing can wake it: replies wait for its check-in.
+  const checkIn = $derived(to?.wake_state === "answer_only");
   $effect(() => {
-    if (offline && row.workspaceKey)
+    if ((offline || checkIn) && row.workspaceKey)
       void store.ensureAllAgents(row.workspaceKey);
   });
   const agents = $derived(store.agentsFor(row.workspaceKey));
   const alt = $derived(
-    offline
+    offline || checkIn
       ? agents.find((a) => a.wake_state === "online" && a.id !== to?.id)
       : null,
   );
+
+  /** Point the composer at another agent; the draft stays where it is. */
+  function switchTo(id) {
+    const next = { ...store.toOverride };
+    if (id === row.owner_agent?.id) delete next[key];
+    else next[key] = id;
+    store.toOverride = next;
+  }
   const placeholder = $derived(
     hasProposal && !ui.mobile
       ? "Reply, or add a note to your choice…"
@@ -206,6 +216,27 @@
               >
                 <Icon name="handoff" />Hand off to {parseAgentIdentity(alt)
                   .name}
+              </button>
+            {/if}
+          </div>
+        {:else if checkIn}
+          <div class="composer-notice" role="status">
+            <Icon name="clock" />
+            <p>
+              <b translate="no">{who.name}</b> has no live wake target — replies
+              wait until its next check-in.{hasProposal
+                ? " Pick a choice above to resolve, or switch To: to an online agent."
+                : alt
+                  ? " Switch To: to an online agent for a faster answer."
+                  : ""}
+            </p>
+            {#if alt}
+              <button
+                class="btn btn-sm"
+                type="button"
+                onclick={() => switchTo(alt.id)}
+              >
+                Switch to {parseAgentIdentity(alt).name}
               </button>
             {/if}
           </div>

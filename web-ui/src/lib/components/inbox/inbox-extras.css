@@ -401,18 +401,22 @@
 .nx.is-mobile .composer-send span {
   display: none;
 }
-.nx.is-mobile .composer-handoff {
+.nx.is-mobile .composer-handoff,
+.nx.is-mobile .composer-notice {
   flex-wrap: wrap;
   align-items: flex-start;
   padding: var(--space-8) var(--space-10);
 }
-.nx.is-mobile .composer-handoff > .icon {
+.nx.is-mobile .composer-handoff > .icon,
+.nx.is-mobile .composer-notice > .icon {
   margin-top: 6px;
 }
-.nx.is-mobile .composer-handoff p {
+.nx.is-mobile .composer-handoff p,
+.nx.is-mobile .composer-notice p {
   flex: 1 1 calc(100% - 30px);
 }
-.nx.is-mobile .composer-handoff .btn {
+.nx.is-mobile .composer-handoff .btn,
+.nx.is-mobile .composer-notice .btn {
   margin-left: 25px;
 }
 .nx.is-mobile .composer-hint {

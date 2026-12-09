@@ -79,6 +79,7 @@ func renderOrientText(brief map[string]any, identity string) string {
 		fmt.Fprintf(&b, "open asks for humans:  %d%s\n", len(open), suffix)
 	}
 	waiting := asSlice(brief["your_asks"])
+	followupNext := ""
 	if len(waiting) == 0 {
 		b.WriteString("waiting on human:  none\n")
 	}
@@ -98,6 +99,16 @@ func renderOrientText(brief map[string]any, identity string) string {
 			line += fmt.Sprintf(" · blocks %d", n)
 		}
 		b.WriteString(line + "\n")
+		// A human replied on this open ask; answering it comes first.
+		if followup, reply := askFollowupText(item); followup != "" {
+			b.WriteString("  " + followup + "\n")
+			if reply != "" {
+				b.WriteString("  reply: " + reply + "\n")
+				if followupNext == "" {
+					followupNext = reply
+				}
+			}
+		}
 	}
 	initiatives := asSlice(brief["initiatives"])
 	agentReader := strings.EqualFold(anyString(principal["kind"]), "agent")
@@ -113,7 +124,7 @@ func renderOrientText(brief map[string]any, identity string) string {
 	if len(yours) == 0 {
 		b.WriteString("your initiatives:  none\n")
 	}
-	next := ""
+	next := followupNext
 	for _, item := range yours {
 		ref := anyString(item["ref"])
 		state := anyString(item["state"])

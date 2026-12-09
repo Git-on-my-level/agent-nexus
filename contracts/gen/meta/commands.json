@@ -583,7 +583,7 @@
       ],
       "stability": "beta",
       "surface": "projection",
-      "agent_notes": "Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline.",
+      "agent_notes": "Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline. Open asks carry human_replies and latest_human_reply when a human replied on the thread after filing; answer them with anx reply on inbox_thread_ref.",
       "adjacent_commands": [
         "agent.handoffs.ack",
         "agent.handoffs.get",
@@ -2529,7 +2529,7 @@
       "streaming": {
         "mode": "sse"
       },
-      "output_envelope": "SSE outcome contains AskOutcome; stream ends on terminal state.",
+      "output_envelope": "SSE outcome contains AskOutcome; stream ends on terminal state. While the ask is open, each new human reply on its inbox thread is also sent as a followup event carrying AskHumanReply plus ask_id and inbox_thread_ref; replies already in the first outcome are not repeated.",
       "error_codes": [
         "not_found",
         "auth_required"

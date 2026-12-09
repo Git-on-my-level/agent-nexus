@@ -582,6 +582,35 @@
 .nx .composer-handoff b {
   font-weight: var(--weight-semibold);
 }
+/* A check-in agent is not blocked: a quiet amber note, never danger red. */
+.nx .composer-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--status-warn-bg);
+  border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--text-secondary);
+}
+.nx .composer-notice > .icon {
+  flex: none;
+  color: var(--status-warn);
+}
+.nx .composer-notice p {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-4) 0;
+}
+.nx .composer-notice b {
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+.nx .composer-notice .btn {
+  flex: none;
+}
 .nx .composer-row {
   display: flex;
   flex-wrap: wrap;

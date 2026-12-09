@@ -19,7 +19,7 @@ func TestAskRetirementDeliveryPolicyUpgradeAndReopen(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO events(id,type,ts,actor_id,refs_json,payload_json) VALUES('retire-ask','human_attention_requested','2026-01-01','requester','[]','{"payload":{"title":"Ask","requester_actor_id":"requester"}}'),('retire-event','human_attention_retired','2026-01-02','requester','[]','{}'),('answer-event','human_attention_responded','2026-01-03','human','[]','{}')`,
 		`INSERT INTO ask_subscriptions(id,actor_id,ask_id,kind,label,created_at) VALUES('resume-sub','requester','retire-ask','bridge','resume','2026-01-01')`,
-		`INSERT INTO human_attention_request_resolutions VALUES('retire-ask','retire-event','withdrawn','requester','2026-01-02')`,
+		`INSERT INTO human_attention_request_resolutions(request_event_id,resolution_event_id,resolution_type,actor_id,created_at) VALUES('retire-ask','retire-event','withdrawn','requester','2026-01-02')`,
 	} {
 		if _, err = ws.DB().Exec(q); err != nil {
 			t.Fatal(err)
@@ -37,7 +37,7 @@ func TestAskRetirementDeliveryPolicyUpgradeAndReopen(t *testing.T) {
 			t.Fatal(q, n, err)
 		}
 	}
-	for _, q := range []string{`DELETE FROM human_attention_request_resolutions WHERE request_event_id='retire-ask'`, `INSERT INTO human_attention_request_resolutions VALUES('retire-ask','answer-event','answered','human','2026-01-03')`} {
+	for _, q := range []string{`DELETE FROM human_attention_request_resolutions WHERE request_event_id='retire-ask'`, `INSERT INTO human_attention_request_resolutions(request_event_id,resolution_event_id,resolution_type,actor_id,created_at) VALUES('retire-ask','answer-event','answered','human','2026-01-03')`} {
 		if _, err = ws.DB().Exec(q); err != nil {
 			t.Fatal(err)
 		}

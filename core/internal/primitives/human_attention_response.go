@@ -108,6 +108,9 @@ func (s *Store) AppendHumanAttentionResponse(ctx context.Context, actorID, sourc
 		}
 		return nil, false, ErrHumanAttentionAlreadyResponded
 	}
+	if _, err := recordAnswerDispositionTx(ctx, tx, sourceEventID, anyStringValue(prepared.Body["id"]), actorID, anyStringValue(prepared.Body["ts"]), time.Now().UTC()); err != nil {
+		return nil, false, err
+	}
 	payload, _ := event["payload"].(map[string]any)
 	if err := recordAskSkipSignalTx(ctx, tx, sourceEventID, payload, time.Now()); err != nil {
 		return nil, false, err
