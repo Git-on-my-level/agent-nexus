@@ -22,6 +22,14 @@ If a duplicate's facts changed, use `--again --why-different "Explain the change
 
 A human Skip may include a short reason. It records feedback for the filer. Similar questions can still be filed, and receive an info-level `recently_skipped` finding. Orient shows up to 20 of the reader's own skips from the last 14 days. Core prunes skip signals after 30 days.
 
+## Ask quality lint and provenance
+
+Four deterministic rules check whether a stranger could answer the ask from the card alone. `external_without_link` flags a pointer at material that is not on the card ("see the PR", "described in") with no review link. `circular_recommendation` flags a recommendation that only tells the reader to decide. `vague_plural` flags a count such as "two payments" without that many identifiers, amounts or dates. `unchecked_sources` flags an ask with a subject or review link and neither `checked_sources` nor `missing_context`, and runs only when `ask.provenance` is `require`.
+
+`lint.quality` sets their base level. It warns when omitted, matching the baseline lint, so existing agents never meet a new HTTP 422. A workspace opts in with `"lint": {"quality": "enforce"}` to reject such asks with 422, or silences them with `off`. Per-rule levels in `lint.rules`, `enforce_after`, waivers and `ANX_ASK_LINT` still apply. While `lint.quality` is `enforce`, a missing review link is enforced too unless `lint.rules.review_link_required` or `ANX_ASK_REVIEW_LINKS` says otherwise. Lowering `lint.quality` or turning off `ask.provenance` is a relaxing change and needs a direct human decision.
+
+Agents record provenance with `--checked-source "ref=note"` (repeatable, at most 16), `--missing-context "<what you could not see>"` and `--category human_decision|ops_hygiene`, or the matching `checked_sources`, `missing_context` and `category` fields. Decide projects them with the ask.
+
 ## Propose and test a matcher
 
 An operating ruling may describe a class of asks with one to eight structured predicates and an optional RE2 regex that narrows the match. For example, add `--match topic=workflow-edit --match 'repo~owner/*' --regex '(?i)publish' --effect surface` to a ruling proposal. Use `anx rulings test R-YYYYMMDD-NN --ask-file ask.md` to check a saved matcher. `anx rulings show <id>` displays its frozen history preview. The preview covers up to 500 of the proposer's readable recent asks in 90 days and gates broad rules and proposed automatic answers.

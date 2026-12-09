@@ -1,5 +1,21 @@
 # Architectural decisions
 
+## 2026-12-09 — Ask quality lint ships at warn by default
+
+Four deterministic quality rules (`external_without_link`,
+`circular_recommendation`, `vague_plural`, `unchecked_sources`) join the ask
+lint catalog with their own base level, `lint.quality`. An omitted
+`lint.quality` means `warn`, matching the baseline lint from #623: existing
+workspace agents see findings and fix forward instead of meeting surprise HTTP
+422s from a server upgrade. A workspace opts in to `enforce` (422) or `off`
+through its ask policy; enforce also raises missing review links unless an
+explicit rule or `ANX_ASK_REVIEW_LINKS` says otherwise. `ask.provenance:
+require` gates `unchecked_sources`, and agents answer it with
+`checked_sources` or `missing_context`. Per-rule levels, waivers,
+`enforce_after` and `ANX_ASK_LINT` still apply, and lowering either setting is
+a relaxing policy change. The external semantic hook from #611 is left out:
+it adds an outbound network dependency to filing and needs its own review.
+
 ## 2026-12-09 — Decision-overtaken asks keyed by canonical card id
 
 An open ask is possibly moot when a decision made elsewhere overtook it:
