@@ -248,7 +248,7 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 	itemPayload := cloneWorkspaceMap(item.Data)
 	applyInboxContractShape(itemPayload, inboxContractHintFromDerived(item))
 	if !inboxItemAccessible(r, opts, item.ThreadID, itemPayload) {
-		denyPMNotFound(w, "inbox item")
+		denyPrivateNotFound(w, "inbox item")
 		return
 	}
 	kind := canonicalHumanAttentionKind(anyString(itemPayload["kind"]))
@@ -283,7 +283,7 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 	responseAccess := cloneWorkspaceMap(itemPayload)
 	responseAccess["related_refs"] = relatedRefs
 	if !inboxItemAccessible(r, opts, threadID, responseAccess) {
-		denyPMNotFound(w, "inbox item")
+		denyPrivateNotFound(w, "inbox item")
 		return
 	}
 	requesterActorID := strings.TrimSpace(anyString(itemPayload["requester_actor_id"]))

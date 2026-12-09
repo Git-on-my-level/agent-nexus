@@ -274,6 +274,27 @@ export function datetimeLocalToIso(local) {
   return d.toISOString();
 }
 
+/** Full local date and time, for a sentence that names an instant. */
+export function formatAbsoluteDateTime(isoString) {
+  return formatTime(isoString, { style: "exact" });
+}
+
+/** Calendar date with the year. The hour is noise. */
+export function formatAbsoluteDate(isoString) {
+  return formatTime(isoString, { style: "date" });
+}
+
+/**
+ * Relative age ("15 min ago", "yesterday"), then a short local date.
+ * Do not prefix the result with "on" or "at".
+ *
+ * @param {string|number|Date|null|undefined} isoString
+ * @param {number} [now]
+ */
+export function formatTimestamp(isoString, now = Date.now()) {
+  return formatTime(isoString, { now, style: "relative" });
+}
+
 /**
  * A UTC calendar day as "Oct 8": for buckets core cuts on UTC midnight, which
  * the reader's own time zone would shift to the day before west of UTC.

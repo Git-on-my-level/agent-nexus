@@ -12,9 +12,9 @@
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import { workKey, errorMessage } from "$lib/work/presentation.js";
   import { boardRecordFromBoardsListRow } from "$lib/searchHelpers";
-  import { datetimeLocalToIso } from "$lib/formatDate";
+  import { datetimeLocalToIso } from "$lib/time/format.js";
   import WorkspacePageShell from "$lib/components/layout/WorkspacePageShell.svelte";
-  import WorkspacePageHeader from "$lib/components/layout/WorkspacePageHeader.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
   let boards = $state([]),
@@ -157,7 +157,7 @@
     class="w-fit text-micro text-accent-text hover:underline"
     href={workspaceHref("/initiatives")}>← Initiatives</a
   >
-  <WorkspacePageHeader title="New initiative" />
+  <PageHeader title="New initiative" />
   {#if error}<StateError message={error} />{/if}
   {#if loading}<p role="status" class="text-fg-muted">Loading…</p>{:else}
     <form

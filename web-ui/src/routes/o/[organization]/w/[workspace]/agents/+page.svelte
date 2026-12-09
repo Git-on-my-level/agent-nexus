@@ -26,7 +26,7 @@
     agentShortcutAction,
     agentShortcutList,
   } from "$lib/agentShortcuts.js";
-  import { isTextEntryTarget, otherDialogOpen } from "$lib/inboxShortcuts.js";
+  import { isTextEntryTarget, otherDialogOpen } from "$lib/keyboardTarget.js";
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import AgentRosterRow from "$lib/components/agents/AgentRosterRow.svelte";
   import MachineStrip from "$lib/components/agents/MachineStrip.svelte";

@@ -1,7 +1,7 @@
 <script>
   import { tooltip } from "$lib/actions/tooltip.js";
   import { STATUS_LABELS } from "$lib/accessDirectory.js";
-  import { formatAbsoluteDateTime } from "$lib/formatDate";
+  import { formatAbsoluteDateTime } from "$lib/time/format.js";
   import { formatAgo } from "$lib/time/format.js";
   import GrantChips from "$lib/components/access/GrantChips.svelte";
 

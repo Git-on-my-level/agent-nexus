@@ -904,21 +904,12 @@ budget or query-plan requirement is weakened.
 ANX_PERFORMANCE_TEST=1 go test -C core ./internal/server -run '^TestPerformanceGroupingFeedBudget$' -count=1 -v -timeout=20m
 ```
 
-## PM proposal admission
+## Proposal admission (removed with the built-in PM)
 
-PM proposal admission uses partial expression indexes on workspace, actor, work
-and scope for awaiting decisions, with a separate matching index for pending
-human proposals. Equality fixes every prefix, so SQLite can take the first rowid
-without scanning actor history or sorting. `TestProposalLookupIndexedPlan`
-checks the actual preflight/transactional SQL for indexed SEARCH plans and no
-temporary sort; `TestProposalSameActorHistoryScale` measures the full proposal
-service with 100 and 100,000 same-actor/same-work decision rows, including a dense
-awaiting prefix with unrelated scopes. Its fixed budget is 2,048
-VM steps, 30 queries/returned rows, zero full-scan steps and zero sorts:
-
-```sh
-go test -C core ./internal/pm -run 'TestProposal(LookupIndexedPlan|SameActorHistoryScale)$' -count=1 -v
-```
+`internal/pm` is gone, including `TestProposalLookupIndexedPlan` and
+`TestProposalSameActorHistoryScale`. Do not run `go test ./internal/pm` or
+recreate that package. Proposal lookup indexes from the built-in PM are not a
+live budget.
 
 Receipt GC uses the existing creation-time index and selects at most
 `gcBatchSize` rowids per transaction; its cost is O(batch), not O(receipt history).
@@ -1102,14 +1093,14 @@ separate workflow. Run the same tier locally with:
 ```sh
 cd core
 ANX_PERFORMANCE_TEST=1 go test -p=1 -parallel=1 -timeout=120m -count=1 -v \
-  ./internal/server ./internal/storage ./internal/testutil/perfguard -run 'TestPerformance|TestResourceAccessCommonReadPerformance|TestResourceAccessLargeDenialPrepareAndPMRoutes'
+  ./internal/server ./internal/storage ./internal/testutil/perfguard -run 'TestPerformance|TestResourceAccessCommonReadPerformance'
 ```
 
 The fixture is synthetic; it never opens an existing workspace or reads real
 credentials. `internal/testutil/perfguard.Seed(ctx, db, contentDir, owner,
 seriesAnchor)` creates 4,096 cards, documents, artifacts, content-bearing events,
 plans, inbox items, series points, principals and runs; nine boards include eight
-private boards. Four PM record families contain 1,024 entries each (4,096 PM records total).
+private boards. The former built-in PM record families are not part of this fixture.
 The public board contains 3,840 cards; 256 cards belong to the eight private
 boards. Each artifact retains a 16 KiB logical content blob; summaries/FTS use
 1 KiB prose to avoid redundant copies. Deterministic
@@ -1118,7 +1109,7 @@ inside the requested window. Canonical ownership/reference triggers remain on.
 Content-addressed artifacts share one synthetic text blob to reduce disk work.
 
 All routes reuse one migrated workspace, with a fresh instrumented SQL pool and
-complete native handler/PM runtime for each case and principal. The first read
+complete native handler for each case and principal. The first read
 cannot inherit another route's authorization cache. Five warm reads reuse only
 that pool. A real trigger-backed thread update then advances the authorization
 epoch before a separately measured post-invalidation read. Cursor setup uses a
@@ -1137,7 +1128,7 @@ with a private-reference control inside the second page. Resumed and idle cases
 check fresh delivery separately; timer keepalive flushes never count as reads.
 Both principals exercise every case, and fixture policy is recorded in each
 sample. The startup test uses a separate schema-58 corpus
-to measure a real upgrade. Every fixture consumer validates table/PM
+to measure a real upgrade. Every fixture consumer validates table
 cardinalities, the private-card distribution, FTS and populated series. The two
 authorization hotfix regressions remain separate: their established common-read
 fixture and 1,000-root denial graph retain their 25-sample latency, privacy and
@@ -1180,7 +1171,7 @@ statement budget.
 `internal/server/testdata/resource_access_routes.json` is the authority for route
 coverage. Every entry must have either a budget in `performance_routes.json` or
 an explicit mutation reason in `performance_write_routes.json`. Read-only POSTs
-(ref resolution, report previews, Decide context and secret reveals) have budgets too. A new or
+(ref resolution, report previews and secret reveals) have budgets too. A new or
 stale entry fails in the short tier; GETs cannot be classified as mutations.
 
 Each route uses an owner (or the appropriate agent) and an unrelated principal.
@@ -1188,7 +1179,7 @@ Point fixtures require successful authorized responses; denial expectations
 follow each route's public/private semantics. Enrollment polling separately
 requires its poll credential. Series responses must contain populated data, and
 selected collection responses must contain known records. Adapter inventory requires an explicit series grant (403 for the unrelated
-principal); public series metadata/query and PM collections retain their
+principal); public series metadata and query retain their
 existing filtered-200 semantics. These are representative
 selectors (including unfiltered, large-history and resumed event streams, a one-row
 target-board page and a populated one-card ref source), not every possible route filter or a replacement for privacy
@@ -1349,12 +1340,11 @@ allowances and identity-cache refresh extrapolation. Latency headroom is 20%,
 rounded up to 50 ms; overrun counts get 2% headroom with a minimum of eight SQL
 executions, 64 returned rows or 1,000 VM instructions. Dimensions below the
 ordinary limit use that limit. First
-and returning overview visits remain separately sampled. Legacy PM response
-projection still issues 159 SQL for actions and up to 164 for decisions; identity
-cache refresh is measured directly, rather than extrapolating a multiplier.
-Completed denied PM/overview probes take seconds even after indexed principal
-lookup. These are existing main hazards linked to SCA-663, not permission to
-add repeated lookups. Diagnostic probes provide completed baseline evidence
+and returning overview visits remain separately sampled. The former PM action
+and decision projections (159 and 164 SQL) left with `internal/pm`; they are
+not a current hazard and that package must not be recreated to chase them.
+Identity cache refresh is measured directly, rather than extrapolating a multiplier.
+Diagnostic probes provide completed baseline evidence
 but intentionally fail; normal mode and CI must independently pass status,
 privacy, count, stream and exact-plan checks.
 
@@ -1503,22 +1493,21 @@ exceptions link their P1 issues and cap the current behavior. This is a baseline
 not proof that every reader is bounded. The following independently visible hazards require remedies that preserve
 privacy, legacy data and response contracts:
 
-| Severity | Source                                                                                              | Affected reads                          | Cost before a request/page bound                                                                                                                                                                                                                                       |
-| -------- | --------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1       | `internal/primitives/inbox_freshness.go:7`, `internal/primitives/inbox_reads.go:39`                 | Inbox freshness and summary             | Aggregate freshness still scans scoped thread candidates, with view/status joins. Summary counts and JSON-kind/lifecycle predicates inspect the corpus; output pagination does not bound candidates. #302 removes full page materialization.                           |
-| Repaired | `internal/server/event_stream_scanner.go`                                                           | Default and large-history event streams | #311 bounds history traversal and starts an unfiltered new connection at HEAD. Canonical authorization and other stream work retain separate SCA-665 allowances where measured.                                                                                        |
-| P1       | `internal/server/stream_handlers.go:261`, `:491`, `:349`                                            | Inbox, events and receipt streams       | Repeated freshness/history and subject work per tick remains. #302's internal 100-record inbox sampling also has a completeness regression, owned by the SCA-665 forward fix; representative two-tick tests do not certify complete feeds.                             |
-| P1       | `internal/primitives/docs_store.go:120`, `:135`                                                     | Document point/history reads            | TRIM/COALESCE event joins inspect events rather than using direct indexed equality.                                                                                                                                                                                    |
-| P1       | `internal/primitives/docs_store.go:1480`                                                            | Document revisions                      | Unpaginated revision history has queries per revision, O(R) round trips. The generic fixture has shallow histories.                                                                                                                                                    |
-| P1       | `internal/primitives/docs_knowledge.go:327`, `:335`, `:372`                                         | Document search                         | Matching-corpus ranking and correlated event scans can grow with matches and event history.                                                                                                                                                                            |
-| P1       | `internal/server/pm_runtime.go:310`, `internal/pm/resolution.go:48`, `internal/pm/decisions.go:622` | PM actions and decisions                | Legacy delivery-authority projection resolves work per returned record despite batched snapshots. Measured action/decision requests execute 159/164 SQL. #302's HTTP page selectors and indexed principal lookup retire the prior exhaustion/cache-refresh allowances. |
-| P1       | `internal/pm/store.go:101`                                                                          | Internal PM list consumers              | Internal `listRecords` still accumulates 200-row windows to exhaustion; bounded HTTP pages bypass it. Do not apply this finding to the repaired HTTP page loaders.                                                                                                     |
-| P1       | `internal/auth/hosts.go:738`, `internal/primitives/store.go:1905`                                   | Host enrichment, thread list            | Indexed host selection still hydrates an agent directory; thread lists retain per-thread subject/summary hydration. Selection indexes do not bound those downstream costs.                                                                                             |
-| P1       | `internal/primitives/access_scope.go:56`, `internal/primitives/overview_changes.go:76`              | Fresh transaction/denied reads          | Fresh canonical denial closure and candidate filtering remain costly. Snapshot fallback executes on an epoch miss; cached denied/reference membership still executes on a hit.                                                                                         |
-| P1       | `internal/storage/workspace.go:83`, `internal/storage/migrations.go:1018`                           | Upgrade and startup                     | Remaining reconciliation grows with corpus before readiness. #275 batches source edges and #305 removes historical blob reads; ordinary startup budgets now pass without an exception.                                                                                 |
+| Severity | Source                                                                                 | Affected reads                          | Cost before a request/page bound                                                                                                                                                                                                             |
+| -------- | -------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1       | `internal/primitives/inbox_freshness.go:7`, `internal/primitives/inbox_reads.go:39`    | Inbox freshness and summary             | Aggregate freshness still scans scoped thread candidates, with view/status joins. Summary counts and JSON-kind/lifecycle predicates inspect the corpus; output pagination does not bound candidates. #302 removes full page materialization. |
+| Repaired | `internal/server/event_stream_scanner.go`                                              | Default and large-history event streams | #311 bounds history traversal and starts an unfiltered new connection at HEAD. Canonical authorization and other stream work retain separate SCA-665 allowances where measured.                                                              |
+| P1       | `internal/server/stream_handlers.go:261`, `:491`, `:349`                               | Inbox, events and receipt streams       | Repeated freshness/history and subject work per tick remains. #302's internal 100-record inbox sampling also has a completeness regression, owned by the SCA-665 forward fix; representative two-tick tests do not certify complete feeds.   |
+| P1       | `internal/primitives/docs_store.go:120`, `:135`                                        | Document point/history reads            | TRIM/COALESCE event joins inspect events rather than using direct indexed equality.                                                                                                                                                          |
+| P1       | `internal/primitives/docs_store.go:1480`                                               | Document revisions                      | Unpaginated revision history has queries per revision, O(R) round trips. The generic fixture has shallow histories.                                                                                                                          |
+| P1       | `internal/primitives/docs_knowledge.go:327`, `:335`, `:372`                            | Document search                         | Matching-corpus ranking and correlated event scans can grow with matches and event history.                                                                                                                                                  |
+| Retired  | removed `internal/pm` and `internal/server/pm_runtime.go`                              | Former PM actions and decisions         | The package, `pm/store.go`, `pm/resolution.go` and `pm/decisions.go` were removed with the built-in PM. Do not hunt those files or reopen this row.                                                                                          |
+| P1       | `internal/auth/hosts.go:738`, `internal/primitives/store.go:1905`                      | Host enrichment, thread list            | Indexed host selection still hydrates an agent directory; thread lists retain per-thread subject/summary hydration. Selection indexes do not bound those downstream costs.                                                                   |
+| P1       | `internal/primitives/access_scope.go:56`, `internal/primitives/overview_changes.go:76` | Fresh transaction/denied reads          | Fresh canonical denial closure and candidate filtering remain costly. Snapshot fallback executes on an epoch miss; cached denied/reference membership still executes on a hit.                                                               |
+| P1       | `internal/storage/workspace.go:83`, `internal/storage/migrations.go:1018`              | Upgrade and startup                     | Remaining reconciliation grows with corpus before readiness. #275 batches source edges and #305 removes historical blob reads; ordinary startup budgets now pass without an exception.                                                       |
 
 #302 also repairs work selection before metadata/projection (`work_store.go:905`),
-page-before-enrichment inbox loading (`derived_store.go:167`), bounded PM/overview
+page-before-enrichment inbox loading (`derived_store.go:167`), bounded overview
 loaders, principal lookup and batched admin host lookup. Their former full-load,
 N+1 and clock-refresh descriptions no longer apply to these paths.
 
@@ -1559,37 +1548,11 @@ on indexed candidate lookups. It permits no scans or budget increases; the
 200-subject owner/stranger probes measured one SQL execution and at most 8,685 VM
 instructions.
 
-## PM card and workspace reads (SCA-733)
+## PM card context (removed)
 
-`GET /pm/context` uses the authenticated reader's ordinary visibility and pins
-one epoch-validated read snapshot. Card-scoped reads admit one requester-visible
-ref, including an unpinned plan step; a full context read stays bounded. Batches cover aliases, card bodies, metadata,
-plans, and six candidates each for asks, activity and awaiting decisions per card.
-Hidden candidates do not refill.
-
-Without pins, the same route returns a workspace overview: up to 15 open
-initiative cards, ordered by blocked/review/active/ready/backlog attention then
-recency, plus up to 15 requesting-reader asks, awaiting decisions and recent
-events. Routing indexes admit 64 card IDs, two 16-ID recipient ask windows,
-16 reader decision IDs and 32 event IDs before canonical scoped hydration.
-All partial markers are unconditional; no hidden candidate counts are serialized.
-Selection and projection cost depends on these fixed windows and bounded plan
-fanout, not a workspace scan. The shared denial snapshot has the inherited
-SCA-665 cold admission cost and retains epoch fallback.
-
-`TestPerformancePMCardContext` certifies full HTTP reads on 4096 cards with
-owner/stranger, one/eight pins and all fifteen overview slots filled, dense
-private messages/asks and private decision evidence. The card and workspace
-budgets are separate checked-in JSON files: pinned reads allow 30 SQL calls,
-256 rows and 20,000 warm VM steps; the fifteen-card workspace overview allows
-30 SQL calls, 512 rows and 40,000 warm VM steps. Both keep the inherited
-2,000,000 cold VM admission ceiling. Exact indexed-window query plans
-are recorded under SCA-733. Run:
-
-```sh
-GOMAXPROCS=2 GOFLAGS=-p=1 ANX_PERFORMANCE_TEST=1 go test ./internal/server \
-  -run '^TestPerformancePMCardContext$' -count=1 -timeout=4m -v
-```
+`GET /pm/context`, `TestPerformancePMCardContext` and `internal/server/pm_runtime.go`
+were removed with the built-in PM. Do not reintroduce the route or look for
+`internal/pm`. Card, work and overview reads are the live surfaces.
 
 ## Handled inbox ref projection (SCA-780)
 
@@ -2421,7 +2384,7 @@ ID/handle indexes, loads that event by primary key, then seeks one
 readers batch only their admitted asks in chunks of at most 200; each chunk
 adds one query and at most one row per ask. Batch asks remain capped at ten.
 There is no history scan, read-time rewrite, per-row query or new polling loop.
-Original event history remains immutable; Decide/inbox overlay only the seven
+Original event history remains immutable; Inbox overlays only the seven
 allowed presentation fields and the audit metadata. Plain event GET/export
 continues to expose canonical original events and separate revision events.
 
@@ -2707,15 +2670,14 @@ A candidate owner uses the actor unique index, card point authorization and
 indexed existence probes for recent token, event or presence activity. Fallback
 admits at most 200 human identities through `idx_agents_active_humans` and checks
 existing card visibility. It adds responsibility only. State inherits the
-card, current ask and human-owned PM thread; position views contain only traversal
-keys. PM asks target a selected active human, whose owned thread constrains their
-audience; random event/thread IDs and atomic episode state prevent preclaim attacks.
+card and current ask; position views contain only traversal
+keys. Asks target a selected active human. Random event/thread IDs and atomic
+episode state prevent preclaim attacks.
 
-PM health reads its registered presence by primary key, then seeks the latest
-expired and successful turn creation times using `pm_records_health_expired` and
-`pm_records_health_success` (workspace, selected actor, status, failure kind,
-creation time). It returns a boolean, never historical turn content. New PM indexes
-are installed with the existing PM store schema initialization. Migration 136
+The built-in PM health read is gone. `pm_records_health_expired`,
+`pm_records_health_success` and `go test ./internal/pm`
+(`TestPerformanceWatcherPMHealthReads`) were removed with that package. Do not
+recreate them. Watcher receipt health above is the live path. Migration 136
 creates empty clock state/cursor and compact loop/receipt position tables. No new
 expression index traverses canonical events or metadata. Backfill walks the
 existing partial `idx_brief_loop_annotated_recent` and `idx_events_run_subject_ts`
@@ -2737,22 +2699,11 @@ ANX_PERFORMANCE_TEST=1 ./scripts/slot run tests -- go test -C core ./internal/st
   -run '^TestPerformanceStartupAndMigrations$' -count=1 -v -timeout=10m
 ```
 
-The PM signal is separately gated by `pm/testdata/health_read_budget.json` with
-4,096 old turns: at most two queries, two rows, 1,500 VM steps and zero full
-scans. Creation order, rather than deadline order, prevents a previously
-successful long-timeout turn from hiding a newer short-timeout expiry. Removing
-the UTC Z suffix before indexed comparison preserves fractional-second order.
-
-```sh
-ANX_PERFORMANCE_TEST=1 ./scripts/slot run tests -- go test -C core ./internal/pm \
-  -run '^TestPerformanceWatcherPMHealthReads$' -count=1 -v -timeout=5m
-```
-
 Alarm mutations acquire optional quota serialization before the SQLite writer,
 matching ordinary mutations. Nested event and attention replay calls retain that
 ownership; they still enforce quota limits and roll back the entire alarm on a
-rejection. Quota-enabled tests cover agent placements, PM asks/recovery and
-concurrent ordinary idempotent writes without lock inversion.
+rejection. Quota-enabled tests cover agent placements and concurrent ordinary
+idempotent writes without lock inversion.
 
 On 2026-11-10, `TestPerformanceWatcherHealthReleasedUpgrade` measured genuine
 schema-135 → 136 readiness at **119.8 ms** (unchanged 90-second budget) and

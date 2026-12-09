@@ -13,20 +13,11 @@
 import { get, writable } from "svelte/store";
 import { PINS_OPERATION } from "$lib/dashboardPins.js";
 import { mutationFailure } from "$lib/mutationStatus.js";
-import {
-  NOT_A_DECISION,
-  RULING_CONFIRM,
-  RULING_CREATE,
-  RULING_REVOKE,
-  SKIP,
-  SKIP_MANY,
-} from "$lib/standingRulingSend.js";
 import { POLICY_OPERATIONS } from "$lib/askPolicySend.js";
 
 export const KNOWN_OPERATIONS = Object.freeze(
   new Set([
     ...POLICY_OPERATIONS,
-    "inbox.controls",
     "events.lifecycle",
     "docs.lifecycle",
     "notifications.settings.set",
@@ -35,12 +26,6 @@ export const KNOWN_OPERATIONS = Object.freeze(
     "cards.patch",
     "asks.reopen",
     PINS_OPERATION,
-    NOT_A_DECISION,
-    RULING_CONFIRM,
-    RULING_CREATE,
-    RULING_REVOKE,
-    SKIP,
-    SKIP_MANY,
     "work.move",
     "work.group",
     "work.fold",
@@ -64,6 +49,20 @@ export const KNOWN_OPERATIONS = Object.freeze(
 export const RETIRED_OPERATIONS = Object.freeze({
   "auth.grants.set":
     "Permission changes are no longer saved on this device. Open Access and make this change again.",
+  "inbox.controls":
+    "That inbox action is no longer saved on this device. Open Inbox and do it again.",
+  "inbox.skip":
+    "Skipping a decision is no longer saved on this device. Open the thread in Inbox.",
+  "inbox.skip_many":
+    "Skipping decisions is no longer saved on this device. Open Inbox.",
+  "asks.not_a_decision":
+    "Sending an ask back is no longer saved on this device. Open the thread in Inbox.",
+  "rulings.create":
+    "Saving a standing ruling from this device is no longer sent. Open Ask Policy if you still want it.",
+  "rulings.revoke":
+    "Revoking a ruling from this device is no longer sent. Open Ask Policy.",
+  "rulings.confirm":
+    "Confirming a ruling from this device is no longer sent. Open Ask Policy.",
 });
 
 /**
@@ -109,14 +108,13 @@ export function stampFailure(failure, key) {
 }
 
 /**
- * Retry for a skip never writes "pending" outside the send lock: an older
- * tab that lacks the operation would claim the row and fail it again. The
- * key waits here, in memory, and the next hold of the lock sends it.
+ * A retry of a row an older tab gave up on never writes "pending" outside
+ * the send lock: that tab would claim the row and fail it again. The key
+ * waits here, in memory, and the next hold of the lock sends it.
  */
 const retrying = new Set();
 const sentHere = new Set();
-export const retryInLock = (entry) =>
-  [SKIP, SKIP_MANY].includes(entry?.operation) || revivable(entry);
+export const retryInLock = (entry) => revivable(entry);
 export const requestRetry = (key) => void retrying.add(key);
 export const retryRequested = (entry) => retrying.has(entry?.key);
 

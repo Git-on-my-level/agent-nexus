@@ -16,7 +16,7 @@
     actorRegistry,
     principalRegistry,
   } from "$lib/actorSession";
-  import { formatAbsoluteDateTime } from "$lib/formatDate";
+  import { formatAbsoluteDateTime } from "$lib/time/format.js";
   import { safeSourceHref, sourceLabel } from "$lib/work/presentation.js";
 
   /**

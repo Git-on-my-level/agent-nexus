@@ -16,7 +16,7 @@
     lookupActorDisplayName,
     principalRegistry,
   } from "$lib/actorSession";
-  import { formatTimestamp } from "$lib/formatDate";
+  import { formatTimestamp } from "$lib/time/format.js";
   import Time from "$lib/time/Time.svelte";
   import ArchiveButton from "$lib/components/ArchiveButton.svelte";
   import RefLink from "$lib/components/RefLink.svelte";

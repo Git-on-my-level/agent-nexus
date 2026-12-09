@@ -6,7 +6,7 @@ import AnxRefPreview from "../../src/lib/components/AnxRefPreview.svelte";
 import {
   refResolveExample,
   refResolveExampleRequest,
-} from "../../src/lib/fixtures/refResolveExample.js";
+} from "../fixtures/refResolveExample.js";
 import { indexResolvedRefs, refChipModel } from "../../src/lib/refResolve.js";
 
 const resolved = indexResolvedRefs(refResolveExample, refResolveExampleRequest);

@@ -154,7 +154,6 @@ export function failureSubject(operation = "") {
   if (["cards.move", "work.move"].includes(operation)) return "move";
   const named = {
     "cards.patch": "assignment",
-    "inbox.controls": "inbox action",
     "events.lifecycle": "event action",
     "docs.lifecycle": "document action",
     "topics.patch": "topic edit",

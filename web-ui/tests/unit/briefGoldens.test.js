@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /**
- * I1 and I7. Decide and Watch render from the one shared `brief.v1` fixture
+ * I1 and I7. Watch renders from the one shared `brief.v1` fixture
  * (`contracts/fixtures/brief/brief.v1.json`, the same fixture the
- * `anx orient --json` golden reads). A brief schema change regenerates both
- * goldens in one run: `pnpm -C web-ui exec vitest run tests/unit/briefGoldens.test.js -u`.
+ * `anx orient --json` golden reads). A brief schema change regenerates the
+ * golden in one run: `pnpm -C web-ui exec vitest run tests/unit/briefGoldens.test.js -u`.
  */
 import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readable, writable } from "svelte/store";
+import { readable } from "svelte/store";
 
 vi.mock("$app/stores", () => ({
   page: readable({
@@ -15,28 +15,10 @@ vi.mock("$app/stores", () => ({
     params: { organization: "acme", workspace: "main" },
   }),
 }));
-vi.mock("$lib/inboxResponseQueue.js", () => ({
-  onInboxResponseCommitted: vi.fn(() => () => {}),
-  queueInboxResponse: vi.fn(),
-  captureInboxResponseBinding: vi.fn(),
-  editInboxResponse: vi.fn(),
-  retryInboxResponse: vi.fn(),
-  inboxResponseFailures: writable({}),
-  inboxResponseOverlay: writable({}),
-  inboxUnsentResponses: writable([]),
-}));
-vi.mock("$lib/actions/durableDraft.js", () => ({
-  durableDraft: () => ({ update() {}, destroy() {} }),
-}));
 
-import DecisionCard from "../../src/lib/components/decide/DecisionCard.svelte";
 import InitiativeRollupList from "../../src/lib/components/watch/InitiativeRollupList.svelte";
 import { watchRows } from "../../src/lib/watchList.js";
-import {
-  BRIEF_COMPUTED_FIELDS,
-  normalizeBrief,
-  sortDecisions,
-} from "../../src/lib/brief.js";
+import { BRIEF_COMPUTED_FIELDS, normalizeBrief } from "../../src/lib/brief.js";
 import { lintComputed } from "./briefLint.js";
 import fixture from "../../../contracts/fixtures/brief/brief.v1.json";
 
@@ -68,7 +50,7 @@ function textOf(root) {
 
 afterEach(cleanup);
 
-describe("brief.v1 fixture renders Decide and Watch (I7)", () => {
+describe("brief.v1 fixture renders Watch (I7)", () => {
   it("carries default promises and principal-owned digest fields in the shared contract", () => {
     expect(BRIEF_COMPUTED_FIELDS.has("daily_digest")).toBe(true);
     for (const field of ["ref", "title", "reason"]) {
@@ -91,18 +73,6 @@ describe("brief.v1 fixture renders Decide and Watch (I7)", () => {
     });
   });
 
-  it("Decide golden", async () => {
-    const lines = [];
-    for (const decision of sortDecisions(brief.decisions)) {
-      const { container } = render(DecisionCard, { decision, now: NOW });
-      lines.push(textOf(container));
-      cleanup();
-    }
-    await expect(lines.join("\n---\n") + "\n").toMatchFileSnapshot(
-      "goldens/decide.brief.v1.txt",
-    );
-  });
-
   it("Watch golden", async () => {
     const { container } = render(InitiativeRollupList, watchProps);
     await expect(textOf(container) + "\n").toMatchFileSnapshot(
@@ -115,14 +85,6 @@ describe("computed-source lint (I1)", () => {
   it("the Watch list", () => {
     const { container } = render(InitiativeRollupList, watchProps);
     expect(lintComputed(container)).toEqual([]);
-  });
-
-  it("every Decide row", () => {
-    for (const decision of brief.decisions) {
-      const { container } = render(DecisionCard, { decision, now: NOW });
-      expect(lintComputed(container), decision.ref).toEqual([]);
-      cleanup();
-    }
   });
 
   it("flags unattributed computed text", () => {

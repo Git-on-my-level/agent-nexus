@@ -9,7 +9,7 @@ function assertTypedRef(refValue) {
 
 describe("dev seed fixtures", () => {
   it("exposes topic, board, card, and clean artifact seed views", async () => {
-    const mod = await import("../../src/lib/devSeedData.js");
+    const mod = await import("../fixtures/devSeedData.js");
     const seed = mod.getDevSeedData();
 
     expect(seed.topics[0]).toMatchObject({
@@ -76,7 +76,7 @@ describe("dev seed fixtures", () => {
   });
 
   it("normalizes topic related_refs into typed refs", async () => {
-    const mod = await import("../../src/lib/devSeedData.js");
+    const mod = await import("../fixtures/devSeedData.js");
     const seed = mod.getDevSeedData();
 
     seed.topics.forEach((topic) => {
@@ -89,7 +89,7 @@ describe("dev seed fixtures", () => {
   });
 
   it("maps mock-style thread ids to topic refs", async () => {
-    const mod = await import("../../src/lib/devSeedData.js");
+    const mod = await import("../fixtures/devSeedData.js");
     expect(mod.mockTopicRefFromThreadId("thread-summer-menu")).toBe(
       "topic:summer-menu",
     );
@@ -99,7 +99,7 @@ describe("dev seed fixtures", () => {
   });
 
   it("keeps decision lifecycle seed events thread-anchored with optional topic refs", async () => {
-    const mod = await import("../../src/lib/devSeedData.js");
+    const mod = await import("../fixtures/devSeedData.js");
     const seed = mod.getDevSeedData();
     const eventIds = new Set(["evt-price-003", "evt-price-008"]);
 
@@ -115,7 +115,7 @@ describe("dev seed fixtures", () => {
 
   it("rejects unknown thread: refs and orphan thread_id fields in dev seeds (static scan)", async () => {
     const { listDevSeedThreadRefViolations } =
-      await import("../../src/lib/devSeedData.js");
+      await import("../fixtures/devSeedData.js");
     const { getDevSeedScenarioConfig, listDevSeedScenarioNames } =
       await import("../../scripts/dev-seed-scenarios.mjs");
 
@@ -132,7 +132,7 @@ describe("dev seed fixtures", () => {
 
   it("resolves every seeded inbox card/topic/document subject_ref", async () => {
     const { listDevSeedInboxSubjectRefViolations } =
-      await import("../../src/lib/devSeedData.js");
+      await import("../fixtures/devSeedData.js");
     const { getDevSeedScenarioConfig, listDevSeedScenarioNames } =
       await import("../../scripts/dev-seed-scenarios.mjs");
 

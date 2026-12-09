@@ -13,7 +13,6 @@ import {
   supportsNeedsContext,
   taskOutcomeModel,
 } from "../../src/lib/askDelivery.js";
-import { buildInboxRows, inboxRowBadge } from "../../src/lib/inboxMailbox.js";
 
 const NOW = Date.parse("2026-10-09T12:00:00.000Z");
 
@@ -469,36 +468,6 @@ describe("linking names the ask already backed with evidence", () => {
   it("returns the body unchanged when there is no evidence", () => {
     expect(linkifyAskEvidence("plain", { refs: [], links: [] })).toBe("plain");
     expect(linkifyAskEvidence("", evidence, { hrefFor })).toBe("");
-  });
-});
-
-describe("a handled context request in the Inbox list", () => {
-  const openAsk = (overrides = {}) => ({
-    id: "inbox-1",
-    kind: "ask",
-    title: "Pick a rollout",
-    subject_ref: "card:anx-7",
-    thread_id: "t-1",
-    related_refs: ["thread:t-1"],
-    response_proposals: ["Proceed"],
-    ...overrides,
-  });
-
-  it("badges an ask that was sent back for context", () => {
-    expect(
-      inboxRowBadge({ kind: "inbox", item: { outcome: "needs_context" } }, NOW),
-    ).toEqual({ label: "Sent back for context", tone: "neutral" });
-    expect(
-      inboxRowBadge({ kind: "inbox", item: { outcome: "answered" } }, NOW),
-    ).toBeNull();
-  });
-
-  it("never folds an open ask on a stale flag, which core no longer projects", () => {
-    const rows = buildInboxRows({
-      inboxItems: [openAsk({ is_stale: true }), openAsk({ id: "inbox-2" })],
-      now: NOW,
-    });
-    expect(rows.map((row) => Boolean(row.stale))).toEqual([false, false]);
   });
 });
 

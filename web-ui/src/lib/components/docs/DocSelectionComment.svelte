@@ -1,5 +1,5 @@
 <script>
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import { isSelectionInside, selectionPillPosition } from "./docSelection.js";
 
   /**

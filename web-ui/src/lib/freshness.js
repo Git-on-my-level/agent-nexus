@@ -22,7 +22,7 @@
  */
 
 import { formatAge } from "./ageBadge.js";
-import { formatAbsoluteDateTime } from "./formatDate.js";
+import { formatAbsoluteDateTime } from "./time/format.js";
 
 const HOUR_MS = 3_600_000;
 

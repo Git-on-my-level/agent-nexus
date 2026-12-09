@@ -21,7 +21,7 @@ type planStore interface {
 
 func planVisibility(r *http.Request, opts handlerOptions) func(string, string) bool {
 	return func(threadID, privateOwner string) bool {
-		return canAccessPMThread(r, opts, map[string]any{"id": threadID, "pm_actor_id": privateOwner})
+		return canAccessPrivateThread(r, opts, map[string]any{"id": threadID, "pm_actor_id": privateOwner})
 	}
 }
 
@@ -46,7 +46,7 @@ func requirePlanCardAccess(w http.ResponseWriter, r *http.Request, opts handlerO
 		return false
 	}
 	if len(cards) == 0 {
-		denyPMNotFound(w, "card")
+		denyPrivateNotFound(w, "card")
 		return false
 	}
 	return true

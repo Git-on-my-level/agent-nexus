@@ -1,4 +1,4 @@
-import { formatTimestamp } from "$lib/formatDate";
+import { formatTimestamp } from "$lib/time/format.js";
 
 /**
  * Artifacts offered as evidence for a Done move, from a `listArtifacts`

@@ -6,11 +6,9 @@ import {
   isKnownOperation,
   revivable,
 } from "../../src/lib/outboxOperations.js";
-import * as standing from "../../src/lib/standingRulingSend.js";
 import * as askPolicy from "../../src/lib/askPolicySend.js";
 import { PINS_OPERATION } from "../../src/lib/dashboardPins.js";
 
-const { SKIP, SKIP_MANY } = standing;
 const source = (file) =>
   readFileSync(new URL(`../../src/lib/${file}`, import.meta.url), "utf8");
 
@@ -30,33 +28,24 @@ describe("operations this build can send", () => {
       expect(KNOWN_OPERATIONS.has(operation), operation).toBe(true);
     // And the reverse: nothing is claimed that no sender handles, or a tab
     // would take work it cannot send, the failure this list exists to stop.
-    const standingHandled = [
-      ...source("standingRulingSend.js").matchAll(
-        /entry\.operation === ([A-Z_]+)\)/g,
+    const policyHandled = [
+      ...source("askPolicySend.js").matchAll(
+        /entry\.operation === ([A-Z_]+)\b/g,
       ),
-    ].map((match) => standing[match[1]]);
-    // The ask-policy sender handles its own operations the same way.
-    standingHandled.push(
-      ...[
-        ...source("askPolicySend.js").matchAll(
-          /entry\.operation === ([A-Z_]+)\b/g,
-        ),
-      ].map((match) => askPolicy[match[1]]),
-    );
-    expect(standingHandled).toContain(SKIP_MANY);
-    const handled = new Set([...named, ...standingHandled]);
+    ].map((match) => askPolicy[match[1]]);
+    const handled = new Set([...named, ...policyHandled]);
     if (/entry\.operation === PINS_OPERATION/.test(outbox))
       handled.add(PINS_OPERATION);
     for (const operation of KNOWN_OPERATIONS)
       expect(handled.has(operation), operation).toBe(true);
-    expect(isKnownOperation(SKIP)).toBe(true);
-    expect(isKnownOperation(SKIP_MANY)).toBe(true);
+    expect(isKnownOperation("events.create")).toBe(true);
+    expect(isKnownOperation("inbox.skip")).toBe(false);
     expect(isKnownOperation("from.a.newer.build")).toBe(false);
   });
 
   it("revives only rows an older tab gave up on for lack of the operation", () => {
     const stuck = {
-      operation: SKIP,
+      operation: "events.create",
       state: "attention",
       failure: { detail: UNKNOWN_OPERATION },
     };

@@ -16,7 +16,8 @@
   import Button from "$lib/components/Button.svelte";
   import { formatShortcut } from "$lib/keyboardHints.js";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
-  import ProvenanceBadge from "$lib/components/ProvenanceBadge.svelte";
+  import ProvenanceChip from "$lib/components/ProvenanceChip.svelte";
+  import { topicProvenanceModel } from "$lib/provenanceUtils.js";
   import RefLink from "$lib/components/RefLink.svelte";
   import { buildTopicPatch } from "$lib/topicPatch";
   import { buildPrimitiveRefRoutes } from "$lib/refLinkModel";
@@ -380,7 +381,7 @@
       {/if}
 
       <div class="border-t border-line-subtle px-4 py-2.5">
-        <ProvenanceBadge provenance={topic.provenance} />
+        <ProvenanceChip model={topicProvenanceModel(topic.provenance)} />
       </div>
     </div>
 

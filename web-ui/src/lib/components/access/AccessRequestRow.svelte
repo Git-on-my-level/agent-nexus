@@ -7,10 +7,10 @@
     requestedGrants,
   } from "$lib/accessGrant.js";
   import { grantInfo } from "$lib/authAdminModel.js";
-  import { formatWait } from "$lib/inboxMailbox.js";
+  import { formatWait } from "$lib/formatWait.js";
   import ActorAvatar from "$lib/components/ActorAvatar.svelte";
   import Button from "$lib/components/Button.svelte";
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import Time from "$lib/time/Time.svelte";
 
   /**

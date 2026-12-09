@@ -5,7 +5,6 @@ import {
   findAgentSummary,
   lookupActorDisplayName,
 } from "../../src/lib/actorSession.js";
-import { buildInboxRows } from "../../src/lib/inboxMailbox.js";
 
 const CODEX = {
   id: "agent-codex",
@@ -36,23 +35,5 @@ describe("derived agent names", () => {
     expect(findAgentSummary("actor:actor-codex", [CODEX])).toBe(CODEX);
     expect(findAgentSummary("codex.workstation-a", [CODEX])).toBe(CODEX);
     expect(findAgentSummary("someone", [CODEX])).toBeNull();
-  });
-
-  it("prefers the agent name over the requester label on Inbox rows", () => {
-    const [row] = buildInboxRows({
-      inboxItems: [
-        {
-          id: "inbox:ask:t:e1",
-          kind: "ask",
-          title: "Ship?",
-          requester_actor_id: "actor-codex",
-          requester_label: "Leo Park",
-          related_refs: [],
-          response_proposals: ["Yes"],
-        },
-      ],
-      agentName: (id) => (id === "actor-codex" ? "codex on workstation-a" : ""),
-    });
-    expect(row.requester.name).toBe("codex on workstation-a");
   });
 });

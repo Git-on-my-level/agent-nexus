@@ -21,31 +21,15 @@ The schema of objects is defined by `../contracts/anx-schema.yaml`.
   already applied. Work annotation patches use the same uncertain-outcome code
   and require verifying the current annotation state before another mutation.
   Diagnostics log wrapped error types and SQLite codes without submitted values.
-- Direct decision creation returns 201 for a new decision and 200 for an identical proposal replay from a human proposer. Legacy turn-path proposals also used 200. Replays include response-only `replayed: true` and, when no longer awaiting_answer, `replayed_terminal_status`. No new decision is created. Ordinary reads omit replay fields.
-- Decision responses expose read-only `deliverable` and `delivery_path`, derived from the same scope/source executor registry as action availability. Paths include `nexus`, future configured source routes such as `github`, and `none` for unavailable routes (`configured` for older unnamed integrations). Availability does not imply approval or a valid source revision.
-- Identical awaiting proposal intent (same approver, work, scope, instruction, payload, and target revision) from a human proposer reuses the original decision with 200 without changing authorship. Non-human principals are rejected with `403 forbidden` before proposal creation. The `human_proposal_pending` code is retained for compatibility with the removed agent-propose path and is not returned by current servers. Human proposals may supersede changed human proposals for the same approver, work, and scope.
-- Fresh approval checks current work before recording any answer or action. Stale, missing, already-at-target, or unreadable work returns `409 source_revision_changed` with `details.approved_revision`, `details.current_revision` (null if unavailable), and `details.reason` (`revision_changed`, `work_missing`, `already_at_target`, or `work_read_failed`). Declines remain allowed, and identical recorded answers replay with 200 regardless of subsequent work changes; conflicting answers still return 409. The fresh-approval message starts "Proposal target has changed (proposed at …)" and asks the owner to decline or wait for a fresh proposal; dispatch retains its approved-revision wording and independently rechecks the revision.
-- Every `source_revision_changed` error on answer, dispatch, or reconcile includes `details.origin_kind` and `details.proposed_by`, copied from the decision (empty strings for legacy absent provenance). Dispatch revision mismatches include `reason: revision_changed`, the approved revision, and the observed current revision, while preserving the unsent failed attempt and receipt.
-- Missing-work reconciliation returns `409 source_revision_changed` with `reason: work_missing` and the message "Nothing was delivered for this approval: the task it refers to no longer exists, so there is nothing to read back." Unsent failed actions whose work exists retain "Nothing has been delivered yet, so there is nothing to read back". These refusals do not mutate durable state.
-- Dispatch against missing/trashed/purged work records an unsent failed attempt for a pending action and still returns `409 source_revision_changed` with reason `work_missing`. Receipt detail is "The task this approval refers to no longer exists (trashed or purged); nothing was sent". The owner can acknowledge the failed action. Reconciliation never resurrects it; transient `work_read_failed` errors leave durable state unchanged.
-- Temporary principal authorization lookup failures return `503 unavailable` with "PM capability is not configured: principal authorization could not be read; retry the request"; unknown and revoked principals remain forbidden. No proposal is recorded on lookup failure.
-- Decision responses derive `work_missing`, `target_current` (`target_revision == Work.decision_revision`), and `already_at_target` (nonempty `payload.phase == Work.phase`) from current work, without storing these flags. Missing work remains visible in decision/action lists and pages; `can_answer`, `target_current`, and `already_at_target` are false. Only the owning human can decline or acknowledge/close its actions; approval, new proposals, and dispatch still require existing work. Transient lookup failures (or an unavailable work reader) are not classified as missing work: `work_missing` and `can_answer` are false, while `target_current` and `already_at_target` are explicitly null (could not be determined right now). A real revision mismatch still yields `target_current: false`; readable phase comparisons remain boolean. Approval remains refused with `work_read_failed`.
-- All work.phase proposals validate structured payload shape before persistence with the dispatch validation sentence: "Invalid work.phase payload: phase must be supported and resolution_refs are required only for done."
-- Work `version` changes on canonical mutations (phase, fields, annotations, resolution), never refresh/freshness bookkeeping. Copy `Work.decision_revision` exactly into proposal `target_revision`: nonempty `source.revision` for external work, otherwise `<work_metadata.version>.<head_revision_number>` with decimal components. Both metadata-only mutations and card content revisions change the fallback fence. Successful external reads with a new source revision change this fence; failed reads do not. Work list/get projections and dispatch use the same rule.
+- The built-in PM product is removed. Its context, decision and action routes, and its propose and approve operations, do not exist and must not be reintroduced. Human decisions are asks answered on an Inbox thread (`POST /inbox/threads/{thread_id}/decide`, `POST /inbox/{inbox_id}/respond`) or standing rulings. Ask policy is in [Workspace ask policy](../../docs/ask-policy.md).
+- Work `version` changes on canonical mutations (phase, fields, annotations, resolution), never refresh/freshness bookkeeping. Work list and get expose `decision_revision`: a nonempty external `source.revision`, otherwise `<work_metadata.version>.<head_revision_number>`.
 - Work relation objects preserve additional metadata, including migration digests and notes. Invalid shapes, kinds, and unresolved workspace refs return `400 invalid_request` with `relations` guidance. Unmapped work-store failures return `500 internal_error` and a generated `X-Request-ID`; server logs include the same ID, error types, a database code when available, and an error fingerprint. Arbitrary error text and request bodies, headers, paths, and queries are excluded to protect credentials. New event handles combine a readable type prefix with a digest of event identity, so a long-running collector cannot exhaust a per-type numeric suffix limit. Existing event refs remain valid.
-- Native `work.phase` and `work.annotate` dispatches read the canonical Nexus store after commit. Matching outcomes return `verified`, `independently_verified: true`, and evidence refs immediately; external executor reports remain `source_reported` until independent verification.
-- New proposals do not accept a caller-supplied `origin`; channel origin delivery was removed with the built-in PM product. Durable decisions retain legacy `origin` provenance for reads. `pm.propose` and `pm.approve` are human-only; agents support PM work through orient, triage, `anx ask` recommendations, and card updates. The `human_proposal_pending` code is retained for compatibility with the removed agent-propose path.
-- Superseded decisions expose `superseded_by_proposed_by` and `superseded_by_origin_kind` from the replacement, mirroring the replacement's `supersedes_*` attribution. Unknown legacy attribution is omitted.
 
 - Mutating requests require caller identity:
   - Mutating requests require `Authorization: Bearer <access_token>`.
   - Authenticated callers MAY omit `actor_id`; core infers it from the bearer token principal.
   - If authenticated callers provide `actor_id`, it MUST match the authenticated principal mapping.
-- Decide endpoints use core authentication: missing credentials return `401 auth_required`; malformed, expired, invalid, or revoked tokens return `401 invalid_token`, with the standard `recoverable` and `hint` fields. Authorization failures remain `403`.
 - `POST /rulings/{ruling_id}/confirm` accepts optional `expected_content_digest` and `expected_status` preconditions. Core checks them inside the write transaction and returns `409 ruling_changed` for revised content or `409 ruling_already_decided` for a different lifecycle state. A changed supersession target returns `409 ruling_relation_changed`. A matching request key still replays its original success. Use `GET /brief/decisions/ruling:{ruling_id}` to review the current ruling after a conflict.
-- Decide `work.phase` done proposals require every `payload.resolution_refs` entry to resolve to a non-trashed record in this workspace, plus at least one artifact or event. Missing evidence returns `400 invalid_request` naming the ref. Dispatch repeats validation; vanished evidence produces a durable failed action with a cause in `receipt.detail` and no `attempts.sent_at`. Canonical card create/update/move also validate evidence inside the write transaction. Revision refs require a live parent and content artifact; archived records remain valid.
-- Decision responses include read-only `payload.resolution: [{ref, kind, title_or_summary, exists}]`. This is a current read projection, never accepted as input or persisted as approval parameters. Sending it returns `400 invalid_request` naming `payload.resolution is read-only; send payload.resolution_refs`; request schemas and generated help expose only phase and resolution_refs. Missing/trashed evidence has an empty summary and `exists: false`; unavailable lookups conservatively project the same result. Titles/summaries are bounded to 240 characters plus an ellipsis.
-- `POST /pm/actions/{action_id}/acknowledge` with `{}` lets only the decision's human actor handle a failed action, an unknown action whose current read-back is unavailable or inconclusive, or a `pending_delivery` action with `deliverable: false`. Closing an undelivered pending request retains the approval, sets `closed_without_delivery: true`, and records `Closed without delivery: no delivery path is configured for GitHub; nothing was sent.` in `receipt.detail` (substituting the actual source). Transient preflight errors cannot establish that nothing was sent. This action remains undeliverable even if routing becomes available; only a fresh proposal and approval can deliver it. A read-back that can advance returns `409 conflict` and requires reconciliation first; other ineligible states also return `409`. Acknowledgement sets visible status `acknowledged`, `acknowledged_by`, and `acknowledged_at`, is idempotent, and preserves the receipt and attempts. Later reconcile calls preserve this human handling. Clients group it under Handled; it does not assert source delivery.
 - All timestamps are ISO-8601 strings.
 - Objects MUST preserve unknown fields (additive evolution), except explicitly closed request schemas such as session registration and task participation, which reject unknown fields to keep runtime transcripts and credentials outside this surface.
 - `refs` values MUST be typed ref strings per `ref_format`.
@@ -187,7 +171,7 @@ A link in a filed batch's shared context covers its members.
 The authenticated requesting agent can withdraw an open ask through `POST /events`
 with a `human_attention_withdrawn` event. Pass the ask's event ID and ref and a
 short audit reason. Core derives the withdrawal actor and canonical refs. The
-withdrawal closes the Decide item and leaves the request and human answer
+withdrawal closes the Inbox item and leaves the request and human answer
 history intact. An existing resolution returns 409. With a request key, the
 withdrawal and replay receipt commit together.
 
@@ -202,7 +186,7 @@ clean warnings in production, the default will flip to `enforce`.
 
 Inbox list/detail and brief decision reads expose stored links followed by
 labelled evidence, deduplicated by normalized URL. This works for evidence on
-legacy asks and uses already-hydrated data. Decide can also link old prose
+legacy asks and uses already-hydrated data. Inbox can also link old prose
 and readable card refs without altering the original event.
 
 ## Answer identity and saved retries
@@ -348,7 +332,7 @@ Report hydration joins cards, metadata, latest good/attempt observations, board 
 ## Computed card summaries
 
 Card and Work read payloads, Overview work and initiatives, native report cards,
-PM context cards and topic card bundles include `work_summary`, using the shared
+and topic card bundles include `work_summary`, using the shared
 `WorkSummary` contract. Card previews from `POST /refs/resolve` use `summary`
 for this object. Inbox list/get responses include visible card previews in
 `related_cards`; at most 50 distinct card refs are resolved per response and
@@ -407,10 +391,11 @@ the shared summary. Native movement includes meaningful card/metadata updates.
 
 ## Executive Overview and workspace dashboard
 
-`GET /overview` is the shared projection behind the web UI and `anx overview
---json`. It returns Needs you (open asks, actionable PM decisions, blocked work
-and human next actors), the selected dashboard, open initiatives with Markdown
-checklist progress, active work records/counts, and agent presence. Archived
+`GET /overview` is the shared projection behind `anx overview --json` and a
+legacy read. The web UI's Watch screen uses `GET /brief` and `GET /watch/trends`;
+`/overview` redirects there. It returns Needs you (blocked work and work whose
+next actor is a human, linking to Inbox), the selected dashboard, open initiatives
+with Markdown checklist progress, active work records/counts, and agent presence. Archived
 cards, boards and topics do not contribute. Initiatives share the live report
 projection: `progress.done/total`, `needs[]`, phase, board and update time.
 The browser opens each card using its typed ref. Each initiative also contains
@@ -434,10 +419,10 @@ reads also expose the digest under `work_summary.steps`.
 The projection reads at most 100 open and 100 closed active-lifecycle candidate
 cards for completion digests, reuses the report batch privacy context, and
 declares `truncated` on work and initiatives when more candidates exist.
-Counts refer to the visible bounded set. Needs you also declares `truncated`
-when work, inbox or its 100 actionable PM decision candidates exceed their
-windows. Agent presence samples at most 100 visible identities. Use the work,
-inbox and PM collection endpoints to continue through their pages.
+Counts refer to the visible bounded set. Needs you is taken from that same
+bounded work page; there is no PM decision collection on this route. Agent
+presence samples at most 100 visible identities. Continue through `GET /work`
+and Inbox thread pages.
 
 `GET /watch/trends?group=decisions|initiatives|loops&range=7d|30d|90d` returns
 one group of `watch_trends.v1`: `{schema,group,generated_at,range_days,bucket,
@@ -477,14 +462,15 @@ advance the baseline. A first visit (or unauthenticated dev read) has null since
 and empty items; anonymous reads never share stored visit state.
 
 Digest items have kind, ref, title, optional step_id and optional ts. Kinds are
-`step_completed`, `initiative_past_promise`, `ask_answered` and
-`decision_created`. Steps and promise state are net changes against previously
+`step_completed`, `initiative_past_promise` and
+`ask_answered`. Steps and promise state are net changes against previously
 visible statuses, including time-only promise misses and steps of now-closed cards.
-Newly visible cards do not invent transitions. Answers are canonical events
-and new decisions are ordinary permission-filtered PM records in
-`(since,generated_at]`; private answer/decision text is never copied. Reads
+Newly visible cards do not invent transitions. Answers are canonical
+`human_attention_responded` events in
+`(since,generated_at]`; private answer text is never copied. The digest does
+not emit decision records from the removed PM product. Reads
 recheck current resource visibility. The digest caps output at 100 and each
-answer/decision candidate read at 200, with `truncated` for any reached limit.
+answer candidate read at 200, with `truncated` for any reached limit.
 Answer subjects share a 4,000-distinct-ref budget, resolved in batches of at most
 200; an answer requiring omitted subjects is excluded and sets `truncated`.
 Card, board, event and subject access is applied before candidate budgets.
@@ -496,8 +482,8 @@ pin. The selection survives restarts. An archived, deleted or unreadable pin
 falls back to the newest valid active report; the pin remains available for clearing.
 
 `GET /work` also returns `archived_refs` for card aliases excluded by card or
-parent-board or project-topic lifecycle. Inbox clients use these to exclude related PM activity
-from Watching. Archived resources remain accessible through explicit lifecycle
+parent-board or project-topic lifecycle. Inbox clients use these to exclude activity
+on archived cards from Watching. Archived resources remain accessible through explicit lifecycle
 list reads and the web UI Archive view. Watching groups all card edits by their
 board and orders asks/answers and done/blocked transitions before routine edits.
 
@@ -527,9 +513,9 @@ A card carries at most one work lease: who (an opaque `owner` id such as an exec
 - `GET /cards/{card_id}/lease` (`anx lease show`): `{"lease":{card_ref,state,owner,epoch,holder_actor_id,ttl_seconds,acquired_at,renewed_at,expires_at,released_at,remaining_seconds,server_time}}`. `state` is `none`, `held`, `expired` or `released`, computed from the server clock on every read. One card seek plus one `card_leases` primary-key seek.
 - `POST /cards/{card_id}/lease/acquire` (`anx lease acquire`): body `{owner, ttl_seconds (60..604800), reason?, if_epoch?}`. Another owner's unexpired lease returns `409 lease_held` with `error.details {owner, epoch, expires_at, state, holder_actor_id}`. The same owner re-acquiring extends the lease in the same epoch; any other acquisition starts epoch+1. `if_epoch` mismatch returns `409 conflict`. Archived or trashed cards return `400 invalid_request`.
 - `POST /cards/{card_id}/lease/renew` (`anx lease renew`): body `{owner, ttl_seconds?}` (default: the lease's TTL). `409 lease_held` (other owner), `409 lease_expired` (the caller's lease passed `expires_at`; re-acquire for a new epoch) or `409 lease_not_held`.
-- `POST /cards/{card_id}/lease/release` (`anx lease release`): body `{owner, reason?, handoff_to?, ttl_seconds?}`. Releasing a free lease returns `changed:false`; another owner's unexpired lease returns `409 lease_held`. With `handoff_to` the owner's lease (held, or its own untaken expired lease) moves to that owner under epoch+1 in the same transaction (`ttl_seconds` only with `handoff_to`; default the released TTL), recorded as `card_lease_released` then `card_lease_acquired`; a free lease returns `409 lease_not_held`. A release without hand-off on live work (in_progress, or an open `--next` promise in the brief fold) marks the lease for one `card_unowned` wake to the workspace PM, sent by the lease clock.
+- `POST /cards/{card_id}/lease/release` (`anx lease release`): body `{owner, reason?, handoff_to?, ttl_seconds?}`. Releasing a free lease returns `changed:false`; another owner's unexpired lease returns `409 lease_held`. With `handoff_to` the owner's lease (held, or its own untaken expired lease) moves to that owner under epoch+1 in the same transaction (`ttl_seconds` only with `handoff_to`; default the released TTL), recorded as `card_lease_released` then `card_lease_acquired`; a free lease returns `409 lease_not_held`. A release without hand-off on live work (in_progress, or an open `--next` promise in the brief fold) marks the lease for one `card_unowned` wake to the card's agent assignee, sent by the lease clock.
 
-Mutations return `{"lease":{...},"changed":bool,"event_id":"..."}` and append `card_lease_acquired|renewed|released` to the card timeline in the same transaction. Those event types are rejected on `POST /events`. A core clock (30 s) records `card_lease_expired` once per expired epoch and wakes the card's agent assignee, or the workspace PM, through the durable wake path (a `bridge` delivery). On live work it also sends a `card_unowned` wake (packet `wake_reason: card_unowned`) to the workspace PM, falling back to the agent assignee when no PM can read the card.
+Mutations return `{"lease":{...},"changed":bool,"event_id":"..."}` and append `card_lease_acquired|renewed|released` to the card timeline in the same transaction. Those event types are rejected on `POST /events`. A core clock (30 s) records `card_lease_expired` once per expired epoch and wakes the card's agent assignee through the durable wake path (a `bridge` delivery). On live work it sends a `card_unowned` wake (packet `wake_reason: card_unowned`) to that assignee when the assignee can read the card.
 
 ## Delivery queue and notification settings
 
@@ -799,18 +785,16 @@ backing-thread ownership fields. Partial provenance patches preserve omitted
 notes/extensions; supplying empty notes explicitly clears them. These topic lifecycle actions do not yet have
 original-receipt mode; their receipt audit remains separate.
 
-### Decide read authority inventory
+### Inbox read authority
 
-Decide grants no new private-resource permissions. Direct reads use the same
-owner/inherited-reference policy as an ordinary agent, including generic card,
-thread, event, artifact, inbox and overview routes. Hidden records are filtered
-in SQL before pagination; point reads fail closed.
+Inbox, brief, overview and backing-thread reads grant no new private-resource
+permissions. Direct reads use the same owner/inherited-reference policy as an
+ordinary agent, including generic card, thread, event, artifact, inbox and
+overview routes. Hidden records are filtered in SQL before pagination; point
+reads fail closed.
 
-| Routes (all methods unless specified)                                                                                    | Read authority                                                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `GET /pm/context`                                                                                                        | Authenticated principal, ordinary visibility; 1–50 results.                                                                |
-| `/pm/decisions`, `/pm/decisions/{id}`, `/pm/actions`, `/pm/actions/{id}`                                                 | Ordinary visibility, including inherited private evidence, receipts and live resolution summaries; collections cap at 200. |
-| `/pm/decisions/{id}/answer`, `/pm/decisions/{id}/dispatch`, `/pm/actions/{id}/reconcile`, `/pm/actions/{id}/acknowledge` | Ordinary resource visibility plus existing human approval/action checks, including returned records.                       |
+The built-in PM context, decision and action routes are removed. Do not
+reintroduce them or treat them as an authorization surface.
 
 No new database queries, workspace scans or ownership rebuilds are added by the
 route checks: route dispatch is constant work and existing scoped SQL,
@@ -890,5 +874,5 @@ remain in force; paths, callback commands, prompts, errors and cross-workspace
 identity are never heartbeat fields. Costs/indexes and native budgets are in
 [performance.md](performance.md#host-bridge-presence-migration-107).
 
-The `/attention/visits` and `/attention/changes` endpoints record dashboard visits
-and show changes since the last visit. See [dashboard visits](../../docs/attention.md).
+The `/attention/visits` and `/attention/changes` endpoints are legacy and CLI-only.
+The web UI does not call them. See [dashboard visits](../../docs/attention.md).

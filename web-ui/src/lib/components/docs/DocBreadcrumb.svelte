@@ -1,6 +1,6 @@
 <script>
   import { coreClient } from "$lib/coreClient";
-  import { splitTypedRef } from "$lib/inboxUtils";
+  import { splitTypedRef } from "$lib/typedRef.js";
   import Tag from "$lib/components/page/Tag.svelte";
 
   /**

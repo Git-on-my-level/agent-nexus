@@ -358,10 +358,10 @@ func TestConceptsGuideLayersCardsStoreAndWorkProjection(t *testing.T) {
 		t.Fatalf("expected choosing rule output=%s", output)
 	}
 	if !strings.Contains(output, "`anx ask|review|escalate` is the way to put something in Inbox") {
-		t.Fatalf("expected Inbox vs PM decision guidance output=%s", output)
+		t.Fatalf("expected inbox guidance output=%s", output)
 	}
-	if !strings.Contains(output, "A PM decision is part of a PM conversation and is not an operator request") {
-		t.Fatalf("expected PM decision contrast output=%s", output)
+	if strings.Contains(output, "A PM decision is part of a PM conversation and is not an operator request") {
+		t.Fatalf("stale PM decision sentence still in concepts output=%s", output)
 	}
 }
 

@@ -9,7 +9,7 @@ import {
   parseVisualReport,
   getPanelFreshness,
 } from "../../src/lib/visualReports.js";
-import { visualReportExample } from "../../src/lib/fixtures/visualReportExample.js";
+import { visualReportExample } from "../fixtures/visualReportExample.js";
 
 const cases = JSON.parse(
   readFileSync(

@@ -310,7 +310,7 @@ func handleGetCardTimeline(w http.ResponseWriter, r *http.Request, opts handlerO
 			writeInternalError(w, r, err, "failed to load related threads")
 			return
 		}
-		if !canAccessPMThread(r, opts, thread) {
+		if !canAccessPrivateThread(r, opts, thread) {
 			continue
 		}
 		primitives.StripThreadPlanningFieldsForAPI(thread)

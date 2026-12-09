@@ -73,7 +73,7 @@ previous presentation, new presentation and its counter. The original ask event
 is immutable. A pointer/counter in `ask_presentation_heads` selects the current
 audit event; no historical scan is needed. The event, pointer and replay receipt
 commit together. Ordinary `POST /events` cannot forge revision events.
-Decide shows the curator and a Show original / Show current toggle, including
+Inbox shows the curator and a Show original / Show current toggle, including
 batch members. The toggle only switches copy; it never changes answer buttons.
 Undo restores the preceding presentation as another audit event. Repeating undo
 on a later token restores that event's predecessor; history is never erased.
@@ -100,9 +100,8 @@ same bearer route and do not bypass resource visibility.
 The existing core inbox and event refs, proposals, recommended index and semantic
 revision remain unchanged. Current channel integration was inspected in the
 separate deployment repository: Telegram ask callbacks retain ask/inbox identity,
-option index and exact option text; their semantic revision comparison belongs
-to PM decisions (`decision:`). Email links open Decide by the existing event ref.
-The new presentation counter changes neither binding. The OSS acceptance test
+option index and exact option text. Email links open the Inbox thread for the
+existing event ref. The new presentation counter changes neither binding. The OSS acceptance test
 captures the inbox/options before a rewrite, answers afterward and checks that
 the notification targets the original requester. No deployment-specific code or
 endpoint is introduced here.
@@ -134,7 +133,7 @@ requester-facing paths. The canonical resolution is a withdrawal; ask outcomes
 expose `withdrawn_as_stale` and `retirement_event_ref`, derived only from the
 public record, so private evidence cannot hide status or break `anx await`.
 Retirement never records a human answer, changes work phase, or enters answer
-counts. Decide hides the ask immediately. Cached inbox reads and answer
+counts. Inbox hides the ask immediately. Cached inbox reads and answer
 submissions fail closed with "no longer open"; external adapters must treat
 404/409 as closure.
 A durable `message_posted` event on the card thread addresses the original

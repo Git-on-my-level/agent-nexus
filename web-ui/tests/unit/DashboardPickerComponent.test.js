@@ -9,7 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tick } from "svelte";
 
-import DashboardPicker from "../../src/lib/components/overview/DashboardPicker.svelte";
+import DashboardPicker from "../../src/lib/components/watch/DashboardPicker.svelte";
 import InfoTip from "../../src/lib/components/InfoTip.svelte";
 
 afterEach(cleanup);

@@ -390,7 +390,7 @@ func handleGetInboxItem(w http.ResponseWriter, r *http.Request, opts handlerOpti
 	}
 	payload := payloadFromDerivedInboxItem(item)
 	if !inboxItemAccessible(r, opts, item.ThreadID, payload) {
-		denyPMNotFound(w, "inbox item")
+		denyPrivateNotFound(w, "inbox item")
 		return
 	}
 

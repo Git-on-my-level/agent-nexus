@@ -15,7 +15,7 @@ func fenceAdmissionHistory(t *testing.T, root string, db *sql.DB) {
 	ctx := context.Background()
 	tx, err := db.BeginTx(ctx, nil)
 	scopeMust(t, err)
-	scopeMust(t, InstallScopeMigration(ctx, tx))
+	scopeMust(t, installScopeFormatStateTable(ctx, tx))
 	scopeMust(t, tx.Commit())
 	w := &Workspace{layout: NewLayout(root), db: db, processLock: &scopeProcessLease{refs: 1}}
 	scopeMust(t, w.InstallScopeFormatFence(ctx))

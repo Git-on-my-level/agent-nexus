@@ -14,7 +14,7 @@
     workKey,
   } from "$lib/work/presentation.js";
   import { integrationGroups } from "$lib/work/health.js";
-  import { formatTimestamp } from "$lib/formatDate";
+  import { formatTimestamp } from "$lib/time/format.js";
   import PageHeader from "$lib/components/page/PageHeader.svelte";
   import Section from "$lib/components/page/Section.svelte";
   import Callout from "$lib/components/page/Callout.svelte";

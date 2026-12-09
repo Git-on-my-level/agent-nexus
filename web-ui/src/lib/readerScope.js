@@ -15,8 +15,7 @@ import {
  * surface that holds on to a read — the ask outcome cache, the evidence
  * document panel, the titles it hands back — compares this key and drops what
  * it has when it changes. One definition, so those surfaces cannot disagree
- * about what "the same reader" means; `inboxResponseQueue` keeps the same tuple
- * for a response in flight.
+ * about what "the same reader" means.
  */
 
 function scopeKey(organization, workspace, agent, actor) {

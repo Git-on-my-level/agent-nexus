@@ -7,9 +7,9 @@ import { expect, test } from "@playwright/test";
 import {
   swarmObservatoryReport,
   portfolioReviewReport,
-} from "../../src/lib/fixtures/expressiveReportExamples.js";
-import { liveDashboardExample } from "../../src/lib/fixtures/liveDashboardExample.js";
-import { visualReportExample } from "../../src/lib/fixtures/visualReportExample.js";
+} from "../fixtures/expressiveReportExamples.js";
+import { liveDashboardExample } from "../fixtures/liveDashboardExample.js";
+import { visualReportExample } from "../fixtures/visualReportExample.js";
 import { expectCleanLayout, unfoldPanels } from "../helpers/layoutAudit.js";
 import {
   expectNoClippedContent,

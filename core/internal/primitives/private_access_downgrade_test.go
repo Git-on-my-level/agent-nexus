@@ -25,7 +25,7 @@ func TestPrivateAccessDowngradeDeletesAndPurges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := storage.InstallScopeMigration(ctx, tx); err != nil {
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE scope_format_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1),format INTEGER NOT NULL CHECK(format=1),ledger_digest TEXT NOT NULL,reader TEXT NOT NULL CHECK(reader='legacy'))`); err != nil {
 		_ = tx.Rollback()
 		t.Fatal(err)
 	}

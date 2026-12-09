@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-import { portfolioReviewReport } from "../../src/lib/fixtures/expressiveReportExamples.js";
+import { portfolioReviewReport } from "../fixtures/expressiveReportExamples.js";
 import { installWorkspaceApi } from "../helpers/workspaceApiMock.js";
 
 /**

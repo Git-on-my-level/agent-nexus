@@ -19,21 +19,21 @@ mutation already satisfies the invariant.
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inbox response foundation        | Freeform responses, suggested picks, acknowledgement/access/review outcomes, and context notes in both Inbox surfaces                                  | IndexedDB/journal recovery, persisted requests, original-key retries, attention UX, cross-tab lock, privacy cleanup, timeout/524/offline/reload/duplicate tests           |
 | Discussion foundation            | Shared thread, topic, card and document replies/comments, including reply targets and selected-quote anchors                                           | Atomic message-event replay, durable composer context, shared scope lock, exact-key recovery and attention UX                                                             |
-| Decide foundation                | Inbox thread decision responses (`DecisionBlock` in the thread, `DecisionCard` on the initiative page)                                                 | Reusable mutation outbox adapters; atomic replay audit for event creation, document/card comments and thread decisions; same recovery tests per adapter                   |
+| Thread decision foundation       | Inbox thread decision responses (`DecisionBlock` in the thread, `DecisionCard` on the initiative page)                                                 | Sends journaled by `inboxThreadSend.js`; other mutations use `mutationOutbox.js`; same recovery tests per adapter                                                         |
 | Attachment foundation            | Inbox and discussion file selections, upload bytes and completed refs                                                                                  | Atomic upload replay, original-byte/key recovery, storage denial, downloadable failures and privacy fences                                                                |
 | Task/document authoring          | New tasks; new documents, document descriptions, revisions and inline titles                                                                           | Atomic nested mutation/replay, frozen original concurrency tokens, reload/offline/attention recovery and explicit rebase                                                  |
 | Existing card/settings authoring | Assignment, moves/completion evidence, initiative creation and notification channel fields are already migrated; no card-content or plan editor exists | Existing adapter recovery gates; do not add editors merely to claim migration                                                                                             |
 | Remaining authoring              | Host exclusion names now have durable drafts; access, setup, secrets and other unaudited mutations remain explicit exceptions                          | Explicit draft target keys, replay-safe server endpoints, every mutation in the outbox, complete surface inventory guard (expanded here; remaining exceptions still open) |
 
-Threaded Inbox is the attention surface again. `/decide` redirects to `/inbox`.
+Threaded Inbox is the attention surface. `/decide` redirects to `/inbox`.
 `DecisionBlock` inside `InboxShell` and `DecisionCard` on the initiative page
-keep the Inbox response foundation: proposal taps and replies go through
-`inboxResponseQueue.js` (persisted before the undo window, original key on
-retry). A pick or reply moves the thread to Waiting and does not auto-advance
-or resolve; Resolve is a separate explicit action. A thread decision answer
-goes through `enqueuePmDecisionAnswer`, which refuses to send when it cannot
-persist. The reply draft key stays scoped to the item on the thread and on
-the initiative page.
+are the decision UI. A reply, pick, compose or fork is written by
+`inboxThreadSend.js` (`createSendJournal`) before it leaves the device, held
+for Undo, then sent with the original `request_key`. A pick calls
+`POST /inbox/threads/{thread_id}/decide`. A pick or reply moves the thread to
+Waiting and does not auto-advance or resolve; Resolve is a separate explicit
+action. Other authored mutations (moves, documents, assignments, uploads) go
+through `mutationOutbox.js`. The reply draft key stays scoped to the thread.
 Placement moves (the Initiatives board, the command palette) use
 `enqueueTaskMove`; the swimlane board's moves, folds and "Make it an
 initiative" use `enqueueGrouping`. Work moves send the persisted outbox key
@@ -45,9 +45,9 @@ translate to root or Unsorted moves with their saved identity and a reason
 sent as moves under their parent with `replay_as: "work.group"`, so core
 replays them under the original `work.group` receipt scope (`groupingSendBody`
 in `groupingPlan.js`). New promotions have an editable reason.
-The durability contract for a thread answer is `inboxResponseQueue.js`.
-`tests/e2e/decide.spec.js` still opens the old `/decide` list; it is not
-coverage of `/inbox`.
+The durability contract for a thread send is `inboxThreadSend.js`.
+`tests/e2e/inbox.spec.js` covers the thread. The old Decide list spec and the
+Decide skip helper are gone.
 
 The full invariant remains incomplete. Do not enable blind retries
 for an unaudited endpoint: an HTTP timeout can occur after the mutation committed.
@@ -69,7 +69,7 @@ Core collects expired `idempotency_replays` rows in indexed batches bounded by
 second between full batches until the backlog clears. Shutdown cancels and joins
 the worker. No canonical event, turn, document, artifact or Inbox history is
 deleted by this maintenance. The existing creation-time index is also installed
-when PM initializes its standalone schema.
+with the replay-store schema. The built-in PM schema is gone.
 
 Both outboxes stop automatic **and same-key manual** sends at the recovery age,
 including on reload/offline recovery and inside the send lock. Unknown ages fail
@@ -198,62 +198,22 @@ Privacy revocations clear receipts as well as requests and drafts. Observing an
 epoch does not count as applying its visible purge; both storage and channel
 notifications apply each revocation once and fence late work.
 
-## Decide answers
+## Thread decisions
 
-The Inbox decision note uses an explicit `durableForm` target. Notes and choice
-context restore under the submitting principal. Normal navigation no longer
-discards a note or asks readers to abandon work that was already checkpointed.
+A reply or pick is not a Decide-screen answer and not a bulk Skip. The old skip
+helper, Skip all, and the built-in PM decision answer route are removed. Do not
+rebuild them.
 
-The decision adapter freezes the answer revision, choice, note and original actor.
-Its original server response is saved before native auto-apply. Each delivery and
-read-back stage journals its own original key and frozen revision before sending,
-then checkpoints its receipt. Recovery skips confirmed stages and retries an
-uncertain stage with its exact original body. Source-owned approvals retain
-separate delivery controls. Confirmed answers enter the scoped Inbox cache even
-when the originating component has unmounted. Epoch fencing still discards writes
-after sign-out or principal replacement.
-
-Decide's Skip (one decision, a selection, or Skip all) freezes one respond
-body per item, with its own idempotency key and a second key for the quiet
-resend used only when core reports the requester is unreachable. The frozen
-batch is journaled under `skip-pending` before the five-second Undo starts;
-Undo deletes it. When the window closes, the selection becomes one
-`inbox.skip_many` outbox entry under the keys frozen at skip time
-(`decideSkip.js`), and the journal entry is removed once it is in the outbox.
-The sender posts chunks of 25 to `POST /inbox/responses` and checkpoints a
-receipt per item, so a retry sends only items not yet done; items core defers
-past its time budget go in the next chunk. Refused items leave the entry
-needing attention with the count and core's reason, and Decide brings back only
-those rows. A core or hosted proxy without the route answers 404 and the sender
-falls back to one `POST /inbox/{id}/respond` per item. Entries saved as
-`inbox.skip` by earlier builds still send. A crash, killed tab or workspace
-switch inside the window leaves the journal; the next time the reader opens
-that workspace, any batch past its deadline is sent with the same keys, so a
-double recovery records each skip once. Sign-out moves the epoch and discards
-it. An ask or grouped batch already closed elsewhere confirms as done.
+`inboxThreadActions.js` journals the full body, including `request_key`, through
+`inboxThreadSend.js` before the Undo window. After the window it sends that same
+body. A pick uses `POST /inbox/threads/{thread_id}/decide`. A reply uses
+`POST /inbox/threads/{thread_id}/reply`. An uncertain result stays in the journal
+and retries the original key. A definitive failure keeps the text for edit or
+copy. Sign-out moves the epoch and discards unsent device work.
 
 Tabs of different builds share the device outbox. A tab sends only operations
-in `outboxOperations.js` and leaves others for a build that knows them; a build
-that knows an operation revives rows an older tab marked "Unknown saved
-operation", inside one hold of the send lock, and again each time an older tab
-marks them, after the backoff that tab set; a row this tab failed itself waits
-for the reader. Retrying a skip never writes it "pending" outside the lock,
-where an older tab would claim and fail it: the retry waits in memory for the
-next lock hold. When an older tab fails a row this tab already sent, Decide and
-the unsent list say to reload or close the other tabs. A skip whose own
-idempotency key already answered the ask confirms as done. The drain never
-stops silently: an unexpected error is logged and the drain resumes after five
-seconds. Stuck skips can be retried (as a new request when too old for safe
-replay) or discarded from Decide, and from the unsent list, where a skip offers
-Retry skip or Don't skip instead of a saved message, and several stuck rows
-share one Retry all. The open unsent list floats over the page; it never pushes
-the page down. Tabs poll for a newer build every five minutes
-(`kit.version.pollInterval`); once one is deployed, an old tab shows a Reload
-prompt and its next in-app navigation is a full page load, so a long-open
-window does not keep running the old build. A tab that loads announces its
-build on a BroadcastChannel; an open tab of another build checks for an update
-at once. On a phone, Decide's cards carry no checkbox until the reader taps
-Select, and the bar stays pinned at the top while selecting.
+in `outboxOperations.js` and leaves others for a build that knows them. The open
+unsent list floats over the page. It never pushes the page down.
 
 ## Task and document authoring
 
@@ -357,30 +317,9 @@ at both lifecycle events and receipt storage, and revoked ownership are covered
 with real SQLite, quotas and a one-connection pool. Existing unkeyed moves keep
 their best-effort event behavior.
 
-Decide phase proposals now support opt-in original receipts with `replay_key`, alongside
-existing immutable-intent `request_key` deduplication. The new mode commits the
-proposal, superseding writes and original HTTP status/body together. Exact retries
-reauthorize the human, work and evidence before returning the stored receipt.
-Already committed receipts recover after restart; new proposals still require
-current authorization. Optional `actor_id` binds recovery to the original
-submitting actor. Legacy callers omit `replay_key` and continue receiving the
-current decision, status 200 and `replayed`/terminal-state metadata. First-time
-adoption of an existing legacy intent freezes that call's 200 reuse result; it
-does not rewrite the canonical decision.
-
-The public mode uses a scoped Decide write transaction and existing proposal
-savepoints; it adds no primitive writes or quota lock. Authentication, work,
-delivery-path and evidence projections are preflight reads. The receipt builder
-is pure under the writer, and the durable actor binding is checked again there.
-Preflight anticipates legacy deduplication; a different canonical identity/source
-winning under the lock fails closed with conflict, preserving the input. The
-no-policy `DB.ExecContext` fast path now honors a bound write transaction across
-store wrappers, so standalone Decide delivery writes cannot escape rollback or stall
-one-connection pools. Real-core and single-connection tests verify eight concurrent
-retries, receipt/delivery/decision-write rollback including superseding, frozen
-projection/status after later work changes or answers, restart/disconnect
-recovery, revoked resource/principal/origin access, and unchanged legacy
-behavior. This mode is for human decision creation.
+Built-in PM phase proposals are removed. Thread decisions use the Inbox
+routes above, with the client `request_key` from `inboxThreadSend.js`. Do not
+add a Decide write transaction or a proposal replay mode for those removed routes.
 
 Move/evidence attention states retain copy/edit/retry actions. Editing transfers
 the saved snapshot into its original composer; only “Use latest version” refreshes
@@ -704,23 +643,13 @@ that a 524 followed by reload/online does not resend the unkeyed write.
 
 ## Inbox control recovery
 
-Inbox activity mark-read, stale task archive, and explicit Decide delivery,
-read-back and acknowledgement use `InboxControlWork` and the shared mutation
-outbox. Clicking captures the complete intent before waiting for device restore.
-The principal/workspace journal is written before sending. Storage failure keeps
-the intent visible and blocks the network. Retries preserve each member's key,
-actor binding and base, and confirmed members of a bulk request are checkpointed
-individually. Editing and renewing an expired partial batch never resends its
-confirmed members. An explicit “Use latest version” refreshes only unfinished
-members' bases; it never refreshes a retry automatically.
+`inbox.controls` is dead. The web UI no longer enqueues `markHomeRead` or a
+stale-task archive through it. Do not add new UI on that operation. Threaded
+sends use `inboxThreadSend.js`. Other mutations use `mutationOutbox.js`.
 
-The current UI has no mark-unread, snooze/unsnooze, watch/unwatch, separate
-dismiss or server-saved filter sender to migrate. Mailbox and task filters are
-URL state; Watching is a computed classification. Acknowledging/dismissing an
-Inbox response already uses `inboxResponseQueue`; full-page response drafts
-include notify mode, target and attachment refs, and the complete submitted
-response is frozen with its idempotency key. These choices keep their existing
-adapter and the respond write path is unchanged here.
+Mailbox filters are URL state. A reply or pick is journaled by
+`inboxThreadSend.js` with its original `request_key`. Snooze, resolve and
+reroute are thread actions on `/inbox/threads/{id}`, not a Decide delivery.
 
 `POST /home/read` opts into atomic replay with `request_key` and a frozen cursor
 for every group (at most 100). The cursor event must be currently visible and
@@ -835,24 +764,23 @@ before a topic-creation outbox is added. No current Svelte caller was found.
 
 ## Replay audit
 
-No HTTP routes or database migrations are added. PM request contracts now accept
-an optional original `actor_id`, which must match the authenticated actor; decision
-answers and multipart attachment uploads also accept an optional `request_key`. Generated clients and CLI registries
-are regenerated from the canonical OpenAPI contract.
+No HTTP routes or database migrations are added. Keyed writes bind the
+authenticated actor; multipart attachment uploads accept an optional `request_key`.
+Generated clients and CLI registries are regenerated from the canonical OpenAPI contract.
 
 | Path                                                          | Current evidence                                                                                                                                                                                                                   | Next action                                                                                                                                                                                                    |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /inbox/{id}/respond`                                    | Existing `idempotency_key` contract; `AppendHumanAttentionResponse` atomically commits response and replay; concurrent eight-request test proves one event and rejects changed-body key reuse                                      | Preserve full original request/key through device recovery; covered here                                                                                                                                       |
 | `POST /events` (`message_posted`, including comments)         | `AppendEventWithReplay` atomically writes the event and actor/key/body-bound replay; concurrent retries and injected replay-insert failure prove one event or full rollback                                                        | Covered by the discussion adapter; legacy ID collisions without replay fail closed instead of adopting an existing event                                                                                       |
 | Document/card comments                                        | Same shared `message_posted` write; document comments are projected from backing-thread events                                                                                                                                     | Covered by MessagesTab, including selected-text metadata; single/bulk event lifecycle also migrated                                                                                                            |
-| `POST /pm/decisions/{id}/answer`                              | Actor/key/body-bound original HTTP result commits atomically with the revision-checked decision and optional action; concurrent retries, changed-body conflict, injected receipt-write failure and revoked authorization tests     | Covered by the Decide answer adapter; unkeyed clients retain legacy revision replay                                                                                                                            |
+| `POST /inbox/threads/{thread_id}/decide`                      | Pick body and `request_key` are journaled by `inboxThreadSend.js` before send; core replays the same key                                                                                                                           | Covered with thread replies. The built-in PM decision answer route is removed                                                                                                                                  |
 | `POST /artifacts/attachments`                                 | Actor/key-bound hash includes metadata, original filename, chosen MIME and content hash/size; artifact, ownership refs, blob ledger and replay receipt commit together. Concurrent retry, rollback and revoked-ownership tests     | Covered by the attachment adapter; content-addressed staging precedes the transaction and retries revalidate permissions                                                                                       |
 | `POST /work`                                                  | New task, optional default board, backing threads/card and original response commit with replay. Quota-enabled concurrent/rollback and revoked-ownership tests pass                                                                | Task creation covered; existing card edits and lifecycle remain rollout work                                                                                                                                   |
 | `POST /docs`, `PATCH /docs/{id}`, `POST /docs/{id}/revisions` | Document/revision/metadata writes and original response commit with replay; exact body/base-token retries and changed-key conflicts                                                                                                | Creation, description, text revision and inline title adapters covered; legacy PUT and other lifecycle/knowledge forms remain gaps                                                                             |
 | `PUT /cards/{id}/plan`                                        | Graph, timestamps, work version, event and original response commit together; concurrent quota-enabled/single-connection replay, original projection, rollback and revocation tests                                                | Keyed core API covered; CLI helpers currently send unkeyed requests, and the UI has no plan editor. Future composers still need durable drafts/outbox                                                          |
 | `PATCH /cards/{id}`                                           | Card metadata, event, assignment wake packet/queue and original receipt commit together; quota-enabled single-connection concurrency, rollback at four writes, changed-body and revoked-access tests                               | Command-palette assignment covered; card lifecycle remains open; revision replay covered below                                                                                                                 |
 | `POST /cards/{id}/move`                                       | Placement, completion evidence, work/board tokens, lifecycle events and original keyed receipt commit together; quota-enabled single-connection concurrent replay, original receipt, injected rollback and revoked ownership tests | Core keyed replay and board/palette/completion draft/outbox recovery covered                                                                                                                                   |
-| `POST /pm/decisions`                                          | Optional replay_key atomically commits human proposal/superseding and original status/body; exact concurrent/restart recovery and revoked access tests. Legacy request-key replay retains current-state semantics                  | Core receipt mode and source-owned move actor/key/revision/destination/evidence recovery covered                                                                                                               |
+| `POST /inbox/threads/{thread_id}/reply`                       | Reply body and `request_key` are journaled before send; a changed body with the same key conflicts                                                                                                                                 | Thread sends covered. The built-in PM decision collection route is removed                                                                                                                                     |
 | `POST /cards/{id}/revisions`                                  | Original actor/body/base/canonical target bound to atomic revision/artifact/ownership/head/board/dirty/ledger/receipt commit; first-use ledger and promotion/receipt failures tested with quotas and one connection                | Core keyed replay covered; no current UI content editor, future direct sends guarded                                                                                                                           |
 | `POST /docs/{id}/{archive,unarchive,trash,restore}`           | Actor/action/body/base/canonical-target bound original receipt; scoped nested lifecycle/event/dirty writes, quota-enabled single-connection concurrent replay, rollback and revoked access tests                                   | Current detail/list/bulk lifecycle UI covered; unused legacy adapters removed; purge remains an API audit                                                                                                      |
 | `POST /events/{id}/{archive,unarchive,trash,restore}`         | Atomic original receipt and bounded scoped reply cascade; actor/action/target/body/lifecycle base bound; rollback, concurrent replay and revoked access checks                                                                     | Timeline and Messages single/bulk actions covered; restore has a replay-safe adapter but no current UI entrypoint                                                                                              |
@@ -864,10 +792,10 @@ are regenerated from the canonical OpenAPI contract.
 
 `durableInputContract.test.js` parses the Svelte AST to require durable draft
 actions on every authored Inbox response field, requires the shared discussion
-composer action, Decide answer and assignment actions, and rejects direct Inbox/event/Decide answer/upload/task/document authoring sends
+composer action, thread decision and assignment actions, and rejects direct Inbox/event/upload/task/document authoring sends
 and assignment sends in any Svelte surface. This is a guard for the migrated scope; subsequent stages
 must extend it to all mutation forms. Do not present it as whole-UI enforcement.
-The guard rejects direct `moveBoardCard` and `createPmDecision` calls in Svelte,
+The guard rejects direct `moveBoardCard` calls and the removed PM decision helper in Svelte,
 requires durable board/palette move snapshots, and rejects reintroducing the
 legacy direct helper. `durable-moves.spec.js` verifies exact original bases/key
 after uncertain delivery, offline completion/tab closure, explicit conflict
@@ -895,11 +823,8 @@ failure, copy/edit states and state screenshots. The document layout spec also
 checks that a selected quote survives reload and is posted with its instruction
 at all four viewports.
 
-`durable-pm.spec.js` covers draft reload/tab closure, offline submission, lost
-creation/message confirmation, original-key replay across tabs, attention-state
-editing without duplicate conversation creation, newer text preservation and
-decision-answer recovery. Backend tests assert atomic decision/action/receipt
-rollback, concurrent replay, exact HTTP snapshots and fresh authorization.
+The removed PM durability spec is gone with the built-in PM. Thread reply and
+pick recovery is the Inbox send journal, not that spec.
 
 `durable-upload.spec.js` covers offline file selection/tab closure, lost upload
 acknowledgement/reload/multiple tabs, byte/key preservation, downloadable definitive
@@ -912,7 +837,7 @@ regressions cover creation, revisions and inline titles. Real-core tests exercis
 eight concurrent exact creates, quota-enabled nested rollback, changed-body
 conflicts, original concurrency-token replay and revoked ownership.
 
-Message, Decide answer, attachment and authoring replay perform indexed point lookups on the existing
+Message, thread decision, attachment and authoring replay perform indexed point lookups on the existing
 `(scope, actor_id, request_key)` primary key and bounded event/replay inserts in
 one transaction. Existing ownership triggers and scoped query wrappers remain
 active. No new GET/stream path, schema or migration is added.
@@ -926,7 +851,7 @@ after confirmation.
 
 ### Missing inbox projections and saved answers
 
-Decide and the saved-response panel retain Retry and Edit for unknown 404s and
+Inbox and the saved-response panel retain Retry and Edit for unknown 404s and
 other failures. Only the server's explicit `409 conflict` / `Ask is no longer
 open` resolution disables retry and offers Copy and Discard.
 
@@ -938,13 +863,14 @@ saved reply? It may already have been delivered.") and the confirming action is
 succeeded, so the words are never lost. It goes through the existing
 `discardInboxResponse` path; there is no new storage path. Older saved 404
 failures remain retryable after upgrading: recovery retains their original item
-ID, text, body and idempotency key. `durable-decide.spec.js` covers reloading a
+ID, text, body and idempotency key. The Inbox reply durability spec covers reloading a
 failed 404 and retrying it from the unsent panel without retyping;
 `inboxTriage.test.js` covers the exact persisted request and resolution marker.
 
 ## Operating ruling confirmation
 
-Decide persists a ruling confirmation with its workspace, principal, ruling ID
-and idempotency key before sending. Core commits the confirmation, changes to
-superseded rulings and the replay receipt in one transaction. A successful
-receipt refreshes Decide. Pending and failed sends use the shared outbox status.
+Ask Policy (`/decide/preferences`) persists a ruling confirmation with its
+workspace, principal, ruling ID and idempotency key before sending. Core commits
+the confirmation, changes to superseded rulings and the replay receipt in one
+transaction. A successful receipt refreshes that page. Pending and failed sends
+use the shared outbox status.

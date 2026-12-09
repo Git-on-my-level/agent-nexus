@@ -118,10 +118,10 @@ event and decision reads each have a 2,000-row source cap. A displayed-row
 limit or a source cap sets `truncated: true` and shows **Partial view**. This is
 not a complete workspace count. Open asks outside the bounded event history may
 be omitted; the partial flag preserves that uncertainty. Activity includes new
-asks, PM decision proposals, answers, phase changes, completion, and collapsed edits.
-Decision proposals are read through the same authorized service as the PM API;
-activity shows the work title and creation time without copying private instructions.
-Private PM history is filtered using ordinary event access rules.
+asks, answers, phase changes, completion, plan updates, and collapsed edits.
+Activity is canonical events the reader can already see. It shows the work title
+and a short plain-text detail, and it does not copy private instructions.
+There is no built-in PM decision feed on this panel.
 
 The `initiative` template scopes its plan query and answered decision history to
 one `card_ref`. Answered asks appear only when the request and response belong to

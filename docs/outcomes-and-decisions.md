@@ -1,16 +1,18 @@
 # Outcomes and decisions
 
-ANX gives a person two screens: **Decide**, for the few choices only they can
-make, and **Watch**, for the few numbers that say whether the work is winning.
-This page describes the rules that keep both true. They hold for every agent
-and every workspace; none of them is a setting.
+ANX gives a person two screens: **Inbox**, a flat thread of messages and inline
+decisions, and **Watch**, the few numbers that say whether the work is winning.
+There is no separate Decide product. `/decide` redirects to `/inbox`. Ask Policy,
+how agents may file questions, is `/decide/preferences`. This page describes the
+rules that keep Inbox and Watch true. They hold for every agent and every
+workspace; none of them is a setting.
 
 The rules share one design choice: a write that would degrade the human's view
 is **redirected, not rejected**. It still succeeds, lands where it belongs, and
 the response says where. Rejections make agents retry or work around; advice in
 a prompt gets skipped.
 
-## Decide holds only decisions
+## Inbox holds only decisions
 
 **One question, one row.** Core, not the client, decides whether an ask is new.
 An ask whose requester already has an open ask about the same card, for the
@@ -27,21 +29,21 @@ is stored. `--again` files a new ask because the facts changed.
 for anything a person should know that wants no answer: a digest, a finding, a
 heads-up. It is stored on the card as a `message_posted` with `kind: fyi` and
 listed on Watch under "For your information" (`brief.fyi`, newest ten of the
-last week). It never appears in Decide and never becomes the card's headline
+last week). It never appears as a decision in Inbox and never becomes the card's headline
 note. A repeat of one headline on one card by one author collapses into the
 newest row with a count, where numbers in the headline are ignored, so a daily
 digest is one row that says how often it arrived.
 
 **Review links.** If a human has to look at something to decide (a PR, preview,
 screenshot, doc or card), attach it as `review_links` or use
-`anx ask --review-link 'Label=URL'`. Decide shows the links directly below the
+`anx ask --review-link 'Label=URL'`. Inbox shows the links directly below the
 question. Core warns by default when an agent files a review ask without a
 link. With `ANX_ASK_REVIEW_LINKS=enforce`, core returns HTTP 422 unless the
 author records a waiver with `--no-review-link --reason "…"`. One shared
 context link can cover a batch.
 
 **Stakes.** `anx ask --irreversible --cost "<text>"` records the asker's claim
-about what the decision risks, as `stakes` on the ask. Decide shows it as
+about what the decision risks, as `stakes` on the ask. Inbox shows it as
 badges so a reader can size a decision before opening it. It is never a sort
 key: deadline and blocked work still order the list.
 
@@ -58,12 +60,12 @@ auth-admin agent.
 ## Standing rulings
 
 A standing ruling is an answer a person made durable, so the same question
-never returns to Decide. There are two kinds.
+never returns to Inbox. There are two kinds.
 
-| Kind             | Made when a person…                        | Covers                                                                                       | What the next asker gets                                                            |
-| ---------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `answer`         | answers and ticks "Always answer this way" | any later ask with the same title, whoever asks                                              | the answer at once (`answered_by_ruling: true`); nothing is stored                  |
-| `not_a_decision` | sends an ask back and ticks "Always"       | later asks from the same requester whose title differs only in its numbers (a date, a count) | the content stored as an fyi on the subject (`redirected: tell`); nothing in Decide |
+| Kind             | Made when a person…                        | Covers                                                                                       | What the next asker gets                                                           |
+| ---------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `answer`         | answers and ticks "Always answer this way" | any later ask with the same title, whoever asks                                              | the answer at once (`answered_by_ruling: true`); nothing is stored                 |
+| `not_a_decision` | sends an ask back and ticks "Always"       | later asks from the same requester whose title differs only in its numbers (a date, a count) | the content stored as an fyi on the subject (`redirected: tell`); nothing in Inbox |
 
 Matching is exact on purpose. Whether a differently worded question is covered
 is a judgment for the asking agent, which reads `anx rulings list` before it
@@ -72,8 +74,9 @@ asks; `anx ask` also names up to three rulings that read alike
 (`POST /rulings`, `POST /rulings/{id}/revoke`), from an ask they can read and
 have already answered or sent back; every member may read the rulings whose
 source ask they can read.
-A ruling counts its uses, and Decide lists rulings with a Revoke button, so a
-person can see what is being answered in their name. `--again` reaches the
+A ruling counts its uses, and the initiative decision card lists it with a
+Revoke button, so a person can see what is being answered in their name.
+`--again` reaches the
 person even when a ruling exists.
 
 ## Watch shows outcomes
@@ -149,7 +152,7 @@ Every read added here is bounded and indexed.
 A standing ruling with `kind: operating` records a decision about workspace or
 account operations. An agent proposes it with a pinned date ID, Markdown body,
 source quote and an explicit relation to every active ruling in the same topic
-and scope. Decide shows that proposal once. A human confirms it in one action.
+and scope. Inbox shows that proposal once. A human confirms it in one action.
 Core records the confirmation and the affected statuses in one transaction with
 a replay receipt. An agent who receives `needs_relation` can add the missing
 declarations and resubmit. Confirmation checks for new active peers before
@@ -228,4 +231,9 @@ and scheduled maintenance.
 
 ## Filing policy and matchable rulings
 
-A workspace can set a [filing policy](ask-policy.md) and review agent-proposed changes. Core evaluates structured rules at filing time. A human Skip contributes a signal to the filer's next orient and similar asks. An operating ruling can carry a shadow matcher for review before a human activates it. Live answer matchers require workspace opt-in and apply only to reversible questions with the exact recorded proposal.
+A workspace can set a [filing policy](ask-policy.md). The operator edits it at
+`/decide/preferences` (Ask Policy). Core evaluates structured rules at filing
+time. A human Skip contributes a signal to the filer's next orient and similar
+asks. An operating ruling can carry a shadow matcher for review before a human
+activates it. Live answer matchers require workspace opt-in and apply only to
+reversible questions with the exact recorded proposal.

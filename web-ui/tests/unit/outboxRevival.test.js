@@ -13,13 +13,13 @@ const h = vi.hoisted(() => ({
   records: new Map(),
   writes: [],
   lockHeld: false,
-  respondInboxItem: null,
+  asksRetire: null,
 }));
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 vi.mock("$lib/coreClient.js", () => ({
   createLocalMutationClient: () => ({
-    respondInboxItem: (...args) => h.respondInboxItem(...args),
+    asksRetire: (...args) => h.asksRetire(...args),
   }),
 }));
 vi.mock("$lib/localWorkScope.js", async () => {
@@ -87,7 +87,7 @@ const { get } = await import("svelte/store");
 
 function stuckSkip(
   key,
-  operation = "inbox.skip",
+  operation = "asks.reopen",
   failure = { state: "attention", detail: "Unknown saved operation" },
 ) {
   h.records.set(`mutation|${key}`, {
@@ -97,11 +97,8 @@ function stuckSkip(
       scope: SCOPE,
       epoch: "initial",
       operation,
-      target: "skip:inbox:a",
-      request: {
-        item_id: "inbox:a",
-        body: { response_text: "Skipped", outcome: "skipped" },
-      },
+      target: "ask:a:reopen",
+      request: { id: "ask-a", body: { request_key: key } },
       state: "attention",
       failure,
       attempts: 1,
@@ -114,14 +111,14 @@ function stuckSkip(
 beforeEach(() => {
   h.records.clear();
   h.writes.length = 0;
-  h.respondInboxItem = vi.fn(async () => ({ event: { id: "ev" } }));
+  h.asksRetire = vi.fn(async () => ({ status: "open" }));
 });
 
 describe("reviving rows an older tab gave up on", () => {
   it("sends the row in the same lock hold, never writing it pending outside", async () => {
     stuckSkip("k1");
     await recoverMutations();
-    expect(h.respondInboxItem).toHaveBeenCalledTimes(1);
+    expect(h.asksRetire).toHaveBeenCalledTimes(1);
     const mutationWrites = h.writes.filter((w) => w.kind === "mutation");
     expect(mutationWrites.length).toBeGreaterThan(0);
     expect(mutationWrites.every((w) => w.held)).toBe(true);
@@ -134,14 +131,14 @@ describe("reviving rows an older tab gave up on", () => {
 
   it("revives a row once per tab: a second failure waits for the reader", async () => {
     stuckSkip("k2");
-    h.respondInboxItem = vi.fn(async () => {
+    h.asksRetire = vi.fn(async () => {
       throw Object.assign(new Error("Unknown saved operation"), {
         status: 400,
       });
     });
     await recoverMutations();
     await recoverMutations();
-    expect(h.respondInboxItem).toHaveBeenCalledTimes(1);
+    expect(h.asksRetire).toHaveBeenCalledTimes(1);
     expect(h.records.get("mutation|k2").value.state).toBe("attention");
   });
 
@@ -156,110 +153,71 @@ describe("reviving rows an older tab gave up on", () => {
     stuckSkip("k4");
     h.records.get("mutation|k4").value.nextAt = Date.now() + 60_000;
     await recoverMutations();
-    expect(h.respondInboxItem).not.toHaveBeenCalled();
+    expect(h.asksRetire).not.toHaveBeenCalled();
     h.records.get("mutation|k4").value.nextAt = 0;
     await recoverMutations();
-    expect(h.respondInboxItem).toHaveBeenCalledTimes(1);
+    expect(h.asksRetire).toHaveBeenCalledTimes(1);
   });
 
   it("sends again a row an older tab failed after this tab sent it", async () => {
     stuckSkip("k5");
-    h.respondInboxItem = vi.fn(async () => {
+    h.asksRetire = vi.fn(async () => {
       throw Object.assign(new Error("boom"), { status: 503 });
     });
     await recoverMutations();
-    expect(h.respondInboxItem).toHaveBeenCalledTimes(1);
+    expect(h.asksRetire).toHaveBeenCalledTimes(1);
     // The older tab claims the pending row and fails it again.
     stuckSkip("k5");
-    h.respondInboxItem = vi.fn(async () => {
+    h.asksRetire = vi.fn(async () => {
       expect(get(olderTabKeys)).toEqual(new Set(["k5"]));
-      return { event: { id: "ev" } };
+      return { status: "open" };
     });
     await recoverMutations();
-    expect(h.respondInboxItem).toHaveBeenCalledTimes(1);
+    expect(h.asksRetire).toHaveBeenCalledTimes(1);
     expect(get(olderTabKeys).has("k5")).toBe(false);
     expect(h.records.get("mutation|k5")).toMatchObject({ deleted: true });
   });
 
   it("clears the old-tab marker when the current tab records a refusal", async () => {
     stuckSkip("local-refusal");
-    h.respondInboxItem = vi.fn(async () => {
+    h.asksRetire = vi.fn(async () => {
       throw Object.assign(new Error("try later"), { status: 503 });
     });
     await recoverMutations();
     stuckSkip("local-refusal");
-    h.respondInboxItem = vi.fn(async () => {
+    h.asksRetire = vi.fn(async () => {
       expect(get(olderTabKeys).has("local-refusal")).toBe(true);
       throw Object.assign(new Error("permission denied"), { status: 403 });
     });
     await recoverMutations();
-    expect(h.respondInboxItem).toHaveBeenCalledTimes(1);
+    expect(h.asksRetire).toHaveBeenCalledTimes(1);
     expect(get(olderTabKeys).has("local-refusal")).toBe(false);
     expect(h.records.get("mutation|local-refusal").value.failure.status).toBe(
       403,
     );
   });
 
-  it("retries a stuck skip inside the lock, never writing it pending", async () => {
-    stuckSkip("k6", "inbox.skip", {
-      state: "attention",
-      status: 409,
-      detail: "conflict",
-    });
-    await recoverMutations();
-    expect(h.respondInboxItem).not.toHaveBeenCalled();
-    h.writes.length = 0;
-    await retryMutation("k6");
-    await vi.waitFor(() => expect(h.respondInboxItem).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() =>
-      expect(h.records.get("mutation|k6")).toMatchObject({ deleted: true }),
-    );
-    const writes = h.writes.filter((w) => w.kind === "mutation");
-    expect(writes.every((w) => w.held)).toBe(true);
-    expect(writes.some((w) => w.state === "pending")).toBe(false);
-  });
-
-  it("treats the skip's own idempotency conflict as done", async () => {
-    stuckSkip("k7");
-    h.respondInboxItem = vi.fn(async () => {
-      throw Object.assign(new Error("conflict"), {
-        status: 409,
-        body: {
-          error: {
-            code: "idempotency_conflict",
-            message: "idempotency key was used for another response",
-          },
-        },
-      });
-    });
-    await recoverMutations();
-    expect(h.records.get("mutation|k7")).toMatchObject({
-      deleted: true,
-      deletionReason: "confirmed",
-    });
-  });
-
   it("spends a retry on one send even when another tab moved the row", async () => {
-    stuckSkip("k8", "inbox.skip", {
+    stuckSkip("k8", "asks.reopen", {
       state: "attention",
       status: 409,
       detail: "conflict",
     });
     await recoverMutations();
-    h.respondInboxItem = vi.fn(async () => {
+    h.asksRetire = vi.fn(async () => {
       throw Object.assign(new Error("busy"), { status: 503 });
     });
     // Another tab retried it first and left it pending.
     const row = h.records.get("mutation|k8").value;
     await retryMutation("k8");
     Object.assign(row, { state: "pending", failure: null });
-    await vi.waitFor(() => expect(h.respondInboxItem).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(h.asksRetire).toHaveBeenCalledTimes(1));
     await vi.waitFor(() =>
       expect(h.records.get("mutation|k8").value.nextAt).toBeGreaterThan(
         Date.now(),
       ),
     );
     await recoverMutations();
-    expect(h.respondInboxItem).toHaveBeenCalledTimes(1);
+    expect(h.asksRetire).toHaveBeenCalledTimes(1);
   });
 });

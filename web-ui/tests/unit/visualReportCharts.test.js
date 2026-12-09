@@ -9,7 +9,7 @@ import {
 import {
   portfolioReviewReport,
   swarmObservatoryReport,
-} from "../../src/lib/fixtures/expressiveReportExamples.js";
+} from "../fixtures/expressiveReportExamples.js";
 
 const chart = (type = "line") => ({
   caption: "Observed values; missing observations are gaps.",

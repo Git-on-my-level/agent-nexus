@@ -17,12 +17,12 @@ Two primary destinations: **Inbox** (flat threads of messages and inline decisio
 - Treat `anx-core` as the single source of truth. Unknown fields and refs stay visible.
 - Inbox mailboxes are Inbox (Needs you), Waiting, Snoozed and Done. A pick or reply appends to the thread, wakes the `To:` agent and moves the thread to Waiting. The UI stays on the thread. Resolve is a separate explicit action.
 - `To:` defaults to the thread owner, or the workspace default recipient on compose. Name an agent when neither is set.
-- Initiative pages still render an open decision with `DecisionCard`. Thread decisions render in `DecisionBlock`. Computed phase, health, progress and promise elements carry `data-source="computed:<brief field>"`.
+- An initiative page links each open decision into its Inbox thread. Thread decisions render in `DecisionBlock`. Computed phase, health, progress and promise elements carry `data-source="computed:<brief field>"`.
 - Inbox rows use `related_refs` only. Human-attention writes include `thread:<thread_id>` in event refs.
 
 ## High-Value Invariants
 
-- Never lose user-authored input. Drafts, the mutation outbox and replay rules are in `docs/durable-user-work.md` and the root hard rule. Decision answers still go through `src/lib/inboxResponseQueue.js`.
+- Never lose user-authored input. Drafts, the mutation outbox and replay rules are in `docs/durable-user-work.md` and the root hard rule. A decision is answered in its Inbox thread.
 - Persistent writes go through `anx-core`. Patches merge and must not overwrite unknown fields.
 
 ## What Web UI Does Not Own

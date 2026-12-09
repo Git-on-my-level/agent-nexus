@@ -28,7 +28,7 @@
  */
 
 import { formatAge, ageTitle } from "./ageBadge.js";
-import { formatAbsoluteDateTime } from "./formatDate.js";
+import { formatAbsoluteDateTime } from "./time/format.js";
 import { isLivePanel } from "./liveReports.js";
 import { reviewDeadlineMillis } from "./visualReports.js";
 

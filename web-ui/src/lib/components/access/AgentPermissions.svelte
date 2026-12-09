@@ -8,7 +8,7 @@
   import { coreClient } from "$lib/coreClient";
   import { randomUUID } from "$lib/replayPolicy.js";
   import Button from "$lib/components/Button.svelte";
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
 
   /**
    * One agent's grants, as a deliberate change rather than three bare boxes.

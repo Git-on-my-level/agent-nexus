@@ -87,7 +87,7 @@ func respondInboxBatchIfNeeded(w http.ResponseWriter, r *http.Request, opts hand
 	// an inaccessible answered batch looks absent, matching the single-ask path.
 	if claimed, claimErr := batchStore.HumanAttentionBatchResponseRequest(r.Context(), effectiveItemID); claimErr == nil && claimed != nil {
 		if !inboxBatchResponseAccessible(r, opts, claimed) {
-			denyPMNotFound(w, "inbox item")
+			denyPrivateNotFound(w, "inbox item")
 			return true
 		}
 		writeError(w, http.StatusConflict, "conflict", "this ask batch has already been answered")
@@ -134,7 +134,7 @@ func handleRespondInboxBatch(
 		batchThreadID = strings.TrimSpace(anyString(itemPayload["thread_id"]))
 	}
 	if !inboxItemAccessible(r, opts, batchThreadID, itemPayload) {
-		denyPMNotFound(w, "inbox item")
+		denyPrivateNotFound(w, "inbox item")
 		return
 	}
 	if len(req.IdempotencyKey) > 128 || strings.TrimSpace(req.IdempotencyKey) != req.IdempotencyKey {
@@ -300,7 +300,7 @@ func handleRespondInboxBatch(
 		responseAccess := cloneWorkspaceMap(itemPayload)
 		responseAccess["related_refs"] = mergedRefs
 		if !inboxItemAccessible(r, opts, threadID, responseAccess) {
-			denyPMNotFound(w, "inbox item")
+			denyPrivateNotFound(w, "inbox item")
 			return
 		}
 		memberDelivery := strings.TrimSpace(anyString(section["delivery"]))
@@ -504,7 +504,7 @@ func handleRespondInboxBatch(
 // projection, so the stored answer events carry the original subject/refs.
 func writeAuthorizedInboxBatchReplay(w http.ResponseWriter, r *http.Request, opts handlerOptions, replay map[string]any) {
 	if !inboxBatchResponseAccessible(r, opts, replay) {
-		denyPMNotFound(w, "inbox item")
+		denyPrivateNotFound(w, "inbox item")
 		return
 	}
 	writeJSON(w, http.StatusCreated, replay)

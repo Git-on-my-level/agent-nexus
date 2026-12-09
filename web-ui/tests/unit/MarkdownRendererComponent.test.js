@@ -3,7 +3,7 @@ import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 
 import MarkdownRenderer from "../../src/lib/components/MarkdownRenderer.svelte";
-import { refResolveExample } from "../../src/lib/fixtures/refResolveExample.js";
+import { refResolveExample } from "../fixtures/refResolveExample.js";
 import { indexResolvedRefs } from "../../src/lib/refResolve.js";
 
 const resolved = indexResolvedRefs(refResolveExample);

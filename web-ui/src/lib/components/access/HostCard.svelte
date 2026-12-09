@@ -12,7 +12,7 @@
   import Button from "$lib/components/Button.svelte";
   import HostRenameForm from "$lib/components/access/HostRenameForm.svelte";
   import CopyableId from "$lib/components/CopyableId.svelte";
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import Time from "$lib/time/Time.svelte";
 
   /**

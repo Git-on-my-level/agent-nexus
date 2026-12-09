@@ -1,6 +1,6 @@
 <script>
   import Button from "$lib/components/Button.svelte";
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
 
   let {
     archived = false,

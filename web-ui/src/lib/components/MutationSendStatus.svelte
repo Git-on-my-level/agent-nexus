@@ -6,7 +6,6 @@
     editMutation,
     retryMutation,
   } from "$lib/mutationOutbox.js";
-  import { SKIP, SKIP_MANY } from "$lib/standingRulingSend.js";
   import {
     OLDER_TAB_HELP,
     isOlderTabRow,
@@ -23,13 +22,6 @@
       $mutationConfirmations[target],
   );
   let localError = $state("");
-  /*
-   * A skip carries no text the reader wrote: no saved message to copy or
-   * edit. It is sent again, or the decisions go back to Decide.
-   */
-  let isSkip = $derived(
-    entry?.operation === SKIP || entry?.operation === SKIP_MANY,
-  );
   async function keepInDecide() {
     try {
       await discardMutation(entry.key);
@@ -81,12 +73,6 @@
             ? "Retrying"
             : "Pending"}
     </p>
-    {#if entry.operation === "inbox.controls"}
-      <p class="mt-1 text-fg-muted">
-        {entry.receipt?.controls?.length || 0} of {entry.request.items.length} actions
-        confirmed.
-      </p>
-    {/if}
     {#if entry.operation === "events.lifecycle"}
       <p class="mt-1 text-fg-muted">
         {entry.receipt?.events?.length || 0} of {entry.request.items.length} events
@@ -136,34 +122,6 @@
       {#if localError}<p class="mt-1 text-danger-text" role="alert">
           {localError}
         </p>{/if}
-    {:else if entry.state !== "sent" && isSkip}
-      <p class="mt-1 text-fg-muted">
-        {olderTab
-          ? OLDER_TAB_HELP
-          : entry.state === "attention"
-            ? entry.failure?.message || "This skip did not go through."
-            : "Saved on this device. Waiting for confirmation."}
-      </p>
-      {#if entry.state === "attention"}
-        <div class="mt-2 flex gap-2">
-          <button
-            type="button"
-            class="rounded border border-line px-2 py-1 text-fg"
-            onclick={() =>
-              retryMutation(entry.key, { asNew: !!entry.failure?.expired })}
-            >Retry skip</button
-          >
-          <button
-            type="button"
-            class="rounded border border-line px-2 py-1 text-fg"
-            onclick={keepInDecide}
-            title="Keep these decisions in Inbox">Don't skip</button
-          >
-        </div>
-        {#if localError}<p class="mt-1 text-danger-text" role="alert">
-            {localError}
-          </p>{/if}
-      {/if}
     {:else if entry.state !== "sent"}
       <p class="mt-1 text-fg-muted">
         {olderTab
@@ -205,11 +163,9 @@
                   ? "Edit move"
                   : entry.operation === "cards.patch"
                     ? "Edit assignment"
-                    : [
-                          "docs.lifecycle",
-                          "events.lifecycle",
-                          "inbox.controls",
-                        ].includes(entry.operation)
+                    : ["docs.lifecycle", "events.lifecycle"].includes(
+                          entry.operation,
+                        )
                       ? "Edit request"
                       : entry.operation === "topics.patch"
                         ? "Edit project"
@@ -220,7 +176,7 @@
             >
           {/if}
         {/if}
-        {#if entry.state === "attention" || (entry.operation === "inbox.controls" && entry.state === "retrying")}
+        {#if entry.state === "attention"}
           <button
             type="button"
             class="rounded border border-line px-2 py-1 text-fg"
