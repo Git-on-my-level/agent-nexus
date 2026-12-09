@@ -183,7 +183,7 @@ test.describe("access directory", () => {
     page,
   }) => {
     const state = await installStudio(page);
-    await page.goto("/o/local/w/local/access");
+    await page.goto("/o/local/w/local/access?tab=agents");
     const main = page.getByRole("main");
     await expect(main.locator("[data-access-summary]")).toHaveText(
       "1 host · 4 agents · 2 active this week",
@@ -247,7 +247,7 @@ test.describe("access directory", () => {
     page,
   }) => {
     const state = await installStudio(page);
-    await page.goto("/o/local/w/local/access");
+    await page.goto("/o/local/w/local/access?tab=agents");
     const main = page.getByRole("main");
     await main
       .getByRole("button", { name: "Edit access for config-judge on studio" })

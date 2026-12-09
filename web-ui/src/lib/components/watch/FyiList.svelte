@@ -30,22 +30,22 @@
     <ul class="m-0 list-none p-0">
       {#each items as item (item.ref)}
         <li class="fyi" data-fyi-row={item.ref}>
-          <p class="m-0 font-medium text-fg [overflow-wrap:anywhere]">
+          <p class="m-0 font-medium text-primary [overflow-wrap:anywhere]">
             {item.title}
           </p>
           {#if item.text && item.text !== item.title}
             <p
-              class="m-0 mt-0.5 text-meta text-fg-muted [overflow-wrap:anywhere]"
+              class="m-0 mt-0.5 text-meta text-secondary [overflow-wrap:anywhere]"
             >
               {item.text}
             </p>
           {/if}
-          <p class="m-0 mt-0.5 text-meta text-fg-muted">
+          <p class="m-0 mt-0.5 text-meta text-secondary">
             {#if item.author}<span data-author-chip>{item.author}</span><span
                 aria-hidden="true"
-                class="text-fg-subtle">{" · "}</span
+                class="text-tertiary">{" · "}</span
               >{/if}<span>{formatAgo(item.at, now)}</span
-            >{#if item.subject}<span aria-hidden="true" class="text-fg-subtle"
+            >{#if item.subject}<span aria-hidden="true" class="text-tertiary"
                 >{" · "}</span
               ><a
                 class="text-accent-text hover:underline"
@@ -53,7 +53,7 @@
                 >{item.subject.title || item.subject.ref}</a
               >{/if}{#if item.repeats > 0}<span
                 aria-hidden="true"
-                class="text-fg-subtle">{" · "}</span
+                class="text-tertiary">{" · "}</span
               ><span data-fyi-repeats>{fyiRepeatText(item.repeats)}</span>{/if}
           </p>
         </li>
@@ -63,19 +63,17 @@
 {/if}
 
 <style>
+  /* Section-style head (Section.svelte grammar): no slab border. */
   .head {
     margin: 0;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--line);
-    color: var(--fg-muted);
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    padding: 0 4px 6px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     line-height: 18px;
-    text-transform: uppercase;
   }
   .fyi {
-    border-bottom: 1px solid var(--line-subtle);
+    border-bottom: 1px solid var(--border-subtle);
     padding: 10px 4px;
   }
 </style>

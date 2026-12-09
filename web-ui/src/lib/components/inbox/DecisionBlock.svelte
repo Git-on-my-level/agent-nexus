@@ -1,9 +1,11 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
+  import HostTag from "$lib/components/page/HostTag.svelte";
+  import { parseAgentIdentity } from "$lib/agentIdentity.js";
   import {
-    agentName,
     deadlineCue,
+    echoesSubject,
     initials,
     isOpenProposal,
     proposalOptions,
@@ -29,6 +31,8 @@
    *   organizationSlug?: string,
    *   workspaceSlug?: string,
    *   optionsEl?: HTMLElement | null,
+   *   showHost?: boolean,
+   *   subject?: string,
    * }}
    */
   let {
@@ -40,7 +44,12 @@
     organizationSlug = "",
     workspaceSlug = "",
     optionsEl = $bindable(null),
+    showHost = true,
+    /** The thread's subject; a title that only repeats it is not drawn. */
+    subject = "",
   } = $props();
+
+  const who = $derived(parseAgentIdentity(entry.actor ?? {}));
 
   const { store, actions } = inboxContext();
 
@@ -100,11 +109,11 @@
 {#snippet byline(verb)}
   <div class="byline">
     <span class="avatar" aria-hidden="true"
-      >{initials(agentName(entry.actor)).slice(0, 1)}</span
+      >{initials(who.name).slice(0, 1)}</span
     >
-    <span class="byline-who" translate="no">{agentName(entry.actor)}</span>
-    {#if entry.actor?.host}<span class="byline-host" translate="no"
-        >{entry.actor.host}</span
+    <span class="byline-who" translate="no" title={who.full}>{who.name}</span>
+    {#if showHost && who.host}<span class="byline-host"
+        ><HostTag host={who.host} display={who.hostLabel} /></span
       >{/if}
     <span class="byline-what">{verb}</span>
     <time datetime={entry.created_at}>{stampTime(entry.created_at, now)}</time>
@@ -146,7 +155,9 @@
     aria-label="Proposal"
   >
     {#if !continued}{@render byline(proposalVerb(entry))}{/if}
-    <h3 class="decision-title">{entry.title}</h3>
+    {#if !echoesSubject(entry.title, subject)}
+      <h3 class="decision-title">{entry.title}</h3>
+    {/if}
     {#if prose}
       <div class="prose">
         <MarkdownRenderer source={prose} {organizationSlug} {workspaceSlug} />

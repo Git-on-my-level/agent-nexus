@@ -135,23 +135,31 @@ func (s *Store) runInboxMutation(ctx context.Context, m InboxMutation, bytes int
 		return "", false, errors.New("primitives store database is not initialized")
 	}
 	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
+		end := InboxPhase(ctx, "quota_mutex")
 		s.quotaMu.Lock()
+		end()
 		defer s.quotaMu.Unlock()
 	}
 	// Resolve idempotent replays before enforcing write quota so a committed
 	// write that exhausted remaining quota can still be replayed cleanly.
-	if threadID, found, err := s.lookupInboxMutationReplay(ctx, m); err != nil {
+	endReplay := InboxPhase(ctx, "replay_lookup")
+	replayID, found, err := s.lookupInboxMutationReplay(ctx, m)
+	endReplay()
+	if err != nil {
 		return "", false, err
 	} else if found {
-		return threadID, true, nil
+		return replayID, true, nil
 	}
 	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(bytes + 1024)}, blobLedgerWritePlan{}); err != nil {
 		return "", false, err
 	}
+	endWriter := InboxPhase(ctx, "writer_wait")
 	tx, err := mutationTxBegin(ctx, s.db)
+	endWriter()
 	if err != nil {
 		return "", false, err
 	}
+	defer InboxPhase(ctx, "writer_hold")()
 	defer tx.Rollback()
 	if m.RequestKey != "" {
 		var hash, raw string
@@ -178,12 +186,18 @@ func (s *Store) runInboxMutation(ctx context.Context, m InboxMutation, bytes int
 		return "", false, err
 	}
 	if m.RequestKey != "" {
+		endReceipt := InboxPhase(ctx, "receipt")
 		raw, _ := json.Marshal(map[string]string{"thread_id": threadID})
 		if _, err := tx.ExecContext(ctx, `INSERT INTO idempotency_replays(scope,actor_id,request_key,request_hash,response_status,response_json) VALUES(?,?,?,?,200,?)`, m.RequestScope, m.ActorID, m.RequestKey, m.RequestHash, string(raw)); err != nil {
+			endReceipt()
 			return "", false, err
 		}
+		endReceipt()
 	}
-	if err := tx.Commit(); err != nil {
+	endCommit := InboxPhase(ctx, "commit")
+	err = tx.Commit()
+	endCommit()
+	if err != nil {
 		return "", false, err
 	}
 	return threadID, false, nil
@@ -201,7 +215,7 @@ func insertInboxEventTx(ctx context.Context, tx *accessTx, actor, eventType, anc
 	if err != nil {
 		return nil, err
 	}
-	if err := insertPreparedEvent(ctx, tx, prepared); err != nil {
+	if err := insertEvent(ctx, tx, prepared, false); err != nil {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO inbox_thread_entries(event_id,thread_id,ts,kind) VALUES(?,?,?,?)`, prepared.Body["id"], inboxThread, prepared.Body["ts"], kind); err != nil {
@@ -258,7 +272,11 @@ func (m InboxMutation) queueWakesTx(ctx context.Context, tx *accessTx, st InboxT
 }
 
 func loadInboxStateTx(ctx context.Context, tx *accessTx, threadID string) (InboxThreadState, error) {
-	row := tx.QueryRowContext(ctx, `SELECT `+inboxThreadColumns+` FROM inbox_thread_state s WHERE s.thread_id=?`, threadID)
+	defer InboxPhase(ctx, "state_read")()
+	// The transaction edits stored state. Visibility-filtered preview and block
+	// counts belong to the subsequent authorized response, never the writeback.
+	const columns = inboxStatePrefix + "s.last_preview" + inboxStateSuffix + "0"
+	row := tx.QueryRowContext(ctx, `SELECT `+columns+` FROM inbox_thread_state s WHERE s.thread_id=?`, threadID)
 	st, err := scanInboxThreadState(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, ErrNotFound
@@ -280,6 +298,7 @@ func addParticipant(list []string, actor string) []string {
 }
 
 func saveInboxStateTx(ctx context.Context, tx *accessTx, st InboxThreadState) error {
+	defer InboxPhase(ctx, "state_save")()
 	participants, _ := json.Marshal(st.Participants)
 	unread := 0
 	if st.Unread {

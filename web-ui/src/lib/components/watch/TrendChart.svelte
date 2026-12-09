@@ -145,7 +145,7 @@
     padding: 0;
     list-style: none;
     font-size: 12px;
-    color: var(--fg-muted);
+    color: var(--text-secondary);
   }
   .legend li {
     display: inline-flex;
@@ -165,7 +165,7 @@
     background: var(--accent);
   }
   .swatch--1 {
-    background: var(--warn-text);
+    background: var(--status-warn);
   }
   .plot {
     position: relative;
@@ -179,7 +179,7 @@
     text-align: right;
     font-size: 11px;
     line-height: 1;
-    color: var(--fg-subtle);
+    color: var(--text-tertiary);
     font-variant-numeric: tabular-nums;
     pointer-events: none;
   }
@@ -191,18 +191,18 @@
   }
   .grid {
     fill: none;
-    stroke: var(--line-subtle);
+    stroke: var(--border-subtle);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
   .unread {
-    fill: var(--bg-soft);
+    fill: var(--bg-sunken);
   }
   .bar--0 {
     fill: var(--accent);
   }
   .bar--1 {
-    fill: var(--warn-text);
+    fill: var(--status-warn);
   }
   .line {
     fill: none;
@@ -215,7 +215,7 @@
     stroke: var(--accent);
   }
   .line--1 {
-    stroke: var(--warn-text);
+    stroke: var(--status-warn);
   }
   .axis {
     display: flex;
@@ -224,10 +224,10 @@
     margin-top: 0.25rem;
     padding-left: 1.5rem;
     font-size: 11px;
-    color: var(--fg-subtle);
+    color: var(--text-tertiary);
   }
   .axis-unread {
-    color: var(--fg-muted);
+    color: var(--text-secondary);
     text-align: center;
   }
 </style>

@@ -141,6 +141,37 @@ describe("threaded inbox store", () => {
     expect(store.defaultRecipient(WS)).toBe(claude.id);
   });
 
+  it("keeps the picker's exact total and searches past the roster cap", async () => {
+    const core = fakeCore([thread("a")]);
+    const list = core.client.list;
+    core.client.list = vi.fn(async (args) => {
+      const body = await list(args);
+      if (args.agents !== "all") return body;
+      return args.agent_q
+        ? { ...body, agents: [codex], agents_total: 1, agents_truncated: false }
+        : { ...body, agents_total: 825, agents_truncated: true };
+    });
+    const store = makeStore(core);
+    await store.refresh();
+    expect(store.pickerTotalsFor(WS)).toBeNull();
+    await store.ensureAllAgents(WS);
+    expect(store.pickerTotalsFor(WS)).toEqual({ total: 825, truncated: true });
+    const found = await store.searchAgents(WS, "  cod ");
+    expect(core.client.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ agents: "all", agent_q: "cod", limit: 1 }),
+    );
+    expect(found).toEqual({
+      agents: [{ ...codex, pickerRank: 0 }],
+      total: 1,
+      truncated: false,
+    });
+    // Searching never replaces the cached roster.
+    expect(store.agentsFor(WS).map((a) => a.id)).toEqual([claude.id, codex.id]);
+    expect(await store.searchAgents(WS, "  ")).toBeNull();
+    store.clearReader();
+    expect(store.pickerTotalsFor(WS)).toBeNull();
+  });
+
   it("marks a thread read when it is opened and loads its detail", async () => {
     const core = fakeCore([thread("a", { unread: true })]);
     const store = makeStore(core);
@@ -277,6 +308,171 @@ describe("threaded inbox store", () => {
     await store.actions.undo(KEY("a"));
     await flush();
     expect(core.threads.get("a").mailbox).toBe("inbox");
+  });
+
+  it("deduplicates active resolve, rejects older detail and consumes its SSE echo", async () => {
+    const original = thread("a", { mailbox: "waiting" });
+    const core = fakeCore([original]);
+    const store = makeStore(core);
+    await store.setMailbox("waiting");
+    const stale = Promise.withResolvers();
+    core.client.get.mockReturnValueOnce(stale.promise);
+    store.select(KEY("a"));
+    const ack = Promise.withResolvers();
+    core.client.resolve.mockReturnValueOnce(ack.promise);
+    const first = store.actions.resolve();
+    const second = store.actions.resolve(KEY("a"));
+    expect(first).toBe(second);
+    expect(store.transitions[KEY("a")].text).toBe("Resolving…");
+    expect(store.selectedRow.mailbox).toBe("done");
+    expect(store.visibleRows[0].mailbox).toBe("waiting");
+    await flush();
+    expect(core.client.resolve).toHaveBeenCalledTimes(1);
+    const confirmed = { ...original, mailbox: "done" };
+    core.threads.set("a", confirmed);
+    store.invalidate([{ id: "resolved" }]);
+    ack.resolve(detailOf(confirmed, [{ id: "resolved" }]));
+    await first;
+    stale.resolve(detailOf(original));
+    await flush();
+    store.invalidate([{ id: "resolved" }]);
+    await flush();
+    expect(store.selectedRow.mailbox).toBe("done");
+    expect(store.detail.thread.mailbox).toBe("done");
+    expect(store.visibleRows[0].ghostOf).toBe("done");
+    expect(store.counts).toMatchObject({ waiting: 0, done: 1 });
+    expect(core.client.get).toHaveBeenCalledTimes(1);
+    expect(core.client.list).toHaveBeenCalledTimes(2);
+    store.invalidate([{ id: "independent" }]);
+    await flush();
+    expect(core.client.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("queues Undo behind resolve and rolls back a rejected handoff without losing its override", async () => {
+    const core = fakeCore([thread("a"), thread("b")]);
+    const store = makeStore(core);
+    await store.refresh();
+    await store.select(KEY("a"));
+    const ack = Promise.withResolvers();
+    core.client.resolve.mockReturnValueOnce(ack.promise);
+    const resolved = store.actions.resolve();
+    const undone = store.actions.undo(KEY("a"));
+    await flush();
+    expect(core.client.reopen).not.toHaveBeenCalled();
+    ack.resolve(detailOf(thread("a", { mailbox: "done" })));
+    await Promise.all([resolved, undone]);
+    expect(core.client.reopen).toHaveBeenCalledTimes(1);
+    expect(store.selectedRow.mailbox).toBe("inbox");
+    store.toOverride = { [KEY("a")]: codex.id };
+    core.client.reroute.mockRejectedValueOnce(new Error("Invalid recipient"));
+    const change = store.actions.reroute(codex.id);
+    expect(store.selectedRow.owner_agent.id).toBe(codex.id);
+    await change;
+    expect(store.selectedRow.owner_agent.id).toBe(claude.id);
+    expect(store.toOverride[KEY("a")]).toBe(codex.id);
+  });
+
+  it("keeps uncertain transitions scoped, replaying their original body after reload", async () => {
+    const core = fakeCore([thread("a"), thread("b")]);
+    const journal = createSendJournal();
+    const store = makeStore(core, journal);
+    await store.refresh();
+    await store.select(KEY("a"));
+    const original = core.client.snooze.getMockImplementation();
+    core.client.snooze.mockRejectedValue(
+      Object.assign(new Error("Timeout"), { uncertain: true }),
+    );
+    const promise = store.actions.snooze("2027-01-01T00:00:00Z");
+    expect(store.selectedRow.mailbox).toBe("snoozed");
+    await vi.advanceTimersByTimeAsync(6000);
+    await promise;
+    expect(store.transitions[KEY("a")].text).toMatch(/confirmation/);
+    expect(await store.actions.reopen()).toBe(false);
+    expect(core.client.reopen).not.toHaveBeenCalled();
+    const [saved] = await journal.pending("scope");
+    expect(
+      new Set(core.client.snooze.mock.calls.map(([, b]) => b.request_key)),
+    ).toEqual(new Set([saved.body.request_key]));
+    store.dispose();
+    core.client.snooze.mockImplementation(original);
+    const restored = makeStore(core, journal);
+    await restored.actions.recover();
+    expect(core.client.snooze.mock.lastCall[1]).toEqual(saved.body);
+    expect(await journal.pending("scope")).toEqual([]);
+    expect(restored.rowByKey(KEY("a")).mailbox).toBe("snoozed");
+    const unsnooze = restored.actions.snooze(null, KEY("a"));
+    expect(restored.transitions[KEY("a")].patch.mailbox).toBe("inbox");
+    await unsnooze;
+  });
+
+  it("a click racing recovery adopts its saved key, and an unknown-age transition only rechecks", async () => {
+    const journal = createSendJournal();
+    const core = fakeCore([thread("a"), thread("b")]);
+    const store = makeStore(core, journal);
+    const record = {
+      action: "resolve",
+      workspaceKey: WS,
+      threadId: "a",
+      body: { reason: "", request_key: "lost-ack" },
+      createdAt: Date.now(),
+    };
+    await journal.record("scope", record);
+    await store.refresh();
+    await store.select(KEY("a"));
+    await Promise.all([store.actions.resolve(), store.actions.recover()]);
+    expect(core.client.resolve).toHaveBeenCalledTimes(1);
+    expect(core.client.resolve.mock.lastCall[1].request_key).toBe("lost-ack");
+    await journal.record("scope", {
+      ...record,
+      threadId: "b",
+      createdAt: null,
+    });
+    await store.actions.recover();
+    expect(core.client.resolve).toHaveBeenCalledTimes(1);
+    expect(core.client.get).toHaveBeenCalledWith("b", expect.anything());
+    expect(await journal.pending("scope")).toEqual([]);
+  });
+
+  it("discards a late acknowledgement after a denied reader refresh", async () => {
+    const core = fakeCore([thread("a"), thread("b")]);
+    const store = makeStore(core);
+    await store.refresh();
+    await store.select(KEY("a"));
+    const ack = Promise.withResolvers();
+    core.client.resolve.mockReturnValueOnce(ack.promise);
+    const mutation = store.actions.resolve();
+    await flush();
+    core.client.list.mockRejectedValueOnce(
+      Object.assign(new Error("Access revoked"), { status: 403 }),
+    );
+    await store.refresh({ quiet: true });
+    ack.resolve(detailOf(thread("a", { mailbox: "done" })));
+    await mutation;
+    expect(store.details).toEqual({});
+    expect(store.visibleRows).toEqual([]);
+    expect(store.selectedRow).toBeNull();
+  });
+
+  it("selects returned fork and compose detail without an intervening detail GET", async () => {
+    const core = fakeCore([thread("a")]);
+    const store = makeStore(core);
+    await store.actions.compose({
+      workspaceKey: WS,
+      subject: "child",
+      body: "one",
+      toActorId: codex.id,
+    });
+    core.client.fork.mockResolvedValueOnce(
+      detailOf(thread("forked", { mailbox: "waiting" })),
+    );
+    await store.actions.fork(KEY("new1"), {
+      subject: "fork",
+      body: "two",
+      toActorId: codex.id,
+    });
+    await flush();
+    expect(store.selectedRow.thread_id).toBe("forked");
+    expect(core.client.get).not.toHaveBeenCalled();
   });
 
   it("resolving the last Inbox thread lands on Inbox Zero with Undo", async () => {

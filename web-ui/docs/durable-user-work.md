@@ -145,7 +145,10 @@ explicit ownership rather than silently assigning those drafts to the next user.
 User-facing failures are classified in `mutationStatus.js`. Raw upstream bodies
 appear only as bounded plain text inside a closed technical-details disclosure.
 The global unsent indicator includes attention states, and each failed item
-offers the saved response, copy, edit and retry.
+offers the saved response, copy, edit and retry. The indicator is a warn-tone
+item in the app rail footer on every page (a small pill above the bottom bar
+where the rail is hidden), never a band in the page flow; its list floats
+beside it.
 Pending responses remain open with a Pending badge until confirmed. The detail
 page keeps the delivery state visible after submission; the reader can navigate
 back to the Inbox and answer a different item while the first sends. The same
@@ -668,6 +671,12 @@ call remains in the allowlist, now under `lib/accessPageData.svelte.js`, where
 the Access page's reads and writes moved unchanged when the page was split; a
 restored exclusion draft opens its host row so the text is in view.
 
+The machine rename field (`HostRenameForm.svelte`) follows the same rules under
+`host:<canonical-host-id>:rename`: it checkpoints before its single
+`patchHost` attempt (through the same `accessPageData` call), keeps the text on
+failure, clears only a matching confirmed draft, and restores when the Rename
+editor reopens. An empty name restores the host slug.
+
 `PATCH /hosts/{host_id}` has no `request_key` or optimistic base in
 `HostPatchRequest`. It replaces exclusions and invalidates sessions; retrying a
 stale replacement could overwrite intervening administrator changes. Follow-up:
@@ -919,7 +928,15 @@ after confirmation.
 
 Decide and the saved-response panel retain Retry and Edit for unknown 404s and
 other failures. Only the server's explicit `409 conflict` / `Ask is no longer
-open` resolution disables retry and offers Copy and Discard. Older saved 404
+open` resolution disables retry and offers Copy and Discard.
+
+A reader may also discard any other failed saved response, including an expired
+or uncertain one, from the unsent list's overflow menu (`Discard…`). It is an
+explicit reader decision, never automatic: it confirms inline ("Discard this
+saved reply? It may already have been delivered.") and the confirming action is
+**Copy & discard**, which copies the text first and discards only once the copy
+succeeded, so the words are never lost. It goes through the existing
+`discardInboxResponse` path; there is no new storage path. Older saved 404
 failures remain retryable after upgrading: recovery retains their original item
 ID, text, body and idempotency key. `durable-decide.spec.js` covers reloading a
 failed 404 and retrying it from the unsent panel without retyping;

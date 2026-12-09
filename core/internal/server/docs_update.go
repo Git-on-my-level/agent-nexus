@@ -21,6 +21,9 @@ import (
 // It accepts the OpenAPI CreateDocumentRevisionRequest shape (revision + optional if_document_updated_at)
 // and the CLI docs revise envelope (if_base_revision + content + content_type), matching PATCH /docs/{document_id}.
 func handleCreateDocumentRevision(w http.ResponseWriter, r *http.Request, opts handlerOptions, documentID string) {
+	var finish func()
+	w, r, finish = timeResourceRequest(w, r, "resource write request")
+	defer finish()
 	if opts.primitiveStore == nil {
 		writeError(w, http.StatusServiceUnavailable, "primitives_unavailable", "primitives store is not configured")
 		return

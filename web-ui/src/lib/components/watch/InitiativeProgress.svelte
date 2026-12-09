@@ -75,16 +75,16 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-    --tone: var(--accent-solid);
+    --tone: var(--accent);
   }
   .progress[data-watch-progress="done"] {
-    --tone: var(--ok-text);
+    --tone: var(--status-ok);
   }
   .progress[data-watch-progress="late"] {
-    --tone: var(--warn-text);
+    --tone: var(--status-warn);
   }
   .progress[data-watch-progress="idle"] {
-    --tone: var(--fg-muted);
+    --tone: var(--text-secondary);
   }
   .progress--row .track {
     width: 88px;
@@ -102,7 +102,7 @@
     height: 6px;
     min-width: 0;
     border-radius: 3px;
-    background: var(--line);
+    background: var(--border-default);
     overflow: hidden;
   }
   .track--segmented {
@@ -115,7 +115,7 @@
   .seg {
     height: 6px;
     border-radius: 2px;
-    background: var(--line);
+    background: var(--border-default);
   }
   .seg--done,
   .fill {
@@ -128,7 +128,7 @@
   }
   .count {
     flex: none;
-    color: var(--fg-muted);
+    color: var(--text-secondary);
     font-size: 11px;
     line-height: 16px;
     font-variant-numeric: tabular-nums;

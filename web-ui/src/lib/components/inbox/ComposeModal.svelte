@@ -1,7 +1,9 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import { durableDraft } from "$lib/actions/durableDraft.js";
-  import { agentName, presenceOf } from "$lib/inboxThreadModel.js";
+  import HostTag from "$lib/components/page/HostTag.svelte";
+  import { parseAgentIdentity } from "$lib/agentIdentity.js";
+  import { presenceOf } from "$lib/inboxThreadModel.js";
   import InboxModal from "./InboxModal.svelte";
   import { inboxContext } from "./inboxContext.js";
 
@@ -13,7 +15,7 @@
    */
   let { onClose } = $props();
 
-  const { store, actions } = inboxContext();
+  const { store, actions, openMenu } = inboxContext();
 
   const multi = store.workspaces.length > 1;
   const saved = store.drafts.__compose ?? {};
@@ -38,6 +40,24 @@
     workspaceKey ? store.defaultRecipient(workspaceKey) : "",
   );
   const wsLabel = $derived(store.workspace(workspaceKey)?.label ?? "");
+  const chosen = $derived(agents.find((a) => a.id === toActorId) ?? null);
+  const chosenId = $derived(chosen ? parseAgentIdentity(chosen) : null);
+  const fallbackName = $derived(
+    parseAgentIdentity(agents.find((a) => a.id === fallback) ?? {}).name,
+  );
+
+  function openPicker(event) {
+    if (!workspaceKey) return;
+    void store.ensureAllAgents(workspaceKey);
+    openMenu("compose-to", event.currentTarget, {
+      workspaceKey,
+      selectedId: toActorId,
+      onPick: (id) => {
+        toActorId = id;
+        errors = { ...errors, to: false };
+      },
+    });
+  }
   const initiatives = $derived(
     [
       ...new Map(
@@ -142,28 +162,33 @@
       {/if}
       <div class="field" class:has-error={errors.to}>
         <label for="nx-c-to">To</label>
-        <span class="select">
-          <select
-            class="input"
-            id="nx-c-to"
-            bind:value={toActorId}
-            disabled={!workspaceKey}
-            onchange={() => (errors = { ...errors, to: false })}
-          >
-            <option value=""
+        <button
+          class="input picker-field"
+          class:has-error={errors.to}
+          id="nx-c-to"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          disabled={!workspaceKey}
+          title={chosenId?.full}
+          onclick={openPicker}
+        >
+          {#if chosen && chosenId}
+            <i class="dot {presenceOf(chosen).dot}" aria-hidden="true"></i>
+            <span class="picker-name" translate="no">{chosenId.name}</span>
+            {#if chosenId.host}<HostTag
+                host={chosenId.host}
+                display={chosenId.hostLabel}
+              />{/if}
+          {:else}
+            <span class="placeholder"
               >{workspaceKey
                 ? "Choose an agent…"
-                : "Pick a workspace first"}</option
+                : "Pick a workspace first"}</span
             >
-            {#each agents as a (a.id)}
-              <option value={a.id}
-                >{agentName(a)}{a.host ? ` on ${a.host}` : ""} ({presenceOf(a)
-                  .label})</option
-              >
-            {/each}
-          </select>
+          {/if}
           <Icon name="chevD" />
-        </span>
+        </button>
         <span class="field-error">
           {fallback
             ? "Choose who should pick this up."
@@ -172,7 +197,7 @@
         {#if workspaceKey}
           <span class="field-hint">
             {fallback
-              ? `${agentName(agents.find((a) => a.id === fallback))} is the default${multi ? ` for ${wsLabel}` : ""}.`
+              ? `${fallbackName} is the default${multi ? ` for ${wsLabel}` : ""}.`
               : "No default recipient is set, so choose one."}
           </span>
         {/if}

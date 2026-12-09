@@ -238,12 +238,9 @@ export const QA_SCENES = [
     workspaceMode: "workspace-default",
     thresholdRatio: 0.035,
     waitFor: async (page) => {
+      // Access opens on Pending when something waits: the host enrollment
+      // request is the first screen; people and their roles are one tab over.
       await page.waitForSelector('[data-host-enrollment="henr_qa_ci"]');
-      await page.waitForSelector("text=reviewer");
-      await page
-        .getByRole("button", { name: /Revoke/ })
-        .first()
-        .waitFor();
     },
   },
   {
@@ -253,9 +250,9 @@ export const QA_SCENES = [
     waitFor: async (page) => {
       // The roster heading, not a page-wide text match that can hit a hidden hint.
       await page.locator("h2").filter({ hasText: "Waiting on you" }).waitFor();
-      // Identities that never checked in are folded into a counted group, so
-      // the roster's first screen is the agents that actually exist.
-      await page.waitForSelector('[data-agents-fold="inactive"]');
+      // Stale, offline and never-checked-in agents fold into one counted
+      // row, so the roster's first screen is the agents that matter.
+      await page.waitForSelector('[data-agents-fold="quiet"]');
     },
   },
   {

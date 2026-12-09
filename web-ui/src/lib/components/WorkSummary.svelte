@@ -20,6 +20,8 @@
    *   here turned every Tasks row two lines tall.
    * - `card` — the Overview card: a status line with its age, any hints, a
    *   progress bar, the step lists or the next step, and a meta line.
+   * - `phase` — the stored workflow phase alone ("In progress", "In
+   *   review"), for a list column of its own beside the status.
    * - `header` — a page header, which has room for words: one status line
    *   carrying the status, progress with its unit, the age with the verb that
    *   says what it is about, and who the next step is with; then, under it,
@@ -40,6 +42,7 @@
   import { ageTitle, formatAge } from "$lib/ageBadge.js";
   import { formatElapsed } from "$lib/time/format.js";
   import Time from "$lib/time/Time.svelte";
+  import { statusChip } from "$lib/workSummary.js";
 
   let {
     summary = null,
@@ -71,6 +74,16 @@
 
   let status = $derived(summary?.status ?? null);
   let setStatus = $derived(summary?.setStatus ?? null);
+  /*
+   * The phase the card is filed under: the one core says disagrees with the
+   * status when it sent one, else the phase itself (`phaseHint`).
+   */
+  let phase = $derived.by(() => {
+    if (density !== "phase") return null;
+    if (setStatus) return setStatus;
+    const key = summary?.phaseHint ?? "";
+    return key && key !== "unknown" ? statusChip(key) : null;
+  });
   /*
    * Notes that are not the card's state: "No plan", and whatever core adds
    * next. They are deliberately absent from `row` density — a list of fifty
@@ -159,7 +172,13 @@
   });
 </script>
 
-{#if status}
+{#if density === "phase"}
+  <span
+    class="summary__phase {extraClass}"
+    data-work-summary="phase"
+    data-summary-phase={phase?.state}>{phase?.label ?? "—"}</span
+  >
+{:else if status}
   <span
     class="summary summary--{density} {extraClass}"
     data-work-summary={density}

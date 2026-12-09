@@ -20,7 +20,7 @@
   const TONE = {
     ok: "text-ok-text",
     danger: "text-danger-text",
-    muted: "text-fg-muted",
+    muted: "text-secondary",
   };
 </script>
 
@@ -31,13 +31,13 @@
   data-rollup-measure
   data-measure-reading={view.reading ? "true" : "false"}
 >
-  <span class="min-w-0 truncate text-fg">
-    <span class="text-fg-muted">{view.label}</span>
+  <span class="min-w-0 truncate text-primary">
+    <span class="text-secondary">{view.label}</span>
     {#if view.reading}
       <b class="font-semibold tabular-nums">{view.reading}</b>
     {:else}
       <b class="font-semibold text-warn-text">No reading</b>
-      <span class="text-fg-muted">{view.target}</span>
+      <span class="text-secondary">{view.target}</span>
     {/if}
   </span>
   {#if view.change}
@@ -46,11 +46,11 @@
     >
   {/if}
   {#if view.stale}
-    <span class="text-fg-muted" data-measure-stale>{view.stale}</span>
+    <span class="text-secondary" data-measure-stale>{view.stale}</span>
   {/if}
   {#if line}
     <svg
-      class="spark text-fg-muted"
+      class="spark text-secondary"
       viewBox="0 0 56 16"
       width="56"
       height="16"

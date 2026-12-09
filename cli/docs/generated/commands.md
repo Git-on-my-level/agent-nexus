@@ -2179,7 +2179,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `hosts.patch`
 
-- CLI path: `host patch`
+- CLI path: `host rename`
 - HTTP: `PATCH /hosts/{host_id}`
 - Stability: `beta`
 - Surface: `canonical`
@@ -2402,7 +2402,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Why: One bounded read gives the human (or a hosted fan-out) the active conversations, mailbox counts, recipients and the default recipient.
 - Concepts: `inbox`
 - Error codes: `auth_required`, `invalid_token`, `invalid_request`
-- Output: Returns `{ threads, counts, default_recipient_actor_id, agents, next_cursor }`.
+- Output: Returns `{ threads, counts, default_recipient_actor_id, agents, next_cursor }`, plus `agents_total` and `agents_truncated` with agents=all.
 - Agent notes: Bounded page; follow next_cursor. Counts are capped at 1000 per mailbox.
 
 ## `inbox.threads.read`

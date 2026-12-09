@@ -1,3 +1,14 @@
+<script module>
+  import { derived } from "svelte/store";
+  import { actorRegistry, principalRegistry } from "$lib/actorSession";
+  import { humanActorIdSet } from "$lib/humanActors.js";
+
+  /** Built once per registry change, shared by every message row. */
+  const humanIds = derived([actorRegistry, principalRegistry], ([a, p]) =>
+    humanActorIdSet(a, p),
+  );
+</script>
+
 <script>
   import { browser } from "$app/environment";
   import { page } from "$app/stores";
@@ -14,6 +25,8 @@
   import RunAttribution from "$lib/components/agents/RunAttribution.svelte";
   import { scrollAndHighlightTarget } from "$lib/deepLinkTargets";
   import Time from "$lib/time/Time.svelte";
+  import HostTag from "$lib/components/page/HostTag.svelte";
+  import { parseAgentIdentity } from "$lib/agentIdentity.js";
   import { resolveRefLink } from "$lib/refLinkModel.js";
   import {
     docCommentBodyFocus,
@@ -294,7 +307,17 @@
   let quoteIsStale = $derived(anchorStatus === "stale");
 
   let actorLine = $derived(actorName(message.actor_id));
-  let actorDisplayLine = $derived(truncateActorDisplayName(actorLine));
+  // The Inbox byline grammar: an agent's short name, its host as a quiet
+  // tag (`claude [omi-control-01]`), never `claude on omi-control-01`.
+  // People keep their full display name.
+  let speaker = $derived(
+    parseAgentIdentity({
+      id: message.actor_id,
+      display: actorLine,
+      kind: $humanIds.has(String(message.actor_id ?? "")) ? "human" : "",
+    }),
+  );
+  let actorDisplayLine = $derived(truncateActorDisplayName(speaker.name));
 
   let messageHref = $derived.by(() => {
     const org = String(
@@ -402,6 +425,10 @@
             >
               {actorDisplayLine}
             </span>
+            {#if speaker.host}<HostTag
+                host={speaker.host}
+                display={speaker.hostLabel}
+              />{/if}
             <Time
               value={message.ts}
               fallback="—"

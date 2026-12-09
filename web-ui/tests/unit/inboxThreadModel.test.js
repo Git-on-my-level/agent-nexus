@@ -24,6 +24,7 @@ import {
   sortThreads,
   splitRowKey,
   stakesItems,
+  stripSubjectEcho,
   sumCounts,
   timelineFold,
   waitState,
@@ -86,7 +87,7 @@ describe("turn grammar", () => {
     );
     expect(w).toMatchObject({
       dot: "is-danger",
-      row: "queued, bridge offline",
+      row: "queued · offline",
       tone: "danger",
     });
     expect(w.head).toBe("Queued until m1 reconnects");
@@ -384,7 +385,10 @@ describe("recipients and mentions", () => {
   it("maps wake state to presence", () => {
     expect(presenceOf(claude)).toEqual({ dot: "is-accent", label: "online" });
     expect(presenceOf(hermes).dot).toBe("is-ring");
-    expect(presenceOf(null).label).toBe("bridge offline");
+    expect(presenceOf(null)).toEqual({
+      dot: "is-off",
+      label: "bridge offline",
+    });
     expect(initials("David Zhang")).toBe("DZ");
   });
 
@@ -400,6 +404,24 @@ describe("recipients and mentions", () => {
       mentionedAgentIds("@claude and @Hermes, please", agents, "actor:claude"),
     ).toEqual(["actor:hermes"]);
     expect(mentionedAgentIds("no mentions", agents)).toEqual([]);
+  });
+
+  it("reads inserted handles and the legacy full display", () => {
+    const roster = [
+      { id: "a", display: "claude on m1", host: "m1" },
+      { id: "b", display: "claude on m4", host: "m4" },
+      { id: "c", display: "hermes on m1", host: "m1" },
+    ];
+    expect(mentionedAgentIds("ask @claude.m4 please", roster)).toEqual(["b"]);
+    expect(mentionedAgentIds("@hermes, thoughts?", roster)).toEqual(["c"]);
+    // A bare name that repeats across hosts names nobody in particular.
+    expect(mentionedAgentIds("@claude", roster)).toEqual([]);
+    // Drafts written before handles still resolve.
+    expect(mentionedAgentIds("cc @claude on m1 here", roster)).toEqual(["a"]);
+    expect(mentionQuery("hi @claude.m", 12)).toEqual({
+      q: "claude.m",
+      start: 3,
+    });
   });
 
   it("confirms delivery honestly", () => {
@@ -428,5 +450,29 @@ describe("snooze presets", () => {
   it("moves 'later today' past the evening when it is already late", () => {
     const late = new Date(2026, 11, 7, 17, 30).getTime();
     expect(Date.parse(snoozePresets(late)[0].until) - late).toBe(3 * 3600_000);
+  });
+});
+
+describe("stripSubjectEcho", () => {
+  const subject = "Approve or reject the color change in pull request";
+  it("drops an opening heading or bold line that repeats the subject", () => {
+    expect(stripSubjectEcho(`## ${subject}\n\nDetails here.`, subject)).toBe(
+      "Details here.",
+    );
+    expect(
+      stripSubjectEcho(
+        `**Approve or reject the color change in pull request.**\nBody`,
+        subject,
+      ),
+    ).toBe("Body");
+  });
+  it("keeps everything else", () => {
+    expect(stripSubjectEcho("## Context\n\nBody", subject)).toBe(
+      "## Context\n\nBody",
+    );
+    expect(stripSubjectEcho(`${subject}\nBody`, subject)).toBe(
+      `${subject}\nBody`,
+    );
+    expect(stripSubjectEcho("Body", "")).toBe("Body");
   });
 });

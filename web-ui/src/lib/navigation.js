@@ -117,6 +117,85 @@ export const settingsNavItems = settingsNavGroups.flatMap(
   (group) => group.items,
 );
 
+/**
+ * The app rail (every workspace page, desktop): the two primary
+ * destinations plus Initiatives, Docs and Agents, promoted out of the
+ * account menu so the everyday places are one click away. Icons are names
+ * from $lib/components/ui/Icon.svelte. The phone bottom bar keeps
+ * `navigationItems`.
+ */
+export const railNavItems = [
+  {
+    label: "Inbox",
+    href: "/inbox",
+    icon: "inbox",
+    tour: "inbox",
+    count: "inbox-needs-you",
+  },
+  { label: "Watch", href: "/watch", icon: "eye", tour: "watch" },
+  {
+    label: "Initiatives",
+    href: "/initiatives",
+    icon: "layers",
+    tour: "initiatives",
+  },
+  { label: "Docs", href: "/docs", icon: "doc", tour: "docs" },
+  {
+    label: "Agents",
+    href: "/agents",
+    icon: "agents",
+    tour: "agents",
+    count: "agents-working",
+  },
+];
+
+const RAIL_HREFS = new Set(railNavItems.map((item) => item.href));
+
+/** Rail icon for a secondary destination (Icon.svelte names). */
+export const ACCOUNT_MENU_ICONS = {
+  "/archive": "archive",
+  "/access": "key",
+  "/secrets": "shield",
+  "/integrations": "plug",
+  "/notifications": "bell",
+  "/events": "audit",
+  "/threads": "threads",
+};
+
+/** The account menu: secondary destinations the rail does not carry. */
+export const accountMenuGroups = settingsNavGroups
+  .map((group) => ({
+    ...group,
+    items: group.items
+      .filter((item) => !RAIL_HREFS.has(item.href))
+      .map((item) => ({
+        ...item,
+        railIcon: ACCOUNT_MENU_ICONS[item.href] ?? "settings",
+      })),
+  }))
+  .filter((group) => group.items.length);
+
+/**
+ * The Settings layout sub-nav: the account-menu destinations plus Ask
+ * preferences, in the same groups. Access stays listed (it has its own wide
+ * tabbed page) so the sub-nav is a complete index.
+ */
+export const settingsSubnavGroups = accountMenuGroups.map((group) =>
+  group.label === "Settings"
+    ? {
+        ...group,
+        items: [
+          ...group.items,
+          {
+            label: "Ask preferences",
+            href: "/decide/preferences",
+            railIcon: "sliders",
+          },
+        ],
+      }
+    : group,
+);
+
 const SHELL_CONTENT_RULES = [
   {
     match: /^\/(inbox|decide|watch|initiatives|integrations)(\/|$)/,

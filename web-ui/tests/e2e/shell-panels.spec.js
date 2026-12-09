@@ -57,7 +57,7 @@ test("the left nav collapses to an icon rail and stays navigable", async ({
   const decideLink = nav.getByRole("link", { name: "Inbox", exact: true });
   await expect(decideLink).toBeVisible();
   // Expanded: the words are there.
-  await expect(decideLink.locator(".shell-nav-copy")).toBeVisible();
+  await expect(decideLink.locator(".rail-item-label")).toBeVisible();
 
   await nav.getByRole("button", { name: "Hide menu" }).click();
   await expect(nav).toHaveAttribute("data-shell-nav", "collapsed");
@@ -65,7 +65,7 @@ test("the left nav collapses to an icon rail and stays navigable", async ({
   // Collapsed is an icon rail, not a hidden nav: the link is still there and
   // still clickable, it just has no words.
   await expect(decideLink).toBeVisible();
-  await expect(decideLink.locator(".shell-nav-copy")).toBeHidden();
+  await expect(decideLink.locator(".rail-item-label")).toBeHidden();
   await expect(decideLink).toHaveAttribute("title", "Inbox");
   // And it is narrower than it was.
   const collapsedWidth = await nav.evaluate((node) => node.clientWidth);

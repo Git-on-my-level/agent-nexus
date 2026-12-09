@@ -96,7 +96,22 @@ func installLongAtomStorage(ctx context.Context, tx *sql.Tx) error {
 	if err := reinstallSeriesAtomTriggers(ctx, tx); err != nil {
 		return err
 	}
-	for _, q := range externalAtomTriggerStatements() {
+
+	return installExternalAtomTriggers(ctx, tx)
+}
+
+func installExternalAtomTriggers(ctx context.Context, tx *sql.Tx) error {
+	hasManifest, err := sqliteTableExists(ctx, tx, resourceaccess.CardUpdateManifestSource.Table)
+	if err != nil {
+		return err
+	}
+	for _, q := range externalAtomTriggerStatements(hasManifest) {
+		if storagecodec.StorageCompressionPhase2 && hasManifest {
+			q, err = compressionSchemaSQL("access_atom", q)
+			if err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("install access atom triggers: %w", err)
 		}
@@ -159,7 +174,7 @@ func seriesRefEdgeStatements(external, backfill bool) []string {
 	)
 }
 
-func externalAtomTriggerStatements() []string {
+func externalAtomTriggerStatements(hasManifest bool) []string {
 	sentinel := resourceaccess.LongAtomSentinelSQL("NEW.target_ref")
 	long := resourceaccess.LongInlineAtomSQL("NEW.target_ref", "NEW.ref_external")
 	body := `INSERT INTO resource_access_atom_bodies(atom_key, body) VALUES(unhex(anx_resource_atom_key(CAST(NEW.target_ref AS BLOB))), CAST(NEW.target_ref AS BLOB)) ON CONFLICT(atom_key) DO NOTHING;`
@@ -169,7 +184,11 @@ func externalAtomTriggerStatements() []string {
 	collide := `SELECT CASE WHEN changes()=0 AND EXISTS(SELECT 1 FROM resource_access_edges WHERE source_kind=NEW.source_kind AND source_id=NEW.source_id AND target_ref=` + sentinel + ` AND ref_external=0) THEN RAISE(ABORT, 'access atom sentinel collided') END;`
 	limit := strconv.Itoa(resourceaccess.LongAtomBytes)
 	shape := "length(OLD.target_ref)=" + strconv.Itoa(resourceaccess.AtomBodyRefLen()) + " AND substr(OLD.target_ref,1," + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)) + ")='" + resourceaccess.AtomBodyPrefix + "'"
-	gc := `DELETE FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(OLD.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `)) AND NOT EXISTS(SELECT 1 FROM resource_access_edges WHERE ref_external=1 AND target_ref=OLD.target_ref);`
+	gc := `DELETE FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(OLD.target_ref,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)+1) + `)) AND NOT EXISTS(SELECT 1 FROM resource_access_edges WHERE ref_external=1 AND target_ref=OLD.target_ref)`
+	if hasManifest {
+		gc += cardUpdateManifestAtomGCGuard
+	}
+	gc += ";"
 	// Fire only for sentinel-shaped text. The body proof stays in the body so
 	// ordinary edge inserts do not query resource_access_atom_bodies.
 	promoteWhen := `length(NEW.target_ref)=` + strconv.Itoa(resourceaccess.AtomBodyRefLen()) + ` AND substr(NEW.target_ref,1,` + strconv.Itoa(len(resourceaccess.AtomBodyPrefix)) + `)='` + resourceaccess.AtomBodyPrefix + `' AND NEW.ref_external=0`
@@ -214,12 +233,22 @@ func externalizeLongAtomBatch(ctx context.Context, tx *sql.Tx, limit int) (int, 
 	return int(n), nil
 }
 
+const cardUpdateManifestAtomGCGuard = ` AND NOT EXISTS(SELECT 1 FROM card_update_manifest_nodes
+	WHERE id='` + resourceaccess.CardUpdateManifestAtomPrefix + `'||lower(hex(resource_access_atom_bodies.atom_key)))`
+
 func deleteUnreferencedAtomBodies(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM resource_access_atom_bodies WHERE NOT EXISTS(
+	hasManifest, err := sqliteTableExists(ctx, tx, resourceaccess.CardUpdateManifestSource.Table)
+	if err != nil {
+		return err
+	}
+	query := `DELETE FROM resource_access_atom_bodies WHERE NOT EXISTS(
 		SELECT 1 FROM resource_access_edges
 		WHERE ref_external=1 AND target_ref=?||lower(hex(resource_access_atom_bodies.atom_key))
-	)`, resourceaccess.AtomBodyPrefix)
-	if err != nil {
+	)`
+	if hasManifest {
+		query += cardUpdateManifestAtomGCGuard
+	}
+	if _, err := tx.ExecContext(ctx, query, resourceaccess.AtomBodyPrefix); err != nil {
 		return fmt.Errorf("reclaim unreferenced access atoms: %w", err)
 	}
 	return nil

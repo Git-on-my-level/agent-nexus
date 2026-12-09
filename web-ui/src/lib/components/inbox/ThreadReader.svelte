@@ -1,4 +1,5 @@
 <script>
+  import Icon from "$lib/components/ui/Icon.svelte";
   import { tick } from "svelte";
   import { openProposal, proposalOptions } from "$lib/inboxThreadModel.js";
   import InboxZero from "./InboxZero.svelte";
@@ -77,21 +78,26 @@
   {#if showZero}
     <InboxZero {now} />
   {:else if !row}
-    <div class="inbox-zero">
+    <div class="inbox-zero reader-empty">
       <div class="inbox-zero-in">
-        <p class="inbox-zero-sub">
-          {store.loaded
-            ? "Select a thread to read it here."
-            : "Loading threads…"}
-        </p>
+        {#if store.loaded}
+          <Icon name="inbox" />
+          <p class="inbox-zero-sub">Select a thread to read it here.</p>
+          <p class="reader-empty-hint">
+            <kbd>j</kbd> <kbd>k</kbd> to move · <kbd>?</kbd> for shortcuts
+          </p>
+        {:else}
+          <p class="inbox-zero-sub">Loading threads…</p>
+        {/if}
       </div>
     </div>
   {:else}
     <ThreadHeader {row} {now} />
     <div class="thread-scroll" bind:this={scroller}>
       <div class="reading-col">
-        <h1 class="thread-title">{row.subject}</h1>
         <ThreadHeader {row} {now} variant="mobile" />
+        <h1 class="thread-title">{row.subject}</h1>
+        <ThreadHeader {row} {now} variant="status" />
         {#if detail}
           <ThreadTimeline {row} {detail} {now} bind:optionsEl />
         {:else if store.detailError}

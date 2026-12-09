@@ -2,12 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   agentActivity,
+  agentCountsByHost,
   agentPath,
   agentPresentationState,
   agentRowModel,
   agentRuntimeLabel,
   groupAgentsByState,
   inboxAskPath,
+  isActiveAgentState,
+  listedAgents,
+  matchesAgentFilter,
+  pageGroups,
+  quietAgentsByMachine,
   rosterSummary,
   runDuration,
   runLabel,
@@ -285,5 +291,73 @@ describe("agent roster model", () => {
     expect(
       titleFromCardRef("card:a", new Map([["card:a", "Known title"]])),
     ).toBe("Known title");
+  });
+});
+
+describe("agents page filters", () => {
+  const roster = [
+    agent("claude", "working"),
+    agent("hermes", "idle", {
+      host_id: "host-2",
+      host_slug: "omi-control-01",
+      handle: "hermes.omi-control-01",
+      display_name: "hermes on omi-control-01",
+      current_card_title: "Settings issue",
+    }),
+    agent("old", "", { last_signal_at: ago(3000) }),
+    agent("never", "", { last_signal_at: null }),
+    agent("held", "", {
+      last_signal_at: ago(3000),
+      current_card_ref: "card:x",
+    }),
+    agent("solo", "", {
+      host_id: null,
+      host_slug: null,
+      last_signal_at: ago(10),
+    }),
+    agent("gone", "idle", { revoked_at: ago(1) }),
+  ];
+
+  it("leads with waiting, working and idle", () => {
+    expect(isActiveAgentState("idle")).toBe(true);
+    expect(isActiveAgentState("stale")).toBe(false);
+    expect(listedAgents(roster).map((a) => a.name)).not.toContain("gone");
+  });
+
+  it("matches the parsed name, host, initiative and machine", () => {
+    const names = (filter) =>
+      roster.filter((a) => matchesAgentFilter(a, filter)).map((a) => a.name);
+    expect(names({ q: "@herm" })).toEqual(["hermes"]);
+    expect(names({ q: "omi-control" })).toEqual(["hermes"]);
+    expect(names({ q: "settings" })).toEqual(["hermes"]);
+    expect(names({ host: "host-2" })).toEqual(["hermes"]);
+    expect(names({ host: "omi-control-01", q: "claude" })).toEqual([]);
+  });
+
+  it("folds the quiet tail by machine, stale first, standalone last", () => {
+    const groups = quietAgentsByMachine(listedAgents(roster));
+    expect(groups.map((g) => g.host)).toEqual(["workstation-a", ""]);
+    expect(groups[0].agents.map((a) => a.name)).toEqual([
+      "held",
+      "old",
+      "never",
+    ]);
+    expect(groups[1].agents.map((a) => a.name)).toEqual(["solo"]);
+  });
+
+  it("pages grouped rows without empty groups", () => {
+    const groups = quietAgentsByMachine(listedAgents(roster));
+    const page = pageGroups(groups, 2);
+    expect(page.total).toBe(4);
+    expect(page.shown).toBe(2);
+    expect(page.groups).toHaveLength(1);
+    expect(page.groups[0].agents.map((a) => a.name)).toEqual(["held", "old"]);
+    expect(pageGroups(groups, 50).groups).toHaveLength(2);
+  });
+
+  it("counts agents per machine", () => {
+    const counts = agentCountsByHost(roster);
+    expect(counts.get("host-1")).toBe(4);
+    expect(counts.get("host-2")).toBe(1);
   });
 });

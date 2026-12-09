@@ -120,10 +120,14 @@ func installResourceAccessSourceEdges(ctx context.Context, tx *sql.Tx, sources [
 // triggers and its backfill. Keeping it in one place lets the artifact
 // manifest trigger use the same column classification as the install path.
 func accessSourceInsert(source resourceaccess.OwnershipSource, columns []string) func(prefix, from string) string {
+	return accessSourceInsertWithColumn(source, columns, resourceaccess.ManifestColumnSQL)
+}
+
+func accessSourceInsertWithColumn(source resourceaccess.OwnershipSource, columns []string, columnSQL func(string, string) string) func(prefix, from string) string {
 	return func(prefix, from string) string {
 		var parts []string
 		for _, column := range columns {
-			value := resourceaccess.ManifestColumnSQL(prefix, column)
+			value := columnSQL(prefix, column)
 			// Imported inbox parents can use handles/aliases. Preserve the
 			// typed spelling checked by the former per-item HTTP guard.
 			if source.Table == "derived_inbox_items" {
@@ -135,7 +139,11 @@ func accessSourceInsert(source resourceaccess.OwnershipSource, columns []string)
 					value = "('" + kind + ":'||" + value + ")"
 				}
 			}
-			parts = append(parts, `SELECT '`+source.Kind+`',`+prefix+source.ID+`,j.value FROM `+from+`json_each(`+resourceaccess.ReferenceSQLAtoms(value, strings.HasSuffix(column, "_json"))+`) j WHERE j.value<>''`)
+			atoms := resourceaccess.ReferenceSQLAtoms(value, strings.HasSuffix(column, "_json"))
+			if source.Kind == resourceaccess.CardUpdateManifestSource.Kind {
+				atoms = value // The manifest stores already-indexed atoms and child IDs.
+			}
+			parts = append(parts, `SELECT '`+source.Kind+`',`+prefix+source.ID+`,j.value FROM `+from+`json_each(`+atoms+`) j WHERE j.value<>''`)
 		}
 		// An outer UPSERT can override a trigger's legacy OR IGNORE policy.
 		// An explicit conflict target remains safe for duplicate JSON atoms.
@@ -168,7 +176,19 @@ func installResourceAccessSourceEdgesBatched(ctx context.Context, tx *sql.Tx, so
 		if len(columns) == 0 {
 			continue
 		}
-		insert := accessSourceInsert(source, columns)
+		columnSQL := resourceaccess.ManifestColumnSQL
+		updateColumns := append([]string{source.ID}, columns...)
+		if source.Table == "events" {
+			hasManifest, err := sqliteTableHasColumn(ctx, tx, source.Table, "card_update_manifest")
+			if err != nil {
+				return err
+			}
+			if hasManifest {
+				columnSQL = cardUpdateAccessColumnSQL
+				updateColumns = append(updateColumns, "card_update_manifest")
+			}
+		}
+		insert := accessSourceInsertWithColumn(source, columns, columnSQL)
 		clear := `DELETE FROM resource_access_edges WHERE source_kind='` + source.Kind + `' AND source_id=OLD.` + source.ID + `;`
 		backfill := []string{insert("r.", source.Table+" r, ")}
 		if batchSize > 0 {
@@ -223,7 +243,7 @@ func installResourceAccessSourceEdgesBatched(ctx context.Context, tx *sql.Tx, so
 			`DROP TRIGGER IF EXISTS access_` + source.Table + `_delete`,
 		}
 		statements = append(statements, backfill...)
-		updateTrigger := `CREATE TRIGGER IF NOT EXISTS access_` + source.Table + `_update AFTER UPDATE OF ` + strings.Join(append([]string{source.ID}, columns...), ",") + ` ON ` + source.Table + ` BEGIN ` + clear + insert("NEW.", "") + ` END`
+		updateTrigger := `CREATE TRIGGER IF NOT EXISTS access_` + source.Table + `_update AFTER UPDATE OF ` + strings.Join(updateColumns, ",") + ` ON ` + source.Table + ` BEGIN ` + clear + insert("NEW.", "") + ` END`
 		if source.Table == "artifacts" {
 			// Card revision manifests are written complete once (raw edges) and
 			// then pruned to their reference atoms. Recognize exactly that

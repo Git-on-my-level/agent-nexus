@@ -78,11 +78,11 @@ describe("InitiativeRollupList", () => {
     expect(smarter.dataset.expanded).toBe("false");
   });
 
-  it("shows one status line, a bar, the owner and why on the right", () => {
+  it("shows a human line, a bar, a sub-task badge and one status", async () => {
     const { container } = render(InitiativeRollupList, props);
     const capture = rowEl(container, "card:capture");
     expect(text(capture.querySelector("[data-rollup-next]"))).toBe(
-      "own promise 10h past · 2 of 9 past · 2 blocked · next: legacy queues gone, no silent loss · Oct 24",
+      "2 decisions waiting · 2 sub-tasks blocked",
     );
     expect(
       capture
@@ -93,14 +93,21 @@ describe("InitiativeRollupList", () => {
     expect(text(status)).toBe("Waiting on you");
     expect(status.getAttribute("href")).toBe("/inbox?initiative=card:capture");
     expect(text(capture.querySelector("[data-rollup-children]"))).toBe(
-      "9 children",
+      "9 sub-tasks",
     );
     const retention = rowEl(container, "card:retention");
     expect(text(retention.querySelector("[data-rollup-status]"))).toBe(
-      "1d past",
+      "1d overdue",
     );
-    expect(text(retention.querySelector("[data-rollup-owner]"))).toContain(
-      "Unassigned",
+    // No owner column and no agent bookkeeping on a closed row.
+    expect(container.querySelector("[data-rollup-owner]")).toBeNull();
+    expect(container.querySelector("[data-rollup-detail]")).toBeNull();
+    const rowsText = text(container.querySelector("[data-collection-list]"));
+    expect(rowsText).not.toMatch(/own promise|next:|Children late|agent_/);
+    // Open, the full status line is one click away.
+    await fireEvent.click(capture.querySelector("[data-collection-toggle]"));
+    expect(text(capture.querySelector("[data-rollup-detail]"))).toBe(
+      "own promise 10h past · 2 of 9 past · 2 blocked · next: legacy queues gone, no silent loss · Oct 24",
     );
   });
 

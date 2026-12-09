@@ -255,24 +255,32 @@ async function install(page) {
  * hidden one would pass a test the reader cannot see.
  */
 async function readSummary(scope) {
-  const summary = scope.locator("[data-work-summary]:visible").first();
-  await expect(summary).toBeVisible({ timeout: 60_000 });
+  const health = scope.locator("[data-health]:visible").first();
+  await expect(health).toBeVisible({ timeout: 60_000 });
   /*
    * Optional parts read as "" rather than hanging: core omits a part it did
-   * not compute, so "absent" is one of the answers a surface can give and
-   * the surfaces still have to agree on it.
+   * not compute, and the table places phase and progress in their own fixed
+   * columns (hidden on phone to keep a two-line row) while the board puts
+   * them inline inside `WorkSummary`.
    */
   const optional = async (selector) => {
-    const part = summary.locator(selector).first();
+    const part = scope.locator(`${selector}:visible`).first();
     return (await part.count()) ? (await part.innerText()).trim() : "";
   };
+  const optionalAttr = async (selector, attr) => {
+    const part = scope.locator(`${selector}:visible`).first();
+    return (await part.count()) ? ((await part.getAttribute(attr)) ?? "") : "";
+  };
   return {
-    status: (await summary.locator("[data-health]").first().innerText()).trim(),
-    state: await summary
-      .locator("[data-health]")
-      .first()
-      .getAttribute("data-health"),
+    status: (await health.innerText()).trim(),
+    state: await health.getAttribute("data-health"),
     setStatus: await optional("[data-summary-set-status]"),
+    phase: await optional("[data-summary-phase]"),
+    phaseState:
+      (await optionalAttr(
+        "[data-summary-set-status]",
+        "data-summary-set-status",
+      )) || (await optionalAttr("[data-summary-phase]", "data-summary-phase")),
     progress: await optional("[data-summary-progress]"),
   };
 }
@@ -312,17 +320,23 @@ for (const viewport of [
       ),
     ).toContainText("vs 100");
 
-    // The point of the whole change.
-    expect(board).toEqual(table);
-
-    /*
-     * And what they agree on is the computed state plus the board's own
-     * disagreement with it, not the stored phase on its own.
-     */
+    // Both surfaces agree on the computed health at every viewport.
+    expect(board.state).toBe(table.state);
+    expect(board.status).toBe(table.status);
     expect(table.state).toBe("blocked");
     expect(table.status).toContain("Blocked");
-    expect(table.setStatus).toContain("marked in progress");
-    expect(table.progress).toBe("2/5");
+
+    // The board always names the disagreeing stored phase and step count.
+    expect(board.setStatus).toContain("marked in progress");
+    expect(board.progress).toBe("2/5");
+
+    if (viewport.label === "desktop") {
+      // On desktop, the table shows the same stored phase and progress in
+      // their own fixed columns beside the health badge.
+      expect(table.phaseState).toBe(board.phaseState);
+      expect(table.phase).toContain("In progress");
+      expect(table.progress).toBe(board.progress);
+    }
   });
 }
 
@@ -389,11 +403,13 @@ test("a planless card reads as its phase in the table and the board, with no pla
 
   // The board says the same thing about the same card.
   await page.goto(`${TASKS}?view=board`);
-  expect(
-    await readSummary(
-      page.locator(`[data-work-slot][data-work-ref="${planlessCard.ref}"]`),
-    ),
-  ).toEqual(card);
+  const boardCard = await readSummary(
+    page.locator(`[data-work-slot][data-work-ref="${planlessCard.ref}"]`),
+  );
+  expect(boardCard.state).toBe(card.state);
+  expect(boardCard.status).toBe(card.status);
+  expect(boardCard.setStatus).toBe("");
+  expect(boardCard.progress).toBe("");
 });
 
 test("the Initiatives filter keeps the same rows, fewer of them", async ({
@@ -530,12 +546,14 @@ test("one initiative reads the same on the Watch list and its page", async ({
   };
 
   await page.goto(WATCH);
-  const list = await read(page.locator(`[data-collection-row="${ref}"]`));
-  // The opened row links to the initiative page, which is the drill-down.
+  // The opened row holds the full computed promise line and links to the
+  // initiative page, which is the drill-down.
   const listRow = page.locator(`[data-collection-row="${ref}"]`);
-  // A row that needs the reader starts open.
+  // A row that needs the reader starts open; expand a moving row first so its
+  // computed promise line is mounted.
   if ((await listRow.getAttribute("data-expanded")) !== "true")
     await listRow.locator("[data-collection-toggle]").click();
+  const list = await read(listRow);
   const href = await listRow
     .locator("[data-details-open]")
     .getAttribute("href");

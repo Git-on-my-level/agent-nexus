@@ -768,7 +768,7 @@ func (s *Store) SetCardPlan(ctx context.Context, actor, id, ifUpdatedAt string, 
 	if err != nil {
 		return err
 	}
-	if err = insertWorkEvent(ctx, tx, actor, card, "card_updated", "Initiative plan updated", map[string]any{"changed_fields": []string{"plan"}, "before_plan": old, "plan": p}); err != nil {
+	if err = insertPlanUpdateEvent(ctx, tx, actor, card, "Initiative plan updated", eventPlan(old), p, map[string]any{"changed_fields": []string{"plan"}, "before_plan": old, "plan": p}); err != nil {
 		return err
 	}
 	return tx.Commit()

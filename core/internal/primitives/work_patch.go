@@ -73,6 +73,10 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	if v != version {
 		return nil, ErrConflict
 	}
+	eventPayload, provenance, err := workPatchEvent(m, patch)
+	if err != nil {
+		return nil, err
+	}
 	sourceChanged := sourceEvidenceChanged(m["source_refs"], patch["source_refs"])
 	for k, val := range patch {
 		m[k] = val
@@ -84,7 +88,9 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	if _, ok := patch["next_action"]; ok {
 		m["next_action_at"] = now
 	}
+	endWait := InboxPhase(ctx, "writer_wait")
 	tx, err := mutationTxBegin(ctx, s.db)
+	endWait()
 	if err != nil {
 		return nil, err
 	}
@@ -96,6 +102,8 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 			workErr = mutationOutcomeAfterBegin(workErr)
 		}
 	}()
+	endHold := InboxPhase(ctx, "writer_hold")
+	defer endHold()
 	defer tx.Rollback()
 	// A recovery checkpoint has its own CAS version and deliberately does not
 	// bump the work annotation version. Merge its latest value while holding the
@@ -122,7 +130,9 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 		raw, _ := json.Marshal(m["source_refs"])
 		evidenceRefs = string(raw)
 	}
+	endMetadata := InboxPhase(ctx, "metadata_update")
 	res, err := tx.ExecContext(ctx, `UPDATE work_metadata SET metadata_json=json_set(?, '$._anx_source_evidence_at', COALESCE(?,json_extract(metadata_json,'$._anx_source_evidence_at')), '$._anx_source_evidence_refs', json(COALESCE(?,json_extract(metadata_json,'$._anx_source_evidence_refs'),'null'))),version=version+1,updated_at=?,updated_by=? WHERE card_id=? AND version=?`, workJSON(m), evidenceAt, evidenceRefs, now, actor, id, version)
+	endMetadata()
 	if err != nil {
 		return nil, err
 	}
@@ -133,13 +143,19 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	if n != 1 {
 		return nil, ErrConflict
 	}
-	if err = insertWorkEvent(ctx, tx, actor, w, "card_updated", "Work annotations updated", map[string]any{"changed_fields": []string{"work_annotations"}, "patch": patch}); err != nil {
+	if err = insertWorkEventWithManifest(ctx, tx, actor, w, "card_updated", "Work annotations updated", eventPayload, provenance); err != nil {
 		return nil, err
 	}
 
-	if err = tx.Commit(); err != nil {
+	endCommit := InboxPhase(ctx, "commit")
+	err = tx.Commit()
+	endCommit()
+	endHold()
+	if err != nil {
 		return nil, &MutationOutcomeUnknown{Cause: err}
 	}
+	endHydrate := InboxPhase(ctx, "hydrate")
+	defer endHydrate()
 	out, err := s.GetWork(ctx, id)
 	if err != nil {
 		return nil, &MutationOutcomeUnknown{Cause: err}

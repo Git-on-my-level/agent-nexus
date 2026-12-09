@@ -16,6 +16,7 @@
 
   import AnxRefChip from "$lib/components/AnxRefChip.svelte";
   import { renderMarkdown } from "$lib/markdown.js";
+  import { copyShaFromEvent, wrapCommitShas } from "$lib/markdownSha.js";
 
   let {
     source = "",
@@ -47,6 +48,7 @@
     void resolved;
     const host = root;
     if (!host) return;
+    wrapCommitShas(host);
     if (!refChips) {
       if (plain) untab(host);
       return;
@@ -91,12 +93,24 @@
 
 {#if html}
   {#if inline}
-    <span bind:this={root} class="markdown-rendered {className}">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <span
+      bind:this={root}
+      class="markdown-rendered {className}"
+      onclick={copyShaFromEvent}
+      onkeydown={copyShaFromEvent}
+    >
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- output is sanitized by renderMarkdown -->
       {@html html}
     </span>
   {:else}
-    <article bind:this={root} class="markdown-rendered {className}">
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <article
+      bind:this={root}
+      class="markdown-rendered {className}"
+      onclick={copyShaFromEvent}
+      onkeydown={copyShaFromEvent}
+    >
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- output is sanitized by renderMarkdown -->
       {@html html}
     </article>

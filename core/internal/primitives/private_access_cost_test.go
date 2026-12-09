@@ -84,7 +84,7 @@ VALUES (2,'event','dirty',0,'owner',1),(2,'event','proven',0,'owner',1);
 DELETE FROM ra_private_change_log WHERE id<>'dirty'`)
 
 	query := "WITH " + privateAccessDeniedCTEs(AccessScope{ActorID: "owner"}, "_anx_denied(kind,id) AS (SELECT '', '' WHERE 0)") +
-		" SELECT (SELECT group_concat(id) FROM _anx_denied), " + privateAccessVisible(AccessScope{ActorID: "owner"}, "'event'", "'proven'")
+		" SELECT (SELECT group_concat(id) FROM _anx_denied), " + dynamicPrivateRead.privateAccessVisible(AccessScope{ActorID: "owner"}, "'event'", "'proven'")
 	measure := func() uint64 {
 		t.Helper()
 		capture.Start()

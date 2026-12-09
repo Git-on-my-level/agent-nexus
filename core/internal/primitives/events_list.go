@@ -284,19 +284,32 @@ func (s *Store) ListEventsPage(ctx context.Context, filter EventListFilter) (Eve
 }
 
 func (s *Store) ListEventsByThread(ctx context.Context, threadID string) ([]map[string]any, error) {
+	return s.listThreadEvents(ctx, threadID, nil)
+}
+
+// ListProjectionEvents preserves timeline order and the activity clock for every
+// event. Only event types whose content drives inbox state need public rendering.
+func (s *Store) ListProjectionEvents(ctx context.Context, threadID string, bodyTypes []string) ([]map[string]any, error) {
+	return s.listThreadEvents(ctx, threadID, bodyTypes)
+}
+
+func (s *Store) listThreadEvents(ctx context.Context, threadID string, bodyTypes []string) ([]map[string]any, error) {
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("primitives store database is not initialized")
 	}
+	bodies := "refs_json, payload_json"
+	var args []any
+	if bodyTypes != nil {
+		// Keep SQLite from fetching the overflow pages of large activity-only events.
+		types, _ := json.Marshal(bodyTypes)
+		bodies = "CASE WHEN type IN (SELECT value FROM json_each(?)) THEN refs_json END, CASE WHEN type IN (SELECT value FROM json_each(?)) THEN payload_json END"
+		args = append(args, string(types), string(types))
+	}
+	args = append(args, threadID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, COALESCE(handle, ''), type, ts, actor_id, thread_id, `+bodies+`,
+   archived_at, archived_by, trashed_at, trashed_by, trash_reason
+   FROM events WHERE thread_id = ? ORDER BY ts ASC, id ASC`, args...)
 
-	rows, err := s.db.QueryContext(
-		ctx,
-		`SELECT id, COALESCE(handle, ''), type, ts, actor_id, thread_id, refs_json, payload_json,
-			archived_at, archived_by, trashed_at, trashed_by, trash_reason
-		 FROM events
-		 WHERE thread_id = ?
-		 ORDER BY ts ASC, id ASC`,
-		threadID,
-	)
 	if err != nil {
 		return nil, fmt.Errorf("query thread events: %w", err)
 	}
@@ -311,8 +324,8 @@ func (s *Store) ListEventsByThread(ctx context.Context, threadID string) ([]map[
 			ts          string
 			actorID     string
 			thread      sql.NullString
-			refsJSON    string
-			payloadJSON string
+			refsJSON    sql.NullString
+			payloadJSON sql.NullString
 			archivedAt  sql.NullString
 			archivedBy  sql.NullString
 			trashedAt   sql.NullString
@@ -324,7 +337,11 @@ func (s *Store) ListEventsByThread(ctx context.Context, threadID string) ([]map[
 			return nil, fmt.Errorf("scan thread event: %w", err)
 		}
 
-		body, err := decodeEventBodyFromRow(ctx, s.db, eventID, eventHandle, typeValue, ts, actorID, thread, refsJSON, payloadJSON)
+		if bodyTypes != nil && !payloadJSON.Valid {
+			events = append(events, map[string]any{"type": typeValue, "ts": ts, "thread_id": thread.String})
+			continue
+		}
+		body, err := decodeEventBodyFromRow(ctx, s.db, eventID, eventHandle, typeValue, ts, actorID, thread, refsJSON.String, payloadJSON.String)
 		if err != nil {
 			return nil, err
 		}

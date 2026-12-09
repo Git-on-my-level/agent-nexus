@@ -1,11 +1,7 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import {
-    agentName,
-    mailboxLabel,
-    relTime,
-    rowMeta,
-  } from "$lib/inboxThreadModel.js";
+  import { parseAgentIdentity } from "$lib/agentIdentity.js";
+  import { mailboxLabel, relTime, rowMeta } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
 
   /** @type {{ row: any, now: number }} */
@@ -21,6 +17,10 @@
       : rowMeta(row, now),
   );
   const ws = $derived(store.workspace(row.workspaceKey));
+  // The host lives in the reader and the tooltip; the row has no room for it.
+  const who = $derived(
+    parseAgentIdentity(row.owner_agent ?? row.last_actor ?? {}),
+  );
   const showWs = $derived(store.workspaces.length > 1 && store.scope === "all");
   const quick = $derived(
     ghost
@@ -73,7 +73,7 @@
       >{relTime(row.last_activity_at, now)}</time
     >
     <span class="thread-row-meta">
-      <span translate="no">{agentName(row.owner_agent ?? row.last_actor)}</span
+      <span translate="no" title={who.full}>{who.name}</span
       >{#if meta.text}<span class="sep">·</span><span
           class={meta.tone ? `tone-${meta.tone}` : ""}>{meta.text}</span
         >{/if}

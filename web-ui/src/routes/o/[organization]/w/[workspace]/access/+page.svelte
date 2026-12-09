@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick } from "svelte";
   import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
 
   import {
     actorDisplayLabel,
@@ -40,16 +41,26 @@
   import AgentDirectory from "$lib/components/access/AgentDirectory.svelte";
   import HostsSection from "$lib/components/access/HostsSection.svelte";
   import PendingAccess from "$lib/components/access/PendingAccess.svelte";
+  import {
+    accessTabForHash,
+    defaultAccessTab,
+    normalizeAccessTab,
+  } from "$lib/components/access/accessTabs.js";
+  import Callout from "$lib/components/page/Callout.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
+  import Tabs from "$lib/components/page/Tabs.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
 
   /**
-   * Access: who may do what in this workspace.
-   *
-   * Top to bottom: what is waiting on the reader (agents asking for
-   * permissions, machines asking to join), the agents that matter (holding
-   * permissions, busy today, or waiting) with the long tail behind a search
-   * and three counted tabs, then hosts, people and the access log. Changing
-   * one agent's permissions happens in a panel that names that agent.
+   * Access: who may do what in this workspace, in five tabs: People,
+   * Agents (the directory: the agents that matter first, the long tail
+   * behind a search and counted views), Machines (the one home of host
+   * cards and bridge setup), Pending (agents asking for permissions,
+   * machines asking to join; opens first when anything waits) and Audit.
+   * Changing one agent's permissions happens in a panel that names that
+   * agent.
    */
   let { data } = $props();
 
@@ -78,6 +89,8 @@
   });
   /** The one agent the access panel is open for, by principal id. */
   let panelAgentId = $state("");
+  /** The tab the reader chose (or the URL named); "" until decided. */
+  let chosenTab = $state("");
   let restoringId = $state("");
   let restoreError = $state("");
 
@@ -204,6 +217,22 @@
   let summaryLine = $derived(
     activeHosts.length ? directorySummary(directory, activeHosts.length) : "",
   );
+  let activeTab = $derived(chosenTab || "people");
+  let tabList = $derived([
+    { id: "people", label: "People" },
+    { id: "agents", label: "Agents" },
+    { id: "machines", label: "Machines" },
+    {
+      id: "pending",
+      label: "Pending",
+      count: pendingDecisionCount || null,
+      warn: true,
+    },
+    { id: "audit", label: "Audit" },
+  ]);
+  let tabLabel = $derived(
+    tabList.find((tab) => tab.id === activeTab)?.label ?? "",
+  );
   let panelEntry = $derived(
     panelAgentId
       ? (directory.find((entry) => entry.id === panelAgentId) ?? null)
@@ -277,6 +306,20 @@
   const rereadGrants = () =>
     Promise.all([access.loadHosts(), access.loadPeople()]);
 
+  /** Switch tabs and keep the choice in `?tab=` (replace, no scroll). */
+  function selectTab(id) {
+    chosenTab = id;
+    const url = new URL($page.url);
+    if (url.searchParams.get("tab") === id) return;
+    url.searchParams.set("tab", id);
+    url.hash = "";
+    void goto(`${url.pathname}${url.search}`, {
+      replaceState: true,
+      noScroll: true,
+      keepFocus: true,
+    });
+  }
+
   async function showHostAgents(host) {
     directoryFilters = {
       tab: "overview",
@@ -284,9 +327,33 @@
       permission: "",
       hostId: host.id,
     };
+    selectTab("agents");
     await tick();
     document.getElementById("agents")?.scrollIntoView({ block: "start" });
   }
+
+  // `?tab=` wins; otherwise a `#fragment` picks its tab; otherwise the
+  // first visit opens where the reader is needed, decided once when the
+  // reads land so a pending poll never yanks the reader off a tab.
+  $effect(() => {
+    const named = normalizeAccessTab($page.url.searchParams.get("tab"));
+    if (named) {
+      chosenTab = named;
+      return;
+    }
+    const fromHash = accessTabForHash($page.url.hash);
+    if (fromHash) {
+      chosenTab = fromHash;
+      return;
+    }
+    if (chosenTab || !access.loaded) return;
+    chosenTab = defaultAccessTab({
+      pending: visibleAccessRequests.length + visiblePending.length,
+      hosts: activeHosts.length,
+      hostsReady:
+        sections.hosts.status === "ready" && !sections.hosts.forbidden,
+    });
+  });
 
   // `#host-<slug>` and `#host-requests` links (agent pages, the CLI's
   // verification URL) land on the right card once hosts have loaded.
@@ -375,185 +442,199 @@
 </script>
 
 {#if !canManageAccess}
-  <div class="space-y-4">
-    <h1 class="text-title text-fg">Access</h1>
-    <div
-      class="rounded-md border border-line bg-bg-soft px-4 py-10 text-center text-meta text-fg-muted"
-    >
-      <p>Sign in with a passkey to manage workspace access.</p>
-      <p class="mt-2">
-        <a
-          class="text-accent-text hover:text-accent-text"
-          href={workspaceHref("/login")}
-        >
-          Go to sign in
-        </a>
+  <PageHeader title="Access" />
+  <EmptyState
+    icon="key"
+    centered
+    text="Sign in with a passkey to manage workspace access."
+  >
+    {#snippet action()}
+      <a
+        class="text-meta text-accent-text hover:underline"
+        href={workspaceHref("/login")}>Go to sign in</a
+      >
+    {/snippet}
+  </EmptyState>
+{:else}
+  <PageHeader title="Access">
+    {#snippet subtitle()}
+      <!-- Computed counts only; the tabs name themselves. -->
+      {#if access.loaded && summaryLine && !accessRefused}
+        <span class="tabular-nums" data-access-summary>{summaryLine}</span>
+      {/if}
+    {/snippet}
+  </PageHeader>
+
+  <!-- Tabs wait for every read, then appear together: rendering each as its
+       read landed pushed everything below it around (CLS 0.2–0.8). -->
+  {#if !access.loaded}<AccessPageSkeleton />{:else if accessRefused}
+    <div class="pg-empty is-centered" data-access-refused>
+      <Icon name="shield" />
+      <p>Only workspace administrators can manage access.</p>
+      <p class="text-micro">
+        Ask a person who administers this workspace to make the change, or to
+        grant you administration.
       </p>
     </div>
-  </div>
-{:else}
-  <div class="space-y-6 sm:space-y-8">
-    <div>
-      <!-- The subtitle carries computed counts only; the sections below name
-           themselves. -->
-      <h1 class="text-title text-fg">Access</h1>
-      {#if access.loaded && summaryLine && !accessRefused}
-        <p
-          class="mt-1 text-micro tabular-nums text-fg-muted"
-          data-access-summary
-        >
-          {summaryLine}
-        </p>
-      {/if}
-    </div>
-
-    <!-- Sections wait for every read, then appear together: rendering each as
-         its read landed pushed everything below it around (CLS 0.2–0.8). -->
-    {#if !access.loaded}<AccessPageSkeleton />{:else if accessRefused}
-      <div
-        class="rounded-md border border-line bg-bg-soft px-4 py-10 text-center text-meta text-fg-muted"
-        data-access-refused
-      >
-        <p>Only workspace administrators can manage access.</p>
-        <p class="mt-2 text-micro">
-          Ask a person who administers this workspace to make the change, or to
-          grant you administration.
-        </p>
-      </div>
-    {:else}
+  {:else}
+    <div class="space-y-3 empty:hidden">
       {#if showTourBanner}
-        <aside class="tour-arrival-banner" role="status" aria-live="polite">
-          <p class="tour-arrival-banner__title">
+        <Callout icon="spark" role="status">
+          <p class="font-medium">
             Last step: connect the machine your agents run on
           </p>
-          <p class="tour-arrival-banner__text">
+          <p class="mt-0.5 text-secondary">
             Copy the setup prompt below into the agent you already use on that
             machine. Every agent on it can use the workspace from then on, with
             no per-agent setup.
           </p>
-        </aside>
+        </Callout>
       {/if}
-
       {#if access.notice}
-        <p
-          class="flex items-center gap-3 rounded-md border border-line bg-bg-soft px-3 py-2 text-micro text-fg-muted"
-          role="status"
-          data-enrollment-notice
-        >
-          <span class="min-w-0 flex-1">{access.notice}</span>
-          <button
-            class="shrink-0 hover:text-fg max-sm:min-h-11"
-            type="button"
-            onclick={() => (access.notice = "")}>Dismiss</button
-          >
-        </p>
+        <div data-enrollment-notice>
+          <Callout tone="neutral" onDismiss={() => (access.notice = "")}>
+            {access.notice}
+          </Callout>
+        </div>
       {/if}
+    </div>
 
-      <PendingAccess
-        requests={visibleAccessRequests}
-        enrollments={visiblePending}
-        count={pendingDecisionCount}
-        {now}
-        {requestName}
-        requestHost={(request) =>
-          rosterAgents.get(request.principal_id)?.host ?? ""}
-        requestBusy={access.requestBusy}
-        requestErrors={access.requestErrors}
-        enrollmentBusy={access.enrollmentBusy}
-        enrollmentErrors={access.enrollmentErrors}
-        enrollmentsForbidden={sections.pending.forbidden}
-        requestsHidden={(sections.requests.forbidden || !isHumanPrincipal) &&
-          !sections.pending.forbidden &&
-          sections.requests.status !== "idle"}
-        enrollmentsError={sections.pending.status === "error"
-          ? sections.pending.error
-          : ""}
-        requestsError={sections.requests.status === "error"
-          ? sections.requests.error
-          : ""}
-        ondecide={access.decideAccessRequest}
-        onenrollment={access.decideEnrollment}
-      />
+    <Tabs
+      ariaLabel="Access"
+      tabs={tabList}
+      active={activeTab}
+      onChange={selectTab}
+    />
 
-      {#if activeHosts.length && sections.hosts.status !== "error"}
-        <AgentDirectory
-          entries={directory}
-          hosts={activeHosts}
+    <div role="tabpanel" aria-label={tabLabel} data-access-tab={activeTab}>
+      {#if activeTab === "pending"}
+        <PendingAccess
+          requests={visibleAccessRequests}
+          enrollments={visiblePending}
+          count={pendingDecisionCount}
           {now}
-          bind:filters={directoryFilters}
-          canRestore={isHumanPrincipal}
-          restoring={restoringId}
-          {restoreError}
-          selectedId={panelAgentId}
-          grantsIncomplete={!access.principalsComplete}
-          onopen={(entry) => (panelAgentId = entry.id)}
-          onrestore={restoreFromRow}
-          onretry={rereadGrants}
+          {requestName}
+          requestHost={(request) =>
+            rosterAgents.get(request.principal_id)?.host ?? ""}
+          requestBusy={access.requestBusy}
+          requestErrors={access.requestErrors}
+          enrollmentBusy={access.enrollmentBusy}
+          enrollmentErrors={access.enrollmentErrors}
+          enrollmentsForbidden={sections.pending.forbidden}
+          requestsHidden={(sections.requests.forbidden || !isHumanPrincipal) &&
+            !sections.pending.forbidden &&
+            sections.requests.status !== "idle"}
+          enrollmentsError={sections.pending.status === "error"
+            ? sections.pending.error
+            : ""}
+          requestsError={sections.requests.status === "error"
+            ? sections.requests.error
+            : ""}
+          ondecide={access.decideAccessRequest}
+          onenrollment={access.decideEnrollment}
         />
+      {:else if activeTab === "agents"}
+        {#if sections.hosts.status === "error"}
+          <Callout tone="danger">{sections.hosts.error}</Callout>
+        {:else if activeHosts.length}
+          <AgentDirectory
+            entries={directory}
+            hosts={activeHosts}
+            {now}
+            bind:filters={directoryFilters}
+            canRestore={isHumanPrincipal}
+            restoring={restoringId}
+            {restoreError}
+            selectedId={panelAgentId}
+            grantsIncomplete={!access.principalsComplete}
+            onopen={(entry) => (panelAgentId = entry.id)}
+            onrestore={restoreFromRow}
+            onretry={rereadGrants}
+          />
+        {:else if !standaloneAgents.length}
+          <EmptyState
+            icon="agents"
+            text="No agents yet. They appear here once a machine is enrolled and an agent on it uses anx."
+          >
+            {#snippet action()}
+              <button
+                class="text-meta font-medium text-accent-text hover:underline"
+                type="button"
+                onclick={() => selectTab("machines")}>Set up a machine</button
+              >
+            {/snippet}
+          </EmptyState>
+        {/if}
+        {@render principals("standalone")}
+      {:else if activeTab === "machines"}
+        <HostsSection
+          hosts={activeHosts}
+          {revokedHosts}
+          {countsByHost}
+          status={sections.hosts.status}
+          error={sections.hosts.error}
+          forbidden={sections.hosts.forbidden}
+          bind:arrivedHost={access.arrivedHost}
+          bind:enrollOpen
+          canManage={canManageAccess}
+          cliBaseUrl={data?.cliBaseUrl ?? ""}
+          cliInstallCommand={$page.data?.workspace?.cliInstallCommand ?? ""}
+          workspaceLabel={$page.data?.workspace?.label ||
+            $page.params.workspace ||
+            ""}
+          {workspaceHref}
+          tokens={access.tokens}
+          tokenError={sections.tokens.error}
+          {now}
+          oncreatetoken={access.createToken}
+          onrevoketoken={access.revokeToken}
+          onexclusions={access.saveExclusions}
+          onrename={access.renameHost}
+          onrevoke={access.revokeHostAccess}
+          onshowagents={showHostAgents}
+        />
+      {:else if activeTab === "audit"}
+        <AccessAuditLog
+          events={access.auditEvents}
+          cursor={access.auditCursor}
+          status={sections.audit.status}
+          error={sections.audit.error}
+          forbidden={sections.audit.forbidden}
+          {now}
+          sentence={auditSentence}
+          onloadmore={access.loadMoreAudit}
+        />
+      {:else}
+        {@render principals("people")}
       {/if}
-
-      <HostsSection
-        hosts={activeHosts}
-        {revokedHosts}
-        {countsByHost}
-        status={sections.hosts.status}
-        error={sections.hosts.error}
-        forbidden={sections.hosts.forbidden}
-        bind:arrivedHost={access.arrivedHost}
-        bind:enrollOpen
-        canManage={canManageAccess}
-        cliBaseUrl={data?.cliBaseUrl ?? ""}
-        cliInstallCommand={$page.data?.workspace?.cliInstallCommand ?? ""}
-        workspaceLabel={$page.data?.workspace?.label ||
-          $page.params.workspace ||
-          ""}
-        {workspaceHref}
-        tokens={access.tokens}
-        tokenError={sections.tokens.error}
-        {now}
-        oncreatetoken={access.createToken}
-        onrevoketoken={access.revokeToken}
-        onexclusions={access.saveExclusions}
-        onrevoke={access.revokeHostAccess}
-        onshowagents={showHostAgents}
-      />
-
-      <AccessPrincipals
-        {humans}
-        standalone={standaloneAgents}
-        invites={pendingInvites}
-        activeHumanCount={access.activeHumanPrincipalCount}
-        selfId={$authenticatedAgent?.agent_id ?? ""}
-        {hostedMode}
-        peoplePath={$page.data?.shellCapabilities?.peoplePath || "/"}
-        peopleLabel={$page.data?.shellCapabilities?.peopleLabel ||
-          "your account"}
-        status={sections.principals.status}
-        error={sections.principals.error}
-        forbidden={sections.principals.forbidden}
-        incomplete={!access.principalsComplete}
-        {now}
-        {workspaceHref}
-        nameOf={principalName}
-        oninvite={access.createHumanInvite}
-        onrevokeinvite={access.withdrawInvite}
-        onrevokeprincipal={access.revokePrincipalAccess}
-        onopen={(principal) => (panelAgentId = principal.agent_id)}
-      />
-
-      <AccessAuditLog
-        events={access.auditEvents}
-        cursor={access.auditCursor}
-        status={sections.audit.status}
-        error={sections.audit.error}
-        forbidden={sections.audit.forbidden}
-        {now}
-        sentence={auditSentence}
-        onloadmore={access.loadMoreAudit}
-      />
-    {/if}
-  </div>
+    </div>
+  {/if}
 {/if}
+
+{#snippet principals(view)}
+  <AccessPrincipals
+    {view}
+    {humans}
+    standalone={standaloneAgents}
+    invites={pendingInvites}
+    activeHumanCount={access.activeHumanPrincipalCount}
+    selfId={$authenticatedAgent?.agent_id ?? ""}
+    {hostedMode}
+    peoplePath={$page.data?.shellCapabilities?.peoplePath || "/"}
+    peopleLabel={$page.data?.shellCapabilities?.peopleLabel || "your account"}
+    status={sections.principals.status}
+    error={sections.principals.error}
+    forbidden={sections.principals.forbidden}
+    incomplete={!access.principalsComplete}
+    {now}
+    {workspaceHref}
+    nameOf={principalName}
+    oninvite={access.createHumanInvite}
+    onrevokeinvite={access.withdrawInvite}
+    onrevokeprincipal={access.revokePrincipalAccess}
+    onopen={(principal) => (panelAgentId = principal.agent_id)}
+  />
+{/snippet}
 
 {#if panelEntry}
   <AgentAccessPanel
@@ -569,24 +650,3 @@
     onrestore={access.restoreAgent}
   />
 {/if}
-
-<style>
-  .tour-arrival-banner {
-    padding: 0.95rem 1rem;
-    border-radius: 0.75rem;
-    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
-    background: color-mix(in srgb, var(--accent) 8%, var(--bg-soft));
-  }
-  .tour-arrival-banner__title {
-    margin: 0 0 0.2rem 0;
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: var(--fg);
-  }
-  .tour-arrival-banner__text {
-    margin: 0;
-    font-size: 0.85rem;
-    line-height: 1.5;
-    color: var(--fg-muted);
-  }
-</style>

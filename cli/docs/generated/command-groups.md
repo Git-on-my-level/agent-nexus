@@ -285,7 +285,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `hosts.enroll.start` (`host enroll start`)
   - `hosts.get` (`host get`)
   - `hosts.list` (`host list`)
-  - `hosts.patch` (`host patch`)
+  - `hosts.patch` (`host rename`)
   - `hosts.revoke` (`host revoke`)
   - `hosts.tokens.create` (`host tokens create`)
   - `hosts.tokens.list` (`host tokens list`)

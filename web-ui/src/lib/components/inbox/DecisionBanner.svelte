@@ -22,6 +22,11 @@
   <Icon name={banner.tone === "warn" ? "clock" : "done"} />
   <span class="decision-banner-text">{banner.text}</span>
   <span class="decision-banner-actions">
+    {#if banner.retryTransition}
+      <button class="text-btn" type="button" onclick={banner.retryTransition}
+        >Retry</button
+      >
+    {/if}
     {#if banner.undo || banner.inverse}
       <button
         class="text-btn"

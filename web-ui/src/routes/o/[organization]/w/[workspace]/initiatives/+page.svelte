@@ -1,18 +1,21 @@
 <script>
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import { coreClient } from "$lib/coreClient";
-  import { formatTimestamp } from "$lib/formatDate";
   import { initializeAuthSession, isAuthSessionWarm } from "$lib/authSession";
   import { restartSession } from "$lib/workspaceBootstrap";
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import WorkspacePageShell from "$lib/components/layout/WorkspacePageShell.svelte";
-  import WorkspaceListFilters from "$lib/components/WorkspaceListFilters.svelte";
-  import WorkspacePageHeader from "$lib/components/layout/WorkspacePageHeader.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import KeyboardShortcutsDialog from "$lib/components/KeyboardShortcutsDialog.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
-  import SkeletonList from "$lib/components/state/SkeletonList.svelte";
   import WorkViews from "$lib/components/work/WorkViews.svelte";
+  import InitiativeFilterPanel from "$lib/components/initiative/InitiativeFilterPanel.svelte";
+  import InitiativeListSkeleton from "$lib/components/initiative/InitiativeListSkeleton.svelte";
+  import InitiativeMoves from "$lib/components/initiative/InitiativeMoves.svelte";
   import {
     liveWorkspaceEvents,
     TASK_LIST_EVENT_TYPES,
@@ -23,9 +26,6 @@
     errorMessage,
     isNexusOwned,
     isSessionExpired,
-    label,
-    PHASES,
-    sourceLabel,
     workFreshness,
     workKey,
   } from "$lib/work/presentation.js";
@@ -36,7 +36,6 @@
     principalRegistry,
   } from "$lib/actorSession";
   import { startAgentRoster } from "$lib/agentRoster.js";
-  import { navIconPath } from "$lib/icons.js";
   import {
     humanActorIdSet,
     humanLiveRefreshDelay,
@@ -46,25 +45,7 @@
   } from "$lib/overview.js";
   import { formatShortcut } from "$lib/keyboardHints.js";
   import { openCommandPalette } from "$lib/stores/commandPalette.js";
-  import {
-    beforeCardRefForInsert,
-    boardPhasePeers,
-  } from "$lib/workBoardDrag.js";
-
-  import { durableForm } from "$lib/actions/durableForm.js";
   import { localWorkScope } from "$lib/localWorkScope.js";
-  import {
-    mutationOutbox,
-    mutationConfirmations,
-  } from "$lib/mutationOutbox.js";
-  import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
-  import {
-    enqueueTaskMove,
-    taskMoveDraft,
-    taskMoveTarget,
-    isTaskMove,
-  } from "$lib/taskMoveWork.js";
-
   import { readerScopeKey } from "$lib/readerScope.js";
   import { createInflightSlot, patchSearchParams } from "$lib/urlState.js";
   import {
@@ -88,9 +69,9 @@
   // Board titles are fetched once for layout labels.
   let boardsRequested = false;
   let shortcutsOpen = $state(false);
-  let moveError = $state("");
   let sessionExpired = $state(false);
-  let moveSessionExpired = $state(false);
+  let evidenceFor = $state(null);
+  let moves = $state();
   function signInAgain() {
     restartSession({
       organizationSlug: $page.params.organization,
@@ -100,67 +81,6 @@
       currentAppPath: "/initiatives",
       search: $page.url.search,
     });
-  }
-  let moveNotice = $state(null);
-  // A pending "done" move waiting for its evidence ref.
-  let evidenceFor = $state(null);
-  // Cancelling the form must not drop the keyboard on the page body.
-  function cancelEvidence() {
-    const ref = evidenceFor?.work?.ref;
-    evidenceFor = null;
-    void tick().then(() => {
-      if (!ref) return;
-      document
-        .querySelector(`[data-work-ref="${CSS.escape(ref)}"][tabindex="0"]`)
-        ?.focus();
-    });
-  }
-  let evidenceSuggestions = $state([]);
-  let evidenceInput = $state(null);
-  let moveNoticeElement = $state(null);
-  $effect(() => {
-    if (evidenceFor && evidenceInput) evidenceInput.focus();
-  });
-  async function loadEvidenceSuggestions() {
-    try {
-      const result = await coreClient.listArtifacts({ limit: 25 });
-      const items = Array.isArray(result?.artifacts)
-        ? result.artifacts
-        : Array.isArray(result?.items)
-          ? result.items
-          : [];
-      const mapped = items
-        .map((artifact) => ({
-          ref: artifact.ref || (artifact.id ? `artifact:${artifact.id}` : ""),
-          id: String(artifact.id ?? ""),
-          name:
-            artifact.title ||
-            artifact.summary ||
-            artifact.name ||
-            artifact.filename ||
-            [artifact.kind, artifact.media_type].filter(Boolean).join(" · ") ||
-            "",
-          when: artifact.created_at ? formatTimestamp(artifact.created_at) : "",
-        }))
-        .filter((entry) => entry.ref);
-      // Three "Vertical Slice Brief" rows are not a choice; say when each was
-      // made, and add the id's head when even that repeats.
-      const seen = new Map();
-      for (const entry of mapped)
-        seen.set(entry.name, (seen.get(entry.name) || 0) + 1);
-      evidenceSuggestions = mapped.map((entry) => ({
-        ref: entry.ref,
-        title: [
-          entry.name,
-          entry.when,
-          seen.get(entry.name) > 1 && entry.id ? entry.id.slice(0, 8) : "",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      }));
-    } catch {
-      evidenceSuggestions = [];
-    }
   }
   let requestId = 0;
   let workspaceHref = $derived(
@@ -194,7 +114,7 @@
   );
   // One row per source item: a GitHub issue read through two connections is
   // one task to the operator. The folded rows stay reachable from the kept
-  // task's page.
+  // task page.
   /** Initiative identity comes from core, independent of board loading. */
   const initiativesPending = false;
   let visible = $derived.by(() => {
@@ -216,10 +136,9 @@
     humanOnly || initiativesOnly || Object.values(filters).some(Boolean),
   );
   /*
-   * "N marked blocked", not "N blocked". The link opens `?phase=blocked`,
-   * which core filters by the stored phase, so the count has to describe the
-   * same rows the filter will return — and the word says which of the two
-   * things a row's status line now distinguishes it is counting.
+   * "N blocked" counts the stored phase, matching the Blocked column label.
+   * The link opens `?phase=blocked`, which core filters by that same phase,
+   * so the count describes exactly the rows the filter will return.
    */
   let blockedCount = $derived(
     visible.filter((work) => work.phase === "blocked").length,
@@ -433,170 +352,6 @@
       // Fail soft: the Board column falls back to the board_ref slug.
     }
   }
-  function setMoveNotice(notice, { pointer = false } = {}) {
-    moveNotice = notice;
-    // Keyboard moves land the caret on Undo. Pointer drops leave the board
-    // alone — focusing the notice was scrolling the page.
-    if (notice && !pointer) {
-      void tick().then(() => moveNoticeElement?.focus());
-    }
-  }
-  function boardToken(work) {
-    return (
-      boards.find((board) =>
-        [board.id, board.ref, `board:${board.id}`].includes(
-          work.board_ref || work.board_id,
-        ),
-      )?.updated_at || ""
-    );
-  }
-  let savedMoves = $derived([
-    ...$mutationOutbox.filter(isTaskMove),
-    ...Object.values($mutationConfirmations)
-      .filter(isTaskMove)
-      .filter(
-        (entry) => !$mutationOutbox.some((row) => row.target === entry.target),
-      ),
-  ]);
-  let movePending = $derived(
-    evidenceFor &&
-      $mutationOutbox.some(
-        (row) => row.target === taskMoveTarget(evidenceFor.work),
-      ),
-  );
-  function restoreMove(value, reason) {
-    evidenceFor = value;
-    if (reason === "privacy") {
-      moveError = "";
-      moveNotice = null;
-    }
-  }
-  async function rebaseMove() {
-    const draft = evidenceFor;
-    const scope = $localWorkScope;
-    try {
-      const result = await coreClient.getWork(
-        draft.work.ref || workKey(draft.work),
-        { summary: 1 },
-      );
-      const work = result.work;
-      const board = isNexusOwned(work)
-        ? await coreClient.getBoard(work.board_ref || work.board_id)
-        : null;
-      if (scope !== $localWorkScope || evidenceFor !== draft) return;
-      evidenceFor = {
-        ...draft,
-        work,
-        boardToken: (board?.board || board)?.updated_at || "",
-        approved: false,
-      };
-      moveError = "";
-    } catch (err) {
-      if (scope === $localWorkScope && evidenceFor === draft)
-        moveError = errorMessage(err);
-    }
-  }
-  async function moveTask(
-    work,
-    phase,
-    { undo = false, index, pointer = false } = {},
-  ) {
-    moveError = "";
-    moveSessionExpired = false;
-    const key = workKey(work);
-    const samePhase = (work.phase || "unknown") === phase;
-    if ($mutationOutbox.some((entry) => entry.target === taskMoveTarget(work)))
-      return;
-    if (
-      samePhase &&
-      (!isNexusOwned(work) ||
-        (!Number.isInteger(index) &&
-          !Object.hasOwn(evidenceFor || {}, "beforeCardId")))
-    )
-      return;
-    if (
-      evidenceFor &&
-      (evidenceFor.key !== key ||
-        (evidenceFor.phase !== phase && evidenceFor.ref?.trim())) &&
-      !$mutationOutbox.some(
-        (entry) => entry.target === taskMoveTarget(evidenceFor.work),
-      )
-    ) {
-      moveError = `Finish or discard the saved move for “${evidenceFor.work.title}” before choosing another move.`;
-      return;
-    }
-    let draft =
-      evidenceFor?.key === key
-        ? {
-            ...evidenceFor,
-            phase,
-            approved: evidenceFor.phase === phase && evidenceFor.approved,
-          }
-        : taskMoveDraft(work, phase, {
-            key,
-            ref: "",
-            undo,
-            pointer,
-            boardToken: boardToken(work),
-          });
-    if (Number.isInteger(index))
-      draft = {
-        ...draft,
-        beforeCardId: beforeCardRefForInsert(
-          work,
-          boardPhasePeers(dedupeWorkBySource(records).records, phase, key),
-          index,
-        ),
-        pointer,
-      };
-    evidenceFor = draft;
-    if (phase === "done" && !draft.ref?.trim()) {
-      void loadEvidenceSuggestions();
-      setMoveNotice(null);
-      return;
-    }
-    if (!isNexusOwned(work) && !draft.approved) {
-      if (
-        !window.confirm(
-          `Request moving “${work.title}” to ${label(phase)} at ${sourceLabel(work.source)}? This posts a note on the initiative.`,
-        )
-      )
-        return;
-      draft = { ...draft, approved: true };
-    }
-    draft = {
-      ...draft,
-      resolutionRefs: phase === "done" ? [draft.ref.trim()] : [],
-    };
-    evidenceFor = draft;
-    try {
-      await enqueueTaskMove(draft, {
-        draftTarget: "tasks:move",
-        href: workspaceHref("/initiatives?view=board"),
-      });
-      // Done keeps the evidence composer for retries and other tabs. Any other
-      // sent move would otherwise block the next card with "Finish or discard
-      // the saved move".
-      if (phase !== "done") evidenceFor = null;
-      setMoveNotice(
-        { text: `Saved move to ${label(phase)}. Waiting for confirmation.` },
-        { pointer },
-      );
-    } catch (err) {
-      moveError = readableMoveError(err);
-      moveSessionExpired = isSessionExpired(err);
-    }
-  }
-  // Core's validation names the field; the reader needs the fix.
-  function readableMoveError(err) {
-    const raw = errorMessage(err);
-    const missing = raw.match(/missing or trashed resolution ref "([^"]+)"/i);
-    if (missing)
-      return `Nothing exists at ${missing[1]}. Evidence must be an existing artifact or event: pick one from the list, or paste the ref of the file or event that proves completion.`;
-    if (/must include artifact: or event:/i.test(raw))
-      return "Evidence must be an artifact or an event ref (artifact:… or event:…); an initiative ref is not proof.";
-    return raw;
-  }
   function isTextEntryTarget(target) {
     return (
       target instanceof HTMLElement &&
@@ -607,7 +362,7 @@
   function taskFocusTargets() {
     return view === "board"
       ? [...document.querySelectorAll('[data-work-ref][tabindex="0"]')]
-      : [...document.querySelectorAll("tr[data-work-ref] a[href]")];
+      : [...document.querySelectorAll("[data-work-row] a[href]")];
   }
   function moveTaskFocus(delta) {
     const targets = taskFocusTargets();
@@ -652,7 +407,6 @@
     }
     if (event.key === "?") {
       event.preventDefault();
-      shortcutsOpener = document.activeElement;
       shortcutsOpen = true;
     } else if (event.key === "j") {
       event.preventDefault();
@@ -669,44 +423,6 @@
     }
   }
   onMount(() => {
-    const confirmedMove = (event) => {
-      const entry = event.detail;
-      if (entry?.scope !== $localWorkScope || !isTaskMove(entry)) return;
-      const { work, phase, undo } = entry.draft;
-      // The receipt confirms the write. The refreshed read supplies the current
-      // phase, which may already have advanced since that receipt.
-      void load(false, filters, { live: true });
-      void loadBoards();
-      setMoveNotice(
-        entry.operation === "cards.move"
-          ? {
-              text: `Moved “${work.title}” to ${label(phase)}.`,
-              undo:
-                undo || work.phase === phase
-                  ? undefined
-                  : async () => {
-                      try {
-                        const result = await coreClient.getWork(
-                          work.ref || workKey(work),
-                          { summary: 1 },
-                        );
-                        if (entry.scope !== $localWorkScope) return;
-                        await loadBoards();
-                        if (entry.scope !== $localWorkScope) return;
-                        await moveTask(result.work, work.phase, { undo: true });
-                      } catch (err) {
-                        if (entry.scope === $localWorkScope)
-                          moveError = errorMessage(err);
-                      }
-                    },
-            }
-          : {
-              text: `Posted the move request on “${work.title}”.`,
-            },
-        { pointer: entry.draft.pointer },
-      );
-    };
-    window.addEventListener("anx:mutation-confirmed", confirmedMove);
     const scope = readerScopeKey();
     const stopDenied = onWorkspaceViewsDenied(scope, (denial) => {
       if (scope !== readerScopeKey()) return;
@@ -808,7 +524,6 @@
     const releaseRoster = startAgentRoster($page.params.workspace);
     return () => {
       disposed = true;
-      window.removeEventListener("anx:mutation-confirmed", confirmedMove);
       stopDenied();
       listController?.abort();
       requestId++;
@@ -818,13 +533,6 @@
       releaseRoster();
     };
   });
-  const SOURCES = [
-    ["nexus", "Nexus"],
-    ["github", "GitHub"],
-    ["multica", "Multica"],
-    ["git", "Git"],
-    ["other", "Other"],
-  ];
   const SHORTCUTS = [
     ["Next initiative", ["J"]],
     ["Previous initiative", ["K"]],
@@ -838,48 +546,31 @@
     ["Shortcut help", ["?"]],
     ["Close this help", ["Esc"]],
   ];
-  let shortcutsDialog = $state(null);
-  let shortcutsWereOpen = false;
-  // The "?" button is gone — the overlay is a keyboard surface, opened and
-  // closed with "?" — so focus returns to whatever the reader was on.
-  let shortcutsOpener = null;
-  $effect(() => {
-    if (shortcutsOpen) {
-      shortcutsDialog?.focus();
-      shortcutsWereOpen = true;
-    } else if (shortcutsWereOpen) {
-      shortcutsWereOpen = false;
-      shortcutsOpener?.focus?.();
-      shortcutsOpener = null;
-    }
-  });
-
   usePageTitle(() => "Initiatives · Agent Nexus");
 </script>
 
 <svelte:window onkeydown={handleShortcutKeydown} />
 <WorkspacePageShell>
-  <WorkspacePageHeader title="Initiatives">
+  <PageHeader title="Initiatives">
     {#snippet subtitle()}
       {#if !visible.length && loading && !records.length}
         <!-- Holds the counts line so the page does not shift when it lands. -->
         <span
-          class="ui-skeleton-reveal inline-block h-2.5 w-32 rounded bg-panel-hover align-middle"
+          class="ui-skeleton-reveal inline-block h-2.5 w-32 rounded bg-hover align-middle"
           aria-hidden="true"
         ></span>
       {:else if visible.length}
-        <span class="text-fg-muted"
-          >{visible.length}{nextCursor ? "+" : ""} tracked</span
-        >{#if blockedCount}<span class="mx-1 text-fg-subtle">·</span><a
-            class="ui-prose-link text-warn-text"
+        <span>{visible.length}{nextCursor ? "+" : ""} tracked</span
+        >{#if blockedCount}<span class="list-sep">·</span><a
+            class="list-meta-link is-warn"
             href={queryHref({ phase: "blocked" })}
-            >{blockedCount}{nextCursor ? "+" : ""} marked blocked</a
-          >{/if}{#if neverCheckedCount}<span class="mx-1 text-fg-subtle">·</span
-          ><a class="ui-prose-link" href={queryHref({ freshness: "unknown" })}
+            >{blockedCount}{nextCursor ? "+" : ""} blocked</a
+          >{/if}{#if neverCheckedCount}<span class="list-sep">·</span><a
+            class="list-meta-link"
+            href={queryHref({ freshness: "unknown" })}
             >{neverCheckedCount}{nextCursor ? "+" : ""} never checked</a
-          >{/if}{#if unreachableCount}<span class="mx-1 text-fg-subtle">·</span
-          ><a
-            class="ui-prose-link text-warn-text"
+          >{/if}{#if unreachableCount}<span class="list-sep">·</span><a
+            class="list-meta-link is-warn"
             href={workspaceHref("/integrations")}
             >{unreachableCount}{nextCursor ? "+" : ""} failing to read</a
           >{/if}
@@ -894,36 +585,26 @@
         title="Search workspace (⌘K)"
         type="button"
       >
-        <svg
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d={navIconPath("search")} />
-        </svg>
+        <Icon name="search" />
       </button>
       <a class="ui-btn-primary" href={workspaceHref("/initiatives/new")}
         >New initiative</a
       >
     {/snippet}
-  </WorkspacePageHeader>
+  </PageHeader>
 
   <div class="flex flex-wrap items-center gap-2">
     <form
-      class="min-w-48 flex-1"
+      class="pg-search"
       onsubmit={(event) => {
         event.preventDefault();
         setFilter("q", search);
       }}
     >
+      <Icon name="search" />
       <label class="sr-only" for="task-search">Search initiatives</label>
       <input
         id="task-search"
-        class="ui-input"
         type="search"
         bind:value={search}
         placeholder="Search title, source ID or next action…"
@@ -932,42 +613,29 @@
     <!-- The placement board is a desktop surface: 18rem columns cannot be
          dragged on a 390px screen, so its toggle is hidden below 640px.
          Lanes is Watch's board; the link goes there. -->
-    <nav
-      class="flex rounded-md border border-line bg-bg-soft p-0.5"
-      aria-label="Initiative view"
-    >
+    <nav class="pg-segmented view-toggle ml-auto" aria-label="Initiative view">
       <a
-        class="rounded px-2.5 py-1 text-micro font-medium {view === 'table'
-          ? 'bg-panel text-fg'
-          : 'text-fg-muted'}"
         href={queryHref({ view: "table" })}
         aria-current={view === "table" ? "page" : undefined}>Table</a
       >
       <a
-        class="hidden rounded px-2.5 py-1 text-micro font-medium sm:inline {view ===
-        'board'
-          ? 'bg-panel text-fg'
-          : 'text-fg-muted'}"
+        class="hidden sm:inline-flex"
         href={queryHref({ view: "board" })}
         aria-current={view === "board" ? "page" : undefined}>By placement</a
       >
-      <a
-        class="rounded px-2.5 py-1 text-micro font-medium text-fg-muted"
-        href={workspaceHref("/watch?view=lanes")}
-        data-view-lanes>Lanes</a
-      >
+      <a href={workspaceHref("/watch?view=lanes")} data-view-lanes>Lanes</a>
     </nav>
   </div>
 
   {#if initiativesOnly && !initiativesPending}
-    <p class="text-micro text-fg-muted" data-task-initiatives-filter>
+    <p class="text-xs text-secondary" data-task-initiatives-filter>
       Showing top-level initiatives outside Unsorted.
       <a class="ui-prose-link" href={queryHref({ initiatives: "" })}>Clear</a>
     </p>
   {/if}
 
   {#if humanOnly}
-    <p class="text-micro text-fg-muted" data-task-human-filter>
+    <p class="text-xs text-secondary" data-task-human-filter>
       Showing tasks whose next actor is a person.
       {#if peopleIncomplete}
         <span class="text-warn-text" data-task-human-partial
@@ -978,234 +646,32 @@
     </p>
   {/if}
 
-  <WorkspaceListFilters
+  <InitiativeFilterPanel
+    {filters}
+    {initiativesOnly}
     activeCount={filterCount}
-    toggleTestId="tasks-filters-toggle"
-    panelTestId="tasks-filter-panel"
     openWhenFiltered={activeFilters}
-    onclear={() => void goto(workspaceHref(`/initiatives?view=${view}`))}
-  >
-    {#snippet children()}
-      <div class="flex items-end gap-2">
-        <label class="ui-label mb-0" for="task-filter-source">Source</label>
-        <select
-          id="task-filter-source"
-          class="ui-input w-auto"
-          value={filters.source}
-          onchange={(event) => setFilter("source", event.currentTarget.value)}
-        >
-          <option value="">All sources</option>
-          {#each SOURCES as [value, title]}<option {value}>{title}</option
-            >{/each}
-        </select>
-      </div>
-      <div class="flex items-end gap-2">
-        <label class="ui-label mb-0" for="task-filter-phase">Status</label>
-        <select
-          id="task-filter-phase"
-          class="ui-input w-auto"
-          value={filters.phase}
-          onchange={(event) => setFilter("phase", event.currentTarget.value)}
-        >
-          <option value="">All statuses</option>
-          {#each PHASES as phase}<option value={phase}>{label(phase)}</option
-            >{/each}
-        </select>
-      </div>
-      <!--
-          Initiatives, as a filter rather than a second view. Overview selects
-          its cards by the `initiatives` board role; this reuses that selection,
-          so "the initiatives" means one thing in the product.
-        -->
-      <div class="flex items-end gap-2">
-        <label class="ui-label mb-0" for="task-filter-initiatives"
-          >Initiatives</label
-        >
-        <select
-          id="task-filter-initiatives"
-          class="ui-input w-auto"
-          value={initiativesOnly ? "1" : ""}
-          onchange={(event) =>
-            setFilter("initiatives", event.currentTarget.value)}
-        >
-          <option value="">All initiatives</option>
-          <option value="1">Initiatives only</option>
-        </select>
-      </div>
-      <div class="flex items-end gap-2">
-        <label class="ui-label mb-0" for="task-filter-freshness"
-          >Freshness</label
-        >
-        <select
-          id="task-filter-freshness"
-          class="ui-input w-auto"
-          value={filters.freshness}
-          onchange={(event) =>
-            setFilter("freshness", event.currentTarget.value)}
-        >
-          <option value="">Any freshness</option>
-          <option value="fresh">Checked recently</option>
-          <option value="stale">Not checked lately</option>
-          <option value="error">Read failing</option>
-          <option value="unknown">Never checked</option>
-        </select>
-      </div>
-      <!-- The two free-text filters apply on Enter or on leaving the field,
-             like every other control here. They used to need a third click on
-             an Apply button that narrowed nothing the selects had not already
-             narrowed. A form so Enter still means "that one". -->
-      <form
-        class="flex flex-wrap items-end gap-2"
-        onsubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          navigateFilters({
-            project_ref: String(data.get("project_ref") || "").trim(),
-            owner: String(data.get("owner") || "").trim(),
-          });
-        }}
-      >
-        <div class="flex items-end gap-2">
-          <label class="ui-label mb-0" for="task-filter-project-ref"
-            >Project reference</label
-          >
-          <input
-            id="task-filter-project-ref"
-            name="project_ref"
-            class="ui-input w-auto"
-            value={filters.project_ref}
-            placeholder="project:name"
-            onchange={(event) =>
-              setFilter("project_ref", event.currentTarget.value.trim())}
-          />
-        </div>
-        <div class="flex items-end gap-2">
-          <label class="ui-label mb-0" for="task-filter-owner">Owner</label>
-          <input
-            id="task-filter-owner"
-            name="owner"
-            class="ui-input w-auto"
-            value={filters.owner}
-            placeholder="Owner identifier"
-            onchange={(event) =>
-              setFilter("owner", event.currentTarget.value.trim())}
-          />
-        </div>
-      </form>
-    {/snippet}
-  </WorkspaceListFilters>
+    onSet={setFilter}
+    onSetMany={navigateFilters}
+    onClear={() => void goto(workspaceHref(`/initiatives?view=${view}`))}
+  />
 
-  <div
-    use:durableForm={{
-      target: "tasks:move",
-      value: evidenceFor,
-      read: () => evidenceFor,
-      onRestore: restoreMove,
+  <InitiativeMoves
+    bind:this={moves}
+    bind:evidenceFor
+    {records}
+    {boards}
+    {workspaceHref}
+    {loadBoards}
+    onConfirmed={() => {
+      void load(false, filters, { live: true });
+      void loadBoards();
     }}
-  >
-    {#each savedMoves as entry (entry.key)}
-      <MutationSendStatus {entry} />
-    {/each}
-    {#if evidenceFor}
-      <form
-        class="flex flex-wrap items-end gap-2 rounded-md bg-bg-soft px-3 py-2 text-meta"
-        role="status"
-        onsubmit={(event) => {
-          event.preventDefault();
-          void moveTask(evidenceFor.work, evidenceFor.phase);
-        }}
-      >
-        <!-- A wide enough minimum that the buttons wrap below on a phone instead
-             of squeezing the prompt and the field down to a few characters; the
-             task title comes from a source, so it can be one long token. -->
-        {#if evidenceFor.phase === "done"}
-          <label
-            class="min-w-56 flex-1 text-micro text-fg-muted [overflow-wrap:anywhere]"
-            >Marking “{evidenceFor.work.title}” done needs evidence. Ref of the
-            artifact or event that proves it<input
-              class="ui-input mt-1"
-              bind:value={evidenceFor.ref}
-              bind:this={evidenceInput}
-              list="done-evidence-suggestions"
-              placeholder="artifact:… or event:…"
-            /></label
-          >
-          <datalist id="done-evidence-suggestions">
-            {#each evidenceSuggestions as entry (entry.ref)}
-              <option value={entry.ref}>{entry.title}</option>
-            {/each}
-          </datalist>
-        {:else}
-          <p>
-            Saved move: “{evidenceFor.work.title}” to {label(
-              evidenceFor.phase,
-            )}.
-          </p>
-        {/if}
-        <button
-          class="ui-btn-primary"
-          type="submit"
-          disabled={movePending ||
-            (evidenceFor.phase === "done" && !evidenceFor.ref?.trim())}
-          >{evidenceFor.phase === "done" ? "Mark done" : "Send move"}</button
-        >
-        <button
-          class="ui-prose-link text-micro"
-          type="button"
-          onclick={cancelEvidence}>Discard draft</button
-        >
-        <button
-          type="button"
-          class="ui-prose-link text-micro"
-          disabled={movePending}
-          onclick={rebaseMove}>Use latest version</button
-        >
-      </form>
-    {/if}
-  </div>
-  <!--
-      In flow, like the evidence form above it. As a floating bar pinned near the
-      bottom of the viewport it sat on top of whatever board card happened to be
-      there, and stayed there until dismissed.
-    -->
-  {#if moveNotice}
-    <p
-      class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-bg-soft px-3 py-2 text-meta text-fg outline-none"
-      role="status"
-      tabindex="-1"
-      bind:this={moveNoticeElement}
-      data-work-move-notice
-    >
-      <span class="min-w-0 flex-1">{moveNotice.text}</span>
-      {#if moveNotice.undo}
-        <button
-          class="ui-prose-link text-micro"
-          type="button"
-          onclick={moveNotice.undo}>Undo</button
-        >
-      {/if}
-      {#if moveNotice.href}
-        <a class="ui-prose-link text-micro" href={moveNotice.href}
-          >{moveNotice.hrefLabel || "Open in Inbox"}</a
-        >
-      {/if}
-      <button
-        class="ui-prose-link text-micro"
-        type="button"
-        onclick={() => setMoveNotice(null)}>Dismiss</button
-      >
-    </p>
-  {/if}
-  {#if moveError}
-    <StateError
-      message={moveError}
-      onretry={moveSessionExpired ? signInAgain : undefined}
-      retryLabel="Sign in again"
-    />
-  {/if}
+    onSignIn={signInAgain}
+  />
 
   {#if reconnecting}
-    <p class="text-micro text-fg-muted" role="status">Reconnecting…</p>
+    <p class="text-xs text-secondary" role="status">Reconnecting…</p>
   {/if}
   {#if error}
     <StateError
@@ -1217,79 +683,40 @@
     />
   {/if}
   {#if records.length && (error || reconnecting)}
-    <p class="text-micro text-warn-text">
+    <p class="text-xs text-warn-text">
       Showing the previously loaded records. They may no longer match current
       filters or source state.
     </p>
   {/if}
 
   {#if (loading && !records.length) || initiativesPending}
-    <div aria-busy="true" data-tasks-loading>
-      <p class="sr-only" role="status">
-        {initiativesPending && !loading
-          ? "Reading initiatives…"
-          : "Loading initiatives…"}
-      </p>
-      {#if view === "board"}
-        <div
-          class="ui-skeleton-reveal flex gap-3 overflow-hidden"
-          aria-hidden="true"
-        >
-          {#each [3, 2, 1, 2] as cards, column (column)}
-            <div
-              class="flex w-[13.5rem] shrink-0 flex-col gap-2 rounded-md bg-panel p-2.5"
-            >
-              <span
-                class="block h-2.5 w-16 animate-pulse rounded bg-panel-hover"
-              ></span>
-              {#each Array.from({ length: cards }, (_, index) => index) as index (index)}
-                <span
-                  class="block h-16 animate-pulse rounded-md border border-line bg-bg-soft"
-                ></span>
-              {/each}
-            </div>
-          {/each}
-        </div>
-      {:else}
-        <!-- The table's own frame: header strip, then 40px rows. -->
-        <div
-          class="ui-skeleton-reveal overflow-hidden rounded-md border border-line"
-          aria-hidden="true"
-        >
-          <div
-            class="hidden h-8 items-center gap-6 border-b border-line px-3 sm:flex"
-          >
-            <span class="block h-2 w-10 rounded bg-panel-hover"></span>
-            <span class="ml-[40%] block h-2 w-12 rounded bg-panel-hover"></span>
-            <span class="block h-2 w-12 rounded bg-panel-hover"></span>
-          </div>
-          <SkeletonList
-            bare
-            rows={6}
-            rowClass="h-12 sm:h-10"
-            class="bg-panel"
-          />
-        </div>
-      {/if}
-    </div>
+    <InitiativeListSkeleton
+      {view}
+      pendingLabel={initiativesPending && !loading
+        ? "Reading initiatives…"
+        : "Loading initiatives…"}
+    />
   {:else if !error && !visible.length}
-    <section class="py-14 text-center">
-      <h2 class="text-subtitle font-semibold text-fg">
-        {activeFilters ? "No matching initiatives" : "Nothing tracked yet"}
-      </h2>
-      <p class="mx-auto mt-2 max-w-md text-meta text-fg-muted">
-        {activeFilters
-          ? "Change or clear the filters."
-          : "Create an initiative here, or connect a source so its issues show up."}
-      </p>
-      <a
-        class="ui-prose-link mt-4 inline-block text-meta"
-        href={activeFilters
-          ? workspaceHref("/initiatives")
-          : workspaceHref("/initiatives/new")}
-        >{activeFilters ? "Clear filters" : "Create initiative"}</a
-      >
-    </section>
+    <EmptyState
+      centered
+      icon="layers"
+      text={activeFilters ? "No matching initiatives" : "Nothing tracked yet"}
+    >
+      {#snippet action()}
+        <p class="text-sm text-tertiary">
+          {activeFilters
+            ? "Change or clear the filters."
+            : "Create an initiative here, or connect a source so its issues show up."}
+        </p>
+        <a
+          class="ui-prose-link text-sm"
+          href={activeFilters
+            ? workspaceHref("/initiatives")
+            : workspaceHref("/initiatives/new")}
+          >{activeFilters ? "Clear filters" : "Create initiative"}</a
+        >
+      {/snippet}
+    </EmptyState>
   {:else if visible.length}
     <WorkViews
       records={visible}
@@ -1300,7 +727,7 @@
       {now}
       {boardTitles}
       truncated={Boolean(nextCursor)}
-      onMove={moveTask}
+      onMove={(...args) => moves?.moveTask(...args)}
     />
   {/if}
 
@@ -1311,41 +738,50 @@
       disabled={loading}>{loading ? "Loading…" : "Load more"}</button
     >
   {/if}
-  {#if shortcutsOpen}
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <div
-      bind:this={shortcutsDialog}
-      class="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh] outline-none"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Keyboard shortcuts"
-      tabindex="-1"
-      onclick={(event) => {
-        if (event.target === event.currentTarget) shortcutsOpen = false;
-      }}
-    >
-      <div class="w-full max-w-xs rounded-md border border-line bg-panel p-4">
-        <h2
-          class="text-micro font-semibold uppercase tracking-wide text-fg-muted"
-        >
-          Keyboard shortcuts
-        </h2>
-        <dl class="mt-3 space-y-1.5 text-meta">
-          {#each SHORTCUTS as [action, keys] (action)}
-            <div class="flex items-baseline justify-between gap-6">
-              <dt class="text-fg-muted">{action}</dt>
-              <dd class="flex gap-1">
-                {#each keys as key (key)}
-                  <kbd
-                    class="rounded border border-line bg-accent-soft px-1.5 py-0.5 font-mono text-micro text-accent-text"
-                    >{key}</kbd
-                  >
-                {/each}
-              </dd>
-            </div>
-          {/each}
-        </dl>
-      </div>
-    </div>
-  {/if}
+  <KeyboardShortcutsDialog bind:open={shortcutsOpen} shortcuts={SHORTCUTS} />
 </WorkspacePageShell>
+
+<style>
+  .list-sep {
+    margin: 0 var(--space-6);
+    color: var(--text-tertiary);
+  }
+  .list-meta-link {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--border-default);
+    text-underline-offset: 3px;
+  }
+  .list-meta-link.is-warn {
+    color: var(--status-warn);
+  }
+  .list-meta-link:hover {
+    text-decoration-color: currentColor;
+  }
+  .view-toggle > a {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 var(--space-10);
+    border-radius: var(--radius-xs);
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    text-decoration: none;
+  }
+  .view-toggle > a.hidden {
+    display: none;
+  }
+  @media (min-width: 640px) {
+    .view-toggle > a.hidden {
+      display: inline-flex;
+    }
+  }
+  .view-toggle > a:hover {
+    color: var(--text-primary);
+  }
+  .view-toggle > a[aria-current="page"] {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-xs);
+  }
+</style>

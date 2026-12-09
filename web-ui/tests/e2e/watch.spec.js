@@ -248,7 +248,7 @@ test("lists initiatives by computed state with sources tagged", async ({
   ).toHaveCount(0);
   const fleet = page.locator('[data-collection-row="card:fleet-onboarding"]');
   await expect(fleet.locator("[data-rollup-next]")).toContainText(
-    "next: enroll m6",
+    "1 decision waiting",
   );
   await expect(fleet.locator("[data-rollup-promises]")).toContainText(
     "Waiting on you",
@@ -464,7 +464,8 @@ test("a row opens inline on click and closes on the next", async ({
   await expect(row.locator('[data-rollup-kid="card:runbook"]')).toContainText(
     "In review",
   );
-  await expect(row.locator("[data-rollup-next]")).toContainText(
+  // Agent bookkeeping reads only in the open row.
+  await expect(row.locator("[data-rollup-detail]")).toContainText(
     "next: report progress",
   );
   await expect(details.locator("[data-details-evidence]")).toContainText(

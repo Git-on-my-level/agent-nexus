@@ -110,6 +110,7 @@ for (const theme of THEMES) {
       test("admin confirmation", async ({ page }, testInfo) => {
         test.setTimeout(180_000);
         await openAccess(page);
+        await page.getByRole("tab", { name: "Agents" }).click();
         await page
           .getByRole("main")
           .locator('[data-grant-open="grok-bot-pm.grok-bot-vm-52282403"]')
@@ -129,6 +130,7 @@ for (const theme of THEMES) {
         test.setTimeout(180_000);
         await openAccess(page);
         const main = page.getByRole("main");
+        await main.getByRole("tab", { name: "Agents" }).click();
         await main.locator("[data-directory-search]").fill("omi-labeler");
         await main.locator('[data-directory-tab="idle"]').click();
         await main.locator("[data-agent-directory]").scrollIntoViewIfNeeded();
@@ -139,6 +141,7 @@ for (const theme of THEMES) {
         test.setTimeout(180_000);
         await openAccess(page);
         const main = page.getByRole("main");
+        await main.getByRole("tab", { name: "Agents" }).click();
         const trigger = main.locator(
           '[data-grant-open="grok-bot-pm.grok-bot-vm-52282403"]',
         );

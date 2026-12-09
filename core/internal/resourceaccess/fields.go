@@ -1,6 +1,9 @@
 package resourceaccess
 
-import "sort"
+import (
+	"sort"
+	"strconv"
+)
 
 // OwnershipSource is the executable storage-field inventory. Every column is
 // scanned recursively (JSON) or as text; triggers atomically maintain its edges.
@@ -13,9 +16,30 @@ type OwnershipSource struct {
 
 var AttentionPlacementSource = OwnershipSource{Table: "attention_placements", Kind: "filter/attention_placement", ID: "record_id", Columns: []string{"payload_json"}}
 
+// CardUpdateManifestAtomPrefix identifies the manifest node that pins a shared
+// long atom body for rebuilds, even while its derived edges are absent.
+const (
+	CardUpdateManifestAtomPrefix = "$a$"
+	CardUpdateManifestSetPrefix  = "$s$"
+)
+
+var CardUpdateManifestSource = OwnershipSource{
+	Table: "card_update_manifest_nodes", Kind: "card_update_manifest", ID: "id", Columns: []string{"atoms_json"},
+}
+
+// New manifests cover both event JSON columns. Preview manifests covered the
+// payload only; their envelope refs must still be indexed on rebuild.
+func CardUpdateManifestRefsSQL(prefix string) string {
+	return "CASE WHEN substr(" + prefix + "card_update_manifest,1," + strconv.Itoa(len(CardUpdateManifestSetPrefix)) +
+		")='" + CardUpdateManifestSetPrefix + "' THEN NULL ELSE " + prefix + "refs_json END"
+}
+
+var EventOwnershipSource = OwnershipSource{Table: "events", Kind: "event", ID: "id", Columns: []string{"refs_json", "payload_json", "trash_reason"}}
+
 var OwnershipSources = []OwnershipSource{
 	AttentionPlacementSource,
-	{"events", "event", "id", []string{"refs_json", "payload_json", "trash_reason"}},
+	EventOwnershipSource,
+	CardUpdateManifestSource,
 	{"threads", "thread", "id", []string{"body_json", "provenance_json", "trash_reason"}},
 	{"topics", "topic", "id", []string{"title", "summary", "provenance_json", "extensions_json", "trash_reason"}},
 	{"boards", "board", "id", []string{"title", "summary", "owners_json", "refs_json", "column_schema_json", "role", "trash_reason"}},

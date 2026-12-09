@@ -2842,3 +2842,19 @@ The briefing's initial shard scheduling estimate reuses the measured weight for
 `GET /work/{card_ref}`, since it performs that same store read plus an in-memory
 projection. It is a scheduling estimate, not a request budget; CI samples remain
 the timing evidence.
+
+### Inbox recipient picker search and total
+
+`GET /inbox/threads?agents=all` (requested only when a recipient picker opens)
+ranks eligible agents online-first and enriches at most 100 of them; the rank
+already orders the eligible (unrevoked, unarchived) agent set, so the page is
+O(eligible agents), not O(workspace events or threads). `agent_q` (at most 100
+characters, lowercased) adds a case-insensitive `instr` filter over five short
+identity columns (handle, persona name, actor display name, host slug and host
+display name) to that same candidate scan before ranking, so it only narrows
+the work. `agents_total` is one `COUNT(*)` over the same eligibility and match
+clauses, run only when the ranked page is full (100 rows); a shorter page is
+its own total. Without `agents=all`, `agent_q` is ignored and the response is
+unchanged. The browser debounces `agent_q` by 200ms and sends it only after the
+unfiltered roster reported `agents_truncated`.
+`TestRecipientRosterPageSearchesAndCounts` covers the filter and count.

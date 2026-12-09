@@ -16,10 +16,7 @@
   } = $props();
 </script>
 
-<div
-  class="space-y-4 rounded-md border border-line bg-bg-soft px-4 py-3"
-  data-host-enroll-help
->
+<div class="pg-card space-y-4 px-4 py-3" data-host-enroll-help>
   <SetupPrompt
     {cliBaseUrl}
     {cliInstallCommand}
@@ -30,7 +27,7 @@
     {#snippet status()}
       {#if waiting}
         <p
-          class="border-t border-line-subtle pt-3 text-micro text-fg-muted"
+          class="border-t border-hairline pt-3 text-micro text-secondary"
           data-host-waiting
         >
           Waiting for a computer to check in.
@@ -42,8 +39,8 @@
     {/snippet}
   </SetupPrompt>
   {#if tokens !== null}
-    <div class="space-y-2 border-t border-line-subtle pt-3">
-      <p class="text-micro text-fg-muted">
+    <div class="space-y-2 border-t border-hairline pt-3">
+      <p class="text-micro text-secondary">
         Create a one-time token for a machine that cannot wait for approval.
       </p>
       {#if tokenError}<p class="text-micro text-danger-text">

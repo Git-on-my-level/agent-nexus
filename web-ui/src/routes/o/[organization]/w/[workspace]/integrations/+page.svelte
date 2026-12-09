@@ -15,8 +15,11 @@
   } from "$lib/work/presentation.js";
   import { integrationGroups } from "$lib/work/health.js";
   import { formatTimestamp } from "$lib/formatDate";
-  import WorkspacePageShell from "$lib/components/layout/WorkspacePageShell.svelte";
-  import WorkspacePageHeader from "$lib/components/layout/WorkspacePageHeader.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
+  import Section from "$lib/components/page/Section.svelte";
+  import Callout from "$lib/components/page/Callout.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
+  import SettingsLayout from "$lib/components/page/SettingsLayout.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
   import SignalBadge from "$lib/components/work/SignalBadge.svelte";
   import CopyButton from "$lib/components/CopyButton.svelte";
@@ -122,10 +125,10 @@
   usePageTitle(() => "Integrations · Agent Nexus");
 </script>
 
-<WorkspacePageShell>
+<SettingsLayout>
   <!-- No subtitle. The rows already carry each tool's last read, and the
        empty state says what to do when a tool has nothing here yet. -->
-  <WorkspacePageHeader title="Integrations"
+  <PageHeader title="Integrations"
     >{#snippet actions()}<button
         class="ui-btn-secondary"
         onclick={() => load()}
@@ -133,134 +136,152 @@
         >{loading ? "Loading health…" : "Reload health"}</button
       ><a class="ui-btn-secondary" href={workspaceHref("/initiatives")}
         >Initiatives</a
-      >{/snippet}</WorkspacePageHeader
+      >{/snippet}</PageHeader
   >
-  {#if error}<StateError
-      title="Coverage could not be refreshed"
-      message={error}
-      onretry={() => load()}
-      retrying={loading}
-    />{/if}
-  {#if capabilities?.refresh_executor_configured === false}<p
-      class="text-micro text-warn-text"
-      role="status"
-    >
-      No refresh reader is configured: refresh requests queue but nothing reads
-      sources.
-    </p>{/if}
-  {#if loading && !work.length}<p
-      class="py-8 text-center text-meta text-fg-muted"
-      role="status"
-    >
-      Loading source coverage…
-    </p>{:else if !groups.length && !error}<section class="py-12 text-center">
-      <h2 class="text-subtitle font-semibold text-fg">
-        No external sources yet
-      </h2>
-      <p class="mx-auto mt-2 max-w-md text-meta text-fg-muted">
-        Register source-owned work and an approved reader to start collecting
-        observations.
-      </p>
-    </section>{/if}
-  {#each groups as group (group.key)}
-    <section class="overflow-hidden rounded-md border border-line bg-panel">
-      <header
-        class="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-4 py-3"
-      >
-        <div class="flex min-w-0 items-center gap-1">
-          <h2 class="truncate text-meta font-semibold text-fg">
-            {labelCounts[group.label] > 1
-              ? connectionName(group.source)
-              : group.label}
-          </h2>
-          {#if group.source.connection_id}
-            <CopyButton
-              value={group.source.connection_id}
-              label="Copy connection id"
-              title={`Copy connection id (${group.source.connection_id})`}
-              iconOnly
-            />
-          {/if}
-        </div>
-        <div class="flex flex-wrap gap-1.5">
-          {#each [["fresh", "fresh", "ok"], ["stale", "stale", "warn"], ["error", "failed", "warn"], ["unknown", "unknown", "neutral"]] as [key, title, tone]}{#if group.counts[key]}<SignalBadge
-                {tone}>{group.counts[key]} {title}</SignalBadge
-              >{/if}{/each}
-        </div>
-      </header>
-      <ul class="divide-y divide-line-subtle">
-        {#each group.items as item (workKey(item))}{@const signal =
-            workFreshness(item, now)}
-          <li
-            class="grid gap-2 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_11rem_13rem] sm:items-center"
-          >
-            <div class="min-w-0">
-              <a
-                class="break-words text-meta font-medium text-fg hover:text-accent-text"
-                href={workspaceHref(
-                  `/initiatives/${encodeURIComponent(workKey(item))}`,
-                )}>{item.title || item.ref}</a
-              >{#if item.refresh?.last_error}
-                <p class="mt-0.5 text-micro text-warn-text">
-                  {readErrorExplanation(item.refresh.last_error)}{retryLine(
-                    item,
-                  )}
-                </p>
-                {#if typeof item.refresh.last_error === "object"}
-                  <details class="mt-0.5 text-micro text-fg-muted">
-                    <summary class="w-fit cursor-pointer">Details</summary>
-                    <p class="mt-1 flex items-start gap-1 break-words">
-                      <span class="min-w-0 flex-1 [overflow-wrap:anywhere]"
-                        >{sourceMessage(item)
-                          ? `${sourceLabel(item.source)} said: ${sourceMessage(item)}`
-                          : `${sourceLabel(item.source)} sent no message.`}</span
-                      >
-                      <CopyButton
-                        value={refreshErrorPayload(item)}
-                        label="Copy error"
-                        iconOnly
-                      />
-                    </p>
-                  </details>
-                {/if}
-              {/if}
-            </div>
-            <div class="text-micro text-fg-muted">
-              <span class="text-fg-subtle sm:hidden">Observed · </span>
-              <SignalBadge tone={signal.tone}>{signal.label}</SignalBadge>
-              <span class="ml-1.5"
-                >{formatTimestamp(item.freshness?.last_observed_at) ||
-                  "never"}</span
-              >
-            </div>
-            <p class="text-micro text-fg-muted">
-              <span class="text-fg-subtle sm:hidden">Refresh · </span>
-              {item.refresh?.state || "unknown"} · next {formatTimestamp(
-                item.refresh?.next_due_at,
-              ) || "not scheduled"}
-            </p>
-          </li>{/each}
-      </ul>
-    </section>
-  {/each}
-  {#if nextCursor}<button
-      class="ui-btn-secondary mx-auto"
-      disabled={loading}
-      onclick={() => load(true)}>Load more</button
-    >{/if}
-  <details class="text-micro text-fg-muted">
-    <summary class="cursor-pointer">Reported capabilities</summary>
-    {#if capabilityError}<StateError
-        message={capabilityError}
+  <div class="space-y-6">
+    {#if error}<StateError
+        title="Coverage could not be refreshed"
+        message={error}
         onretry={() => load()}
-        class="mt-2"
-      />{:else if capabilities}<pre
-        class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded bg-bg-soft p-3 font-mono">{JSON.stringify(
-          capabilities,
-          null,
-          2,
-        )}</pre>{:else}<p class="mt-2">
-        Capabilities have not been reported.
-      </p>{/if}
-  </details>
-</WorkspacePageShell>
+        retrying={loading}
+      />{/if}
+    {#if capabilities?.refresh_executor_configured === false}<Callout
+        tone="warn"
+      >
+        No refresh reader is configured: refresh requests queue but nothing
+        reads sources.
+      </Callout>{/if}
+    {#if loading && !work.length}<p
+        class="py-8 text-center text-sm text-tertiary"
+        role="status"
+      >
+        Loading source coverage…
+      </p>{:else if !groups.length && !error}<EmptyState
+        icon="plug"
+        centered
+        text="No external sources yet. Register source-owned work and an approved reader to start collecting observations."
+      />{/if}
+    {#each groups as group (group.key)}
+      <Section
+        label={labelCounts[group.label] > 1
+          ? connectionName(group.source)
+          : group.label}
+      >
+        {#snippet action()}
+          <span class="flex flex-wrap items-center gap-1.5">
+            {#each [["fresh", "fresh", "ok"], ["stale", "stale", "warn"], ["error", "failed", "warn"], ["unknown", "unknown", "neutral"]] as [key, title, tone]}{#if group.counts[key]}<SignalBadge
+                  {tone}>{group.counts[key]} {title}</SignalBadge
+                >{/if}{/each}
+            {#if group.source.connection_id}
+              <CopyButton
+                value={group.source.connection_id}
+                label="Copy connection id"
+                title={`Copy connection id (${group.source.connection_id})`}
+                iconOnly
+              />
+            {/if}
+          </span>
+        {/snippet}
+        <ul class="pg-group">
+          {#each group.items as item (workKey(item))}{@const signal =
+              workFreshness(item, now)}
+            <li class="pg-group-row items-start">
+              <div class="pg-group-label">
+                <a
+                  class="integration-title"
+                  href={workspaceHref(
+                    `/initiatives/${encodeURIComponent(workKey(item))}`,
+                  )}>{item.title || item.ref}</a
+                >{#if item.refresh?.last_error}
+                  <p class="integration-error">
+                    {readErrorExplanation(item.refresh.last_error)}{retryLine(
+                      item,
+                    )}
+                  </p>
+                  {#if typeof item.refresh.last_error === "object"}
+                    <details class="mt-0.5 text-xs text-tertiary">
+                      <summary class="w-fit cursor-pointer">Details</summary>
+                      <p class="mt-1 flex items-start gap-1 break-words">
+                        <span class="min-w-0 flex-1 [overflow-wrap:anywhere]"
+                          >{sourceMessage(item)
+                            ? `${sourceLabel(item.source)} said: ${sourceMessage(item)}`
+                            : `${sourceLabel(item.source)} sent no message.`}</span
+                        >
+                        <CopyButton
+                          value={refreshErrorPayload(item)}
+                          label="Copy error"
+                          iconOnly
+                        />
+                      </p>
+                    </details>
+                  {/if}
+                {/if}
+                <small
+                  >Observed {formatTimestamp(
+                    item.freshness?.last_observed_at,
+                  ) || "never"} · refresh {item.refresh?.state || "unknown"} · next
+                  {formatTimestamp(item.refresh?.next_due_at) ||
+                    "not scheduled"}</small
+                >
+              </div>
+              <span class="pg-group-control">
+                <SignalBadge tone={signal.tone}>{signal.label}</SignalBadge>
+              </span>
+            </li>{/each}
+        </ul>
+      </Section>
+    {/each}
+    {#if nextCursor}<button
+        class="ui-btn-secondary mx-auto"
+        disabled={loading}
+        onclick={() => load(true)}>Load more</button
+      >{/if}
+    <details class="text-xs text-tertiary">
+      <summary class="cursor-pointer">Reported capabilities</summary>
+      {#if capabilityError}<StateError
+          message={capabilityError}
+          onretry={() => load()}
+          class="mt-2"
+        />{:else if capabilities}<pre class="capabilities">{JSON.stringify(
+            capabilities,
+            null,
+            2,
+          )}</pre>{:else}<p class="mt-2">
+          Capabilities have not been reported.
+        </p>{/if}
+    </details>
+  </div>
+</SettingsLayout>
+
+<style>
+  ul.pg-group {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .integration-title {
+    font-weight: var(--weight-medium);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+  .integration-title:hover {
+    color: var(--accent-text);
+  }
+  .integration-error {
+    margin: 2px 0 0;
+    font-size: var(--text-xs);
+    color: var(--status-warn);
+    overflow-wrap: anywhere;
+  }
+  .capabilities {
+    margin-top: var(--space-8);
+    max-height: 20rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: var(--space-12);
+    border-radius: var(--radius-md);
+    background: var(--bg-sunken);
+    font-family: var(--font-mono);
+  }
+</style>

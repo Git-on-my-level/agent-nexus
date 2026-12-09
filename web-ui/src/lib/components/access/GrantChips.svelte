@@ -21,7 +21,7 @@
 
 {#if grants === null}
   <span
-    class="grants-unknown inline-flex items-center rounded px-1.5 py-0.5 text-micro font-medium text-danger-text"
+    class="grants-unknown inline-flex items-center rounded-xs px-1.5 py-0.5 text-micro font-medium text-danger-text"
     data-grants-unknown
     use:tooltip={"The roster and the principal list both failed to say what this agent holds."}
     >Couldn’t load</span
@@ -32,14 +32,14 @@
       {@const info = grantInfo(id)}
       {#if info.risk === "high"}
         <span
-          class="inline-flex items-center gap-1 whitespace-nowrap rounded bg-warn-soft px-1.5 py-0.5 text-micro font-medium text-warn-text"
+          class="inline-flex items-center gap-1 whitespace-nowrap rounded-xs bg-warn-soft px-1.5 py-0.5 text-micro font-medium text-warn-text"
           data-grant-chip={id}
           use:tooltip={`${info.label}: highest risk. ${info.description}`}
           ><Icon name="shield" class="h-3 w-3" />{info.short}</span
         >
       {:else}
         <span
-          class="inline-flex items-center whitespace-nowrap rounded bg-line px-1.5 py-0.5 text-micro font-medium text-fg"
+          class="inline-flex items-center whitespace-nowrap rounded-xs bg-sunken px-1.5 py-0.5 text-micro text-secondary"
           data-grant-chip={id}
           use:tooltip={`${info.label}. ${info.description}`}>{info.short}</span
         >
@@ -47,7 +47,7 @@
     {/each}
     {#if asked.length}
       <span
-        class="inline-flex items-center whitespace-nowrap rounded border border-dashed border-line-strong px-1.5 py-px text-micro text-fg-muted"
+        class="inline-flex items-center whitespace-nowrap rounded-xs border border-dashed border-edge px-1.5 py-px text-micro text-secondary"
         data-grant-asked={asked.join(" ")}
         use:tooltip={`Asked for ${asked.map((id) => grantInfo(id).label).join(" and ")}; waiting for you at the top of this page.`}
         >{asked.length === 1
@@ -56,7 +56,7 @@
       >
     {/if}
     {#if !grants.length && !asked.length}
-      <span class="text-micro text-fg-subtle" aria-hidden="true">—</span>
+      <span class="text-micro text-tertiary" aria-hidden="true">—</span>
       <span class="sr-only">No permissions</span>
     {/if}
   </span>

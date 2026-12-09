@@ -6,6 +6,7 @@
    */
   import { areaStatus, panelReading, trendTakeaway } from "$lib/watchTrends.js";
   import Button from "$lib/components/Button.svelte";
+  import Callout from "$lib/components/page/Callout.svelte";
   import TrendChart from "./TrendChart.svelte";
   import TrendMetric from "./TrendMetric.svelte";
 
@@ -105,12 +106,12 @@
 </script>
 
 <section
-  class="area"
+  class="area pg-card"
   aria-labelledby="trends-{group.key}"
   data-trend-group={group.key}
 >
   <header class="flex items-center justify-between gap-2">
-    <h2 id="trends-{group.key}" class="text-base font-semibold text-fg">
+    <h2 id="trends-{group.key}" class="text-base font-semibold text-primary">
       {group.label}
     </h2>
     {#if data}
@@ -146,17 +147,17 @@
     <div class="skeleton" aria-busy="true"></div>
     <p class="sr-only" role="status">Loading {group.label} trends…</p>
   {:else}
-    <div
-      class="flex flex-wrap items-center gap-3 rounded-md border border-dashed border-line px-3 py-2"
-      data-trend-error
-    >
-      <p class="text-meta text-fg-muted">
+    <div data-trend-error>
+      <Callout tone="warn">
         {state.status === "slow"
           ? "This is taking too long to work out."
           : "Couldn't load these trends."}
-      </p>
-      <Button variant="secondary" size="compact" onclick={onretry}>Retry</Button
-      >
+        {#snippet actions()}
+          <Button variant="secondary" size="compact" onclick={onretry}
+            >Retry</Button
+          >
+        {/snippet}
+      </Callout>
     </div>
   {/if}
 </section>
@@ -168,9 +169,6 @@
     flex-direction: column;
     gap: 0.875rem;
     padding: 1.125rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--panel);
   }
   .status {
     flex: none;
@@ -180,21 +178,21 @@
     font-weight: 600;
   }
   .status--warn {
-    background: var(--warn-soft);
-    color: var(--warn-text);
+    background: var(--status-warn-bg);
+    color: var(--status-warn);
   }
   .status--ok {
     background: var(--accent-soft);
     color: var(--accent-text);
   }
   .status--none {
-    background: var(--bg-soft);
-    color: var(--fg-muted);
+    background: var(--bg-sunken);
+    color: var(--text-secondary);
   }
   .say {
     margin: 0;
     font-size: 13px;
-    color: var(--fg-muted);
+    color: var(--text-secondary);
   }
   .rows {
     display: flex;
@@ -203,6 +201,6 @@
   .skeleton {
     height: 14rem;
     border-radius: var(--radius-md);
-    background: var(--bg-soft);
+    background: var(--bg-sunken);
   }
 </style>

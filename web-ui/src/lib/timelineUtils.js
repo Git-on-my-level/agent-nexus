@@ -162,8 +162,15 @@ function payloadObject(event) {
 /** @param {Record<string, unknown>} payload */
 function changedFieldsFromPayload(payload) {
   const cf = payload?.changed_fields;
-  if (!Array.isArray(cf)) return [];
-  return [...new Set(cf.map((x) => String(x).trim()).filter(Boolean))];
+  const fields = Array.isArray(cf) ? cf : [];
+  const lists = payload?.list_deltas;
+  const listFields =
+    lists && typeof lists === "object" ? Object.keys(lists) : [];
+  return [
+    ...new Set(
+      [...fields, ...listFields].map((x) => String(x).trim()).filter(Boolean),
+    ),
+  ];
 }
 
 const PREVIEW_LINE_MAX = 140;
@@ -179,7 +186,7 @@ function clipLine(s, max = PREVIEW_LINE_MAX) {
 
 function fieldTitle(field) {
   return String(field ?? "")
-    .replace(/_/g, " ")
+    .replace(/[_.]/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
@@ -233,6 +240,18 @@ function buildTimelineEventChangePreview(event, ctx = {}) {
       const nextVal = payload[field];
       const prevVal = hasPrev ? payload[prevKey] : undefined;
       const label = fieldTitle(field);
+      const delta = payload.list_deltas?.[field];
+      if (delta) {
+        const added = Array.isArray(delta.added) ? delta.added.length : 0;
+        const removed = Array.isArray(delta.removed) ? delta.removed.length : 0;
+        const changes = [];
+        if (added) changes.push(`${added} added`);
+        if (removed) changes.push(`${removed} removed`);
+        if (Array.isArray(delta.order) && delta.order.length)
+          changes.push("reordered");
+        if (changes.length) lines.push(`${label}: ${changes.join(", ")}`);
+        continue;
+      }
       switch (field) {
         case "assignee_refs":
         case "related_refs":

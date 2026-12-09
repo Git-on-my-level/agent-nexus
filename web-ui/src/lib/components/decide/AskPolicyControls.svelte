@@ -28,16 +28,18 @@
   let dated = $derived(enforcesAnything(rules));
 </script>
 
-<div class="space-y-5" data-ask-policy-controls>
-  <fieldset class="m-0 min-w-0 border-0 p-0" {disabled}>
-    <legend class="mb-1.5 p-0 text-meta font-medium text-fg">How strict</legend>
-    <div class="inline-flex rounded-md border border-line bg-bg-soft p-0.5">
+<div class="pg-group" data-ask-policy-controls>
+  <fieldset class="pg-group-row strict-row" {disabled}>
+    <legend class="sr-only">How strict</legend>
+    <span class="pg-group-label" aria-hidden="true">
+      How strict
+      <small aria-live="polite">{selected?.help}</small>
+    </span>
+    <span class="pg-group-control strict-track">
       {#each STRICTNESS as option (option.value)}
         <label
-          class="relative inline-flex items-center cursor-pointer rounded px-3 py-1.5 text-meta has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-solid max-lg:min-h-11 {mode ===
-          option.value
-            ? 'bg-panel font-medium text-fg shadow-sm'
-            : 'text-fg-muted hover:text-fg'}"
+          class="strict-option max-lg:min-h-11"
+          class:is-on={mode === option.value}
         >
           <input
             type="radio"
@@ -50,71 +52,108 @@
           {option.label}
         </label>
       {/each}
-    </div>
-    <p class="m-0 mt-1.5 text-micro text-fg-muted" aria-live="polite">
-      {selected?.help}
-    </p>
-    {#if dated}
-      <label class="mt-3 flex flex-wrap items-center gap-2 text-meta text-fg">
-        <span>Start sending asks back on</span>
+    </span>
+  </fieldset>
+  {#if dated}
+    <label class="pg-group-row" class:is-disabled={disabled}>
+      <span class="pg-group-label">
+        Start sending asks back on
+        <small>
+          {date
+            ? "Enforcement starts on this date in UTC."
+            : "Leave empty to enforce now."}
+        </small>
+      </span>
+      <span class="pg-group-control">
         <input
           type="date"
           class="ui-input w-auto py-1 max-lg:min-h-11"
           value={date}
+          {disabled}
           onchange={(event) =>
             onchange(withEnforceFrom(rules, event.currentTarget.value))}
         />
-      </label>
-      <p class="m-0 mt-1 text-micro text-fg-muted">
-        {date
-          ? "Enforcement starts on this date in UTC."
-          : "Leave empty to enforce now."}
-      </p>
-    {/if}
-  </fieldset>
-
-  <label
-    class="flex items-start gap-2.5 text-meta text-fg {disabled
-      ? 'opacity-60'
-      : ''}"
-  >
-    <input
-      type="checkbox"
-      class="mt-0.5"
-      checked={links}
-      {disabled}
-      onchange={(event) =>
-        onchange(withApprovalLink(rules, event.currentTarget.checked))}
-      data-ask-policy-links
-    />
-    <span>
-      Always require a link for approvals
-      <span class="block text-micro text-fg-muted">
-        Require a link to what you’re approving when enforcement starts.
       </span>
+    </label>
+  {/if}
+
+  <label class="pg-group-row" class:is-disabled={disabled}>
+    <span class="pg-group-label">
+      Always require a link for approvals
+      <small>
+        Require a link to what you’re approving when enforcement starts.
+      </small>
+    </span>
+    <span class="pg-group-control">
+      <input
+        type="checkbox"
+        checked={links}
+        {disabled}
+        onchange={(event) =>
+          onchange(withApprovalLink(rules, event.currentTarget.checked))}
+        data-ask-policy-links
+      />
     </span>
   </label>
 
-  <label
-    class="flex flex-wrap items-center gap-2 text-meta text-fg {disabled
-      ? 'opacity-60'
-      : ''}"
-  >
-    <span>Keep asks under</span>
-    <input
-      type="number"
-      inputmode="numeric"
-      min="0"
-      max="10000"
-      step="1"
-      class="ui-input w-24 py-1 max-lg:min-h-11"
-      value={words || ""}
-      placeholder="No limit"
-      {disabled}
-      oninput={(event) =>
-        onchange(withWordCap(rules, event.currentTarget.value))}
-      data-ask-policy-words
-    />
-    <span>words</span>
+  <label class="pg-group-row" class:is-disabled={disabled}>
+    <span class="pg-group-label">Keep asks under</span>
+    <span class="pg-group-control">
+      <input
+        type="number"
+        inputmode="numeric"
+        min="0"
+        max="10000"
+        step="1"
+        class="ui-input w-24 py-1 max-lg:min-h-11"
+        value={words || ""}
+        placeholder="No limit"
+        {disabled}
+        oninput={(event) =>
+          onchange(withWordCap(rules, event.currentTarget.value))}
+        data-ask-policy-words
+      />
+      <span>words</span>
+    </span>
   </label>
 </div>
+
+<style>
+  .strict-row {
+    margin: 0;
+    min-width: 0;
+    border: 0;
+    flex-wrap: wrap;
+  }
+  .strict-track {
+    padding: 2px;
+    gap: 2px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+  }
+  .strict-option {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 var(--space-10);
+    border-radius: var(--radius-xs);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .strict-option:hover {
+    color: var(--text-primary);
+  }
+  .strict-option.is-on {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-weight: var(--weight-medium);
+    box-shadow: var(--shadow-xs);
+  }
+  .strict-option:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
+  }
+  .is-disabled {
+    opacity: 0.6;
+  }
+</style>

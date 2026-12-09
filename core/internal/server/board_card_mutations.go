@@ -151,7 +151,11 @@ func handleMoveCardMutation(w http.ResponseWriter, r *http.Request, opts handler
 			if event == nil {
 				return nil
 			}
-			_, err := opts.primitiveStore.AppendEvent(ctx, actorID, event)
+			appendEvent := opts.primitiveStore.AppendEvent
+			if event["type"] == "card_updated" {
+				appendEvent = opts.primitiveStore.AppendBoardCardUpdate
+			}
+			_, err := appendEvent(ctx, actorID, event)
 			if strings.TrimSpace(req.RequestKey) != "" || strings.TrimSpace(req.BoardRef) != "" {
 				return err
 			}

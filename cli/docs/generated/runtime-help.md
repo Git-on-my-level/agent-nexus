@@ -170,6 +170,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `series show` (local-helper): Show bounded observations, freshness, and provenance.
 - `series query` (local-helper): Query at most 200 buckets per label set.
 - `series push` (local-helper): Push one point through an explicit adapter grant.
+- `host rename` (local-helper): Give a machine a friendly display name (at most 120 characters, trimmed) that Agents, Inbox and pickers show instead of its slug. An empty name or --clear restores the slug; the slug, handles and host key never change. A human auth-admin ANX_ACCESS_TOKEN may rename any host; without one, this machine renames only itself with its host-key proof.
 - `adapters declare` (local-helper): Declare a host-local adapter and its allowed series.
 - `adapters list` (local-helper): List declared sources and grant state.
 - `adapters revoke` (local-helper): Revoke a source grant immediately; keep observations.
@@ -1791,7 +1792,7 @@ Generated Help: host list
 - Error codes: `auth_required`, `invalid_token`
 - Concepts: `hosts`, `agents`
 - Agent notes: Validate workspace identity and route-specific proof before mutation; error codes are stable.
-- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host patch`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
+- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host rename`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
 
 
 Global flags:
@@ -1818,7 +1819,7 @@ Generated Help: host bridge-status
 - Error codes: `auth_required`, `invalid_request`
 - Concepts: `hosts`, `agents`
 - Agent notes: Read-only POST. Partial job coverage never proves absence.
-- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host patch`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
+- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host rename`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
 
 Inputs:
   Required:
@@ -5458,6 +5459,56 @@ Global flags:
 Stability: stable
 ```
 
+## `host rename`
+
+Give a machine a friendly display name (at most 120 characters, trimmed) that Agents, Inbox and pickers show instead of its slug. An empty name or --clear restores the slug; the slug, handles and host key never change. A human auth-admin ANX_ACCESS_TOKEN may rename any host; without one, this machine renames only itself with its host-key proof.
+
+```text
+Generated Help: host rename
+
+- Command ID: `hosts.patch`
+- CLI path: `host rename`
+- HTTP: `PATCH /hosts/{host_id}`
+- Side effect class: `remote_coordination_write`
+- Stability: `beta`
+- Input mode: `json-body`
+- Why: Name a host or block agent names on it.
+- Output: Returns `{ host }`.
+- Error codes: `auth_required`, `invalid_token`, `forbidden`, `invalid_request`, `key_mismatch`, `host_revoked`, `not_found`, `busy`
+- Concepts: `hosts`, `agents`
+- Agent notes: Validate workspace identity and route-specific proof before mutation; error codes are stable.
+- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
+
+Inputs:
+  Required:
+  - path `host_id`
+  Optional:
+  - body `display_name` (string)
+  - body `excluded_names` (list<any>)
+
+Local Help: host rename
+
+- Kind: `local helper`
+- Side effect class: `remote_coordination_write`
+- Summary: Give a machine a friendly display name (at most 120 characters, trimmed) that Agents, Inbox and pickers show instead of its slug. An empty name or --clear restores the slug; the slug, handles and host key never change. A human auth-admin ANX_ACCESS_TOKEN may rename any host; without one, this machine renames only itself with its host-key proof.
+- Quick start: anx host rename <host-id-or-slug> <display-name>
+- Examples:
+  - `anx host rename workstation-local build-box`
+  - `anx host rename build-box --clear`
+
+Flags:
+  <host-id-or-slug>            Accepted by host rename.
+  <display-name>               Accepted by host rename.
+  --clear                      Restore the host slug as its display name.
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx host rename ... ; anx --json host rename ... ; anx host rename ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+
+Human authorization: servers that gate this action on a signed-in browser session require the human to open the workspace and perform it there. Agent enrollment cannot supply that session. Core still enforces its own principal permissions.
+```
+
 ## `adapters declare`
 
 Declare a host-local adapter and its allowed series.
@@ -8818,7 +8869,7 @@ Generated Help: host enrollments list
 - Error codes: `auth_required`, `invalid_token`, `auth_admin_required`
 - Concepts: `auth`, `hosts`
 - Agent notes: Validate workspace identity and route-specific proof before mutation; error codes are stable.
-- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host get`, `host list`, `host patch`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
+- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host get`, `host list`, `host rename`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
 
 Local Help: host enrollments list
 
@@ -8854,7 +8905,7 @@ Generated Help: host enrollments approve
 - Error codes: `auth_required`, `invalid_token`, `auth_admin_required`, `not_found`, `enrollment_expired`, `enrollment_consumed`, `host_slug_taken`
 - Concepts: `auth`, `hosts`
 - Agent notes: Validate workspace identity and route-specific proof before mutation; error codes are stable.
-- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host patch`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
+- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host rename`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
 
 Inputs:
   Required:
@@ -8894,7 +8945,7 @@ Generated Help: host enrollments deny
 - Error codes: `auth_required`, `invalid_token`, `auth_admin_required`, `not_found`, `enrollment_expired`, `enrollment_consumed`
 - Concepts: `auth`, `hosts`
 - Agent notes: Validate workspace identity and route-specific proof before mutation; error codes are stable.
-- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments list`, `host get`, `host list`, `host patch`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
+- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments list`, `host get`, `host list`, `host rename`, `host revoke`, `host tokens create`, `host tokens list`, `host tokens revoke`
 
 Inputs:
   Required:
@@ -8934,7 +8985,7 @@ Generated Help: host tokens create
 - Error codes: `auth_required`, `invalid_token`, `auth_admin_required`, `invalid_request`
 - Concepts: `auth`, `hosts`
 - Agent notes: Validate workspace identity and route-specific proof before mutation; error codes are stable.
-- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host patch`, `host revoke`, `host tokens list`, `host tokens revoke`
+- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host rename`, `host revoke`, `host tokens list`, `host tokens revoke`
 
 Inputs:
   Required:
@@ -8981,7 +9032,7 @@ Generated Help: host tokens list
 - Error codes: `auth_required`, `invalid_token`, `auth_admin_required`
 - Concepts: `auth`, `hosts`
 - Agent notes: Validate workspace identity and route-specific proof before mutation; error codes are stable.
-- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host patch`, `host revoke`, `host tokens create`, `host tokens revoke`
+- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host rename`, `host revoke`, `host tokens create`, `host tokens revoke`
 
 Local Help: host tokens list
 
@@ -9017,7 +9068,7 @@ Generated Help: host tokens revoke
 - Error codes: `auth_required`, `invalid_token`, `auth_admin_required`, `not_found`
 - Concepts: `auth`, `hosts`
 - Agent notes: Validate workspace identity and route-specific proof before mutation; error codes are stable.
-- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host patch`, `host revoke`, `host tokens create`, `host tokens list`
+- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host rename`, `host revoke`, `host tokens create`, `host tokens list`
 
 Inputs:
   Required:
@@ -9057,7 +9108,7 @@ Generated Help: host revoke
 - Error codes: `auth_required`, `invalid_token`, `auth_admin_required`, `host_self_revoke`, `not_found`
 - Concepts: `hosts`, `auth`
 - Agent notes: Validate workspace identity and route-specific proof before mutation; error codes are stable.
-- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host patch`, `host tokens create`, `host tokens list`, `host tokens revoke`
+- Adjacent commands: `host agents archive`, `host agents restore`, `host bridge check-in`, `host bridge-status`, `host enroll complete`, `host enroll headless`, `host enroll poll`, `host enroll start`, `host enrollments approve`, `host enrollments deny`, `host enrollments list`, `host get`, `host list`, `host rename`, `host tokens create`, `host tokens list`, `host tokens revoke`
 
 Inputs:
   Required:

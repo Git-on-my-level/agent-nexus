@@ -38,20 +38,27 @@ func handleGetBriefV1(w http.ResponseWriter, r *http.Request, opts handlerOption
 			reader.Kind = p.PrincipalKind
 		}
 	}
+	brief, err := readBriefResponse(r, opts, store, reader)
+	if err != nil {
+		writeError(w, 500, "internal_error", "brief could not be loaded")
+		return
+	}
+	writeJSON(w, http.StatusOK, brief)
+}
+
+func readBriefResponse(r *http.Request, opts handlerOptions, store briefStore, reader primitives.BriefReader) (map[string]any, error) {
 	ctx := r.Context()
 	if canonical, ok := opts.primitiveStore.(*primitives.Store); ok {
 		readCtx, closeRead, err := canonical.BeginResourceRead(ctx)
 		if err != nil {
-			writeError(w, 500, "internal_error", "brief could not be loaded")
-			return
+			return nil, err
 		}
 		defer closeRead()
 		ctx = readCtx
 	}
 	brief, err := store.Brief(ctx, reader, time.Now().UTC())
 	if err != nil {
-		writeError(w, 500, "internal_error", "brief could not be loaded")
-		return
+		return nil, err
 	}
 	if policy, ok := brief["ask_policy"].(map[string]any); ok {
 		if known := r.URL.Query().Get("ask_policy_digest"); known != "" {
@@ -63,7 +70,7 @@ func handleGetBriefV1(w http.ResponseWriter, r *http.Request, opts handlerOption
 	}
 	if reader.Kind == "human" {
 		if lapsed, ok := brief["lapsed_asks"].([]map[string]any); ok && len(lapsed) > 0 && opts.authStore != nil {
-			if granted, err := opts.authStore.HasAgentGrants(r.Context()); err == nil {
+			if granted, err := opts.authStore.HasAgentGrants(ctx); err == nil {
 				brief["has_agent_grants"] = granted
 			}
 		}
@@ -76,7 +83,7 @@ func handleGetBriefV1(w http.ResponseWriter, r *http.Request, opts handlerOption
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, brief)
+	return brief, nil
 }
 
 func parseBriefRollup(values []string) (summary bool, valid bool) {

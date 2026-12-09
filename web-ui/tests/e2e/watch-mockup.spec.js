@@ -129,12 +129,9 @@ for (const [name, viewport] of [
       );
       await expect(outcome).toContainText("Unowned outcome");
       await expect(outcome).toHaveAttribute("data-bucket", "moving");
-      await expect(outcome.locator("[data-rollup-owner]")).toContainText(
-        "Unassigned",
-      );
-      await expect(outcome.locator("[data-rollup-children]")).toHaveText(
-        "No children",
-      );
+      // No owner column, and no sub-task badge without sub-tasks.
+      await expect(outcome.locator("[data-rollup-owner]")).toHaveCount(0);
+      await expect(outcome.locator("[data-rollup-children]")).toHaveCount(0);
     });
 
     test(`over target, recent initiative changes read without chores (${name})`, async ({
@@ -229,24 +226,19 @@ for (const [name, viewport] of [
         "card:smarter",
       ]);
       const capture = list.locator('[data-collection-row="card:capture"]');
-      await expect(capture.locator("[data-rollup-next]")).toContainText(
-        "2 of 9 past",
-      );
-      await expect(capture.locator("[data-rollup-next]")).toContainText(
-        "next: legacy queues gone, no silent loss",
+      await expect(capture.locator("[data-rollup-next]")).toHaveText(
+        "2 decisions waiting · 2 sub-tasks blocked",
       );
       await expect(capture.locator("[data-rollup-progress]")).toBeVisible();
       await expect(capture.locator("[data-rollup-children]")).toHaveText(
-        "9 children",
+        "9 sub-tasks",
       );
       await expect(capture.locator("[data-rollup-status]")).toHaveText(
         "Waiting on you",
       );
       // Secondary text is readable: nothing on a row under 13px.
       const sizes = await capture
-        .locator(
-          "[data-rollup-next], [data-rollup-owner], [data-rollup-status]",
-        )
+        .locator("[data-rollup-next], [data-rollup-status]")
         .evaluateAll((els) =>
           els.map((el) => parseFloat(getComputedStyle(el).fontSize)),
         );
@@ -278,11 +270,7 @@ for (const [name, viewport] of [
           "due Oct 25",
         );
         await expect(lane.locator("[data-kid-owner]")).toHaveText("lead");
-        await expect(
-          list.locator(
-            '[data-collection-row="card:smarter"] [data-rollup-owner]',
-          ),
-        ).toContainText("agents");
+        await expect(list.locator("[data-rollup-owner]")).toHaveCount(0);
       } else {
         // A phone drops the kid rows' promise and owner columns.
         await expect(lane.locator("[data-kid-promise]")).toBeHidden();

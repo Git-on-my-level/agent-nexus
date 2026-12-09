@@ -181,12 +181,15 @@ it("task and document authoring surfaces checkpoint complete forms", () => {
   for (const [path, expected] of [
     ["routes/o/[organization]/w/[workspace]/initiatives/new/+page.svelte", 1],
     ["lib/components/CommandPalette.svelte", 1],
-    ["routes/o/[organization]/w/[workspace]/docs/+page.svelte", 1],
+    // The Docs list's New doc dialog; the reader's rename and new-version
+    // editors.
+    ["lib/components/docs/NewDocModal.svelte", 1],
     [
       "routes/o/[organization]/w/[workspace]/docs/[documentId]/edit/+page.svelte",
       1,
     ],
-    ["routes/o/[organization]/w/[workspace]/docs/[documentId]/+page.svelte", 2],
+    ["lib/components/docs/DocTitleEditor.svelte", 1],
+    ["lib/components/docs/DocRevisionEditor.svelte", 1],
   ]) {
     const ast = parse(readFileSync(`${root}/${path}`, "utf8"));
     let actions = 0;
@@ -199,10 +202,7 @@ it("task and document authoring surfaces checkpoint complete forms", () => {
 
 it("task moves checkpoint full drafts and have no legacy direct sender", () => {
   for (const [path, action] of [
-    [
-      "routes/o/[organization]/w/[workspace]/initiatives/+page.svelte",
-      "durableForm",
-    ],
+    ["lib/components/initiative/InitiativeMoves.svelte", "durableForm"],
     ["lib/components/CommandPalette.svelte", "durableMoveForm"],
   ]) {
     const ast = parse(readFileSync(`${root}/${path}`, "utf8"));

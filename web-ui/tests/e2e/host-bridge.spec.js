@@ -114,13 +114,20 @@ test("machine bridge liveness ages, recovers and stays distinct from wake covera
     );
     await expect(badge("zero")).toHaveAttribute("data-bridge-state", "live");
     await expect(badge("live")).toContainText("Live on bridge");
-    await badge("live").locator("summary").click();
-    await expect(badge("live")).toContainText("File sync");
-    await expect(badge("none")).toContainText("anx bridge install");
-    await expect(badge("live")).not.toContainText("anx bridge install");
-    await expect(
-      page.locator('[data-agent-bridge="offline"]').first(),
-    ).toBeVisible();
+    // Setup is said once, behind "Set up N", naming the machines that need
+    // it; no machine chip repeats the command or the explanation.
+    const setupToggle = page.locator("[data-bridge-setup-toggle]");
+    await expect(setupToggle).toHaveText("Set up 2 ›");
+    await expect(page.getByText("anx bridge install")).toHaveCount(0);
+    await setupToggle.click();
+    const setup = page.locator("[data-bridge-setup]");
+    await expect(setup).toContainText("anx bridge install");
+    await expect(setup).toContainText("Machine none");
+    await expect(setup).toContainText("Machine stale");
+    await expect(setup).not.toContainText("Machine live");
+    await expect(page.getByText("anx bridge install")).toHaveCount(1);
+    // Bridge trouble is carried by the machine tag, not a glyph on each row.
+    await expect(page.locator("[data-agent-bridge]")).toHaveCount(0);
     expect(batches.some((ids) => ids.length === 4)).toBe(true);
     await page.clock.fastForward(121000);
     await expect(badge("live")).toHaveAttribute("data-bridge-state", "stale");
@@ -138,7 +145,7 @@ test("machine bridge liveness ages, recovers and stays distinct from wake covera
     // last card below the fold so the check never depends on font metrics
     // or banners above it, then read it as a reader would: scrolled to.
     await page.setViewportSize({ width: 1280, height: 540 });
-    await page.goto(`${BASE}/access`);
+    await page.goto(`${BASE}/access?tab=machines`);
     await badge("zero").scrollIntoViewIfNeeded();
     await expect(badge("zero")).toHaveAttribute("data-bridge-state", "live");
     await expect(badge("none")).toContainText("No bridge");
@@ -193,7 +200,7 @@ test("an old core shows checking then unavailable without inventing bridge absen
     await expect(badge).toContainText("Bridge unavailable");
     await expect(badge).not.toContainText("No bridge");
     await expect(page.locator("[data-bridge-fleet-summary]")).toHaveCount(0);
-    await page.goto(`${BASE}/access`);
+    await page.goto(`${BASE}/access?tab=machines`);
     await expect(badge).toHaveAttribute("data-bridge-state", "unknown");
     expect(errors).toEqual([]);
   } finally {

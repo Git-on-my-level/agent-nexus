@@ -33,6 +33,7 @@ type ActorRegistry interface {
 
 type PrimitiveStore interface {
 	AppendEvent(ctx context.Context, actorID string, event map[string]any) (map[string]any, error)
+	AppendBoardCardUpdate(ctx context.Context, actorID string, event map[string]any) (map[string]any, error)
 	GetEvent(ctx context.Context, id string) (map[string]any, error)
 	ArchiveEvent(ctx context.Context, actorID, eventID string) (map[string]any, error)
 	UnarchiveEvent(ctx context.Context, actorID, eventID string) (map[string]any, error)
@@ -131,6 +132,7 @@ type PrimitiveStore interface {
 	GetThread(ctx context.Context, id string) (map[string]any, error)
 	PatchThread(ctx context.Context, actorID string, id string, patch map[string]any, ifUpdatedAt *string) (primitives.ThreadMutationResult, error)
 	ListThreads(ctx context.Context, filter primitives.ThreadListFilter) ([]map[string]any, string, error)
+	ListProjectionEvents(ctx context.Context, threadID string, bodyTypes []string) ([]map[string]any, error)
 	ListEventsByThread(ctx context.Context, threadID string) ([]map[string]any, error)
 	BatchCountMessagePostedEventsByThreadIDs(ctx context.Context, threadIDs []string) (map[string]int, error)
 	ListRecentEventsByThread(ctx context.Context, threadID string, limit int) ([]map[string]any, error)

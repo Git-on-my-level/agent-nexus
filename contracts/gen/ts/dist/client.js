@@ -10096,7 +10096,7 @@ export const commandRegistry = [
     },
     {
         "command_id": "hosts.patch",
-        "cli_path": "host patch",
+        "cli_path": "host rename",
         "group": "host",
         "method": "PATCH",
         "path": "/hosts/{host_id}",
@@ -11209,13 +11209,13 @@ export const commandRegistry = [
         "path": "/inbox/threads",
         "operation_id": "listInboxThreads",
         "summary": "List inbox threads in one mailbox",
-        "description": "Turn-based threaded inbox. Each thread is one conversation between the human and agents (an ask and its follow-ups, or a composed message). Mailboxes: inbox (needs the human), waiting (waiting on an agent), snoozed and done (resolved). The page is an indexed seek on the thread-state projection ordered by decide_by, priority, last activity and thread id; counts are per mailbox, capped at 1000 each, and respect the same visibility as the page (private-owner threads and recipient-private asks never count for other readers). Reading auto-unsnoozes at most 100 threads whose snoozed_until has passed. agents carries live wake state for the agents this page names (thread owners, explicit recipients, owners of waiting threads and the default recipient; at most 100, read by index). agents=all instead returns the bounded (at most 100) workspace agent roster for a To or default-recipient picker; request it only when a picker opens.",
+        "description": "Turn-based threaded inbox. Each thread is one conversation between the human and agents (an ask and its follow-ups, or a composed message). Mailboxes: inbox (needs the human), waiting (waiting on an agent), snoozed and done (resolved). The page is an indexed seek on the thread-state projection ordered by decide_by, priority, last activity and thread id; counts are per mailbox, capped at 1000 each, and respect the same visibility as the page (private-owner threads and recipient-private asks never count for other readers). Reading auto-unsnoozes at most 100 threads whose snoozed_until has passed. agents carries live wake state for the agents this page names (thread owners, explicit recipients, owners of waiting threads and the default recipient; at most 100, read by index). agents=all instead returns the bounded (at most 100) workspace agent roster for a To or default-recipient picker, ranked online first, with the exact eligible total; agent_q narrows it by name or host. Request it only when a picker opens.",
         "why": "One bounded read gives the human (or a hosted fan-out) the active conversations, mailbox counts, recipients and the default recipient.",
         "input_mode": "none",
         "streaming": {
             "mode": "none"
         },
-        "output_envelope": "Returns `{ threads, counts, default_recipient_actor_id, agents, next_cursor }`.",
+        "output_envelope": "Returns `{ threads, counts, default_recipient_actor_id, agents, next_cursor }`, plus `agents_total` and `agents_truncated` with agents=all.",
         "error_codes": [
             "auth_required",
             "invalid_token",

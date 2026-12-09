@@ -1,6 +1,6 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { agentName, mailboxLabel, rowKey } from "$lib/inboxThreadModel.js";
+  import { agentLabel, mailboxLabel, rowKey } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
 
   /**
@@ -32,7 +32,7 @@
       ? v
       : String(v?.title || v?.label || v?.ref || v?.text || v?.summary || "");
   const owner = $derived(
-    typeof ctx?.owner === "string" ? ctx.owner : agentName(ctx?.owner),
+    typeof ctx?.owner === "string" ? ctx.owner : agentLabel(ctx?.owner),
   );
   const warn = $derived(
     /risk|block|stuck|late/i.test(String(ctx?.state ?? "")),

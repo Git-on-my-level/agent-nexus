@@ -1,7 +1,8 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { parseAgentIdentity, shortHost } from "$lib/agentIdentity.js";
   import {
-    agentName,
+    agentLabel,
     proposalVerb,
     rowKey as makeKey,
     sameTurn,
@@ -39,6 +40,20 @@
     ),
   );
   const pending = $derived(store.pending[row.key] ?? []);
+  // One agent talking in its own thread: the header already says where it
+  // runs, so its bylines skip the host tag. Anyone else shows theirs.
+  const agentIds = $derived(
+    new Set(
+      entries
+        .filter((e) => e.actor && e.actor.kind !== "human")
+        .map((e) => e.actor.id),
+    ),
+  );
+  const showHost = (actor) =>
+    !(agentIds.size <= 1 && actor?.id && actor.id === row.owner_agent?.id);
+  const firstMessageId = $derived(
+    entries.find((e) => e.kind === "message")?.id,
+  );
   const wait = $derived(row.mailbox === "waiting" ? waitState(row, now) : null);
   const banner = $derived(
     store.banner?.key === row.key && !store.banner?.proposalId
@@ -70,6 +85,10 @@
         {me}
         {...slugs}
         what={sameTurn(entry, shown[i + 1]) ? proposalVerb(shown[i + 1]) : ""}
+        showHost={showHost(entry.actor)}
+        subject={entry.id && entry.id === firstMessageId
+          ? (detail?.thread?.subject ?? row.subject ?? "")
+          : ""}
       />
     {:else if entry.kind === "proposal"}
       <DecisionBlock
@@ -78,6 +97,8 @@
         {now}
         {...slugs}
         continued={i > 0 && sameTurn(shown[i - 1], entry)}
+        showHost={showHost(entry.actor)}
+        subject={detail?.thread?.subject ?? row.subject ?? ""}
         decision={decisions.get(entry.id) ?? null}
         bind:optionsEl
       />
@@ -91,7 +112,7 @@
         <span>
           {entry.actor?.kind === "human" || !entry.actor
             ? "You"
-            : agentName(entry.actor)} chose
+            : agentLabel(entry.actor)} chose
           <b>{entry.chosen_text}</b>
           {#if entry.ruling_ref}<span class="system-event-sub"
               >· under {entry.ruling_ref}</span
@@ -141,8 +162,8 @@
     <SystemEvent
       {now}
       live={{
-        name: agentName(row.owner_agent),
-        host: row.owner_agent?.host,
+        name: parseAgentIdentity(row.owner_agent ?? {}).name,
+        host: shortHost(row.owner_agent?.host),
         since: wait.since,
       }}
     />

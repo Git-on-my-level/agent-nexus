@@ -258,7 +258,9 @@ for (const viewport of AUDIT_VIEWPORTS) {
       await expectCleanLayout(page, "audit rows", bothEnds);
       await expectNoClippedContent(page, "audit rows");
 
-      await page.getByRole("button", { name: /^Filter/ }).click();
+      // One compact filter row: search and dropdown chips stay visible; the
+      // rest sit behind "More filters".
+      await page.getByRole("button", { name: /More filters/ }).click();
       await expect(page.getByTestId("events-filter-panel")).toBeVisible();
       await expect(
         page.getByRole("option", { name: "Watching" }),

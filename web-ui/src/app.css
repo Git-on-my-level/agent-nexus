@@ -4,29 +4,13 @@
 @import "@fontsource/inter/700.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
+@import "./lib/styles/tokens.css";
+@import "./lib/styles/surfaces.css";
+@import "./lib/styles/pages.css";
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-:root {
-  --font-sans:
-    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-serif:
-    ui-serif, "New York", "Iowan Old Style", "Charter", Georgia, serif;
-  --font-mono:
-    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-
-  --radius-sm: 4px;
-  --radius: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-full: 9999px;
-
-  --motion-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
-  --motion-base: 180ms cubic-bezier(0.2, 0, 0, 1);
-  --motion-modal: 240ms cubic-bezier(0.2, 0, 0, 1);
-}
 
 /*
  * Two first-class themes: warm alabaster (light) and warm obsidian (dark).
@@ -646,13 +630,13 @@
     max-width: 100%;
   }
 
+  /* The frame for the AppRail ($lib/components/layout/appRail.css), which
+     paints itself; this only sizes and places it. Same width as the
+     Inbox's rail so moving between them never shifts the page. */
   .shell-sidebar {
     display: none;
-    width: 14.5rem;
+    width: 13rem;
     flex-shrink: 0;
-    border-right: 1px solid var(--border-subtle);
-    background: var(--bg-rail);
-    padding: 0.75rem 0.625rem;
     flex-direction: column;
   }
 
@@ -665,495 +649,6 @@
    */
   .shell-sidebar--collapsed {
     width: 3.25rem;
-    padding-inline: 0.375rem;
-  }
-
-  .shell-sidebar--collapsed .shell-nav-copy,
-  .shell-sidebar--collapsed .shell-search-kbd,
-  .shell-sidebar--collapsed .workspace-switcher-label,
-  .shell-sidebar--collapsed .workspace-switcher-chevron,
-  .shell-sidebar--collapsed .shell-account-name,
-  .shell-sidebar--collapsed .shell-account-chevron,
-  .shell-sidebar--collapsed .shell-settings-link-text,
-  .shell-sidebar--collapsed .shell-account-link-text,
-  .shell-sidebar--collapsed .shell-persona-error {
-    display: none;
-  }
-
-  .shell-sidebar--collapsed .shell-nav-link,
-  .shell-sidebar--collapsed .shell-settings-link,
-  .shell-sidebar--collapsed .shell-search-trigger,
-  .shell-sidebar--collapsed .shell-account-link,
-  .shell-sidebar--collapsed .shell-account-row,
-  .shell-sidebar--collapsed .workspace-switcher-trigger {
-    justify-content: center;
-    gap: 0;
-    padding-inline: 0;
-  }
-
-  /* A count badge has no room beside a centred icon; it rides on it. */
-  .shell-sidebar--collapsed .shell-nav-link {
-    position: relative;
-  }
-
-  .shell-sidebar--collapsed .shell-nav-link [data-inbox-nav-count],
-  .shell-sidebar--collapsed .shell-nav-link [data-agents-nav-count] {
-    position: absolute;
-    top: 1px;
-    right: 1px;
-    margin-left: 0;
-    padding-inline: 3px;
-    font-size: 9px;
-    line-height: 12px;
-  }
-
-  .shell-sidebar-toggle-row {
-    display: flex;
-    justify-content: flex-end;
-    padding-bottom: 0.25rem;
-  }
-
-  .shell-sidebar--collapsed .shell-sidebar-toggle-row {
-    justify-content: center;
-  }
-
-  .workspace-switcher {
-    position: relative;
-  }
-
-  .workspace-switcher-trigger {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-    padding: 0.375rem 0.5rem;
-    border-radius: var(--radius-md);
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--fg);
-    cursor: pointer;
-    transition: background 120ms ease;
-  }
-
-  .workspace-switcher-trigger:hover {
-    background: var(--bg-soft);
-  }
-
-  .workspace-switcher-icon {
-    width: 1.75rem;
-    height: 1.75rem;
-    flex-shrink: 0;
-    border-radius: var(--radius);
-    display: inline-grid;
-    place-items: center;
-    background: var(--accent-hover);
-    color: white;
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-  }
-
-  .workspace-switcher-label {
-    min-width: 0;
-    flex: 1;
-    display: grid;
-    text-align: left;
-    line-height: 1.25;
-  }
-
-  .workspace-switcher-name {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .workspace-switcher-sub {
-    font-size: 0.6875rem;
-    color: var(--fg-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .workspace-switcher-chevron {
-    width: 0.875rem;
-    height: 0.875rem;
-    flex-shrink: 0;
-    color: var(--fg-muted);
-    transition: transform 120ms ease;
-  }
-
-  .workspace-switcher-chevron--open {
-    transform: rotate(180deg);
-  }
-
-  .workspace-switcher-dropdown {
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    right: 0;
-    z-index: 40;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-modal);
-    padding: 0.25rem;
-    display: grid;
-    gap: 1px;
-    max-height: 20rem;
-    overflow-y: auto;
-  }
-
-  .workspace-switcher-option {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-    padding: 0.375rem 0.5rem;
-    border-radius: var(--radius);
-    border: none;
-    background: transparent;
-    color: var(--fg);
-    cursor: pointer;
-    text-align: left;
-    transition: background 80ms ease;
-  }
-
-  .workspace-switcher-option:hover {
-    background: var(--bg-soft);
-  }
-
-  .workspace-switcher-option--active {
-    background: var(--line-subtle);
-  }
-
-  .workspace-switcher-option-icon {
-    width: 1.5rem;
-    height: 1.5rem;
-    flex-shrink: 0;
-    border-radius: var(--radius);
-    display: inline-grid;
-    place-items: center;
-    background: var(--accent-hover);
-    color: white;
-    font-size: 0.5625rem;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-  }
-
-  .workspace-switcher-option-label {
-    min-width: 0;
-    flex: 1;
-    display: grid;
-    line-height: 1.25;
-  }
-
-  .workspace-switcher-option-label > span:first-child {
-    font-size: 0.8125rem;
-    font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .workspace-switcher-option-desc {
-    font-size: 0.6875rem;
-    color: var(--fg-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .workspace-switcher-check {
-    width: 0.875rem;
-    height: 0.875rem;
-    flex-shrink: 0;
-    color: var(--accent);
-  }
-
-  .mobile-workspace-list {
-    display: grid;
-    gap: 1px;
-    margin-bottom: 0.25rem;
-  }
-
-  .mobile-workspace-divider {
-    height: 1px;
-    background: var(--line);
-    margin: 0.25rem 0;
-  }
-
-  .shell-nav {
-    display: grid;
-    gap: 1px;
-    margin-top: 1rem;
-  }
-
-  /*
-   * One sidebar row primitive. The nav links, the settings links, Search
-   * and the account row are the same row: 32px tall, 6px/8px padding,
-   * 8px gap, 13/18 at weight 500, 16px icon at 0.7 opacity. They used to
-   * differ by a pixel or two in every one of those dimensions — different
-   * paddings, a negative margin, flex-start alignment, 15px icons — which is
-   * why nothing in the sidebar lined up with anything else.
-   */
-  .shell-nav-link,
-  .shell-settings-link,
-  .shell-search-trigger,
-  .shell-account-link,
-  .shell-account-row,
-  .shell-account-menu-action {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    box-sizing: border-box;
-    min-height: 32px;
-    padding: 6px 8px;
-    margin: 0;
-    border: 1px solid transparent;
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--fg-muted);
-    text-align: left;
-    text-decoration: none;
-    font-family: var(--font-sans);
-    font-size: 13px;
-    line-height: 18px;
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-      background 120ms ease,
-      color 120ms ease;
-  }
-
-  .shell-nav-icon,
-  .shell-settings-icon,
-  .shell-search-trigger-icon,
-  .shell-account-icon {
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
-    opacity: 0.7;
-  }
-
-  .shell-nav-link:hover,
-  .shell-settings-link:hover,
-  .shell-search-trigger:hover,
-  .shell-account-link:hover,
-  .shell-account-row:hover,
-  .shell-account-menu-action:hover {
-    background: var(--bg-soft);
-    color: var(--fg);
-  }
-
-  .shell-nav-link:hover .shell-nav-icon,
-  .shell-settings-link:hover .shell-settings-icon,
-  .shell-account-link:hover .shell-account-icon,
-  .shell-account-row:hover .shell-account-icon {
-    opacity: 1;
-  }
-
-  .shell-nav-link--active,
-  .shell-settings-link--active {
-    background: var(--line-subtle);
-    color: var(--fg);
-    font-weight: 600;
-  }
-
-  .shell-nav-link--active .shell-nav-icon,
-  .shell-settings-link--active .shell-settings-icon {
-    opacity: 1;
-  }
-
-  .shell-nav-copy,
-  .shell-settings-link-text,
-  .shell-account-link-text {
-    min-width: 0;
-    flex: 1 1 auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .shell-nav-hint,
-  .shell-settings-link-hint,
-  .shell-account-hint {
-    display: none;
-  }
-
-  .shell-search-trigger {
-    border-color: var(--line);
-  }
-
-  .shell-search-kbd {
-    margin-left: auto;
-    flex-shrink: 0;
-    padding: 0 4px;
-    font-size: 11px;
-    line-height: 16px;
-    font-family: var(--font-sans);
-    color: var(--fg-muted);
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 3px;
-  }
-
-  .shell-nav {
-    display: grid;
-    gap: 1px;
-    margin-top: 1rem;
-  }
-
-  .shell-settings-links {
-    display: grid;
-    gap: 1px;
-  }
-
-  /* Sidebar footer: one account row that opens one upward menu. */
-  .shell-account {
-    position: relative;
-  }
-
-  /* A fixture-persona switch that failed; dev only, but it must be said. */
-  .shell-persona-error {
-    margin: 0 0 0.5rem;
-    padding: 0.5rem 0.625rem;
-    border-radius: 6px;
-    background: var(--danger-soft);
-    color: var(--danger-text);
-    font-size: 12px;
-    line-height: 16px;
-  }
-
-  .shell-account-row {
-    min-height: 36px;
-  }
-
-  .shell-account-row--open {
-    background: var(--bg-soft);
-    color: var(--fg);
-  }
-
-  .shell-account-avatar {
-    width: 22px;
-    height: 22px;
-    flex-shrink: 0;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--line-strong);
-    color: var(--fg);
-    font-size: 10px;
-    line-height: 1;
-    font-weight: 600;
-  }
-
-  .shell-account-name {
-    min-width: 0;
-    flex: 1 1 auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .shell-account-chevron {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-    opacity: 0.7;
-  }
-
-  .shell-account-menu {
-    position: absolute;
-    bottom: calc(100% + 6px);
-    left: 0;
-    z-index: 40;
-    width: 220px;
-    max-width: calc(100vw - 2rem);
-    padding: 4px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--panel);
-    box-shadow: var(--shadow-menu);
-  }
-
-  .shell-account-menu-header {
-    padding: 6px 8px 8px;
-    border-bottom: 1px solid var(--line);
-    margin-bottom: 4px;
-  }
-
-  .shell-account-menu-identity {
-    margin: 0;
-    font-size: 13px;
-    line-height: 18px;
-    font-weight: 600;
-    color: var(--fg);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .shell-account-menu-handle {
-    margin: 2px 0 0;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    line-height: 16px;
-    color: var(--fg-subtle);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .shell-account-menu-divider {
-    height: 1px;
-    margin: 4px 0;
-    background: var(--line);
-  }
-
-  .shell-account-menu-section {
-    display: grid;
-    gap: 1px;
-  }
-
-  .shell-account-menu-group-label {
-    margin: 0;
-    padding: 4px 8px 2px;
-    font-size: 10.5px;
-    line-height: 16px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--fg-subtle);
-  }
-
-  .shell-account-menu-action--danger:hover {
-    color: var(--danger-text);
-  }
-
-  .shell-account-menu-chevron {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-    margin-left: auto;
-    opacity: 0.7;
-    transition: transform 120ms ease;
-  }
-
-  .shell-account-menu-chevron--open {
-    transform: rotate(180deg);
-  }
-
-  .shell-account-persona-list {
-    display: grid;
-    gap: 1px;
-    max-height: 200px;
-    overflow-y: auto;
-    padding-left: 12px;
   }
 
   .shell-main {
@@ -1742,6 +1237,32 @@
     padding: 0.1rem 0.3rem;
   }
 
+  /* A 40-hex commit SHA (markdownSha.js): head…tail, the middle clipped
+     but still in the DOM for search and copy; click copies the whole. */
+  .markdown-rendered .md-sha {
+    white-space: nowrap;
+    cursor: copy;
+  }
+  .markdown-rendered .md-sha-mid {
+    display: inline-block;
+    width: 0;
+    overflow: hidden;
+    vertical-align: bottom;
+  }
+  .markdown-rendered .md-sha-tail::before {
+    content: "…";
+    color: var(--text-tertiary);
+  }
+  .markdown-rendered .md-sha:hover,
+  .markdown-rendered .md-sha:focus-visible {
+    background: var(--bg-selected);
+  }
+  .markdown-rendered .md-sha.is-copied .md-sha-tail::after {
+    content: " copied";
+    font-family: var(--font-sans);
+    color: var(--accent-text);
+  }
+
   .markdown-rendered pre {
     margin: 0.5rem 0;
     background: var(--bg);
@@ -2248,8 +1769,8 @@
     right: 0;
     z-index: 20;
     display: flex;
-    border-top: 1px solid var(--line);
-    background: var(--bg-soft);
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg-rail);
   }
 
   .shell-bottom-nav-item {
@@ -2264,8 +1785,8 @@
        chrome below the actual link hit targets and taps appear offset upward. */
     padding: 0.5rem 0.25rem calc(0.4rem + env(safe-area-inset-bottom, 0px));
     text-decoration: none;
-    color: var(--fg-muted);
-    font-size: 0.625rem;
+    color: var(--text-secondary);
+    font-size: 0.6875rem;
     font-weight: 500;
     letter-spacing: 0.01em;
     transition: color 120ms ease;
@@ -2298,22 +1819,29 @@
     cursor: pointer;
   }
 
-  .shell-bottom-nav-item svg {
-    width: 1.25rem;
-    height: 1.25rem;
+  .shell-bottom-nav-item svg.icon {
+    width: 18px;
+    height: 18px;
   }
 
   .shell-bottom-nav-item--active {
-    color: var(--fg);
+    color: var(--text-primary);
   }
 
+  /* The rail's active pill: the glyph sits in a selected-tone capsule. */
   .shell-bottom-nav-glyph {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2rem;
-    height: 1.5rem;
+    width: 3rem;
+    height: 1.625rem;
     border-radius: var(--radius-full);
+    transition: background-color var(--dur-2);
+  }
+
+  .shell-bottom-nav-item--active .shell-bottom-nav-glyph {
+    background: var(--bg-selected);
+    color: var(--accent);
   }
 
   @media (min-width: 640px) {
@@ -2349,29 +1877,6 @@
       height: 100vh;
       max-height: 100vh;
       overflow: hidden;
-    }
-
-    .shell-sidebar-top {
-      flex: 0 0 auto;
-      padding-bottom: 0.5rem;
-      border-bottom: 1px solid var(--line);
-    }
-
-    .shell-sidebar-top .shell-search-trigger {
-      margin-top: 0;
-    }
-
-    .shell-sidebar-main {
-      flex: 1 1 auto;
-      min-height: 0;
-      overflow-x: hidden;
-      overflow-y: auto;
-    }
-
-    .shell-sidebar-footer {
-      flex: 0 0 auto;
-      padding-top: 0.5rem;
-      border-top: 1px solid var(--line);
     }
 
     .shell-main-scroll {

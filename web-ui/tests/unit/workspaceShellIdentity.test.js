@@ -60,4 +60,52 @@ describe("computeWorkspaceShellIdentity", () => {
     expect(out.primaryLabel).toBe("dev.actor");
     expect(out.secondaryLabel).toBe("");
   });
+
+  it("never labels anyone with a machine-minted handle", () => {
+    const out = computeWorkspaceShellIdentity({
+      hostedMode: true,
+      hostedAccount: null,
+      selectedActorName: "external.4f9a1c",
+      authenticatedAgent: { username: "external.4f9a1c" },
+    });
+    expect(out.primaryLabel).toBe("You");
+    expect(out.initials).not.toBe("E4");
+  });
+
+  it("stays quiet while the hosted account loads, never a stand-in name", () => {
+    const out = computeWorkspaceShellIdentity({
+      hostedMode: true,
+      hostedSession: { phase: "loading", account: null },
+      selectedActorName: "External user",
+      authenticatedAgent: { username: "external.abc123" },
+    });
+    expect(out).toMatchObject({
+      primaryLabel: "",
+      initials: "",
+      pending: true,
+    });
+  });
+
+  it("reads the account from the hosted session once it resolves", () => {
+    const out = computeWorkspaceShellIdentity({
+      hostedMode: true,
+      hostedSession: {
+        phase: "authed",
+        account: { display_name: "Alex Example" },
+      },
+      selectedActorName: "External user",
+      authenticatedAgent: { username: "external.abc123" },
+    });
+    expect(out.primaryLabel).toBe("Alex Example");
+  });
+
+  it("never labels the reader with a placeholder like External user", () => {
+    const out = computeWorkspaceShellIdentity({
+      hostedMode: true,
+      hostedSession: { phase: "unauthed", account: null },
+      selectedActorName: "External user",
+      authenticatedAgent: { username: "external.abc123" },
+    });
+    expect(out.primaryLabel).toBe("You");
+  });
 });

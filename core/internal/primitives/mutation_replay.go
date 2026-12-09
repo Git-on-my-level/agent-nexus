@@ -35,11 +35,14 @@ func (s *Store) executeWithReplayStatus(ctx context.Context, scope, actor, key, 
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *resourceaccess.Tx) error {
 		// Establish a write snapshot before reading a replay, avoiding read-upgrade
 		// contention among simultaneous exact retries.
+		endLookup := InboxPhase(ctx, "replay_lookup")
+		defer endLookup()
 		if _, err := tx.ExecContext(ctx, `UPDATE idempotency_replays SET request_hash=request_hash WHERE scope=? AND actor_id=? AND request_key=?`, scope, actor, key); err != nil {
 			return err
 		}
 		var raw string
 		err := tx.QueryRowContext(ctx, `SELECT request_hash,response_status,response_json FROM idempotency_replays WHERE scope=? AND actor_id=? AND request_key=?`, scope, actor, key).Scan(&out.RequestHash, &out.Status, &raw)
+		endLookup()
 		if err == nil {
 			if out.RequestHash != hash {
 				return ErrMutationReplayConflict
@@ -53,6 +56,8 @@ func (s *Store) executeWithReplayStatus(ctx context.Context, scope, actor, key, 
 		if err != nil {
 			return err
 		}
+		endReceipt := InboxPhase(ctx, "receipt")
+		defer endReceipt()
 		encoded, err := json.Marshal(response)
 		if err != nil {
 			return err

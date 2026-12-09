@@ -1,6 +1,7 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { agentName, duration, stampTime } from "$lib/inboxThreadModel.js";
+  import { parseAgentIdentity } from "$lib/agentIdentity.js";
+  import { duration, stampTime } from "$lib/inboxThreadModel.js";
 
   /**
    * Quiet one-line timeline telemetry: delivered, working, bridge offline,
@@ -30,6 +31,18 @@
     withdrawn: { icon: "x", tone: "" },
   };
 
+  const actor = $derived(
+    entry?.actor && entry.actor.kind !== "human"
+      ? parseAgentIdentity(entry.actor)
+      : null,
+  );
+  // Core text often opens with the actor's full display already.
+  const named = $derived(
+    actor &&
+      ![actor.full, actor.name].some((n) =>
+        String(entry?.text ?? "").startsWith(n),
+      ),
+  );
   const kind = $derived(
     SUBTYPE[entry?.subtype] ?? { icon: "arrowR", tone: "" },
   );
@@ -65,8 +78,7 @@
   >
     <Icon name={kind.icon} />
     <span>
-      {#if entry.actor && entry.actor.kind !== "human" && !String(entry.text ?? "").startsWith(agentName(entry.actor))}<b
-          translate="no">{agentName(entry.actor)}</b
+      {#if named}<b translate="no" title={actor.full}>{actor.name}</b
         >{" "}{/if}{entry.text}
       {#if childId && onOpenThread}
         <button

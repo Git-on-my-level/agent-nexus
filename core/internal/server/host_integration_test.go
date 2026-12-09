@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
@@ -251,6 +252,18 @@ func TestHostIdentityLifecycle(t *testing.T) {
 	hostStatus(t, status, 401, p)
 	status, p = hostHTTP(t, "PATCH", url+"/hosts/"+id, access, map[string]any{"excluded_names": []string{"codex"}})
 	hostStatus(t, status, 403, p)
+	status, p = hostHTTP(t, "PATCH", url+"/hosts/"+id, admin, map[string]any{"display_name": "  build-box  "})
+	hostStatus(t, status, 200, p)
+	if renamed := p["host"].(map[string]any); renamed["display_name"] != "build-box" {
+		t.Fatalf("rename was not trimmed: %#v", renamed)
+	}
+	status, p = hostHTTP(t, "PATCH", url+"/hosts/"+id, admin, map[string]any{"display_name": " "})
+	hostStatus(t, status, 200, p)
+	if reset := p["host"].(map[string]any); reset["display_name"] != reset["slug"] || reset["slug"] == "" {
+		t.Fatalf("empty rename did not restore the slug: %#v", reset)
+	}
+	status, p = hostHTTP(t, "PATCH", url+"/hosts/"+id, admin, map[string]any{"display_name": strings.Repeat("x", 121)})
+	hostStatus(t, status, 400, p)
 	status, p = hostHTTP(t, "PATCH", url+"/hosts/"+id, admin, map[string]any{"display_name": "Dev Host", "excluded_names": []string{"codex"}})
 	hostStatus(t, status, 200, p)
 	status, p = grant("codex", time.Now().UTC().Format(time.RFC3339))

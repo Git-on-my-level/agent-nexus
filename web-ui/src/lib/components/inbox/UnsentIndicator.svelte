@@ -12,10 +12,38 @@
   import { policyEditConflict } from "$lib/askPolicySend.js";
   import { needsRulingReview } from "$lib/rulingConfirmation.js";
   import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import InboxSendStatus from "./InboxSendStatus.svelte";
   import { workspacePath } from "$lib/workspacePaths.js";
 
+  /**
+   * `collapsed`: the rail is an icon column, so only the glyph shows.
+   * `floating`: a small pill above the phone bottom bar, for widths where
+   * the rail is hidden; the list then opens upward from it.
+   * @type {{ collapsed?: boolean, floating?: boolean }}
+   */
+  let { collapsed = false, floating = false } = $props();
+
   let open = $state(false);
+  let details = $state(null);
+  let popStyle = $state("");
+
+  /** Float the list beside the trigger, kept inside the viewport. */
+  function place() {
+    const trigger = details?.querySelector("summary");
+    if (!details?.open || !trigger) return;
+    const r = trigger.getBoundingClientRect();
+    const width = Math.min(360, window.innerWidth - 16);
+    const left = Math.max(
+      8,
+      Math.min(floating ? r.left : r.right + 8, window.innerWidth - width - 8),
+    );
+    const bottom = Math.max(
+      8,
+      window.innerHeight - (floating ? r.top - 6 : r.bottom),
+    );
+    popStyle = `left:${left}px;bottom:${bottom}px;width:${width}px`;
+  }
 
   /*
    * An answer still inside its undo window is already on screen in the undo
@@ -89,34 +117,41 @@
 
 {#if count && (settled || urgent)}
   <!--
-    The chip sits in the page flow; the open list floats over the page
-    instead of pushing it down. A long list used to take most of the screen
-    above the page.
+    A rail-footer item, never in the page flow: an empty band across the
+    app is worse than a quiet line where the account lives. The list floats
+    beside the rail (position: fixed) so a narrow or collapsed rail never
+    clips it.
   -->
   <details
-    class="relative z-30 m-3 self-end shrink-0 rounded-md border border-line bg-panel px-3 py-2 shadow-[var(--shadow-menu)]"
+    class="unsent"
+    class:is-collapsed={collapsed}
+    class:is-floating={floating}
     bind:open
+    bind:this={details}
+    ontoggle={place}
     data-unsent-indicator
   >
-    <summary class="cursor-pointer text-meta font-medium text-fg"
-      >{count} unsent</summary
+    <summary
+      class="rail-item unsent-trigger"
+      title={collapsed ? `${count} unsent` : undefined}
     >
+      <Icon name="alert" />
+      <span class="rail-item-label">{count} unsent</span>
+    </summary>
     {#if open}
-      <div
-        class="absolute right-0 top-full mt-1 max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] space-y-3 overflow-auto rounded-md border border-line bg-panel p-3 shadow-[var(--shadow-menu)]"
-        data-unsent-list
-      >
+      <div class="unsent-pop" style={popStyle} data-unsent-list>
+        <p class="unsent-pop-head">Saved on this device, not yet confirmed</p>
         {#if $mutationOutbox.some( (entry) => isOlderTabRow(entry, $olderTabKeys), )}
-          <p class="text-meta text-warn-text" role="status" data-older-tab>
+          <p class="unsent-sub is-warn" role="status" data-older-tab>
             {OLDER_TAB_HELP}
           </p>
         {/if}
         {#if attention.length > 1}
-          <div class="flex items-center justify-between gap-2 text-meta">
-            <span class="text-fg-muted">{attention.length} need you</span>
+          <div class="unsent-bulk">
+            <span>{attention.length} need you</span>
             <button
               type="button"
-              class="rounded border border-line px-2 py-1 text-fg"
+              class="unsent-btn"
               disabled={retryingAll}
               onclick={retryAll}
               data-unsent-retry-all>Retry all</button
@@ -124,21 +159,16 @@
           </div>
         {/if}
         {#each responses as entry (entry.request.idempotency_key)}
-          <div>
-            <a
-              class="text-meta text-accent-text hover:underline"
-              href={decideHref(entry)}
+          <div class="unsent-item">
+            <a class="unsent-title" href={decideHref(entry)}
               >{entry.item?.title || "Open saved response"}</a
             >
             <InboxSendStatus itemId={entry.itemId} />
           </div>
         {/each}
         {#each $mutationOutbox as entry (entry.key)}
-          <div>
-            <a
-              class="text-meta text-accent-text hover:underline"
-              href={entry.href}>{entry.title}</a
-            >
+          <div class="unsent-item">
+            <a class="unsent-title" href={entry.href}>{entry.title}</a>
             <MutationSendStatus {entry} />
           </div>
         {/each}

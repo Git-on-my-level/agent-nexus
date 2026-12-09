@@ -1,3 +1,4 @@
+import { parseAgentIdentity } from "$lib/agentIdentity.js";
 import { formatWait } from "$lib/inboxMailbox.js";
 
 /**
@@ -461,4 +462,125 @@ export function agentActivity({ notes = [], messages = [], limit = 20 } = {}) {
   return out
     .sort((a, b) => (time(b.at) || 0) - (time(a.at) || 0))
     .slice(0, limit);
+}
+
+/*
+ * Agents page filtering: Active leads, the long quiet tail folds.
+ *
+ * A real workspace has a couple dozen agents that matter (waiting, working,
+ * idle) and hundreds that are not running. The page leads with the first
+ * kind and folds the rest behind one row, grouped by machine and paged, so
+ * the first screen is about agents rather than bookkeeping.
+ */
+
+/** States the Active filter shows; everything else is the quiet tail. */
+const ACTIVE_STATES = new Set(["waiting_on_human", "working", "idle"]);
+
+export function isActiveAgentState(state) {
+  return ACTIVE_STATES.has(text(state));
+}
+
+/** Agents the roster lists at all: not revoked, not archived. */
+export function listedAgents(agents = []) {
+  return (Array.isArray(agents) ? agents : []).filter(
+    (agent) => agent && !agent.revoked_at && !agent.archived_at,
+  );
+}
+
+/**
+ * Does an agent match the page filter? `q` matches the parsed name, host,
+ * handle, display name, current initiative and last note; `host` is a host
+ * id or slug (the Machine filter), "" for any.
+ */
+export function matchesAgentFilter(agent, { q = "", host = "" } = {}) {
+  const machine = text(host);
+  if (
+    machine &&
+    text(agent?.host_id) !== machine &&
+    text(agent?.host_slug) !== machine
+  )
+    return false;
+  const needle = text(q).toLowerCase().replace(/^@/, "");
+  if (!needle) return true;
+  const id = parseAgentIdentity(agent);
+  return [
+    id.name,
+    id.host,
+    id.hostLabel,
+    agent?.handle,
+    agent?.display_name,
+    agent?.current_card_title,
+    agent?.last_progress_note,
+  ]
+    .map((value) => text(value).toLowerCase())
+    .some((value) => value.includes(needle));
+}
+
+const QUIET_RANK = { stale: 0, offline: 1, inactive: 2 };
+
+/**
+ * The quiet tail (stale, offline, never checked in) grouped by machine:
+ * machines with the most agents first, a machine-less (standalone) group
+ * last. Inside a machine, stale first, then most recent signal.
+ *
+ * @returns {{ host: string, hostId: string, agents: any[] }[]}
+ */
+export function quietAgentsByMachine(agents = []) {
+  const groups = new Map();
+  for (const agent of agents) {
+    if (isActiveAgentState(agentPresentationState(agent))) continue;
+    const host = text(agent?.host_slug);
+    const group = groups.get(host) ?? {
+      host,
+      hostId: text(agent?.host_id),
+      agents: [],
+    };
+    group.agents.push(agent);
+    groups.set(host, group);
+  }
+  const at = (agent) => {
+    const value = time(agent?.last_signal_at);
+    return Number.isFinite(value) ? value : Number.NEGATIVE_INFINITY;
+  };
+  for (const group of groups.values()) {
+    group.agents.sort(
+      (a, b) =>
+        QUIET_RANK[agentPresentationState(a)] -
+          QUIET_RANK[agentPresentationState(b)] ||
+        at(b) - at(a) ||
+        text(a?.display_name).localeCompare(text(b?.display_name)),
+    );
+  }
+  return [...groups.values()].sort((a, b) => {
+    if (!a.host !== !b.host) return a.host ? -1 : 1;
+    return b.agents.length - a.agents.length || a.host.localeCompare(b.host);
+  });
+}
+
+/**
+ * The first `limit` rows of grouped lists, in group order, keeping only
+ * groups that still have rows. `total` is every row; `shown` the cut.
+ */
+export function pageGroups(groups = [], limit = 50) {
+  let left = Math.max(0, Number(limit) || 0);
+  let total = 0;
+  const out = [];
+  for (const group of groups) {
+    total += group.agents.length;
+    if (left <= 0) continue;
+    const agents = group.agents.slice(0, left);
+    left -= agents.length;
+    out.push({ ...group, agents });
+  }
+  return { groups: out, total, shown: Math.min(total, limit) };
+}
+
+/** Agents per machine (host id), for the machine strip's counts. */
+export function agentCountsByHost(agents = []) {
+  const counts = new Map();
+  for (const agent of listedAgents(agents)) {
+    const id = text(agent?.host_id);
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
 }

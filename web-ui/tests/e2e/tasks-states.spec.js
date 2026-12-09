@@ -945,14 +945,27 @@ for (const viewport of AUDIT_VIEWPORTS) {
       await expect(page.getByText(/Refresh queued/)).toBeVisible();
       await expectCleanLayout(page, "detail refresh queued", bothEnds);
 
-      await page.getByText("Details", { exact: true }).click();
-      await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible();
-      await expectCleanLayout(page, "detail details disclosure open", bothEnds);
-
-      // The evidence timeline is open under the source line; no click needed.
+      // One Activity timeline carries the runs and the reads; no disclosure
+      // to open first.
+      const activity = page.locator("[data-initiative-activity]");
       await expect(
-        page.locator("details[open] > summary", { hasText: "Timeline" }),
+        activity.getByRole("heading", { name: "Activity" }),
       ).toBeVisible();
+      await expect(activity.locator("[data-initiative-run]")).toHaveCount(1);
+      await expect(
+        activity.locator("[data-initiative-observation]").first(),
+      ).toBeVisible();
+
+      // The links and raw reader reports wait behind the Evidence fold.
+      await page
+        .locator("[data-task-evidence]")
+        .getByRole("button", { name: /^Show / })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Reader reports" }),
+      ).toBeVisible();
+      await expectCleanLayout(page, "detail evidence fold open", bothEnds);
+
       await page.getByRole("button", { name: "Older observations" }).click();
       await expectCleanLayout(page, "detail older observations", bothEnds);
 
@@ -1093,7 +1106,7 @@ test("the Owner column reads one way for a person and an agent", async ({
     "priya · on dev-host · @priya.dev-host",
   );
   // Only the agent is marked as one.
-  await expect(table.getByLabel("agent")).toHaveCount(1);
+  await expect(table.locator("[data-owner-agent]")).toHaveCount(1);
 });
 
 test("Tasks restores its list on reload while revalidation is held", async ({

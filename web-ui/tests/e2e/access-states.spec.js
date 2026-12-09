@@ -465,7 +465,7 @@ test("host exclusion draft survives closing and reload without retrying an unkey
   // This can be the first route through the cold dev shell and Access compiler.
   test.slow();
   const api = await installAccessApi(page, { pending: [] });
-  await page.goto(ACCESS_PATH);
+  await page.goto(`${ACCESS_PATH}?tab=machines`);
   const card = page.locator('[data-host="workstation-a"]');
   const input = card.getByLabel("Name to exclude on workstation-a");
   await card.getByRole("button", { name: "Edit" }).click();
@@ -512,21 +512,29 @@ for (const viewport of AUDIT_VIEWPORTS) {
       api.hold.principals.resolve();
       api.hold = {};
       const main = page.getByRole("main");
+      const tab = (name) =>
+        main.getByRole("tab", { name: new RegExp(`^${name}`) });
+      await expectCleanLayout(page, "populated", bothEnds);
+      await tab("Machines").click();
       await expect(main.locator('[data-host="workstation-a"]')).toBeVisible();
-      // Agents appear in the directory with the roster's state, humans by
-      // name, the legacy agent on its own; ids stay behind copy buttons.
+      await expectCleanLayout(page, "populated machines", bothEnds);
+      // Agents appear in the directory with the roster's state, the legacy
+      // agent on its own; humans by name; ids stay behind copy buttons.
+      await tab("Agents").click();
       await expect(
         main.locator('[data-directory-agent="codex.workstation-a"]'),
       ).toContainText("Working");
-      await expect(main.getByText("riley@example.com")).toBeVisible();
       await expect(main.getByText("Standalone agents")).toBeVisible();
+      await expectCleanLayout(page, "populated agents", bothEnds);
+      await tab("People").click();
+      await expect(main.getByText("riley@example.com")).toBeVisible();
       await expect(main.getByText(SELF_AGENT_ID, { exact: true })).toHaveCount(
         0,
       );
+      await tab("Audit").click();
       await expect(
         main.getByText(/workstation-a approved|approved workstation-a/),
       ).toBeVisible();
-      await expectCleanLayout(page, "populated", bothEnds);
 
       api.fail = {
         hosts: { message: "hosts backend unavailable ".repeat(6) },
@@ -546,6 +554,7 @@ for (const viewport of AUDIT_VIEWPORTS) {
       api.tokens = [];
       api.agents = [];
       await page.reload();
+      await page.getByRole("tab", { name: "Machines" }).click();
       await expect(page.getByText("Connect an agent")).toBeVisible();
       await expect(page.locator("[data-host-waiting]")).toBeVisible();
       await expectCleanLayout(page, "empty workspace", bothEnds);
@@ -613,7 +622,7 @@ for (const viewport of AUDIT_VIEWPORTS) {
 
     test("host exclusions and revoke", async ({ page }) => {
       const api = await installAccessApi(page, { pending: [] });
-      await page.goto(ACCESS_PATH);
+      await page.goto(`${ACCESS_PATH}?tab=machines`);
       const card = page.locator('[data-host="workstation-a"]');
       await card.getByRole("button", { name: "Edit" }).click();
       const input = card.getByLabel("Name to exclude on workstation-a");
@@ -666,7 +675,7 @@ for (const viewport of AUDIT_VIEWPORTS) {
 
     test("headless enrollment token", async ({ page }) => {
       const api = await installAccessApi(page, { pending: [] });
-      await page.goto(ACCESS_PATH);
+      await page.goto(`${ACCESS_PATH}?tab=machines`);
       await page.getByRole("button", { name: "Enroll a machine" }).click();
       await expect(page.locator("[data-host-enroll-command]")).toContainText(
         "host enroll",

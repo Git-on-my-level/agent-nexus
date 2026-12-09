@@ -92,7 +92,9 @@ it("floats the open list over the page and retries every stuck row at once", asy
   details.open = true;
   await fireEvent(details, new Event("toggle", { bubbles: true }));
   const list = document.querySelector("[data-unsent-list]");
-  expect(list.className).toContain("absolute");
+  // A floating layer (position: fixed beside its trigger), never page flow.
+  expect(list.className).toContain("unsent-pop");
+  expect(list.getAttribute("style")).toMatch(/left:.*bottom:/);
   await fireEvent.click(document.querySelector("[data-unsent-retry-all]"));
   expect(h.retried).toEqual(["a", "b"]);
 });

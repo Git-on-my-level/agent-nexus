@@ -155,6 +155,11 @@ func workLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
 	return n, true
 }
 func handleWork(w http.ResponseWriter, r *http.Request, opts handlerOptions) {
+	if r.Method == http.MethodPatch && len(strings.Split(strings.TrimPrefix(r.URL.Path, "/work/"), "/")) == 1 {
+		var finish func()
+		w, r, finish = timeResourceRequest(w, r, "resource write request")
+		defer finish()
+	}
 	viewer, human := workRequestViewer(r)
 	r = r.WithContext(primitives.WithWorkHierarchyViewer(r.Context(), viewer, human))
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/work/"), "/")

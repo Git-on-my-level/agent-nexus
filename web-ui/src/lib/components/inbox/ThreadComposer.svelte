@@ -3,11 +3,10 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import { durableDraft } from "$lib/actions/durableDraft.js";
   import { replyDraftTarget } from "$lib/inboxThreadSend.js";
-  import {
-    agentName,
-    mentionQuery,
-    presenceOf,
-  } from "$lib/inboxThreadModel.js";
+  import HostTag from "$lib/components/page/HostTag.svelte";
+  import { mentionHandle, parseAgentIdentity } from "$lib/agentIdentity.js";
+  import { mentionMatches } from "$lib/agentPickerModel.js";
+  import { mentionQuery, presenceOf } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
 
   /**
@@ -31,6 +30,7 @@
   const draft = $derived(store.drafts[key] ?? "");
   const to = $derived(store.recipientFor(key));
   const presence = $derived(presenceOf(to));
+  const who = $derived(parseAgentIdentity(to ?? {}));
   const offline = $derived(to?.wake_state === "offline");
   $effect(() => {
     if (offline && row.workspaceKey)
@@ -45,7 +45,7 @@
   const placeholder = $derived(
     hasProposal && !ui.mobile
       ? "Reply, or add a note to your choice…"
-      : `Reply to ${agentName(to)}…`,
+      : `Reply to ${who.name}…`,
   );
   const target = $derived(replyDraftTarget(row.workspaceKey, row.thread_id));
 
@@ -77,11 +77,7 @@
 
   function syncMention() {
     const mq = input ? mentionQuery(input.value, input.selectionStart) : null;
-    const ids = mq
-      ? agents
-          .filter((a) => agentName(a).toLowerCase().startsWith(mq.q))
-          .map((a) => a.id)
-      : [];
+    const ids = mq ? mentionMatches(agents, mq.q).map((a) => a.id) : [];
     if (!ids.length) {
       if (ui.menu?.kind === "mention") closeMenu();
       return;
@@ -106,7 +102,10 @@
     if (!input || !agent) return;
     const end = input.selectionStart;
     const start = ui.menu?.data?.start ?? end;
-    const ins = `@${agentName(agent)} `;
+    // A handle, not a sentence: `@claude`, or `@claude.host` when the name
+    // repeats across machines. mentionedAgentIds still reads the legacy
+    // `@claude on host` form for drafts written before.
+    const ins = `@${mentionHandle(agent, agents)} `;
     input.value = input.value.slice(0, start) + ins + input.value.slice(end);
     input.dispatchEvent(new Event("input", { bubbles: true }));
     closeMenu();
@@ -195,7 +194,9 @@
           <div class="composer-handoff" role="status">
             <Icon name="alert" />
             <p>
-              <b>{agentName(to)}’s bridge is offline.</b> Replies queue until it reconnects.
+              <b translate="no">{who.name}</b>’s bridge{who.host
+                ? ` on ${who.hostLabel}`
+                : ""} is offline. Replies queue until it reconnects.
             </p>
             {#if alt}
               <button
@@ -203,7 +204,8 @@
                 type="button"
                 onclick={() => void actions.reroute(alt.id, key)}
               >
-                <Icon name="handoff" />Hand off to {agentName(alt)}
+                <Icon name="handoff" />Hand off to {parseAgentIdentity(alt)
+                  .name}
               </button>
             {/if}
           </div>
@@ -214,9 +216,8 @@
             type="button"
             aria-haspopup="menu"
             aria-expanded="false"
-            aria-label="Recipient: {agentName(to)}{to?.host
-              ? ` on ${to.host}`
-              : ''}, {presence.label}. Change recipient"
+            aria-label="Recipient: {who.full}, {presence.label}. Change recipient"
+            title={who.full}
             onclick={(event) => {
               void store.ensureAllAgents(row.workspaceKey);
               openMenu("to", event.currentTarget, { key, up: true });
@@ -224,8 +225,9 @@
           >
             <span class="to-label">To</span>
             <i class="dot {presence.dot}"></i>
-            <span translate="no">{agentName(to)}</span>
-            {#if to?.host}<span class="host" translate="no">on {to.host}</span
+            <span class="composer-to-name" translate="no">{who.name}</span>
+            {#if who.host}<span class="host"
+                ><HostTag host={who.host} display={who.hostLabel} /></span
               >{/if}
             <Icon name="chevD" />
           </button>

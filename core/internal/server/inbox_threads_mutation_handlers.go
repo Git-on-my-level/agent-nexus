@@ -104,11 +104,14 @@ func validInboxText(w http.ResponseWriter, field, value string, required bool, m
 // writeInboxThreadResult re-reads current detail for the thread a mutation
 // (or its replay) produced.
 func writeInboxThreadResult(w http.ResponseWriter, r *http.Request, opts handlerOptions, store inboxThreadStore, status int, threadID string) {
+	end := primitives.InboxPhase(r.Context(), "hydrate")
 	detail, err := loadInboxThreadDetail(r.Context(), opts, store, inboxReader(r), threadID)
+	end()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to read inbox thread")
 		return
 	}
+	defer primitives.InboxPhase(r.Context(), "encode")()
 	writeJSON(w, status, detail)
 }
 
@@ -209,7 +212,9 @@ func handleInboxThreadAction(w http.ResponseWriter, r *http.Request, opts handle
 		return
 	}
 	// The caller must see the thread before any write names it.
+	end := primitives.InboxPhase(r.Context(), "visibility")
 	st, err := store.GetInboxThread(r.Context(), threadID, inboxReader(r))
+	end()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to read inbox thread")
 		return

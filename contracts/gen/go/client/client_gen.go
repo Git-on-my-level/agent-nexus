@@ -2164,7 +2164,7 @@ var CommandRegistry = []CommandSpec{
 	},
 	{
 		CommandID:  "hosts.patch",
-		CLIPath:    "host patch",
+		CLIPath:    "host rename",
 		Group:      "host",
 		Method:     "PATCH",
 		Path:       "/hosts/{host_id}",

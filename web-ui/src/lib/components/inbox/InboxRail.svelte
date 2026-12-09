@@ -1,13 +1,34 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { goto, preloadData } from "$app/navigation";
+  import AppRail from "$lib/components/layout/AppRail.svelte";
+  import WorkspaceSwitcher from "$lib/components/layout/WorkspaceSwitcher.svelte";
+  import AgentsNavCount from "$lib/components/agents/AgentsNavCount.svelte";
   import { MAILBOX_META, MAILBOX_ORDER } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
 
-  const { store, openMenu, links, me, theme, ui } = inboxContext();
+  /**
+   * The Inbox's rail: the shared AppRail in live mode. Mailboxes are live
+   * store buttons; Watch and the other destinations are links, so the
+   * chrome is the same one every other page shows.
+   *
+   * A workspace's own Inbox heads the rail with the same workspace switcher
+   * as every other page (`links.switcher`). The cross-workspace Inbox has no
+   * one workspace to name; its Workspaces section scopes the list, and a
+   * scoped workspace gets one link into its own pages (`links.openWorkspace`).
+   */
+  const { store, openMenu, links, me, ui } = inboxContext();
 
   const live = $derived(store.counts.waiting_active > 0);
-  const dark = $derived(theme.resolved === "dark");
   const showWorkspaces = $derived(store.workspaces.length > 1);
+  const nav = $derived(
+    (
+      links.nav ??
+      (links.watch
+        ? [{ label: "Watch", href: links.watch, icon: "eye", tour: "watch" }]
+        : [])
+    ).map((item) => ({ ...item, active: false })),
+  );
 
   function pickMailbox(mailbox) {
     store.railOpen = false;
@@ -19,32 +40,72 @@
     void store.setScope(key, { autoSelect: !ui.mobile });
   }
 
+  const PICKER_ID = "inbox-workspace-picker";
+  let pickerOpen = $state(false);
+  function pickWorkspace(ws) {
+    pickerOpen = false;
+    void goto(links.switcher.href(ws));
+  }
+  function preloadWorkspace(ws) {
+    if (!ws._loadFailed)
+      void preloadData(links.switcher.href(ws)).catch(() => {});
+  }
+  function closeOnOutside(event) {
+    if (!pickerOpen) return;
+    const picker = document.getElementById(PICKER_ID);
+    if (picker && !picker.contains(event.target)) pickerOpen = false;
+  }
+  const openScoped = $derived(
+    store.scope !== "all" && links.openWorkspace
+      ? links.openWorkspace(store.scope)
+      : null,
+  );
+
   const wsCount = (key) =>
     key === "all" ? store.counts.inbox : store.countFor("inbox", key);
   const asleep = (key) => store.perWorkspace[key]?.source === "cached";
 </script>
 
-<aside
-  class="rail"
-  data-component="InboxRail"
-  aria-label="Mailboxes and workspaces"
->
-  <div class="rail-brand">
-    <Icon name="brand" /><span translate="no">Nexus</span>
-  </div>
-  <button
-    class="rail-compose"
-    type="button"
-    title="New thread"
-    onclick={() => {
-      store.railOpen = false;
-      store.modal = "compose";
-    }}
-  >
-    <Icon name="compose" /><span>New thread</span>
-  </button>
+<svelte:window
+  onclick={closeOnOutside}
+  onkeydown={(event) => {
+    if (event.key === "Escape" && pickerOpen) pickerOpen = false;
+  }}
+/>
 
-  <nav class="rail-scroll" aria-label="Mailboxes">
+<AppRail
+  mode="live"
+  sharedInbox={links.sharedInbox}
+  label="Mailboxes and workspaces"
+  {nav}
+  identity={me}
+  accountLabel="Account and settings"
+  onCompose={() => {
+    store.railOpen = false;
+    store.modal = "compose";
+  }}
+  onAccount={(event) =>
+    openMenu("rail-more", event.currentTarget, { up: true })}
+  data-component="InboxRail"
+>
+  {#snippet head()}
+    {#if links.switcher}
+      <WorkspaceSwitcher
+        id={PICKER_ID}
+        workspaces={links.switcher.workspaces}
+        current={links.switcher.current}
+        open={pickerOpen}
+        onToggle={() => (pickerOpen = !pickerOpen)}
+        onPick={pickWorkspace}
+        onPreload={preloadWorkspace}
+      />
+    {:else}
+      <div class="rail-brand">
+        <Icon name="brand" /><span translate="no">Nexus</span>
+      </div>
+    {/if}
+  {/snippet}
+  {#snippet primary()}
     <div class="rail-group">
       {#each MAILBOX_ORDER as mailbox (mailbox)}
         {@const on = store.mailbox === mailbox}
@@ -68,17 +129,13 @@
         </button>
       {/each}
     </div>
-
-    <div class="rail-group">
-      <a
-        class="rail-item"
-        href={links.watch}
-        data-sveltekit-preload-data="hover"
-      >
-        <Icon name="eye" /><span class="rail-item-label">Watch</span>
-      </a>
-    </div>
-
+  {/snippet}
+  {#snippet navCount(item)}
+    {#if item.count === "agents-working" && links.workspace}
+      <AgentsNavCount workspace={links.workspace} enabled />
+    {/if}
+  {/snippet}
+  {#snippet extra()}
     {#if showWorkspaces}
       <h2 class="rail-label" id="nx-ws-label">Workspaces</h2>
       <div class="rail-group" role="group" aria-labelledby="nx-ws-label">
@@ -113,31 +170,19 @@
             </span>
           </button>
         {/each}
+        {#if openScoped}
+          <a
+            class="rail-item rail-open-ws"
+            href={openScoped.href}
+            data-open-workspace={store.scope}
+          >
+            <Icon name="arrowR" />
+            <span class="rail-item-label" translate="no"
+              >Open {openScoped.label}</span
+            >
+          </a>
+        {/if}
       </div>
     {/if}
-  </nav>
-
-  <div class="rail-foot">
-    <button
-      class="rail-item"
-      type="button"
-      aria-haspopup="menu"
-      aria-expanded="false"
-      onclick={(event) =>
-        openMenu("rail-more", event.currentTarget, { up: true })}
-    >
-      <span class="avatar is-me" aria-hidden="true">{me.initials}</span>
-      <span class="rail-item-label">More</span>
-      <span class="rail-count"><Icon name="chevU" /></span>
-    </button>
-    <button
-      class="icon-btn"
-      type="button"
-      aria-label="Switch to {dark ? 'light' : 'dark'} appearance"
-      title="Switch to {dark ? 'light' : 'dark'} appearance"
-      onclick={() => theme.toggle()}
-    >
-      <Icon name={dark ? "sun" : "moon"} />
-    </button>
-  </div>
-</aside>
+  {/snippet}
+</AppRail>

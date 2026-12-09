@@ -14,14 +14,24 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"agent-nexus-core/internal/commandcenter"
 	"agent-nexus-core/internal/primitives"
 )
 
 var inboxThreadActions = map[string]bool{"reply": true, "decide": true, "resolve": true, "reopen": true, "snooze": true, "read": true, "reroute": true, "fork": true}
 
 func registerInboxThreadRoutes(registerRoute func(string, routeAccessClassifier, http.HandlerFunc), opts handlerOptions) {
-	registerRoute("/inbox/threads", func(r *http.Request) routeAccessRequirement {
+	timedRoute := func(pattern string, classify routeAccessClassifier, handler http.HandlerFunc) {
+		registerRoute(pattern, classify, func(w http.ResponseWriter, r *http.Request) {
+			var finish func()
+			w, r, finish = timeInboxRequest(w, r)
+			defer finish()
+			handler(w, r)
+		})
+	}
+	timedRoute("/inbox/threads", func(r *http.Request) routeAccessRequirement {
 		switch r.Method {
 		case http.MethodGet:
 			return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, mutation: routeMutationNone, supported: true}
@@ -39,7 +49,7 @@ func registerInboxThreadRoutes(registerRoute func(string, routeAccessClassifier,
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only GET and POST are supported")
 		}
 	})
-	registerRoute("/inbox/threads/", func(r *http.Request) routeAccessRequirement {
+	timedRoute("/inbox/threads/", func(r *http.Request) routeAccessRequirement {
 		id, action := splitInboxThreadPath(r.URL.Path)
 		switch {
 		case id == "":
@@ -137,25 +147,41 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 		}
 		limit = n
 	}
+	var picker *inboxPicker
+	if query.Get("agents") == "all" {
+		picker = &inboxPicker{q: strings.TrimSpace(query.Get("agent_q"))}
+		if utf8.RuneCountInString(picker.q) > commandcenter.RecipientRosterQueryMax {
+			writeError(w, http.StatusBadRequest, "invalid_request", "agent_q must be at most 100 characters")
+			return
+		}
+	}
 	now := time.Now().UTC()
 	// Expired snoozes return to the inbox before the read. A failure (for
 	// example a read-only workspace) leaves them for the next writer.
+	endUnsnooze := primitives.InboxPhase(r.Context(), "unsnooze")
 	_, _ = store.UnsnoozeDueInboxThreads(r.Context(), now)
+	endUnsnooze()
 	reader := inboxReader(r)
+	endList := primitives.InboxPhase(r.Context(), "list")
 	threads, next, err := store.ListInboxThreads(r.Context(), primitives.InboxThreadListFilter{
 		ReaderActorID: reader, Mailbox: query.Get("mailbox"), Query: query.Get("q"), Filter: query.Get("filter"),
 		SubjectRef: query.Get("subject_ref"), Limit: limit, Cursor: query.Get("cursor"),
 	})
+	endList()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to list inbox threads")
 		return
 	}
+	endCounts := primitives.InboxPhase(r.Context(), "counts")
 	counts, waitingByOwner, err := store.CountInboxThreads(r.Context(), reader)
+	endCounts()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to count inbox threads")
 		return
 	}
+	endSettings := primitives.InboxPhase(r.Context(), "settings")
 	settings, err := store.GetInboxSettings(r.Context())
+	endSettings()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to read inbox settings")
 		return
@@ -163,29 +189,38 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 	// Liveness is read for the agents this page names (and waiting-thread
 	// owners), never the whole workspace roster; agents=all asks for the
 	// bounded collection roster a recipient picker needs.
+	endRoster := primitives.InboxPhase(r.Context(), "roster")
 	actorIDs := inboxPageActors(threads, settings.DefaultRecipientActorID)
 	for owner := range waitingByOwner {
 		actorIDs = append(actorIDs, owner)
 	}
-	roster := loadInboxRoster(r.Context(), opts, now, actorIDs, query.Get("agents") == "all")
-	if query.Get("agents") == "all" {
-		// The collection roster may omit page agents beyond its first 100.
-		for id, a := range loadInboxRoster(r.Context(), opts, now, actorIDs, false).byActor {
+	roster := loadInboxRoster(r.Context(), opts, now, actorIDs, picker)
+	if picker != nil {
+		// The picker roster may omit page agents beyond its first 100.
+		for id, a := range loadInboxRoster(r.Context(), opts, now, actorIDs, nil).byActor {
 			if _, ok := roster.byActor[id]; !ok {
 				roster.byActor[id] = a
 			}
 		}
 	}
+	endRoster()
 	counts["waiting_active"] = roster.waitingActive(waitingByOwner)
+	endSummaries := primitives.InboxPhase(r.Context(), "summaries")
 	sc := newInboxSummaryContext(r.Context(), opts, store, reader, threads, roster, now)
 	out := make([]map[string]any, 0, len(threads))
 	for _, st := range threads {
 		out = append(out, sc.summary(st))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	endSummaries()
+	defer primitives.InboxPhase(r.Context(), "encode")()
+	body := map[string]any{
 		"threads": out, "counts": counts, "default_recipient_actor_id": settings.DefaultRecipientActorID,
 		"agents": roster.recipients(), "next_cursor": next,
-	})
+	}
+	if picker != nil {
+		body["agents_total"], body["agents_truncated"] = roster.total, roster.truncated
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func handleGetInboxThread(w http.ResponseWriter, r *http.Request, opts handlerOptions, threadID string) {
@@ -193,22 +228,29 @@ func handleGetInboxThread(w http.ResponseWriter, r *http.Request, opts handlerOp
 	if !ok {
 		return
 	}
+	end := primitives.InboxPhase(r.Context(), "hydrate")
 	detail, err := loadInboxThreadDetail(r.Context(), opts, store, inboxReader(r), threadID)
+	end()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to read inbox thread")
 		return
 	}
+	defer primitives.InboxPhase(r.Context(), "encode")()
 	writeJSON(w, http.StatusOK, detail)
 }
 
 // loadInboxThreadDetail builds InboxThreadDetail for one visible thread.
 func loadInboxThreadDetail(ctx context.Context, opts handlerOptions, store inboxThreadStore, reader, threadID string) (map[string]any, error) {
+	end := primitives.InboxPhase(ctx, "detail_visibility")
 	st, err := store.GetInboxThread(ctx, threadID, reader)
+	end()
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
+	end = primitives.InboxPhase(ctx, "timeline")
 	rows, err := store.InboxThreadTimeline(ctx, st.ThreadID)
+	end()
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +258,7 @@ func loadInboxThreadDetail(ctx context.Context, opts handlerOptions, store inbox
 	if err != nil {
 		return nil, err
 	}
-	roster := loadInboxRoster(ctx, opts, now, append(inboxPageActors([]primitives.InboxThreadState{st}, settings.DefaultRecipientActorID), st.Participants...), false)
+	roster := loadInboxRoster(ctx, opts, now, append(inboxPageActors([]primitives.InboxThreadState{st}, settings.DefaultRecipientActorID), st.Participants...), nil)
 	people := []string{}
 	for _, row := range rows {
 		people = append(people, row.ActorID, anyString(row.Payload["to_actor_id"]))
@@ -363,7 +405,7 @@ func resolveInboxAgent(ctx context.Context, opts handlerOptions, actorID string)
 		}
 		return primitives.InboxWakeTarget{}, false
 	}
-	roster := loadInboxRoster(ctx, opts, time.Now().UTC(), []string{actorID}, false)
+	roster := loadInboxRoster(ctx, opts, time.Now().UTC(), []string{actorID}, nil)
 	if a, ok := roster.byActor[actorID]; ok {
 		return primitives.InboxWakeTarget{ActorID: a.ActorID, Handle: a.Handle}, true
 	}

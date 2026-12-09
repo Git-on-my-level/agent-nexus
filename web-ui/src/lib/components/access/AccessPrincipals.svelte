@@ -6,13 +6,20 @@
   import CopyableId from "$lib/components/CopyableId.svelte";
   import CopyButton from "$lib/components/CopyButton.svelte";
   import Time from "$lib/time/Time.svelte";
+  import Callout from "$lib/components/page/Callout.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
+  import Section from "$lib/components/page/Section.svelte";
+  import Tag from "$lib/components/page/Tag.svelte";
 
   /**
    * People, open invites and standalone agents: every principal that is not
    * an agent on a host. The page reads the complete principal list (every
-   * page, bounded), so neither list is cut at the first page.
+   * page, bounded), so neither list is cut at the first page. `view` picks
+   * which half renders: Access shows people on its People tab and the
+   * standalone agents under Agents.
    */
   let {
+    view = "all",
     humans = [],
     standalone = [],
     invites = [],
@@ -120,149 +127,145 @@
   }
 </script>
 
-<section id="people" class="scroll-mt-20" aria-labelledby="people-title">
-  <div class="mb-2 flex items-baseline justify-between gap-3">
-    <h2 id="people-title" class="text-meta font-semibold text-fg">
-      People
-      {#if humans.length}
-        <span class="ml-1 font-normal text-fg-muted">{humans.length}</span>
+{#if view !== "standalone"}
+  <Section label="People" count={humans.length || null} id="people">
+    {#snippet action()}
+      {#if !hostedMode}
+        <Button
+          variant="secondary"
+          size="compact"
+          class="max-sm:h-11"
+          busy={creatingInvite}
+          onclick={invite}
+          >{creatingInvite ? "Creating invite…" : "Invite a person"}</Button
+        >
       {/if}
-    </h2>
-    {#if !hostedMode}
-      <Button
-        variant="secondary"
-        size="compact"
-        class="max-sm:h-11"
-        busy={creatingInvite}
-        onclick={invite}
-        >{creatingInvite ? "Creating invite…" : "Invite a person"}</Button
-      >
-    {/if}
-  </div>
+    {/snippet}
 
-  {#if hostedMode}
-    <p class="mb-2 text-micro text-fg-muted">
-      To invite a person, go to
-      <a
-        class="font-medium text-accent-text hover:text-accent-text"
-        href={peoplePath}>{peopleLabel}</a
-      >.
-    </p>
-  {/if}
-  {#if inviteError}
-    <p
-      class="mb-2 rounded-md bg-danger-soft px-3 py-2 text-micro text-danger-text"
-      role="alert"
-    >
-      {inviteError}
-    </p>
-  {/if}
-  {#if createdInviteToken}
-    <div
-      class="mb-2 space-y-2 rounded-md border border-ok bg-ok-soft px-3 py-2.5"
-      role="status"
-      data-invite-token-banner
-    >
-      <div class="flex items-start justify-between gap-3">
-        <p class="text-micro text-ok-text">
-          Invite created. Send this one-time token to the person; they paste it
-          under “Join with an invite token” when they sign in. It is not shown
-          again.
-        </p>
-        <button
-          class="shrink-0 text-micro text-fg-muted hover:text-fg"
-          type="button"
-          onclick={() => (createdInviteToken = "")}>Dismiss</button
-        >
-      </div>
-      <div class="flex items-center gap-1 rounded bg-bg px-2 py-1.5">
-        <code class="min-w-0 flex-1 break-all font-mono text-micro text-fg"
-          >{createdInviteToken}</code
-        >
-        <CopyButton value={createdInviteToken} label="Copy token" />
-      </div>
-    </div>
-  {/if}
-
-  {#if status === "error"}
-    <p class="rounded-md bg-danger-soft px-3 py-2 text-meta text-danger-text">
-      {error}
-    </p>
-  {:else if forbidden}
-    <p class="text-meta text-fg-muted" data-principals-forbidden>
-      Only workspace administrators can see the people in this workspace.
-    </p>
-  {:else if status === "ready"}
-    <ul class="overflow-hidden rounded-md border border-line bg-bg-soft">
-      {#each humans as principal (principal.agent_id)}
-        {@const name = nameOf(principal)}
-        {@const isYou = principal.agent_id === selfId}
-        <li
-          class="flex items-center gap-3 border-t border-line-subtle px-4 py-2 first:border-t-0 max-sm:min-h-14 {principal.revoked
-            ? 'opacity-50'
-            : ''}"
-          data-principal={principal.agent_id}
-        >
-          <ActorAvatar label={name} seed={principal.agent_id} size="xs" />
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-meta text-fg">
-              {name}
-              {#if isYou}<span class="ml-1 text-micro text-fg-muted">(you)</span
-                >{/if}
-              {#if principal.revoked}<span
-                  class="ml-1 rounded bg-danger-soft px-1.5 py-0.5 text-micro text-danger-text"
-                  >Revoked</span
-                >{/if}
-            </p>
-            <p class="flex items-center gap-1.5 text-micro text-fg-muted">
-              <span>joined <Time value={principal.created_at} {now} /></span>
-              {#if principal.last_seen_at}
-                <span aria-hidden="true">·</span>
-                <span>seen <Time value={principal.last_seen_at} {now} /></span>
-              {/if}
-              <span aria-hidden="true">·</span>
-              <CopyableId
-                value={principal.agent_id}
-                label="Copy principal id"
-              />
-            </p>
-          </div>
-          {#if !principal.revoked && !isYou}
-            <button
-              class="shrink-0 text-micro text-danger-text hover:underline max-sm:min-h-11"
-              type="button"
-              onclick={() => startRevoke(principal)}
-              >{activeHumanCount === 1 ? "Break glass…" : "Revoke…"}</button
-            >
-          {/if}
-        </li>
-      {:else}
-        <li class="px-4 py-3 text-meta text-fg-muted">No people yet.</li>
-      {/each}
-    </ul>
-    {#if incomplete}
-      <p class="mt-2 text-micro text-danger-text" data-principals-incomplete>
-        Couldn’t read every principal; people past the first pages may be
-        missing.
+    {#if hostedMode}
+      <p class="mb-2 text-meta text-secondary">
+        To invite a person, go to
+        <a
+          class="font-medium text-accent-text hover:underline"
+          href={peoplePath}>{peopleLabel}</a
+        >.
       </p>
     {/if}
-
-    {#if invites.length}
-      <p class="mb-1 mt-3 text-micro font-medium text-fg-muted">Open invites</p>
-      <ul
-        class="overflow-hidden rounded-md border border-line-subtle text-micro"
-      >
-        {#each invites as entry (entry.id)}
-          <li
-            class="flex items-center gap-3 border-t border-line-subtle px-3 py-1.5 first:border-t-0"
-            data-invite={entry.id}
+    {#if inviteError}
+      <div class="mb-2">
+        <Callout tone="danger" role="alert">{inviteError}</Callout>
+      </div>
+    {/if}
+    {#if createdInviteToken}
+      <div class="mb-3" data-invite-token-banner>
+        <Callout
+          icon="check"
+          role="status"
+          onDismiss={() => (createdInviteToken = "")}
+        >
+          <p>
+            Invite created. Send this one-time token to the person; they paste
+            it under “Join with an invite token” when they sign in. It is not
+            shown again.
+          </p>
+          <div
+            class="mt-2 flex items-center gap-1 rounded-md bg-elevated px-2 py-1.5"
           >
-            <span class="text-fg-muted"
+            <code
+              class="min-w-0 flex-1 break-all font-mono text-micro text-primary"
+              >{createdInviteToken}</code
+            >
+            <CopyButton value={createdInviteToken} label="Copy token" />
+          </div>
+        </Callout>
+      </div>
+    {/if}
+
+    {#if status === "error"}
+      <Callout tone="danger">{error}</Callout>
+    {:else if forbidden}
+      <p class="pg-section-quiet" data-principals-forbidden>
+        Only workspace administrators can see the people in this workspace.
+      </p>
+    {:else if status === "ready"}
+      {#if humans.length}
+        <ul class="pg-list">
+          {#each humans as principal (principal.agent_id)}
+            {@const name = nameOf(principal)}
+            {@const isYou = principal.agent_id === selfId}
+            <li
+              class="access-row max-sm:min-h-14"
+              class:opacity-50={principal.revoked}
+              data-principal={principal.agent_id}
+            >
+              <ActorAvatar label={name} seed={principal.agent_id} size="xs" />
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-meta font-medium text-primary">
+                  {name}
+                  {#if isYou}<span
+                      class="ml-1 text-micro font-normal text-tertiary"
+                      >(you)</span
+                    >{/if}
+                </p>
+                <p
+                  class="flex min-w-0 items-center gap-1.5 overflow-hidden text-micro text-tertiary"
+                >
+                  <span>joined <Time value={principal.created_at} {now} /></span
+                  >
+                  {#if principal.last_seen_at}
+                    <span aria-hidden="true">·</span>
+                    <span
+                      >seen <Time value={principal.last_seen_at} {now} /></span
+                    >
+                  {/if}
+                  <span aria-hidden="true">·</span>
+                  <CopyableId
+                    value={principal.agent_id}
+                    label="Copy principal id"
+                  />
+                </p>
+              </div>
+              {#if principal.revoked}
+                <Tag text="Revoked" tone="danger" />
+              {:else if principal.auth_method === "passkey"}
+                <span class="max-sm:hidden"
+                  ><Tag text="Passkey" title="Signs in with a passkey" /></span
+                >
+              {/if}
+              {#if !principal.revoked && !isYou}
+                <button
+                  class="access-row-action text-danger-text"
+                  type="button"
+                  onclick={() => startRevoke(principal)}
+                  >{activeHumanCount === 1 ? "Break glass…" : "Revoke…"}</button
+                >
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <EmptyState icon="user" text="No people yet." />
+      {/if}
+      {#if incomplete}
+        <p class="mt-2 text-micro text-danger-text" data-principals-incomplete>
+          Couldn’t read every principal; people past the first pages may be
+          missing.
+        </p>
+      {/if}
+    {/if}
+  </Section>
+
+  {#if status === "ready" && !forbidden && invites.length}
+    <Section label="Open invites" count={invites.length}>
+      <ul class="pg-list">
+        {#each invites as entry (entry.id)}
+          <li class="access-row" data-invite={entry.id}>
+            <span class="min-w-0 flex-1 text-meta text-secondary"
               >Invite created <Time value={entry.created_at} {now} /></span
             >
             <CopyableId value={entry.id} label="Copy invite id" />
             <button
-              class="ml-auto shrink-0 text-danger-text hover:underline disabled:opacity-50 max-sm:min-h-11"
+              class="access-row-action text-danger-text disabled:opacity-50"
               type="button"
               disabled={revokingInviteId === entry.id}
               onclick={() =>
@@ -272,56 +275,52 @@
           </li>
         {/each}
       </ul>
-    {/if}
+    </Section>
   {/if}
-</section>
+{/if}
 
-{#if standalone.length}
-  <section aria-labelledby="standalone-title">
-    <h2 id="standalone-title" class="mb-1 text-meta font-semibold text-fg">
-      Standalone agents
-      <span class="ml-1 font-normal text-fg-muted">{standalone.length}</span>
-    </h2>
-    <p class="mb-2 text-micro text-fg-muted">
+{#if view !== "people" && standalone.length}
+  <Section label="Standalone agents" count={standalone.length}>
+    <p class="mb-2 text-micro text-tertiary">
       Registered before hosts and not adopted by one. They keep working until
       revoked; enroll their machine to bring them under a host.
     </p>
-    <ul class="overflow-hidden rounded-md border border-line bg-bg-soft">
+    <ul class="pg-list">
       {#each standalone as principal (principal.agent_id)}
-        <li
-          class="flex items-center gap-3 border-t border-line-subtle px-4 py-2 first:border-t-0"
-          data-standalone-agent={principal.agent_id}
-        >
+        <li class="access-row" data-standalone-agent={principal.agent_id}>
           <div class="min-w-0 flex-1">
             <a
-              class="truncate text-meta text-fg hover:underline"
+              class="truncate text-meta font-medium text-primary hover:underline"
               href={workspaceHref(
                 `/agents/${encodeURIComponent(principal.username || principal.agent_id)}`,
               )}>{nameOf(principal)}</a
             >
-            <p class="flex items-center gap-1.5 text-micro text-fg-muted">
+            <p
+              class="flex min-w-0 items-center gap-1.5 overflow-hidden text-micro text-tertiary"
+            >
               <span>@{principal.username}</span>
               <span aria-hidden="true">·</span>
               <CopyableId value={principal.agent_id} label="Copy agent id" />
             </p>
           </div>
+          <span class="max-sm:hidden"><Tag text="Standalone" /></span>
           {#if onopen}
             <button
-              class="shrink-0 text-micro text-fg hover:underline max-sm:min-h-11"
+              class="access-row-action text-primary"
               type="button"
               onclick={() => onopen(principal)}
               >Edit access for {nameOf(principal)}</button
             >
           {/if}
           <button
-            class="shrink-0 text-micro text-danger-text hover:underline max-sm:min-h-11"
+            class="access-row-action text-danger-text"
             type="button"
             onclick={() => startRevoke(principal)}>Revoke…</button
           >
         </li>
       {/each}
     </ul>
-  </section>
+  </Section>
 {/if}
 
 <ConfirmModal
@@ -344,10 +343,10 @@
 >
   {#if lockout}
     <label class="mt-3 block">
-      <span class="mb-1.5 block text-micro text-fg-muted">Lockout reason</span>
+      <span class="mb-1.5 block text-micro text-secondary">Lockout reason</span>
       <input
         bind:value={lockoutReason}
-        class="w-full rounded-md border border-line bg-bg px-2.5 py-1.5 text-meta text-fg"
+        class="w-full rounded-md border border-edge bg-elevated px-2.5 py-1.5 text-meta text-primary"
         id="principal-lockout-reason"
         placeholder="Explain the recovery path"
         type="text"
@@ -372,3 +371,43 @@
     revokeInviteConfirm = { open: false, id: "" };
   }}
 />
+
+<style>
+  .access-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-10);
+    min-height: 44px;
+    padding: var(--space-6) var(--space-8);
+    border-radius: var(--radius-sm);
+  }
+  .access-row:hover {
+    background: var(--bg-hover);
+  }
+  .access-row::after {
+    content: "";
+    position: absolute;
+    left: var(--space-8);
+    right: var(--space-8);
+    bottom: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .access-row:last-child::after,
+  .access-row:hover::after {
+    border-bottom-color: transparent;
+  }
+  .access-row-action {
+    flex: none;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+  }
+  .access-row-action:hover {
+    text-decoration: underline;
+  }
+  @media (max-width: 639px) {
+    .access-row-action {
+      min-height: 44px;
+    }
+  }
+</style>

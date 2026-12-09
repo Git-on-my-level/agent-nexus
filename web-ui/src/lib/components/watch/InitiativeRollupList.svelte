@@ -4,10 +4,13 @@
    * by what it needs (`watchList.js`): Needs you, Lagging, Blocked, Stale,
    * Moving, Not started. Done folds away under the list.
    *
-   * A row is a title, one status line (what is late or stuck, then the next
-   * step), a bar from core's progress, and on the right its owner and why
-   * it is in its section. On a narrow container a row is a card with the
-   * same parts stacked.
+   * A row is what a person scans for: a title with a quiet sub-task badge,
+   * one human line (decisions waiting, what is stuck, or the next
+   * milestone), a bar from core's progress, and on the right one status in a
+   * fixed column ("3 of 7 behind", "Blocked", "On track"). Owners, raw ids
+   * and agent bookkeeping ("own promise 56m past · next: report progress")
+   * read only in the open row. On a narrow container a row is a card with
+   * the same parts stacked.
    *
    * A row opens inline on a click or tap anywhere on it outside its links,
    * or Enter/Space on its title button. Open, it shows the outcome, its
@@ -29,15 +32,17 @@
   } from "$lib/actorSession";
   import { kidRows, outcomeLine } from "$lib/watchRollup.js";
   import {
-    childrenCount,
     groupSections,
     overTargetNotice,
     rowProgress,
     rowStatus,
     statusParts,
+    summaryParts,
+    subtaskBadge,
     lineText,
     sectionTone,
   } from "$lib/watchList.js";
+  import { readableOwnerName } from "$lib/agentIdentity.js";
   import { demotePromiseParts } from "$lib/briefOutcome.js";
   import FyiList from "./FyiList.svelte";
   import InitiativeChanges from "./InitiativeChanges.svelte";
@@ -96,27 +101,32 @@
     danger: "text-danger-text",
     ok: "text-ok-text",
     accent: "text-accent-text",
-    muted: "text-fg-muted",
-    subtle: "text-fg-subtle",
+    muted: "text-secondary",
+    subtle: "text-tertiary",
   };
   /** Dot and bar colour by the section's tone. */
   const FILL = {
     warn: "bg-warn",
     danger: "bg-danger",
-    muted: "bg-fg-subtle",
-    subtle: "bg-fg-subtle",
+    muted: "bg-tertiary",
+    subtle: "bg-tertiary",
     accent: "bg-accent",
     ok: "bg-ok",
   };
-  const ownerLabel = (ref) =>
+  const ownerFull = (ref) =>
     actorDisplayLabel(ref, $actorRegistry, $principalRegistry);
+  const ownerLabel = (ref) => readableOwnerName(ownerFull(ref));
 </script>
 
 {#snippet rowView(row)}
   {@const isRowOpen = isOpen(row)}
-  {@const parts = row.measure
-    ? demotePromiseParts(statusParts(row, now))
-    : statusParts(row, now)}
+  {@const summary = summaryParts(row, now)}
+  {@const badge = subtaskBadge(row)}
+  {@const parts = isRowOpen
+    ? row.measure
+      ? demotePromiseParts(statusParts(row, now))
+      : statusParts(row, now)
+    : null}
   {@const status = rowStatus(row, now)}
   {@const bar = rowProgress(row)}
   {@const kids = isRowOpen ? kidRows(row.rollup, now) : null}
@@ -136,34 +146,41 @@
       <span class="dot {FILL[sectionTone(row.section)]}" aria-hidden="true"
       ></span>
       <span class="main min-w-0">
-        <button
-          type="button"
-          class="title-toggle text-left font-semibold text-fg [overflow-wrap:anywhere]"
-          aria-expanded={isRowOpen}
-          aria-controls={isRowOpen ? detailsId(row.ref) : undefined}
-          onclick={() => toggle(row)}
-          data-watch-title
-          data-collection-toggle>{row.title}</button
-        >
-        {#if row.measure}<MeasureLine measure={row.measure} />{/if}
-        <span
-          class="mt-0.5 block truncate text-meta text-fg-muted"
-          title={lineText(parts)}
-          data-rollup-next
-        >
-          {#each parts as part, i (i)}{#if i > 0}<span
-                aria-hidden="true"
-                class="text-fg-subtle">{" · "}</span
-              >{/if}{#if part.prefix}<span
-                class={part.tone ? TONE[part.tone] : ""}
-                >{part.prefix}{" "}</span
-              >{/if}<span
-              class={part.tone ? TONE[part.tone] : ""}
-              data-source="computed:{part.field}"
-              >{#if part.label}<b class="font-semibold text-fg">{part.label}</b
-                >{" "}{/if}{part.text}</span
-            >{/each}
+        <span class="title-line">
+          <button
+            type="button"
+            class="title-toggle text-left font-medium text-primary [overflow-wrap:anywhere]"
+            aria-expanded={isRowOpen}
+            aria-controls={isRowOpen ? detailsId(row.ref) : undefined}
+            onclick={() => toggle(row)}
+            data-watch-title
+            data-collection-toggle>{row.title}</button
+          >{#if badge}<span
+              class="ui-badge ui-badge--neutral tag"
+              data-source="computed:initiatives.rollup.total"
+              data-rollup-children>{badge}</span
+            >{/if}{#if row.proposed && row.section !== "proposed"}<span
+              class="ui-badge ui-badge--neutral tag"
+              data-source="computed:initiatives.proposed"
+              data-rollup-proposed>Not started</span
+            >{/if}
         </span>
+        {#if row.measure}<MeasureLine measure={row.measure} />{/if}
+        {#if summary.length}
+          <span
+            class="mt-0.5 block truncate text-meta text-secondary"
+            title={lineText(summary)}
+            data-rollup-next
+          >
+            {#each summary as part, i (i)}{#if i > 0}<span
+                  aria-hidden="true"
+                  class="text-tertiary">{" · "}</span
+                >{/if}<span
+                class={part.tone ? `font-medium ${TONE[part.tone]}` : ""}
+                data-source="computed:{part.field}">{part.text}</span
+              >{/each}
+          </span>
+        {/if}
         {#if bar}
           <span
             class="bar"
@@ -178,20 +195,6 @@
             ></span></span
           >
         {/if}
-      </span>
-      <span class="who min-w-0 text-meta" data-rollup-owner>
-        <span class="block truncate text-fg"
-          >{row.owner ? ownerLabel(row.owner) : "Unassigned"}</span
-        >
-        <span class="block truncate text-fg-muted" data-rollup-children
-          >{#if row.proposed && row.section !== "proposed"}<span
-              data-source="computed:initiatives.proposed"
-              data-rollup-proposed>Not started</span
-            ><span aria-hidden="true" class="mx-1 text-fg-subtle">·</span
-            >{/if}<span data-source="computed:initiatives.rollup.total"
-            >{childrenCount(row)}</span
-          ></span
-        >
       </span>
       <span class="status min-w-0 text-meta" data-rollup-promises>
         {#if status.decide}
@@ -212,7 +215,7 @@
         {/if}
         {#if status.sub}
           <span
-            class="sub block truncate text-fg-muted"
+            class="sub block truncate text-secondary"
             data-source="computed:{status.sub.field}">{status.sub.text}</span
           >
         {/if}
@@ -226,9 +229,27 @@
         aria-label="Details for {row.title}"
         data-collection-details
       >
+        <p
+          class="m-0 text-meta text-secondary [overflow-wrap:anywhere]"
+          data-rollup-detail
+        >
+          {#each parts as part, i (i)}{#if i > 0}<span
+                aria-hidden="true"
+                class="text-tertiary">{" · "}</span
+              >{/if}{#if part.prefix}<span
+                class={part.tone ? TONE[part.tone] : ""}
+                >{part.prefix}{" "}</span
+              >{/if}<span
+              class={part.tone ? TONE[part.tone] : ""}
+              data-source="computed:{part.field}"
+              >{#if part.label}<b class="font-semibold text-primary"
+                  >{part.label}</b
+                >{" "}{/if}{part.text}</span
+            >{/each}
+        </p>
         {#if outcome}
           <p
-            class="text-body text-fg [overflow-wrap:anywhere]"
+            class="text-body text-primary [overflow-wrap:anywhere]"
             data-source="computed:initiatives.outcome"
             data-rollup-outcome
           >
@@ -245,14 +266,14 @@
               <div class="kid" data-rollup-kid={kid.ref}>
                 <span class="min-w-0 [overflow-wrap:anywhere]">
                   <a
-                    class="text-fg hover:text-accent-text"
+                    class="text-primary hover:text-accent-text"
                     href={hrefFor(kid.ref)}>{kid.title}</a
                   >{#if kid.codes}<span
-                      class="text-fg-muted"
+                      class="text-secondary"
                       data-source="computed:initiatives.rollup.workstreams.rollup.children.short_code"
                       data-kid-codes>{` · ${kid.codes}`}</span
                     >{/if}{#if kid.cards}<span
-                      class="text-fg-muted"
+                      class="text-secondary"
                       data-source="computed:initiatives.rollup.workstreams.rollup.total"
                       data-kid-cards
                       >{` · ${kid.cards} ${kid.cards === 1 ? "card" : "cards"}`}</span
@@ -261,7 +282,7 @@
                 <span
                   class={kid.stateTone === "needs"
                     ? "font-medium text-warn-text"
-                    : "text-fg-muted"}
+                    : "text-secondary"}
                   title={kid.stateTitle || undefined}
                   data-source="computed:{kid.stateField}"
                   data-kid-state
@@ -272,7 +293,7 @@
                 <span
                   class="col-wide {kid.promise.tone === 'warn'
                     ? 'text-warn-text'
-                    : 'text-fg-muted'}"
+                    : 'text-secondary'}"
                   data-source={kid.promise.field
                     ? `computed:${kid.promise.field}`
                     : undefined}
@@ -280,17 +301,18 @@
                 >
                 <span class="col-wide min-w-0 truncate" data-kid-owner>
                   {#if kid.next.kind === "you"}
-                    <span class="font-semibold text-fg">You</span>
+                    <span class="font-semibold text-primary">You</span>
                   {:else if kid.next.kind === "owner"}
                     <span
-                      class="text-fg-muted"
+                      class="text-secondary"
+                      title={ownerFull(kid.next.ref)}
                       data-source={kid.workstream
                         ? "computed:initiatives.rollup.workstreams.owner"
                         : "computed:initiatives.rollup.children.owner"}
                       >{ownerLabel(kid.next.ref)}</span
                     >
                   {:else}
-                    <span class="text-fg-muted">—</span>
+                    <span class="text-secondary">—</span>
                   {/if}
                 </span>
               </div>
@@ -365,7 +387,9 @@
           data-watch-section={section.key}
         >
           <h2 id="watch-section-{section.key}" class="group-head" data-ui-label>
-            {section.label} · {section.rows.length}
+            {section.label}<span class="head-count"
+              >{" · "}{section.rows.length}</span
+            >
           </h2>
           {#each section.rows as row (row.ref)}
             {@render rowView(row)}
@@ -382,8 +406,10 @@
               onclick={() => (showDone = !showDone)}
               data-collection-folded
             >
-              <span class="font-medium text-fg">Done · {done.length}</span>
-              <span class="text-fg-muted">{showDone ? "Hide" : "Show"}</span>
+              <span class="font-semibold text-secondary"
+                >Done<span class="head-count">{" · "}{done.length}</span></span
+              >
+              <span class="text-tertiary">{showDone ? "Hide" : "Show"}</span>
             </button>
           </h2>
           {#if showDone}
@@ -423,7 +449,7 @@
     row-gap: 4px;
     margin: 0;
     border-radius: var(--radius-md);
-    background: var(--warn-soft);
+    background: var(--status-warn-bg);
     padding: 8px 12px;
   }
   .list {
@@ -435,32 +461,38 @@
     min-width: 0;
   }
   .group + .group {
-    margin-top: 20px;
+    margin-top: var(--space-32);
   }
+  /* Section-style heads (Section.svelte grammar): no slab border. */
   .group-head {
     margin: 0;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--line);
-    color: var(--fg-muted);
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    padding: 0 4px 6px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     line-height: 18px;
-    text-transform: uppercase;
+  }
+  .head-count {
+    color: var(--text-tertiary);
+    font-weight: var(--weight-regular);
+    font-variant-numeric: tabular-nums;
   }
   .item {
-    border-bottom: 1px solid var(--line-subtle);
+    border-bottom: 1px solid var(--border-subtle);
   }
   .row {
     display: grid;
-    grid-template-columns: 10px minmax(0, 1fr) 170px 130px;
-    grid-template-areas: "dot main who status";
+    grid-template-columns: 10px minmax(0, 1fr) 132px;
+    grid-template-areas: "dot main status";
     column-gap: 14px;
     align-items: start;
     padding: 14px 4px;
   }
+  .row {
+    border-radius: var(--radius-sm);
+  }
   .row:hover {
-    background: var(--panel-hover);
+    background: var(--bg-hover);
   }
   .dot {
     grid-area: dot;
@@ -472,8 +504,18 @@
   .main {
     grid-area: main;
   }
-  .who {
-    grid-area: who;
+  .title-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 2px;
+  }
+  .tag {
+    flex: none;
+    font-weight: var(--weight-regular);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .status {
     grid-area: status;
@@ -481,7 +523,7 @@
   }
   .title-toggle {
     border-radius: 4px;
-    font-size: 16px;
+    font-size: var(--text-body);
     line-height: 22px;
   }
   .title-toggle:hover {
@@ -489,7 +531,7 @@
   }
   .title-toggle:focus-visible,
   .fold:focus-visible {
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   .bar {
@@ -497,7 +539,7 @@
     height: 6px;
     margin-top: 8px;
     border-radius: 999px;
-    background: var(--line);
+    background: var(--border-default);
     overflow: hidden;
   }
   .fill {
@@ -511,14 +553,14 @@
     padding: 4px 4px 14px 28px;
   }
   .kids {
-    border-top: 1px solid var(--line-subtle);
+    border-top: 1px solid var(--border-subtle);
   }
   .kid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 170px 120px 120px;
     column-gap: 14px;
     padding: 8px 0;
-    border-bottom: 1px solid var(--line-subtle);
+    border-bottom: 1px solid var(--border-subtle);
     font-size: 13px;
     line-height: 18px;
   }
@@ -527,15 +569,14 @@
     width: 100%;
     align-items: center;
     justify-content: space-between;
-    min-height: 2.75rem;
+    min-height: 36px;
     padding: 0 4px;
-    border-bottom: 1px solid var(--line-subtle);
-    border-radius: 0;
-    font-size: 14px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
     text-align: left;
   }
   .fold:hover {
-    background: var(--panel-hover);
+    background: var(--bg-hover);
   }
 
   /* Wide: changes and the notice sit in a column beside the list. */
@@ -560,16 +601,16 @@
       padding-bottom: 8px;
     }
     .item {
-      border: 1px solid var(--line);
+      border: 1px solid var(--border-subtle);
       border-radius: var(--radius-lg);
-      background: var(--panel);
+      background: var(--bg-elevated);
     }
     .item + .item {
       margin-top: 10px;
     }
     .row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-areas: "main main" "who status";
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "main" "status";
       row-gap: 8px;
       padding: 12px 14px;
       border-radius: var(--radius-lg);
@@ -580,15 +621,8 @@
     .title-toggle {
       font-size: 15px;
     }
-    .who {
-      display: flex;
-      gap: 6px;
-      min-width: 0;
-    }
-    .who > span + span::before {
-      content: "·";
-      margin-right: 6px;
-      color: var(--fg-subtle);
+    .status {
+      text-align: left;
     }
     .status .sub {
       display: none;
@@ -604,7 +638,6 @@
     }
     .fold {
       margin-top: 16px;
-      border-top: 1px solid var(--line-subtle);
     }
   }
 </style>

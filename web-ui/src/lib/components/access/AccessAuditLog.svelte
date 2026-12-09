@@ -1,6 +1,8 @@
 <script>
   import CopyButton from "$lib/components/CopyButton.svelte";
   import Time from "$lib/time/Time.svelte";
+  import Callout from "$lib/components/page/Callout.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
 
   /** Auth audit events as sentences; eight first, then more, then older pages. */
   const PREVIEW = 8;
@@ -36,31 +38,29 @@
 </script>
 
 <section aria-labelledby="audit-title">
-  <h2 id="audit-title" class="mb-2 text-meta font-semibold text-fg">
-    Recent access events
-  </h2>
+  <div class="pg-section-head">
+    <h2 id="audit-title" class="pg-section-label">Recent access events</h2>
+  </div>
   {#if status === "error"}
-    <p class="rounded-md bg-danger-soft px-3 py-2 text-meta text-danger-text">
-      {error}
-    </p>
+    <Callout tone="danger">{error}</Callout>
   {:else if forbidden}
-    <p class="text-meta text-fg-muted" data-audit-forbidden>
+    <p class="pg-section-quiet" data-audit-forbidden>
       Only workspace administrators can see access events.
     </p>
   {:else if status === "ready"}
     {#if events.length}
-      <ol class="overflow-hidden rounded-md border border-line bg-bg-soft">
+      <ol>
         {#each visible as event (event.event_id)}
           <li
-            class="group/audit flex items-center gap-3 border-t border-line-subtle px-4 py-1.5 first:border-t-0"
+            class="group/audit flex min-h-10 items-center gap-3 rounded-sm border-t border-hairline px-2 py-1.5 first:border-t-0 hover:bg-hover"
             data-audit-event={event.event_type}
           >
             <p
-              class="min-w-0 flex-1 text-meta text-fg [overflow-wrap:anywhere]"
+              class="min-w-0 flex-1 text-meta text-primary [overflow-wrap:anywhere]"
             >
               {sentence(event)}
             </p>
-            <span class="shrink-0 text-micro text-fg-muted"
+            <span class="shrink-0 text-micro text-secondary"
               ><Time value={event.occurred_at} {now} /></span
             >
             <span
@@ -78,14 +78,14 @@
         <div class="mt-2 flex gap-3">
           {#if !showAll && events.length > PREVIEW}
             <button
-              class="text-micro text-fg-muted hover:text-fg max-sm:min-h-11"
+              class="text-micro text-secondary hover:text-primary max-sm:min-h-11"
               type="button"
               onclick={() => (showAll = true)}
               >Show {events.length - PREVIEW} more</button
             >
           {:else if cursor}
             <button
-              class="text-micro text-fg-muted hover:text-fg disabled:opacity-50 max-sm:min-h-11"
+              class="text-micro text-secondary hover:text-primary disabled:opacity-50 max-sm:min-h-11"
               type="button"
               disabled={loadingMore}
               onclick={loadMore}
@@ -100,11 +100,7 @@
         </p>
       {/if}
     {:else}
-      <p
-        class="rounded-md border border-line bg-bg-soft px-4 py-3 text-meta text-fg-muted"
-      >
-        No access events yet.
-      </p>
+      <EmptyState icon="audit" text="No access events yet." />
     {/if}
   {/if}
 </section>

@@ -5,6 +5,7 @@
  * No I/O and no DOM, so every rule here is unit-tested.
  */
 
+import { ambiguousNames, parseAgentIdentity } from "./agentIdentity.js";
 import {
   bylineTime,
   clockLabel,
@@ -33,7 +34,9 @@ export const MAILBOX_ORDER = ["inbox", "waiting", "snoozed", "done"];
 export const PRESENCE = {
   online: { dot: "is-accent", label: "online" },
   answer_only: { dot: "is-ring", label: "answers on next check-in" },
-  offline: { dot: "is-danger", label: "bridge offline" },
+  // Offline is quiet (a hollow dot), not an alarm: red is reserved for a
+  // thread that is actually blocked.
+  offline: { dot: "is-off", label: "bridge offline" },
 };
 
 export const EMPTY_COUNTS = Object.freeze({
@@ -80,10 +83,19 @@ export function presenceOf(agent) {
   return PRESENCE[agent?.wake_state] ?? PRESENCE.offline;
 }
 
+/**
+ * The full display (`claude on omi-control-01`). Kept for back-compat with
+ * legacy @mention matching and search; visual surfaces use `agentLabel`.
+ */
 export function agentName(agent) {
   return (
     text(agent?.display) || text(agent?.id).replace(/^actor:/, "") || "agent"
   );
+}
+
+/** The short name a visual surface shows (`claude`), host stripped once. */
+export function agentLabel(agent) {
+  return agent ? parseAgentIdentity(agent).name : "agent";
 }
 
 export function initials(name) {
@@ -127,7 +139,7 @@ export function deadlineCue(decideBy, now = Date.now()) {
  */
 export function waitState(thread, now = Date.now()) {
   const owner = thread?.owner_agent;
-  const name = agentName(owner);
+  const name = agentLabel(owner);
   const host = text(thread?.delivery?.target_host || owner?.host);
   const state = text(thread?.delivery?.state);
   const started = ms(
@@ -150,7 +162,7 @@ export function waitState(thread, now = Date.now()) {
   )
     return {
       dot: "is-danger",
-      row: "queued, bridge offline",
+      row: "queued · offline",
       head: `Queued until ${host || "the bridge"} reconnects`,
       tone: "danger",
       since: 0,
@@ -409,30 +421,80 @@ export function snoozePresets(now = Date.now()) {
 /** The @token being typed at the caret, or null. */
 export function mentionQuery(value, caret) {
   const pre = String(value ?? "").slice(0, caret ?? String(value ?? "").length);
-  const m = pre.match(/(?:^|\s)@([\w-]*)$/);
+  const m = pre.match(/(?:^|\s)@([\w.-]*)$/);
   return m
     ? { q: m[1].toLowerCase(), start: pre.length - m[1].length - 1 }
     : null;
 }
 
-/** Agent ids @mentioned in text, excluding `exceptId`. */
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** `@token` in `body`, not followed by more of a handle (`@claude.host`). */
+function mentions(body, token) {
+  const t = text(token);
+  if (!t) return false;
+  return new RegExp(
+    `(^|[^\\w])@${escapeRe(t)}(?=$|[^\\w.-]|[.-](?![\\w-]))`,
+    "i",
+  ).test(String(body ?? ""));
+}
+
+/**
+ * Agent ids @mentioned in text, excluding `exceptId`. Matches the inserted
+ * handle (`@claude`, or `@claude.omi-control-01` when the name repeats
+ * across hosts), the server handle, or the legacy `@full display`.
+ */
 export function mentionedAgentIds(body, agents, exceptId = "") {
   const out = [];
+  const ambiguous = ambiguousNames(agents);
   for (const a of agents ?? []) {
-    const name = agentName(a).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (
-      a.id !== exceptId &&
-      new RegExp(`@${name}\\b`, "i").test(String(body ?? ""))
-    )
-      out.push(a.id);
+    if (a.id === exceptId) continue;
+    const id = parseAgentIdentity(a);
+    const tokens = [id.handle, agentName(a)];
+    if (id.host) tokens.push(`${id.name.replace(/\s+/g, "-")}.${id.host}`);
+    if (!ambiguous.has(id.name.toLowerCase()))
+      tokens.push(id.name.replace(/\s+/g, "-"));
+    if (tokens.some((t) => mentions(body, t))) out.push(a.id);
   }
   return out;
 }
 
+const plain = (v) =>
+  text(v)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/**
+ * Agents often open a thread's first message with its subject as a heading
+ * or bold line, which repeats the reader's title verbatim. Drop that one
+ * line (render-time only; the stored body is untouched).
+ */
+export function stripSubjectEcho(body, subject) {
+  const source = String(body ?? "");
+  const want = plain(subject);
+  if (!want) return source;
+  const m = source.match(
+    /^\s*(?:#{1,6}\s+(.+?)\s*#*|\*\*(.+?)\*\*:?|__(.+?)__:?)\s*(?:\n|$)/,
+  );
+  if (!m || plain(m[1] ?? m[2] ?? m[3]) !== want) return source;
+  return source.slice(m[0].length).replace(/^\s*\n/, "");
+}
+
+/**
+ * Does a heading say the same as the thread's subject, by the same rule as
+ * `stripSubjectEcho`? Then the reader's title already says it.
+ */
+export function echoesSubject(heading, subject) {
+  const want = plain(subject);
+  return Boolean(want) && plain(heading) === want;
+}
+
 /** In-place confirmation after a reply or pick lands. */
 export function deliveredCopy(agent) {
-  const name = agentName(agent);
-  const host = text(agent?.host);
+  const id = parseAgentIdentity(agent ?? {});
+  const name = id.name;
+  const host = id.hostLabel;
   const on = host ? ` on ${host}` : "";
   if (agent?.wake_state === "offline")
     return {

@@ -840,9 +840,17 @@ for (const [scenario, example] of [
           report.getByRole("tab", { name: "Decision brief", exact: true }),
         ).toHaveAttribute("aria-selected", "true");
       } else {
-        await report
-          .getByText("Methodology & evidence boundaries", { exact: true })
-          .click();
+        const methodology = report.getByText(
+          "Methodology & evidence boundaries",
+          { exact: true },
+        );
+        // Centre it first: on a phone the fixed bottom bar covers the last
+        // ~60px, and a summary whose centre lands on the bar's edge passes
+        // the hit test but delivers the click to the bar.
+        await methodology.evaluate((el) =>
+          el.scrollIntoView({ block: "center" }),
+        );
+        await methodology.click();
         await expect(
           report.locator('[data-report-panel="methodology"]'),
         ).toBeVisible();

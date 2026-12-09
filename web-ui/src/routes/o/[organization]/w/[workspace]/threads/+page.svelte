@@ -26,10 +26,11 @@
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import LifecycleStateFilter from "$lib/components/LifecycleStateFilter.svelte";
   import WorkspaceListFilters from "$lib/components/WorkspaceListFilters.svelte";
-  import WorkspacePageHeader from "$lib/components/layout/WorkspacePageHeader.svelte";
-  import WorkspacePageShell from "$lib/components/layout/WorkspacePageShell.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
+  import Tag from "$lib/components/page/Tag.svelte";
+  import SettingsLayout from "$lib/components/page/SettingsLayout.svelte";
   import SkeletonList from "$lib/components/state/SkeletonList.svelte";
-  import StateEmpty from "$lib/components/state/StateEmpty.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
   import CopyButton from "$lib/components/CopyButton.svelte";
   import {
@@ -175,15 +176,15 @@
   usePageTitle(() => "Threads · Agent Nexus");
 </script>
 
-<WorkspacePageShell>
-  <WorkspacePageHeader title="Threads">
+<SettingsLayout>
+  <PageHeader title="Threads">
     {#snippet subtitle()}
       <span class="hidden sm:inline"
         >The conversation behind each initiative and doc. Open one to read what
         was said and when.</span
       >
     {/snippet}
-  </WorkspacePageHeader>
+  </PageHeader>
 
   {#if error}
     <StateError
@@ -228,61 +229,53 @@
   {#if loading && backingThreads.length === 0}
     <SkeletonList rows={6} rowClass="h-14" trailing={false} />
   {:else if backingThreads.length === 0 && !error}
-    <StateEmpty
-      title={hasActiveFilters
-        ? "No threads match the current filters"
-        : "No threads yet"}
-      helper={hasActiveFilters
-        ? "Try adjusting or clearing the current filters."
-        : "Threads appear as work gets discussed. Nothing has been said here yet."}
-      actionLabel={hasActiveFilters ? "Clear filters" : ""}
-      onclick={hasActiveFilters ? resetFilters : undefined}
-    />
-  {:else if backingThreads.length > 0}
-    <!-- With an error and no rows the bordered container would render as a
-         stray 2px rule under the alert. -->
-    <div
-      class="space-y-px overflow-hidden rounded-md border border-line bg-bg-soft"
+    <EmptyState
+      icon="threads"
+      centered
+      text={hasActiveFilters
+        ? "No threads match the current filters."
+        : "No threads yet. Threads appear as work gets discussed."}
     >
-      {#each backingThreads as thread, i}
+      {#snippet action()}
+        {#if hasActiveFilters}
+          <button class="pg-chip" type="button" onclick={resetFilters}
+            >Clear filters</button
+          >
+        {/if}
+      {/snippet}
+    </EmptyState>
+  {:else if backingThreads.length > 0}
+    <div class="pg-list thread-list">
+      {#each backingThreads as thread, i (`${thread.id ?? thread.ref}:${i}`)}
         {@const topicSeg = topicSegmentFromTypedRef(thread.topic_ref)}
-        <div class="flex items-stretch {i > 0 ? 'border-t border-line' : ''}">
+        <div class="thread-row">
           <a
-            class="flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-2.5 transition-colors hover:bg-panel-hover"
+            class="thread-link"
             href={workspaceHref(
               `/threads/${encodeURIComponent(resourceRouteSegment(thread, "thread"))}`,
             )}
           >
-            <div class="flex flex-wrap items-center gap-2">
-              <p class="truncate text-meta font-medium text-fg">
-                {resourceDisplayLabel(thread)}
-              </p>
+            <p class="thread-title">
+              <span class="truncate">{resourceDisplayLabel(thread)}</span>
               {#if thread.state === "archived"}
-                <span
-                  class="shrink-0 rounded bg-warn-soft px-1.5 py-0.5 text-micro font-medium text-warn-text"
-                  >Archived</span
-                >
+                <Tag text="Archived" tone="warn" />
               {/if}
-            </div>
+            </p>
             <!-- Names, not identifiers: the ref is one click away behind
                  Copy ref for whoever needs it on the CLI. The context parts
                  come first, because that is what tells two rows of the same
                  name apart. -->
-            <p
-              class="text-micro text-fg-muted"
-              title={threadSubjectRef(thread)}
-            >
+            <p class="thread-meta" title={threadSubjectRef(thread)}>
               {#each rowContext(thread) as part, partIndex (partIndex)}<span
                   >{part}</span
-                ><span aria-hidden="true" class="text-fg-subtle">{" · "}</span
-                >{/each}Updated <Time
+                ><span aria-hidden="true">{" · "}</span>{/each}Updated <Time
                 value={thread.updated_at}
                 fallback="—"
               />{#if topicSeg}{" · "}linked to a project{/if}
             </p>
           </a>
           {#if thread.ref || thread.handle}
-            <div class="flex shrink-0 items-center pr-2">
+            <div class="thread-copy">
               <CopyButton
                 value={thread.ref || `thread:${thread.handle}`}
                 label="Copy ref"
@@ -295,4 +288,72 @@
       {/each}
     </div>
   {/if}
-</WorkspacePageShell>
+</SettingsLayout>
+
+<style>
+  .thread-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-sm);
+  }
+  .thread-row::after {
+    content: "";
+    position: absolute;
+    left: var(--space-8);
+    right: var(--space-8);
+    bottom: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .thread-row:last-child::after,
+  .thread-row:hover::after {
+    border-bottom-color: transparent;
+  }
+  .thread-row:hover {
+    background: var(--bg-hover);
+  }
+  .thread-link {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--space-8);
+    color: var(--text-primary);
+    text-decoration: none;
+  }
+  .thread-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    border-radius: var(--radius-sm);
+  }
+  .thread-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-width: 0;
+    margin: 0;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+  }
+  .thread-meta {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
+  }
+  .thread-copy {
+    flex: none;
+    padding-right: var(--space-8);
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease-out);
+  }
+  .thread-row:hover .thread-copy,
+  .thread-row:focus-within .thread-copy {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .thread-copy {
+      opacity: 1;
+    }
+  }
+</style>

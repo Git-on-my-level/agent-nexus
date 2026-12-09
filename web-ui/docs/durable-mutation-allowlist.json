@@ -1,7 +1,7 @@
 {
   "lib/accessPageData.svelte.js": {
     "classification": "stage-2",
-    "reason": "TODO: the Access page's writes moved here from its route unchanged. Host exclusion text is drafted, but unkeyed host patches and approval/enrollment/invite/principal writes still need atomic replay and private-result audits. Persona archive/restore are idempotent one-click state toggles with no drafted text.",
+    "reason": "TODO: the Access page's writes moved here from its route unchanged. Host exclusion and rename text are drafted, but unkeyed host patches and approval/enrollment/invite/principal writes still need atomic replay and private-result audits. Persona archive/restore are idempotent one-click state toggles with no drafted text.",
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
       "approveAccessRequest": 1,
@@ -65,6 +65,15 @@
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
       "setPrincipalGrants": 1
+    }
+  },
+  "lib/components/agents/AgentIdentityAside.svelte": {
+    "classification": "stage-2",
+    "reason": "TODO: host edits and principal revocation require original intent/base/authority recovery.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "patchHost": 1,
+      "revokePrincipal": 1
     }
   },
   "lib/components/onboarding/WorkspaceTour.svelte": {
@@ -215,15 +224,6 @@
     "followup": "durable-user-work.md#stage-2-handoff",
     "references": {
       "createActor": 2
-    }
-  },
-  "routes/o/[organization]/w/[workspace]/agents/[agentId]/+page.svelte": {
-    "classification": "stage-2",
-    "reason": "TODO: host edits and principal revocation require original intent/base/authority recovery.",
-    "followup": "durable-user-work.md#stage-2-handoff",
-    "references": {
-      "patchHost": 1,
-      "revokePrincipal": 1
     }
   },
   "routes/o/[organization]/w/[workspace]/events/+page.svelte": {

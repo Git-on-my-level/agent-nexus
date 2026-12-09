@@ -166,9 +166,7 @@
 </script>
 
 <section class="space-y-2" aria-labelledby="ask-policy-history">
-  <h2 id="ask-policy-history" class="m-0 text-meta font-semibold text-fg">
-    History
-  </h2>
+  <h2 id="ask-policy-history" class="pg-group-title">History</h2>
   {#each restoreConflicts as entry (entry.key)}
     <p class="text-meta text-warn-text" role="status">
       Preferences changed before version {entry.target.split(":").at(-1)} could be
@@ -184,7 +182,7 @@
   {/each}
   {#if confirming}
     <div
-      class="space-y-2 rounded-md border border-line bg-bg-soft px-3 py-2"
+      class="space-y-2 rounded-md bg-sunken px-3 py-2.5"
       role="group"
       aria-label={`Restore version ${confirming.version.version}`}
     >
@@ -253,15 +251,13 @@
       >
     </p>
   {:else if !versions.length}
-    <p class="text-meta text-fg-muted">No versions yet.</p>
+    <p class="text-meta text-tertiary">No versions yet.</p>
   {:else}
-    <ol
-      class="m-0 list-none divide-y divide-line-subtle overflow-hidden rounded-md border border-line-subtle bg-panel p-0"
-    >
+    <ol class="pg-group m-0 list-none divide-y divide-hairline p-0">
       {#each versions as version (version.version)}
         {@const entry = pending(version)}
         <li
-          class="space-y-1.5 px-3 py-2.5"
+          class="space-y-1 px-3.5 py-2.5"
           data-policy-version={version.version}
         >
           <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">

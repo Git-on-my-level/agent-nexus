@@ -184,7 +184,7 @@ func (reader *reportReader) activityItem(event map[string]any) map[string]any {
 		}
 	}
 	// A missing subject never borrows a title from an event's historical payload.
-	if s, ok := subject.(map[string]any); ok && s["kind"] == "card" && (p["plan"] != nil || containsActivityField(p, "plan")) {
+	if s, ok := subject.(map[string]any); ok && s["kind"] == "card" && (p["plan"] != nil || p["plan_activity"] != nil || containsActivityField(p, "plan")) {
 		s["kind"] = "initiative"
 	}
 
@@ -207,6 +207,9 @@ func (reader *reportReader) activityItem(event map[string]any) map[string]any {
 	return map[string]any{"ref": event["ref"], "type": kind, "summary": event["summary"], "actor_id": anyString(event["actor_id"]), "actor_label": reader.activityActorLabel(anyString(event["actor_id"])), "ts": event["ts"], "count": 1, "_coalesce_ref": ref, "subject": subject, "verb": verb, "detail": activityPlainText(detail, 140), "impact": impact}
 }
 func containsActivityField(p map[string]any, field string) bool {
+	if _, ok := activityMap(p["list_deltas"])[field]; ok {
+		return true
+	}
 	for _, f := range stringSliceAny(p["changed_fields"]) {
 		if f == field {
 			return true
@@ -298,47 +301,35 @@ func classifyReportActivity(kind string, p map[string]any) (verb, detail, impact
 	if kind == "card_moved" {
 		return "moved", "Reordered", "low"
 	} // Same-column ranking is cosmetic.
-	if containsActivityField(p, "plan") || p["plan"] != nil || patch["plan"] != nil {
-		verb, impact = "updated the plan of", "normal"
-		var old, current plans.Plan
-		raw, _ := json.Marshal(p["before_plan"])
-		_ = json.Unmarshal(raw, &old)
-		value := p["plan"]
-		if value == nil {
-			value = patch["plan"]
-		}
-		raw, _ = json.Marshal(value)
-		_ = json.Unmarshal(raw, &current)
-		previous := map[string]plans.Step{}
-		for _, step := range old.Steps {
-			previous[step.ID] = step
-		}
-		done, newDone := 0, 0
-		promise := ""
-		for _, step := range current.Steps {
-			was := previous[step.ID]
-			if step.Status == "done" {
-				done++
-				if was.Status != "done" {
-					newDone++
-				}
+	if value := p["plan_activity"]; value != nil || containsActivityField(p, "plan") || p["plan"] != nil || patch["plan"] != nil {
+		var change plans.EventChange
+		if value != nil {
+			raw, _ := json.Marshal(value)
+			_ = json.Unmarshal(raw, &change)
+		} else {
+			var old, current plans.Plan
+			raw, _ := json.Marshal(p["before_plan"])
+			_ = json.Unmarshal(raw, &old)
+			value = p["plan"]
+			if value == nil {
+				value = patch["plan"]
 			}
-			if step.Due != was.Due {
-				promise = promiseActivityDetail("due_at", step.Due)
-			}
+			raw, _ = json.Marshal(value)
+			_ = json.Unmarshal(raw, &current)
+			change = plans.SummarizeEventChange(old, current)
 		}
-		detail = fmt.Sprintf("%d/%d steps done", done, len(current.Steps))
-		if promise != "" {
-			detail, impact = promise, "high"
+		detail, impact = fmt.Sprintf("%d/%d steps done", change.Done, change.Total), "normal"
+		if change.DueChanged {
+			detail, impact = promiseActivityDetail("due_at", change.Due), "high"
 		}
-		if newDone > 0 {
+		if change.NewlyDone > 0 {
 			unit := "steps"
-			if newDone == 1 {
+			if change.NewlyDone == 1 {
 				unit = "step"
 			}
-			detail, impact = fmt.Sprintf("%d %s done · %d/%d", newDone, unit, done, len(current.Steps)), "high"
+			detail, impact = fmt.Sprintf("%d %s done · %d/%d", change.NewlyDone, unit, change.Done, change.Total), "high"
 		}
-		return
+		return "updated the plan of", detail, impact
 	}
 	next := activityMap(p["next"])
 	if at := anyString(next["at"]); at != "" {

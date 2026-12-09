@@ -53,7 +53,11 @@ func openPrivateShadowSource(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !strings.HasPrefix(resolved, "/tmp/") {
+	tempRoot, err := filepath.EvalSymlinks("/tmp")
+	if err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(resolved, tempRoot+string(filepath.Separator)) {
 		return nil, fmt.Errorf("source must resolve to a regular SQLite copy under /tmp")
 	}
 	info, err := os.Stat(resolved)
