@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authenticatedAgent } from "../../src/lib/authSession.js";
 import PromoteRulingPanel from "../../src/lib/components/decide/PromoteRulingPanel.svelte";
 import PromoteRulingModal from "../../src/lib/components/inbox/PromoteRulingModal.svelte";
 import ThreadTimeline from "../../src/lib/components/inbox/ThreadTimeline.svelte";
@@ -15,7 +16,16 @@ const claude = {
   wake_state: "online",
 };
 
-afterEach(() => cleanup());
+beforeEach(() => {
+  localStorage.clear();
+  authenticatedAgent.set({ actor_id: "human:alex" });
+});
+
+afterEach(() => {
+  authenticatedAgent.set(null);
+  localStorage.clear();
+  cleanup();
+});
 
 describe("Promote to standing ruling from the Inbox", () => {
   const PROPOSAL = {
@@ -152,6 +162,32 @@ describe("Promote to standing ruling from the Inbox", () => {
     expect(h.client.createStandingRuling.mock.calls[1][0].idempotency_key).toBe(
       firstKey,
     );
+  });
+  it("aborts without sending when pre-send draft persistence fails", async () => {
+    authenticatedAgent.set(null);
+    const h = inboxHarness({ agents: [claude] });
+    const key = h.show({ thread_id: "t4", subject: "S", mailbox: "done" });
+    const view = render(PromoteRulingModal, {
+      props: {
+        rowKey: key,
+        draft: {
+          askRef: "event:ask-2",
+          question: "Merge?",
+          answer: "Yes",
+          kind: "answer",
+        },
+        onClose: vi.fn(),
+      },
+      context: h.context,
+    });
+    await fireEvent.click(
+      view.container.querySelector("[data-promote-submit]"),
+    );
+    expect(await view.findByRole("alert")).toHaveProperty(
+      "textContent",
+      expect.stringMatching(/device storage/i),
+    );
+    expect(h.client.createStandingRuling).not.toHaveBeenCalled();
   });
 });
 

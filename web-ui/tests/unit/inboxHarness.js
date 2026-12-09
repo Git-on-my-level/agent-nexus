@@ -37,7 +37,7 @@ export function inboxHarness({ agents = [], defaultRecipient = "" } = {}) {
       organizationSlug: "acme",
       workspaceSlug: "omi",
       client,
-      scope: "scope",
+      scope: JSON.stringify(["acme", "omi", "human:alex"]),
     }),
     { journal: createSendJournal() },
   );

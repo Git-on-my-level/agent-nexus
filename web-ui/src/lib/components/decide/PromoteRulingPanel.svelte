@@ -129,7 +129,9 @@
     saving = true;
     failure = "";
     try {
-      await savePromoteDraft(scope, draft.askRef, submitted, epoch);
+      await savePromoteDraft(scope, draft.askRef, submitted, epoch, {
+        required: true,
+      });
       if (!alive) return;
       const result = await client.createStandingRuling(
         rulingRequest(draft, key),

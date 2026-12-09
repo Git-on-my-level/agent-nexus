@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { localWorkScope } from "$lib/localWorkScope.js";
+  import { canUseLocalWorkScope, localWorkScope } from "$lib/localWorkScope.js";
   import { localWorkEpoch } from "$lib/localWorkStore.js";
   import {
     ANSWER_MAX,
@@ -51,9 +51,9 @@
 
   function workScope() {
     const wsKey = store.rowByKey?.(rowKey)?.workspaceKey;
-    return (
-      (wsKey ? store.workspace?.(wsKey)?.scope : "") || get(localWorkScope)
-    );
+    const wsScope = wsKey ? store.workspace?.(wsKey)?.scope : "";
+    if (wsScope && canUseLocalWorkScope(wsScope)) return wsScope;
+    return get(localWorkScope);
   }
 
   function checkpoint() {
@@ -105,7 +105,9 @@
     saving = true;
     failure = "";
     try {
-      await savePromoteDraft(scope, draft.askRef, submitted, epoch);
+      await savePromoteDraft(scope, draft.askRef, submitted, epoch, {
+        required: true,
+      });
       if (!alive) return;
       const result = await client.createStandingRuling(
         rulingRequest(draft, key),

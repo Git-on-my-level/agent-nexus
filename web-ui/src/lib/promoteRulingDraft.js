@@ -99,13 +99,31 @@ export async function loadPromoteDraft(scope, askRef) {
   }
 }
 
-export async function savePromoteDraft(scope, askRef, snapshot, epoch) {
+export async function savePromoteDraft(
+  scope,
+  askRef,
+  snapshot,
+  epoch,
+  { required = false } = {},
+) {
   const target = promoteDraftTarget(askRef);
-  if (!target || !scope || !canUseLocalWorkScope(scope)) return false;
+  if (!target || !scope || !canUseLocalWorkScope(scope)) {
+    if (required) {
+      throw new Error(
+        "Sign in before saving a standing ruling so your draft can be saved to device storage.",
+      );
+    }
+    return false;
+  }
   try {
     await saveLocalWork(scope, "draft", target, snapshot, { epoch });
     return true;
   } catch {
+    if (required) {
+      throw new Error(
+        "Your standing ruling couldn’t be saved to device storage before sending. Check browser storage and try again.",
+      );
+    }
     return false;
   }
 }

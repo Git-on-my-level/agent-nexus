@@ -310,6 +310,11 @@ test("/decide/preferences?promote= prefills from the answer and saves", async ({
     "Standing ruling saved: “Merge the calibration?” is answered the same way from now on.",
   );
   expect(rulings).toEqual([
-    { ask_ref: "event:ask-1", kind: "answer", answer: "Merge" },
+    {
+      ask_ref: "event:ask-1",
+      kind: "answer",
+      answer: "Merge",
+      idempotency_key: expect.stringMatching(/^promote-/),
+    },
   ]);
 });
