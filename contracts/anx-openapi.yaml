@@ -15632,7 +15632,8 @@ components:
           enum: [requested, claimed, completed, failed]
         target_handle: { type: string }
         target_actor_id: { type: string }
-        thread_id: { type: string }
+        thread_id: { type: string, description: "Anchor thread of the wake. Read the conversation with inbox_thread_id instead." }
+        inbox_thread_id: { type: string, description: "Inbox thread holding trigger_event_id, for GET /inbox/threads/{thread_id}. Omitted when the trigger event belongs to no inbox thread. Set on the agent's own notification list and wake stream." }
         trigger_event_id: { type: string }
         related_refs:
           type: array

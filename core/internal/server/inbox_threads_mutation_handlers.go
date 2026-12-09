@@ -213,9 +213,19 @@ func handleInboxThreadAction(w http.ResponseWriter, r *http.Request, opts handle
 		handleDecideInboxThread(w, r, opts, store, threadID)
 		return
 	}
-	// The caller must see the thread before any write names it.
+	// The caller must see the thread before any write names it. Replies permit
+	// the owning/requesting agent on recipient-addressed threads; other
+	// management transitions stay restricted to the addressed recipient.
 	end := primitives.InboxPhase(r.Context(), "visibility")
-	st, err := store.GetInboxThread(r.Context(), threadID, inboxReader(r))
+	var (
+		st  primitives.InboxThreadState
+		err error
+	)
+	if action == "reply" {
+		st, err = store.GetInboxThreadReadable(r.Context(), threadID, inboxReader(r))
+	} else {
+		st, err = store.GetInboxThread(r.Context(), threadID, inboxReader(r))
+	}
 	end()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to read inbox thread")

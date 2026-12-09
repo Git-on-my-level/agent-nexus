@@ -61,11 +61,16 @@ func handleAskWakeStream(w http.ResponseWriter, r *http.Request, opts handlerOpt
 			return
 		}
 		cursor = page.Cursor
-		for _, wake := range page.Wakeups {
+		receipts := make([]*agentNotificationItem, len(page.Wakeups))
+		for i, wake := range page.Wakeups {
+			receipts[i] = agentNotificationFromWakeup(wake)
+		}
+		attachInboxThreadIDs(primitives.WithReadTickSnapshot(r.Context()), opts, principal.ActorID, receipts)
+		for i, wake := range page.Wakeups {
 			if primitives.IsAgentHandoffID(wake.WakeupID) && (!includeHandoffs || wake.WorkspaceID != effectiveWorkspaceID(opts.workspaceID)) {
 				continue
 			}
-			b, _ := json.Marshal(map[string]any{"receipt": agentNotificationFromWakeup(wake).toMap()})
+			b, _ := json.Marshal(map[string]any{"receipt": receipts[i].toMap()})
 			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(10 * time.Second))
 			if token := page.Tokens[wake.WakeupID]; token != "" {
 				if _, err = fmt.Fprintf(w, "id: %s\n", token); err != nil {
