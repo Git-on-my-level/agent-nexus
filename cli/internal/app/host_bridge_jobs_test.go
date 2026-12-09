@@ -194,3 +194,92 @@ func TestHostBridgeDisabledWakeDoesNotExecuteRetainedRuntime(t *testing.T) {
 		t.Fatal("disabled runtime fetched packet or claimed wake", unexpected.Load())
 	}
 }
+
+func TestHostBridgeRuntimeDeliversInlineWakeWithoutArtifact(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real process integration")
+	}
+	root, home := t.TempDir(), t.TempDir()
+	var completions atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/artifacts/"):
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"error":{"code":"not_found","message":"artifact not found"}}`)
+		case r.URL.Path == "/agent-wakeups/claim":
+			fmt.Fprint(w, `{}`)
+		case r.URL.Path == "/agent-wakeups/complete":
+			completions.Add(1)
+			fmt.Fprint(w, `{}`)
+		default:
+			t.Errorf("unexpected %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	a, _ := workspaceTestApp(t, home, home, map[string]string{"ANX_CONFIG_DIR": root})
+	_, key, e := ed25519.GenerateKey(nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = hostidentity.SaveAt(root, hostidentity.Host{ID: "host", KeyID: "key", Slug: "fixture", WorkspaceID: "ws", BaseURL: server.URL}, key); e != nil {
+		t.Fatal(e)
+	}
+	dir := filepath.Join(root, "answer-resumes", hostbridge.Namespace(server.URL, "actor"))
+	if e = os.MkdirAll(dir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	captured := filepath.Join(root, "prompt.txt")
+	argvLog := filepath.Join(root, "argv")
+	command := filepath.Join(root, "command")
+	if e = os.WriteFile(command, []byte("#!/bin/sh\ncat > "+integrations.ShellQuote(captured)+"\n"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	agentctl := filepath.Join(root, "agentctl")
+	agentctlBody := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> " + integrations.ShellQuote(argvLog) + "\n" +
+		"if [ \"$1\" = id ]; then printf '%s' '{\"result\":{\"id\":\"execution-fixture\"}}'; exit 0; fi\n" +
+		"if [ \"$1\" != run ]; then cat >/dev/null; exit 0; fi\n" +
+		"while [ $# -gt 0 ]; do if [ \"$1\" = -- ]; then shift; exec \"$@\"; fi; shift; done\n" +
+		"exit 1\n"
+	if e = os.WriteFile(agentctl, []byte(agentctlBody), 0700); e != nil {
+		t.Fatal(e)
+	}
+	cfg := config.Resolved{BaseURL: server.URL, As: "worker", ActorID: "actor", ConfigDir: root, AccessToken: "fixture", Timeout: time.Second, Sources: map[string]string{"base_url": "fixture"}}
+	runtime := hostbridge.Runtime{Argv: []string{command}, CWD: root, Agentctl: agentctl, Adapter: "generic"}
+	item := map[string]any{
+		"wakeup_id":       "wake_inline_reply",
+		"target_actor_id": "actor",
+		"delivery_status": "requested",
+		"thread_id":       "thread-123",
+		"related_refs":    []any{"thread:thread-123", "card:work-item"},
+		"trigger_text":    "human replied: go ahead",
+	}
+	if e = a.deliverRuntimeWake(context.Background(), cfg, dir, runtime, item, nil, time.Second); e != nil {
+		t.Fatalf("inline wake without artifact failed: %v", e)
+	}
+	raw, e := os.ReadFile(captured)
+	if e != nil {
+		t.Fatal(e)
+	}
+	got := string(raw)
+	for _, want := range []string{"Subject: card:work-item", "Thread: thread-123", "Trigger: human replied: go ahead"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("prompt missing %q:\n%s", want, got)
+		}
+	}
+	if completions.Load() != 1 {
+		t.Fatalf("expected 1 completion, got %d", completions.Load())
+	}
+	logged, e := os.ReadFile(argvLog)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !strings.Contains(string(logged), "--label\nanx.card.work-item\n") {
+		t.Fatalf("agentctl run missing card label:\n%s", logged)
+	}
+
+	// A missing artifact with no trigger_text must still fail closed.
+	empty := map[string]any{"wakeup_id": "wake_empty", "target_actor_id": "actor", "delivery_status": "requested"}
+	if e = a.deliverRuntimeWake(context.Background(), cfg, dir, runtime, empty, nil, time.Second); e == nil {
+		t.Fatal("expected missing artifact with empty trigger_text to fail")
+	}
+}

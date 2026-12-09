@@ -204,3 +204,121 @@ func TestPresetRuntimeResolvesRelativeAgentctlPathToAbsolute(t *testing.T) {
 		t.Fatalf("expected absolute agentctl path, got %q", r.Agentctl)
 	}
 }
+
+func TestLinuxUnitWorkingDirectoryIsUnquotedAndRoundTrips(t *testing.T) {
+	for _, home := range []string{"/home/ubuntu", "/home/alice smith/100%work"} {
+		plan, err := UnitFor("linux", home, "/opt/bin/anx", 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantLine := "\nWorkingDirectory=" + strings.ReplaceAll(home, "%", "%%") + "\n"
+		if !strings.Contains(plan.Content, wantLine) {
+			t.Fatalf("expected unquoted WorkingDirectory %q in:\n%s", wantLine, plan.Content)
+		}
+		if strings.Contains(plan.Content, `WorkingDirectory="`) {
+			t.Fatalf("systemd WorkingDirectory must not be quoted:\n%s", plan.Content)
+		}
+		parsed, err := ParseUnit(plan.Path, plan.Kind, []byte(plan.Content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if parsed.CWD != home {
+			t.Fatalf("parsed CWD=%q want %q", parsed.CWD, home)
+		}
+	}
+}
+
+func TestMigrationIgnoresUnrelatedAnxMentioningUnitsAndSymlinks(t *testing.T) {
+	t.Run("darwin-unrelated-anx-symlink", func(t *testing.T) {
+		home := t.TempDir()
+		exe := filepath.Join(home, "anx")
+		dir := filepath.Join(home, "Library", "LaunchAgents")
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(dir, "com.fleet.loop-anx-receipts.plist")
+		if err := os.Symlink("/fixture/do-not-read", link); err != nil {
+			t.Fatal(err)
+		}
+		units, err := ReadUnits(home, "darwin")
+		if err != nil || len(units) != 1 || units[0].Unresolved == "" {
+			t.Fatal(units, err)
+		}
+		if p := PlanMigration(home, exe, os.Getuid(), units, nil); len(p.Blockers) != 0 {
+			t.Fatalf("unrelated symlink blocked cutover: %+v", p.Blockers)
+		}
+		// A live bridge process descending from the symlink still blocks cutover.
+		units[0].PID = 100
+		proc := Process{PID: 100, UID: os.Getuid(), Argv: []string{exe, "--as", "worker", "bridge", "run"}, Executable: exe, CWD: home}
+		if p := PlanMigration(home, exe, os.Getuid(), units, []Process{proc}); len(p.Blockers) == 0 {
+			t.Fatalf("expected live consumer under symlink to block cutover")
+		}
+	})
+
+	t.Run("linux-bridge-symlink-still-blocks", func(t *testing.T) {
+		home := t.TempDir()
+		exe := filepath.Join(home, "anx")
+		dir := filepath.Join(home, ".config", "systemd", "user")
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("/fixture/do-not-read", filepath.Join(dir, "anx-bridge.service")); err != nil {
+			t.Fatal(err)
+		}
+		units, err := ReadUnits(home, "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := PlanMigration(home, exe, os.Getuid(), units, nil); len(p.Blockers) == 0 {
+			t.Fatalf("expected anx-bridge symlink to block cutover")
+		}
+	})
+
+	t.Run("linux-unrelated-services-with-percent-h-and-anx-mentions", func(t *testing.T) {
+		home := t.TempDir()
+		exe := filepath.Join(home, "anx")
+		dir := filepath.Join(home, ".config", "systemd", "user")
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]string{
+			"flow-watchdog.service": `[Unit]
+Description=Report stalled agent work
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/state/flow-watchdog
+Environment=PATH=%h/.local/bin:/usr/bin:/bin
+Environment=ANX_AS=flow-watchdog
+ExecStart=/usr/bin/python3 %h/.local/lib/flow-watchdog/watchdog.py --once
+`,
+			"owner-dashboard.service": `[Unit]
+Description=Publish weekly owners report to anx
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/workspace/project
+Environment=PATH=%h/.local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env bash -lc "python3 tools/dashboard.py --publish"
+`,
+			"owner-liveness.service": `[Unit]
+Description=Check liveness and anx tell its alert_card
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/workspace/project
+Environment=PATH=%h/.local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env bash -lc "python3 tools/owner_liveness.py"
+`,
+		}
+		for name, body := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		units, err := ReadUnits(home, "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := PlanMigration(home, exe, os.Getuid(), units, nil); len(p.Blockers) != 0 {
+			t.Fatalf("unrelated services blocked cutover: %+v", p.Blockers)
+		}
+	})
+}

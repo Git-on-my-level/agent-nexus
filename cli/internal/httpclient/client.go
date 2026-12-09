@@ -3,6 +3,7 @@ package httpclient
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -10,23 +11,97 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	contractsclient "agent-nexus-contracts-go-client/client"
 
 	"agent-nexus-cli/internal/buildinfo"
 	"agent-nexus-cli/internal/config"
+	"agent-nexus-cli/internal/errnorm"
 )
 
 var CLIVersion = buildinfo.Current
 
 var stockTransport = http.DefaultTransport
-var networkTransport = func() *http.Transport {
+var networkTransport = newNetworkTransport()
+var activeHostTransports sync.Map // map[string]*atomic.Pointer[http.Transport]
+
+func newNetworkTransport() *http.Transport {
 	transport := stockTransport.(*http.Transport).Clone()
-	transport.DialContext = (&net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}).DialContext
+	dialer := &net.Dialer{
+		Timeout: connectTimeout,
+		KeepAliveConfig: net.KeepAliveConfig{
+			Enable:   true,
+			Idle:     15 * time.Second,
+			Interval: 5 * time.Second,
+			Count:    3,
+		},
+		Control: dialSocketControl,
+	}
+	transport.DialContext = dialer.DialContext
 	transport.TLSHandshakeTimeout = connectTimeout
 	return transport
-}()
+}
+
+func hostTransportSlot(host string) *atomic.Pointer[http.Transport] {
+	if existing, ok := activeHostTransports.Load(host); ok {
+		return existing.(*atomic.Pointer[http.Transport])
+	}
+	slot := &atomic.Pointer[http.Transport]{}
+	slot.Store(newNetworkTransport())
+	actual, _ := activeHostTransports.LoadOrStore(host, slot)
+	return actual.(*atomic.Pointer[http.Transport])
+}
+
+func currentHostTransport(host string) *http.Transport {
+	return hostTransportSlot(host).Load()
+}
+
+func resetHostTransport(host string, failed *http.Transport) {
+	if failed == nil {
+		return
+	}
+	slot := hostTransportSlot(host)
+	if slot.Load() != failed {
+		return
+	}
+	replacement := newNetworkTransport()
+	if slot.CompareAndSwap(failed, replacement) {
+		failed.CloseIdleConnections()
+	}
+}
+
+func shouldResetTransport(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	switch errnorm.TransportClass(err) {
+	case "timeout", "connection_reset", "connection_closed", "connection_error":
+		return true
+	}
+	return false
+}
+
+// managedTransport scopes pooled http.Transport instances per target host and
+// rotates a host's pool on transport timeouts/resets so a half-open HTTP/2
+// connection cannot keep pinning heartbeats and SSE reconnects onto a dead TCP
+// socket without flushing unrelated hosts' healthy connections.
+type managedTransport struct{}
+
+func (managedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	host := ""
+	if req != nil && req.URL != nil {
+		host = req.URL.Host
+	}
+	tr := currentHostTransport(host)
+	resp, err := tr.RoundTrip(req)
+	if shouldResetTransport(err) {
+		resetHostTransport(host, tr)
+	}
+	return resp, err
+}
 
 type noWriteReplay struct{ base http.RoundTripper }
 
@@ -80,7 +155,7 @@ func New(resolved config.Resolved) (*Client, error) {
 	}
 	transport := http.DefaultTransport
 	if transport == stockTransport {
-		transport = networkTransport
+		transport = managedTransport{}
 	}
 	httpClient := &http.Client{Timeout: timeout, Transport: attributionFallback{base: noWriteReplay{base: transport}}}
 	return &Client{

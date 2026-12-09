@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -186,4 +187,69 @@ func TestSlowNetworkDefaultTimeout(t *testing.T) {
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("slow working network failed: status=%d err=%v", resp.StatusCode, err)
 	}
+}
+
+func TestManagedTransportRotatesAfterTransportFailure(t *testing.T) {
+	srvA := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/drop" {
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+			return
+		}
+		fmt.Fprint(w, `{"ok":true}`)
+	}))
+	defer srvA.Close()
+	srvB := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"ok":true}`)
+	}))
+	defer srvB.Close()
+
+	hostA := mustURLHost(t, srvA.URL)
+	hostB := mustURLHost(t, srvB.URL)
+
+	cA, err := New(config.Resolved{BaseURL: srvA.URL, Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeA := currentHostTransport(hostA)
+	beforeB := currentHostTransport(hostB)
+	if _, err := cA.RawCall(context.Background(), RawRequest{Method: "POST", Path: "/drop"}); err == nil {
+		t.Fatal("expected dropped connection error")
+	}
+	afterA := currentHostTransport(hostA)
+	if afterA == beforeA {
+		t.Fatal("expected transport rotation for hostA after dropped connection")
+	}
+	if currentHostTransport(hostB) != beforeB {
+		t.Fatal("hostA transport failure unexpectedly rotated hostB transport")
+	}
+
+	// Caller-initiated cancellation must not rotate a healthy transport.
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _ = cA.RawCall(canceled, RawRequest{Method: "GET", Path: "/ok"})
+	if currentHostTransport(hostA) != afterA {
+		t.Fatal("caller cancellation unexpectedly rotated transport")
+	}
+
+	// Connection refused must not rotate the transport pool.
+	srvClosed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	closedURL := srvClosed.URL
+	srvClosed.Close()
+	hostClosed := mustURLHost(t, closedURL)
+	beforeClosed := currentHostTransport(hostClosed)
+	cClosed, _ := New(config.Resolved{BaseURL: closedURL, Timeout: 300 * time.Millisecond})
+	_, _ = cClosed.RawCall(context.Background(), RawRequest{Method: "GET", Path: "/ok"})
+	if currentHostTransport(hostClosed) != beforeClosed {
+		t.Fatal("connection_refused unexpectedly rotated transport")
+	}
+}
+
+func mustURLHost(t *testing.T, raw string) string {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		t.Fatalf("parse url %q: %v", raw, err)
+	}
+	return u.Host
 }

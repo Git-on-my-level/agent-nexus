@@ -13,6 +13,7 @@ import (
 	"time"
 
 	hostbridge "agent-nexus-cli/internal/bridge"
+	"agent-nexus-cli/internal/errnorm"
 )
 
 func TestHostBridgeReconnectLogging(t *testing.T) {
@@ -65,6 +66,39 @@ func TestHostBridgeDoctorErrorSanitization(t *testing.T) {
 		text := safeBridgeInspectionError(err)
 		if text == "" || strings.Contains(text, secret) {
 			t.Fatal(text)
+		}
+	}
+}
+
+func TestHostBridgeOpenStreamTimeoutNotSuppressedAndHeartbeatLogged(t *testing.T) {
+	openErr := fmt.Errorf("%w: %w", errWakeStreamOpen, context.DeadlineExceeded)
+	if got := bridgeWakeResult(openErr); got == nil {
+		t.Fatal("OpenStream deadline exceeded was suppressed as healthy reconnect")
+	}
+	if got := bridgeWakeResult(fmt.Errorf("read sse line: %w", context.DeadlineExceeded)); got != nil {
+		t.Fatalf("healthy SSE read expiry was not suppressed: %v", got)
+	}
+
+	if !isRetryableBridgeHeartbeatError(errnorm.Wrap(errnorm.KindNetwork, "request_failed", "host request failed", context.DeadlineExceeded)) {
+		t.Fatal("expected network timeout heartbeat error to be retryable")
+	}
+	if isRetryableBridgeHeartbeatError(errnorm.Wrap(errnorm.KindNetwork, "request_failed", "host request failed", context.Canceled)) {
+		t.Fatal("canceled heartbeat error must not retry")
+	}
+	if isRetryableBridgeHeartbeatError(errnorm.Usage("forbidden", "denied")) {
+		t.Fatal("non-network heartbeat error must not retry")
+	}
+
+	a := newTestApp(t)
+	var out bytes.Buffer
+	a.Stderr = &out
+	a.now = func() time.Time { return time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC) }
+	w := hostbridge.Workspace{ID: "ws_1", HostID: "host_1"}
+	a.logBridgeHeartbeatError(w, errnorm.Wrap(errnorm.KindNetwork, "request_failed", "host request failed", context.DeadlineExceeded))
+	line := out.String()
+	for _, want := range []string{"2026-12-09T15:00:00Z", "job=heartbeat", `workspace="ws_1"`, `host="host_1"`, "code=request_failed", "detail="} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("heartbeat log missing %q: %s", want, line)
 		}
 	}
 }

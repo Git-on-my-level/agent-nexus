@@ -139,6 +139,7 @@ func (a *App) runHostSupervisor(ctx context.Context, requestCfg config.Resolved)
 	shortJobs := make(chan struct{}, 4)
 	sequences := map[string]int64{}
 	var seqMu sync.Mutex
+	var logMu sync.Mutex
 	report := func(ctx context.Context, r hostbridge.Registry) {
 		var reports sync.WaitGroup
 		for _, w := range r.Workspaces {
@@ -148,7 +149,7 @@ func (a *App) runHostSupervisor(ctx context.Context, requestCfg config.Resolved)
 				defer reports.Done()
 				child := *a
 				child.writes = writeTracker{}
-				cfg := config.Resolved{BaseURL: w.BaseURL, ConfigDir: w.ConfigDir, Timeout: 2 * time.Second, Sources: map[string]string{"base_url": "bridge"}}
+				cfg := config.Resolved{BaseURL: w.BaseURL, ConfigDir: w.ConfigDir, Timeout: bridgeHeartbeatTimeout, Sources: map[string]string{"base_url": "bridge"}}
 				snap := health.snapshot()
 				agents := []map[string]any{}
 				for _, agent := range w.Agents {
@@ -162,15 +163,26 @@ func (a *App) runHostSupervisor(ctx context.Context, requestCfg config.Resolved)
 				key := w.BaseURL + "\x00" + w.HostID
 				sum := sha256.Sum256([]byte(incarnation + "\x00" + key))
 				instance := hex.EncodeToString(sum[:16]) // workspace-only incarnation
-				// Each workspace is unique in the registry and only this reporter owns its sequence.
-				seqMu.Lock()
-				seq := sequences[key] + 1
-				sequences[key] = seq
-				seqMu.Unlock()
-				body := map[string]any{"instance_id": instance, "sequence": seq, "config_revision": r.Revision, "version": buildinfo.Current, "agents": agents}
-				deadline, done := context.WithTimeout(ctx, 2*time.Second)
-				defer done()
-				_, reportErr := child.hostBridgeCall(deadline, cfg, w.HostID, "bridge-check-in", "/hosts/"+w.HostID+"/bridge/check-in", body)
+				var reportErr error
+				for attempt := 0; attempt < 2; attempt++ {
+					// Each workspace is unique in the registry and only this reporter owns its sequence.
+					seqMu.Lock()
+					seq := sequences[key] + 1
+					sequences[key] = seq
+					seqMu.Unlock()
+					body := map[string]any{"instance_id": instance, "sequence": seq, "config_revision": r.Revision, "version": buildinfo.Current, "agents": agents}
+					deadline, done := context.WithTimeout(ctx, bridgeHeartbeatTimeout)
+					_, reportErr = child.hostBridgeCall(deadline, cfg, w.HostID, "bridge-check-in", "/hosts/"+w.HostID+"/bridge/check-in", body)
+					done()
+					if reportErr == nil || ctx.Err() != nil || !isRetryableBridgeHeartbeatError(reportErr) {
+						break
+					}
+				}
+				if reportErr != nil && ctx.Err() == nil {
+					logMu.Lock()
+					a.logBridgeHeartbeatError(w, reportErr)
+					logMu.Unlock()
+				}
 				health.Lock()
 				last := health.reports[key]
 				last.Revision = r.Revision
@@ -189,7 +201,6 @@ func (a *App) runHostSupervisor(ctx context.Context, requestCfg config.Resolved)
 	var fileMu sync.Mutex
 	fileCursor := map[string]int{}
 	fileReady := map[string]bool{}
-	var logMu sync.Mutex
 	run := func(ctx context.Context, w hostbridge.Workspace, agent hostbridge.Agent, job string) (runErr error) {
 		defer func() {
 			if runErr != nil && ctx.Err() == nil {
@@ -306,10 +317,25 @@ func (a *App) runHostSupervisor(ctx context.Context, requestCfg config.Resolved)
 	return &commandResult{Data: map[string]any{"stopped": true}}, e
 }
 
+const bridgeHeartbeatTimeout = 10 * time.Second
+
+func isRetryableBridgeHeartbeatError(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	norm := errnorm.Normalize(err)
+	if norm.Kind != errnorm.KindNetwork {
+		return false
+	}
+	class := errnorm.TransportClass(err)
+	return class != "tls" && class != "canceled"
+}
+
 // Normalize only the wake consumer's result: other job/validation deadlines
-// are real errors. SSE expiry is a healthy reconnect, not an internal failure.
+// and OpenStream connection timeouts are real errors. SSE expiry after connect
+// is a healthy reconnect, not an internal failure.
 func bridgeWakeResult(err error) error {
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, errWakeStreamOpen) {
 		return nil
 	}
 	return err
@@ -317,6 +343,10 @@ func bridgeWakeResult(err error) error {
 
 func (a *App) logBridgeJobError(job string, w hostbridge.Workspace, agent hostbridge.Agent, err error) {
 	fmt.Fprintf(a.Stderr, "%s anx bridge: job=%s workspace=%q actor=%q code=%s detail=%q\n", a.clockNow().UTC().Format(time.RFC3339), job, w.ID, agent.ActorID, errnorm.Normalize(err).Code, truncateHook(err.Error(), 256))
+}
+
+func (a *App) logBridgeHeartbeatError(w hostbridge.Workspace, err error) {
+	fmt.Fprintf(a.Stderr, "%s anx bridge: job=heartbeat workspace=%q host=%q code=%s detail=%q\n", a.clockNow().UTC().Format(time.RFC3339), w.ID, w.HostID, errnorm.Normalize(err).Code, truncateHook(err.Error(), 256))
 }
 
 func checkResumeNamespace(dir string, w hostbridge.Workspace, agent hostbridge.Agent) error {

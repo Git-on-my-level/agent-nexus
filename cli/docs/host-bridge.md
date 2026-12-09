@@ -117,12 +117,15 @@ self-reported readiness grants authorization or proves a completed callback.
 services, units or the bridge registry. Identity preflight can refresh existing
 auth caches.
 
-Unrelated malformed unit files do not block discovery. Malformed files whose
-name or bytes mention ANX, an `io.agent-nexus` label, or both `bridge` and `run`
-remain unresolved and block migration, including stopped units. Escaped attribute
-quotes in XML/plist headers are accepted without rewriting command values or the
-original unit snapshot. Real install follows the same preflight before stopping
-anything:
+Unrelated malformed or symlinked unit files do not block discovery, including
+services that only mention ANX in prose, set `ANX_AS` as a CLI client, or carry
+an unrelated name containing `anx`. Unresolved files whose name or bytes show
+bridge consumer indicators (`io.agent-nexus`, `anx-bridge` / `anx-agent-bridge`,
+an `anx-` or `anx.` unit prefix, both `bridge` and `run`, or an `/anx-*` wrapper
+executable path) remain unresolved and block migration, including stopped units.
+Escaped attribute quotes in XML/plist headers are accepted without rewriting
+command values or the original unit snapshot. Real install follows the same
+preflight before stopping anything:
 
 1. Inspect owner-controlled unit files, loaded main PIDs, kernel argv, executable,
    UID, parent ancestry and process start times. Custom wrapper labels are valid;

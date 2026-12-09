@@ -329,16 +329,31 @@ func plistValue(d *xml.Decoder, start xml.StartElement) (any, error) {
 }
 
 var plistHeaders = regexp.MustCompile(`(?s)<\?xml\b.*?\?>|<plist\b[^>]*>`)
+var bridgeWrapperPath = regexp.MustCompile(`(?i)[/\\]anx-[a-z0-9._-]+(?:$|[\s"'<>])`)
 
-// On parse failure, conservatively retain any ANX marker in the filename or
-// bytes (including wrappers/labels), or bridge plus run separated by XML tags
-// or whitespace. These are suspicion, not ownership proof: unresolved matches
-// block cutover even when stopped. Unrelated malformed units are ignored; live
-// consumers are still independently discovered through kernel argv/ancestry.
+// On parse failure or unverified file type, conservatively retain units that
+// show real bridge consumer markers (io.agent-nexus labels/units, anx-bridge /
+// anx-agent-bridge, bridge+run invocations, or /anx-* wrapper executables),
+// without flagging unrelated services that merely mention "anx" in prose,
+// unit names like loop-anx-receipts, or ANX_AS client env vars. Live consumers
+// are still independently discovered through kernel argv/ancestry.
 func possibleBridgeUnit(path string, raw []byte) bool {
-	text := strings.ToLower(filepath.Base(path) + "\n" + string(raw))
-	return strings.Contains(text, "anx") || strings.Contains(text, "io.agent-nexus") ||
-		strings.Contains(text, "bridge") && strings.Contains(text, "run")
+	base := strings.ToLower(filepath.Base(path))
+	if strings.Contains(base, "io.agent-nexus") ||
+		strings.HasPrefix(base, "anx-") ||
+		strings.HasPrefix(base, "anx.") ||
+		(strings.Contains(base, "anx") && strings.Contains(base, "bridge")) {
+		return true
+	}
+	if len(raw) == 0 {
+		return false
+	}
+	body := strings.ToLower(string(raw))
+	return strings.Contains(body, "io.agent-nexus") ||
+		strings.Contains(body, "anx-bridge") ||
+		strings.Contains(body, "anx-agent-bridge") ||
+		(strings.Contains(body, "bridge") && strings.Contains(body, "run")) ||
+		bridgeWrapperPath.MatchString(body)
 }
 
 func ParseUnit(path, kind string, raw []byte) (LegacyUnit, error) {
@@ -419,7 +434,7 @@ func ParseUnit(path, kind string, raw []byte) (LegacyUnit, error) {
 			}
 			u.Argv = args
 		case "Environment":
-			args, e := SplitUnitWords(value)
+			args, e := splitUnitWordsRaw(value)
 			if e != nil {
 				return u, e
 			}
@@ -430,19 +445,19 @@ func ParseUnit(path, kind string, raw []byte) (LegacyUnit, error) {
 					continue
 				}
 				if k == "HOME" || strings.HasPrefix(k, "ANX_") {
-					u.Environment[k] = val
+					expanded, e := expandUnitWord(val)
+					if e != nil {
+						return u, e
+					}
+					u.Environment[k] = expanded
 				}
 			}
 		case "WorkingDirectory":
-			if value == "%h" || value == `"%h"` {
-				u.CWD = "%h"
-				continue
+			cwd, e := parseSystemdWorkingDirectory(value)
+			if e != nil {
+				return u, e
 			}
-			words, e := SplitUnitWords(value)
-			if e != nil || len(words) != 1 {
-				return u, fmt.Errorf("unsupported working directory")
-			}
-			u.CWD = words[0]
+			u.CWD = cwd
 		case "EnvironmentFile":
 			u.Environment["UNRESOLVED_ENV_FILE"] = value
 		}
@@ -450,9 +465,53 @@ func ParseUnit(path, kind string, raw []byte) (LegacyUnit, error) {
 	return u, nil
 }
 
+func parseSystemdWorkingDirectory(value string) (string, error) {
+	v := strings.TrimSpace(value)
+	if v == "%h" || v == `"%h"` {
+		return "%h", nil
+	}
+	if len(v) >= 2 && ((v[0] == '"' && v[len(v)-1] == '"') || (v[0] == '\'' && v[len(v)-1] == '\'')) {
+		words, e := SplitUnitWords(v)
+		if e != nil || len(words) != 1 {
+			return "", fmt.Errorf("unsupported working directory")
+		}
+		return words[0], nil
+	}
+	if v == "" {
+		return "", fmt.Errorf("unsupported working directory")
+	}
+	expanded, e := expandUnitWord(v)
+	if e != nil {
+		return "", fmt.Errorf("unsupported working directory")
+	}
+	return expanded, nil
+}
+
+func expandUnitWord(v string) (string, error) {
+	if strings.Contains(v, "$") || strings.Contains(strings.ReplaceAll(v, "%%", ""), "%") {
+		return "", fmt.Errorf("unresolved unit expansion")
+	}
+	return strings.ReplaceAll(v, "%%", "%"), nil
+}
+
 // Parse unit-file quoting only, not shell syntax/expansion. Ambiguous escapes,
 // variable/specifier substitutions and continuation commands require repair.
 func SplitUnitWords(s string) ([]string, error) {
+	out, e := splitUnitWordsRaw(s)
+	if e != nil {
+		return nil, e
+	}
+	for i, v := range out {
+		expanded, e := expandUnitWord(v)
+		if e != nil {
+			return nil, e
+		}
+		out[i] = expanded
+	}
+	return out, nil
+}
+
+func splitUnitWordsRaw(s string) ([]string, error) {
 	out := []string{}
 	var word strings.Builder
 	quote := rune(0)
@@ -501,12 +560,6 @@ func SplitUnitWords(s string) ([]string, error) {
 	}
 	if active {
 		out = append(out, word.String())
-	}
-	for i, v := range out {
-		if strings.Contains(v, "$") || strings.Contains(strings.ReplaceAll(v, "%%", ""), "%") {
-			return nil, fmt.Errorf("unresolved unit expansion")
-		}
-		out[i] = strings.ReplaceAll(v, "%%", "%")
 	}
 	return out, nil
 }
