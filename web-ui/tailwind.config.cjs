@@ -40,6 +40,8 @@ module.exports = {
       tertiary: "var(--text-tertiary)",
       hairline: "var(--border-subtle)",
       edge: "var(--border-default)",
+      scrim: "var(--scrim)",
+      "on-accent": "var(--on-accent)",
       blue: {
         400: "#60a5fa",
       },

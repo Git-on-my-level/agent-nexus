@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 
 import ContextDrawer from "../../src/lib/components/inbox/ContextDrawer.svelte";
@@ -83,6 +83,35 @@ describe("ContextDrawer", () => {
     });
     expect(view.container.textContent).toContain("ghost on box");
     expect(view.container.textContent).not.toMatch(/actor:/);
+  });
+});
+
+describe("ContextDrawer focus", () => {
+  it("is modal, keeps Tab inside and returns focus to the opener", async () => {
+    const h = inboxHarness();
+    h.show(
+      { thread_id: "t5", subject: "S", mailbox: "inbox" },
+      { context: { ref: "card:y", title: "Y", standing_rulings: [] } },
+    );
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    const view = render(ContextDrawer, {
+      props: { open: true },
+      context: h.context,
+    });
+    const drawer = view.getByRole("dialog", { name: "Initiative context" });
+    expect(drawer.getAttribute("aria-modal")).toBe("true");
+    const stops = [...drawer.querySelectorAll("button, a[href]")];
+    expect(stops).toContain(document.activeElement);
+    stops.at(-1).focus();
+    await fireEvent.keyDown(stops.at(-1), { key: "Tab" });
+    expect(document.activeElement).toBe(stops[0]);
+    await fireEvent.keyDown(stops[0], { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(stops.at(-1));
+    await view.rerender({ open: false });
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
   });
 });
 

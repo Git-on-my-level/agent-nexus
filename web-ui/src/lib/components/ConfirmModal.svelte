@@ -26,9 +26,7 @@
   let confirmVariant = $derived(
     variant === "warning" ? "secondary" : "destructive",
   );
-  let confirmClass = $derived(
-    variant === "warning" ? "border-warn bg-warn text-white hover:bg-warn" : "",
-  );
+  let confirmClass = $derived(variant === "warning" ? "confirm-go-warn" : "");
 
   let needsTyped = $derived(typedConfirmation.length > 0);
   let typedMatch = $derived(
@@ -161,7 +159,7 @@
   .confirm-overlay {
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--scrim);
     backdrop-filter: blur(2px);
   }
 
@@ -238,6 +236,19 @@
 
   .confirm-typed-input:focus {
     border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--focus-ring);
+  }
+
+  /* Warning confirm: the readable amber with the surface colour on it, so
+     the label clears AA in both themes (white on the solid amber did not). */
+  .confirm-panel :global(.confirm-go-warn),
+  .confirm-panel :global(.confirm-go-warn:hover) {
+    border-color: var(--status-warn);
+    background: var(--status-warn);
+    color: var(--bg-surface);
+  }
+  .confirm-panel :global(.confirm-go-warn:hover:not(:disabled)) {
+    filter: brightness(1.08);
   }
 
   .confirm-actions {

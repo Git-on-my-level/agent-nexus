@@ -33,7 +33,7 @@
 
   let variantClass = $derived(
     variant === "primary"
-      ? "bg-accent-solid text-white hover:bg-accent"
+      ? "bg-accent-solid text-on-accent hover:bg-accent"
       : variant === "secondary"
         ? "border border-line bg-transparent text-fg hover:bg-panel-hover"
         : variant === "ghost"

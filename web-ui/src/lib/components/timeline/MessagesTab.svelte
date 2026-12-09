@@ -1386,7 +1386,7 @@
           />
         </label>
         <button
-          class="cursor-pointer rounded bg-accent-solid px-3 py-1 text-micro font-medium text-white hover:bg-accent disabled:opacity-50"
+          class="cursor-pointer rounded bg-accent-solid px-3 py-1 text-micro font-medium text-on-accent hover:bg-accent disabled:opacity-50"
           disabled={!canPost}
           type="submit"
         >

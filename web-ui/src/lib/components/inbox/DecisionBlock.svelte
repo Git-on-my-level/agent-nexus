@@ -119,6 +119,21 @@
     );
   }
 
+  /** Arrow keys walk the options, as a radiogroup promises. */
+  function onOptionsKeydown(event) {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[
+      event.key
+    ];
+    if (!step || event.metaKey || event.ctrlKey || event.altKey) return;
+    const list = [
+      ...(ownOptions?.querySelectorAll('[role="radio"]:not(:disabled)') ?? []),
+    ];
+    const at = list.indexOf(document.activeElement);
+    if (at < 0) return;
+    event.preventDefault();
+    list[(at + step + list.length) % list.length].focus();
+  }
+
   function handOff(id, name) {
     if (!handoff) return;
     void actions.pick(
@@ -227,7 +242,9 @@
         class="decision-options"
         role="radiogroup"
         aria-label="Options"
+        tabindex="-1"
         bind:this={ownOptions}
+        onkeydown={onOptionsKeydown}
       >
         {#each options as o, i (i)}
           {@const chosen = chosenIndex === i}

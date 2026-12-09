@@ -60,10 +60,35 @@
     /risk|block|stuck|late/i.test(String(ctx?.state ?? "")),
   );
   let closeBtn = $state(null);
+  let panel = $state(null);
 
+  // Focus moves in on open and goes back to the opener on close, so Escape
+  // or the scrim never strands the keyboard on an inert panel.
   $effect(() => {
-    if (open) closeBtn?.focus({ preventScroll: true });
+    if (!open) return;
+    const opener = document.activeElement;
+    closeBtn?.focus({ preventScroll: true });
+    return () => {
+      if (opener instanceof HTMLElement && document.contains(opener))
+        opener.focus({ preventScroll: true });
+    };
   });
+
+  /** Tab stays inside the drawer while it is open. */
+  function onKeydown(event) {
+    if (event.key !== "Tab" || !panel) return;
+    const list = [...panel.querySelectorAll("button:not(:disabled), a[href]")];
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 
   function openSibling(t) {
     if (!row) return;
@@ -84,9 +109,13 @@
   class:is-open={open}
   data-component="ContextDrawer"
   role="dialog"
+  aria-modal="true"
   aria-label="Initiative context"
   aria-hidden={!open}
   inert={!open}
+  tabindex="-1"
+  bind:this={panel}
+  onkeydown={onKeydown}
 >
   {#if ctx}
     <div class="context-drawer-top">
