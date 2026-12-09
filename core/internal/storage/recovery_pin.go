@@ -127,8 +127,10 @@ func readRecoveryPinStatus(ctx context.Context, q queryRower, phase2 bool) (Reco
 			return status, err
 		}
 	}
-	// A brand-new or interrupted first boot has not recorded the Release A
-	// private-access index, so it has no established data to roll back to.
+	// A brand-new or interrupted first boot has neither recorded the Release A
+	// private-access index nor accumulated user data, so it has nothing to roll
+	// back to. A populated pre-Release-A backup lacks ra_private_migration but
+	// still has workspace data and must require a pin before Phase 2 runs.
 	releaseA, err := sqliteTableExists(ctx, q, "ra_private_migration")
 	if err != nil {
 		return status, err
@@ -138,7 +140,14 @@ func readRecoveryPinStatus(ctx context.Context, q queryRower, phase2 bool) (Reco
 			return status, err
 		}
 	}
-	status.Exempt = !releaseA
+	hasData := false
+	if !releaseA {
+		hasData, err = hasEstablishedWorkspaceData(ctx, q)
+		if err != nil {
+			return status, err
+		}
+	}
+	status.Exempt = !releaseA && !hasData
 	pin, claim, err := readRecoveryPinRows(ctx, q)
 	if err != nil {
 		return status, err
@@ -152,8 +161,6 @@ func readRecoveryPinStatus(ctx context.Context, q queryRower, phase2 bool) (Reco
 		status.Stale = !status.Pinned
 	}
 	switch {
-	case !phase2:
-		status.Reason = "phase2-disabled"
 	case migrated:
 		status.Reason = "phase2-applied"
 	case status.Exempt:
@@ -172,6 +179,29 @@ func readRecoveryPinStatus(ctx context.Context, q queryRower, phase2 bool) (Reco
 		}
 	}
 	return status, nil
+}
+
+// hasEstablishedWorkspaceData reports whether any core user-data table exists
+// and contains at least one row. Used so a restored pre-Release-A backup is
+// never treated as an empty or interrupted first boot.
+func hasEstablishedWorkspaceData(ctx context.Context, q queryRower) (bool, error) {
+	for _, table := range []string{"events", "threads", "documents", "artifacts", "actors"} {
+		exists, err := sqliteTableExists(ctx, q, table)
+		if err != nil {
+			return false, err
+		}
+		if !exists {
+			continue
+		}
+		var populated bool
+		if err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+table+`)`).Scan(&populated); err != nil {
+			return false, err
+		}
+		if populated {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s RecoveryPinStatus) err() error {

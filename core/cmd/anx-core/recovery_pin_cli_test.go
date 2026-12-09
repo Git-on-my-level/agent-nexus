@@ -44,11 +44,12 @@ func TestStorageMaintenanceRecoveryPinCLI(t *testing.T) {
 			t.Fatalf("pin-status --json lacks %q: %s", key, out)
 		}
 	}
-	// Phase 2 is off on main: the gate is inert and nothing is required.
-	if status["required"] != false || status["exempt"] != false || status["reason"] != "phase2-disabled" {
+	// Phase 2 is off on main (phase2_enabled=false), while required/reason
+	// report what a Phase-2-enabled build will require for hosted dry-runs.
+	if status["phase2_enabled"] != false || status["required"] != true || status["exempt"] != false || status["reason"] != "unpinned" {
 		t.Fatalf("inert status: %s", out)
 	}
-	if code, out, _ := run("pin-status"); code != 0 || !strings.Contains(out, "required=false") {
+	if code, out, _ := run("pin-status"); code != 0 || !strings.Contains(out, "required=true") {
 		t.Fatalf("pin-status text exit=%d out=%s", code, out)
 	}
 

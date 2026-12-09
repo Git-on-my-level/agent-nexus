@@ -78,7 +78,10 @@ func pinRecovery(t *testing.T, root string, restored bool) (RecoveryPinResult, e
 func TestRecoveryPinStatusInertWhilePhase2Disabled(t *testing.T) {
 	root := establishedPinWorkspace(t)
 	status := pinStatus(t, root, false)
-	if status.Required || status.Pinned || status.Exempt || status.Reason != "phase2-disabled" || status.LedgerMax == 0 {
+	// F2: Even while Phase 2 is disabled, pin-status reports what an enabled
+	// build would require (so hosted updater dry-runs can see unpinned
+	// workspaces), while phase2_enabled=false and startup remains inert.
+	if status.Phase2Enabled || !status.Required || status.Pinned || status.Exempt || status.Reason != "unpinned" || status.LedgerMax == 0 {
 		t.Fatalf("inert status = %+v", status)
 	}
 	scopeMust(t, enforcePin(t, root, false))
@@ -92,7 +95,7 @@ func TestRecoveryPinStatusInertWhilePhase2Disabled(t *testing.T) {
 }
 
 func TestRecoveryPinStatusExemptsWorkspacesWithoutReleaseAIndex(t *testing.T) {
-	t.Run("released workspace without index", func(t *testing.T) {
+	t.Run("empty workspace without index", func(t *testing.T) {
 		root := establishedPinWorkspace(t)
 		execPinDB(t, root, `DROP TABLE ra_private_migration`)
 		status := pinStatus(t, root, true)
@@ -100,6 +103,17 @@ func TestRecoveryPinStatusExemptsWorkspacesWithoutReleaseAIndex(t *testing.T) {
 			t.Fatalf("status = %+v", status)
 		}
 		scopeMust(t, enforcePin(t, root, true))
+	})
+	t.Run("populated pre-Release-A backup requires pin", func(t *testing.T) {
+		root := establishedPinWorkspace(t)
+		execPinDB(t, root, `DROP TABLE ra_private_migration; INSERT INTO threads(id,updated_at,updated_by,body_json) VALUES('t-legacy','2026-01-01T00:00:00Z','owner','{}')`)
+		status := pinStatus(t, root, true)
+		if status.Exempt || !status.Required || status.Reason != "unpinned" {
+			t.Fatalf("populated pre-Release-A status = %+v", status)
+		}
+		if err := enforcePin(t, root, true); !errors.Is(err, errPrePhase2RecoveryUnpinned) {
+			t.Fatalf("populated pre-Release-A enforce: %v", err)
+		}
 	})
 	t.Run("interrupted first boot", func(t *testing.T) {
 		root := t.TempDir()
@@ -157,7 +171,7 @@ func TestRecoveryPinRequiredPinnedStaleAndClaimed(t *testing.T) {
 	if err := enforcePin(t, root, true); !errors.Is(err, errPrePhase2RecoveryStale) {
 		t.Fatalf("stale enforce: %v", err)
 	}
-	if inert := pinStatus(t, root, false); inert.Required || !inert.Stale {
+	if inert := pinStatus(t, root, false); inert.Phase2Enabled || !inert.Required || !inert.Stale || inert.Reason != "stale-pin" {
 		t.Fatalf("inert stale status = %+v", inert)
 	}
 
