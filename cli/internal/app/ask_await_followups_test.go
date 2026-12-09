@@ -108,6 +108,20 @@ func TestAwaitStopOnFollowupReturnsTheReply(t *testing.T) {
 	}
 }
 
+func TestAwaitStopOnFollowupTextModePrintsReplyAndNext(t *testing.T) {
+	var acks atomic.Int32
+	server := followupAskServer(t, "", &acks)
+	defer server.Close()
+	a, out := dailyTestApp(t, server.URL)
+	if exit := a.Run([]string{"--as", "worker", "await", "event:ask-1", "--stop-on-followup", "--timeout", "2s"}); exit != 0 {
+		t.Fatalf("exit=%d: %s", exit, out.String())
+	}
+	text := out.String()
+	if !strings.Contains(text, "Use eu-west instead.") || !strings.Contains(text, "next anx reply thread:ask-1") {
+		t.Fatalf("text mode stop-on-followup missing reply or next hint: %q", text)
+	}
+}
+
 func TestAwaitStopOnFollowupUsage(t *testing.T) {
 	for _, args := range [][]string{
 		{"await", "--answers", "--stop-on-followup"},

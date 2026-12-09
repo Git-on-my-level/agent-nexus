@@ -242,7 +242,7 @@
     "../resourceaccess/private_access_runtime.go:planRead": "de8e696cda5829bf26627e699afc2c1b3b8a13b2397fe59b1146358dfe6ddbf2",
     "../resourceaccess/private_access_runtime.go:type:PrivateAccessCompareStatus": "4c53620a5a0a4d1c9265f35704f1eb181d5731b8b78704cff97ce0976dac5a91",
     "../resourceaccess/sql_values.go:StructuredSQLArguments": "d0882cecd639fdb50aae4b7ae71093cbd6187c54688b7908b267d0af97ec2b89",
-    "../server/ask_outcome_handlers.go:handleAskOutcome": "90f2aeb4fe1c4fc50d4fa8913eb0953e5d9b39c6b0a0309cbce492660374fbd5",
+    "../server/ask_outcome_handlers.go:handleAskOutcome": "4b4355da243840d0e3ff195ce90eb56192a2f7c6803db7afbd8a57a9a63db6f8",
     "../server/auth_admin_handlers.go:mountAuthAccessRoutes": "4c1eaaae5589b17970e02feaf5b392b20ade3f83bb5b3e4ea4566b54dc24e654",
     "../server/auth_contention.go:hostCeremonyError": "d44ae2c7a7753ac876b15ede4d9089893e806384f9fd8da7489e449cf2f51172",
     "../server/auth_handlers.go:handleIssueAuthToken": "3586d2a04aebdc6009e510f4174dedbfc90cfc972d593550717432b3f158c085",

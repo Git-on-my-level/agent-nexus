@@ -42,6 +42,10 @@ type askOutcomeStore interface {
 	AskOutcome(context.Context, string) (map[string]any, error)
 }
 
+type askFollowupLoader interface {
+	LoadAskFollowups(context.Context, []string) (map[string]primitives.AskFollowups, error)
+}
+
 func handleAskOutcome(w http.ResponseWriter, r *http.Request, opts handlerOptions, streaming bool) {
 	prefix := "/asks/"
 	if streaming {
@@ -106,7 +110,7 @@ func handleAskOutcome(w http.ResponseWriter, r *http.Request, opts handlerOption
 		return
 	}
 	// Replies already in the first outcome are not repeated as followups.
-	lastReply := latestAskFollowupID(outcome)
+	seen := newAskFollowupTracker(outcome)
 	tick := time.NewTicker(opts.streamPollInterval)
 	defer tick.Stop()
 	keepalive := time.NewTicker(15 * time.Second)
@@ -127,29 +131,89 @@ func handleAskOutcome(w http.ResponseWriter, r *http.Request, opts handlerOption
 				write("error", map[string]any{"code": "not_found"})
 				return
 			}
-			if !write("outcome", outcome) || outcome["status"] != "open" {
+			if outcome["status"] != "open" {
+				// Emit any unseen follow-ups posted before the ask became terminal.
+				if loader, ok := store.(askFollowupLoader); ok {
+					if loaded, loadErr := loader.LoadAskFollowups(primitives.WithReadTickSnapshot(r.Context()), []string{id}); loadErr == nil {
+						if f, found := loaded[id]; found {
+							tmp := map[string]any{"ask_id": outcome["ask_id"]}
+							f.Attach(tmp)
+							for _, reply := range seen.collect(tmp) {
+								if !write("followup", reply) {
+									return
+								}
+							}
+						}
+					}
+				}
+				write("outcome", outcome)
 				return
 			}
-			for _, reply := range newAskFollowups(outcome, lastReply) {
+			if !write("outcome", outcome) {
+				return
+			}
+			for _, reply := range seen.collect(outcome) {
 				if !write("followup", reply) {
 					return
 				}
-				lastReply = anyString(reply["event_id"])
 			}
 		}
 	}
 }
 
-// latestAskFollowupID is the newest human reply already shown for an ask.
-func latestAskFollowupID(outcome map[string]any) string {
-	latest, _ := outcome["latest_human_reply"].(map[string]any)
-	return anyString(latest["event_id"])
+// askFollowupTracker remembers emitted reply IDs and the high-water timestamp
+// for the lifetime of one SSE stream so replies that scroll out of the bounded
+// five-reply window (or vanish under a scope change) are never replayed.
+type askFollowupTracker struct {
+	seen    map[string]bool
+	lastAt  time.Time
+	hasLast bool
 }
 
-// newAskFollowups returns the replies after lastID, oldest first, each with
-// the ask and thread refs so a consumer can answer on the thread. When lastID
-// has scrolled out of the bounded reply window, every listed reply is new.
-func newAskFollowups(outcome map[string]any, lastID string) []map[string]any {
+func newAskFollowupTracker(outcome map[string]any) *askFollowupTracker {
+	t := &askFollowupTracker{seen: map[string]bool{}}
+	for _, reply := range extractAskFollowupReplies(outcome) {
+		t.mark(reply)
+	}
+	return t
+}
+
+func (t *askFollowupTracker) mark(reply map[string]any) {
+	if id := anyString(reply["event_id"]); id != "" {
+		t.seen[id] = true
+	}
+	if at, err := time.Parse(time.RFC3339Nano, anyString(reply["at"])); err == nil {
+		if !t.hasLast || at.After(t.lastAt) {
+			t.lastAt = at
+			t.hasLast = true
+		}
+	}
+}
+
+func (t *askFollowupTracker) collect(outcome map[string]any) []map[string]any {
+	out := []map[string]any{}
+	for _, reply := range extractAskFollowupReplies(outcome) {
+		id := anyString(reply["event_id"])
+		if id == "" || t.seen[id] {
+			continue
+		}
+		if t.hasLast {
+			if at, err := time.Parse(time.RFC3339Nano, anyString(reply["at"])); err == nil && at.Before(t.lastAt) {
+				t.seen[id] = true
+				continue
+			}
+		}
+		t.mark(reply)
+		event := map[string]any{"ask_id": outcome["ask_id"], "inbox_thread_ref": outcome["inbox_thread_ref"]}
+		for k, v := range reply {
+			event[k] = v
+		}
+		out = append(out, event)
+	}
+	return out
+}
+
+func extractAskFollowupReplies(outcome map[string]any) []map[string]any {
 	var replies []map[string]any
 	switch list := outcome["human_replies"].(type) {
 	case []map[string]any:
@@ -161,19 +225,5 @@ func newAskFollowups(outcome map[string]any, lastID string) []map[string]any {
 			}
 		}
 	}
-	start := 0
-	for i, reply := range replies {
-		if lastID != "" && anyString(reply["event_id"]) == lastID {
-			start = i + 1
-		}
-	}
-	out := []map[string]any{}
-	for _, reply := range replies[start:] {
-		event := map[string]any{"ask_id": outcome["ask_id"], "inbox_thread_ref": outcome["inbox_thread_ref"]}
-		for k, v := range reply {
-			event[k] = v
-		}
-		out = append(out, event)
-	}
-	return out
+	return replies
 }

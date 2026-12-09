@@ -57,12 +57,7 @@ func (f *awaitFollowups) observe(reply map[string]any) {
 	f.pending = append(f.pending, out)
 }
 
-// noticeAwaitFollowup prints one concise text-mode notice on stderr; stdout
-// keeps only the final result and exit codes are unchanged.
-func (a *App) noticeAwaitFollowup(reply map[string]any, earlier bool) {
-	if a == nil || a.Stderr == nil {
-		return
-	}
+func formatAwaitFollowupNotice(reply map[string]any, earlier bool) string {
 	lead := "followup"
 	if earlier {
 		lead = "followup earlier=true"
@@ -72,7 +67,16 @@ func (a *App) noticeAwaitFollowup(reply map[string]any, earlier bool) {
 	if ref := anyString(reply["inbox_thread_ref"]); ref != "" {
 		line += fmt.Sprintf("next anx reply %s \"<message>\"\n", ref)
 	}
-	a.writeOutput(a.Stderr, line)
+	return line
+}
+
+// noticeAwaitFollowup prints one concise text-mode notice on stderr; stdout
+// keeps only the final result and exit codes are unchanged.
+func (a *App) noticeAwaitFollowup(reply map[string]any, earlier bool) {
+	if a == nil || a.Stderr == nil {
+		return
+	}
+	a.writeOutput(a.Stderr, formatAwaitFollowupNotice(reply, earlier))
 }
 
 func awaitFollowupExcerpt(text string) string {
@@ -88,8 +92,10 @@ func awaitFollowupExcerpt(text string) string {
 func awaitFollowupResult(target string, replies []map[string]any) *commandResult {
 	latest := replies[len(replies)-1]
 	out := map[string]any{"ask_id": target, "status": "open", "stopped_on": "followup", "followup": latest, "followups": replies}
+	res := &commandResult{Data: out}
 	if ref := anyString(latest["inbox_thread_ref"]); ref != "" {
 		out["inbox_thread_ref"] = ref
+		res.NextActions = append(res.NextActions, action("Reply to follow-up", "anx", "reply", ref, "<message>"))
 	}
-	return &commandResult{Data: out}
+	return res
 }

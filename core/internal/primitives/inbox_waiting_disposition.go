@@ -37,16 +37,17 @@ func InboxDeliveryAwareEnabled() bool {
 // enabled, ready wake jobs on unrevoked hosts, for an unrevoked agent whose
 // persona is neither archived nor excluded, plus a hostless agent's legacy
 // wake registration expiry. One agent has few rows.
-const requesterBridgeExpirySQL = `SELECT p.expires_at FROM agents a
+const requesterBridgeExpirySQL = `SELECT expires_at FROM (
+ SELECT p.expires_at AS expires_at FROM agents a
  JOIN host_agents ha ON ha.agent_id=a.id
  JOIN hosts h ON h.id=ha.host_id
  JOIN host_bridge_jobs j ON j.host_id=ha.host_id AND j.actor_id=a.actor_id AND j.kind='wake' AND j.enabled=1 AND j.ready=1
  JOIN host_bridge_presence p ON p.host_id=ha.host_id
  WHERE a.actor_id=? AND COALESCE(a.revoked_at,'')='' AND COALESCE(ha.archived_at,'')='' AND COALESCE(h.revoked_at,'')=''
  AND NOT EXISTS(SELECT 1 FROM host_exclusions hx WHERE hx.host_id=ha.host_id AND hx.name=ha.name)
- UNION ALL SELECT COALESCE(json_extract(a.metadata_json,'$.wake_registration.bridge_expires_at'),'') FROM agents a
+ UNION ALL SELECT COALESCE(json_extract(a.metadata_json,'$.wake_registration.bridge_expires_at'),'') AS expires_at FROM agents a
  WHERE a.actor_id=? AND COALESCE(a.revoked_at,'')='' AND NOT EXISTS(SELECT 1 FROM host_agents ha WHERE ha.agent_id=a.id)
- LIMIT 8`
+) ORDER BY expires_at DESC LIMIT 32`
 
 // requesterWebhookOnlineSQL matches commandcenter's webhookOnlineSQL: an
 // enabled standing webhook of an unrevoked, unarchived, non-excluded agent.

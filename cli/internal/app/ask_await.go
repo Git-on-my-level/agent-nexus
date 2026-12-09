@@ -165,8 +165,15 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 		// above made no subscription and sends no receipt.
 		a.ackAwaitDelivery(finalCtx, cfg, target, subscription, out)
 		return awaitAskOutcomeResult(target, out)
-	} else if followups.observeOutcome(out); stopOnFollowup && len(followups.pending) > 0 {
-		return awaitFollowupResult(target, followups.pending), nil
+	} else if followups.observeOutcome(out); len(followups.pending) > 0 {
+		if stopOnFollowup {
+			return awaitFollowupResult(target, followups.pending), nil
+		}
+		if !cfg.JSON {
+			for _, reply := range followups.pending {
+				a.noticeAwaitFollowup(reply, false)
+			}
+		}
 	}
 	return nil, errnorm.New(errnorm.KindNetwork, "timeout", "await timed out")
 }
