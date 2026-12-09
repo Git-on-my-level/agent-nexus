@@ -969,6 +969,7 @@
     },
     "human_attention_request_resolutions": {
       "actor_id": "internal:delivery",
+      "answer_disposition": "internal:delivery",
       "created_at": "internal:delivery",
       "request_event_id": "internal:delivery",
       "resolution_event_id": "internal:delivery",

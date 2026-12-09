@@ -129,6 +129,9 @@ func (s *Store) Brief(ctx context.Context, reader BriefReader, now time.Time) (m
 	if err = b.outcomeSections(result); err != nil {
 		return nil, err
 	}
+	if err = b.yourAskFollowups(yourAsks); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 

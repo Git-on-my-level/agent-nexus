@@ -17,7 +17,7 @@ import (
 	"agent-nexus-cli/internal/streaming"
 )
 
-func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target string, timeout time.Duration) (*commandResult, error) {
+func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target string, timeout time.Duration, stopOnFollowup bool) (*commandResult, error) {
 	// The tail of the await budget is reserved for the durable decision read,
 	// so a starved stream can never push the whole command past --timeout.
 	reserve := 2 * time.Second
@@ -44,6 +44,15 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 	if out := commandResultBody(current); anyString(out["status"]) != "open" {
 		return awaitAskOutcomeResult(target, out)
 	}
+	// Replies already on the ask are reported once now; only later ones are
+	// followups that --stop-on-followup returns.
+	followups := newAwaitFollowups(target, commandResultBody(current))
+	if !cfg.JSON {
+		for _, reply := range followups.pending {
+			a.noticeAwaitFollowup(reply, true)
+		}
+	}
+	followups.pending = nil
 	subscription := ""
 	// Subscribing is idempotent per await label, so it may be repeated through an outage.
 	sub, err := retryTransientRead(awaitCtx, func() (*commandResult, error) {
@@ -91,28 +100,38 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 					resp.Body.Close()
 					return nil, errnorm.New(errnorm.KindRemote, "not_found", "ask is no longer accessible")
 				}
-				if ev.Type != "outcome" {
+				if ev.Type != "outcome" && ev.Type != "followup" {
 					continue
 				}
 				var out map[string]any
 				if json.Unmarshal([]byte(ev.Data), &out) != nil {
 					continue
 				}
-				status := anyString(out["status"])
-				if status == "open" {
+				// A followup never ends the wait unless asked to; outcomes also
+				// carry replies, which covers any posted across a reconnect.
+				if ev.Type == "followup" {
+					followups.observe(out)
+				} else if anyString(out["status"]) == "open" {
+					followups.observeOutcome(out)
+				}
+				if len(followups.pending) > 0 {
+					pending := followups.pending
+					followups.pending = nil
+					if stopOnFollowup {
+						resp.Body.Close()
+						return awaitFollowupResult(target, pending), nil
+					}
+					if !cfg.JSON {
+						for _, reply := range pending {
+							a.noticeAwaitFollowup(reply, false)
+						}
+					}
+				}
+				if ev.Type != "outcome" || anyString(out["status"]) == "open" {
 					continue
 				}
 				resp.Body.Close()
-				// Reversible curation is visible to status readers, but owns no
-				// answer delivery receipt or continuation acknowledgement.
-				if status != "withdrawn_as_stale" {
-					_, ackErr := a.invokeRawJSON(awaitCtx, cfg, "await delivery", "POST", "/asks/"+url.PathEscape(strings.TrimPrefix(target, "event:"))+"/delivery", map[string]any{"subscription_id": subscription, "state": "delivered", "attempts": 1})
-					if ackErr != nil {
-						out["delivery_acknowledged"] = false
-					} else {
-						out["delivery_acknowledged"] = true
-					}
-				}
+				a.ackAwaitDelivery(awaitCtx, cfg, target, subscription, out)
 				return awaitAskOutcomeResult(target, out)
 			}
 			resp.Body.Close()
@@ -141,9 +160,26 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 		return nil, err
 	}
 	if out := commandResultBody(current); anyString(out["status"]) != "open" {
+		// The answer was picked up by this read, not the stream: acknowledge
+		// it so a waiting_pickup thread closes. The initial GET-only path
+		// above made no subscription and sends no receipt.
+		a.ackAwaitDelivery(finalCtx, cfg, target, subscription, out)
 		return awaitAskOutcomeResult(target, out)
+	} else if followups.observeOutcome(out); stopOnFollowup && len(followups.pending) > 0 {
+		return awaitFollowupResult(target, followups.pending), nil
 	}
 	return nil, errnorm.New(errnorm.KindNetwork, "timeout", "await timed out")
+}
+
+// ackAwaitDelivery records this await's delivery receipt for a terminal
+// outcome. Reversible curation is visible to status readers, but owns no
+// answer delivery receipt or continuation acknowledgement.
+func (a *App) ackAwaitDelivery(ctx context.Context, cfg config.Resolved, target, subscription string, out map[string]any) {
+	if subscription == "" || anyString(out["status"]) == "open" || anyString(out["status"]) == "withdrawn_as_stale" {
+		return
+	}
+	_, ackErr := a.invokeRawJSON(ctx, cfg, "await delivery", "POST", "/asks/"+url.PathEscape(strings.TrimPrefix(target, "event:"))+"/delivery", map[string]any{"subscription_id": subscription, "state": "delivered", "attempts": 1})
+	out["delivery_acknowledged"] = ackErr == nil
 }
 
 func awaitAskOutcomeResult(target string, out map[string]any) (*commandResult, error) {

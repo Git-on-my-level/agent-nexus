@@ -58,7 +58,9 @@ func TestInboxThreadsAskDecideReplyResolveLifecycle(t *testing.T) {
 	requireIntegrationTest(t)
 	f := newRespondManyFixture(t, "threads", authIntegrationOptions{})
 	base, human := f.env.server.URL, f.human.AccessToken
-	item := f.fileAsk("Ship the migration?", map[string]any{"delivery": "immediate"})
+	// An await ask keeps its answered thread waiting for pickup, so the
+	// lifecycle below can continue with the agent on the same thread.
+	item := f.fileAsk("Ship the migration?", map[string]any{"delivery": "await"})
 	threadID := inboxAskEventID(t, f, item)
 
 	list := inboxThreadList(t, f, human, "inbox")

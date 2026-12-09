@@ -247,13 +247,14 @@ func (a *App) runAwait(ctx context.Context, args []string, cfg config.Resolved) 
 	leading, rest := splitLeadingPositionals(args)
 	fs := newSilentFlagSet("await")
 	var until, timeout, settle, deadlineFlag trackedString
-	var answers, all trackedBool
+	var answers, all, stopOnFollowup trackedBool
 	fs.Var(&until, "until", "answered or state=<phase>")
 	fs.Var(&timeout, "timeout", "Maximum wait duration, default 30m")
 	fs.Var(&deadlineFlag, "deadline", "Wait until this absolute time (RFC3339, or YYYY-MM-DD for the whole UTC day); exits 14 deadline_reached with no answer")
 	fs.Var(&answers, "answers", "Wait for answers to this session's asks that it has not been handed yet")
 	fs.Var(&settle, "settle", "With --answers: how long to keep collecting after an answer while asks stay open, default 20s")
 	fs.Var(&all, "all", "With --answers: include asks filed by other sessions of this agent")
+	fs.Var(&stopOnFollowup, "stop-on-followup", "Return (exit 0, status open) when a human replies on the still-open ask instead of only printing a notice")
 	if err := fs.Parse(rest); err != nil {
 		return nil, errnorm.Usage("invalid_flags", err.Error())
 	}
@@ -261,6 +262,9 @@ func (a *App) runAwait(ctx context.Context, args []string, cfg config.Resolved) 
 	deadline, hasDeadline, err := parseAwaitDeadline(deadlineFlag, timeout.set, a.clockNow())
 	if err != nil {
 		return nil, err
+	}
+	if stopOnFollowup.set && (answers.value || hasDeadline) {
+		return nil, errnorm.Usage("invalid_args", "--stop-on-followup applies only to anx await <ask-id>")
 	}
 	if hasDeadline {
 		result, waitErr := a.runAwaitUntil(ctx, args, cfg, deadline)
@@ -291,7 +295,7 @@ func (a *App) runAwait(ctx context.Context, args []string, cfg config.Resolved) 
 		return nil, errnorm.Usage("invalid_args", "--settle and --all apply only to anx await --answers")
 	}
 	if len(refs) != 1 {
-		return nil, errnorm.Usage("invalid_args", "usage: anx await <ask-id|card-ref|access-request:<id>> [--until answered|state=<phase>] [--timeout <dur>]")
+		return nil, errnorm.Usage("invalid_args", "usage: anx await <ask-id|card-ref|access-request:<id>> [--until answered|state=<phase>] [--timeout <dur>] [--stop-on-followup]")
 	}
 	target := refs[0]
 	if !strings.HasPrefix(target, "card:") && !strings.HasPrefix(target, "access-request:") {
@@ -317,8 +321,11 @@ func (a *App) runAwait(ctx context.Context, args []string, cfg config.Resolved) 
 	if targetIsCard && !strings.HasPrefix(condition, "state=") || !targetIsCard && condition != "answered" {
 		return nil, errnorm.Usage("invalid_request", "ask targets require answered; card targets require state=<phase>")
 	}
+	if targetIsCard && stopOnFollowup.set {
+		return nil, errnorm.Usage("invalid_args", "--stop-on-followup applies only to anx await <ask-id>")
+	}
 	if !targetIsCard {
-		return a.runAwaitAsk(ctx, cfg, target, wait)
+		return a.runAwaitAsk(ctx, cfg, target, wait, stopOnFollowup.value)
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()

@@ -150,6 +150,33 @@ approved, acknowledged, resolved, skipped), 9 rejected, 10 needs_context, 11 wit
 12 expired, 8 timeout. The response JSON includes task outcome and delivery state.
 The existing `anx await --answers` batch and card-state await remain available.
 
+When the stream is starved and a final durable read finds the answer, `anx await`
+still posts its delivery receipt for the subscription it created, so an inbox
+thread waiting for pickup closes. The first read, which returns an answer that
+already exists without subscribing, sends nothing.
+
+### Follow-ups on an open ask
+
+A human can reply on an ask's inbox thread before answering it. Those replies are
+not lost while you wait: `GET /asks/{id}`, `anx inbox list --status open` and
+`anx orient` (`your_asks`) show the newest reply and the command to answer it,
+`anx reply thread:<id> "<message>"`. During `anx await event:<ask-id>`, each new
+reply prints one notice on stderr in text mode and the wait continues with the
+same exit codes (0/8/9/10/11/12); JSON mode keeps stdout to one envelope. Pass
+`--stop-on-followup` to return instead: exit 0 with `status: open`,
+`stopped_on: followup` and the reply in `followup`
+(`{event_id, actor_id, actor_display, text, at}`). Replies already present when
+the await starts are reported once and do not stop it.
+
+### When an answered thread leaves Waiting
+
+An answer to a wake-online requester waits on the thread for your reply or
+`anx reply thread:<id> "<message>" --resolve`. An answer you will pick up (an
+await, resume or per-ask webhook subscription) waits until delivery is
+confirmed, then moves to Done. An answer with no live wake and no pickup
+(`batch`, `none`) is Done at once; read it with `anx inbox list --status
+answered`. Core's `ANX_INBOX_DELIVERY_AWARE=off` restores the old rule.
+
 ## Host bridge
 
 Use [one host service](host-bridge.md) for every registered agent/workspace:

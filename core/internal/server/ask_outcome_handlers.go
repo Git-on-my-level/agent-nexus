@@ -105,6 +105,8 @@ func handleAskOutcome(w http.ResponseWriter, r *http.Request, opts handlerOption
 	if !write("outcome", outcome) || outcome["status"] != "open" {
 		return
 	}
+	// Replies already in the first outcome are not repeated as followups.
+	lastReply := latestAskFollowupID(outcome)
 	tick := time.NewTicker(opts.streamPollInterval)
 	defer tick.Stop()
 	keepalive := time.NewTicker(15 * time.Second)
@@ -128,6 +130,50 @@ func handleAskOutcome(w http.ResponseWriter, r *http.Request, opts handlerOption
 			if !write("outcome", outcome) || outcome["status"] != "open" {
 				return
 			}
+			for _, reply := range newAskFollowups(outcome, lastReply) {
+				if !write("followup", reply) {
+					return
+				}
+				lastReply = anyString(reply["event_id"])
+			}
 		}
 	}
+}
+
+// latestAskFollowupID is the newest human reply already shown for an ask.
+func latestAskFollowupID(outcome map[string]any) string {
+	latest, _ := outcome["latest_human_reply"].(map[string]any)
+	return anyString(latest["event_id"])
+}
+
+// newAskFollowups returns the replies after lastID, oldest first, each with
+// the ask and thread refs so a consumer can answer on the thread. When lastID
+// has scrolled out of the bounded reply window, every listed reply is new.
+func newAskFollowups(outcome map[string]any, lastID string) []map[string]any {
+	var replies []map[string]any
+	switch list := outcome["human_replies"].(type) {
+	case []map[string]any:
+		replies = list
+	case []any:
+		for _, raw := range list {
+			if reply, ok := raw.(map[string]any); ok {
+				replies = append(replies, reply)
+			}
+		}
+	}
+	start := 0
+	for i, reply := range replies {
+		if lastID != "" && anyString(reply["event_id"]) == lastID {
+			start = i + 1
+		}
+	}
+	out := []map[string]any{}
+	for _, reply := range replies[start:] {
+		event := map[string]any{"ask_id": outcome["ask_id"], "inbox_thread_ref": outcome["inbox_thread_ref"]}
+		for k, v := range reply {
+			event[k] = v
+		}
+		out = append(out, event)
+	}
+	return out
 }

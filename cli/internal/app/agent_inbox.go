@@ -117,7 +117,7 @@ func (a *App) runAgentInboxList(ctx context.Context, args []string, cfg config.R
 		data["next"] = []string{"anx", "inbox", "list", "--status", statusValue, "--limit", fmt.Sprint(pageSize), "--cursor", nextCursor}
 		lines = append(lines, fmt.Sprintf("more: anx inbox list --status %s --limit %d --cursor %s", statusValue, pageSize, nextCursor))
 	}
-	return &commandResult{Data: data, Text: strings.Join(lines, "\n")}, nil
+	return &commandResult{Data: data, Text: strings.Join(lines, "\n"), Warnings: askFollowupWarnings(filtered)}, nil
 }
 
 // ownAsksLoadBound caps how many pages the caller may accumulate implicitly.
