@@ -3,10 +3,8 @@ import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { afterEach, expect, it, vi } from "vitest";
 
 /**
- * Stuck skips (2026-11-26): an older open tab marked a reader's bulk skips
- * "Unknown saved operation". The unsent list then filled most of the screen
- * above Decide, and each row offered a read-only "Saved message" with
- * "Edit message" although a skip has no text the reader wrote.
+ * An older open tab marked saved work "Unknown saved operation". The unsent
+ * list floats over the page, and each row keeps the text the reader wrote.
  */
 const h = vi.hoisted(() => ({ retried: [], discarded: [] }));
 vi.mock("$lib/mutationOutbox.js", async () => {
@@ -28,11 +26,12 @@ import {
   UNKNOWN_OPERATION,
 } from "../../src/lib/outboxOperations.js";
 
-const stuck = (key, operation = "inbox.skip_many") => ({
+const stuck = (key, operation = "events.create") => ({
   key,
-  target: `skip-many:${key}`,
+  target: `event:${key}`,
   operation,
-  title: "Skip 3 decisions",
+  title: "Saved comment",
+  href: "/events",
   text: "Who may publish?",
   state: "attention",
   failure: {
@@ -50,43 +49,22 @@ afterEach(() => {
   h.discarded.length = 0;
 });
 
-it("offers retry or keep for a stuck skip, never a saved message to edit", async () => {
-  render(MutationSendStatus, { entry: stuck("a") });
-  expect(document.querySelector("textarea")).toBeNull();
-  expect(document.body.textContent).not.toContain("Edit message");
+it("keeps the saved message for work the reader wrote and offers retry", async () => {
+  render(MutationSendStatus, { entry: stuck("c") });
+  expect(document.querySelector("textarea").value).toBe("Who may publish?");
   expect(document.body.textContent).toContain(
     "An old tab of this app is blocking this",
   );
-  const buttons = [...document.querySelectorAll("button")];
-  await fireEvent.click(buttons.find((b) => b.textContent === "Retry skip"));
-  await fireEvent.click(buttons.find((b) => b.textContent === "Don't skip"));
-  expect(h.retried).toEqual(["a"]);
-  expect(h.discarded).toEqual(["a"]);
-});
-
-it("says so when discarding a stuck skip fails on this device", async () => {
-  const { discardMutation } = await import("$lib/mutationOutbox.js");
-  discardMutation.mockRejectedValueOnce(new Error("storage unavailable"));
-  render(MutationSendStatus, { entry: stuck("d") });
-  const keep = [...document.querySelectorAll("button")].find(
-    (b) => b.textContent === "Don't skip",
+  await fireEvent.click(
+    [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "Retry send",
+    ),
   );
-  await fireEvent.click(keep);
-  await new Promise((resolve) => setTimeout(resolve));
-  expect(document.querySelector('[role="alert"]').textContent).toContain(
-    "Couldn’t discard",
-  );
-});
-
-it("keeps the saved message for work the reader wrote", () => {
-  render(MutationSendStatus, {
-    entry: { ...stuck("c", "events.create"), text: "My comment" },
-  });
-  expect(document.querySelector("textarea").value).toBe("My comment");
+  expect(h.retried).toEqual(["c"]);
 });
 
 it("floats the open list over the page and retries every stuck row at once", async () => {
-  mutationOutbox.set([stuck("a"), stuck("b", "inbox.skip")]);
+  mutationOutbox.set([stuck("a"), stuck("b", "events.create")]);
   render(UnsentIndicator);
   const details = document.querySelector("[data-unsent-indicator]");
   details.open = true;

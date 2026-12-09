@@ -3,7 +3,7 @@ import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PlanView from "../../src/lib/components/PlanView.svelte";
-import { refResolveExample } from "../../src/lib/fixtures/refResolveExample.js";
+import { refResolveExample } from "../fixtures/refResolveExample.js";
 import { indexResolvedRefs } from "../../src/lib/refResolve.js";
 
 const resolved = indexResolvedRefs(refResolveExample);

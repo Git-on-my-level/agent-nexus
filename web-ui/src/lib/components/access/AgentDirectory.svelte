@@ -6,7 +6,7 @@
     tabCounts,
     unknownGrantCount,
   } from "$lib/accessDirectory.js";
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import HostPersonaList from "$lib/components/access/HostPersonaList.svelte";
 
   /**

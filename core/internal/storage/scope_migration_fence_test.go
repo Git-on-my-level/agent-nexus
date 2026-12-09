@@ -18,6 +18,14 @@ func scopeMust(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// installScopeFormatStateTable creates the empty fence table. The live fence
+// inserts into it; the deleted scope-migration prototype used to create it
+// alongside unused job and placement tables.
+func installScopeFormatStateTable(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `CREATE TABLE scope_format_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1),format INTEGER NOT NULL CHECK(format=1),ledger_digest TEXT NOT NULL,reader TEXT NOT NULL CHECK(reader='legacy'))`)
+	return err
+}
 func scopeFixture(t *testing.T) *Workspace {
 	t.Helper()
 	w, err := InitializeWorkspace(context.Background(), t.TempDir())
@@ -25,7 +33,7 @@ func scopeFixture(t *testing.T) *Workspace {
 	t.Cleanup(func() { w.Close() })
 	tx, err := w.DB().Begin()
 	scopeMust(t, err)
-	scopeMust(t, InstallScopeMigration(context.Background(), tx))
+	scopeMust(t, installScopeFormatStateTable(context.Background(), tx))
 	scopeMust(t, tx.Commit())
 	scopeMust(t, w.EnableScopeServingLease(context.Background()))
 	return w

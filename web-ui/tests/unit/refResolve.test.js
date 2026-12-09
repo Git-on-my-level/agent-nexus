@@ -19,7 +19,7 @@ import {
 import {
   refResolveExample,
   refResolveExampleRequest,
-} from "../../src/lib/fixtures/refResolveExample.js";
+} from "../fixtures/refResolveExample.js";
 
 const context = { organizationSlug: "scaling", workspaceSlug: "anx" };
 const resolved = indexResolvedRefs(refResolveExample, refResolveExampleRequest);

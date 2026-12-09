@@ -5,7 +5,7 @@ import {
   formatAbsoluteDateTime,
   formatTimestamp,
   isoToDatetimeLocal,
-} from "../../src/lib/formatDate.js";
+} from "../../src/lib/time/format.js";
 
 describe("formatDate", () => {
   afterEach(() => {

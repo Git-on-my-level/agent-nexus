@@ -93,13 +93,13 @@ func handleRespondCurationBatch(w http.ResponseWriter, r *http.Request, opts han
 		return
 	}
 	if hidden {
-		denyPMNotFound(w, "inbox item")
+		denyPrivateNotFound(w, "inbox item")
 		return
 	}
 	if len(members) == 0 {
 		if claimed, claimErr := batchStore.HumanAttentionBatchResponseRequest(r.Context(), effectiveItemID); claimErr == nil && claimed != nil {
 			if !inboxBatchResponseAccessible(r, opts, claimed) {
-				denyPMNotFound(w, "inbox item")
+				denyPrivateNotFound(w, "inbox item")
 				return
 			}
 			writeError(w, http.StatusConflict, "conflict", "this ask batch has already been answered")
@@ -134,7 +134,7 @@ func handleRespondCurationBatch(w http.ResponseWriter, r *http.Request, opts han
 			"kind": kind, "thread_id": threadID, "subject_ref": member.SubjectRef, "related_refs": related,
 		}
 		if !inboxItemAccessible(r, opts, threadID, access) {
-			denyPMNotFound(w, "inbox item")
+			denyPrivateNotFound(w, "inbox item")
 			return
 		}
 		delivery := strings.TrimSpace(member.Delivery)

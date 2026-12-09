@@ -1,4 +1,4 @@
-import { formatTimestamp } from "$lib/formatDate";
+import { formatTimestamp } from "$lib/time/format.js";
 
 /** Presentation only. Core owns work, freshness policy and every durable transition. */
 export const PHASES = [

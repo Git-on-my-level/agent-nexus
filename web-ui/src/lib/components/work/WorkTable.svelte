@@ -1,14 +1,14 @@
 <script>
   import SignalBadge from "./SignalBadge.svelte";
   import WorkSummary from "$lib/components/WorkSummary.svelte";
-  import OwnerLabel from "$lib/components/OwnerLabel.svelte";
+  import ActorLabel from "$lib/components/ActorLabel.svelte";
   import Dot from "$lib/components/page/Dot.svelte";
   import {
     isNexusOwned,
     workKey,
     workFreshness,
   } from "$lib/work/presentation.js";
-  import { formatTimestamp, formatAbsoluteDateTime } from "$lib/formatDate";
+  import { formatTimestamp, formatAbsoluteDateTime } from "$lib/time/format.js";
   import { deadlineCue } from "$lib/inboxThreadModel.js";
   import { isRawAgentId } from "$lib/agentIdentity.js";
 
@@ -164,7 +164,7 @@
             >{summary?.progress?.count ?? "—"}</span
           >
           <span class="work-row-owner">
-            <OwnerLabel class="max-w-full" cell={ownerCellFor(work.owner)} />
+            <ActorLabel class="max-w-full" cell={ownerCellFor(work.owner)} />
           </span>
           {#if anyDue}
             <span

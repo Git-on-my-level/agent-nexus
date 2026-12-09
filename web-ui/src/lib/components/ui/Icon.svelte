@@ -72,23 +72,111 @@
       '<circle cx="8" cy="5.6" r="2.6"/><path d="M2.9 13.4c.5-2.5 2.6-4 5.1-4s4.6 1.5 5.1 4"/><path d="M12 2.5l1.5 1.5L12 5.5"/>',
     brand: '<circle cx="6" cy="8" r="3.6"/><circle cx="10" cy="8" r="3.6"/>',
   };
+
+  /**
+   * Stroke icons that still use a 24-unit path. Names that already exist in
+   * ICON_PATHS stay on the 16-unit set.
+   */
+  export const STROKE_ICONS = {
+    trash:
+      "M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0",
+    reply: "M3 10h10a5 5 0 0 1 0 10M3 10l4-4M3 10l4 4",
+    replyTo: "M9 14 4 9l5-5M4 9h11a5 5 0 0 1 5 5v0a5 5 0 0 1-5 5h-3",
+    comment:
+      "M8 12h8M8 8h8m-8 8h5m-9 3.5V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 3.5Z",
+    host: "M4 5.5h16v10H4zM9 19.5h6M12 15.5v4",
+    external: "M13.5 6H15v9a1.5 1.5 0 0 1-1.5 1.5H6M10 6h6m0 0v6m0-6L8.25 13.5",
+    info: "m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z",
+  };
+
+  /** Older names for glyphs that already live in ICON_PATHS. */
+  const ICON_ALIASES = {
+    close: "x",
+    xMark: "x",
+    chevronRight: "chevR",
+    chevronDown: "chevD",
+    chevronLeft: "chevL",
+  };
+
+  /**
+   * Shell navigation glyphs for the command palette. Drawn on a 24 viewBox.
+   * An unknown key used to fall back to the inbox tray in silence.
+   */
+  const NAV_ICONS = {
+    search: "M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z",
+    overview: "M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z",
+    inbox:
+      "M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4",
+    agents: "M3 12h4l3-7 4 14 3-7h4",
+    tasks: "M4 6h.01M8 6h8M4 12h.01M8 12h8M4 18h.01M8 18h8",
+    docs: "M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8m-5-5l5 5m-5-5v5h5M9 13h6M9 17h4",
+    access:
+      "M16 19v-1a4 4 0 00-4-4H6a4 4 0 00-4 4v1M9 4a3 3 0 110 6 3 3 0 010-6zm13 15v-1a4 4 0 00-3-3.87M16 4.13a4 4 0 010 7.75",
+    secrets:
+      "M13 10.5a5.5 5.5 0 11-7.78 7.78A5.5 5.5 0 0113 10.5zM21 2l-9.6 9.6M15.5 7.5l3 3L22 7l-3-3",
+    integrations: "M9 3v4M15 3v4M6 7h12v4a6 6 0 01-12 0V7zM12 17v4",
+    bell: "M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0a3 3 0 01-6 0m6 0H9",
+    audit: "M3 3v5h5M3.05 13A9 9 0 106 5.3L3 8M12 7.5V12l3 2",
+    threads: "M6 4v16M6 7h12M6 12h9M6 17h11",
+    more: "M5 12h.01M12 12h.01M19 12h.01",
+    account:
+      "M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5M19.5 3v6m0 0h-6m6 0l-9 9",
+    persona:
+      "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21v-1a6 6 0 016-6h2.5M16 18l2 2 4-4",
+    signOut:
+      "M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9",
+  };
+
+  /**
+   * Path data for a shell nav glyph.
+   *
+   * @param {string} key
+   * @returns {string}
+   */
+  export function navIconPath(key) {
+    const path = NAV_ICONS[key];
+    if (path) return path;
+    if (import.meta.env?.DEV) {
+      console.error(
+        `navIconPath: unknown icon key ${JSON.stringify(key)}. Add it to NAV_ICONS in src/lib/components/ui/Icon.svelte.`,
+      );
+    }
+    return NAV_ICONS.inbox;
+  }
+
+  /**
+   * @param {string} name
+   * @returns {{ kind: "markup", markup: string } | { kind: "stroke", d: string } | { kind: "empty" }}
+   */
+  export function resolveIcon(name) {
+    const key = ICON_ALIASES[name] ?? name;
+    if (ICON_PATHS[key]) return { kind: "markup", markup: ICON_PATHS[key] };
+    if (STROKE_ICONS[key]) return { kind: "stroke", d: STROKE_ICONS[key] };
+    return { kind: "empty" };
+  }
 </script>
 
 <script>
-  /** @type {{ name: keyof typeof ICON_PATHS, class?: string, label?: string }} */
-  let { name, class: extraClass = "", label = "" } = $props();
-  const markup = $derived(ICON_PATHS[name] ?? "");
+  /** @type {{ name: string, class?: string, label?: string, title?: string }} */
+  let { name, class: extraClass = "", label = "", title = "" } = $props();
+  const icon = $derived(resolveIcon(name));
+  const accessible = $derived(label || title);
 </script>
 
 <svg
   class="icon {extraClass}"
-  viewBox="0 0 16 16"
-  aria-hidden={label ? undefined : "true"}
-  role={label ? "img" : undefined}
-  aria-label={label || undefined}
+  viewBox={icon.kind === "stroke" ? "0 0 24 24" : "0 0 16 16"}
+  aria-hidden={accessible ? undefined : "true"}
+  role={accessible ? "img" : undefined}
+  aria-label={accessible || undefined}
   focusable="false"
   data-icon={name}
 >
-  <!-- eslint-disable-next-line svelte/no-at-html-tags -- literal icon markup from ICON_PATHS above, never data -->
-  {@html markup}
+  {#if title && !label}<title>{title}</title>{/if}
+  {#if icon.kind === "markup"}
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -- literal icon markup from ICON_PATHS above, never data -->
+    {@html icon.markup}
+  {:else if icon.kind === "stroke"}
+    <path d={icon.d} />
+  {/if}
 </svg>

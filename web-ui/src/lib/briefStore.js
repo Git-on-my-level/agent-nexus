@@ -1,6 +1,5 @@
 import { coreClient } from "$lib/coreClient";
 import { normalizeBrief } from "$lib/brief.js";
-import { recoverInboxResponses } from "$lib/inboxResponseQueue.js";
 import {
   liveInboxChanges,
   liveWorkspaceEvents,
@@ -64,8 +63,6 @@ export function mountBrief() {
   const store = briefStore();
   mounts += 1;
   if (mounts === 1) {
-    // Answers persisted before a reload or crash resume sending from here.
-    void recoverInboxResponses().catch(() => {});
     let dirtyOnDisconnect = false;
     unmount = store.mount({
       connect: (refresh) => {

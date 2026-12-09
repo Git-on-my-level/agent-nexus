@@ -17,7 +17,7 @@
   } from "$lib/actorSession";
   import { filterActorsForUserSelection } from "$lib/systemActor.js";
   import { settingsNavGroups } from "$lib/navigation";
-  import { navIconPath } from "$lib/icons.js";
+  import { navIconPath } from "$lib/components/ui/Icon.svelte";
   import { copyText } from "$lib/clipboard.js";
   import { absoluteUrl } from "$lib/absoluteUrl.js";
   import { searchDocuments, searchWork } from "$lib/searchHelpers";

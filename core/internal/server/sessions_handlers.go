@@ -130,7 +130,7 @@ func sessionWorkAccessible(w http.ResponseWriter, r *http.Request, opts handlerO
 			return false
 		}
 		thread, err := opts.primitiveStore.GetThread(r.Context(), id)
-		return err == nil && canAccessPMThread(r, opts, thread)
+		return err == nil && canAccessPrivateThread(r, opts, thread)
 	}
 	allowed := readableThread(work["thread_id"])
 	if boardID := strings.TrimSpace(anyString(work["board_id"])); boardID != "" {
@@ -150,7 +150,7 @@ func sessionWorkAccessible(w http.ResponseWriter, r *http.Request, opts handlerO
 		allowed = false
 	}
 	if !allowed {
-		denyPMNotFound(w, "work")
+		denyPrivateNotFound(w, "work")
 	}
 	return allowed
 }

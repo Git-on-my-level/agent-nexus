@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import brief from "../../../contracts/fixtures/brief/brief.v1.json" with { type: "json" };
 import { installQaRoutes } from "../../scripts/qa-visual.mjs";
-import { visualReportExample } from "../../src/lib/fixtures/visualReportExample.js";
+import { visualReportExample } from "../fixtures/visualReportExample.js";
 
 /**
  * Watch renders `brief.v1`: four computed states, rows that open inline,
@@ -997,7 +997,7 @@ test("a failed dashboard read offers Retry instead of loading forever", async ({
 }) => {
   test.setTimeout(120_000);
   const { visualReportExample } =
-    await import("../../src/lib/fixtures/visualReportExample.js");
+    await import("../fixtures/visualReportExample.js");
   await setup(context);
   let healthy = false;
   await context.route(

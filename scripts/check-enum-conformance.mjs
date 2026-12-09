@@ -78,7 +78,7 @@ const ALLOWED = [
     reason: "work phase, a superset of board columns",
   },
   {
-    file: "core/internal/primitives/brief.go",
+    file: "core/internal/primitives/brief_initiatives.go",
     contains: 'case "backlog", "ready", "in_progress", "review", "done":',
     reason: "placements that are not blocked",
   },

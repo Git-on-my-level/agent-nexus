@@ -27,7 +27,7 @@ func authorizeInboxResponseAccess(w http.ResponseWriter, r *http.Request, opts h
 		if requestErr == nil {
 			requestPayload, ok := request["payload"].(map[string]any)
 			if !ok {
-				denyPMNotFound(w, "inbox item")
+				denyPrivateNotFound(w, "inbox item")
 				return false
 			}
 			payload := cloneWorkspaceMap(requestPayload)
@@ -43,7 +43,7 @@ func authorizeInboxResponseAccess(w http.ResponseWriter, r *http.Request, opts h
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to authorize inbox item")
 		return false
 	}
-	denyPMNotFound(w, "inbox item")
+	denyPrivateNotFound(w, "inbox item")
 	return false
 }
 
@@ -54,7 +54,7 @@ func writeAuthorizedInboxResponseReplay(w http.ResponseWriter, r *http.Request, 
 	event, _ := replay["event"].(map[string]any)
 	payload, _ := event["payload"].(map[string]any)
 	if event == nil || payload == nil || !inboxItemAccessible(r, opts, eventThreadID(event), payload) {
-		denyPMNotFound(w, "inbox item")
+		denyPrivateNotFound(w, "inbox item")
 		return
 	}
 	writeJSON(w, http.StatusCreated, replay)

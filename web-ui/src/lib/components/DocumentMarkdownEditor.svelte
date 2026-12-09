@@ -11,7 +11,7 @@
 <script>
   import { formatShortcut } from "$lib/keyboardHints.js";
   import Button from "$lib/components/Button.svelte";
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
 
   let {

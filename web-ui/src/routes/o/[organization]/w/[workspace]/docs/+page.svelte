@@ -22,7 +22,7 @@
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
   import LifecycleStateFilter from "$lib/components/LifecycleStateFilter.svelte";
   import WorkspaceListFilters from "$lib/components/WorkspaceListFilters.svelte";
-  import WorkspacePageHeader from "$lib/components/layout/WorkspacePageHeader.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
   import WorkspacePageShell from "$lib/components/layout/WorkspacePageShell.svelte";
   import SkeletonList from "$lib/components/state/SkeletonList.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
@@ -436,7 +436,7 @@
     onconfirmed={() => void loadDocuments()}
   />
 
-  <WorkspacePageHeader title="Docs">
+  <PageHeader title="Docs">
     {#snippet subtitle()}
       <!-- The query stays in the search box: it can be one unbroken token. -->
       {#if !loading && !error && documents.length > 0}
@@ -483,7 +483,7 @@
         New doc
       </button>
     {/snippet}
-  </WorkspacePageHeader>
+  </PageHeader>
 
   <div class="pg-filterbar">
     <form

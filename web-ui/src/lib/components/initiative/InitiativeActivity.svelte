@@ -3,7 +3,7 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import AnxRefChip from "$lib/components/AnxRefChip.svelte";
   import { isChipRef } from "$lib/refResolve.js";
-  import { formatAbsoluteDateTime, formatTimestamp } from "$lib/formatDate";
+  import { formatAbsoluteDateTime, formatTimestamp } from "$lib/time/format.js";
   import { humanizeInstants, safeSourceHref } from "$lib/work/presentation.js";
   import {
     observationHistory,

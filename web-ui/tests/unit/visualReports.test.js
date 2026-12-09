@@ -17,7 +17,7 @@ import {
   VISUAL_REPORT_EXAMPLE_OBSERVED_AT,
   visualReportExample,
   visualReportExampleContent,
-} from "../../src/lib/fixtures/visualReportExample.js";
+} from "../fixtures/visualReportExample.js";
 
 const now = Date.parse(VISUAL_REPORT_EXAMPLE_OBSERVED_AT);
 const copy = () => JSON.parse(visualReportExampleContent);

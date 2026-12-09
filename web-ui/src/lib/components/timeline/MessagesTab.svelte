@@ -37,9 +37,9 @@
   } from "$lib/principalWakeRouting.js";
   import AttachmentChip from "$lib/components/AttachmentChip.svelte";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import { emptyMessageEventConfirmModal } from "$lib/confirmModal.js";
-  import MessageItem from "$lib/components/timeline/MessageItem.svelte";
+  import MessageItem from "$lib/components/timeline/TimelineMessageItem.svelte";
   import { eventRefsInclude, toFlatMessageView } from "$lib/messageThreadUtils";
   import { buildPrimitiveRefRoutes, resolveRefLink } from "$lib/refLinkModel";
   import {

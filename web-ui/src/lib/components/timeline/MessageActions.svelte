@@ -1,6 +1,6 @@
 <script>
   import ArchiveButton from "$lib/components/ArchiveButton.svelte";
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
 
   let {
     message,

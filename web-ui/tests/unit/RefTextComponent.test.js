@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import RefText from "../../src/lib/components/RefText.svelte";
 import { reportRefStrings } from "../../src/lib/components/reports/reportRefs.js";
-import { refResolveExample } from "../../src/lib/fixtures/refResolveExample.js";
+import { refResolveExample } from "../fixtures/refResolveExample.js";
 import { indexResolvedRefs } from "../../src/lib/refResolve.js";
 
 const resolved = indexResolvedRefs(refResolveExample);

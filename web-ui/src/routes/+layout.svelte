@@ -10,7 +10,6 @@
   import {
     activateWorkspaceViewScope,
     clearWorkspaceViews,
-    workspaceViewUpdatedAt,
   } from "$lib/workspaceViewCache.js";
   import { readerScope } from "$lib/readerScope.js";
   import { browser } from "$app/environment";
@@ -128,11 +127,7 @@
   function onWorkspaceRenderError(error) {
     if (currentAppPath === "/watch" || currentAppPath === "/") {
       if (!isStaleChunkError(error))
-        warnOverviewRecovery(
-          "render-boundary",
-          workspaceViewUpdatedAt(`${$readerScope}:overview`),
-          error,
-        );
+        warnOverviewRecovery("render-boundary", null, error);
     } else console.error("Workspace page failed to render", error);
     recoverStaleChunk(error);
   }

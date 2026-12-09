@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import brief from "../../../contracts/fixtures/brief/brief.v1.json" with { type: "json" };
-import { visualReportExample } from "../../src/lib/fixtures/visualReportExample.js";
+import { visualReportExample } from "../fixtures/visualReportExample.js";
 
 /**
  * Watch → Trends renders three `watch_trends.v1` groups as a health summary:

@@ -12,15 +12,15 @@
 </script>
 
 <div
-  class="rounded-md border border-line bg-bg-soft px-6 py-8 text-center {className}"
+  class="rounded-md border border-edge bg-sunken px-6 py-8 text-center {className}"
 >
   {#if title}
-    <h2 class="text-subtitle text-fg">{title}</h2>
+    <h2 class="text-subtitle text-primary">{title}</h2>
   {/if}
   {#if helper}
     <!-- Helpers can quote user input (a search query): wrap, do not clip. -->
     <p
-      class="mx-auto mt-1.5 max-w-md text-meta text-fg-muted [overflow-wrap:anywhere]"
+      class="mx-auto mt-1.5 max-w-md text-meta text-secondary [overflow-wrap:anywhere]"
     >
       {helper}
     </p>

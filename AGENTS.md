@@ -103,6 +103,8 @@ Full tier mechanics — selection rules, the version-bump short-circuit, slot co
 
 [README.md](README.md) · [contracts/README.md](contracts/README.md) · [runbooks/release.md](runbooks/release.md) · [core/docs/runbook.md](core/docs/runbook.md) · [cli/docs/runbook.md](cli/docs/runbook.md) · [web-ui/docs/runbook.md](web-ui/docs/runbook.md) · [Host bridge](cli/docs/host-bridge.md)
 
+Legacy names (Decide, PM, tasks, overview) map to Inbox, Watch and initiatives in [docs/architecture/terminology.md](docs/architecture/terminology.md).
+
 ## Common Pitfalls
 
 - Do not edit generated artifacts by hand when the canonical source is under `contracts/`.

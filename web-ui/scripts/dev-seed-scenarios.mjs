@@ -2,7 +2,7 @@ import { getScenarioSeedConfig } from "../../cli/dogfood/pi/seed/scenario-seeds.
 import {
   DEV_FIXTURE_PERSONAS,
   getDevSeedData,
-} from "../src/lib/devSeedData.js";
+} from "../tests/fixtures/devSeedData.js";
 import {
   GAME_DEV_STUDIO_PERSONAS,
   getGameDevStudioSeedData,

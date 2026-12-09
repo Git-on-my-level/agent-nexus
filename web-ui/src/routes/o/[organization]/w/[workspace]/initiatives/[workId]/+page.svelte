@@ -19,19 +19,18 @@
   import PageHeader from "$lib/components/page/PageHeader.svelte";
   import Section from "$lib/components/page/Section.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
-  import StateEmpty from "$lib/components/state/StateEmpty.svelte";
   import Skeleton from "$lib/components/state/Skeleton.svelte";
   import SignalBadge from "$lib/components/work/SignalBadge.svelte";
   import AnxRefPreview from "$lib/components/AnxRefPreview.svelte";
   import AnxRefChip from "$lib/components/AnxRefChip.svelte";
-  import DecisionCard from "$lib/components/decide/DecisionCard.svelte";
-  import InboxUndoToast from "$lib/components/inbox/InboxUndoToast.svelte";
+  import Button from "$lib/components/Button.svelte";
+  import EmptyState from "$lib/components/page/EmptyState.svelte";
   import InitiativeActivity from "$lib/components/initiative/InitiativeActivity.svelte";
+  import InitiativeDecision from "$lib/components/initiative/InitiativeDecision.svelte";
   import InitiativeAside from "$lib/components/initiative/InitiativeAside.svelte";
   import InitiativeEvidence from "$lib/components/initiative/InitiativeEvidence.svelte";
   import InitiativeNext from "$lib/components/initiative/InitiativeNext.svelte";
   import InitiativeStatusLine from "$lib/components/initiative/InitiativeStatusLine.svelte";
-  import { undoInboxResponse } from "$lib/inboxResponseQueue.js";
   import { briefStore, mountBrief } from "$lib/briefStore.js";
   import {
     decisionsForInitiative,
@@ -546,12 +545,17 @@
   >
   {#if error && notFound}
     <!-- A missing initiative is not an outage: retrying a 404 cannot help. -->
-    <StateEmpty
-      title="Initiative not found"
-      helper="It may have been removed, or this link points somewhere else."
-      actionLabel="Back to initiatives"
-      actionHref={workspaceHref("/initiatives")}
-    />
+    <EmptyState
+      icon="search"
+      centered
+      text="Initiative not found. It may have been removed, or this link points somewhere else."
+    >
+      {#snippet action()}
+        <Button variant="primary" href={workspaceHref("/initiatives")}
+          >Back to initiatives</Button
+        >
+      {/snippet}
+    </EmptyState>
   {:else if error}<StateError
       title="Initiative unavailable"
       message={error}
@@ -653,9 +657,11 @@
         />
         <Section label="Open decisions" data-initiative-decisions>
           {#if decisions.length}
-            <ul class="space-y-3">
+            <ul class="pg-list">
               {#each decisions as decision (decision.ref)}
-                <li><DecisionCard {decision} variant="row" /></li>
+                <li>
+                  <InitiativeDecision {decision} {workspaceHref} {now} />
+                </li>
               {/each}
             </ul>
           {:else if $briefState.error && !$briefState.data}
@@ -725,8 +731,6 @@
 </WorkspacePageShell>
 <!-- One preview layer for every chip on the page. -->
 <AnxRefPreview bind:this={refPreview} />
-<!-- Answers from Open decisions wait here for Undo before they send. -->
-<InboxUndoToast onUndo={() => undoInboxResponse()} />
 
 <style>
   /* A collapsed rail keeps only its toggle, in a narrow column. */

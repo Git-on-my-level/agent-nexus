@@ -36,3 +36,45 @@ export function getProvenancePresentation(provenance) {
       : "border-emerald-500/20 bg-emerald-500/10 text-emerald-400",
   };
 }
+
+/**
+ * Topic provenance as the one-line chip model: the words stay
+ * ("Evidence-backed", "Inferred", "No provenance") and sources or notes
+ * move to the tooltip.
+ *
+ * @param {object | null | undefined} provenance
+ */
+export function topicProvenanceModel(provenance) {
+  const presentation = getProvenancePresentation(provenance);
+  const sources = getProvenanceSources(provenance);
+  const notes =
+    typeof provenance?.notes === "string" ? provenance.notes.trim() : "";
+  const lead = presentation.unknown
+    ? "No provenance"
+    : presentation.inferred
+      ? "Inferred"
+      : "Evidence-backed";
+  const title = [
+    presentation.title,
+    sources.length ? `Based on: ${sources.join(", ")}` : "",
+    notes,
+    provenance?.by_field ? "Field details are recorded." : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    state: presentation.unknown
+      ? "authored"
+      : presentation.inferred
+        ? "due-for-review"
+        : "live",
+    class: presentation.unknown || presentation.inferred ? "authored" : "live",
+    lead,
+    leadBefore: lead,
+    authorLabel: "",
+    leadAfter: "",
+    age: "",
+    datetime: "",
+    title,
+  };
+}

@@ -397,7 +397,7 @@ Selection rules:
 - Use cards for the canonical store over card rows (create, workflow writes, revisions, lifecycle).
 - Use work (`anx work list` / `anx work get`) for the operator Tasks projection over those same rows (freshness, observations, annotations). Layered, not a duplicate of cards.
 - Use events for immutable facts.
-- Use inbox only for the operator human-attention queue; agents use `anx notifications`. `anx ask|review|escalate` is the way to put something in Inbox. A PM decision is part of a PM conversation and is not an operator request.
+- Use inbox only for the operator human-attention queue; agents use `anx notifications`. `anx ask|review|escalate` is the way to put something in Inbox.
 - If a human has to inspect a PR, preview, screenshot, doc or card to decide, attach it with `anx ask --review-link Label=URL` or `review_links` in the ask payload. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422.
 - Use draft when you want a local review checkpoint before a risky, broad, or human-delegated write.
 - Use threads for backing-thread diagnostics and timeline inspection, never as a coordination surface; write to a thread only for bridge/wake routing when no typed subject exists.

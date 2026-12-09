@@ -2,7 +2,7 @@
 import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 
-import OwnerLabel from "../../src/lib/components/OwnerLabel.svelte";
+import ActorLabel from "../../src/lib/components/ActorLabel.svelte";
 import AgentRosterRow from "../../src/lib/components/agents/AgentRosterRow.svelte";
 import { buildOwnerDisplay } from "../../src/lib/ownerDisplay.js";
 
@@ -29,9 +29,9 @@ const ownerCell = buildOwnerDisplay({
   agentsLoaded: true,
 });
 
-describe("OwnerLabel", () => {
+describe("owner cell", () => {
   it("shows the name, with the role in the title and no agent marker", () => {
-    const { getByText, queryByLabelText, container } = render(OwnerLabel, {
+    const { getByText, queryByLabelText, container } = render(ActorLabel, {
       cell: ownerCell("actor-maya"),
     });
     expect(getByText("Maya Chen")).toBeTruthy();
@@ -43,7 +43,7 @@ describe("OwnerLabel", () => {
   });
 
   it("marks an agent and keeps its host and handle in the title", () => {
-    const { getByText, container } = render(OwnerLabel, {
+    const { getByText, container } = render(ActorLabel, {
       cell: ownerCell("actor-priya"),
     });
     expect(getByText("priya")).toBeTruthy();
@@ -58,7 +58,7 @@ describe("OwnerLabel", () => {
 
   it("never leads with a raw agent id", () => {
     const raw = "agent_7402d7a4-6f7b-4c1e-9a1b-2b3c4d5e6f70";
-    const { getByText, container } = render(OwnerLabel, {
+    const { getByText, container } = render(ActorLabel, {
       cell: {
         pending: false,
         name: raw,
@@ -80,7 +80,7 @@ describe("OwnerLabel", () => {
       actorsLoaded: false,
       agentsLoaded: false,
     });
-    const { container, getByText } = render(OwnerLabel, {
+    const { container, getByText } = render(ActorLabel, {
       cell: pending("actor-priya"),
     });
     expect(container.querySelector("[data-owner-pending]")).toBeTruthy();
@@ -89,7 +89,7 @@ describe("OwnerLabel", () => {
   });
 
   it("is an em dash when nothing owns the row", () => {
-    const { container } = render(OwnerLabel, { cell: ownerCell("") });
+    const { container } = render(ActorLabel, { cell: ownerCell("") });
     expect(container.textContent?.trim()).toBe("—");
   });
 });

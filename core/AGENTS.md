@@ -24,9 +24,9 @@ It owns the canonical organizational record, validates and records state transit
 
 - Agent orchestration, dispatch, or lifecycle management.
 - Human-facing operator UX beyond the API contract.
-- Unscoped real-world side effects outside the Agent Nexus workspace. PM integration
-  may hand off explicitly authorized actions to source tools; collectors remain
-  read-only and durable decisions/receipts remain in this workspace.
+- Unscoped real-world side effects outside the Agent Nexus workspace. Collectors
+  remain read-only. Durable decisions and receipts stay in this workspace.
+  There is no built-in PM product.
 - Control-plane-specific integration types, clients, or endpoint constants.
   Allowed carve-outs: generic env-driven contracts for the heartbeat publisher
   and for the optional HTTP account status checker (see below).
@@ -87,11 +87,11 @@ It owns the canonical organizational record, validates and records state transit
 
 ## Resource authorization
 
-HTTP authentication installs an immutable principal scope for both regular and stream routes. Backing threads inherit their canonical owner, cards inherit their board, and evidence inherits every referenced private resource; only the private owner retains ordinary access, and PM designation grants no extra read authority. The complete policy — ownership graph, migration-by-migration authorization history, stream and inbox rules, maintenance scopes and route/fixture gates — lives in [docs/resource-authorization.md](docs/resource-authorization.md). Read it before touching authorization, ownership edges, storage privacy, streams or migrations.
+HTTP authentication installs an immutable principal scope for both regular and stream routes. Backing threads inherit their canonical owner, cards inherit their board, and evidence inherits every referenced private resource; only the private owner retains ordinary access. The historical `threads.pm_actor_id` column is that owner, not a PM role, and it grants no extra read authority. The complete policy — ownership graph, migration-by-migration authorization history, stream and inbox rules, maintenance scopes and route/fixture gates — lives in [docs/resource-authorization.md](docs/resource-authorization.md). Read it before touching authorization, ownership edges, storage privacy, streams or migrations.
 
 Hard rules in short form:
 
-- All canonical, PM and command-center database access uses `internal/resourceaccess` handles with the request context; scoped SELECTs use canonical ownership CTEs before limits, cursors, aggregates and joins. Never use raw connections, contextless queries, `main.` table qualification, SELECTs through Exec, or literal resource IDs to bypass the scope.
+- All canonical and command-center database access uses `internal/resourceaccess` handles with the request context; scoped SELECTs use canonical ownership CTEs before limits, cursors, aggregates and joins. Never use raw connections, contextless queries, `main.` table qualification, SELECTs through Exec, or literal resource IDs to bypass the scope.
 - A new resource table must join the policy's ownership graph and scoped relations; a mutation skips the graph only after proving its denied-root set empty in the same transaction snapshot.
 - A known inaccessible record must never be treated as public, visibility decisions are never cached for an SSE connection, and streams authorize each bounded page against the current epoch with canonical fallback.
 - Maintenance paths (`CanonicalMaintenanceContext`) must not return unfiltered record data to HTTP callers, and a shared maintenance error is never serialized to a reader.

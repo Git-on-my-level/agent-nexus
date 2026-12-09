@@ -2,8 +2,8 @@
   import { tooltip } from "$lib/actions/tooltip.js";
   import Button from "$lib/components/Button.svelte";
   import CopyButton from "$lib/components/CopyButton.svelte";
-  import { formatAbsoluteDateTime } from "$lib/formatDate";
-  import { formatWait } from "$lib/inboxMailbox.js";
+  import { formatAbsoluteDateTime } from "$lib/time/format.js";
+  import { formatWait } from "$lib/formatWait.js";
   import Time from "$lib/time/Time.svelte";
 
   /**

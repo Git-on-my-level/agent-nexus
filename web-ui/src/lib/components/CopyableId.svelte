@@ -1,6 +1,6 @@
 <script>
   import CopyButton from "$lib/components/CopyButton.svelte";
-  import { shortIdLabel } from "$lib/inboxMailbox.js";
+  import { shortIdLabel } from "$lib/shortIdLabel.js";
 
   /**
    * An identifier kept out of the reading line: a short stand-in, the full

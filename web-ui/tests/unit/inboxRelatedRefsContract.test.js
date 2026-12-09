@@ -11,8 +11,8 @@ const FORBIDDEN_IN_INBOX_SOURCES =
   /\bitem(?:\?\.)?\.refs\b|\?\?\s*item\.refs\b/;
 
 describe("inbox related_refs contract (static)", () => {
-  it("inboxUtils does not read item.refs", () => {
-    const paths = [join(repoWebUiRoot, "src/lib/inboxUtils.js")];
+  it("typedRef does not read item.refs", () => {
+    const paths = [join(repoWebUiRoot, "src/lib/typedRef.js")];
     for (const filePath of paths) {
       const text = readFileSync(filePath, "utf8");
       expect(

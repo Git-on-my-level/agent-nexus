@@ -1,4 +1,4 @@
-import { buildMockTopicWorkspaceFromThreadWorkspace } from "../../../src/lib/devSeedData.js";
+import { buildMockTopicWorkspaceFromThreadWorkspace } from "../../fixtures/devSeedData.js";
 const THREAD = "thread-durable-comment";
 const json = (route, body, status = 200) =>
   route.fulfill({

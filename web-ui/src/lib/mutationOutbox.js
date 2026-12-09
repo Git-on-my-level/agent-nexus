@@ -22,7 +22,6 @@ import {
   refreshUploadedAttachments,
   uploadedAttachments,
 } from "$lib/attachmentWork.js";
-import { commitInboxView } from "$lib/inboxViewCache.js";
 import { failureSubject, mutationFailure } from "$lib/mutationStatus.js";
 import {
   claimSend,
@@ -55,8 +54,10 @@ import {
   removeGroupedStep,
   sendTopLevel,
 } from "$lib/groupingPlan.js";
-import { policyEditConflict } from "$lib/askPolicySend.js";
-import { sendStandingMutation } from "$lib/standingRulingSend.js";
+import {
+  policyEditConflict,
+  sendAskPolicyMutation,
+} from "$lib/askPolicySend.js";
 import {
   isLifecycleOperation,
   sendLifecycle,
@@ -90,56 +91,6 @@ async function send(entry, lease = null) {
     throw new Error("The submitting identity is no longer active.");
   if (replayExpired(entry.createdAt)) throw expiredReplayError();
   const client = createLocalMutationClient(entry.scope);
-  if (entry.operation === "inbox.controls") {
-    for (const item of entry.request.items) {
-      if (
-        entry.receipt?.controls?.some(
-          (done) => done.key === item.body.request_key,
-        )
-      )
-        continue;
-      if (!active(entry))
-        throw new Error("The submitting identity is no longer active.");
-      let result;
-      switch (item.action) {
-        case "read":
-          result = await client.markHomeRead(item.body);
-          break;
-        case "archive":
-          result = await client.archiveCard(item.id, item.body);
-          break;
-        default:
-          throw Object.assign(new Error("Unknown inbox control"), {
-            status: 400,
-          });
-      }
-      if (item.action === "read" ? !result.ok : !result.card?.id)
-        throw new Error("Inbox control receipt is incomplete.");
-      if (entry.epoch !== localWorkEpoch(entry.scope))
-        throw new Error("The submitting identity is no longer active.");
-      if (item.action === "archive" && item.ref)
-        commitInboxView(entry.scope, { archivedRef: item.ref });
-      entry.receipt = {
-        controls: [
-          ...(entry.receipt?.controls || []),
-          {
-            key: item.body.request_key,
-            id: item.id,
-            action: item.action,
-            result,
-          },
-        ],
-      };
-      await persist(entry, lease);
-      mutationOutbox.update((rows) =>
-        rows.map((row) => (row.key === entry.key ? snapshot(entry) : row)),
-      );
-      window.dispatchEvent(
-        new CustomEvent("anx:mutation-progress", { detail: snapshot(entry) }),
-      );
-    }
-    return entry.receipt;
-  }
   if (isLifecycleOperation(entry.operation))
     return sendLifecycle(client, entry, {
       active: () => active(entry),
@@ -211,11 +162,8 @@ async function send(entry, lease = null) {
       throw new Error("Pins receipt is incomplete.");
     return result;
   }
-  const standing = await sendStandingMutation(client, entry, (receipt) => {
-    entry.receipt = receipt;
-    return persist(entry, lease);
-  });
-  if (standing !== undefined) return standing;
+  const policy = await sendAskPolicyMutation(client, entry);
+  if (policy !== undefined) return policy;
   if (entry.operation === "asks.reopen") {
     const result = await client.asksRetire(
       entry.request.id,
@@ -1023,7 +971,7 @@ export async function retryMutation(key, { asNew = false } = {}) {
     const replacement = {
       ...snapshot(entry),
       key: randomUUID(),
-      request: freshRequest(entry.request, entry.operation, entry.receipt),
+      request: freshRequest(entry.request),
       createdAt: Date.now(),
       state: "pending",
       failure: null,
@@ -1118,52 +1066,35 @@ export async function editMutation(key) {
       ? currentDraft
       : entry.draft;
   const draft =
-    entry.operation === "inbox.controls"
+    entry.operation === "events.lifecycle"
       ? {
-          ...entry.draft,
-          items: entry.draft.items.filter(
-            (_, index) =>
-              !entry.receipt?.controls?.some(
-                (done) =>
-                  done.key === entry.request.items[index].body.request_key,
-              ),
+          ...eventDraft,
+          events: eventDraft.events.filter(
+            (event) =>
+              !entry.receipt?.events?.some((done) => done.id === event.id),
           ),
           confirmed: [
             ...(entry.draft.confirmed || []),
-            ...(entry.receipt?.controls || []),
+            ...(entry.receipt?.events || []),
           ],
         }
-      : entry.operation === "events.lifecycle"
-        ? {
-            ...eventDraft,
-            events: eventDraft.events.filter(
-              (event) =>
-                !entry.receipt?.events?.some((done) => done.id === event.id),
-            ),
-            confirmed: [
-              ...(entry.draft.confirmed || []),
-              ...(entry.receipt?.events || []),
-            ],
-          }
-        : entry.operation === "topics.patch"
-          ? currentDraft || entry.draft
-          : entry.operation === "docs.lifecycle"
-            ? {
-                ...lifecycleDraft,
-                documents: lifecycleDraft.documents.filter(
-                  (doc) =>
-                    !entry.receipt?.documents?.some(
-                      (done) => done.id === doc.id,
-                    ),
-                ),
-                confirmed: [
-                  ...(entry.draft.confirmed || []),
-                  ...(entry.receipt?.documents || []),
-                ],
-              }
-            : entry.receipt?.conversationId
-              ? { ...entry.draft, conversationId: entry.receipt.conversationId }
-              : entry.draft;
+      : entry.operation === "topics.patch"
+        ? currentDraft || entry.draft
+        : entry.operation === "docs.lifecycle"
+          ? {
+              ...lifecycleDraft,
+              documents: lifecycleDraft.documents.filter(
+                (doc) =>
+                  !entry.receipt?.documents?.some((done) => done.id === doc.id),
+              ),
+              confirmed: [
+                ...(entry.draft.confirmed || []),
+                ...(entry.receipt?.documents || []),
+              ],
+            }
+          : entry.receipt?.conversationId
+            ? { ...entry.draft, conversationId: entry.receipt.conversationId }
+            : entry.draft;
   // Start the synchronous draft journal, then restore the visible composer
   // before yielding. A late restore after persistence could replace text the
   // reader typed while the transfer was in flight. Supersede only after both

@@ -6,11 +6,11 @@ import {
 import {
   swarmObservatoryReport,
   portfolioReviewReport,
-} from "../../src/lib/fixtures/expressiveReportExamples.js";
-import { liveDashboardExample } from "../../src/lib/fixtures/liveDashboardExample.js";
-import { collectionDashboardExample } from "../../src/lib/fixtures/collectionDashboardExample.js";
-import { seriesDashboardExample } from "../../src/lib/fixtures/seriesDashboardExample.js";
-import { visualReportExample } from "../../src/lib/fixtures/visualReportExample.js";
+} from "../fixtures/expressiveReportExamples.js";
+import { liveDashboardExample } from "../fixtures/liveDashboardExample.js";
+import { collectionDashboardExample } from "../fixtures/collectionDashboardExample.js";
+import { seriesDashboardExample } from "../fixtures/seriesDashboardExample.js";
+import { visualReportExample } from "../fixtures/visualReportExample.js";
 import { validateReportLayout } from "../../src/lib/visualReportLayout.js";
 import loopsFixture from "../fixtures/report-templates/loops.json";
 import hillClimbFixture from "../fixtures/report-templates/hill-climb.json";

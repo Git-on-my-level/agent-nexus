@@ -9,13 +9,13 @@
    * cannot. Nothing here reads anything; it adds no requests.
    */
   import SkeletonList from "../state/SkeletonList.svelte";
-  import WorkspacePageHeader from "./WorkspacePageHeader.svelte";
+  import PageHeader from "$lib/components/page/PageHeader.svelte";
   import WorkspacePageShell from "./WorkspacePageShell.svelte";
 
   let { title = "", rows = 6 } = $props();
 </script>
 
 <WorkspacePageShell>
-  <WorkspacePageHeader {title} />
+  <PageHeader {title} />
   <SkeletonList {rows} />
 </WorkspacePageShell>

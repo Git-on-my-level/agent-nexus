@@ -35,7 +35,7 @@ func handleRenderReport(w http.ResponseWriter, r *http.Request, opts handlerOpti
 		return
 	}
 	if !inboxItemAccessible(r, opts, documentBackingThreadID(doc), nil) {
-		denyPMNotFound(w, "document")
+		denyPrivateNotFound(w, "document")
 		return
 	}
 	panels, err := reports.ParseAll(revision["content"])
@@ -167,7 +167,7 @@ func (reader *reportReader) loadWork(filter primitives.ReportWorkFilter) {
 			reader.boards[ref] = map[string]any{"title": board.Title}
 			// Both owners were joined by the batch read; no per-card thread or
 			// board hydration is needed to enforce the same privacy rule.
-			if !reportActive(work) || !canAccessPMThread(reader.r, reader.opts, map[string]any{"pm_actor_id": board.PrivateOwner}) || !canAccessPMThread(reader.r, reader.opts, map[string]any{"pm_actor_id": page.PrivateOwners[anyString(work["id"])]}) {
+			if !reportActive(work) || !canAccessPrivateThread(reader.r, reader.opts, map[string]any{"pm_actor_id": board.PrivateOwner}) || !canAccessPrivateThread(reader.r, reader.opts, map[string]any{"pm_actor_id": page.PrivateOwners[anyString(work["id"])]}) {
 				continue
 			}
 			phase := anyString(work["phase"])

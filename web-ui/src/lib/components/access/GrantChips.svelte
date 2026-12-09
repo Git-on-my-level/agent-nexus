@@ -2,7 +2,7 @@
   import { tooltip } from "$lib/actions/tooltip.js";
   import { requestedGrants } from "$lib/accessGrant.js";
   import { grantInfo } from "$lib/authAdminModel.js";
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
 
   /**
    * An agent's permissions as chips, highest risk first. `grants` is null

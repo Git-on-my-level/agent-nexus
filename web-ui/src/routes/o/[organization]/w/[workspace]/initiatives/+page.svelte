@@ -36,13 +36,12 @@
     principalRegistry,
   } from "$lib/actorSession";
   import { startAgentRoster } from "$lib/agentRoster.js";
+  import { humanActorIdSet, isHumanNextActor } from "$lib/humanActors.js";
   import {
-    humanActorIdSet,
     humanLiveRefreshDelay,
-    isHumanNextActor,
     WORK_PAGE_LIMIT,
     WORK_ROW_CAP,
-  } from "$lib/overview.js";
+  } from "$lib/workPaging.js";
   import { formatShortcut } from "$lib/keyboardHints.js";
   import { openCommandPalette } from "$lib/stores/commandPalette.js";
   import { localWorkScope } from "$lib/localWorkScope.js";

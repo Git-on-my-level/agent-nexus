@@ -1,4 +1,4 @@
-import { isTextEntryTarget } from "$lib/inboxShortcuts.js";
+import { isTextEntryTarget } from "$lib/keyboardTarget.js";
 
 /**
  * Agents roster keys. Single letters never fire while typing, with a

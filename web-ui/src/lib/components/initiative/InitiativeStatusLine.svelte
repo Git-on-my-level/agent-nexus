@@ -4,7 +4,7 @@
   import InitiativeProgress from "$lib/components/watch/InitiativeProgress.svelte";
   import { WATCH_STATE_LABELS } from "$lib/brief.js";
   import { deadlineCue } from "$lib/inboxThreadModel.js";
-  import { formatAbsoluteDateTime } from "$lib/formatDate";
+  import { formatAbsoluteDateTime } from "$lib/time/format.js";
 
   /**
    * The line under an initiative's title, in the Inbox header's grammar:

@@ -78,7 +78,7 @@ func inboxSubjectRefAccessible(r *http.Request, opts handlerOptions, ref string)
 			return false
 		}
 		for _, owner := range owners {
-			if !canAccessPMThread(r, opts, map[string]any{"pm_actor_id": owner}) {
+			if !canAccessPrivateThread(r, opts, map[string]any{"pm_actor_id": owner}) {
 				return false
 			}
 		}

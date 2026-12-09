@@ -6,7 +6,7 @@
   import StateError from "$lib/components/state/StateError.svelte";
   import EvidenceHandoff from "$lib/components/participation/EvidenceHandoff.svelte";
   import { isChipRef } from "$lib/refResolve.js";
-  import { formatAbsoluteDateTime, formatTimestamp } from "$lib/formatDate";
+  import { formatAbsoluteDateTime, formatTimestamp } from "$lib/time/format.js";
   import {
     connectionName,
     humanizeInstants,

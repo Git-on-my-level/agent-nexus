@@ -14,7 +14,7 @@
  *
  * The resolved shape mirrors the batch ref resolve contract:
  * `{ref, kind, title, status, phase, owner, progress, url, resolvable}`.
- * Until that endpoint ships, `src/lib/fixtures/refResolveExample.js` provides
+ * Until that endpoint ships, `tests/fixtures/refResolveExample.js` provides
  * the same shape so the components are built and tested against it.
  */
 

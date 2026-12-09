@@ -1,5 +1,5 @@
 import { parseAgentIdentity } from "$lib/agentIdentity.js";
-import { formatWait } from "$lib/inboxMailbox.js";
+import { formatWait } from "$lib/formatWait.js";
 
 /**
  * Presentation model for the Agents roster and agent pages.

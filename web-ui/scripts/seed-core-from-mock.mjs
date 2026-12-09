@@ -16,7 +16,7 @@ import {
 import {
   listDevSeedInboxSubjectRefViolations,
   listDevSeedThreadRefViolations,
-} from "../src/lib/devWorkspaceFixtures.js";
+} from "../tests/fixtures/devWorkspaceFixtures.js";
 import { getDevSeedScenarioConfig } from "./dev-seed-scenarios.mjs";
 import {
   listResolutionEvidenceViolations,

@@ -15,7 +15,8 @@ leave promptly. Streams retain their separate bounded tick lifecycle.
 
 Measured on 2026-10-14 with `GOMAXPROCS=1`, using the existing route corpus plus
 4096 large synthetic events on one answer backing thread: about 812 MB, 4096
-cards, more than 8192 events and 4096 PM records. The corpus includes unrelated
+cards, more than 8192 events and, in that historical corpus, 4096 records from the
+removed built-in PM. The corpus includes unrelated
 private controls and a topic linked to a dense board. No production data was used.
 Fixture construction is excluded from profiles and request measurements.
 
@@ -25,22 +26,22 @@ answered 20 asks and replayed every request byte-for-byte while three workers
 continuously polled inbox, unread and events. These are local synthetic timings,
 not production latency promises.
 
-| Operation                     |            Before |        After |        Queries before → after |
-| ----------------------------- | ----------------: | -----------: | ----------------------------: |
-| Answer p95 / max, 20 samples  |    4500 / 4673 ms | 311 / 318 ms |                             — |
-| Replay p95 / max, 20 samples  |      438 / 450 ms | 180 / 183 ms |                             — |
-| Inbox, limit 50               |             68 ms |        30 ms |                       17 → 17 |
-| Home unread                   |           1847 ms |        17 ms |                      178 → 18 |
-| Events, limit 50              |            257 ms |         6 ms |                       73 → 11 |
-| Work, limit 50                |            110 ms |        64 ms |                       15 → 15 |
-| PM actions, limit 50          |           1859 ms |        13 ms |                      159 → 12 |
-| PM decisions, limit 50        |           1868 ms |        13 ms |                      164 → 17 |
-| Dense topic workspace         | timed out at 60 s |        27 ms | 3628 before cancellation → 28 |
-| Completed inbox, limit 50     |            102 ms |         4 ms |                         5 → 5 |
-| Report preview, live fleet    |            179 ms |        20 ms |                       12 → 14 |
-| Report preview, live activity |            896 ms |        68 ms |                       55 → 50 |
+| Operation                        |            Before |        After |        Queries before → after |
+| -------------------------------- | ----------------: | -----------: | ----------------------------: |
+| Answer p95 / max, 20 samples     |    4500 / 4673 ms | 311 / 318 ms |                             — |
+| Replay p95 / max, 20 samples     |      438 / 450 ms | 180 / 183 ms |                             — |
+| Inbox, limit 50                  |             68 ms |        30 ms |                       17 → 17 |
+| Home unread                      |           1847 ms |        17 ms |                      178 → 18 |
+| Events, limit 50                 |            257 ms |         6 ms |                       73 → 11 |
+| Work, limit 50                   |            110 ms |        64 ms |                       15 → 15 |
+| PM actions, limit 50 (removed)   |           1859 ms |        13 ms |                      159 → 12 |
+| PM decisions, limit 50 (removed) |           1868 ms |        13 ms |                      164 → 17 |
+| Dense topic workspace            | timed out at 60 s |        27 ms | 3628 before cancellation → 28 |
+| Completed inbox, limit 50        |            102 ms |         4 ms |                         5 → 5 |
+| Report preview, live fleet       |            179 ms |        20 ms |                       12 → 14 |
+| Report preview, live activity    |            896 ms |        68 ms |                       55 → 50 |
 
-CPU profiles identify repeated SQLite preparation, per-row PM work hydration,
+CPU profiles of that run identify repeated SQLite preparation, per-row work hydration,
 whole-workspace unread grouping, and whole-topic bundle hydration as the main
 costs. The measured profile's SQLite preparation falls from 39.21 to 3.03 CPU
 seconds; topic bundle construction accounts for 36.73 CPU seconds before the
@@ -67,7 +68,7 @@ per-statement graph preparation; answer mutations use current transaction eviden
 | Inbox                  | Existing limit/cursor page, `idx_derived_inbox_items_*`; response deletion and claims use primary/unique keys.                                                                                                                                                                                                                                                                                     |
 | Unread / events        | At most 200 eligible events before grouping, existing event order/type/thread indexes; group metadata uses ID/handle or `idx_topics_thread_id` / `idx_boards_thread_id`; cursors use `idx_home_read_cursors_reader`. No group-directory or read-state-history scan.                                                                                                                                |
 | Work                   | Existing limit/cursor page and indexed board placements; bounded context hydration remains unchanged.                                                                                                                                                                                                                                                                                              |
-| PM actions / decisions | Existing `pm_records_page` / `pm_records_owner_page` pages; at most 200 work selectors hydrate phase/authority in one batch through card ID/handle/alias keys and indexed board placements.                                                                                                                                                                                                        |
+| PM actions / decisions | **Removed** with the built-in PM. `internal/pm`, `pm_runtime.go`, `pm/store.go`, `pm_records_page`, `pm_records_owner_page` and `pm_records_health_*` do not exist. Do not hunt or recreate them. Current polls cover inbox, unread, events, work and topic workspace only.                                                                                                                        |
 | Topic workspace        | At most 101 keys per forward/reverse topic edge arm, 10 boards, 50 cards, 50 document metadata rows, 100 threads and 50 inbox items. Each board/thread arm admits at most 51 candidate keys before merging. Migration 88 adds ordered source/target ref-edge, parent-thread card and backing-thread document indexes; query-plan tests reject scans and temporary sorts for these candidate seeks. |
 | Report preview         | Body is parsed first, then one scoped finite read snapshot feeds existing bounded panel/work/event projections; document revision history is not loaded by topic previews.                                                                                                                                                                                                                         |
 

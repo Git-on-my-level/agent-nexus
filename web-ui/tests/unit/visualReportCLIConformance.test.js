@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -12,7 +12,7 @@ const repoRoot = resolve(
   "../../..",
 );
 const cliDir = resolve(repoRoot, "cli");
-const fixtureDir = resolve(repoRoot, "web-ui/src/lib/fixtures");
+const fixtureDir = resolve(repoRoot, "web-ui/tests/fixtures");
 
 let tempDir;
 let anxBinary;
@@ -43,9 +43,16 @@ function collectReports(value, reports, seen = new Set()) {
 }
 
 async function webUIReportFixtures() {
-  const files = readdirSync(fixtureDir, { recursive: true })
-    .filter((file) => String(file).endsWith(".js"))
-    .map((file) => join(fixtureDir, file));
+  // The report examples share tests/fixtures with seed data and other
+  // helpers. Only the former visual-report examples are contracts here.
+  const files = [
+    "collectionDashboardExample.js",
+    "expressiveReportExamples.js",
+    "liveDashboardExample.js",
+    "refResolveExample.js",
+    "seriesDashboardExample.js",
+    "visualReportExample.js",
+  ].map((name) => join(fixtureDir, name));
   const reports = [];
   for (const file of files) {
     const module = await import(pathToFileURL(file).href);

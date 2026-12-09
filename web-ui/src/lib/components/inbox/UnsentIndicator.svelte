@@ -1,8 +1,4 @@
 <script>
-  import {
-    inboxResponseToast,
-    inboxUnsentResponses,
-  } from "$lib/inboxResponseQueue.js";
   import { mutationOutbox, retryMutation } from "$lib/mutationOutbox.js";
   import {
     OLDER_TAB_HELP,
@@ -13,8 +9,6 @@
   import { needsRulingReview } from "$lib/rulingConfirmation.js";
   import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import InboxSendStatus from "./InboxSendStatus.svelte";
-  import { workspacePath } from "$lib/workspacePaths.js";
 
   /**
    * `collapsed`: the rail is an icon column, so only the glyph shows.
@@ -46,27 +40,15 @@
   }
 
   /*
-   * An answer still inside its undo window is already on screen in the undo
-   * toast; listing it here too says the same thing twice. Everything else
-   * that goes out within a moment (a move, a PM answer) never needs this
-   * chip, so it appears only once something has waited a little while, and
-   * the page does not jump on every answer.
+   * Work that goes out within a moment never needs this chip, so it appears
+   * only once something has waited a little while, and the page does not
+   * jump on every save.
    */
   const SETTLE_MS = 2_000;
-  let responses = $derived(
-    $inboxUnsentResponses.filter(
-      (entry) =>
-        !(
-          $inboxResponseToast?.state === "pending" &&
-          $inboxResponseToast.itemId === entry.itemId
-        ),
-    ),
-  );
-  let count = $derived(responses.length + $mutationOutbox.length);
+  let count = $derived($mutationOutbox.length);
   /** Something needs the reader now: no waiting. */
   let urgent = $derived(
-    responses.some((entry) => entry.state === "attention") ||
-      $mutationOutbox.some((entry) => entry.state === "attention"),
+    $mutationOutbox.some((entry) => entry.state === "attention"),
   );
   let settled = $state(false);
   $effect(() => {
@@ -81,8 +63,8 @@
   });
 
   /*
-   * Saved work that needs the reader. Many at once (a bulk skip an older tab
-   * stranded, an outage) must not mean one click per row.
+   * Saved work that needs the reader. Many at once (an older tab, an outage)
+   * must not mean one click per row.
    */
   let attention = $derived(
     $mutationOutbox.filter(
@@ -100,17 +82,6 @@
         await retryMutation(entry.key, { asNew: !!entry.failure?.expired });
     } finally {
       retryingAll = false;
-    }
-  }
-
-  /** A saved response belongs to the workspace it was written in. */
-  function decideHref(entry) {
-    const path = `/inbox/${encodeURIComponent(entry.itemId)}`;
-    try {
-      const [organization, workspace] = JSON.parse(entry.identity);
-      return workspacePath(organization, workspace, path);
-    } catch {
-      return path;
     }
   }
 </script>
@@ -158,14 +129,6 @@
             >
           </div>
         {/if}
-        {#each responses as entry (entry.request.idempotency_key)}
-          <div class="unsent-item">
-            <a class="unsent-title" href={decideHref(entry)}
-              >{entry.item?.title || "Open saved response"}</a
-            >
-            <InboxSendStatus itemId={entry.itemId} />
-          </div>
-        {/each}
         {#each $mutationOutbox as entry (entry.key)}
           <div class="unsent-item">
             <a class="unsent-title" href={entry.href}>{entry.title}</a>

@@ -35,7 +35,7 @@
     watchSummary,
   } from "$lib/watchList.js";
   import { formatAgo } from "$lib/time/format.js";
-  import { mergeDashboardReports } from "$lib/overview.js";
+  import { mergeDashboardReports } from "$lib/dashboardReports.js";
   import {
     mutationOutbox,
     mutationConfirmations,
@@ -55,7 +55,7 @@
   import Callout from "$lib/components/page/Callout.svelte";
   import EmptyState from "$lib/components/page/EmptyState.svelte";
   import PageHeader from "$lib/components/page/PageHeader.svelte";
-  import DashboardPicker from "$lib/components/overview/DashboardPicker.svelte";
+  import DashboardPicker from "$lib/components/watch/DashboardPicker.svelte";
   import VisualReport from "$lib/components/reports/VisualReport.svelte";
   import SwimlaneBoard from "$lib/components/work/SwimlaneBoard.svelte";
   import InitiativeChanges from "$lib/components/watch/InitiativeChanges.svelte";

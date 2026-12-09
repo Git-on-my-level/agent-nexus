@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { buildMockTopicWorkspaceFromThreadWorkspace } from "../../src/lib/devSeedData.js";
+import { buildMockTopicWorkspaceFromThreadWorkspace } from "../fixtures/devSeedData.js";
 
 test("thread detail separates messages from timeline and nests replies", async ({
   page,

@@ -230,27 +230,10 @@ describe("the computed summary is read in one module", () => {
 
   /*
    * `src/lib/workSummary.js` is the one reader and `planHealth.js` its
-   * back-compatibility half.
-   *
-   * The two Inbox entries are a debt, not a design. SCA-699 landed ranking
-   * that reads `work_summary` straight off the row — `status.state` for
-   * blocked and stale, `age` and `created_at` for ordering — while this
-   * change was in flight, so neither side saw the other. Those reads use the
-   * same vocabulary, but they skip the back-compatibility reader, so on a
-   * core that computes no summary the Inbox ranks by nothing while every
-   * other surface still ranks. `statusStateOf` is the sanctioned shortcut
-   * for exactly this and is a mechanical swap; it belongs in a follow-up
-   * owned by whoever owns the Inbox ranking, not in a UI change that would
-   * be rewriting it blind.
-   *
-   * They are still covered by the other two rule families below: neither
-   * file may render a status, and neither may hold a second vocabulary.
+   * back-compatibility half. A second reader of the computed fields is a
+   * second place deciding what a card's state is.
    */
-  const ALLOWED = new Set([
-    "src/lib/workSummary.js",
-    "src/lib/planHealth.js",
-    "src/lib/inboxMailbox.js",
-  ]);
+  const ALLOWED = new Set(["src/lib/workSummary.js", "src/lib/planHealth.js"]);
 
   it.each(COMPUTED_FIELDS)("only one module reads %s", (field) => {
     const pattern = new RegExp(`\\b${field}\\b`);
@@ -305,10 +288,6 @@ describe("the vocabulary lives in one place", () => {
     [
       "src/lib/refResolve.js",
       "names what an external record calls itself — merged, draft, open",
-    ],
-    [
-      "src/lib/inboxDigest.js",
-      'names the column a card was moved *to*, as the object of a verb: "moved 2 tasks to review"',
     ],
   ]);
 

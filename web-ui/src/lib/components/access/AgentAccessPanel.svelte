@@ -5,7 +5,7 @@
   import { agentPath } from "$lib/agentPresence.js";
   import { formatAgo } from "$lib/time/format.js";
   import CopyButton from "$lib/components/CopyButton.svelte";
-  import Icon from "$lib/components/Icon.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import AgentLifecycle from "$lib/components/access/AgentLifecycle.svelte";
   import AgentPermissions from "$lib/components/access/AgentPermissions.svelte";
 

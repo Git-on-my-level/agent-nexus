@@ -20,7 +20,7 @@
     parseEventListSearchParams,
   } from "$lib/eventFilters";
   import { normalizeEventRow } from "$lib/events/eventRows";
-  import { datetimeLocalToIso, isoToDatetimeLocal } from "$lib/formatDate";
+  import { datetimeLocalToIso, isoToDatetimeLocal } from "$lib/time/format.js";
   import { bindWorkspaceHref } from "$lib/workspacePaths";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
 

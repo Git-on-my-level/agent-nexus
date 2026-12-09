@@ -27,23 +27,6 @@ export const rulingCommands = (q, b, pb, pathParams) => [
     "auth.grants.set",
     (id, payload) => pb(pathParams({ principal_id: id }), payload),
   ],
-  ["rulingsList", "rulings.list", (filters) => ({ options: q(filters) })],
-  [
-    "rulingsProjection",
-    "rulings.projection",
-    (filters) => ({ options: q(filters) }),
-  ],
-  [
-    "rulingsConfirm",
-    "rulings.confirm",
-    (id, payload) => pb(pathParams({ ruling_id: id }), payload),
-  ],
-  ["rulingsCreate", "rulings.create", (payload) => ({ options: b(payload) })],
-  [
-    "rulingsRevoke",
-    "rulings.revoke",
-    (id) => pb(pathParams({ ruling_id: id }), {}),
-  ],
   [
     "asksRetire",
     "asks.retire",

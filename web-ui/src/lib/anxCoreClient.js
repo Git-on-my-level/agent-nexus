@@ -337,23 +337,11 @@ const adapterCommandTable = [
     "workspace.dashboard.list",
     (filters = {}) => ({ options: q(filters) }),
   ],
-  ["getOverview", "overview.get", (filters = {}) => ({ options: q(filters) })],
   ["getBrief", "brief.get", () => ({ options: {} })],
   [
     "getWatchTrends",
     "watch.trends",
     (filters = {}) => ({ options: q(filters) }),
-  ],
-  [
-    "respondInboxItems",
-    "inbox.respond_many",
-    (items) => ({ options: b({ items }) }),
-  ],
-  [
-    "setWorkspaceDashboard",
-    "workspace.dashboard.set",
-    (payload) => ({ options: b(payload) }),
-    true,
   ],
   [
     "getDashboardPins",
@@ -385,9 +373,6 @@ const adapterCommandTable = [
     (ref, payload) => pb(pathParams({ card_ref: ref }), payload),
     true,
   ],
-  ["workTree", "work.tree", (filters) => ({ options: q(filters) })],
-  ["resolveWorkPath", "work.resolve", (path) => ({ options: q({ path }) })],
-  ["whereWork", "work.where", (filters) => ({ options: q(filters) })],
   [
     "foldWork",
     "work.fold",
@@ -425,11 +410,6 @@ const adapterCommandTable = [
     (ref, filters) => pq(pathParams({ card_ref: ref }), filters),
   ],
   [
-    "getWorkRefresh",
-    "work.refresh.get",
-    (ref) => p(pathParams({ card_ref: ref })),
-  ],
-  [
     "requestWorkRefresh",
     "work.refresh.request",
     (ref) => pb(pathParams({ card_ref: ref }), {}),
@@ -442,7 +422,6 @@ const adapterCommandTable = [
   ["getHandshake", "meta.handshake"],
   ["createActor", "actors.create", (payload) => ({ options: b(payload) })],
   ["listActors", "actors.list", (filters) => ({ options: q(filters) })],
-  ["issueAuthToken", "auth.token", (payload) => ({ options: b(payload) })],
   ["getCurrentAgent", "agents.me.get"],
   ["listAgents", "agents.list"],
   [
@@ -451,7 +430,6 @@ const adapterCommandTable = [
     // `filters` carries `summary=1`; without it the route computes no summary.
     (agentId, filters) => pq(pathParams({ agent_id: agentId }), filters),
   ],
-  ["listRuns", "runs.list", (filters) => ({ options: q(filters) })],
   ["getRun", "runs.get", (runId) => p(pathParams({ run_id: runId }))],
   ["listHosts", "hosts.list"],
   [
@@ -584,11 +562,6 @@ const adapterCommandTable = [
   ["listSecrets", "secrets.list"],
   ["createSecret", "secrets.create", (payload) => ({ options: b(payload) })],
   [
-    "updateSecret",
-    "secrets.update",
-    (secretId, payload) => pb(pathParams({ secret_id: secretId }), payload),
-  ],
-  [
     "deleteSecret",
     "secrets.delete",
     (secretId) => p(pathParams({ secret_id: secretId })),
@@ -643,30 +616,6 @@ const adapterCommandTable = [
     (topicId, payload) => pb(pathParams({ topic_id: topicId }), payload),
     true,
   ],
-  [
-    "archiveTopic",
-    "topics.archive",
-    (topicId, payload) => pb(pathParams({ topic_id: topicId }), payload, true),
-    true,
-  ],
-  [
-    "unarchiveTopic",
-    "topics.unarchive",
-    (topicId, payload) => pb(pathParams({ topic_id: topicId }), payload, true),
-    true,
-  ],
-  [
-    "trashTopic",
-    "topics.trash",
-    (topicId, payload) => pb(pathParams({ topic_id: topicId }), payload, true),
-    true,
-  ],
-  [
-    "restoreTopic",
-    "topics.restore",
-    (topicId, payload) => pb(pathParams({ topic_id: topicId }), payload, true),
-    true,
-  ],
   ["listCards", "cards.list", (filters) => ({ options: q(filters) })],
   ["getCard", "cards.get", (cardId) => p(pathParams({ card_id: cardId }))],
   [
@@ -682,64 +631,16 @@ const adapterCommandTable = [
     true,
   ],
   [
-    "listCardTimeline",
-    "cards.timeline",
-    (cardId, opts) => ({
-      pathParams: pathParams({ card_id: cardId }),
-      options: opts ?? {},
-    }),
-  ],
-  [
     "purgeCard",
     "cards.purge",
     (cardId, payload) => pb(pathParams({ card_id: cardId }), payload, true),
     true,
-  ],
-  [
-    "createArtifact",
-    "artifacts.create",
-    (payload) => ({ options: b(payload), injectActor: true }),
   ],
   ["listArtifacts", "artifacts.list", (filters) => ({ options: q(filters) })],
   [
     "getArtifact",
     "artifacts.get",
     (artifactId) => p(pathParams({ artifact_id: artifactId })),
-  ],
-  [
-    "archiveArtifact",
-    "artifacts.archive",
-    (artifactId, payload) =>
-      pb(pathParams({ artifact_id: artifactId }), payload),
-    true,
-  ],
-  [
-    "unarchiveArtifact",
-    "artifacts.unarchive",
-    (artifactId, payload) =>
-      pb(pathParams({ artifact_id: artifactId }), payload),
-    true,
-  ],
-  [
-    "trashArtifact",
-    "artifacts.trash",
-    (artifactId, payload) =>
-      pb(pathParams({ artifact_id: artifactId }), payload),
-    true,
-  ],
-  [
-    "restoreArtifact",
-    "artifacts.restore",
-    (artifactId, payload) =>
-      pb(pathParams({ artifact_id: artifactId }), payload),
-    true,
-  ],
-  [
-    "purgeArtifact",
-    "artifacts.purge",
-    (artifactId, payload) =>
-      pb(pathParams({ artifact_id: artifactId }), payload),
-    true,
   ],
   [
     "createDocument",
@@ -779,23 +680,6 @@ const adapterCommandTable = [
     true,
   ],
   [
-    "getCardHistory",
-    "cards.revisions.list",
-    (cardId, page) => pq(pathParams({ card_id: cardId }), page),
-  ],
-  [
-    "getCardRevision",
-    "cards.revisions.get",
-    (cardId, revisionId) =>
-      p(pathParams({ card_id: cardId, revision_id: revisionId })),
-  ],
-  [
-    "updateCardContent",
-    "cards.revisions.create",
-    (cardId, payload) => pb(pathParams({ card_id: cardId }), payload),
-    true,
-  ],
-  [
     "trashDocument",
     "docs.trash",
     (documentId, payload) =>
@@ -819,13 +703,6 @@ const adapterCommandTable = [
   [
     "restoreDocument",
     "docs.restore",
-    (documentId, payload) =>
-      pb(pathParams({ document_id: documentId }), payload),
-    true,
-  ],
-  [
-    "purgeDocument",
-    "docs.purge",
     (documentId, payload) =>
       pb(pathParams({ document_id: documentId }), payload),
     true,
@@ -862,62 +739,16 @@ const adapterCommandTable = [
     true,
   ],
   ["listInboxItems", "inbox.list", (filters) => ({ options: q(filters) })],
-  ["getAsk", "asks.get", (askRef) => p(pathParams({ ask_id: askRef }))],
   [
     "getBriefDecision",
     "brief.decisions.get",
     (id) => p(pathParams({ ask_id: id })),
-  ],
-  [
-    "listBriefDecisions",
-    "brief.decisions.list",
-    (filters = {}) => ({ options: q(filters) }),
-  ],
-  [
-    "createBoard",
-    "boards.create",
-    (payload) => ({ options: b(payload), injectActor: true }),
   ],
   ["listBoards", "boards.list", (filters) => ({ options: q(filters) })],
   ["getBoard", "boards.get", (boardId) => p(pathParams({ board_id: boardId }))],
   [
     "updateBoard",
     "boards.patch",
-    (boardId, payload) => pb(pathParams({ board_id: boardId }), payload),
-    true,
-  ],
-  [
-    "getBoardWorkspace",
-    "boards.workspace",
-    (boardId) => p(pathParams({ board_id: boardId })),
-  ],
-  [
-    "archiveBoard",
-    "boards.archive",
-    (boardId, payload) => pb(pathParams({ board_id: boardId }), payload),
-    true,
-  ],
-  [
-    "unarchiveBoard",
-    "boards.unarchive",
-    (boardId, payload) => pb(pathParams({ board_id: boardId }), payload),
-    true,
-  ],
-  [
-    "trashBoard",
-    "boards.trash",
-    (boardId, payload) => pb(pathParams({ board_id: boardId }), payload),
-    true,
-  ],
-  [
-    "restoreBoard",
-    "boards.restore",
-    (boardId, payload) => pb(pathParams({ board_id: boardId }), payload),
-    true,
-  ],
-  [
-    "purgeBoard",
-    "boards.purge",
     (boardId, payload) => pb(pathParams({ board_id: boardId }), payload),
     true,
   ],
@@ -938,11 +769,6 @@ const adapterCommandTable = [
       };
     },
     true,
-  ],
-  [
-    "listBoardCards",
-    "boards.cards.list",
-    (boardId) => p(pathParams({ board_id: boardId })),
   ],
   [
     "moveBoardCard",
