@@ -201,7 +201,8 @@ describe("legacyInboxRecovery", () => {
     expect(get(legacyInboxWork)[0].expired).toBe(false);
 
     respondInboxItem.mockResolvedValueOnce({ status: "answered" });
-    await retryLegacyInboxSend("expired-key-1");
+    // Even a stale caller passing asNew: true must reuse the fresh persisted key.
+    await retryLegacyInboxSend("expired-key-1", { asNew: true });
     expect(respondInboxItem).toHaveBeenCalledTimes(2);
     expect(respondInboxItem.mock.calls[1][1].idempotency_key).toBe(freshKey);
     expect(get(legacyInboxWork)).toHaveLength(0);

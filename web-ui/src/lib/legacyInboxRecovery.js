@@ -216,15 +216,16 @@ export async function retryLegacyInboxSend(key, { asNew = false } = {}) {
         );
         throw err;
       }
-      const toSend = asNew
-        ? {
-            ...current,
-            createdAt: Date.now(),
-            request: { ...current.request, idempotency_key: randomUUID() },
-            state: "sending",
-            failure: null,
-          }
-        : { ...current, state: "sending", failure: null };
+      const toSend =
+        asNew && expired
+          ? {
+              ...current,
+              createdAt: Date.now(),
+              request: { ...current.request, idempotency_key: randomUUID() },
+              state: "sending",
+              failure: null,
+            }
+          : { ...current, state: "sending", failure: null };
       // Persist the exact request (including any fresh retry-as-new key) before
       // transmission so an uncertain result reuses the same key on next retry.
       await saveLocalWork(scope, "inbox-send", key, toSend, { epoch, lease });
