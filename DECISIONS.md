@@ -20,6 +20,37 @@ agent counts as relaxing the policy, so an agent proposal of it needs human
 confirmation. Revoke receipts load the matcher on retries too, so an
 already-revoked ruling returns the same `content_digest` as the brief.
 
+## 2026-12-09 — Ask quality lint ships at warn by default
+
+Four deterministic quality rules (`external_without_link`,
+`circular_recommendation`, `vague_plural`, `unchecked_sources`) join the ask
+lint catalog with their own base level, `lint.quality`. An omitted
+`lint.quality` means `warn`, matching the baseline lint from #623: existing
+workspace agents see findings and fix forward instead of meeting surprise HTTP
+422s from a server upgrade. A workspace opts in to `enforce` (422) or `off`
+through its ask policy; enforce also raises missing review links unless an
+explicit rule or `ANX_ASK_REVIEW_LINKS` says otherwise. `ask.provenance:
+require` gates `unchecked_sources`, and agents answer it with
+`checked_sources` or `missing_context`. Per-rule levels, waivers,
+`enforce_after` and `ANX_ASK_LINT` still apply, and lowering either setting is
+a relaxing policy change. The external semantic hook from #611 is left out:
+it adds an outbound network dependency to filing and needs its own review.
+
+## 2026-12-09 — Decision-overtaken asks keyed by canonical card id
+
+An open ask is possibly moot when a decision made elsewhere overtook it:
+`subject_decided` (a newer `decided_by` note on its subject card) or
+`linked_ruling` (a newer active ruling whose source is the ask's event). The
+note index `card_human_decisions` (migration 173) stores the canonical
+`cards.id`, never the ref spelling a writer used: `anx note --decided-by` writes
+`card:<id>` while asks name `card:<handle>`, and the first attempt (#611) never
+matched real data because it compared raw strings. The trigger, its one-time
+backfill and the read side share one resolver (`internal/cardref`: id, then
+normalized handle, then retired alias, plus the note's own card thread). The
+flag merges into the existing `PossiblyMoot` evidence beside linked-source and
+`next_ask_decided` reasons, is computed under the reader's access scope, and is
+never a close.
+
 ## 2026-12-09 — Delivery-aware Waiting and open-ask follow-ups
 
 An answered thread stays in Waiting only while something will still act on it.

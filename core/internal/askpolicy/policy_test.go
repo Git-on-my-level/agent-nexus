@@ -115,3 +115,71 @@ func TestOpsAgentRoutingValidatesAndRelaxes(t *testing.T) {
 		t.Fatal("expected an invalid ops agent id to fail validation")
 	}
 }
+
+func TestQualityLevelAndProvenance(t *testing.T) {
+	if Default().Lint.QualityBase() != Warn {
+		t.Fatal("omitted lint.quality must warn")
+	}
+	for _, raw := range []string{`{"schema":1,"lint":{"quality":"strict"}}`, `{"schema":1,"ask":{"provenance":"always"}}`} {
+		if _, err := Decode([]byte(raw)); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	r, err := Decode([]byte(`{"schema":1,"ask":{"provenance":"require","review_link":{"required_for":"approval"}},"lint":{"mode":"off","quality":"enforce"},"rulings":{"auto_resolve":"off","max_active_matchers":10}}`))
+	if err != nil || r.Lint.QualityBase() != Enforce || r.Ask.Provenance != "require" {
+		t.Fatalf("decode %+v: %v", r, err)
+	}
+	for _, tc := range []struct {
+		key   string
+		patch map[string]any
+		want  bool
+	}{
+		{"quality to warn", map[string]any{"lint": map[string]any{"quality": "warn"}}, true},
+		{"quality omitted", map[string]any{"lint": map[string]any{"quality": nil}}, true},
+		{"quality rule to warn", map[string]any{"lint": map[string]any{"rules": map[string]any{"vague_plural": "warn"}}}, true},
+		{"quality rule to off", map[string]any{"lint": map[string]any{"rules": map[string]any{"external_without_link": "off"}}}, true},
+		{"quality rule to enforce", map[string]any{"lint": map[string]any{"rules": map[string]any{"vague_plural": "enforce"}}}, false},
+		{"provenance off", map[string]any{"ask": map[string]any{"provenance": "off"}}, true},
+		{"tone", map[string]any{"ask": map[string]any{"tone": "terse"}}, false},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			after, err := Merge(r, tc.patch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := Relaxes(r, after); got != tc.want {
+				t.Fatalf("relaxes=%v", got)
+			}
+		})
+	}
+	before := Default()
+	after := before
+	after.Lint.Quality = Enforce
+	if Relaxes(before, after) {
+		t.Fatal("raising quality is not a relaxation")
+	}
+	// Published policies leave lint.mode off. Omitted lint.quality still warns.
+	published, err := Decode([]byte(`{"schema":1,"ask":{"review_link":{"required_for":"none"}},"lint":{"mode":"off"},"rulings":{"auto_resolve":"off","max_active_matchers":10}}`))
+	if err != nil || published.Lint.Mode != Off || published.Lint.QualityBase() != Warn {
+		t.Fatalf("published %+v: %v", published, err)
+	}
+	for _, tc := range []struct {
+		key   string
+		patch map[string]any
+		want  bool
+	}{
+		{"drop omitted quality rule", map[string]any{"lint": map[string]any{"rules": map[string]any{"vague_plural": "off"}}}, true},
+		{"restate warn", map[string]any{"lint": map[string]any{"rules": map[string]any{"vague_plural": "warn"}}}, false},
+		{"ordinary rule already off", map[string]any{"lint": map[string]any{"rules": map[string]any{"missing_situation": "off"}}}, false},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			after, err := Merge(published, tc.patch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := Relaxes(published, after); got != tc.want {
+				t.Fatalf("relaxes=%v", got)
+			}
+		})
+	}
+}

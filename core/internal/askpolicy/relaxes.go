@@ -20,6 +20,8 @@ func Relaxes(before, after Rules) bool {
 	// Naming a new ops agent grants it withdrawal power over other agents' proposals.
 	if Rank(after.Lint.Mode) < Rank(before.Lint.Mode) ||
 		(after.OpsAgent() != "" && after.OpsAgent() != before.OpsAgent()) ||
+		Rank(after.Lint.QualityBase()) < Rank(before.Lint.QualityBase()) ||
+		(before.Ask.Provenance == "require" && after.Ask.Provenance != "require") ||
 		after.Lint.EnforceAfter > before.Lint.EnforceAfter ||
 		removed(before.Ask.Require, after.Ask.Require) ||
 		removed(before.Ask.ApprovalTopics, after.Ask.ApprovalTopics) ||
@@ -46,7 +48,7 @@ func Relaxes(before, after Rules) bool {
 			continue
 		}
 		future := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
-		if Rank(after.Lint.Effective(code, after.Lint.Mode, future, "")) < Rank(before.Lint.Effective(code, before.Lint.Mode, future, "")) ||
+		if Rank(after.Lint.Effective(code, after.Lint.RuleBase(code), future, "")) < Rank(before.Lint.Effective(code, before.Lint.RuleBase(code), future, "")) ||
 			(before.Lint.Waivable[code] == false && explicitFalse(before.Lint.Waivable, code) && !explicitFalse(after.Lint.Waivable, code)) {
 			return true
 		}

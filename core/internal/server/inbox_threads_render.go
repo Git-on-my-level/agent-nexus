@@ -297,6 +297,7 @@ type inboxSummaryContext struct {
 	roster       inboxRoster
 	parents      map[string]string
 	subjects     map[string]primitives.InboxSubjectCard
+	moot         map[string]primitives.PossiblyMoot
 	now          time.Time
 }
 
@@ -326,6 +327,7 @@ func newInboxSummaryContext(ctx context.Context, opts handlerOptions, store inbo
 	if m, err := store.InboxCardSubjects(ctx, refs); err == nil {
 		c.subjects = m
 	}
+	c.moot = inboxThreadDecisionMoot(ctx, opts, threads)
 	return c
 }
 
@@ -366,7 +368,7 @@ func (c inboxSummaryContext) summary(st primitives.InboxThreadState) map[string]
 			overdue = int(c.now.Sub(at).Seconds())
 		}
 	}
-	return map[string]any{
+	out := map[string]any{
 		"thread_id": st.ThreadID, "ref": "thread:" + st.ThreadID, "subject": st.Subject, "subject_ref": st.SubjectRef,
 		"mailbox": st.Mailbox, "turn": st.Turn, "unread": st.Unread, "turn_count": st.TurnCount, "owner_agent": owner,
 		"last_actor": c.roster.actor(st.LastActorID), "last_activity_at": st.LastActivityAt, "last_preview": st.LastPreview,
@@ -374,6 +376,12 @@ func (c inboxSummaryContext) summary(st primitives.InboxThreadState) map[string]
 		"has_open_proposal": st.OpenProposalEventID != "", "open_inbox_item_id": st.OpenInboxItemID, "stakes": nil,
 		"blocks_count": st.BlocksCount, "subject_item": subjectItem, "spawned_from": spawned, "delivery": inboxDelivery(st, c.roster),
 	}
+	// Present only when an open proposal is overtaken by a decision made
+	// elsewhere (subject_decided or linked_ruling); evidence, never a close.
+	if moot, ok := c.moot[st.ThreadID]; ok && moot.Flagged {
+		out["possibly_moot"] = moot
+	}
+	return out
 }
 
 // inboxTimelineEntries turns timeline rows into typed entries. Proposal status

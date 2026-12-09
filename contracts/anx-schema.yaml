@@ -942,6 +942,9 @@ reference_conventions:
         facets: {type: object, description: "Optional matcher facets, up to 8 slug keys with string values of at most 80 characters."}
         lint_waivers: {type: list<object>, description: "Per-rule {code, reason} waiver requests. Reasons are 10 to 500 characters."}
         why_different: {type: string, description: "Explain changed facts in 20 to 500 characters when filing again."}
+        checked_sources: {type: list<object>, description: "At most 16 {ref, note} entries naming what the filing agent read. ref is 1 to 200 characters; optional note is at most 200."}
+        missing_context: {type: string, description: "Facts the filing agent could not see; at most 500 characters."}
+        category: {type: string, description: "human_decision or ops_hygiene."}
         again:
           description: "true files the ask even though the requester has the same question open or a standing ruling covers it, because the facts changed."
       one_question_one_row: >
@@ -962,7 +965,11 @@ reference_conventions:
         and escalate, core checks the title and recommended action for a request to inspect
         reviewable work. When an agent files such a request without a review link, core
         returns a review_link_required warning by default. ANX_ASK_REVIEW_LINKS=enforce
-        returns HTTP 422, and off accepts it silently. Authenticated humans, valid
+        returns HTTP 422, and off accepts it silently. Ask quality lint
+        (external_without_link, circular_recommendation, vague_plural, unchecked_sources)
+        warns by default; a workspace policy with lint.quality enforce returns HTTP 422.
+        Name what you read in checked_sources and what you could not see in missing_context.
+        Authenticated humans, valid
         review_links_waived reasons and shared batch context links exempt the request.
         Technical detail belongs in details and evidence, collapsed by readers.
         Legacy asks without structured fields render from body, without migration.
