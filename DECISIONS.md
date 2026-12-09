@@ -11,8 +11,11 @@ relation (`independent`, `amends`, or `supersedes`, which makes it a successor
 draft). Each losing proposal's own relations are read from its row, so a
 proposal that declared itself independent of or amending the winner is never
 superseded by it. An explicit `supersedes` relation to a proposal in the same
-scope now supersedes that proposal instead of failing the confirm. Superseded
-rows keep their date IDs. Ask policy `routing.ops_agent` names the workspace
+scope supersedes that proposal when the confirmed ruling stays active, and
+fails the confirm when that ruling is recorded as superseded, revoked, or
+spent. Proposals closed by either path drop edges to proposals that stay
+open, so those proposals can still be withdrawn. Superseded rows keep their
+date IDs. Ask policy `routing.ops_agent` names the workspace
 ops agent, which may withdraw another agent's proposal only with
 `--superseded-by` (an active ruling in the same scope and topic) and a 10 to
 500 character `--reason`, both recorded on the withdrawal. Naming a new ops

@@ -163,3 +163,172 @@ func TestOpsAgentWithdrawNeedsActiveSupersederAndReason(t *testing.T) {
 		t.Fatalf("withdrawal record = %v", got)
 	}
 }
+
+func rulingRelations(t *testing.T, s *Store, id string) []OperatingRulingRelation {
+	t.Helper()
+	var raw string
+	if err := s.db.QueryRowContext(context.Background(), `SELECT relations_json FROM standing_rulings WHERE ruling_id=?`, id).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var relations []OperatingRulingRelation
+	if err := json.Unmarshal([]byte(raw), &relations); err != nil {
+		t.Fatal(err)
+	}
+	return relations
+}
+
+func hasRulingRelation(relations []OperatingRulingRelation, id string) bool {
+	for _, rel := range relations {
+		if rel.RulingID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// A competitor superseded by topic confirmation no longer pins a proposal that
+// was kept open. The competitor cannot be withdrawn, so its edge to that
+// proposal would otherwise block the proposal, including an ops-agent withdraw.
+func TestSupersededCompetitorDoesNotBlockWithdrawal(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, propose, now := newRulingTopicStore(t)
+	winner := propose("R-20261209-01")
+	kept := propose("R-20261209-02", OperatingRulingRelation{Kind: "amends", RulingID: winner})
+	other := propose("R-20261209-03")
+	competitor := propose("R-20261209-04",
+		OperatingRulingRelation{Kind: "independent", RulingID: kept},
+		OperatingRulingRelation{Kind: "independent", RulingID: other},
+	)
+	if _, err := s.ConfirmOperatingRuling(ctx, "human", winner, OperatingRulingDecision{}, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{other, competitor} {
+		status, by := rulingStatus(t, s, id)
+		if status != "superseded" || by != winner {
+			t.Fatalf("%s status = %q by %q", id, status, by)
+		}
+	}
+	if status, _ := rulingStatus(t, s, kept); status != "proposed" {
+		t.Fatalf("kept proposal status = %q", status)
+	}
+	relations := rulingRelations(t, s, competitor)
+	if hasRulingRelation(relations, kept) || !hasRulingRelation(relations, other) {
+		t.Fatalf("competitor relations = %+v", relations)
+	}
+	setOpsAgent(t, s, "actor:ops", now)
+	if _, err := s.WithdrawOperatingRulingsAudited(ctx, "ops", false, []string{kept}, winner, "Replaced by the confirmed deploy ruling.", now.Add(2*time.Minute)); err != nil {
+		t.Fatalf("ops withdraw kept proposal: %v", err)
+	}
+}
+
+// An explicit supersedes of a same-scope proposal drops that proposal's edges
+// to proposals that stay open. The amendment names the winner, so the winner
+// itself does not pin it; only the superseded competitor would.
+func TestExplicitSupersedeReleasesOpenProposal(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _, now := newRulingTopicStore(t)
+	const kept, competitor, winner = "R-20261209-01", "R-20261209-02", "R-20261209-03"
+	// The amendment names the winner before that row exists, which an import may do.
+	if _, err := s.ProposeOperatingRuling(ctx, "author", OperatingRulingProposal{
+		RulingID: kept, Scope: "workspace", Topic: "deploy", Title: "Kept",
+		Body: "Body", SourceQuote: "Quote", StatusHint: "active",
+		Relations: []OperatingRulingRelation{{Kind: "amends", RulingID: winner}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ProposeOperatingRuling(ctx, "author", OperatingRulingProposal{
+		RulingID: competitor, Scope: "workspace", Topic: "deploy", Title: "Competitor",
+		Body: "Body", SourceQuote: "Quote",
+		Relations: []OperatingRulingRelation{{Kind: "independent", RulingID: kept}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ProposeOperatingRuling(ctx, "author", OperatingRulingProposal{
+		RulingID: winner, Scope: "workspace", Topic: "deploy", Title: "Winner",
+		Body: "Body", SourceQuote: "Quote",
+		Relations: []OperatingRulingRelation{{Kind: "supersedes", RulingID: competitor}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmOperatingRuling(ctx, "human", winner, OperatingRulingDecision{}, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if status, by := rulingStatus(t, s, competitor); status != "superseded" || by != winner {
+		t.Fatalf("competitor status = %q by %q", status, by)
+	}
+	if status, _ := rulingStatus(t, s, kept); status != "proposed" {
+		t.Fatalf("kept proposal status = %q", status)
+	}
+	if relations := rulingRelations(t, s, competitor); hasRulingRelation(relations, kept) {
+		t.Fatalf("explicitly superseded proposal still names %s: %+v", kept, relations)
+	}
+	if _, err := s.WithdrawOperatingRulings(ctx, "human", true, []string{kept}, now.Add(2*time.Minute)); err != nil {
+		t.Fatalf("withdraw kept proposal: %v", err)
+	}
+}
+
+// A confirm that finishes superseded is not an active replacement, so it does
+// not retire the proposals it names. An active confirm still does, including
+// when the proposal is outside the confirmer's topic and the topic sweep
+// cannot see it.
+func TestNonActiveConfirmDoesNotSupersedeProposals(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name            string
+		hint            string
+		targetTopic     string
+		wantErr         bool
+		confirmerStatus string
+		targetStatus    string
+	}{
+		{name: "active", hint: "", targetTopic: "review", confirmerStatus: "active", targetStatus: "superseded"},
+		{name: "active hint", hint: "active", targetTopic: "review", confirmerStatus: "active", targetStatus: "superseded"},
+		{name: "historical", hint: "historical", targetTopic: "review", confirmerStatus: "active", targetStatus: "superseded"},
+		{name: "superseded import", hint: "superseded", targetTopic: "deploy", wantErr: true, confirmerStatus: "proposed", targetStatus: "proposed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			s, _, now := newRulingTopicStore(t)
+			const target, confirmer = "R-20261209-01", "R-20261209-02"
+			if _, err := s.ProposeOperatingRuling(ctx, "author", OperatingRulingProposal{
+				RulingID: target, Scope: "workspace", Topic: tc.targetTopic, Title: "Target",
+				Body: "Body", SourceQuote: "Quote",
+			}, now); err != nil {
+				t.Fatal(err)
+			}
+			successor := ""
+			if tc.hint == "superseded" {
+				successor = "R-20261209-03"
+			}
+			if _, err := s.ProposeOperatingRuling(ctx, "author", OperatingRulingProposal{
+				RulingID: confirmer, Scope: "workspace", Topic: "deploy", Title: "Confirmer",
+				Body: "Body", SourceQuote: "Quote", StatusHint: tc.hint, SupersededByHint: successor,
+				Relations: []OperatingRulingRelation{{Kind: "supersedes", RulingID: target}},
+			}, now); err != nil {
+				t.Fatal(err)
+			}
+			_, err := s.ConfirmOperatingRuling(ctx, "human", confirmer, OperatingRulingDecision{}, now.Add(time.Minute))
+			if tc.wantErr {
+				if !errors.Is(err, ErrRulingRelationChanged) {
+					t.Fatalf("confirm: %v", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if status, _ := rulingStatus(t, s, confirmer); status != tc.confirmerStatus {
+				t.Fatalf("confirmer status = %q, want %q", status, tc.confirmerStatus)
+			}
+			status, by := rulingStatus(t, s, target)
+			if status != tc.targetStatus {
+				t.Fatalf("target status = %q, want %q", status, tc.targetStatus)
+			}
+			if tc.targetStatus == "superseded" && by != confirmer {
+				t.Fatalf("target superseded_by = %q, want %q", by, confirmer)
+			}
+		})
+	}
+}

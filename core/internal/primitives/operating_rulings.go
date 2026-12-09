@@ -410,6 +410,9 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 		return r, err
 	}
 	decidedAt := now.UTC().Format(time.RFC3339Nano)
+	// Match the status switch below. A superseded, revoked, or spent import is
+	// not an active replacement, so it must not retire live proposals.
+	replacesOpenProposals := r.StatusHint != "superseded" && r.StatusHint != "revoked" && r.StatusHint != "spent"
 	for _, rel := range r.Relations {
 		var scope, status, hint, successorHint, successor string
 		err := tx.QueryRowContext(ctx, `SELECT scope,status,status_hint,superseded_by_hint,superseded_by FROM standing_rulings WHERE ruling_id=?`, rel.RulingID).Scan(&scope, &status, &hint, &successorHint, &successor)
@@ -426,10 +429,12 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 			continue
 		}
 		importedPredecessor := status == "proposed" && hint == "superseded" && successorHint == id
-		if scope == r.Scope && status == "proposed" && !importedPredecessor {
+		if replacesOpenProposals && scope == r.Scope && status == "proposed" && !importedPredecessor {
 			// An unconfirmed proposal named by supersedes leaves Decide with
 			// the ruling that replaced it. It is not deleted, so its date ID stays taken.
-			if _, err := tx.ExecContext(ctx, `UPDATE standing_rulings SET status='superseded',superseded_by=?,decided_by=COALESCE(NULLIF(decided_by,''),?),decided_at=COALESCE(NULLIF(decided_at,''),?) WHERE ruling_id=?`, id, actor, decidedAt, rel.RulingID); err != nil {
+			// Relations to proposals that stay open are removed so those proposals
+			// can still be withdrawn; this row cannot.
+			if err := supersedeOpenProposal(ctx, tx, rel.RulingID, id, actor, decidedAt, map[string]bool{id: true}); err != nil {
 				return r, err
 			}
 			continue
