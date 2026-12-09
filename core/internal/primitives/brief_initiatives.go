@@ -390,8 +390,10 @@ func possiblyMootJSON(m PossiblyMoot) map[string]any {
 	if m.AskRef != "" {
 		out["ask_ref"] = m.AskRef
 	}
-	if m.DecidedAt != "" {
-		out["decided_at"] = m.DecidedAt
+	for key, value := range map[string]string{"decided_at": m.DecidedAt, "note_ref": m.NoteRef, "decided_by": m.DecidedBy, "ruling_ref": m.RulingRef} {
+		if value != "" {
+			out[key] = value
+		}
 	}
 	return out
 }

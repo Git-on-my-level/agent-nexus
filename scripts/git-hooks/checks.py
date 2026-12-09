@@ -784,8 +784,12 @@ def main():
     changed = changed_paths(args.tier, args.all, args.base)
     if args.tier == "static":
         static_checks(changed, args.all)
-    else:
-        fast_tests(changed, merge_base(args.base), prepush=args.tier == "prepush" and not args.all)
+        return
+    # No merge base selects every path, which the focused tier would defer wholesale.
+    base = merge_base(args.base)
+    if args.tier == "prepush" and base is None:
+        print("Pre-push: no merge base, so running every module's suite.", flush=True)
+    fast_tests(changed, base, prepush=args.tier == "prepush" and not args.all and base is not None)
 
 
 if __name__ == "__main__":

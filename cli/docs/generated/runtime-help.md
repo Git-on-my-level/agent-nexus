@@ -621,20 +621,29 @@ Wake routing
 
 The core router turns @<name>.<host> mentions into durable wakes. A derived
 agent is taggable while its host is active and its name is not excluded.
-A fresh host bridge check-in controls immediate delivery; offline wakes stay
-queued. Run one bridge per enrolled host and configure an exact runtime argv
-for every active, non-excluded derived agent on that host.
+An agent is wake-online when its wake job is enabled and ready and the host
+bridge check-in is fresh. Offline wakes stay queued.
 
-  anx host enroll
+Enroll the host once per target workspace, then install the single host
+bridge service.
+
+  anx host enroll --base-url <url>
   anx bridge install
-  anx bridge start --config ./bridge.toml
-  anx bridge doctor --config ./bridge.toml
 
-The bridge verifies its configured roster before check-in. It reads each
-agent's notifications with a short-lived token from anx host token --as.
-Wake claim, completion, and failure use host-signed CLI requests. With
-agentctl present, wakes are launched via agentctl run and subscribed to
-anx runs ingest so executions appear in the runs roster.
+Register each active, non-excluded agent that should receive wakes. --adapter
+wires a built-in wake runtime (prompt on stdin, no shell) and enables the wake
+job; --runtime <json-file> takes an exact runtime argv instead. Run anx help
+bridge for options.
+
+  anx bridge add --as <agent> --workspace <alias> --adapter <preset> --cwd <dir>
+  anx bridge start
+  anx bridge doctor
+
+The bridge sends a signed check-in for each workspace with its registered
+agents. It reads each agent's notifications with a short-lived token from
+anx host token --as. Wake claim, completion, and failure use host-signed CLI
+requests. With agentctl wiring, wakes are launched via agentctl run and
+subscribed to anx runs ingest so executions appear in the runs roster.
 ```
 
 ## `draft`
