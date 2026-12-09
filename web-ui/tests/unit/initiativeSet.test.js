@@ -44,8 +44,8 @@ describe("initiative set normalization", () => {
       count: 6,
       target: 5,
       truncated: false,
-      ask: "Initiatives exceed the target: fold this initiative or keep it?",
-      subjectRef: "card:battery-measurement",
+      ask: "",
+      subjectRef: "",
     });
     expect(brief.initiativeChanges.items).toEqual([
       {

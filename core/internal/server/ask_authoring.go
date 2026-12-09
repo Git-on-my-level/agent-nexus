@@ -7,7 +7,7 @@ import (
 
 // validateAskText applies only on new HTTP attention requests, never historical reads.
 func validateAskText(payload map[string]any) (string, string) {
-	for _, key := range []string{"presentation_revision", "presentation_rewrite"} {
+	for _, key := range []string{"presentation_revision", "presentation_rewrite", "execution_mode", "watcher_health_kind", "watcher_recovery_members"} {
 		if _, ok := payload[key]; ok {
 			return "invalid_request", key + " is maintained by the ask revision endpoint"
 		}

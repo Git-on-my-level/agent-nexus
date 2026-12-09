@@ -64,6 +64,8 @@ type Waiver struct {
 }
 
 type Ask struct {
+	Situation                                                                      string
+	OptionCount                                                                    int
 	Title, Body, ReaderText, Details, Topic, Default, Recommendation, WhyDifferent string
 	By                                                                             time.Time
 	ExplicitBy, Irreversible, Again, ReviewRequired, ReviewWaived                  bool
@@ -152,6 +154,8 @@ func Lint(r askpolicy.Rules, a Ask, facts Facts, opts Options) Result {
 	if opts.Exempt {
 		return out
 	}
+	add(field("missing_situation", "situation", "Explain what prompted the decision.", "<context>"), slices.Contains(r.Ask.Require, "situation") && a.Situation == "")
+	add(field("missing_options", "response_proposals", "Give the reader at least two concrete choices.", "<options>"), slices.Contains(r.Ask.Require, "options") && a.OptionCount < 2)
 	add(field("missing_topic", "topic", "Add a topic slug so Decide can group this kind of ask.", "<slug>"), slices.Contains(r.Ask.Require, "topic") && a.Topic == "")
 	deadlineMessage := "Supply an explicit decision deadline."
 	if r.Ask.DefaultAfter != "" {

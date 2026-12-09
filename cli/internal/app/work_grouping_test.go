@@ -104,7 +104,7 @@ func TestAskWithoutSubjectLeavesHomesToCore(t *testing.T) {
 
 func TestInitiativeOrientTarget(t *testing.T) {
 	text := renderOrientText(map[string]any{"initiative_budget": map[string]any{"count": 3, "target": 2}, "over_target": map[string]any{"count": 3, "target": 2, "next_actions": []any{map[string]any{"argv": []string{"anx", "ask", "Fold or keep?", "--subject-ref", "card:launch", "--recommend", "Fold into parent"}}}}}, "")
-	if !strings.Contains(text, "initiatives 3/2") || !strings.Contains(text, "over_target") || !strings.Contains(text, `"Fold or keep?"`) {
+	if !strings.Contains(text, "initiatives 3/2") || !strings.Contains(text, "over_target") || strings.Contains(text, `"Fold or keep?"`) {
 		t.Fatal(text)
 	}
 }

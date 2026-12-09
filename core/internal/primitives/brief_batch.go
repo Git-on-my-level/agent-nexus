@@ -59,7 +59,7 @@ func briefBatchView(items []map[string]any, metas []briefDecisionMeta, key strin
 func briefBatchMember(item map[string]any, meta briefDecisionMeta) map[string]any {
 	member := map[string]any{"ref": item["ref"], "inbox_item_id": item["inbox_item_id"], "title": item["title"]}
 	askpresentation.Copy(member, item)
-	for _, field := range []string{"body", "related_refs", "lint", "why_different", "lint_waivers"} {
+	for _, field := range []string{"body", "related_refs", "options", "execution_mode", "recommendation_why", "refs", "links", "decide_by", "blocks_count", "lint", "why_different", "lint_waivers"} {
 		if value, present := item[field]; present {
 			member[field] = value
 		}

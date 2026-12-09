@@ -1,6 +1,7 @@
 package primitives
 
 import (
+	"agent-nexus-core/internal/askpresentation"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -278,6 +279,9 @@ func (s *Store) createAccessRequest(ctx context.Context, actor auth.Principal, g
 	phrase := accessGrantPhrase(missing)
 	event := map[string]any{"id": eventID, "type": "human_attention_requested", "thread_id": threadID, "refs": []string{"thread:" + threadID}, "summary": "Access requested: " + strings.Join(missing, ", "), "payload": map[string]any{
 		"kind": "review", "request_id": id, "title": actor.Username + " asks for " + phrase, "body": reason, "subject_ref": "thread:" + threadID, "related_refs": []string{"thread:" + threadID}, "requester_actor_id": actor.ActorID, "requester_agent_id": actor.AgentID, "requester_label": actor.Username, "response_proposals": []string{"Approve " + phrase, "Deny request"},
+		"by": expires, "execution_mode": "core_action", "options": askpresentation.AccessOptions("Approve " + phrase),
+		"situation": reason, "impact": actor.Username + " requests permission to " + phrase + ".",
+		"if_no_answer": "The request expires without granting permissions.",
 	}, "provenance": map[string]any{"sources": []string{"inferred"}}}
 	prepared, err := prepareEventForInsert(actor.ActorID, event)
 	if err != nil {
@@ -367,6 +371,9 @@ func (s *Store) applyAccessDecisionTx(ctx context.Context, tx *accessTx, sourceE
 		metadata["reason"] = reason
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE access_requests SET status=?,decided_at=?,decided_by=?,decision_reason=? WHERE id=? AND status='pending'`, status, at, actorID, reason, request.ID); err != nil {
+		return err
+	}
+	if err = finishCoreAskTx(ctx, tx, sourceEventID, actorID, at); err != nil {
 		return err
 	}
 	return auth.RecordAuthAuditEventTx(ctx, tx, auth.AuthAuditEventInput{EventType: event, ActorAgentID: actor.AgentID, ActorActorID: actor.ActorID, SubjectAgentID: request.PrincipalID, SubjectActorID: request.ActorID, Metadata: metadata})

@@ -429,6 +429,9 @@ func (s *Store) TransitionInboxThread(ctx context.Context, m InboxMutation, thre
 		payload := map[string]any{}
 		switch in.Op {
 		case "resolve":
+			if err := dismissOpenWatcherTx(ctx, tx, m, st, in.Reason); err != nil {
+				return "", err
+			}
 			eventType, summary = "inbox_thread_resolved", "Resolved: "+st.Subject
 			payload["reason"] = in.Reason
 			st.Mailbox, st.Turn, st.SnoozedUntil, st.ResolvedAt, st.ResolvedBy = "done", "none", "", now, m.ActorID

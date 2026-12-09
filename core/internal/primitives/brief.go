@@ -71,10 +71,7 @@ func (s *Store) Brief(ctx context.Context, reader BriefReader, now time.Time) (m
 		}
 	}
 	budget["count"] = max(budget["count"].(int), visibleOpen)
-	var overTarget map[string]any
-	if len(initiatives) > 0 {
-		overTarget = initiativeOverTarget(budget, workString(initiatives[0]["ref"]))
-	}
+	overTarget := initiativeOverTarget(budget)
 	changes, err := s.InitiativeChanges(ctx, 50)
 	if err != nil {
 		return nil, err
@@ -82,9 +79,6 @@ func (s *Store) Brief(ctx context.Context, reader BriefReader, now time.Time) (m
 	loops, loopsTruncated, err := b.initiativeSection(true)
 	if err != nil {
 		return nil, err
-	}
-	if overTarget == nil && len(loops) > 0 {
-		overTarget = initiativeOverTarget(budget, workString(loops[0]["ref"]))
 	}
 
 	digest, err := s.TrackingDigestPreview(ctx, reader.ActorID)
@@ -165,9 +159,9 @@ func (b *briefBuild) groupingContext() context.Context {
 
 type briefAskRow struct {
 	BriefAsk
-	thread, pmOwner, payload string
-	answeredAt, responder    string
-	responseText, outcome    string
+	thread, pmOwner, payload, creator, rawRefs string
+	answeredAt, responder                      string
+	responseText, outcome                      string
 }
 
 // briefAnswerableAskJoin is the eligibility inbox respond uses. The inbox
@@ -177,7 +171,7 @@ type briefAskRow struct {
 // threads.id is the primary key, so each candidate is one indexed lookup.
 const briefAnswerableAskJoin = `JOIN threads brief_ask_thread ON brief_ask_thread.id=e.thread_id`
 
-const briefAskSelect = `SELECT ` + briefAskColumns + `,COALESCE(e.thread_id,''),COALESCE(json_extract(brief_ask_thread.body_json,'$.pm_actor_id'),''),e.payload_json,
+const briefAskSelect = `SELECT ` + briefAskColumns + `,COALESCE(e.thread_id,''),COALESCE(json_extract(brief_ask_thread.body_json,'$.pm_actor_id'),''),e.payload_json,e.actor_id,e.refs_json,
 	COALESCE(a.answered_at,''),a.responder,COALESCE(json_extract(r.payload_json,'$.payload.response_text'),''),COALESCE(json_extract(r.payload_json,'$.payload.outcome'),'')
 	FROM brief_asks a CROSS JOIN events e ON e.id=a.ask_id ` + briefAnswerableAskJoin + ` LEFT JOIN events r ON r.id=a.response_event_id AND a.response_event_id<>''`
 
@@ -214,7 +208,7 @@ func (b *briefBuild) queryAsks(where string, args ...any) ([]briefAskRow, error)
 		var a briefAskRow
 		var created, decide, blocks string
 		if err = rows.Scan(&a.AskID, &a.InboxItemID, &a.Kind, &a.Requester, &a.Recipient, &a.SubjectRef, &a.Title, &a.Priority, &a.State, &created, &decide, &blocks, &a.BlocksCount,
-			&a.thread, &a.pmOwner, &a.payload, &a.answeredAt, &a.responder, &a.responseText, &a.outcome); err != nil {
+			&a.thread, &a.pmOwner, &a.payload, &a.creator, &a.rawRefs, &a.answeredAt, &a.responder, &a.responseText, &a.outcome); err != nil {
 			return nil, err
 		}
 		a.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
@@ -322,9 +316,16 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated, ownAsk 
 			"ref": a.InboxItemID, "inbox_item_id": a.InboxItemID, "kind": kind, "title": a.Title,
 			"requested_by": stripActor(a.Requester), "created_at": a.CreatedAt.UTC().Format(time.RFC3339),
 			"age_seconds": int64(b.now.Sub(a.CreatedAt) / time.Second), "decide_by": nil, "overdue_for_seconds": nil,
-			"blocks": a.blocksJSON(subjects), "blocks_count": a.BlocksCount, "proposals": briefProposals(payload),
+			"blocks": a.blocksJSON(subjects), "blocks_count": a.BlocksCount,
 		}
-		askpresentation.Project(item, payload)
+		var refs []string
+		if err := json.Unmarshal([]byte(r.rawRefs), &refs); err != nil {
+			return nil, nil, false, err
+		}
+		askpresentation.ProjectAskPresentation(item, payload, refs, askpresentation.IsWatcher(r.creator, payload), isAccess)
+		if isAccess {
+			item["decide_by"] = accessRequests["event:"+a.AskID].ExpiresAt
+		}
 		if rewrite, ok := item["presentation_rewrite"].(map[string]any); ok {
 			b.actors[anyStringValue(rewrite["actor_id"])] = true
 		}

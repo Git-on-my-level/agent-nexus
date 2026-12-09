@@ -201,7 +201,7 @@ func deriveHumanAttentionInboxItem(event map[string]any) (derivedInboxItem, bool
 		"requester_label":    strings.TrimSpace(anyString(payload["requester_label"])),
 		"created_at":         strings.TrimSpace(anyString(event["ts"])),
 	}
-	askpresentation.Copy(data, payload)
+	askpresentation.ProjectAskPresentation(data, payload, rawRefs, askpresentation.IsWatcher(anyString(event["actor_id"]), payload), false)
 	if severity := strings.TrimSpace(anyString(payload["severity"])); severity != "" {
 		data["severity"] = severity
 	}
@@ -296,7 +296,7 @@ func deriveHumanAttentionBatchInboxItem(members []map[string]any, decidedIDs map
 			"subject_ref":        strings.TrimSpace(anyString(payload["subject_ref"])),
 			"response_proposals": HumanAttentionResponseProposalsToAnySlice(proposals),
 		}
-		askpresentation.Copy(section, payload)
+		askpresentation.ProjectAskPresentation(section, payload, member["refs"], false, false)
 		askBatchQuestionFields(section, payload)
 		if recipient := normalizeRecipientActorID(payload["recipient_actor_id"]); recipient != "" {
 			section["recipient_actor_id"] = recipient
@@ -398,7 +398,7 @@ func deriveHumanAttentionBatchInboxItem(members []map[string]any, decidedIDs map
 	if recipient := askBatchRecipient(ordered); recipient != "" {
 		data["recipient_actor_id"] = recipient
 	}
-	askpresentation.Copy(data, leadPayload)
+	askpresentation.ProjectAskPresentation(data, leadPayload, batchRelated, false, false)
 	if delivery := strings.TrimSpace(anyString(leadPayload["delivery"])); delivery != "" {
 		data["delivery"] = delivery
 	}
