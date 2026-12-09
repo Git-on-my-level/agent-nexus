@@ -125,7 +125,9 @@ func IsWatcher(actor string, p map[string]any) bool {
 func ProjectAskPresentation(dst, p map[string]any, eventRefs any, watcher, access bool) {
 	Copy(dst, p)
 	if str(dst["situation"]) == "" {
-		dst["situation"] = str(p["body"])
+		if body := str(p["body"]); body != "" {
+			dst["situation"] = body
+		}
 	}
 	if rec, ok := p["recommendation"].(map[string]any); ok {
 		dst["recommendation_why"] = str(rec["why"])
