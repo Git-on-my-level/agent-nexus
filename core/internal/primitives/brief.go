@@ -436,6 +436,9 @@ func (b *briefBuild) collapseBatches(items []map[string]any, metas []briefDecisi
 			items[i]["ref"] = respondID
 			items[i]["inbox_item_id"] = respondID
 		}
+		// The collapsed row is the first member. A later member can be the
+		// one a decision or ruling overtook; keep that evidence on the decision.
+		carryBatchDecisionMoot(items, group)
 		out = append(out, items[i])
 	}
 	return out, nil

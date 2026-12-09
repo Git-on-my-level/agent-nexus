@@ -101,6 +101,92 @@ func noteEventID(t *testing.T, store *Store, ctx context.Context, note map[strin
 	return id
 }
 
+// A filed batch collapses to its first member. A ruling that cites only a
+// later member must still flag the collapsed decision on the brief surfaces.
+func TestCollapsedBatchKeepsLaterMemberMoot(t *testing.T) {
+	ctx, store, done, card := decisionMootFixture(t)
+	defer done()
+	threadID := workString(card["thread_id"])
+	subject := workString(card["ref"])
+	file := func(title string) {
+		t.Helper()
+		if _, err := store.AppendEvent(ctx, "agent-1", map[string]any{
+			"type": "human_attention_requested", "thread_id": threadID, "summary": title,
+			"refs": []string{"thread:" + threadID, subject},
+			"payload": map[string]any{
+				"kind": "ask", "title": title, "requester_actor_id": "agent-1",
+				"recipient_actor_id": "reader", "subject_ref": subject, "batch_id": "askbatch_moot",
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	file("Approve the budget?")
+	file("Approve the contingency?")
+
+	rows, err := store.db.QueryContext(ctx, `SELECT ask_id FROM brief_asks WHERE batch_id=? ORDER BY decide_by, created_at, ask_id`, "askbatch_moot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	if err = rows.Err(); err != nil || len(ids) != 2 {
+		t.Fatalf("batch members = %v (%v)", ids, err)
+	}
+	survivor, cited := ids[0], ids[1]
+	now := time.Now().UTC().Add(time.Minute)
+	if _, err = store.ProposeOperatingRuling(ctx, "author", OperatingRulingProposal{
+		RulingID: "R-20261209-02", Scope: "workspace", Topic: "budget", Title: "Budget",
+		Body: "Approve budgets under the cap.", SourceQuote: "Approve it.", Source: "event:" + cited,
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.ConfirmOperatingRuling(ctx, "human", "R-20261209-02", OperatingRulingDecision{}, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	reader := BriefReader{ActorID: "reader", Kind: "human"}
+	readAt := time.Now().UTC()
+	assertCollapsedMoot := func(surface string, decision map[string]any) {
+		t.Helper()
+		batch, _ := decision["batch"].(map[string]any)
+		if batch["count"] != 2 || decision["event_ref"] != "event:"+survivor {
+			t.Fatalf("%s collapsed the wrong row: event=%v batch=%v", surface, decision["event_ref"], batch)
+		}
+		flag, _ := decision["possibly_moot"].(map[string]any)
+		if flag["flagged"] != true || flag["code"] != linkedRulingCode || flag["ruling_ref"] != "ruling:R-20261209-02" {
+			t.Fatalf("%s dropped the later member's flag: %v", surface, flag)
+		}
+	}
+	page, _, _, err := store.BriefDecisionPage(ctx, reader, readAt, 50, "")
+	if err != nil || len(page) != 1 {
+		t.Fatalf("decision page = %#v %v", page, err)
+	}
+	assertCollapsedMoot("page", page[0])
+	one, err := store.BriefDecision(ctx, reader, readAt, cited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCollapsedMoot("permalink", one)
+	brief, err := store.Brief(ctx, reader, readAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decisions, _ := brief["decisions"].([]map[string]any)
+	if len(decisions) != 1 {
+		t.Fatalf("brief decisions = %#v", decisions)
+	}
+	assertCollapsedMoot("brief", decisions[0])
+}
+
 // A ruling citing the ask as its source, decided after it, flags linked_ruling.
 func TestLinkedRulingFlagsOpenAsk(t *testing.T) {
 	ctx, store, done, card := decisionMootFixture(t)

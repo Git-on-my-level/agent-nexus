@@ -263,3 +263,24 @@ func (b *briefBuild) annotateDecisionMoot(items []map[string]any, metas []briefD
 	}
 	return nil
 }
+
+// carryBatchDecisionMoot copies a later member's possibly_moot onto the
+// collapsed decision. collapseBatches keeps the first rendered member, so a
+// decision or ruling that overtook only a later ask would otherwise vanish
+// from GET /brief, GET /brief/decisions and GET /brief/decisions/{id}.
+func carryBatchDecisionMoot(items []map[string]any, group []int) {
+	if len(group) == 0 || decisionMootFlagged(items[group[0]]["possibly_moot"]) {
+		return
+	}
+	for _, mi := range group[1:] {
+		if flag := items[mi]["possibly_moot"]; decisionMootFlagged(flag) {
+			items[group[0]]["possibly_moot"] = flag
+			return
+		}
+	}
+}
+
+func decisionMootFlagged(value any) bool {
+	flag, _ := value.(map[string]any)
+	return flag["flagged"] == true
+}

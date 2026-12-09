@@ -47,7 +47,9 @@ func annotateInboxDecisionMoot(ctx context.Context, opts handlerOptions, items [
 }
 
 // inboxThreadDecisionMoot reads decision evidence for threads with an open
-// proposal, keyed by thread id, for GET /inbox/threads summaries.
+// proposal, keyed by thread id, for GET /inbox/threads summaries. A subject
+// is required only for subject_decided; linked_ruling matches the ask event
+// alone, including an ask that names no subject.
 func inboxThreadDecisionMoot(ctx context.Context, opts handlerOptions, threads []primitives.InboxThreadState) map[string]primitives.PossiblyMoot {
 	store, ok := opts.primitiveStore.(decisionMootStore)
 	if !ok {
@@ -55,7 +57,7 @@ func inboxThreadDecisionMoot(ctx context.Context, opts handlerOptions, threads [
 	}
 	candidates := []primitives.DecisionMootCandidate{}
 	for _, st := range threads {
-		if st.OpenProposalEventID != "" && st.SubjectRef != "" {
+		if st.OpenProposalEventID != "" {
 			candidates = append(candidates, primitives.DecisionMootCandidate{Key: st.ThreadID, AskID: st.OpenProposalEventID, SubjectRef: st.SubjectRef})
 		}
 	}
