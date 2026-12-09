@@ -21,7 +21,7 @@ export function getProvenancePresentation(provenance) {
       unknown: true,
       inferred: false,
       title: "No provenance",
-      toneClass: "border-slate-500/20 bg-slate-500/10 text-slate-400",
+      toneClass: "border-line bg-sunken text-secondary",
     };
   }
 
@@ -32,8 +32,8 @@ export function getProvenancePresentation(provenance) {
     inferred,
     title: inferred ? "Inferred provenance" : "Evidence-backed provenance",
     toneClass: inferred
-      ? "border-amber-500/20 bg-amber-500/10 text-amber-400"
-      : "border-emerald-500/20 bg-emerald-500/10 text-emerald-400",
+      ? "border-warn bg-warn-soft text-warn-text"
+      : "border-ok bg-ok-soft text-ok-text",
   };
 }
 

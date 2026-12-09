@@ -101,6 +101,11 @@ func readAskLintPayload(payload map[string]any, now time.Time) (asklint.Ask, err
 	if get("batch_id") != "" {
 		a.Links = append(a.Links, reviewlinks.Effective(asMapValue(payload["batch_context"]))...)
 	}
+	a.Subject = get("subject_ref")
+	a.MissingContext = get("missing_context")
+	if sources, ok := payload["checked_sources"].([]any); ok {
+		a.CheckedSources = len(sources)
+	}
 	return a, nil
 }
 
@@ -131,6 +136,14 @@ func applyLintPolicy(ctx context.Context, p AskPolicyVersion, a asklint.Ask, pay
 			a.ReviewRequired = rule == "all" || rule == "approval" &&
 				(kind == "approval" || slices.Contains(p.Rules.Ask.ApprovalTopics, a.Topic) || reviewlinks.NeedsReview(payload))
 			level = p.Rules.Lint.Effective(reviewlinks.RequiredCode, p.Rules.Lint.Mode, now, askLintEnvCap())
+			if _, explicit := p.Rules.Lint.Rules[reviewlinks.RequiredCode]; !explicit && p.Rules.Lint.Quality == askpolicy.Enforce {
+				// A workspace that opts in to enforced quality also enforces
+				// missing review links unless it set that rule itself.
+				// ANX_ASK_REVIEW_LINKS and ANX_ASK_LINT still win.
+				if raised := p.Rules.Lint.Effective(reviewlinks.RequiredCode, askpolicy.Enforce, now, askLintEnvCap()); askpolicy.Rank(raised) > askpolicy.Rank(level) {
+					level = raised
+				}
+			}
 			if os.Getenv("ANX_ASK_REVIEW_LINKS") != "" {
 				level = askpolicy.Level(askReviewLinksMode())
 				a.ReviewRequired = a.ReviewRequired || reviewlinks.NeedsReview(payload)

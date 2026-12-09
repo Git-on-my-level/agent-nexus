@@ -23,6 +23,7 @@ type inboxThreadStore interface {
 	CountInboxThreads(context.Context, string) (map[string]int, map[string]int, error)
 	UnsnoozeDueInboxThreads(context.Context, time.Time) (int64, error)
 	GetInboxThread(context.Context, string, string) (primitives.InboxThreadState, error)
+	GetInboxThreadReadable(context.Context, string, string) (primitives.InboxThreadState, error)
 	ListInboxThreadLinks(context.Context, string, string, string, string, int) ([]primitives.InboxThreadLink, error)
 	InboxThreadTimeline(context.Context, string) ([]primitives.InboxEntryRow, error)
 	InboxThreadSubjects(context.Context, string, []string) (map[string]string, error)

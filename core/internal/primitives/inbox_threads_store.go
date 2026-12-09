@@ -110,6 +110,25 @@ func inboxThreadVisibleWhere(reader string) (string, []any) {
 	AND COALESCE(json_extract(inbox_anchor_thread.body_json,'$.pm_actor_id'),'') IN ('',?,'actor:'||?)`, []any{reader, reader, reader, reader}
 }
 
+// inboxThreadReadableWhere permits the addressed recipient, the current owning
+// agent, or an agent that requested a proposal on the thread to read the
+// thread detail and reply (for example, on an answer wake for a recipient-
+// addressed ask). List and count views remain restricted to
+// inboxThreadVisibleWhere, and private-owner (pm_actor_id) and scoped anchor
+// checks still apply unconditionally.
+func inboxThreadReadableWhere(reader string) (string, []any) {
+	reader = stripActor(reader)
+	return `(s.recipient_actor_id='' OR s.recipient_actor_id IN (?,'actor:'||?)
+		OR (s.owner_agent_actor_id<>'' AND s.owner_agent_actor_id IN (?,'actor:'||?))
+		OR EXISTS(SELECT 1 FROM inbox_thread_entries req_en
+			CROSS JOIN events req_ev ON req_ev.id=req_en.event_id
+			WHERE req_en.thread_id=s.thread_id AND req_en.kind='proposal'
+				AND (req_ev.actor_id IN (?,'actor:'||?)
+					OR COALESCE(json_extract(req_ev.payload_json,'$.payload.requester_actor_id'),'') IN (?,'actor:'||?))))
+	AND COALESCE(json_extract(inbox_anchor_thread.body_json,'$.pm_actor_id'),'') IN ('',?,'actor:'||?)`,
+		[]any{reader, reader, reader, reader, reader, reader, reader, reader, reader, reader}
+}
+
 func scanInboxThreadState(row interface{ Scan(...any) error }) (InboxThreadState, error) {
 	var v InboxThreadState
 	var participants string
@@ -396,12 +415,23 @@ func (s *Store) UnsnoozeDueInboxThreads(ctx context.Context, now time.Time) (int
 // thread id (with or without thread:), a thread handle, or a legacy inbox
 // item / ask event id so redirected /decide/{id} links land on the thread.
 func (s *Store) GetInboxThread(ctx context.Context, threadID, reader string) (InboxThreadState, error) {
+	visible, visibleArgs := inboxThreadVisibleWhere(reader)
+	return s.getInboxThread(ctx, threadID, visible, visibleArgs)
+}
+
+// GetInboxThreadReadable returns one thread readable by reader (the addressed
+// recipient, the current owning agent, or a proposal requester on the thread).
+func (s *Store) GetInboxThreadReadable(ctx context.Context, threadID, reader string) (InboxThreadState, error) {
+	visible, visibleArgs := inboxThreadReadableWhere(reader)
+	return s.getInboxThread(ctx, threadID, visible, visibleArgs)
+}
+
+func (s *Store) getInboxThread(ctx context.Context, threadID, visible string, visibleArgs []any) (InboxThreadState, error) {
 	raw := strings.TrimSpace(threadID)
 	id := strings.TrimPrefix(raw, "thread:")
 	if id == "" {
 		return InboxThreadState{}, ErrNotFound
 	}
-	visible, visibleArgs := inboxThreadVisibleWhere(reader)
 	lookup := func(tid string) (InboxThreadState, error) {
 		row := s.db.QueryRowContext(ctx, `SELECT `+inboxThreadColumns+` FROM inbox_thread_state s`+inboxThreadVisibleJoin+`
 			WHERE s.thread_id=? AND `+visible, append([]any{tid}, visibleArgs...)...)

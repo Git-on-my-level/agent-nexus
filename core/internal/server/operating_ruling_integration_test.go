@@ -263,8 +263,9 @@ func TestOperatingRulingPageAndConcurrentAliases(t *testing.T) {
 		t.Fatalf("one write must own the alias: %v, %v", first, second)
 	}
 
-	// Two agents can file before either sees an active rule. The second
-	// confirmation must revalidate against the winner's committed state.
+	// Two agents can file before either sees an active rule. Confirming one
+	// supersedes the other proposal in the same topic, so the loser is no
+	// longer proposed.
 	submissions := []string{"R-20261129-01", "R-20261129-02"}
 	for _, id := range submissions {
 		if err := post(ctx, id, "competing"); err != nil {
@@ -281,9 +282,8 @@ func TestOperatingRulingPageAndConcurrentAliases(t *testing.T) {
 	if first == nil {
 		first, second = second, first
 	}
-	var missing *primitives.RulingRelationsRequired
-	if second != nil || !errors.As(first, &missing) || len(missing.Missing) != 1 {
-		t.Fatalf("one confirmation must seek a relation to the winner: %v, %v", first, second)
+	if second != nil || !errors.Is(first, primitives.ErrRulingAlreadyDecided) {
+		t.Fatalf("the losing proposal is superseded by the winner: %v, %v", first, second)
 	}
 }
 

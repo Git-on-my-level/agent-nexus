@@ -137,6 +137,7 @@ func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 			"severity": {kind: preflightFlagString}, "actor-id": {kind: preflightFlagString},
 			"dry-run": {kind: preflightFlagBool},
 			"by":      {kind: preflightFlagString}, "blocks": {kind: preflightFlagString}, "priority": {kind: preflightFlagString},
+			"checked-source": {kind: preflightFlagString}, "missing-context": {kind: preflightFlagString}, "category": {kind: preflightFlagString},
 			"topic": {kind: preflightFlagString}, "default": {kind: preflightFlagString},
 		}})
 	}

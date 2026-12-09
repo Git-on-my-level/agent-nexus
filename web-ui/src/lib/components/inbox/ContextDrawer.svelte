@@ -1,5 +1,6 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { focusTrap } from "$lib/actions/focusTrap.js";
   import {
     actorRegistry,
     agentRegistry,
@@ -59,11 +60,6 @@
   const warn = $derived(
     /risk|block|stuck|late/i.test(String(ctx?.state ?? "")),
   );
-  let closeBtn = $state(null);
-
-  $effect(() => {
-    if (open) closeBtn?.focus({ preventScroll: true });
-  });
 
   function openSibling(t) {
     if (!row) return;
@@ -84,9 +80,12 @@
   class:is-open={open}
   data-component="ContextDrawer"
   role="dialog"
+  aria-modal="true"
   aria-label="Initiative context"
   aria-hidden={!open}
   inert={!open}
+  tabindex="-1"
+  use:focusTrap={{ enabled: open }}
 >
   {#if ctx}
     <div class="context-drawer-top">
@@ -104,7 +103,6 @@
         class="icon-btn"
         type="button"
         aria-label="Close"
-        bind:this={closeBtn}
         onclick={() => (store.drawer = false)}><Icon name="x" /></button
       >
     </div>

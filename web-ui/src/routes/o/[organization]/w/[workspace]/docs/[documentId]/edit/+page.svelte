@@ -237,7 +237,7 @@
             onclick={useLatestVersion}>Use latest version</button
           >
           <button
-            class="rounded-md bg-accent-solid px-4 py-2 text-meta font-medium text-white transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
+            class="rounded-md bg-accent-solid px-4 py-2 text-meta font-medium text-on-accent transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
             disabled={saving || Boolean(saved)}
             onclick={submit}
             type="button"
