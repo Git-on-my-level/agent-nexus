@@ -251,11 +251,12 @@
     const viewKey = q
       ? ""
       : `${scope}:docs:${JSON.stringify([docStates, String(scopedThreadId ?? "").trim()])}`;
-    if (viewKey !== listViewKey) {
+    const displayKey = q ? `${scope}:docs-search:${q}` : viewKey;
+    if (displayKey !== listViewKey) {
       const seen = viewKey ? readWorkspaceView(viewKey)?.documents : null;
       documents = Array.isArray(seen) ? seen : [];
     }
-    listViewKey = viewKey;
+    listViewKey = displayKey;
     loading = true;
     if (!live) error = "";
     retrying = isRetry;

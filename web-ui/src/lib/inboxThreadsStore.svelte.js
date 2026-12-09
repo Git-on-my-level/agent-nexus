@@ -1,17 +1,8 @@
 /**
- * State for the threaded Inbox, shared by the single-workspace `/inbox` and
- * the hosted cross-workspace unified inbox. Both hand the store a source:
- *
- *   {
- *     unified: boolean,                 // more than one workspace on screen
- *     workspaces: [{ key, label, hue, organizationSlug, workspaceSlug,
- *                    client, scope }],  // client = createInboxThreadsClient
- *     listThreads({ mailbox, scope, q, filter, signal }) => Promise<{
- *       threads,                        // InboxThreadSummary + workspaceKey
- *       counts, perWorkspace,           // perWorkspace[key] = { counts,
- *     }>,                               //   agents, default_recipient_actor_id,
- *   }                                   //   source, banner, as_of }
- *
+ * Threaded Inbox state shared by `/inbox` and the hosted unified inbox.
+ * `source`: `{ unified, workspaces: [{ key, label, hue, organizationSlug,
+ * workspaceSlug, client, scope }], listThreads({ mailbox, scope, q, filter,
+ * signal }) => Promise<{ threads, counts, perWorkspace }> }`.
  * Reads live here; writes live in inboxThreadActions.js.
  */
 import {
@@ -429,28 +420,34 @@ export class InboxThreadsStore {
     }
   }
 
-  /**
-   * Warm a thread's detail (row hover or focus, J/K neighbours) so opening
-   * it paints at once. Bounded, deduplicated and cancellable; see
-   * inboxDetailPrefetch.js.
-   */
+  // Warm a thread's detail on hover/focus or J/K; bounded & cancellable.
   prefetchDetail(key) {
     if (!key || this.disposed || key === this.selectedKey) return;
     if (!this.clientFor(key) || !splitRowKey(key).threadId) return;
     void this.#prefetch.prefetch(key);
   }
-
   cancelPrefetch(key) {
     this.#prefetch.cancel(key);
   }
-
   async #warmDetail(key, signal) {
     const generation = this.#detailGeneration.get(key);
     const epoch = this.epoch;
     const era = this.#prefetch.era;
-    const detail = await this.clientFor(key).get(splitRowKey(key).threadId, {
-      signal,
-    });
+    let detail;
+    try {
+      detail = await this.clientFor(key).get(splitRowKey(key).threadId, {
+        signal,
+      });
+    } catch (error) {
+      if (
+        !signal.aborted &&
+        epoch === this.epoch &&
+        era === this.#prefetch.era &&
+        generation === this.#detailGeneration.get(key)
+      )
+        this.deny(key, error);
+      throw error;
+    }
     if (
       signal.aborted ||
       epoch !== this.epoch ||

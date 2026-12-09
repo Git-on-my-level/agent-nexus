@@ -568,5 +568,25 @@ describe("inbox responsiveness", () => {
       expect(store.rowByKey(KEY("a")).subject).toBe("Renamed");
       expect(store.loading).toBe(false);
     });
+
+    it("drops a cached row from remembered lists when hover prefetch gets 403", async () => {
+      const core = fakeCore([thread("a"), thread("b")]);
+      const store = makeStore(core);
+      await store.refresh();
+      core.client.get.mockRejectedValueOnce(
+        Object.assign(new Error("Forbidden"), { status: 403 }),
+      );
+      store.prefetchDetail(KEY("b"));
+      await flush();
+      await flush();
+      expect(store.rows.map((r) => r.key)).toEqual([KEY("a")]);
+      // Switching away and back must not repaint the denied row from snapshot.
+      await store.setMailbox("done");
+      const listGate = hold(core.client.list);
+      void store.setMailbox("inbox");
+      expect(store.rows.map((r) => r.key)).toEqual([KEY("a")]);
+      listGate.resolve();
+      await flush();
+    });
   });
 });
