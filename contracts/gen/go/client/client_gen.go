@@ -3401,6 +3401,29 @@ var CommandRegistry = []CommandSpec{
 		Concepts:  []string{"ops", "quotas"},
 	},
 	{
+		CommandID: "wake.webhook.list",
+		CLIPath:   "wake webhook list",
+		Group:     "wake",
+		Method:    "GET",
+		Path:      "/agent-inbox/subscriptions",
+		InputMode: "none",
+		Stability: "beta",
+		Concepts:  []string{"inbox"},
+		Adjacent:  []string{"wake.webhook.remove"},
+	},
+	{
+		CommandID:  "wake.webhook.remove",
+		CLIPath:    "wake webhook remove",
+		Group:      "wake",
+		Method:     "DELETE",
+		Path:       "/agent-inbox/subscriptions/{subscription_id}",
+		PathParams: []string{"subscription_id"},
+		InputMode:  "none",
+		Stability:  "beta",
+		Concepts:   []string{"inbox", "write"},
+		Adjacent:   []string{"wake.webhook.list"},
+	},
+	{
 		CommandID: "watch.trends",
 		CLIPath:   "watch trends",
 		Group:     "watch",
@@ -4787,6 +4810,14 @@ func (c *Client) TopicsWorkspace(ctx context.Context, pathParams map[string]stri
 
 func (c *Client) UsageSummaryV1(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "usage.summary.v1", nil, opts)
+}
+
+func (c *Client) WakeWebhookList(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "wake.webhook.list", nil, opts)
+}
+
+func (c *Client) WakeWebhookRemove(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "wake.webhook.remove", pathParams, opts)
 }
 
 func (c *Client) WatchTrends(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {

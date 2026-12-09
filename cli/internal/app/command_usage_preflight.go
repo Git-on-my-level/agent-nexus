@@ -38,7 +38,7 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		case "remove":
 			flags["as"] = preflightFlagSpec{kind: preflightFlagString}
 		case "add":
-			for _, key := range []string{"as", "runtime", "max-attempts", "command-timeout"} {
+			for _, key := range []string{"as", "runtime", "adapter", "cwd", "agentctl", "max-attempts", "command-timeout"} {
 				flags[key] = preflightFlagSpec{kind: preflightFlagString}
 			}
 			for _, key := range []string{"answers", "wake", "git", "spool"} {
@@ -103,6 +103,10 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 	if args[0] == "lease" {
 		p, err := parseLeaseCommand(args[1:])
 		return strings.TrimSpace("lease " + p.verb), err
+	}
+	if args[0] == "wake" {
+		p, err := parseWakeCommand(args[1:])
+		return strings.TrimSpace("wake webhook " + p.verb), err
 	}
 	if len(args) >= 2 && args[0] == "notifications" && args[1] == "settings" {
 		p, err := parseNotificationSettingsCommand(args[2:])
@@ -536,7 +540,7 @@ func preflightInferredCommandName(args []string) string {
 
 func preflightRootCommands() map[string]struct{} {
 	return map[string]struct{}{
-		"version": {}, "doctor": {}, "update": {}, "bridge": {}, "auth": {}, "access": {}, "host": {}, "runs": {}, "config": {}, "debug": {}, "notifications": {},
+		"version": {}, "doctor": {}, "update": {}, "bridge": {}, "wake": {}, "auth": {}, "access": {}, "host": {}, "runs": {}, "config": {}, "debug": {}, "notifications": {},
 		"import": {}, "install": {}, "skills": {}, "draft": {}, "provenance": {}, "orient": {}, "note": {}, "feedback": {}, "tell": {}, "rulings": {}, "policy": {}, "done": {}, "context": {}, "ask": {}, "review": {}, "escalate": {}, "await": {}, "secret": {}, "workspace": {}, "overview": {}, "attention": {}, "read": {}, "url": {}, "link": {}, "concepts": {}, "primitives": {},
 		"topics": {}, "cards": {}, "artifacts": {}, "boards": {}, "docs": {},
 		"api": {}, "report": {}, "inbox": {}, "thread": {}, "reply": {}, "move": {}, "help": {}, "--help": {}, "-h": {},

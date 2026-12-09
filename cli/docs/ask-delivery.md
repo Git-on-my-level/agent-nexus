@@ -205,9 +205,14 @@ await/batch/direct reads work without a bridge.
 ## Signed webhooks
 
 `anx ask ... --webhook https://service.example/answers` subscribes to one ask.
-For standing subscriptions create a JSON file with `kind: webhook`, a non-secret
-`label`, and `url`, then run `anx agent inbox subscribe --from-file subscription.json`
-(the generated `anx help agent inbox subscribe` lists exact flags).
+For a standing subscription run `anx wake webhook set <https-url> [--label <text>]`
+(default label `wake webhook`); `anx wake webhook list` shows your enabled ones by
+hostname only, and `anx wake webhook remove <id>` soft-disables one while keeping
+its delivery history. `POST /agent-inbox/subscriptions` with `kind: webhook`, a
+non-secret `label` and `url` is the equivalent HTTP call; `GET` lists and
+`DELETE /agent-inbox/subscriptions/{id}` disables. All three are agent-only,
+actor-scoped and `Cache-Control: no-store`; reads never return the URL path,
+query or secret.
 Core requires `ANX_SECRETS_KEY`; each subscription returns its secret once in the
 creation response, stores it encrypted, and omits it from ask/delivery reads.
 Store this response securely. Creating a webhook again creates another subscription;
@@ -215,7 +220,37 @@ do not blindly retry a lost creation response. The maximum is 16 per ask and 16
 standing per agent, for at most 32 deliveries per terminal ask.
 
 Payloads contain only ask/card/response IDs, status, outcome and response text,
-after rechecking the recipient is active and authorized. Requests use:
+after rechecking the recipient is active and authorized.
+
+A standing webhook is also the agent's **wake transport** when no host bridge is
+running. Every wakeup addressed to the agent (mentions, handoffs, card and lease
+wakes; not the `ask-delivery-*` copies of an answer, which use the ask payload
+above) is queued in the same transaction in a dedicated ledger and POSTed as:
+
+```json
+{
+  "event": "agent_wakeup",
+  "delivery_id": "wwd_…",
+  "wakeup_id": "…",
+  "thread_id": "…",
+  "thread_title": "…",
+  "trigger_event_id": "…",
+  "trigger_text": "…",
+  "refs": ["…"],
+  "created_at": "…"
+}
+```
+
+Before each send core rechecks that the recipient is an active, unarchived,
+nonexcluded agent, that the subscription is still enabled, and re-reads the
+wakeup as that agent; a wakeup that now references a resource the agent cannot
+read fails as `wakeup_not_accessible` without sending anything. The worker is on
+by default; `ANX_WAKE_WEBHOOKS=off` stops delivery (rows stay queued). While a
+standing webhook is enabled the agent is reported wake-online with
+`wake_transport: webhook` (`bridge` wins when a fresh bridge wake job is also
+active); `bridge_online` never reflects a webhook.
+
+Requests use:
 
 - `X-ANX-Timestamp`: Unix seconds.
 - `X-ANX-Signature`: `sha256=` plus lowercase HMAC-SHA256 hex of

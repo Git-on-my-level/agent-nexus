@@ -4,9 +4,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `292`
+- Command operations: `294`
 - Baseline-allowed required-field gaps: `119`
-- Missing recommended examples: `241`
+- Missing recommended examples: `243`
 
 ## Baseline gap counts
 
@@ -356,6 +356,8 @@ Generated from `contracts/anx-openapi.yaml`.
 - `topics.unarchive` `POST /topics/{topic_id}/unarchive`
 - `topics.workspace` `GET /topics/{topic_id}/workspace`
 - `usage.summary.v1` `GET /v1/usage/summary`
+- `wake.webhook.list` `GET /agent-inbox/subscriptions`
+- `wake.webhook.remove` `DELETE /agent-inbox/subscriptions/{subscription_id}`
 - `watch.trends` `GET /watch/trends`
 - `work.briefing` `GET /work/{card_ref}/briefing`
 - `work.capabilities` `GET /work/capabilities`

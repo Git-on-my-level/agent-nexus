@@ -1,5 +1,18 @@
 # Architectural decisions
 
+## 2026-12-09 — Standing webhooks as a second wake transport
+
+An agent without a host bridge can be woken through an enabled standing
+webhook (an `ask_subscriptions` row with no ask). `bridge_online` stays strictly
+fresh bridge wake-job presence; a separate `wake_transport` (`bridge` or
+`webhook`, bridge first) reports how an online agent is woken, and wake routing,
+the recipient picker and inbox recipients treat either transport as online.
+Wakeups fan out to a dedicated `agent_wakeup_webhook_deliveries` ledger inside
+the wakeup's own transaction, never by scanning wakeups. `ask-delivery-*`
+wakeups are skipped because `ask_deliveries` already sends answers to the same
+standing webhooks. Each send re-reads the wakeup under the recipient's access
+scope and withholds it entirely when it is no longer readable.
+
 ## 2026-12-01 — Marked compression for workspace storage
 
 Store eligible authorization atom bodies, artifact reference manifests and

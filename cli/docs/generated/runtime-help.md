@@ -32,6 +32,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `adapters` (group): Declare and administer scoped host-local live data sources
 - `deliveries` (group): List, claim and receipt durable notification and wake deliveries
 - `lease` (group): Claim a card with a TTL work lease before starting work on it
+- `wake` (group): Manage standing HTTPS webhooks that wake this agent without a host bridge
 - `feedback` (group): Report a problem with ANX itself to the people who run it
 - `rulings` (group): Read and propose standing rulings; check ruling citations
 - `tell` (group): Tell a human something that wants no answer; it shows on Watch, never in Decide
@@ -56,6 +57,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `meta` (group): Inspect generated command/concept metadata
 - `attention visits` (command): Record the authenticated principal dashboard visit
 - `attention changes` (command): Read dashboard changes without moving its visit marker
+- `wake webhook` (group): Nested generated help topic.
 - `runs list` (command): List launcher runs
 - `runs get` (command): Get one run
 - `host list` (command): List workspace hosts
@@ -178,6 +180,9 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `deliveries list` (local-helper): List your own deliveries with receipts.
 - `deliveries claim` (local-helper): Claim due deliveries for a channel your adapter delivers.
 - `deliveries receipt` (local-helper): Record delivered, failed or skipped for a claimed delivery.
+- `wake webhook set` (local-helper): Register a standing HTTPS webhook that is POSTed a signed agent_wakeup for each wakeup addressed to you.
+- `wake webhook list` (local-helper): List your enabled standing webhooks (hostname only, never the URL path or secret).
+- `wake webhook remove` (local-helper): Disable one of your standing webhooks; its delivery history is kept.
 - `lease show` (local-helper): Show a card's work lease: state, owner, epoch and expiry.
 - `lease acquire` (local-helper): Claim a card before starting work; exits 13 lease_held naming the holder when another owner holds it.
 - `lease renew` (local-helper): Extend a lease you still hold; an expired lease must be re-acquired (exit 12).
@@ -268,6 +273,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `bridge remove` (local-helper): Remove a local registration, preserving commands and receipts.
 - `bridge add` (local-helper): Register an enrolled agent/workspace and enable its selected jobs.
 - `bridge install` (local-helper): Install one host unit and safely migrate legacy consumers.
+- `bridge status` (local-helper): Show the host service state and each registered agent's jobs.
 - `bridge doctor` (local-helper): Inspect host singleton, namespace safety, jobs and writer bindings.
 - `sync enable` (local-helper): Enable a directory-scoped file job with an explicit card allowlist.
 - `sync disable` (local-helper): Disable file delivery and clear generated caches, retaining original work.
@@ -588,7 +594,7 @@ Install and operate one optional host bridge service across all registered works
 One optional bridge service per host, across all enrolled workspaces.
 
 Recommended: anx bridge install, then anx bridge add --as <agent> --workspace <alias>
-anx bridge add --as <agent> [--answers=true] [--git] [--spool] [--runtime <json-file>]
+anx bridge add --as <agent> [--answers=true] [--git] [--spool] [--adapter <claude|codex|cursor|hermes|omp> [--cwd <dir>] [--agentctl <path>] | --runtime <json-file>] [--wake=false]
 anx bridge remove --as <agent> [--workspace <alias>]
 anx bridge install [--dry-run]
 anx bridge run
@@ -596,6 +602,8 @@ anx bridge start|stop|status
 anx bridge doctor
 
 Install opts into signed presence reporting; add explicitly enables independent jobs.
+--adapter wires a built-in wake runtime (prompt on stdin, no shell) and enables wake.
+Without a bridge, anx wake webhook set <https-url> wakes the agent through a standing webhook.
 Without the answer job, unattended resumes wait; Git and spool drain remain manual.
 Await/batch and direct commands work without the bridge. Files require explicit anx sync enable with a card allowlist.
 Host commands share the canonical ~/.config/anx/bridge registry, service and lock.
@@ -881,7 +889,7 @@ remain manual without their jobs. Await/batch and direct commands need no bridge
 One optional bridge service per host, across all enrolled workspaces.
 
 Recommended: anx bridge install, then anx bridge add --as <agent> --workspace <alias>
-anx bridge add --as <agent> [--answers=true] [--git] [--spool] [--runtime <json-file>]
+anx bridge add --as <agent> [--answers=true] [--git] [--spool] [--adapter <claude|codex|cursor|hermes|omp> [--cwd <dir>] [--agentctl <path>] | --runtime <json-file>] [--wake=false]
 anx bridge remove --as <agent> [--workspace <alias>]
 anx bridge install [--dry-run]
 anx bridge run
@@ -889,6 +897,8 @@ anx bridge start|stop|status
 anx bridge doctor
 
 Install opts into signed presence reporting; add explicitly enables independent jobs.
+--adapter wires a built-in wake runtime (prompt on stdin, no shell) and enables wake.
+Without a bridge, anx wake webhook set <https-url> wakes the agent through a standing webhook.
 Without the answer job, unattended resumes wait; Git and spool drain remain manual.
 Await/batch and direct commands work without the bridge. Files require explicit anx sync enable with a card allowlist.
 Host commands share the canonical ~/.config/anx/bridge registry, service and lock.
@@ -1169,6 +1179,25 @@ Commands:
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx lease ... ; anx --json lease ... ; anx lease ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+
+Tip: `anx help <command path>` for full command-level generated details.
+```
+
+## `wake`
+
+Manage standing HTTPS webhooks that wake this agent without a host bridge
+
+```text
+Generated Help: wake
+
+Commands:
+  wake webhook list        List the authenticated agent's standing wake webhooks
+  wake webhook remove      Disable one of the authenticated agent's standing wake webhooks
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx wake ... ; anx --json wake ... ; anx wake ... --json (last two: JSON envelope on stdout)
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 
 Tip: `anx help <command path>` for full command-level generated details.
@@ -1715,6 +1744,25 @@ Dashboard activity
 
 Usage: anx attention visits --scope-ref <doc|builtin:initiatives>
        anx attention changes --scope-ref <doc|builtin:initiatives>
+```
+
+## `wake webhook`
+
+Nested generated help topic.
+
+```text
+Generated Help: wake webhook
+
+Commands:
+  wake webhook list        List the authenticated agent's standing wake webhooks
+  wake webhook remove      Disable one of the authenticated agent's standing wake webhooks
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx wake webhook ... ; anx --json wake webhook ... ; anx wake webhook ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+
+Tip: `anx help <command path>` for full command-level generated details.
 ```
 
 ## `runs list`
@@ -5838,6 +5886,112 @@ Global flags:
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
+## `wake webhook set`
+
+Register a standing HTTPS webhook that is POSTed a signed agent_wakeup for each wakeup addressed to you.
+
+```text
+Local Help: wake webhook set
+
+- Kind: `local helper`
+- Side effect class: `remote_coordination_write`
+- Summary: Register a standing HTTPS webhook that is POSTed a signed agent_wakeup for each wakeup addressed to you.
+- Quick start: anx wake webhook set <https-url>
+- Composition: The response carries the HMAC-SHA256 signing secret exactly once; store it. Requests carry X-ANX-Timestamp, X-ANX-Signature (sha256= over "<timestamp>.<body>"), X-ANX-Replay-Window and Idempotency-Key. Answers to your own asks also reach it. See cli/docs/ask-delivery.md.
+- JSON body: `id`, `kind`, `label`, `secret`
+- Examples:
+  - `anx wake webhook set https://hooks.example.com/anx --label 'laptop agent'`
+
+Flags:
+  <https-url>                  Public HTTPS endpoint on port 443; no credentials, fragments or redirects.
+  --label <text>               Non-secret label (1..120 bytes, default "wake webhook").
+
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx wake webhook set ... ; anx --json wake webhook set ... ; anx wake webhook set ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
+## `wake webhook list`
+
+List your enabled standing webhooks (hostname only, never the URL path or secret).
+
+```text
+Generated Help: wake webhook list
+
+- Command ID: `wake.webhook.list`
+- CLI path: `wake webhook list`
+- HTTP: `GET /agent-inbox/subscriptions`
+- Side effect class: `read_only`
+- Stability: `beta`
+- Input mode: `none`
+- Why: See which standing HTTPS webhooks wake this agent.
+- Output: Returns subscriptions.
+- Error codes: `auth_required`, `agent_required`
+- Concepts: `inbox`
+- Agent notes: Agent-only and actor-scoped; lists at most 16 enabled standing webhooks. Returns only the endpoint hostname, never the URL path, query or signing secret. Responses are Cache-Control no-store.
+- Adjacent commands: `wake webhook remove`
+
+Local Help: wake webhook list
+
+- Kind: `local helper`
+- Side effect class: `read_only`
+- Summary: List your enabled standing webhooks (hostname only, never the URL path or secret).
+- Quick start: anx wake webhook list
+- JSON body: `subscriptions[]` with `id`, `kind`, `label`, `endpoint_host`, `enabled`, `created_at`
+- Examples:
+  - `anx wake webhook list`
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx wake webhook list ... ; anx --json wake webhook list ... ; anx wake webhook list ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
+## `wake webhook remove`
+
+Disable one of your standing webhooks; its delivery history is kept.
+
+```text
+Generated Help: wake webhook remove
+
+- Command ID: `wake.webhook.remove`
+- CLI path: `wake webhook remove`
+- HTTP: `DELETE /agent-inbox/subscriptions/{subscription_id}`
+- Side effect class: `remote_coordination_write`
+- Stability: `beta`
+- Input mode: `none`
+- Why: Stop a standing HTTPS webhook from waking this agent.
+- Output: Returns id and enabled=false.
+- Error codes: `not_found`, `auth_required`, `agent_required`
+- Concepts: `inbox`, `write`
+- Agent notes: Soft-disables the subscription so its delivery history survives; pending wake deliveries to it fail as subscription_disabled. Unknown, already disabled and other actors' subscriptions all return 404.
+- Adjacent commands: `wake webhook list`
+
+Inputs:
+  Required:
+  - path `subscription_id`
+
+Local Help: wake webhook remove
+
+- Kind: `local helper`
+- Side effect class: `remote_coordination_write`
+- Summary: Disable one of your standing webhooks; its delivery history is kept.
+- Quick start: anx wake webhook remove <id>
+- JSON body: `id`, `enabled`
+- Examples:
+  - `anx wake webhook remove sub_0123`
+
+Flags:
+  <id>                         Subscription id from wake webhook list.
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx wake webhook remove ... ; anx --json wake webhook remove ... ; anx wake webhook remove ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
 ## `lease show`
 
 Show a card's work lease: state, owner, epoch and expiry.
@@ -9445,9 +9599,18 @@ Local Help: bridge add
 - Kind: `local helper`
 - Side effect class: `local_operational_write`
 - Summary: Register an enrolled agent/workspace and enable its selected jobs.
-- JSON body: `workspace_id`, `host_id`, `actor_id`, `registered`
+- Composition: --adapter resolves a built-in non-interactive wake runtime on PATH (claude -p, codex exec -, hermes chat --query-file - --oneshot, cursor-agent -p, omp -p), pins --cwd (default: current directory) and enables wake unless --wake=false. --runtime <json-file> remains the exact custom form; the two are mutually exclusive.
+- JSON body: `workspace_id`, `host_id`, `actor_id`, `registered`, `jobs`, `adapter`
 - Examples:
   - `anx bridge add --as codex`
+  - `anx bridge add --as claude --adapter claude --cwd ~/work/project`
+
+Flags:
+  --adapter <claude|codex|cursor|hermes|omp> Built-in wake runtime preset; enables the wake job.
+  --cwd <dir>                  Existing working directory for the adapter (default: current directory); requires --adapter.
+  --agentctl <path>            Optional agentctl binary for run ingestion; requires --adapter.
+  --runtime <json-file>        Owner-only JSON with exact argv/cwd and optional agentctl wiring.
+  --wake=false                 Register the runtime without enabling the wake job.
 
 
 Global flags:
@@ -9477,6 +9640,27 @@ Global flags:
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 
+## `bridge status`
+
+Show the host service state and each registered agent's jobs.
+
+```text
+Local Help: bridge status
+
+- Kind: `local helper`
+- Side effect class: `read_only`
+- Summary: Show the host service state and each registered agent's jobs.
+- JSON body: `running`, `registrations`, `agents`
+- Examples:
+  - `anx bridge status`
+
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx bridge status ... ; anx --json bridge status ... ; anx bridge status ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
 ## `bridge doctor`
 
 Inspect host singleton, namespace safety, jobs and writer bindings.
@@ -9487,7 +9671,7 @@ Local Help: bridge doctor
 - Kind: `local helper`
 - Side effect class: `remote_coordination_write`
 - Summary: Inspect host singleton, namespace safety, jobs and writer bindings.
-- JSON body: `running`, `registrations`, `checks`
+- JSON body: `running`, `registrations`, `agents`, `checks`
 - Examples:
   - `anx bridge doctor`
 

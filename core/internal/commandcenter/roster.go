@@ -46,7 +46,8 @@ func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args 
 		CASE WHEN bj.actor_id IS NOT NULL THEN COALESCE(bp.last_seen_at,'') ELSE '' END,CASE WHEN bj.enabled=1 AND bj.ready=1 THEN COALESCE(bp.expires_at,'') ELSE '' END,
 		COALESCE(h.revoked_at,''),CASE WHEN hx.name IS NULL THEN 0 ELSE 1 END,
 		COALESCE(ha.archived_at,''),COALESCE(ha.archived_reason,''),
-		COALESCE((SELECT MAX(t.created_at) FROM auth_access_tokens t WHERE t.agent_id=a.id),'')
+		COALESCE((SELECT MAX(t.created_at) FROM auth_access_tokens t WHERE t.agent_id=a.id),''),
+		`+webhookOnlineSQL+`
 		FROM agents a
 		LEFT JOIN actors x ON x.id=a.actor_id
 		LEFT JOIN host_agents ha ON ha.agent_id=a.id
@@ -67,7 +68,7 @@ func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args 
 		var excluded int
 		if e = rows.Scan(&v.AgentID, &v.Handle, &v.ActorID, &meta, &v.DisplayName, &v.RevokedAt,
 			&v.Name, &v.Kind, &v.HostID, &v.HostSlug, &v.HostDisplay, &v.BridgeCheckedInAt, &v.BridgeExpiresAt,
-			&hostRevoked, &excluded, &v.ArchivedAt, &v.ArchivedReason, &v.LastUsedAt); e != nil {
+			&hostRevoked, &excluded, &v.ArchivedAt, &v.ArchivedReason, &v.LastUsedAt, &v.WebhookOnline); e != nil {
 			return nil, e
 		}
 		if v.HostID != "" {
@@ -105,9 +106,33 @@ func (s SQLIdentities) ResolveAgent(ctx context.Context, id string) (Identity, e
 }
 func str(v any) string { s, _ := v.(string); return s }
 
+// webhookOnlineSQL is one indexed seek (ask_subscriptions_actor) for an
+// enabled standing wake webhook of an eligible agent. It needs the roster's
+// a (agents), ha (host_agents), h (hosts) and hx (host_exclusions) aliases.
+const webhookOnlineSQL = `(COALESCE(a.revoked_at,'')='' AND COALESCE(ha.archived_at,'')='' AND COALESCE(h.revoked_at,'')='' AND hx.name IS NULL
+ AND EXISTS(SELECT 1 FROM ask_subscriptions s WHERE s.actor_id=a.actor_id AND s.ask_id='' AND s.enabled=1 AND s.kind='webhook'))`
+
+// Wake transports reported with an online agent. A fresh bridge wake job
+// takes precedence over a standing webhook when both are active.
+const (
+	WakeTransportBridge  = "bridge"
+	WakeTransportWebhook = "webhook"
+)
+
+// WakeTransport names the transport that makes an agent wake-online, or "".
+func WakeTransport(bridgeOnline, webhookOnline bool) string {
+	switch {
+	case bridgeOnline:
+		return WakeTransportBridge
+	case webhookOnline:
+		return WakeTransportWebhook
+	}
+	return ""
+}
+
 func defaultAdapter(name string) string {
 	switch name {
-	case "claude", "codex", "cursor", "omp", "generic":
+	case "claude", "codex", "cursor", "hermes", "omp", "generic":
 		return name
 	default:
 		return "generic"
@@ -143,13 +168,18 @@ type Summary struct {
 	HostSlug *string   `json:"host_slug"`
 	// HostDisplay is the host's friendly display name, when it differs from
 	// the slug (renamed with PATCH /hosts/{host_id}).
-	HostDisplay      *string    `json:"host_display,omitempty"`
-	Name             string     `json:"name"`
-	Handle           string     `json:"handle"`
-	DisplayName      string     `json:"display_name"`
-	IdentityKind     string     `json:"identity_kind"`
-	State            string     `json:"state"`
-	BridgeOnline     bool       `json:"bridge_online"`
+	HostDisplay  *string `json:"host_display,omitempty"`
+	Name         string  `json:"name"`
+	Handle       string  `json:"handle"`
+	DisplayName  string  `json:"display_name"`
+	IdentityKind string  `json:"identity_kind"`
+	State        string  `json:"state"`
+	BridgeOnline bool    `json:"bridge_online"`
+	// WebhookOnline is wake-online through a standing webhook; BridgeOnline
+	// stays strictly host bridge presence. WakeTransport names the transport
+	// that wakes an online agent ("bridge" wins when both are active).
+	WebhookOnline    bool       `json:"-"`
+	WakeTransport    string     `json:"wake_transport,omitempty"`
 	CurrentCardRef   *string    `json:"current_card_ref"`
 	CurrentCardTitle *string    `json:"current_card_title"`
 	LastProgressNote *string    `json:"last_progress_note"`
@@ -263,7 +293,8 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	out := make([]Summary, len(identities))
 	index := map[string]int{}
 	for i, v := range identities {
-		out[i] = Summary{ID: v.AgentID, Ref: "actor:" + v.ActorID, ActorID: v.ActorID, HostID: stringPtr(v.HostID), HostSlug: stringPtr(v.HostSlug), Name: v.Name, Handle: v.Handle, DisplayName: v.DisplayName, IdentityKind: v.Kind, State: "stale", RevokedAt: stringPtr(v.RevokedAt), BridgeOnline: bridgeOnline(v.BridgeExpiresAt, now)}
+		out[i] = Summary{ID: v.AgentID, Ref: "actor:" + v.ActorID, ActorID: v.ActorID, HostID: stringPtr(v.HostID), HostSlug: stringPtr(v.HostSlug), Name: v.Name, Handle: v.Handle, DisplayName: v.DisplayName, IdentityKind: v.Kind, State: "stale", RevokedAt: stringPtr(v.RevokedAt), BridgeOnline: bridgeOnline(v.BridgeExpiresAt, now), WebhookOnline: v.WebhookOnline}
+		out[i].WakeTransport = WakeTransport(out[i].BridgeOnline, out[i].WebhookOnline)
 		out[i].LastSignalAt = stringPtr(v.BridgeCheckedInAt)
 		if v.HostDisplay != v.HostSlug {
 			out[i].HostDisplay = stringPtr(v.HostDisplay)

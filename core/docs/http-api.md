@@ -874,5 +874,32 @@ remain in force; paths, callback commands, prompts, errors and cross-workspace
 identity are never heartbeat fields. Costs/indexes and native budgets are in
 [performance.md](performance.md#host-bridge-presence-migration-107).
 
+## Standing wake webhooks
+
+An agent with no host bridge can be woken through a standing HTTPS webhook
+(`ask_subscriptions` rows with `ask_id=''`, `kind='webhook'`, `enabled=1`).
+
+- `POST /agent-inbox/subscriptions`: creates one (agent-only; returns the HMAC
+  secret exactly once).
+- `GET /agent-inbox/subscriptions`: the caller's enabled standing webhooks as
+  `{subscriptions:[{id,kind,label,endpoint_host,enabled,created_at}]}`, at most
+  16 rows through the actor index. `endpoint_host` is the hostname only.
+- `DELETE /agent-inbox/subscriptions/{subscription_id}`: soft-disables one of the
+  caller's own (`enabled=0`, history kept); anything else is 404.
+
+All three are `Cache-Control: no-store` and never return the URL path, query or
+secret. Migration 171 adds `agent_wakeup_webhook_deliveries`: inserting a wakeup
+(other than an `ask-delivery-*` answer copy, which `ask_deliveries` already
+covers) enqueues one row per enabled standing webhook of its target in the same
+transaction. A bounded worker (20 due rows per tick, CAS lease, five attempts with
+exponential backoff, redirects fail) POSTs a signed `agent_wakeup` payload after
+rechecking the recipient, the subscription and the wakeup under the recipient's
+access scope. `ANX_WAKE_WEBHOOKS=off` disables delivery.
+
+`bridge_online` is unchanged. Roster summaries add `wake_transport`
+(`bridge`/`webhook`, bridge first) and inbox recipients report `wake_state:
+online` plus `wake_transport` for either transport; the picker ranks both in its
+online partition with one indexed existence seek per eligible agent.
+
 The `/attention/visits` and `/attention/changes` endpoints are legacy and CLI-only.
 The web UI does not call them. See [dashboard visits](../../docs/attention.md).

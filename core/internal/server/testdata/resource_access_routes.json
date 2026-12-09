@@ -67,9 +67,19 @@
     "policy": "collection"
   },
   {
+    "method": "GET",
+    "path": "/agent-inbox/subscriptions",
+    "policy": "collection"
+  },
+  {
     "method": "POST",
     "path": "/agent-inbox/subscriptions",
     "policy": "reference-write"
+  },
+  {
+    "method": "DELETE",
+    "path": "/agent-inbox/subscriptions/{subscription_id}",
+    "policy": "record"
   },
   {
     "method": "GET",

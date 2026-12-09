@@ -73,7 +73,8 @@ func normalizeRecipientQuery(q string) string {
 	return q
 }
 
-// All online agents precede every other candidate. Within either partition
+// All online agents (a fresh bridge wake job or an enabled standing wake
+// webhook) precede every other candidate. Within either partition
 // a descending signal also puts the seven-day answer-only group before the
 // offline group. The username is a deterministic tie-breaker for cold agents.
 func (s SQLIdentities) ListRecipients(ctx context.Context, now time.Time, limit int) ([]Identity, error) {
@@ -83,9 +84,9 @@ func (s SQLIdentities) ListRecipients(ctx context.Context, now time.Time, limit 
 // ListRecipientsMatching is ListRecipients narrowed to a lowercased search
 // text; an empty q matches every eligible recipient.
 func (s SQLIdentities) ListRecipientsMatching(ctx context.Context, now time.Time, limit int, q string) ([]Identity, error) {
-	const rank = `(anx_timestamp_key(CASE WHEN h.id IS NULL THEN json_extract(a.metadata_json,'$.wake_registration.bridge_expires_at')
+	const rank = `((anx_timestamp_key(CASE WHEN h.id IS NULL THEN json_extract(a.metadata_json,'$.wake_registration.bridge_expires_at')
  WHEN COALESCE(h.revoked_at,'')='' AND hx.name IS NULL AND bj.enabled=1 AND bj.ready=1 THEN bp.expires_at END)
- BETWEEN anx_timestamp_key(?2) AND anx_timestamp_key(?3)) IS TRUE DESC,
+ BETWEEN anx_timestamp_key(?2) AND anx_timestamp_key(?3)) IS TRUE OR ` + webhookOnlineSQL + `) DESC,
  max(anx_timestamp_key(CASE WHEN h.id IS NULL THEN json_extract(a.metadata_json,'$.wake_registration.bridge_checked_in_at')
  WHEN COALESCE(h.revoked_at,'')='' AND hx.name IS NULL AND bj.actor_id IS NOT NULL THEN bp.last_seen_at END),
  anx_timestamp_key((SELECT observed_at FROM agent_presence p WHERE p.agent_id=a.id)),

@@ -84,7 +84,7 @@ func upsertAgentWakeupTx(ctx context.Context, tx eventExec, wakeup AgentWakeup) 
 	if err != nil {
 		return fmt.Errorf("encode wake refs: %w", err)
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO agent_wakeups (
+	result, err := tx.ExecContext(ctx, `INSERT INTO agent_wakeups (
 			wakeup_id, status, notification_status, target_handle, target_actor_id,
 			workspace_id, workspace_name, thread_id, thread_title, trigger_event_id,
 			trigger_created_at, trigger_text, refs_json,
@@ -101,6 +101,9 @@ func upsertAgentWakeupTx(ctx context.Context, tx eventExec, wakeup AgentWakeup) 
 	)
 	if err != nil {
 		return fmt.Errorf("insert agent wakeup: %w", err)
+	}
+	if inserted, _ := result.RowsAffected(); inserted == 1 {
+		return enqueueWakeWebhookDeliveriesTx(ctx, tx, wakeup)
 	}
 	return nil
 }

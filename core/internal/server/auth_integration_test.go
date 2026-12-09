@@ -61,6 +61,8 @@ type authIntegrationOptions struct {
 	wrapActorRegistry func(base *actors.Store) ActorRegistry
 	// routeRateLimits overrides route budgets; zero fields keep the defaults.
 	routeRateLimits RouteRateLimits
+	// primitiveOptions extend the serving primitive store (e.g. webhook keys).
+	primitiveOptions []primitives.Option
 }
 
 type authIntegrationEnv struct {
@@ -120,7 +122,7 @@ func newAuthIntegrationEnv(t *testing.T, options authIntegrationOptions) authInt
 		t.Fatalf("load schema contract: %v", err)
 	}
 
-	primitiveStore := primitives.NewStore(servingDB, blob.NewFilesystemBackend(workspace.Layout().ArtifactContentDir), workspace.Layout().ArtifactContentDir, primitives.WithScopedInboxReader(options.scopedInboxReader))
+	primitiveStore := primitives.NewStore(servingDB, blob.NewFilesystemBackend(workspace.Layout().ArtifactContentDir), workspace.Layout().ArtifactContentDir, append([]primitives.Option{primitives.WithScopedInboxReader(options.scopedInboxReader)}, options.primitiveOptions...)...)
 	workspaceID := strings.TrimSpace(options.workspaceID)
 	if workspaceID == "" {
 		workspaceID = "ws_main"

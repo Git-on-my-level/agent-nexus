@@ -372,7 +372,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `56`
+- Commands: `58`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.asks.list`
@@ -429,6 +429,8 @@ Generated from `contracts/anx-openapi.yaml`.
   - `rulings.revoke`
   - `rulings.test`
   - `rulings.withdraw`
+  - `wake.webhook.list`
+  - `wake.webhook.remove`
   - `watch.trends`
 
 ## `inspection`
@@ -619,7 +621,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `write`
 
-- Commands: `83`
+- Commands: `84`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.subscribe`
@@ -704,4 +706,5 @@ Generated from `contracts/anx-openapi.yaml`.
   - `topics.restore`
   - `topics.trash`
   - `topics.unarchive`
+  - `wake.webhook.remove`
 

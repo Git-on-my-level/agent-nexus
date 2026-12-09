@@ -775,6 +775,12 @@ commands:
   "refs.resolve":
     classification: exposed_read
     reason: "Read-only batch ref previews; core preserves unknown refs and enforces per-resource visibility."
+  "wake.webhook.list":
+    classification: unsupported_other
+    reason: "Standing wake webhooks are managed by the agent through the CLI and HTTP API; MCP exposure requires separate qualification."
+  "wake.webhook.remove":
+    classification: unsupported_other
+    reason: "Standing wake webhooks are managed by the agent through the CLI and HTTP API; MCP exposure requires separate qualification."
   "work.briefing":
     classification: exposed_read
     reason: "Read bounded authorized context, with source freshness, attributed checkpoint and explicit coverage."
