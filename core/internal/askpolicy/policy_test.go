@@ -113,6 +113,9 @@ func TestQualityLevelAndProvenance(t *testing.T) {
 	}{
 		{"quality to warn", map[string]any{"lint": map[string]any{"quality": "warn"}}, true},
 		{"quality omitted", map[string]any{"lint": map[string]any{"quality": nil}}, true},
+		{"quality rule to warn", map[string]any{"lint": map[string]any{"rules": map[string]any{"vague_plural": "warn"}}}, true},
+		{"quality rule to off", map[string]any{"lint": map[string]any{"rules": map[string]any{"external_without_link": "off"}}}, true},
+		{"quality rule to enforce", map[string]any{"lint": map[string]any{"rules": map[string]any{"vague_plural": "enforce"}}}, false},
 		{"provenance off", map[string]any{"ask": map[string]any{"provenance": "off"}}, true},
 		{"tone", map[string]any{"ask": map[string]any{"tone": "terse"}}, false},
 	} {
@@ -131,5 +134,29 @@ func TestQualityLevelAndProvenance(t *testing.T) {
 	after.Lint.Quality = Enforce
 	if Relaxes(before, after) {
 		t.Fatal("raising quality is not a relaxation")
+	}
+	// Published policies leave lint.mode off. Omitted lint.quality still warns.
+	published, err := Decode([]byte(`{"schema":1,"ask":{"review_link":{"required_for":"none"}},"lint":{"mode":"off"},"rulings":{"auto_resolve":"off","max_active_matchers":10}}`))
+	if err != nil || published.Lint.Mode != Off || published.Lint.QualityBase() != Warn {
+		t.Fatalf("published %+v: %v", published, err)
+	}
+	for _, tc := range []struct {
+		key   string
+		patch map[string]any
+		want  bool
+	}{
+		{"drop omitted quality rule", map[string]any{"lint": map[string]any{"rules": map[string]any{"vague_plural": "off"}}}, true},
+		{"restate warn", map[string]any{"lint": map[string]any{"rules": map[string]any{"vague_plural": "warn"}}}, false},
+		{"ordinary rule already off", map[string]any{"lint": map[string]any{"rules": map[string]any{"missing_situation": "off"}}}, false},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			after, err := Merge(published, tc.patch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := Relaxes(published, after); got != tc.want {
+				t.Fatalf("relaxes=%v", got)
+			}
+		})
 	}
 }

@@ -46,7 +46,7 @@ func Relaxes(before, after Rules) bool {
 			continue
 		}
 		future := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
-		if Rank(after.Lint.Effective(code, after.Lint.Mode, future, "")) < Rank(before.Lint.Effective(code, before.Lint.Mode, future, "")) ||
+		if Rank(after.Lint.Effective(code, after.Lint.RuleBase(code), future, "")) < Rank(before.Lint.Effective(code, before.Lint.RuleBase(code), future, "")) ||
 			(before.Lint.Waivable[code] == false && explicitFalse(before.Lint.Waivable, code) && !explicitFalse(after.Lint.Waivable, code)) {
 			return true
 		}

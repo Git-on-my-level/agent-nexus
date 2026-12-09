@@ -111,10 +111,7 @@ func Lint(r askpolicy.Rules, a Ask, facts Facts, opts Options) Result {
 		case reviewlinks.RequiredCode:
 			f.Level = opts.ReviewLevel
 		default:
-			base := r.Lint.Mode
-			if slices.Contains(askpolicy.QualityCodes, f.Code) {
-				base = r.Lint.QualityBase()
-			}
+			base := r.Lint.RuleBase(f.Code)
 			if f.Code == "already_ruled" && opts.Version == 0 {
 				base = askpolicy.Warn
 			}

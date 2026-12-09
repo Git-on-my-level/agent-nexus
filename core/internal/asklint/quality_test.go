@@ -107,3 +107,24 @@ func TestQualityEscapeHatches(t *testing.T) {
 		t.Fatal("singular is not vague")
 	}
 }
+
+func TestVaguePluralGapCountsNamedItems(t *testing.T) {
+	if needed, have := vaguePluralGap("Approve the two payments: INV-101 for $50."); needed != 2 || have != 2 {
+		t.Fatalf("mixed id and amount: needed=%d have=%d", needed, have)
+	}
+	if needed, have := vaguePluralGap("Approve the two payments due 2026-03-15 and 2026-03-16."); needed != 2 || have != 2 {
+		t.Fatalf("dates: needed=%d have=%d", needed, have)
+	}
+	if needed, have := vaguePluralGap("Approve the two payments: INV-101 and INV-102. Five failures remain."); needed != 5 || have != 2 {
+		t.Fatalf("later count: needed=%d have=%d", needed, have)
+	}
+	if needed, have := vaguePluralGap("Approve the two payments: INV-101."); needed != 2 || have != 1 {
+		t.Fatalf("one named item: needed=%d have=%d", needed, have)
+	}
+	rules := askpolicy.Default()
+	rules.Lint.Quality = askpolicy.Enforce
+	mixed := Ask{ReaderText: "Approve the two payments: INV-101 for $50.", Recommendation: "Pay both"}
+	if got := qualityFindings(Lint(rules, mixed, Facts{}, Options{Now: qualityNow})); len(got) != 0 {
+		t.Fatalf("named items blocked: %+v", got)
+	}
+}

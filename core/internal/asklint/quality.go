@@ -51,23 +51,22 @@ func addQuality(add func(Finding, bool), r askpolicy.Rules, a Ask) {
 }
 
 func vaguePluralGap(text string) (needed, have int) {
-	match := vaguePlural.FindStringSubmatch(text)
-	if match == nil {
-		return 0, 0
-	}
-	needed = numberWords[strings.ToLower(match[1])]
-	if needed == 0 {
-		needed, _ = strconv.Atoi(match[1])
+	for _, match := range vaguePlural.FindAllStringSubmatch(text, -1) {
+		n := numberWords[strings.ToLower(match[1])]
+		if n == 0 {
+			n, _ = strconv.Atoi(match[1])
+		}
+		if n > needed {
+			needed = n
+		}
 	}
 	if needed < 2 {
 		return 0, 0
 	}
-	have = len(moneyAmount.FindAllString(text, -1))
-	if n := len(itemID.FindAllString(text, -1)); n > have {
-		have = n
-	}
-	if n := len(isoDate.FindAllString(text, -1)); n > have && n >= needed {
-		have = n
-	}
+	// Identifiers, amounts and dates each name an item. A count is backed
+	// when the text names at least that many, whichever kind they are.
+	have = len(moneyAmount.FindAllString(text, -1)) +
+		len(itemID.FindAllString(text, -1)) +
+		len(isoDate.FindAllString(text, -1))
 	return needed, have
 }

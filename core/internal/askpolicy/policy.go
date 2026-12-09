@@ -242,6 +242,15 @@ func (l Lint) QualityBase() Level {
 	return l.Quality
 }
 
+// RuleBase is the level a code inherits before its per-rule override.
+// Quality codes inherit QualityBase; every other code inherits Mode.
+func (l Lint) RuleBase(code string) Level {
+	if slices.Contains(QualityCodes, code) {
+		return l.QualityBase()
+	}
+	return l.Mode
+}
+
 func (l Lint) Effective(code string, base Level, now time.Time, cap Level) Level {
 	if validLevel(l.Rules[code]) {
 		base = l.Rules[code]
