@@ -332,3 +332,46 @@ func TestNonActiveConfirmDoesNotSupersedeProposals(t *testing.T) {
 		})
 	}
 }
+
+func TestExplicitSupersedePreservesEdgeToTopicCompetitorClosedTogether(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _, now := newRulingTopicStore(t)
+	const competitor, openKeep, explicit, winner = "R-20261209-01", "R-20261209-02", "R-20261209-03", "R-20261209-04"
+	for _, p := range []OperatingRulingProposal{
+		{RulingID: competitor, Scope: "workspace", Topic: "deploy", Title: "Competitor", Body: "Body", SourceQuote: "Quote"},
+		{RulingID: openKeep, Scope: "workspace", Topic: "billing", Title: "Open keep", Body: "Body", SourceQuote: "Quote"},
+		{
+			RulingID: explicit, Scope: "workspace", Topic: "other", Title: "Explicit target", Body: "Body", SourceQuote: "Quote",
+			Relations: []OperatingRulingRelation{
+				{Kind: "independent", RulingID: competitor},
+				{Kind: "independent", RulingID: openKeep},
+			},
+		},
+		{
+			RulingID: winner, Scope: "workspace", Topic: "deploy", Title: "Winner", Body: "Body", SourceQuote: "Quote",
+			Relations: []OperatingRulingRelation{
+				{Kind: "supersedes", RulingID: explicit},
+			},
+		},
+	} {
+		if _, err := s.ProposeOperatingRuling(ctx, "author", p, now); err != nil {
+			t.Fatalf("propose %s: %v", p.RulingID, err)
+		}
+	}
+	if _, err := s.ConfirmOperatingRuling(ctx, "human", winner, OperatingRulingDecision{}, now.Add(time.Minute)); err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	for _, id := range []string{explicit, competitor} {
+		if status, by := rulingStatus(t, s, id); status != "superseded" || by != winner {
+			t.Fatalf("%s = (%q, %q), want (superseded, %s)", id, status, by, winner)
+		}
+	}
+	got := rulingRelations(t, s, explicit)
+	if len(got) != 1 || got[0].RulingID != competitor || got[0].Kind != "independent" {
+		t.Fatalf("explicit relations = %+v, want [{Kind:independent RulingID:%s}]", got, competitor)
+	}
+	if _, err := s.WithdrawOperatingRulings(ctx, "author", false, []string{openKeep}, now.Add(2*time.Minute)); err != nil {
+		t.Fatalf("withdraw still-open %s: %v", openKeep, err)
+	}
+}

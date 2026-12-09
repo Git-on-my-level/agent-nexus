@@ -11,38 +11,54 @@ import (
 	"agent-nexus-core/internal/askpolicy"
 )
 
-// supersedeTopicProposals clears other unconfirmed proposals in the same scope
-// and topic when r becomes active. A proposal stays open when either side
-// declared a relation that keeps it alive: r names it as independent or
-// amends, or the proposal itself names r with any relation (independent,
-// amends, or supersedes, which makes it a successor draft rather than a
-// competitor). A losing proposal's relations are read from its own row.
-// Edges from a loser to a proposal that stays open are removed: the loser
-// cannot be withdrawn, and withdrawal will not delete a proposal any
-// remaining row still names.
-func supersedeTopicProposals(ctx context.Context, tx *accessTx, r OperatingRuling, actor, decidedAt string) error {
+// supersedeConfirmedProposals closes both explicit supersedes proposal targets
+// and other unconfirmed proposals in the same scope and topic when r becomes
+// active. A topic proposal stays open when either side declared a relation that
+// keeps it alive: r names it as independent or amends, or the proposal itself
+// names r with any relation (independent, amends, or supersedes, which makes it
+// a successor draft rather than a competitor). A losing proposal's relations are
+// read from its own row. Edges from any closed proposal to a proposal that stays
+// open are removed so remaining proposals can still be withdrawn; edges among
+// proposals closed by this confirmation (and to r itself) are preserved.
+func supersedeConfirmedProposals(ctx context.Context, tx *accessTx, r OperatingRuling, explicitTargets []string, actor, decidedAt string) error {
 	keep := map[string]bool{r.RulingID: true}
 	for _, rel := range r.Relations {
 		if rel.Kind == "independent" || rel.Kind == "amends" {
 			keep[rel.RulingID] = true
 		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT ruling_id,relations_json FROM standing_rulings WHERE status='proposed' AND scope=? AND topic=? AND ruling_id IS NOT NULL ORDER BY ruling_id`, r.Scope, r.Topic)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
 	type loser struct {
 		id        string
 		relations []OperatingRulingRelation
 	}
 	var losers []loser
+	seenLoser := map[string]bool{}
+	for _, id := range explicitTargets {
+		if seenLoser[id] {
+			continue
+		}
+		var raw string
+		if err := tx.QueryRowContext(ctx, `SELECT relations_json FROM standing_rulings WHERE ruling_id=? AND status='proposed'`, id).Scan(&raw); err != nil {
+			return err
+		}
+		var relations []OperatingRulingRelation
+		if err := json.Unmarshal([]byte(raw), &relations); err != nil {
+			return err
+		}
+		seenLoser[id] = true
+		losers = append(losers, loser{id, relations})
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT ruling_id,relations_json FROM standing_rulings WHERE status='proposed' AND scope=? AND topic=? AND ruling_id IS NOT NULL ORDER BY ruling_id`, r.Scope, r.Topic)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
 	for rows.Next() {
 		var id, raw string
 		if err := rows.Scan(&id, &raw); err != nil {
 			return err
 		}
-		if keep[id] {
+		if keep[id] || seenLoser[id] {
 			continue
 		}
 		var relations []OperatingRulingRelation
@@ -50,6 +66,7 @@ func supersedeTopicProposals(ctx context.Context, tx *accessTx, r OperatingRulin
 			return err
 		}
 		if !proposalRelatesTo(relations, r.RulingID) {
+			seenLoser[id] = true
 			losers = append(losers, loser{id, relations})
 		}
 	}
@@ -60,7 +77,8 @@ func supersedeTopicProposals(ctx context.Context, tx *accessTx, r OperatingRulin
 	if len(losers) == 0 {
 		return nil
 	}
-	retain := make(map[string]bool, len(losers))
+	retain := make(map[string]bool, len(losers)+1)
+	retain[r.RulingID] = true
 	var targets []string
 	seen := map[string]bool{}
 	for _, row := range losers {
@@ -82,35 +100,6 @@ func supersedeTopicProposals(ctx context.Context, tx *accessTx, r OperatingRulin
 		}
 	}
 	return nil
-}
-
-// supersedeOpenProposal marks a still-open proposal superseded and drops
-// relations to proposals that stay open. retain names rulings whose edges
-// stay even while they are still proposed, such as the confirmer that is
-// about to become active. The proposal's own id is always retained.
-func supersedeOpenProposal(ctx context.Context, tx *accessTx, id, by, actor, decidedAt string, retain map[string]bool) error {
-	var raw string
-	err := tx.QueryRowContext(ctx, `SELECT relations_json FROM standing_rulings WHERE ruling_id=? AND status='proposed'`, id).Scan(&raw)
-	if err != nil {
-		return err
-	}
-	var relations []OperatingRulingRelation
-	if err := json.Unmarshal([]byte(raw), &relations); err != nil {
-		return err
-	}
-	targets := make([]string, len(relations))
-	for i, rel := range relations {
-		targets[i] = rel.RulingID
-	}
-	open, err := proposedRulingIDs(ctx, tx, targets)
-	if err != nil {
-		return err
-	}
-	if retain == nil {
-		retain = map[string]bool{}
-	}
-	retain[id] = true
-	return writeSupersededProposal(ctx, tx, id, filterProposalRelations(relations, open, retain), by, actor, decidedAt)
 }
 
 // filterProposalRelations drops edges to proposals that remain open. retain

@@ -413,6 +413,8 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 	// Match the status switch below. A superseded, revoked, or spent import is
 	// not an active replacement, so it must not retire live proposals.
 	replacesOpenProposals := r.StatusHint != "superseded" && r.StatusHint != "revoked" && r.StatusHint != "spent"
+	var explicitProposedTargets []string
+	seenExplicitTarget := map[string]bool{}
 	for _, rel := range r.Relations {
 		var scope, status, hint, successorHint, successor string
 		err := tx.QueryRowContext(ctx, `SELECT scope,status,status_hint,superseded_by_hint,superseded_by FROM standing_rulings WHERE ruling_id=?`, rel.RulingID).Scan(&scope, &status, &hint, &successorHint, &successor)
@@ -430,12 +432,12 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 		}
 		importedPredecessor := status == "proposed" && hint == "superseded" && successorHint == id
 		if replacesOpenProposals && scope == r.Scope && status == "proposed" && !importedPredecessor {
-			// An unconfirmed proposal named by supersedes leaves Decide with
-			// the ruling that replaced it. It is not deleted, so its date ID stays taken.
-			// Relations to proposals that stay open are removed so those proposals
-			// can still be withdrawn; this row cannot.
-			if err := supersedeOpenProposal(ctx, tx, rel.RulingID, id, actor, decidedAt, map[string]bool{id: true}); err != nil {
-				return r, err
+			// Defer superseding open proposals until all explicit targets and
+			// same-topic competitors closed by this confirmation are collected
+			// together, so relations among closed proposals are preserved.
+			if !seenExplicitTarget[rel.RulingID] {
+				seenExplicitTarget[rel.RulingID] = true
+				explicitProposedTargets = append(explicitProposedTargets, rel.RulingID)
 			}
 			continue
 		}
@@ -460,7 +462,7 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 		return r, operatingRulingError(err)
 	}
 	if r.Status == "active" {
-		if err := supersedeTopicProposals(ctx, tx, r, actor, decidedAt); err != nil {
+		if err := supersedeConfirmedProposals(ctx, tx, r, explicitProposedTargets, actor, decidedAt); err != nil {
 			return r, err
 		}
 	}
