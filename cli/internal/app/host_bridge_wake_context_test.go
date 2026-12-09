@@ -112,6 +112,33 @@ func TestWakeContextSinceDeltaAndBounds(t *testing.T) {
 	}
 }
 
+func TestWakeContextFullTimelinePageIsNotTheThread(t *testing.T) {
+	page := make([]map[string]any, wakeContextTimelineLimit)
+	for i := 1; i <= wakeContextTimelineLimit; i++ {
+		page[i-1] = wakeMsg(fmt.Sprintf("e%d", i), fmt.Sprintf("2026-12-01T10:%02d:%02dZ", i/60, i%60), "dana", "human", fmt.Sprintf("msg %d", i))
+	}
+	prompt, last := renderWakeContext(wakeCtxCfg, map[string]any{"trigger_event_id": "e200"}, wakeDetail(page...), "")
+	if last != "e200" || strings.Contains(prompt, "msg 1\n") || strings.Contains(prompt, "of 199 entries") || strings.Contains(prompt, "of 200 entries") {
+		t.Fatalf("capped page presented as the thread (last=%q):\n%s", last, prompt)
+	}
+	if !strings.Contains(prompt, "newest 12 shown; only the newest 200 timeline entries were returned") || !strings.Contains(prompt, "msg 188\n") || strings.Contains(prompt, "msg 187\n") {
+		t.Fatalf("newest window:\n%s", prompt)
+	}
+	if !strings.Contains(prompt, "Older messages were not returned (this read is the newest 200 entries). anx thread thread:ith1 prints this page in full.") {
+		t.Fatalf("missing page cap:\n%s", prompt)
+	}
+	// An unknown since cursor on a full page still must not count the page as the thread.
+	prompt, _ = renderWakeContext(wakeCtxCfg, map[string]any{}, wakeDetail(page...), "gone")
+	if strings.Contains(prompt, "of 200 entries") || strings.Contains(prompt, "msg 1\n") || !strings.Contains(prompt, "only the newest 200 timeline entries were returned") {
+		t.Fatalf("since on a capped page:\n%s", prompt)
+	}
+	// One under the cap is the whole thread: pin the opening and count every entry.
+	prompt, _ = renderWakeContext(wakeCtxCfg, map[string]any{"trigger_event_id": "e199"}, wakeDetail(page[:199]...), "")
+	if !strings.Contains(prompt, "(13 of 198 entries)") || !strings.Contains(prompt, "msg 1\n") || strings.Contains(prompt, "only the newest 200") {
+		t.Fatalf("complete page:\n%s", prompt)
+	}
+}
+
 func TestWakeContextTruncationBudgetAndControlCharacters(t *testing.T) {
 	big := strings.Repeat("a", 5000) + "\x1b[31m" + strings.Repeat("z", 5000)
 	var entries []map[string]any
