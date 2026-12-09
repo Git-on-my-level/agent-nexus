@@ -109,8 +109,11 @@ func TestQualityEscapeHatches(t *testing.T) {
 }
 
 func TestVaguePluralGapCountsNamedItems(t *testing.T) {
-	if needed, have := vaguePluralGap("Approve the two payments: INV-101 for $50."); needed != 2 || have != 2 {
-		t.Fatalf("mixed id and amount: needed=%d have=%d", needed, have)
+	if needed, have := vaguePluralGap("Approve the two payments: INV-101 for $50."); needed != 2 || have != 1 {
+		t.Fatalf("single payment with id and amount must not count as two: needed=%d have=%d", needed, have)
+	}
+	if needed, have := vaguePluralGap("Approve the two payments: INV-101 ($50) and INV-102 ($75)."); needed != 2 || have != 2 {
+		t.Fatalf("two named ids: needed=%d have=%d", needed, have)
 	}
 	if needed, have := vaguePluralGap("Approve the two payments due 2026-03-15 and 2026-03-16."); needed != 2 || have != 2 {
 		t.Fatalf("dates: needed=%d have=%d", needed, have)
@@ -123,8 +126,12 @@ func TestVaguePluralGapCountsNamedItems(t *testing.T) {
 	}
 	rules := askpolicy.Default()
 	rules.Lint.Quality = askpolicy.Enforce
-	mixed := Ask{ReaderText: "Approve the two payments: INV-101 for $50.", Recommendation: "Pay both"}
-	if got := qualityFindings(Lint(rules, mixed, Facts{}, Options{Now: qualityNow})); len(got) != 0 {
-		t.Fatalf("named items blocked: %+v", got)
+	ambiguous := Ask{ReaderText: "Approve the two payments: INV-101 for $50.", Recommendation: "Pay both"}
+	if got := qualityFindings(Lint(rules, ambiguous, Facts{}, Options{Now: qualityNow})); len(got) == 0 {
+		t.Fatalf("single payment with id+amount must still trigger vague_plural")
+	}
+	named := Ask{ReaderText: "Approve the two payments: INV-101 ($50) and INV-102 ($75).", Recommendation: "Pay both"}
+	if got := qualityFindings(Lint(rules, named, Facts{}, Options{Now: qualityNow})); len(got) != 0 {
+		t.Fatalf("two named payments blocked: %+v", got)
 	}
 }

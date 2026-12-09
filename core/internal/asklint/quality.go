@@ -63,10 +63,13 @@ func vaguePluralGap(text string) (needed, have int) {
 	if needed < 2 {
 		return 0, 0
 	}
-	// Identifiers, amounts and dates each name an item. A count is backed
-	// when the text names at least that many, whichever kind they are.
-	have = len(moneyAmount.FindAllString(text, -1)) +
-		len(itemID.FindAllString(text, -1)) +
-		len(isoDate.FindAllString(text, -1))
+	// Compare against the strongest single identifier class rather than summing
+	// across classes, so "INV-101 for $50" (one item with an ID and an amount)
+	// cannot satisfy a plural count of two.
+	have = max(
+		len(moneyAmount.FindAllString(text, -1)),
+		len(itemID.FindAllString(text, -1)),
+		len(isoDate.FindAllString(text, -1)),
+	)
 	return needed, have
 }
