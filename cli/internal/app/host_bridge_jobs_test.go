@@ -229,12 +229,22 @@ func TestHostBridgeRuntimeDeliversInlineWakeWithoutArtifact(t *testing.T) {
 		t.Fatal(e)
 	}
 	captured := filepath.Join(root, "prompt.txt")
+	argvLog := filepath.Join(root, "argv")
 	command := filepath.Join(root, "command")
 	if e = os.WriteFile(command, []byte("#!/bin/sh\ncat > "+integrations.ShellQuote(captured)+"\n"), 0700); e != nil {
 		t.Fatal(e)
 	}
+	agentctl := filepath.Join(root, "agentctl")
+	agentctlBody := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> " + integrations.ShellQuote(argvLog) + "\n" +
+		"if [ \"$1\" = id ]; then printf '%s' '{\"result\":{\"id\":\"execution-fixture\"}}'; exit 0; fi\n" +
+		"if [ \"$1\" != run ]; then cat >/dev/null; exit 0; fi\n" +
+		"while [ $# -gt 0 ]; do if [ \"$1\" = -- ]; then shift; exec \"$@\"; fi; shift; done\n" +
+		"exit 1\n"
+	if e = os.WriteFile(agentctl, []byte(agentctlBody), 0700); e != nil {
+		t.Fatal(e)
+	}
 	cfg := config.Resolved{BaseURL: server.URL, As: "worker", ActorID: "actor", ConfigDir: root, AccessToken: "fixture", Timeout: time.Second, Sources: map[string]string{"base_url": "fixture"}}
-	runtime := hostbridge.Runtime{Argv: []string{command}, CWD: root}
+	runtime := hostbridge.Runtime{Argv: []string{command}, CWD: root, Agentctl: agentctl, Adapter: "generic"}
 	item := map[string]any{
 		"wakeup_id":       "wake_inline_reply",
 		"target_actor_id": "actor",
@@ -258,6 +268,13 @@ func TestHostBridgeRuntimeDeliversInlineWakeWithoutArtifact(t *testing.T) {
 	}
 	if completions.Load() != 1 {
 		t.Fatalf("expected 1 completion, got %d", completions.Load())
+	}
+	logged, e := os.ReadFile(argvLog)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !strings.Contains(string(logged), "--label\nanx.card.work-item\n") {
+		t.Fatalf("agentctl run missing card label:\n%s", logged)
 	}
 
 	// A missing artifact with no trigger_text must still fail closed.

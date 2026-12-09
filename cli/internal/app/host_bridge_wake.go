@@ -124,6 +124,11 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 				if typed, ok := err.(*errnorm.Error); !ok || typed.Code != "not_found" || strings.TrimSpace(anyString(item["trigger_text"])) == "" {
 					return err
 				}
+				// Agentctl links the run through the packet subject. Keep the card
+				// named by related_refs so the resumed run still gets anx.card.<slug>.
+				if ref := wakeSubjectRef(item); strings.HasPrefix(ref, "card:") {
+					p = map[string]any{"subject_ref": ref}
+				}
 			} else {
 				p = commandResultBody(packet)
 			}
