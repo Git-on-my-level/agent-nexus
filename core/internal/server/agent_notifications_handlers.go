@@ -31,6 +31,7 @@ type agentNotificationItem struct {
 	WorkspaceName    string
 	ThreadID         string
 	ThreadTitle      string
+	InboxThreadID    string
 	TriggerEventID   string
 	TriggerCreatedAt string
 	TriggerText      string
@@ -348,7 +349,7 @@ func deriveAgentNotifications(ctx context.Context, opts handlerOptions, actorID 
 	if err != nil {
 		return nil, err
 	}
-	items := make([]map[string]any, 0, len(wakeups))
+	notifications := make([]*agentNotificationItem, 0, len(wakeups))
 	for _, wakeup := range wakeups {
 		if primitives.IsAgentHandoffID(wakeup.WakeupID) {
 			continue
@@ -357,9 +358,45 @@ func deriveAgentNotifications(ctx context.Context, opts handlerOptions, actorID 
 		if item.TriggerText == "" || item.ThreadTitle == "" {
 			hydrateAgentNotificationFromArtifact(ctx, opts, item)
 		}
+		notifications = append(notifications, item)
+	}
+	attachInboxThreadIDs(ctx, opts, notifications)
+	items := make([]map[string]any, 0, len(notifications))
+	for _, item := range notifications {
 		items = append(items, item.toMap())
 	}
 	return items, nil
+}
+
+type inboxThreadIDResolver interface {
+	InboxThreadIDsByEvent(context.Context, []string) (map[string]string, error)
+}
+
+// attachInboxThreadIDs resolves, in one batched read, the inbox thread that
+// holds each notification's trigger event. A wake's thread_id is its anchor
+// thread; GET /inbox/threads/{id} takes this inbox thread id instead. The id is
+// enrichment only: a failed lookup leaves it empty and the field is omitted.
+func attachInboxThreadIDs(ctx context.Context, opts handlerOptions, items []*agentNotificationItem) {
+	resolver, ok := opts.primitiveStore.(inboxThreadIDResolver)
+	if !ok || len(items) == 0 {
+		return
+	}
+	eventIDs := make([]string, 0, len(items))
+	for _, item := range items {
+		if item.TriggerEventID != "" {
+			eventIDs = append(eventIDs, item.TriggerEventID)
+		}
+	}
+	if len(eventIDs) == 0 {
+		return
+	}
+	threads, err := resolver.InboxThreadIDsByEvent(ctx, eventIDs)
+	if err != nil {
+		return
+	}
+	for _, item := range items {
+		item.InboxThreadID = threads[strings.TrimPrefix(strings.TrimSpace(item.TriggerEventID), "event:")]
+	}
 }
 
 func deriveAgentNotificationReceiptsByEvent(ctx context.Context, opts handlerOptions, threadID string, events []map[string]any) (map[string][]map[string]any, error) {
@@ -409,6 +446,7 @@ func loadAgentNotificationByWakeupID(ctx context.Context, opts handlerOptions, a
 			WorkspaceName:    strings.TrimSpace(anyString(item["workspace_name"])),
 			ThreadID:         strings.TrimSpace(anyString(item["thread_id"])),
 			ThreadTitle:      strings.TrimSpace(anyString(item["thread_title"])),
+			InboxThreadID:    strings.TrimSpace(anyString(item["inbox_thread_id"])),
 			TriggerEventID:   strings.TrimSpace(anyString(item["trigger_event_id"])),
 			TriggerCreatedAt: strings.TrimSpace(anyString(item["trigger_created_at"])),
 			TriggerText:      strings.TrimSpace(anyString(item["trigger_text"])),
@@ -559,6 +597,9 @@ func (n *agentNotificationItem) toMap() map[string]any {
 	}
 	if n.FailureReason != "" {
 		item["failure_reason"] = n.FailureReason
+	}
+	if n.InboxThreadID != "" {
+		item["inbox_thread_id"] = n.InboxThreadID
 	}
 	return item
 }
