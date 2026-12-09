@@ -199,10 +199,11 @@ export async function retryLegacyInboxSend(key, { asNew = false } = {}) {
         throw new Error("The submitting identity is no longer active.");
       }
       const latest = await loadLocalWorkRecord(scope, "inbox-send", key);
-      if (latest?.deleted && latest.deletionReason === "confirmed") {
-        return {};
+      if (!latest || latest.deleted || !latest.value) {
+        return latest?.deletionReason === "confirmed" ? {} : null;
       }
-      const current = latest && !latest.deleted ? latest.value : stored;
+      const current = latest.value;
+      if (current.state === "superseded") return null;
       const expired = replayExpired(current.createdAt);
       if (expired && !asNew) {
         const err = expiredReplayError();
@@ -215,9 +216,19 @@ export async function retryLegacyInboxSend(key, { asNew = false } = {}) {
         );
         throw err;
       }
-      const payload = asNew
-        ? { ...current.request, idempotency_key: randomUUID() }
-        : current.request;
+      const toSend = asNew
+        ? {
+            ...current,
+            createdAt: Date.now(),
+            request: { ...current.request, idempotency_key: randomUUID() },
+            state: "sending",
+            failure: null,
+          }
+        : { ...current, state: "sending", failure: null };
+      // Persist the exact request (including any fresh retry-as-new key) before
+      // transmission so an uncertain result reuses the same key on next retry.
+      await saveLocalWork(scope, "inbox-send", key, toSend, { epoch, lease });
+      const payload = toSend.request;
       const send = captureInboxResponseSender(scope);
       try {
         const result = await send(itemId, payload);
@@ -247,8 +258,8 @@ export async function retryLegacyInboxSend(key, { asNew = false } = {}) {
           "inbox-send",
           key,
           {
-            ...current,
-            attempts: (current.attempts || 0) + 1,
+            ...toSend,
+            attempts: (toSend.attempts || 0) + 1,
             state: "attention",
             failure,
           },
@@ -268,9 +279,15 @@ export async function discardLegacyInboxWork(entry) {
   if (!entry || !canUseLocalWorkScope(scope) || entry.scope !== scope) return;
   const epoch = localWorkEpoch(scope);
   if (entry.kind === "inbox-send") {
-    await saveLocalWork(scope, "inbox-send", entry.key, null, {
-      epoch,
-      deletionReason: "discarded",
+    await requestMutationSendLock(scope, async (lease) => {
+      if (epoch !== localWorkEpoch(scope) || scope !== get(localWorkScope)) {
+        return;
+      }
+      await saveLocalWork(scope, "inbox-send", entry.key, null, {
+        epoch,
+        deletionReason: "discarded",
+        lease,
+      });
     });
   } else if (entry.kind === "inbox-draft") {
     await saveLocalWork(scope, "draft", entry.key, null, { epoch });

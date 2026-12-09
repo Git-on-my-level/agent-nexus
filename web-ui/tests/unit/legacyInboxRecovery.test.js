@@ -153,4 +153,57 @@ describe("legacyInboxRecovery", () => {
     await recoverLegacyInboxWork();
     expect(get(legacyInboxWork)).toEqual([]);
   });
+
+  it("aborts a retry when the record was discarded before send", async () => {
+    const scope = get(localWorkScope);
+    await saveLocalWork(scope, "inbox-send", "discard-key-1", {
+      itemId: "inbox:ask-50",
+      identity: scope,
+      request: {
+        idempotency_key: "discard-key-1",
+        response_text: "Never send after discard.",
+        outcome: "approve",
+      },
+      createdAt: Date.now(),
+      state: "attention",
+    });
+    await recoverLegacyInboxWork();
+    await discardLegacyInboxWork(get(legacyInboxWork)[0]);
+    const result = await retryLegacyInboxSend("discard-key-1");
+    expect(result).toBeNull();
+    expect(respondInboxItem).not.toHaveBeenCalled();
+  });
+
+  it("persists a fresh idempotency key before retry-as-new and reuses it on later retry", async () => {
+    const scope = get(localWorkScope);
+    const expiredAt = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    await saveLocalWork(scope, "inbox-send", "expired-key-1", {
+      itemId: "inbox:ask-51",
+      identity: scope,
+      request: {
+        idempotency_key: "expired-key-1",
+        response_text: "Retry once with one persisted key.",
+        outcome: "approve",
+      },
+      createdAt: expiredAt,
+      state: "attention",
+    });
+    await recoverLegacyInboxWork();
+    expect(get(legacyInboxWork)[0].expired).toBe(true);
+
+    respondInboxItem.mockRejectedValueOnce(new Error("Network timeout"));
+    await expect(
+      retryLegacyInboxSend("expired-key-1", { asNew: true }),
+    ).rejects.toThrow("Network timeout");
+    const freshKey = respondInboxItem.mock.calls[0][1].idempotency_key;
+    expect(freshKey).toBeTruthy();
+    expect(freshKey).not.toBe("expired-key-1");
+    expect(get(legacyInboxWork)[0].expired).toBe(false);
+
+    respondInboxItem.mockResolvedValueOnce({ status: "answered" });
+    await retryLegacyInboxSend("expired-key-1");
+    expect(respondInboxItem).toHaveBeenCalledTimes(2);
+    expect(respondInboxItem.mock.calls[1][1].idempotency_key).toBe(freshKey);
+    expect(get(legacyInboxWork)).toHaveLength(0);
+  });
 });
