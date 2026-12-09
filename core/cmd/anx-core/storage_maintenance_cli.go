@@ -15,10 +15,14 @@ import (
 )
 
 func runStorageMaintenanceCLI(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && (args[0] == "pin-status" || args[0] == "pin-recovery") {
+		return runRecoveryPinCLI(args, stdout, stderr)
+	}
 	usage := func() {
 		fmt.Fprintln(stderr, "Usage:")
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance access-index status [--workspace <root>]")
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance access-index set-mode <off|compare|on> [--workspace <root>]")
+		recoveryPinUsage(stderr)
 		fmt.Fprintln(stderr, "The workspace defaults to ANX_WORKSPACE_ROOT or .anx-workspace.")
 	}
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {

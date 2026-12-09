@@ -53,7 +53,20 @@ func NewLayout(root string) Layout {
 	}
 }
 
+// InitializeServingWorkspace is the core startup entry point. When Phase 2
+// storage compression is enabled, an established workspace must carry a
+// verified pre-phase2 recovery pin before any pending migration applies.
+func InitializeServingWorkspace(ctx context.Context, workspaceRoot string) (*Workspace, error) {
+	return initializeWorkspace(ctx, workspaceRoot, true)
+}
+
+// InitializeWorkspace opens a workspace for tools, fixtures and tests without
+// the serving recovery-pin gate.
 func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace, error) {
+	return initializeWorkspace(ctx, workspaceRoot, false)
+}
+
+func initializeWorkspace(ctx context.Context, workspaceRoot string, requireRecoveryPin bool) (*Workspace, error) {
 	if _, err := storagecodec.Environment(); err != nil {
 		return nil, err
 	}
@@ -105,6 +118,12 @@ func InitializeWorkspace(ctx context.Context, workspaceRoot string) (*Workspace,
 	if err := enableCompactAccessLease(ctx, db, processLock, layout.RootDir); err != nil {
 		_ = db.Close()
 		return nil, err
+	}
+	if requireRecoveryPin {
+		if err := enforcePrePhase2RecoveryPin(ctx, db, storageCompressionPhase2Gate()); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
 	}
 	if err := applyWorkspaceMigrations(ctx, db); err != nil {
 		_ = db.Close()
