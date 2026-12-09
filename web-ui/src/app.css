@@ -491,7 +491,7 @@
   .actor-gate-error {
     margin-top: 0.75rem;
     border-radius: var(--radius);
-    border: 1px solid rgba(239, 68, 68, 0.25);
+    border: 1px solid var(--status-danger-border);
     background: var(--danger-soft);
     color: var(--danger-text);
     padding: 0.5rem 0.625rem;
@@ -1371,7 +1371,7 @@
   }
 
   .markdown-rendered tbody tr:hover td {
-    background: rgba(255, 255, 255, 0.02);
+    background: var(--bg-hover);
   }
 
   /*
@@ -1542,20 +1542,20 @@
   }
 
   .ui-badge--warn {
-    background: rgba(245, 158, 11, 0.08);
-    border-color: rgba(245, 158, 11, 0.28);
+    background: var(--status-warn-bg);
+    border-color: color-mix(in srgb, var(--status-warn-solid) 32%, transparent);
     color: var(--warn-text);
   }
 
   .ui-badge--danger {
-    background: rgba(239, 68, 68, 0.08);
-    border-color: rgba(239, 68, 68, 0.28);
+    background: var(--status-danger-bg);
+    border-color: var(--status-danger-border);
     color: var(--danger-text);
   }
 
   .ui-badge--ok {
-    background: rgba(16, 185, 129, 0.08);
-    border-color: rgba(16, 185, 129, 0.28);
+    background: var(--ok-soft);
+    border-color: var(--accent-border);
     color: var(--ok-text);
   }
 
@@ -1729,7 +1729,7 @@
     justify-content: space-between;
     gap: 0.75rem;
     border-radius: var(--radius-md);
-    border: 1px solid rgba(239, 68, 68, 0.3);
+    border: 1px solid var(--status-danger-border);
     background: var(--danger-soft);
     padding: 0.5rem 0.75rem;
     font-size: 0.8125rem;

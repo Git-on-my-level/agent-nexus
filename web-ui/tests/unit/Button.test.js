@@ -54,7 +54,7 @@ describe("Button", () => {
       });
       const btn = getButton(container);
       expect(btn.className).toContain("bg-accent-solid");
-      expect(btn.className).toContain("text-white");
+      expect(btn.className).toContain("text-on-accent");
       expect(btn.className).toContain("hover:bg-accent");
     });
 

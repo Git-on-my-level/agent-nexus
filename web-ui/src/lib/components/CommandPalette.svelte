@@ -943,7 +943,7 @@
           <input
             bind:this={inputEl}
             class="cmd-input"
-            type="text"
+            aria-label="Search commands and workspace"
             {placeholder}
             value={query}
             oninput={handleInput}

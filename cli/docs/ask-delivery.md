@@ -125,10 +125,20 @@ or card), attach it with `--review-link 'Label=URL'` or YAML
 `review_links: [{label: Change, url: "https://github.com/example/checkout/pull/123", kind: pr}]`.
 Repeat the flag for up to eight links. The kind is optional. Core warns by
 default when an agent files a review ask without a link. A server configured
-with `ANX_ASK_REVIEW_LINKS=enforce` returns HTTP 422. Use
+with `ANX_ASK_REVIEW_LINKS=enforce`, or a workspace policy with
+`lint.quality: enforce`, returns HTTP 422. Use
 `--no-review-link --reason "…"` with a reason of at least 10 characters, or give
 that reason as `review_links_waived` in the file.
 The same minimum applies when `--force --reason` supplies a review-link waiver.
+
+Ask quality lint warns by default when an ask points at material it does not
+link ("see the PR"), tells the reader to decide instead of recommending an
+action, or names a count ("two payments") without the items. A workspace can
+opt in to HTTP 422 with `lint.quality: enforce`. Record what you read with
+`--checked-source "ref=note"` (repeatable), what you could not see with
+`--missing-context`, and `--category human_decision|ops_hygiene`. When the
+workspace sets `ask.provenance: require`, an ask with a subject or review link
+needs one of the first two.
 Put supporting sources in `evidence` and typed document, card or topic refs in
 `refs`. Decide shows the review links above the question's context and keeps
 supporting evidence in Details and evidence.

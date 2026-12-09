@@ -43,3 +43,14 @@ func TestAccessOptionOrderComesFromProducer(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestProjectAskProvenance(t *testing.T) {
+	sources := []any{map[string]any{"ref": "card:budget", "note": "Read the export"}}
+	p := map[string]any{"situation": "Two invoices are due.", "checked_sources": sources,
+		"missing_context": "The bank feed is private.", "category": "human_decision"}
+	dst := map[string]any{}
+	ProjectAskPresentation(dst, p, nil, false, false)
+	if !reflect.DeepEqual(dst["checked_sources"], sources) || dst["missing_context"] != p["missing_context"] || dst["category"] != "human_decision" {
+		t.Fatal(dst)
+	}
+}

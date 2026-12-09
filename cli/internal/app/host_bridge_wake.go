@@ -135,6 +135,11 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 			subject := firstNonEmpty(anyString(p["subject_ref"]), anyString(asMap(p["resolved_subject"])["ref"]), wakeSubjectRef(item))
 			trigger := firstNonEmpty(anyString(asMap(p["trigger"])["text"]), anyString(item["trigger_text"]))
 			prompt = fmt.Sprintf("Agent Nexus wake for %s\nSubject: %s\nThread: %s\nTrigger: %s\nUse anx to read context and post your response.\n", cfg.As, subject, anyString(item["thread_id"]), trigger)
+			// Inline the inbox thread when it can be read; enrichment never
+			// fails a wake, so any error keeps the plain prompt above.
+			if inline, _, err := a.buildWakeContext(ctx, cfg, item, ""); err == nil && inline != "" {
+				prompt = inline
+			}
 		}
 		if workers != nil {
 			select {

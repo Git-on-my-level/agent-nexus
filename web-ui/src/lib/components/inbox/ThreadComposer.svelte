@@ -7,6 +7,7 @@
   import { mentionHandle, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { mentionMatches } from "$lib/agentPickerModel.js";
   import { mentionQuery, presenceOf } from "$lib/inboxThreadModel.js";
+  import { formatShortcut } from "$lib/keyboardHints.js";
   import { inboxContext } from "./inboxContext.js";
   import RecipientNotice from "./RecipientNotice.svelte";
 
@@ -59,6 +60,8 @@
       : `Reply to ${who.name}…`,
   );
   const target = $derived(replyDraftTarget(row.workspaceKey, row.thread_id));
+
+  const sendKeys = formatShortcut("Enter");
 
   let box = $state(null);
   let focused = $state(false);
@@ -287,14 +290,16 @@
           <button class="text-btn" type="button" onclick={insertAt}
             ><Icon name="at" />Mention</button
           >
-          <span class="composer-hint">Sending moves this thread to Waiting</span
+          <span class="composer-hint"
+            ><kbd>{sendKeys}</kbd> sends and moves this thread to Waiting</span
           >
         </div>
         <button
           class="btn btn-primary composer-send"
           type="button"
           aria-label="Send"
-          title="Send"
+          aria-keyshortcuts="Meta+Enter Control+Enter"
+          title="Send ({sendKeys})"
           disabled={!to}
           onclick={send}
         >

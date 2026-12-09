@@ -30,21 +30,21 @@ describe("provenance utils", () => {
       unknown: true,
       inferred: false,
       title: "No provenance",
-      toneClass: "border-slate-500/20 bg-slate-500/10 text-slate-400",
+      toneClass: "border-line bg-sunken text-secondary",
     });
 
     expect(getProvenancePresentation({ sources: ["inferred"] })).toEqual({
       unknown: false,
       inferred: true,
       title: "Inferred provenance",
-      toneClass: "border-amber-500/20 bg-amber-500/10 text-amber-400",
+      toneClass: "border-warn bg-warn-soft text-warn-text",
     });
 
     expect(getProvenancePresentation({ sources: ["event:event-1"] })).toEqual({
       unknown: false,
       inferred: false,
       title: "Evidence-backed provenance",
-      toneClass: "border-emerald-500/20 bg-emerald-500/10 text-emerald-400",
+      toneClass: "border-ok bg-ok-soft text-ok-text",
     });
   });
 });

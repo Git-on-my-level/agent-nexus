@@ -79,7 +79,7 @@ export function taggableAgentHandlesFromPrincipals(
       displayLabel: dn || handle,
       presenceLabel: p?.wakeRouting?.badgeLabel ?? "Offline",
       presenceClass:
-        p?.wakeRouting?.badgeClass ?? "bg-amber-500/10 text-amber-400",
+        p?.wakeRouting?.badgeClass ?? "bg-warn-soft text-warn-text",
       presenceSummary: String(p?.wakeRouting?.summary ?? "").trim(),
     });
   }

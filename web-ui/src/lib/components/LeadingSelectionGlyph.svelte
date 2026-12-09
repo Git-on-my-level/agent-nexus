@@ -5,7 +5,7 @@
 
 {#if selected}
   <span
-    class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-solid text-white shadow-sm"
+    class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-solid text-on-accent shadow-sm"
     aria-hidden="true"
   >
     <svg

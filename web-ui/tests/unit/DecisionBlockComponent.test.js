@@ -125,6 +125,20 @@ describe("DecisionBlock", () => {
     ).toContain("The agent owns the loop from now on.");
   });
 
+  it("walks the options with the arrow keys, wrapping at the ends", async () => {
+    const { view } = mount(WATCHER);
+    const radios = view.getAllByRole("radio");
+    radios[0].focus();
+    await fireEvent.keyDown(radios[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(radios[1]);
+    await fireEvent.keyDown(radios[1], { key: "ArrowUp" });
+    await fireEvent.keyDown(radios[0], { key: "ArrowUp" });
+    expect(document.activeElement).toBe(radios[2]);
+    // A browser shortcut on the same key is left alone.
+    await fireEvent.keyDown(radios[2], { key: "ArrowLeft", metaKey: true });
+    expect(document.activeElement).toBe(radios[2]);
+  });
+
   it("says a Core action executes directly, never that it wakes an agent", () => {
     const { view } = mount(WATCHER);
     expect(

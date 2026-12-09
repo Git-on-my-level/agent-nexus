@@ -40,7 +40,7 @@
     <span aria-label={`${count} need you`} data-inbox-nav-count>{text}</span>
   {:else if variant === "bottom"}
     <span
-      class="absolute left-1/2 top-1 ml-1.5 min-w-4 rounded-full bg-accent-solid px-1 text-center text-[10px] font-semibold leading-4 text-white tabular-nums"
+      class="absolute left-1/2 top-1 ml-1.5 min-w-4 rounded-full bg-accent-solid px-1 text-center text-[10px] font-semibold leading-4 text-on-accent tabular-nums"
       aria-label={`${count} need you`}
       data-inbox-nav-count>{text}</span
     >
