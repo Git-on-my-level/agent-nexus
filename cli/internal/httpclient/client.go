@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -25,11 +26,7 @@ var CLIVersion = buildinfo.Current
 
 var stockTransport = http.DefaultTransport
 var networkTransport = newNetworkTransport()
-var activeNetworkTransport atomic.Pointer[http.Transport]
-
-func init() {
-	activeNetworkTransport.Store(networkTransport)
-}
+var activeHostTransports sync.Map // map[string]*atomic.Pointer[http.Transport]
 
 func newNetworkTransport() *http.Transport {
 	transport := stockTransport.(*http.Transport).Clone()
@@ -48,19 +45,30 @@ func newNetworkTransport() *http.Transport {
 	return transport
 }
 
-func currentNetworkTransport() *http.Transport {
-	if tr := activeNetworkTransport.Load(); tr != nil {
-		return tr
+func hostTransportSlot(host string) *atomic.Pointer[http.Transport] {
+	if existing, ok := activeHostTransports.Load(host); ok {
+		return existing.(*atomic.Pointer[http.Transport])
 	}
-	return networkTransport
+	slot := &atomic.Pointer[http.Transport]{}
+	slot.Store(newNetworkTransport())
+	actual, _ := activeHostTransports.LoadOrStore(host, slot)
+	return actual.(*atomic.Pointer[http.Transport])
 }
 
-func resetNetworkTransport(failed *http.Transport) {
+func currentHostTransport(host string) *http.Transport {
+	return hostTransportSlot(host).Load()
+}
+
+func resetHostTransport(host string, failed *http.Transport) {
 	if failed == nil {
 		return
 	}
+	slot := hostTransportSlot(host)
+	if slot.Load() != failed {
+		return
+	}
 	replacement := newNetworkTransport()
-	if activeNetworkTransport.CompareAndSwap(failed, replacement) {
+	if slot.CompareAndSwap(failed, replacement) {
 		failed.CloseIdleConnections()
 	}
 }
@@ -70,22 +78,27 @@ func shouldResetTransport(err error) bool {
 		return false
 	}
 	switch errnorm.TransportClass(err) {
-	case "timeout", "connection_refused", "connection_reset", "connection_closed", "connection_error":
+	case "timeout", "connection_reset", "connection_closed", "connection_error":
 		return true
 	}
 	return false
 }
 
-// managedTransport reads the current shared http.Transport and rotates it on
-// transport timeouts/resets so a half-open HTTP/2 connection cannot keep
-// pinning heartbeats and SSE reconnects onto a dead TCP socket.
+// managedTransport scopes pooled http.Transport instances per target host and
+// rotates a host's pool on transport timeouts/resets so a half-open HTTP/2
+// connection cannot keep pinning heartbeats and SSE reconnects onto a dead TCP
+// socket without flushing unrelated hosts' healthy connections.
 type managedTransport struct{}
 
 func (managedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	tr := currentNetworkTransport()
+	host := ""
+	if req != nil && req.URL != nil {
+		host = req.URL.Host
+	}
+	tr := currentHostTransport(host)
 	resp, err := tr.RoundTrip(req)
 	if shouldResetTransport(err) {
-		resetNetworkTransport(tr)
+		resetHostTransport(host, tr)
 	}
 	return resp, err
 }
