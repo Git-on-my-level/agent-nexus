@@ -10,7 +10,7 @@ import (
 	"agent-nexus-reviewlinks"
 )
 
-var keys = []string{"situation", "impact", "recommendation", "alternatives", "if_no_answer", "details", "evidence", "review_links", "stakes", "presentation_revision", "presentation_rewrite"}
+var keys = []string{"situation", "impact", "recommendation", "alternatives", "if_no_answer", "details", "evidence", "review_links", "stakes", "presentation_revision", "presentation_rewrite", "checked_sources", "missing_context", "category"}
 
 // Copy projects only presentation fields from an already-authorized event.
 func Copy(dst, src map[string]any) {
@@ -90,7 +90,7 @@ func Validate(payload map[string]any) error {
 			}
 		}
 	}
-	return nil
+	return validateProvenance(payload)
 }
 
 // ValidateReviewLinks checks the two authoring fields without inspecting prose.

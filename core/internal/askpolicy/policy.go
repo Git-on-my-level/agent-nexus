@@ -33,6 +33,14 @@ var Codes = []string{
 	"review_link_required", "title_too_long", "too_long", "pointer_only", "named_pr_without_link",
 	"too_many_alternatives", "possible_duplicate", "duplicate_other_requester",
 	"recently_skipped", "already_ruled", "batchable",
+	"external_without_link", "circular_recommendation", "vague_plural", "unchecked_sources",
+}
+
+// QualityCodes are the deterministic stranger-test rules. Their base level is
+// lint.quality, which warns when omitted. Per-rule overrides, enforce_after and
+// ANX_ASK_LINT still apply.
+var QualityCodes = []string{
+	"external_without_link", "circular_recommendation", "vague_plural", "unchecked_sources",
 }
 
 type Rules struct {
@@ -54,6 +62,9 @@ type Ask struct {
 	MaxBy           string     `json:"max_by,omitempty"`
 	Tone            string     `json:"tone,omitempty"`
 	Batching        Batching   `json:"batching"`
+	// Provenance is off or require. require flags asks that cite a subject or
+	// review link without checked_sources or missing_context.
+	Provenance string `json:"provenance,omitempty"`
 }
 
 type ReviewLink struct {
@@ -68,7 +79,11 @@ type Batching struct {
 }
 
 type Lint struct {
-	Mode             Level            `json:"mode"`
+	Mode Level `json:"mode"`
+	// Quality is the base level of QualityCodes. Empty means warn, matching
+	// the baseline lint, so existing agents never meet a surprise 422. A
+	// workspace opts in with enforce or silences the rules with off.
+	Quality          Level            `json:"quality,omitempty"`
 	EnforceAfter     string           `json:"enforce_after,omitempty"`
 	Rules            map[string]Level `json:"rules,omitempty"`
 	Waivable         map[string]bool  `json:"waivable,omitempty"`
@@ -139,9 +154,10 @@ func Decode(raw []byte) (Rules, error) {
 
 func (r Rules) Validate() error {
 	a, l, m := r.Ask, r.Lint, r.Rulings
-	if r.Schema != 1 || !validLevel(l.Mode) || !oneOf(a.ReviewLink.RequiredFor, "none", "approval", "all") ||
+	if r.Schema != 1 || !validLevel(l.Mode) || (l.Quality != "" && !validLevel(l.Quality)) ||
+		!oneOf(a.ReviewLink.RequiredFor, "none", "approval", "all") || !oneOf(a.Provenance, "", "off", "require") ||
 		!oneOf(a.Tone, "", "plain", "terse", "detailed") || !oneOf(m.AutoResolve, "off", "tell", "answer_reversible") {
-		return errors.New("invalid policy schema, lint mode, review-link requirement, tone or ruling effect")
+		return errors.New("invalid policy schema, lint mode, quality level, review-link requirement, provenance, tone or ruling effect")
 	}
 	if a.MaxTitleChars < 0 || a.MaxTitleChars > 160 || a.MaxWords < 0 || a.MaxWords > 10000 ||
 		a.MaxAlternatives < 0 || a.MaxAlternatives > 5 || a.Batching.MinGroup < 0 || a.Batching.MinGroup > 64 ||
@@ -215,6 +231,15 @@ func Rank(v Level) int {
 	default:
 		return 0
 	}
+}
+
+// QualityBase is the base level of the quality rules: warn unless the
+// workspace set lint.quality.
+func (l Lint) QualityBase() Level {
+	if l.Quality == "" {
+		return Warn
+	}
+	return l.Quality
 }
 
 func (l Lint) Effective(code string, base Level, now time.Time, cap Level) Level {

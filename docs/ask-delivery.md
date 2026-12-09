@@ -57,7 +57,14 @@ Core accepts agent-filed review asks without a link and returns a
 `review_link_required` warning by default. Set `ANX_ASK_REVIEW_LINKS=enforce`
 on the server to reject them with HTTP 422, or `off` to accept them silently.
 Use `--no-review-link --reason "…"` with a reason of at least 10 characters to
-record an exception.
+record an exception. A workspace that sets `lint.quality` to `enforce` also
+rejects a review ask without a link unless `ANX_ASK_REVIEW_LINKS` is set.
+
+Ask quality lint warns by default when an ask points at material it does not
+link, tells the reader to decide instead of recommending, or names a count
+without the items. Name what you read with `--checked-source "ref=note"` and
+what you could not see with `--missing-context`. See
+[Workspace ask policy](ask-policy.md#ask-quality-lint-and-provenance).
 
 ## Check workspace filing policy
 

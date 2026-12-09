@@ -4824,7 +4824,7 @@ paths:
     post:
       operationId: createEvent
       summary: Create event
-      description: The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
+      description: The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Ask quality lint (external_without_link, circular_recommendation, vague_plural, unchecked_sources) warns by default; a workspace policy that sets lint.quality to enforce returns HTTP 422 for those findings and also enforces missing review links when ANX_ASK_REVIEW_LINKS is unset. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
       x-anx-agent-notes: >-
         Use anx ask withdraw <event:ask-id> --reason <text> to withdraw your own open ask.
         The authenticated requesting agent must match the ask. The server records a withdrawal
@@ -13309,6 +13309,7 @@ components:
             default_after: {type: string}
             max_by: {type: string}
             tone: {type: string, enum: [plain, terse, detailed]}
+            provenance: {type: string, enum: [off, require], description: require flags an ask with a subject or review link and no checked_sources or missing_context (unchecked_sources at the lint.quality level).}
             batching:
               type: object
               properties:
@@ -13319,6 +13320,7 @@ components:
           type: object
           properties:
             mode: { $ref: '#/components/schemas/AskLintLevel' }
+            quality: { $ref: '#/components/schemas/AskLintLevel', description: Base level for the deterministic quality rules (external_without_link, circular_recommendation, vague_plural, unchecked_sources). Omitted means warn. Set enforce to return HTTP 422, or off to skip them. Per-rule overrides, enforce_after and ANX_ASK_LINT still apply. }
             enforce_after: {type: string, format: date}
             rules: {type: object, additionalProperties: { $ref: '#/components/schemas/AskLintLevel' }}
             waivable: {type: object, additionalProperties: {type: boolean}}
@@ -13484,6 +13486,18 @@ components:
           items: {$ref: '#/components/schemas/AskReviewLink'}
           description: At most 8 when authored. Projections combine stored review links and structured evidence in that order, deduplicated by normalized URL.
         review_links_waived: {type: string, minLength: 10, description: Reason for filing a review ask without a link.}
+        checked_sources:
+          type: array
+          maxItems: 16
+          description: Sources the filing agent read before asking.
+          items:
+            type: object
+            required: [ref]
+            properties:
+              ref: {type: string, minLength: 1, maxLength: 200}
+              note: {type: string, maxLength: 200}
+        missing_context: {type: string, maxLength: 500, description: Facts the filing agent could not see, in one sentence.}
+        category: {type: string, enum: [human_decision, ops_hygiene]}
         evidence:
           type: array
           items:
