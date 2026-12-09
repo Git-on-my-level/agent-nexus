@@ -27,6 +27,7 @@ func TestDescribeWakeRoutingStandingWebhook(t *testing.T) {
 		"hosted webhook only":        {agent(AuthPrincipalSummary{HostID: "h", WebhookOnline: true}), true, WakeRoutingStateOnline, "Online via webhook as @worker-a."},
 		"hosted bridge wins":         {agent(AuthPrincipalSummary{HostID: "h", WebhookOnline: true, HostBridgeOnline: true}), true, WakeRoutingStateOnline, "Online as @worker-a."},
 		"hosted excluded webhook":    {agent(AuthPrincipalSummary{HostID: "h", WebhookOnline: true, HostExcluded: true}), false, WakeRoutingStateDisabled, "Agent name is excluded on its host."},
+		"hosted revoked webhook":     {agent(AuthPrincipalSummary{HostID: "h", WebhookOnline: true, HostRevoked: true}), false, WakeRoutingStateOffline, "Host is revoked."},
 		"revoked webhook":            {agent(AuthPrincipalSummary{WebhookOnline: true, Revoked: true}), false, WakeRoutingStateRevoked, "Revoked agent principals cannot be tagged."},
 		"hosted offline, no webhook": {agent(AuthPrincipalSummary{HostID: "h"}), false, WakeRoutingStateOffline, "Host bridge is offline."},
 	} {
@@ -68,5 +69,29 @@ func TestPrincipalForActorReportsStandingWebhook(t *testing.T) {
 	quiet, err := s.PrincipalForActor(ctx, "quiet-actor")
 	if err != nil || quiet.WebhookOnline {
 		t.Fatalf("disabled or ask-bound webhook counted: %+v %v", quiet, err)
+	}
+	// Revoking an agent's host clears WebhookOnline and sets HostRevoked.
+	for _, q := range []string{
+		`INSERT INTO hosts(id,slug,display_name,os_user,hostname,discovered_adapters_json,created_at,revoked_at) VALUES('h-rev','rev-host','Revoked','u','rev','[]','2026-01-01','2026-01-02')`,
+		`INSERT INTO agents(id,username,actor_id,created_at,updated_at,metadata_json) VALUES('a-rev','worker.rev-host','rev-host-actor','2026-01-01','2026-01-01','{}')`,
+		`INSERT INTO host_agents(host_id,name,agent_id,identity_kind) VALUES('h-rev','worker','a-rev','derived')`,
+		`INSERT INTO ask_subscriptions(id,actor_id,ask_id,kind,label,endpoint,created_at,enabled) VALUES('s-rev','rev-host-actor','','webhook','w','https://hooks.example.com/r','2026-01-01',1)`,
+	} {
+		if _, err := ws.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	revHosted, err := s.PrincipalForActor(ctx, "rev-host-actor")
+	if err != nil || !revHosted.HostRevoked || revHosted.WebhookOnline || revHosted.HostBridgeOnline {
+		t.Fatalf("revoked host must clear webhook online: %+v %v", revHosted, err)
+	}
+	if got := DescribeWakeRouting(revHosted, "ws_main", time.Now()); got.Online || got.State != WakeRoutingStateOffline {
+		t.Fatalf("revoked host routing %#v", got)
+	}
+	// Global kill switch suppresses WebhookOnline for hostless agents too.
+	t.Setenv("ANX_WAKE_WEBHOOKS", "off")
+	soloOff, err := s.PrincipalForActor(ctx, "solo-actor")
+	if err != nil || soloOff.WebhookOnline {
+		t.Fatalf("kill switch did not suppress WebhookOnline: %+v %v", soloOff, err)
 	}
 }

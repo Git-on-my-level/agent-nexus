@@ -59,6 +59,7 @@ type AuthPrincipalSummary struct {
 	Registration     *AgentRegistration `json:"registration,omitempty"`
 	WakeRouting      *WakeRoutingStatus `json:"wake_routing,omitempty"`
 	HostID           string             `json:"-"`
+	HostRevoked      bool               `json:"-"`
 	HostExcluded     bool               `json:"-"`
 	HostBridgeOnline bool               `json:"-"`
 	// WebhookOnline: the agent has an enabled standing wake webhook. It is

@@ -78,10 +78,18 @@ func PresetRuntime(name, cwd, agentctl string, lookPath func(string) (string, er
 	}
 	r := Runtime{Argv: append([]string{bin}, preset.Args...), CWD: cwd, Adapter: preset.Name}
 	if agentctl = strings.TrimSpace(agentctl); agentctl != "" {
-		if _, err := lookPath(agentctl); err != nil {
+		resolved, err := lookPath(agentctl)
+		if err != nil {
 			return Runtime{}, fmt.Errorf("configured agentctl unavailable: %w", err)
 		}
-		r.Agentctl = agentctl
+		if !filepath.IsAbs(resolved) {
+			abs, err := filepath.Abs(resolved)
+			if err != nil {
+				return Runtime{}, fmt.Errorf("configured agentctl path: %w", err)
+			}
+			resolved = abs
+		}
+		r.Agentctl = resolved
 	}
 	return r, nil
 }

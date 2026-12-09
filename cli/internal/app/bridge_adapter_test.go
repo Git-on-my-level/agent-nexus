@@ -88,7 +88,7 @@ func TestBridgeAddAdapterDefaultsAndFallbacks(t *testing.T) {
 	f.a.Getwd = func() (string, error) { return wd, nil }
 	f.run(t, "bridge", "add", "--as", "worker", "--adapter", "cursor", "--agentctl", "agentctl", "--wake=false")
 	agent := bridgeAgentRuntime(t, f)
-	if agent.Runtime == nil || agent.Runtime.Argv[0] != filepath.Join(bin, "agent") || agent.Runtime.CWD != wd || agent.Runtime.Agentctl != "agentctl" || agent.Jobs["wake"] {
+	if agent.Runtime == nil || agent.Runtime.Argv[0] != filepath.Join(bin, "agent") || agent.Runtime.CWD != wd || agent.Runtime.Agentctl != filepath.Join(bin, "agentctl") || agent.Jobs["wake"] {
 		t.Fatalf("cursor fallback %+v jobs %v", agent.Runtime, agent.Jobs)
 	}
 }

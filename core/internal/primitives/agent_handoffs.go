@@ -45,8 +45,14 @@ func AgentHandoffID(workspaceID, senderID, recipientID, expiresAt string, refs [
 
 func (s *Store) CreateAgentHandoff(ctx context.Context, handoff AgentHandoff, targetHandle string) (AgentHandoff, error) {
 	// Addressed handoffs use the same wake insert and delivery triggers as
-	// answer wakes. No source thread or human inbox event is needed.
-	err := upsertAgentWakeupTx(ctx, s.db, AgentWakeup{
+	// answer wakes. Wrap both writes in one transaction so the wakeup and its
+	// standing webhook delivery rows commit atomically.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return AgentHandoff{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	err = upsertAgentWakeupTx(ctx, tx, AgentWakeup{
 		WakeupID:         handoff.ID,
 		TargetActorID:    handoff.RecipientActorID,
 		TargetHandle:     targetHandle,
@@ -56,6 +62,9 @@ func (s *Store) CreateAgentHandoff(ctx context.Context, handoff AgentHandoff, ta
 		handoffExpiresAt: handoff.ExpiresAt,
 	})
 	if err != nil {
+		return AgentHandoff{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return AgentHandoff{}, err
 	}
 	return s.GetAgentHandoff(ctx, handoff.WorkspaceID, handoff.SenderActorID, handoff.ID)

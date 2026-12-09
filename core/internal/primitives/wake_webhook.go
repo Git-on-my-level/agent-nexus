@@ -68,7 +68,7 @@ type wakeWebhookJob struct {
 // DeliverAgentWakeWebhooks handles one bounded due window (LIMIT 20). It
 // never scans wakeups or the event ledger; a lease timestamp recovers
 // interrupted sends and a compare-and-swap on attempts prevents duplicates.
-func (s *Store) DeliverAgentWakeWebhooks(ctx context.Context, active func(context.Context, string) bool) error {
+func (s *Store) DeliverAgentWakeWebhooks(ctx context.Context, active func(context.Context, string) (bool, error)) error {
 	if !WakeWebhooksEnabled() {
 		return nil
 	}
@@ -79,7 +79,7 @@ func (s *Store) DeliverAgentWakeWebhooks(ctx context.Context, active func(contex
 	return s.deliverAgentWakeWebhooks(ctx, active, client)
 }
 
-func (s *Store) deliverAgentWakeWebhooks(ctx context.Context, active func(context.Context, string) bool, client *http.Client) error {
+func (s *Store) deliverAgentWakeWebhooks(ctx context.Context, active func(context.Context, string) (bool, error), client *http.Client) error {
 	if s.askWebhookEncryption == nil || !WakeWebhooksEnabled() {
 		return nil
 	}
@@ -131,14 +131,21 @@ func (s *Store) deliverAgentWakeWebhooks(ctx context.Context, active func(contex
 	return nil
 }
 
-func (s *Store) sendWakeWebhook(ctx context.Context, j wakeWebhookJob, active func(context.Context, string) bool, client *http.Client) (string, string, int, int64) {
-	if active == nil || !active(ctx, j.Actor) {
+func (s *Store) sendWakeWebhook(ctx context.Context, j wakeWebhookJob, active func(context.Context, string) (bool, error), client *http.Client) (string, string, int, int64) {
+	if active == nil {
+		return "failed", "recipient_inactive", 0, 0
+	}
+	isActive, err := active(ctx, j.Actor)
+	if err != nil {
+		return "pending", "recipient_unavailable", 0, 0
+	}
+	if !isActive {
 		return "failed", "recipient_inactive", 0, 0
 	}
 	var owner, endpoint string
 	var secret, nonce []byte
 	var enabled int
-	err := s.db.QueryRowContext(ctx, `SELECT actor_id,endpoint,secret,nonce,enabled FROM ask_subscriptions WHERE id=? AND ask_id='' AND kind='webhook'`, j.Subscription).Scan(&owner, &endpoint, &secret, &nonce, &enabled)
+	err = s.db.QueryRowContext(ctx, `SELECT actor_id,endpoint,secret,nonce,enabled FROM ask_subscriptions WHERE id=? AND ask_id='' AND kind='webhook'`, j.Subscription).Scan(&owner, &endpoint, &secret, &nonce, &enabled)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && (enabled != 1 || owner != j.Actor)) {
 		return "failed", "subscription_disabled", 0, 0
 	}
@@ -217,7 +224,7 @@ func wakeWebhookPayload(deliveryID string, w AgentWakeup) map[string]any {
 
 // RunAgentWakeWebhooks drains due wake deliveries once a second until ctx
 // ends. The kill switch is read on every tick.
-func (s *Store) RunAgentWakeWebhooks(ctx context.Context, active func(context.Context, string) bool) {
+func (s *Store) RunAgentWakeWebhooks(ctx context.Context, active func(context.Context, string) (bool, error)) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {

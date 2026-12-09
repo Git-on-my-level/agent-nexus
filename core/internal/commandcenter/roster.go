@@ -6,9 +6,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"time"
 )
+
+func wakeWebhooksEnabled() bool {
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv("ANX_WAKE_WEBHOOKS")), "off")
+}
 
 // SQLIdentities reads the canonical host-agent relation. Standalone principals
 // remain visible while they await adoption, but cannot report runs or presence.
@@ -70,6 +75,9 @@ func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args 
 			&v.Name, &v.Kind, &v.HostID, &v.HostSlug, &v.HostDisplay, &v.BridgeCheckedInAt, &v.BridgeExpiresAt,
 			&hostRevoked, &excluded, &v.ArchivedAt, &v.ArchivedReason, &v.LastUsedAt, &v.WebhookOnline); e != nil {
 			return nil, e
+		}
+		if !wakeWebhooksEnabled() {
+			v.WebhookOnline = false
 		}
 		if v.HostID != "" {
 			v.DisplayName = v.Name + " on " + v.HostSlug

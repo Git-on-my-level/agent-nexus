@@ -109,7 +109,7 @@ func TestWakeWebhookDeliversSignedBoundedPayload(t *testing.T) {
 		return &http.Response{StatusCode: 204, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
 	})}
 	for i := 0; i < 2; i++ {
-		if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) bool { return true }, client); err != nil {
+		if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) (bool, error) { return true, nil }, client); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -134,7 +134,7 @@ func TestWakeWebhookRetryDeadLetterAndRedirect(t *testing.T) {
 	})}
 	for i := 0; i < 8; i++ {
 		dueNow(t, ws)
-		if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) bool { return true }, client); err != nil {
+		if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) (bool, error) { return true, nil }, client); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -145,7 +145,7 @@ func TestWakeWebhookRetryDeadLetterAndRedirect(t *testing.T) {
 	redirect := &http.Client{Transport: askRoundTrip(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 302, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{"Location": {"https://127.0.0.1/"}}}, nil
 	}), CheckRedirect: webhookHTTPClient().CheckRedirect}
-	if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) bool { return true }, redirect); err != nil {
+	if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) (bool, error) { return true, nil }, redirect); err != nil {
 		t.Fatal(err)
 	}
 	if got := wakeDeliveryRows(t, ws)["wake-redirect"]; got[0] != "failed" || got[1] != "redirect_blocked" {
@@ -164,13 +164,13 @@ func TestWakeWebhookCASPreventsDuplicateSend(t *testing.T) {
 		calls++
 		if calls == 1 {
 			// A concurrent worker observing the leased row must not resend.
-			if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) bool { return true }, client); err != nil {
+			if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) (bool, error) { return true, nil }, client); err != nil {
 				t.Error(err)
 			}
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
 	})}
-	if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) bool { return true }, client); err != nil {
+	if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) (bool, error) { return true, nil }, client); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 1 {
@@ -200,8 +200,8 @@ func TestWakeWebhookFailsClosed(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
 	})}
-	active := func(_ context.Context, actor string) bool { return actor == "target" }
-	inactive := func(context.Context, string) bool { return false }
+	active := func(_ context.Context, actor string) (bool, error) { return actor == "target", nil }
+	inactive := func(context.Context, string) (bool, error) { return false, nil }
 	// The private wakeup is withheld; then the remaining one finds the
 	// recipient inactive.
 	if _, err = ws.DB().Exec(`UPDATE agent_wakeup_webhook_deliveries SET next_at='2999-01-01T00:00:00.000000000Z' WHERE wakeup_id='wake-inactive'`); err != nil {
@@ -250,10 +250,10 @@ func TestWakeWebhookKillSwitch(t *testing.T) {
 		t.Error("delivery attempted while disabled")
 		return nil, errors.New("disabled")
 	})}
-	if err := s.deliverAgentWakeWebhooks(context.Background(), func(context.Context, string) bool { return true }, client); err != nil {
+	if err := s.deliverAgentWakeWebhooks(context.Background(), func(context.Context, string) (bool, error) { return true, nil }, client); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeliverAgentWakeWebhooks(context.Background(), func(context.Context, string) bool { return true }); err != nil {
+	if err := s.DeliverAgentWakeWebhooks(context.Background(), func(context.Context, string) (bool, error) { return true, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if got := wakeDeliveryRows(t, ws)["wake-off"]; got[0] != "pending" {
@@ -298,5 +298,40 @@ func TestStandingSubscriptionsListAndDisableAreActorScoped(t *testing.T) {
 	seedWake(t, s, "wake-after-disable", "target")
 	if got := wakeDeliveryRows(t, ws); len(got) != 0 {
 		t.Fatalf("disabled subscription enqueued %#v", got)
+	}
+}
+
+func TestWakeWebhookTransientRecipientErrorRetriesAndHandoffEnqueuesAtomically(t *testing.T) {
+	t.Parallel()
+	s, ws, _ := wakeWebhookFixture(t)
+	ctx := context.Background()
+	handoffID := AgentHandoffID("ws-1", "sender", "target", "2099-01-01T00:00:00Z", []string{"card:c1"})
+	if _, err := s.CreateAgentHandoff(ctx, AgentHandoff{
+		ID: handoffID, SenderActorID: "sender", RecipientActorID: "target",
+		WorkspaceID: "ws-1", Refs: []string{"card:c1"}, ExpiresAt: "2099-01-01T00:00:00Z",
+	}, "target"); err != nil {
+		t.Fatal(err)
+	}
+	if got := wakeDeliveryRows(t, ws)[handoffID]; got[0] != "pending" {
+		t.Fatalf("handoff delivery not enqueued: %v", got)
+	}
+	lookupErr := func(context.Context, string) (bool, error) { return false, errors.New("db busy") }
+	sent := 0
+	client := &http.Client{Transport: askRoundTrip(func(r *http.Request) (*http.Response, error) {
+		sent++
+		return &http.Response{StatusCode: 204, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+	})}
+	if err := s.deliverAgentWakeWebhooks(ctx, lookupErr, client); err != nil {
+		t.Fatal(err)
+	}
+	if got := wakeDeliveryRows(t, ws)[handoffID]; sent != 0 || got != [2]string{"pending", "recipient_unavailable"} {
+		t.Fatalf("transient error must stay pending: sent=%d row=%v", sent, got)
+	}
+	dueNow(t, ws)
+	if err := s.deliverAgentWakeWebhooks(ctx, func(context.Context, string) (bool, error) { return true, nil }, client); err != nil {
+		t.Fatal(err)
+	}
+	if got := wakeDeliveryRows(t, ws)[handoffID]; sent != 1 || got[0] != "delivered" {
+		t.Fatalf("retry after transient error failed: sent=%d row=%v", sent, got)
 	}
 }

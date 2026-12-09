@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"errors"
 	"flag"
 	"fmt"
 	"net"
@@ -603,10 +604,17 @@ func main() {
 		return err == nil && !p.Revoked && p.PrincipalKind == string(auth.PrincipalKindAgent)
 	})
 	// Standing wake webhooks: on by default, ANX_WAKE_WEBHOOKS=off disables.
-	// Archived or excluded personas are inactive recipients.
-	go primitiveStore.RunAgentWakeWebhooks(maintenanceCtx, func(ctx context.Context, actor string) bool {
+	// Revoked hosts and archived or excluded personas are inactive recipients;
+	// transient lookup errors stay retryable.
+	go primitiveStore.RunAgentWakeWebhooks(maintenanceCtx, func(ctx context.Context, actor string) (bool, error) {
 		p, err := authStore.PrincipalForActor(ctx, actor)
-		return err == nil && !p.Revoked && !p.HostExcluded && p.PrincipalKind == string(auth.PrincipalKindAgent)
+		if errors.Is(err, auth.ErrAgentNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return !p.Revoked && !p.HostRevoked && !p.HostExcluded && p.PrincipalKind == string(auth.PrincipalKindAgent), nil
 	})
 	loopstats.Register("ask_webhooks", "wake_webhooks", "ask_lifecycle", "brief", "ask_subjects", "inbox_lifecycle", "document_history", "auth_audit_access", "card_manifest", "replay_gc", "document_search", "comment_search", "scope_inbox", "projection", "answer_wake", "escalation", "card_lease", "observation", "heartbeat", "compact_migration", "compact_retired", "router", "watcher_health")
 	go loopstats.Run(maintenanceCtx, os.Stderr)

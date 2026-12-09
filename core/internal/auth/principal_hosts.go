@@ -5,8 +5,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"os"
 	"strings"
 )
+
+func wakeWebhooksEnabled() bool {
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv("ANX_WAKE_WEBHOOKS")), "off")
+}
 
 // principalWebhookSQL is one indexed seek (ask_subscriptions_actor) for an
 // enabled standing wake webhook. Revocation, archive and exclusion are
@@ -45,7 +50,7 @@ func (s *Store) enrichPrincipalHosts(ctx context.Context, principals []AuthPrinc
 			continue
 		}
 		p := &principals[i]
-		p.WebhookOnline = webhook
+		p.WebhookOnline = webhook && wakeWebhooksEnabled()
 		if !hostID.Valid {
 			continue
 		}
@@ -53,6 +58,7 @@ func (s *Store) enrichPrincipalHosts(ctx context.Context, principals []AuthPrinc
 			return ErrHostNotFound
 		}
 		p.HostID = hostID.String
+		p.HostRevoked = revoked.Valid
 		p.HostBridgeOnline = expiry.Valid && !expired(expiry.String) && !revoked.Valid
 		// An archived persona is routed like an excluded one: no wakes.
 		p.HostExcluded = archived
@@ -64,6 +70,9 @@ func (s *Store) enrichPrincipalHosts(ctx context.Context, principals []AuthPrinc
 			if strings.EqualFold(p.Username, name+"."+slug.String) {
 				p.HostExcluded = true
 			}
+		}
+		if p.HostRevoked || p.HostExcluded {
+			p.WebhookOnline = false
 		}
 	}
 	return rows.Err()

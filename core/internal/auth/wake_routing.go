@@ -64,6 +64,11 @@ func DescribeWakeRouting(principal AuthPrincipalSummary, workspaceID string, now
 	}
 
 	if principal.HostID != "" {
+		if principal.HostRevoked {
+			base.State = WakeRoutingStateOffline
+			base.Summary = "Host is revoked."
+			return base
+		}
 		if principal.HostExcluded {
 			base.State = WakeRoutingStateDisabled
 			base.Summary = "Agent name is excluded on its host."
