@@ -19,6 +19,7 @@ type rulingsArgs struct {
 	dryRun                       bool
 	paths, ids                   []string
 	decision, mode               string
+	supersededBy, reason         string
 	maxEntries                   int
 	proposal                     rulingProposalArgs
 }
@@ -73,6 +74,10 @@ func parseRulingsArgs(args []string) (rulingsArgs, error) {
 			fs.StringVar(&parsed.mode, "mode", "", "shadow or live")
 		}
 		fs.StringVar(&parsed.decision, "decision", "", "event:<ask-id> of an ask listing the rulings' content digests that the human answered Confirm all")
+		if parsed.verb == "withdraw" {
+			fs.StringVar(&parsed.supersededBy, "superseded-by", "", "Active ruling that replaces these proposals")
+			fs.StringVar(&parsed.reason, "reason", "", "Why the proposals are withdrawn")
+		}
 		// Accept --decision before or after the ruling IDs.
 		var options []string
 		for i := 0; i < len(input); i++ {
@@ -83,7 +88,7 @@ func parseRulingsArgs(args []string) (rulingsArgs, error) {
 				i = len(input)
 			case strings.HasPrefix(token, "-"):
 				options = append(options, token)
-				if (token == "--decision" || token == "-decision" || token == "--mode" || token == "-mode") && i+1 < len(input) {
+				if (token == "--decision" || token == "-decision" || token == "--mode" || token == "-mode" || token == "--superseded-by" || token == "-superseded-by" || token == "--reason" || token == "-reason") && i+1 < len(input) {
 					i++
 					options = append(options, input[i])
 				}
@@ -159,7 +164,7 @@ func (a *App) runRulings(ctx context.Context, args []string, cfg config.Resolved
 	case "import":
 		return a.importRulings(ctx, cfg, p.file, p.maxEntries, p.dryRun)
 	case "withdraw":
-		return a.withdrawRulings(ctx, cfg, p.ids)
+		return a.withdrawRulings(ctx, cfg, p.ids, p.supersededBy, p.reason)
 	case "confirm":
 		return a.confirmRulings(ctx, cfg, p.ids, p.decision, p.mode)
 	case "test":

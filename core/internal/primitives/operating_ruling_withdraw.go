@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -29,6 +30,13 @@ var ErrRulingStillReferenced = errors.New("conflict: a ruling you cannot see sti
 // relates to one inside it fails the request, so no remaining row points at a
 // missing ruling.
 func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, human bool, ids []string, now time.Time) ([]OperatingRuling, error) {
+	return s.WithdrawOperatingRulingsAudited(ctx, actor, human, ids, "", "", now)
+}
+
+// WithdrawOperatingRulingsAudited withdraws proposals. A non-author agent may
+// withdraw when supersededBy is an active ruling in the same scope and topic,
+// reason explains why, and the agent is the workspace ops agent.
+func (s *Store) WithdrawOperatingRulingsAudited(ctx context.Context, actor string, human bool, ids []string, supersededBy, reason string, now time.Time) ([]OperatingRuling, error) {
 	if len(ids) == 0 || len(ids) > MaxOperatingRulingWithdrawals {
 		return nil, workInvalid(fmt.Sprintf("withdraw 1 to %d proposals at a time", MaxOperatingRulingWithdrawals))
 	}
@@ -89,7 +97,13 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 				return fmt.Errorf("%w: %s is %s; only a proposal can be withdrawn", ErrConflict, id, r.Status)
 			}
 			if !human && r.CreatedBy != actor {
-				return fmt.Errorf("%w: %s", ErrRulingNotYours, id)
+				ok, err := opsAgentMayWithdraw(ctx, tx, actor, supersededBy, reason, r)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return fmt.Errorf("%w: %s", ErrRulingNotYours, id)
+				}
 			}
 			out = append(out, r)
 			pending = append(pending, id)
@@ -121,7 +135,14 @@ func (s *Store) WithdrawOperatingRulings(ctx context.Context, actor string, huma
 			if r.Status == "withdrawn" {
 				continue
 			}
-			record, _ := json.Marshal(r.JSON())
+			recorded := r.JSON()
+			if strings.TrimSpace(reason) != "" {
+				recorded["withdrawal_reason"] = strings.TrimSpace(reason)
+			}
+			if strings.TrimSpace(supersededBy) != "" {
+				recorded["withdrawal_superseded_by"] = strings.TrimSpace(supersededBy)
+			}
+			record, _ := json.Marshal(recorded)
 			if _, err := tx.ExecContext(ctx, `INSERT INTO standing_ruling_withdrawals(ruling_id,withdrawn_by,withdrawn_at,record_json) VALUES (?,?,?,?)`, r.RulingID, actor, withdrawnAt, string(record)); err != nil {
 				return err
 			}

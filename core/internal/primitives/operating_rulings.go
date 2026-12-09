@@ -426,6 +426,14 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 			continue
 		}
 		importedPredecessor := status == "proposed" && hint == "superseded" && successorHint == id
+		if scope == r.Scope && status == "proposed" && !importedPredecessor {
+			// An unconfirmed proposal named by supersedes leaves Decide with
+			// the ruling that replaced it. It is not deleted, so its date ID stays taken.
+			if _, err := tx.ExecContext(ctx, `UPDATE standing_rulings SET status='superseded',superseded_by=?,decided_by=COALESCE(NULLIF(decided_by,''),?),decided_at=COALESCE(NULLIF(decided_at,''),?) WHERE ruling_id=?`, id, actor, decidedAt, rel.RulingID); err != nil {
+				return r, err
+			}
+			continue
+		}
 		if scope != r.Scope || (status != "active" && !importedPredecessor) {
 			return r, ErrRulingRelationChanged
 		}
@@ -446,6 +454,11 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 	if _, err := tx.ExecContext(ctx, `UPDATE standing_rulings SET status=?,decided_by=?,decided_at=?,superseded_by=?,revoked_by=?,revoked_at=?,decision_ref=?,decided_for=? WHERE ruling_id=?`, r.Status, r.DecidedBy, r.DecidedAt, r.SupersededBy, r.RevokedBy, revokedAt, r.DecisionRef, r.DecidedFor, id); err != nil {
 		return r, operatingRulingError(err)
 	}
+	if r.Status == "active" {
+		if err := supersedeTopicProposals(ctx, tx, r, actor, decidedAt); err != nil {
+			return r, err
+		}
+	}
 	return r, tx.Commit()
 }
 
@@ -458,8 +471,16 @@ func (s *Store) RevokeOperatingRuling(ctx context.Context, actor, id string, now
 		}
 		var err error
 		r, err = scanOperatingRuling(tx.QueryRowContext(ctx, "SELECT "+operatingRulingColumns+" FROM standing_rulings WHERE ruling_id=? AND (source_ask_id='' OR EXISTS(SELECT 1 FROM events e WHERE e.id=source_ask_id))", id))
-		if err != nil || r.Status == "revoked" {
+		if err != nil {
 			return err
+		}
+		// Match the brief's digest on both revokes and retries. A matcher hidden
+		// by the reader's scope stays omitted from the receipt, as in the brief.
+		if err := readRulingMatcher(ctx, tx, &r); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if r.Status == "revoked" {
+			return nil
 		}
 		r.Status, r.RevokedBy, r.RevokedAt = "revoked", actor, now.UTC().Format(time.RFC3339Nano)
 		_, err = tx.ExecContext(ctx, `UPDATE standing_rulings SET status=?,revoked_by=?,revoked_at=? WHERE ruling_id=?`, r.Status, r.RevokedBy, r.RevokedAt, id)

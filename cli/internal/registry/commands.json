@@ -2028,6 +2028,10 @@
             "type": "object"
           },
           {
+            "name": "rules.routing.ops_agent",
+            "type": "string"
+          },
+          {
             "name": "rules.rulings.auto_resolve",
             "type": "string",
             "enum_values": [
@@ -13155,7 +13159,7 @@
       "path": "/rulings/{ruling_id}/confirm",
       "operation_id": "confirmOperatingRuling",
       "summary": "Confirm a standing operating ruling",
-      "description": "A human confirms in Decide. Any member may instead confirm with decision_ref, a plain, never-revised ask the caller can read whose title or details list this ruling's content_digest, answered by a human with exactly \"Confirm all\" or \"Confirm \u003cruling_id\u003e\". Core verifies the answer and the answerer. The ruling keeps decided_for and decision_recorded; the ask reference is not served. The proposal and the rulings it supersedes change status atomically. The same request key replays its original receipt.",
+      "description": "A human confirms in Decide. Any member may instead confirm with decision_ref, a plain, never-revised ask the caller can read whose title or details list this ruling's content_digest, answered by a human with exactly \"Confirm all\" or \"Confirm \u003cruling_id\u003e\". Core verifies the answer and the answerer. The ruling keeps decided_for and decision_recorded; the ask reference is not served. The proposal and the rulings it supersedes change status atomically. An active confirmation also supersedes the other unconfirmed proposals in the same scope and topic, except ones the confirmed ruling relates to as independent or amends and ones that themselves declare any relation to the confirmed ruling. The same request key replays its original receipt.",
       "why": "Make the proposed rule authoritative.",
       "input_mode": "json-body",
       "streaming": {
@@ -13661,7 +13665,7 @@
       "path": "/rulings/withdraw",
       "operation_id": "withdrawOperatingRulings",
       "summary": "Withdraw unconfirmed operating ruling proposals",
-      "description": "Removes proposals that were never confirmed, with their names, so a merged ruling can carry those names as aliases. Each withdrawn row is archived whole. An agent withdraws only its own proposals; a human may withdraw any. The set is atomic. A remaining ruling that still relates to one in the set fails the request. Active and retired rulings cannot be withdrawn.",
+      "description": "Removes proposals that were never confirmed, with their names, so a merged ruling can carry those names as aliases. Each withdrawn row is archived whole. An agent withdraws only its own proposals, unless it is the workspace ops agent (ask policy routing.ops_agent) and names the active ruling in the same scope and topic that replaced them plus a reason. A human may withdraw any. The set is atomic. A remaining ruling that still relates to one in the set fails the request. Active and retired rulings cannot be withdrawn.",
       "why": "Clear proposals that a merged ruling replaces.",
       "input_mode": "json-body",
       "streaming": {
@@ -13691,6 +13695,16 @@
           {
             "name": "ruling_ids",
             "type": "list\u003cany\u003e"
+          }
+        ],
+        "optional": [
+          {
+            "name": "reason",
+            "type": "string"
+          },
+          {
+            "name": "superseded_by",
+            "type": "string"
           }
         ]
       },

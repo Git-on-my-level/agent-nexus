@@ -41,6 +41,7 @@ type Rules struct {
 	Lint     Lint     `json:"lint"`
 	Rulings  Rulings  `json:"rulings"`
 	Learning Learning `json:"learning"`
+	Routing  *Routing `json:"routing,omitempty"`
 }
 
 type Ask struct {
@@ -73,6 +74,21 @@ type Lint struct {
 	Rules            map[string]Level `json:"rules,omitempty"`
 	Waivable         map[string]bool  `json:"waivable,omitempty"`
 	ExemptRequesters []string         `json:"exempt_requesters,omitempty"`
+}
+
+// Routing names workspace agents with operational duties. OpsAgent may
+// withdraw another agent's ruling proposal once an active ruling in the same
+// scope and topic replaced it.
+type Routing struct {
+	OpsAgent string `json:"ops_agent,omitempty"`
+}
+
+// OpsAgent returns the configured ops agent actor id, or "".
+func (r Rules) OpsAgent() string {
+	if r.Routing == nil {
+		return ""
+	}
+	return r.Routing.OpsAgent
 }
 
 type Rulings struct {
@@ -142,6 +158,9 @@ func (r Rules) Validate() error {
 	if r.Schema != 1 || !validLevel(l.Mode) || !oneOf(a.ReviewLink.RequiredFor, "none", "approval", "all") ||
 		!oneOf(a.Tone, "", "plain", "terse", "detailed") || !oneOf(m.AutoResolve, "off", "tell", "answer_reversible") {
 		return errors.New("invalid policy schema, lint mode, review-link requirement, tone or ruling effect")
+	}
+	if ops := r.OpsAgent(); ops != "" && (len(ops) > 96 || strings.ContainsAny(ops, " \r\n\t")) {
+		return errors.New("routing.ops_agent must be an actor id")
 	}
 	if a.MaxTitleChars < 0 || a.MaxTitleChars > 160 || a.MaxWords < 0 || a.MaxWords > 10000 ||
 		a.MaxAlternatives < 0 || a.MaxAlternatives > 5 || a.Batching.MinGroup < 0 || a.Batching.MinGroup > 64 ||

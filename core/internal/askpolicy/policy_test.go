@@ -92,3 +92,26 @@ func TestRelaxesBatchingWaiversAndMatchers(t *testing.T) {
 		t.Fatal("turning off inherited batching must require a direct decision")
 	}
 }
+
+func TestOpsAgentRoutingValidatesAndRelaxes(t *testing.T) {
+	base := Default()
+	if base.OpsAgent() != "" {
+		t.Fatalf("default ops agent = %q", base.OpsAgent())
+	}
+	named := Default()
+	named.Routing = &Routing{OpsAgent: "actor:ops"}
+	if err := named.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if !Relaxes(base, named) {
+		t.Fatal("naming an ops agent must count as relaxing")
+	}
+	if Relaxes(named, named) || Relaxes(named, base) {
+		t.Fatal("keeping or clearing the ops agent must not count as relaxing")
+	}
+	bad := Default()
+	bad.Routing = &Routing{OpsAgent: "two words"}
+	if bad.Validate() == nil {
+		t.Fatal("expected an invalid ops agent id to fail validation")
+	}
+}

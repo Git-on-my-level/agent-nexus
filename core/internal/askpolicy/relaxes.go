@@ -17,7 +17,9 @@ func Relaxes(before, after Rules) bool {
 		afterBatchMode = after.Lint.Mode
 	}
 
+	// Naming a new ops agent grants it withdrawal power over other agents' proposals.
 	if Rank(after.Lint.Mode) < Rank(before.Lint.Mode) ||
+		(after.OpsAgent() != "" && after.OpsAgent() != before.OpsAgent()) ||
 		after.Lint.EnforceAfter > before.Lint.EnforceAfter ||
 		removed(before.Ask.Require, after.Ask.Require) ||
 		removed(before.Ask.ApprovalTopics, after.Ask.ApprovalTopics) ||

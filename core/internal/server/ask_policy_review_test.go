@@ -121,6 +121,63 @@ func TestAskMatcherWithdrawAndRepropose(t *testing.T) {
 	f.request(t, f.agent, "POST", "/rulings/propose", body, 201)
 }
 
+func TestAskMatcherRevokeReceiptMatchesBrief(t *testing.T) {
+	f := newAskPolicyFixture(t)
+	body := matcherReviewProposal()
+	id := anyString(body["ruling_id"])
+	proposed := f.request(t, f.agent, "POST", "/rulings/propose", body, 201)
+	brief := f.request(t, f.human, "GET", "/brief", nil, 200)
+	decisions := brief["decisions"].([]any)
+	if len(decisions) != 1 {
+		t.Fatalf("expected one ruling proposal in Decide, got %v", decisions)
+	}
+	proposal := nestedPolicyMap(decisions[0].(map[string]any), "ruling_proposal")
+	digest := anyString(proposal["content_digest"])
+	if digest == "" || digest != nestedPolicyMap(proposed, "ruling")["content_digest"] || proposal["matcher"] == nil {
+		t.Fatalf("expected the matcher proposal and its digest in Decide, got %v", proposal)
+	}
+
+	for _, attempt := range []string{"first revoke", "already revoked"} {
+		out := f.request(t, f.human, "POST", "/rulings/"+id+"/revoke", nil, 200)
+		ruling := nestedPolicyMap(out, "ruling")
+		if ruling["status"] != "revoked" || ruling["content_digest"] != digest || ruling["matcher"] == nil {
+			t.Errorf("%s: expected revoked matcher with digest %q, got %v", attempt, digest, ruling)
+		}
+	}
+	after := f.request(t, f.human, "GET", "/brief", nil, 200)
+	if decisions := after["decisions"].([]any); len(decisions) != 0 {
+		t.Fatalf("revoked matcher proposal still in Decide: %v", decisions)
+	}
+}
+
+func TestAskMatcherRevokePreservesScopedReceipt(t *testing.T) {
+	f := newAskPolicyFixture(t)
+	private := round4PrivateCard(t, f.store, f.agent.ActorID)
+	body := matcherReviewProposal()
+	id := anyString(body["ruling_id"])
+	nestedPolicyMap(body, "matcher")["predicates"] = []any{
+		map[string]any{"field": "facets.card", "op": "eq", "value": private["ref"]},
+	}
+	proposed := f.request(t, f.agent, "POST", "/rulings/propose", body, 201)
+	brief := f.request(t, f.human, "GET", "/brief", nil, 200)
+	decisions := brief["decisions"].([]any)
+	if len(decisions) != 1 {
+		t.Fatalf("expected one ruling proposal in Decide, got %v", decisions)
+	}
+	proposal := nestedPolicyMap(decisions[0].(map[string]any), "ruling_proposal")
+	digest := anyString(proposal["content_digest"])
+	if digest == "" || digest == nestedPolicyMap(proposed, "ruling")["content_digest"] || proposal["matcher"] != nil {
+		t.Fatal("expected a scoped proposal digest with the private matcher omitted")
+	}
+	for _, attempt := range []string{"first revoke", "already revoked"} {
+		out := f.request(t, f.human, "POST", "/rulings/"+id+"/revoke", nil, 200)
+		ruling := nestedPolicyMap(out, "ruling")
+		if ruling["status"] != "revoked" || ruling["content_digest"] != digest || ruling["matcher"] != nil {
+			t.Errorf("%s: expected a scoped revoke receipt with the same digest", attempt)
+		}
+	}
+}
+
 func TestAskMatcherExpiredPromotionNeedsNewProposal(t *testing.T) {
 	f := newAskPolicyFixture(t)
 	body := matcherReviewProposal()
