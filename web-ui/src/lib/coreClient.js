@@ -60,12 +60,17 @@ function getInboxResponseClientOptions() {
   };
 }
 
-export function captureInboxResponseSender() {
-  const client = createAnxCoreClient({
-    ...getInboxResponseClientOptions(),
-    fetchFn: (url, init) =>
-      globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(30_000) }),
-  });
+export function captureInboxResponseSender(scope = "") {
+  const client = scope
+    ? createLocalMutationClient(scope)
+    : createAnxCoreClient({
+        ...getInboxResponseClientOptions(),
+        fetchFn: (url, init) =>
+          globalThis.fetch(url, {
+            ...init,
+            signal: AbortSignal.timeout(30_000),
+          }),
+      });
   return client.respondInboxItem.bind(client);
 }
 

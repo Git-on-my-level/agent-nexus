@@ -35,19 +35,3 @@ it("links an open decision to its Inbox thread and previews the recommendation",
     "computed:decisions.decide_by",
   );
 });
-
-it("sends a host enrollment to Access", () => {
-  const { getByRole } = render(InitiativeDecision, {
-    workspaceHref: href,
-    decision: {
-      ref: "ask:host",
-      kind: "host",
-      title: "Enroll a host",
-      inboxItemId: "thread-host",
-    },
-  });
-  expect(
-    getByRole("link", { name: /Enroll a host/ }).getAttribute("href"),
-  ).toBe("/o/acme/w/main/access");
-  expect(getByRole("link").textContent).toContain("Review in Access");
-});

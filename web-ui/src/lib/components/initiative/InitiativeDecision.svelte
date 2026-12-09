@@ -5,7 +5,6 @@
   /**
    * One open decision on an initiative: title, the recommendation (or first
    * option), and a link into the Inbox thread where it is answered.
-   * A host enrollment is answered on Access.
    * @type {{ decision: any, workspaceHref: (path: string) => string, now?: number }}
    */
   let { decision, workspaceHref, now = Date.now() } = $props();
@@ -37,15 +36,11 @@
       .join(" · "),
   );
   const href = $derived(
-    decision.kind === "host"
-      ? workspaceHref("/access")
-      : workspaceHref(
-          `/inbox/${encodeURIComponent(decision.inboxItemId || decision.ref)}`,
-        ),
+    workspaceHref(
+      `/inbox/${encodeURIComponent(decision.inboxItemId || decision.ref)}`,
+    ),
   );
-  const openLabel = $derived(
-    decision.kind === "host" ? "Review in Access" : "Open in Inbox",
-  );
+  const openLabel = "Open in Inbox";
 </script>
 
 <ListRow
