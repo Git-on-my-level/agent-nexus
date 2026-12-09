@@ -65,7 +65,7 @@ func handleAskWakeStream(w http.ResponseWriter, r *http.Request, opts handlerOpt
 		for i, wake := range page.Wakeups {
 			receipts[i] = agentNotificationFromWakeup(wake)
 		}
-		attachInboxThreadIDs(r.Context(), opts, receipts)
+		attachInboxThreadIDs(primitives.WithReadTickSnapshot(r.Context()), opts, principal.ActorID, receipts)
 		for i, wake := range page.Wakeups {
 			if primitives.IsAgentHandoffID(wake.WakeupID) && (!includeHandoffs || wake.WorkspaceID != effectiveWorkspaceID(opts.workspaceID)) {
 				continue

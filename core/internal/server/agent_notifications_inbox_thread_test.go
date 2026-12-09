@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"agent-nexus-core/internal/primitives"
 )
@@ -84,8 +85,100 @@ func TestAgentNotificationsCarryInboxThreadID(t *testing.T) {
 	}
 
 	store := f.env.primitiveStore.(*primitives.Store)
-	resolved, err := store.InboxThreadIDsByEvent(ctx, []string{"event-outside-inbox", ""})
+	resolved, err := store.InboxThreadIDsByEvent(ctx, agentActor, []string{"event-outside-inbox", ""})
 	if err != nil || len(resolved) != 0 {
 		t.Fatalf("resolver: %#v %v", resolved, err)
+	}
+}
+
+// F1 & F4: An agent whose recipient-addressed ask is answered by that human
+// receives inbox_thread_id on the answer wake and can read/reply to the inbox
+// thread, while other humans, unrelated agents, and PM-private threads stay
+// isolated.
+func TestAnswerWakeRecipientPrivateAskReadableByRequesterOnly(t *testing.T) {
+	requireIntegrationTest(t)
+	f := newRespondManyFixture(t, "inboxans", authIntegrationOptions{})
+	base, human := f.env.server.URL, f.human.AccessToken
+	ctx := context.Background()
+
+	// File an ask explicitly addressed to f.human with batch answer wake delivery.
+	askID := f.fileAsk("Approve private cutover?", map[string]any{
+		"recipient_actor_id": f.human.ActorID,
+		"delivery":           "batch",
+		"response_proposals": []any{"Approve", "Hold"},
+	})
+	status, dec := hostHTTP(t, "POST", base+"/inbox/threads/"+askID+"/decide", human, map[string]any{
+		"proposal_index": 0,
+		"request_key":    "decide-private-ans-1",
+	})
+	hostStatus(t, status, 200, dec)
+	inboxThread := anyString(inboxDetailThread(t, dec)["thread_id"])
+	if inboxThread == "" {
+		t.Fatalf("missing inbox thread id in decide response: %#v", dec)
+	}
+	maintainer := NewAnswerWakeMaintainer(AnswerWakeMaintainerConfig{
+		PrimitiveStore:      f.env.primitiveStore.(*primitives.Store),
+		WorkspaceID:         "ws_main",
+		QuietWindow:         time.Second,
+		FlushWhenNoOpenAsks: true,
+		RecipientIsActive:   func(context.Context, string) (bool, error) { return true, nil },
+	})
+	if err := maintainer.Step(ctx, time.Now().UTC().Add(time.Hour)); err != nil {
+		t.Fatalf("flush answer wake: %v", err)
+	}
+
+	// The requester agent sees inbox_thread_id on its answer notification and
+	// can fetch the thread detail and post a reply.
+	status, list := hostHTTP(t, "GET", base+"/agent-notifications", f.requester, nil)
+	hostStatus(t, status, 200, list)
+	items, _ := list["items"].([]any)
+	foundAnswer := false
+	for _, raw := range items {
+		item := raw.(map[string]any)
+		if anyString(item["inbox_thread_id"]) == inboxThread {
+			foundAnswer = true
+			break
+		}
+	}
+	if !foundAnswer {
+		t.Fatalf("requester answer notification missing inbox_thread_id=%s: %#v", inboxThread, items)
+	}
+	status, detail := hostHTTP(t, "GET", base+"/inbox/threads/"+inboxThread, f.requester, nil)
+	hostStatus(t, status, 200, detail)
+	status, rep := hostHTTP(t, "POST", base+"/inbox/threads/"+inboxThread+"/reply", f.requester, map[string]any{
+		"body":        "Acknowledged, proceeding.",
+		"request_key": "reply-private-ans-1",
+	})
+	hostStatus(t, status, 200, rep)
+
+	// Another human and an unrelated agent still cannot see or read the thread.
+	otherHuman := seedHumanPrincipalForLockoutTest(t, ctx, f.env.workspace.DB(), "ans-other-human", "ans-other-human-actor", "ans-other-human", "ans-other-human-token")
+	status, p := hostHTTP(t, "GET", base+"/inbox/threads/"+inboxThread, otherHuman.AccessToken, nil)
+	hostStatus(t, status, 404, p)
+	if inboxContains(inboxThreadIDs(inboxThreadList(t, f, otherHuman.AccessToken, "waiting")), inboxThread) {
+		t.Fatalf("recipient-private thread leaked into other human's list")
+	}
+	bystander := seedNotificationTestAgent(t, f.env, "inboxans.bystander")
+	status, p = hostHTTP(t, "GET", base+"/inbox/threads/"+inboxThread, bystander.AccessToken, nil)
+	hostStatus(t, status, 404, p)
+
+	// F4: Once the anchor thread is marked PM-private to f.human, the requester
+	// can neither read the thread nor receive inbox_thread_id on notifications.
+	var anchorThreadID string
+	if err := f.env.workspace.DB().QueryRowContext(ctx, `SELECT anchor_thread_id FROM inbox_thread_state WHERE thread_id=?`, inboxThread).Scan(&anchorThreadID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.env.workspace.DB().ExecContext(ctx, `UPDATE threads SET body_json=json_set(body_json,'$.pm_actor_id',?) WHERE id=?`, f.human.ActorID, anchorThreadID); err != nil {
+		t.Fatal(err)
+	}
+	status, p = hostHTTP(t, "GET", base+"/inbox/threads/"+inboxThread, f.requester, nil)
+	hostStatus(t, status, 404, p)
+	status, list = hostHTTP(t, "GET", base+"/agent-notifications", f.requester, nil)
+	hostStatus(t, status, 200, list)
+	for _, raw := range list["items"].([]any) {
+		item := raw.(map[string]any)
+		if anyString(item["inbox_thread_id"]) == inboxThread {
+			t.Fatalf("PM-private inbox_thread_id leaked in /agent-notifications: %#v", item)
+		}
 	}
 }

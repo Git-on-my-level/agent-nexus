@@ -242,7 +242,7 @@ func handleGetInboxThread(w http.ResponseWriter, r *http.Request, opts handlerOp
 // loadInboxThreadDetail builds InboxThreadDetail for one visible thread.
 func loadInboxThreadDetail(ctx context.Context, opts handlerOptions, store inboxThreadStore, reader, threadID string) (map[string]any, error) {
 	end := primitives.InboxPhase(ctx, "detail_visibility")
-	st, err := store.GetInboxThread(ctx, threadID, reader)
+	st, err := store.GetInboxThreadReadable(ctx, threadID, reader)
 	end()
 	if err != nil {
 		return nil, err

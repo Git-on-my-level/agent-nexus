@@ -126,7 +126,7 @@ func renderWakeContext(cfg config.Resolved, item, detail map[string]any, since s
 		keepFirst = true
 	}
 	if triggerLine == "" {
-		triggerLine = wakeTruncate(wakeText(anyString(item["trigger_text"])), wakeContextMaxTrigger)
+		triggerLine = wakeIndent(wakeTruncate(wakeText(anyString(item["trigger_text"])), wakeContextMaxTrigger))
 	}
 
 	var head strings.Builder

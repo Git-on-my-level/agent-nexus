@@ -360,7 +360,7 @@ func deriveAgentNotifications(ctx context.Context, opts handlerOptions, actorID 
 		}
 		notifications = append(notifications, item)
 	}
-	attachInboxThreadIDs(ctx, opts, notifications)
+	attachInboxThreadIDs(ctx, opts, actorID, notifications)
 	items := make([]map[string]any, 0, len(notifications))
 	for _, item := range notifications {
 		items = append(items, item.toMap())
@@ -369,14 +369,15 @@ func deriveAgentNotifications(ctx context.Context, opts handlerOptions, actorID 
 }
 
 type inboxThreadIDResolver interface {
-	InboxThreadIDsByEvent(context.Context, []string) (map[string]string, error)
+	InboxThreadIDsByEvent(context.Context, string, []string) (map[string]string, error)
 }
 
-// attachInboxThreadIDs resolves, in one batched read, the inbox thread that
-// holds each notification's trigger event. A wake's thread_id is its anchor
-// thread; GET /inbox/threads/{id} takes this inbox thread id instead. The id is
-// enrichment only: a failed lookup leaves it empty and the field is omitted.
-func attachInboxThreadIDs(ctx context.Context, opts handlerOptions, items []*agentNotificationItem) {
+// attachInboxThreadIDs resolves, in one batched read, the readable inbox thread
+// that holds each notification's visible trigger event. A wake's thread_id is
+// its anchor thread; GET /inbox/threads/{id} takes this inbox thread id
+// instead. The id is enrichment only: a failed lookup leaves it empty and the
+// field is omitted.
+func attachInboxThreadIDs(ctx context.Context, opts handlerOptions, reader string, items []*agentNotificationItem) {
 	resolver, ok := opts.primitiveStore.(inboxThreadIDResolver)
 	if !ok || len(items) == 0 {
 		return
@@ -390,7 +391,7 @@ func attachInboxThreadIDs(ctx context.Context, opts handlerOptions, items []*age
 	if len(eventIDs) == 0 {
 		return
 	}
-	threads, err := resolver.InboxThreadIDsByEvent(ctx, eventIDs)
+	threads, err := resolver.InboxThreadIDsByEvent(ctx, reader, eventIDs)
 	if err != nil {
 		return
 	}
