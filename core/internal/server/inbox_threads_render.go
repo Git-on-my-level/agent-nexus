@@ -5,6 +5,7 @@
 package server
 
 import (
+	"agent-nexus-core/internal/askpresentation"
 	"context"
 	"net/http"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"agent-nexus-core/internal/actors"
+	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/commandcenter"
 	"agent-nexus-core/internal/primitives"
 )
@@ -49,7 +51,7 @@ func requireInboxThreadStore(w http.ResponseWriter, opts handlerOptions) (inboxT
 
 // inboxAgent is one roster entry with the fields the inbox needs.
 type inboxAgent struct {
-	ActorID, Display, Handle, Host, HostDisplay, WakeState string
+	ActorID, Display, Handle, Host, HostDisplay, WakeState, Lifecycle string
 	// WakeTransport is "bridge" or "webhook" while WakeState is "online".
 	WakeTransport string
 	LastSignalAt  *string
@@ -57,9 +59,10 @@ type inboxAgent struct {
 }
 
 type inboxRoster struct {
-	agents  []inboxAgent
-	byActor map[string]inboxAgent
-	names   map[string]string
+	agents     []inboxAgent
+	byActor    map[string]inboxAgent
+	names      map[string]string
+	identities map[string]auth.InboxIdentity
 	// total counts every eligible picker recipient matching the search (only
 	// for agents=all); truncated is true when agents holds fewer of them.
 	total     int
@@ -82,6 +85,10 @@ const inboxRosterCap = 100
 // eligible matches.
 func loadInboxRoster(ctx context.Context, opts handlerOptions, now time.Time, actorIDs []string, picker *inboxPicker) inboxRoster {
 	roster := inboxRoster{agents: []inboxAgent{}, byActor: map[string]inboxAgent{}, names: map[string]string{}}
+	if opts.authStore != nil {
+		ids := inboxActorSet(actorIDs)
+		roster.identities, _ = opts.authStore.InboxIdentities(ctx, ids[:min(len(ids), 2*inboxRosterCap)])
+	}
 	if opts.runStore == nil {
 		return roster
 	}
@@ -97,11 +104,22 @@ func loadInboxRoster(ctx context.Context, opts handlerOptions, now time.Time, ac
 		return roster
 	}
 	for _, s := range summaries {
-		if s.RevokedAt != nil || strings.TrimSpace(s.ActorID) == "" {
+		if strings.TrimSpace(s.ActorID) == "" {
 			continue
 		}
 		agent := inboxAgent{ActorID: s.ActorID, Display: firstNonEmptyString(s.DisplayName, s.Handle, s.Name), Handle: s.Handle, WakeState: inboxWakeState(s, now), LastSignalAt: s.LastSignalAt}
-		if agent.WakeState == "online" {
+		agent.Lifecycle = "active"
+		if s.RevokedAt != nil {
+			agent.Lifecycle = "revoked"
+		} else if s.ArchivedAt != nil {
+			agent.Lifecycle = "archived"
+		}
+		if identity, ok := roster.identities[s.ActorID]; ok {
+			agent.Lifecycle = identity.Lifecycle
+		}
+		if agent.Lifecycle != "active" {
+			agent.WakeState = "offline"
+		} else if agent.WakeState == "online" {
 			agent.WakeTransport = commandcenter.WakeTransport(s.BridgeOnline, s.WebhookOnline)
 		}
 		if s.HostSlug != nil {
@@ -113,7 +131,9 @@ func loadInboxRoster(ctx context.Context, opts handlerOptions, now time.Time, ac
 		if s.ActiveRun != nil {
 			agent.ActiveRun = inboxActiveRun(s.ActiveRun, now)
 		}
-		roster.agents = append(roster.agents, agent)
+		if agent.Lifecycle == "active" {
+			roster.agents = append(roster.agents, agent)
+		}
 		roster.byActor[agent.ActorID] = agent
 	}
 	if picker == nil {
@@ -148,11 +168,11 @@ func inboxPageActors(threads []primitives.InboxThreadState, extra ...string) []s
 }
 
 func inboxWakeState(s commandcenter.Summary, now time.Time) string {
+	if s.RevokedAt != nil || s.ArchivedAt != nil {
+		return "offline"
+	}
 	if s.BridgeOnline || s.WebhookOnline {
 		return "online"
-	}
-	if s.ArchivedAt != nil {
-		return "offline"
 	}
 	for _, at := range []*string{s.LastSignalAt, s.LastUsedAt} {
 		if at == nil {
@@ -178,7 +198,7 @@ func (a inboxAgent) recipient() map[string]any {
 	if a.ActiveRun != nil {
 		run = a.ActiveRun
 	}
-	out := map[string]any{"id": a.ActorID, "display": a.Display, "host": a.Host, "wake_state": a.WakeState, "active_run": run}
+	out := map[string]any{"actor_kind": "agent", "lifecycle": a.Lifecycle, "id": a.ActorID, "display": a.Display, "host": a.Host, "wake_state": a.WakeState, "active_run": run}
 	for key, value := range map[string]string{"host_display": a.HostDisplay, "handle": a.Handle, "wake_transport": a.WakeTransport} {
 		if value != "" {
 			out[key] = value
@@ -273,14 +293,15 @@ func inboxDelivery(st primitives.InboxThreadState, roster inboxRoster) any {
 }
 
 type inboxSummaryContext struct {
-	roster   inboxRoster
-	parents  map[string]string
-	subjects map[string]primitives.InboxSubjectCard
-	now      time.Time
+	legacyAccess map[string]primitives.AccessRequest
+	roster       inboxRoster
+	parents      map[string]string
+	subjects     map[string]primitives.InboxSubjectCard
+	now          time.Time
 }
 
 func newInboxSummaryContext(ctx context.Context, opts handlerOptions, store inboxThreadStore, reader string, threads []primitives.InboxThreadState, roster inboxRoster, now time.Time) inboxSummaryContext {
-	var parents, refs, people []string
+	var parents, refs, people, legacyReviews []string
 	for _, st := range threads {
 		if st.SpawnedFromThreadID != "" {
 			parents = append(parents, st.SpawnedFromThreadID)
@@ -288,11 +309,17 @@ func newInboxSummaryContext(ctx context.Context, opts handlerOptions, store inbo
 		if st.SubjectRef != "" {
 			refs = append(refs, st.SubjectRef)
 		}
+		if st.DecideBy == "" && strings.HasPrefix(st.OpenInboxItemID, "inbox:review:") {
+			legacyReviews = append(legacyReviews, st.OpenProposalEventID)
+		}
 		people = append(people, st.LastActorID, st.ResolvedBy)
 		people = append(people, st.Participants...)
 	}
 	roster.loadNames(ctx, opts, people)
 	c := inboxSummaryContext{roster: roster, parents: map[string]string{}, subjects: map[string]primitives.InboxSubjectCard{}, now: now}
+	if access, ok := opts.primitiveStore.(*primitives.Store); ok && len(legacyReviews) > 0 {
+		c.legacyAccess, _ = access.AccessRequestsForEvents(ctx, legacyReviews)
+	}
 	if m, err := store.InboxThreadSubjects(ctx, reader, parents); err == nil {
 		c.parents = m
 	}
@@ -308,7 +335,14 @@ func (c inboxSummaryContext) summary(st primitives.InboxThreadState) map[string]
 		if a, ok := c.roster.byActor[st.OwnerAgentActorID]; ok {
 			owner = a.recipient()
 		} else {
-			owner = map[string]any{"id": st.OwnerAgentActorID, "display": c.roster.actor(st.OwnerAgentActorID)["display"], "host": "", "wake_state": "offline", "active_run": nil}
+			actorKind, lifecycle := "agent", "unknown"
+			if id, ok := c.roster.identities[st.OwnerAgentActorID]; ok {
+				actorKind, lifecycle = id.Kind, id.Lifecycle
+			}
+			if actors.IsReservedServiceActorID(st.OwnerAgentActorID) {
+				actorKind, lifecycle = "system", "active"
+			}
+			owner = map[string]any{"actor_kind": actorKind, "lifecycle": lifecycle, "id": st.OwnerAgentActorID, "display": c.roster.actor(st.OwnerAgentActorID)["display"], "host": "", "wake_state": "offline", "active_run": nil}
 		}
 	}
 	if st.SubjectRef != "" {
@@ -322,6 +356,9 @@ func (c inboxSummaryContext) summary(st primitives.InboxThreadState) map[string]
 		if subject, ok := c.parents[st.SpawnedFromThreadID]; ok {
 			spawned = map[string]any{"thread_id": st.SpawnedFromThreadID, "ref": "thread:" + st.SpawnedFromThreadID, "subject": subject}
 		}
+	}
+	if req, ok := c.legacyAccess["event:"+st.OpenProposalEventID]; ok {
+		st.DecideBy = req.ExpiresAt
 	}
 	overdue := 0
 	if st.OpenProposalEventID != "" && st.DecideBy != "" {
@@ -341,7 +378,7 @@ func (c inboxSummaryContext) summary(st primitives.InboxThreadState) map[string]
 
 // inboxTimelineEntries turns timeline rows into typed entries. Proposal status
 // and superseded_by come from the resolution rows already joined on the page.
-func inboxTimelineEntries(rows []primitives.InboxEntryRow, roster inboxRoster) []map[string]any {
+func inboxTimelineEntries(rows []primitives.InboxEntryRow, roster inboxRoster, cards map[string]primitives.InboxSubjectCard) []map[string]any {
 	withdrawReason := map[string]string{}
 	for _, row := range rows {
 		if row.Type == humanAttentionWithdrawnEventType {
@@ -364,12 +401,34 @@ func inboxTimelineEntries(rows []primitives.InboxEntryRow, roster inboxRoster) [
 					status, superseded = "superseded", strings.TrimPrefix(reason, "Superseded by event:")
 				}
 			}
+			for _, key := range []string{"impact", "recommendation", "recommendation_why", "details", "if_no_answer", "decide_by"} {
+				base[key] = ""
+			}
+			base["stakes"] = nil
+			base["alternatives"] = []any{}
+			askpresentation.ProjectAskPresentation(base, p, row.Refs, askpresentation.IsWatcher(row.ActorID, p), row.AccessExpiresAt != "")
+			if row.AccessExpiresAt != "" {
+				base["decide_by"] = row.AccessExpiresAt
+			}
+			if status == "withdrawn" {
+				base["meta"] = map[string]any{"reason": withdrawReason[row.ResolutionEvent]}
+			}
+			blocks := []map[string]any{}
+			for _, ref := range stringSliceAny(p["blocks"]) {
+				b := map[string]any{"ref": ref}
+				if c, ok := cards[ref]; ok {
+					b["title"] = c.Title
+				}
+				blocks = append(blocks, b)
+			}
+			base["blocks"], base["blocks_count"] = blocks, len(blocks)
+			revision := p["presentation_revision"]
+			if revision == nil {
+				revision = 0
+			}
 			for k, v := range map[string]any{
-				"inbox_item_id": row.InboxItemID, "revision": 0, "superseded_by": superseded, "title": anyString(p["title"]),
-				"situation": firstNonEmptyString(p["situation"], p["body"]), "impact": anyString(p["impact"]), "recommendation": anyString(p["recommendation"]),
-				"alternatives": inboxList(p["alternatives"]), "proposals": inboxList(p["response_proposals"]), "review_links": inboxList(p["review_links"]),
-				"stakes": p["stakes"], "decide_by": anyString(p["by"]), "if_no_answer": anyString(p["if_no_answer"]), "details": anyString(p["details"]),
-				"blocks": inboxList(p["blocks"]), "status": status,
+				"inbox_item_id": row.InboxItemID, "revision": revision, "superseded_by": superseded, "title": anyString(p["title"]),
+				"status": status,
 			} {
 				base[k] = v
 			}
@@ -416,6 +475,9 @@ func inboxSystemText(row primitives.InboxEntryRow, roster inboxRoster) (string, 
 	}
 	if reason := anyString(p["reason"]); strings.HasPrefix(reason, "Superseded by event:") {
 		return "superseded", "The proposal was superseded by a revised one"
+	}
+	if reason := anyString(p["reason"]); reason != "" {
+		return "withdrawn", who + " withdrew the proposal: " + reason
 	}
 	return "withdrawn", who + " withdrew the proposal"
 }

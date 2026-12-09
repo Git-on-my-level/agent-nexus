@@ -10517,6 +10517,10 @@ export const commandRegistry = [
         "body_schema": {
             "optional": [
                 {
+                    "name": "action",
+                    "type": "string"
+                },
+                {
                     "name": "actor_id",
                     "type": "string"
                 },
@@ -10525,11 +10529,19 @@ export const commandRegistry = [
                     "type": "list\u003cany\u003e"
                 },
                 {
+                    "name": "handoff_actor_id",
+                    "type": "string"
+                },
+                {
                     "name": "idempotency_key",
                     "type": "string"
                 },
                 {
                     "name": "inbox_item_id",
+                    "type": "string"
+                },
+                {
+                    "name": "notify_actor_id",
                     "type": "string"
                 },
                 {
@@ -10551,20 +10563,15 @@ export const commandRegistry = [
                 },
                 {
                     "name": "outcome",
-                    "type": "string",
-                    "enum_values": [
-                        "acknowledged",
-                        "answered",
-                        "approved",
-                        "needs_context",
-                        "rejected",
-                        "resolved",
-                        "skipped"
-                    ]
+                    "type": "any|string"
                 },
                 {
                     "name": "partial",
                     "type": "boolean"
+                },
+                {
+                    "name": "proposal_index",
+                    "type": "integer"
                 },
                 {
                     "name": "related_refs",
@@ -10970,7 +10977,7 @@ export const commandRegistry = [
         "path": "/inbox/threads/{thread_id}/decide",
         "operation_id": "decideInboxThread",
         "summary": "Decide the open proposal on an inbox thread",
-        "description": "Records the human's decision on the thread's open proposal through the same rules as POST /inbox/{inbox_id}/respond (authorization, idempotency, delivery and requester wake). proposal_index picks one of the proposal's response options; response_text supplies a free-form answer; note is appended to either. The thread moves to waiting on the agent and is not resolved.",
+        "description": "Records the human's decision on the thread's open proposal through the same rules as POST /inbox/{inbox_id}/respond (authorization, idempotency, delivery and requester wake). proposal_index picks one of the proposal's response options; response_text supplies a free-form answer. Core actions execute atomically and resolve the thread. Agent answers follow the ask delivery policy.",
         "why": "Answer the agent's proposal in place without leaving the thread.",
         "input_mode": "json-body",
         "streaming": {
@@ -10996,11 +11003,23 @@ export const commandRegistry = [
         "body_schema": {
             "optional": [
                 {
+                    "name": "action",
+                    "type": "string"
+                },
+                {
+                    "name": "handoff_actor_id",
+                    "type": "string"
+                },
+                {
                     "name": "inbox_item_id",
                     "type": "string"
                 },
                 {
                     "name": "note",
+                    "type": "string"
+                },
+                {
+                    "name": "notify_actor_id",
                     "type": "string"
                 },
                 {
@@ -11019,7 +11038,11 @@ export const commandRegistry = [
                         "acknowledged",
                         "answered",
                         "approved",
-                        "rejected"
+                        "denied",
+                        "needs_context",
+                        "rejected",
+                        "resolved",
+                        "skipped"
                     ]
                 },
                 {
@@ -11552,7 +11575,7 @@ export const commandRegistry = [
         "path": "/inbox/threads/{thread_id}/resolve",
         "operation_id": "resolveInboxThread",
         "summary": "Resolve an inbox thread",
-        "description": "Moves the thread to done. Either side may resolve; an open proposal stays answerable from Decide until it is answered or withdrawn.",
+        "description": "Moves the thread to done. A human resolving an open watcher-health proposal dismisses it in the same transaction. Other open proposals remain answerable until answered or withdrawn.",
         "why": "Mark the conversation finished.",
         "input_mode": "json-body",
         "streaming": {

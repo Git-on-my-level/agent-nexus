@@ -28,6 +28,7 @@ const (
 var Slug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 var Codes = []string{
+	"missing_situation", "missing_options",
 	"missing_topic", "missing_by", "by_too_far", "missing_default", "missing_recommendation",
 	"review_link_required", "title_too_long", "too_long", "pointer_only", "named_pr_without_link",
 	"too_many_alternatives", "possible_duplicate", "duplicate_other_requester",
@@ -86,8 +87,8 @@ type Learning struct {
 }
 
 func Default() Rules {
-	return Rules{Schema: 1, Ask: Ask{ReviewLink: ReviewLink{RequiredFor: "approval"}},
-		Lint: Lint{Mode: Off}, Rulings: Rulings{AutoResolve: "off", MaxHistoryShare: .25, MinAgreement: .8, MaxActiveMatchers: 200},
+	return Rules{Schema: 1, Ask: Ask{Require: []string{"situation", "options"}, ReviewLink: ReviewLink{RequiredFor: "approval"}},
+		Lint: Lint{Mode: Warn}, Rulings: Rulings{AutoResolve: "off", MaxHistoryShare: .25, MinAgreement: .8, MaxActiveMatchers: 200},
 		Learning: Learning{AgentsMayPropose: true}}
 }
 
@@ -118,6 +119,10 @@ func Preset(name string, now time.Time) (Rules, error) {
 // Decode applies defaults for omitted optional fields and disallows unknown rules.
 func Decode(raw []byte) (Rules, error) {
 	r := Default()
+	// An explicit policy owns its requirements. Older saved policies omitted
+	// these fields when no ordinary lint rules were enabled.
+	r.Ask.Require = nil
+	r.Lint.Mode = Off
 	if len(raw) > 16*1024 || len(bytes.TrimSpace(raw)) == 0 || bytes.TrimSpace(raw)[0] != '{' {
 		return r, errors.New("rules must be a JSON object of at most 16 KiB")
 	}
@@ -170,7 +175,7 @@ func (r Rules) Validate() error {
 			return errors.New("exempt requesters must be actor handles or IDs")
 		}
 	}
-	if !validList(a.Require, "topic", "by", "default", "recommendation") ||
+	if !validList(a.Require, "situation", "options", "topic", "by", "default", "recommendation") ||
 		!validList(a.ReviewLink.AcceptKinds, "pr", "preview", "screenshot", "card", "doc", "link") ||
 		!validList(a.Batching.GroupBy, "by", "topic", "title_key", "subject") {
 		return errors.New("invalid or repeated required field, review-link kind or batching field")

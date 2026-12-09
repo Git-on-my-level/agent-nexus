@@ -1,6 +1,7 @@
 package primitives
 
 import (
+	"agent-nexus-core/internal/askpresentation"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -174,13 +175,14 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 		// still open for this recipient.
 		change.recipient = recipient
 		if a.Ask == "" {
-			change.member = &watcherRecoveryMember{Card: a.Card, Thread: thread, Reason: reason, Evidence: evidence}
+			change.member = &watcherRecoveryMember{Card: a.Card, Thread: thread, Reason: reason, Evidence: evidence, Facts: change.facts}
 		}
 	} else if ask && a.Ask == "" {
 		a.Ask = uuid.NewString()
 		title := "Retire or resume this loop?"
-		proposals := []string{"Resume after fixing the loop", "Retire the loop"}
-		_, err := s.AppendEvent(ctx, actors.SystemActorID, map[string]any{"id": a.Ask, "type": "human_attention_requested", "thread_id": thread, "refs": append([]string{"thread:" + thread, subject}, evidence...), "summary": title, "payload": map[string]any{"kind": "ask", "title": title, "subject_ref": subject, "requester_actor_id": actors.SystemActorID, "recipient_actor_id": recipient, "response_proposals": proposals, "situation": reason, "impact": "The watcher cannot provide reliable follow-through until it recovers.", "recommendation": map[string]any{"action": proposals[0], "why": "Restore follow-through or explicitly end the monitoring expectation."}, "request_key": key, "watcher_health_kind": askKind}})
+		options := askpresentation.WatcherOptions()
+		proposals := askpresentation.Labels(options)
+		_, err := s.AppendEvent(ctx, actors.SystemActorID, map[string]any{"id": a.Ask, "type": "human_attention_requested", "thread_id": thread, "refs": append([]string{"thread:" + thread, subject}, evidence...), "summary": title, "payload": map[string]any{"kind": "ask", "title": title, "subject_ref": subject, "requester_actor_id": actors.SystemActorID, "recipient_actor_id": recipient, "response_proposals": proposals, "evidence": []map[string]any{{"label": subject, "ref": subject}}, "options": options, "execution_mode": "core_action", "loop_facts": []map[string]any{change.facts}, "situation": reason, "impact": "The watcher cannot provide reliable follow-through until it recovers.", "recommendation": map[string]any{"action": proposals[1], "why": "Allow time to inspect the stop rule while preserving the loop."}, "request_key": key, "watcher_health_kind": askKind}})
 		if err != nil {
 			return err
 		}

@@ -149,7 +149,7 @@ func completedInboxItemPayload(ctx context.Context, store PrimitiveStore, respEv
 	}
 	if reqEvtOptional != nil {
 		reqPayload, _ := reqEvtOptional["payload"].(map[string]any)
-		askpresentation.Copy(row, reqPayload)
+		askpresentation.ProjectAskPresentation(row, reqPayload, reqEvtOptional["refs"], askpresentation.IsWatcher(anyString(reqEvtOptional["actor_id"]), reqPayload), false)
 	}
 	if outcome := strings.TrimSpace(anyString(payload["outcome"])); outcome != "" {
 		row["outcome"] = outcome

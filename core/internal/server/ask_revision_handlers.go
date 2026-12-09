@@ -150,9 +150,50 @@ func enrichAskPresentations(r *http.Request, opts handlerOptions, items []map[st
 	if err != nil {
 		return err
 	}
+	// The original event supplies immutable option definitions and refs, including for
+	// legacy materialized items. Reuse the completed page's existing event lookup.
+	sources := map[string]map[string]any{}
+	var missing []string
+	for id, items := range targets {
+		if len(requests) > 0 {
+			sources[id] = requests[0][anyString(items[0]["request_event_ref"])]
+		} else if items[0]["options"] == nil || states[id]["presentation_rewrite"] != nil || items[0]["kind"] == "review" {
+			missing = append(missing, "event:"+id)
+		}
+	}
+	for start := 0; start < len(missing); start += 200 {
+		page, err := store.GetEventsByRefs(r.Context(), missing[start:min(start+200, len(missing))])
+		if err != nil {
+			return err
+		}
+		for _, event := range page {
+			sources[anyString(event["id"])] = event
+		}
+	}
+	var reviews []string
+	for id, event := range sources {
+		p, _ := event["payload"].(map[string]any)
+		if p["kind"] == "review" {
+			reviews = append(reviews, id)
+		}
+	}
+	access, err := store.AccessRequestsForEvents(r.Context(), reviews)
+	if err != nil {
+		return err
+	}
 	for id, state := range states {
 		for _, item := range targets[id] {
 			primitives.ApplyAskPresentationState(item, state)
+			if event := sources[id]; event != nil {
+				p, _ := event["payload"].(map[string]any)
+				p = cloneWorkspaceMap(p)
+				primitives.ApplyAskPresentationState(p, state)
+				req, isAccess := access["event:"+id]
+				askpresentation.ProjectAskPresentation(item, p, event["refs"], askpresentation.IsWatcher(anyString(event["actor_id"]), p), isAccess)
+				if isAccess {
+					item["decide_by"] = req.ExpiresAt
+				}
+			}
 		}
 	}
 	return nil

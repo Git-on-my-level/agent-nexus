@@ -281,9 +281,19 @@ func loadInboxThreadDetail(ctx context.Context, opts handlerOptions, store inbox
 	if err != nil {
 		return nil, err
 	}
+	var blockRefs []string
+	for _, row := range rows {
+		if row.Kind == "proposal" {
+			blockRefs = append(blockRefs, stringSliceAny(row.Payload["blocks"])...)
+		}
+	}
+	cards, err := store.InboxCardSubjects(ctx, blockRefs)
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
 		"thread": sc.summary(st), "participants": participants, "summary_text": st.SummaryText, "resolved_at": st.ResolvedAt,
-		"resolved_by": resolvedBy, "child_threads": inboxLinks(children), "entries": inboxTimelineEntries(rows, sc.roster),
+		"resolved_by": resolvedBy, "child_threads": inboxLinks(children), "entries": inboxTimelineEntries(rows, sc.roster, cards),
 		"context": subjectContext, "agents": sc.roster.recipients(),
 	}, nil
 }

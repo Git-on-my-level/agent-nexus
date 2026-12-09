@@ -13,6 +13,8 @@ const InboxTimelineLimit = 200
 // (through the scoped events relation, so hidden events drop out) and, for
 // asks and answers, the resolution that links them.
 type InboxEntryRow struct {
+	Refs            []string
+	AccessExpiresAt string
 	EventID         string
 	Kind            string
 	TS              string
@@ -29,11 +31,12 @@ type InboxEntryRow struct {
 // thread in chronological order: one seek on idx_inbox_thread_entries_thread
 // and primary-key lookups per returned row.
 func (s *Store) InboxThreadTimeline(ctx context.Context, threadID string) ([]InboxEntryRow, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT en.event_id,en.kind,en.ts,e.type,COALESCE(e.actor_id,''),en.inbox_item_id,e.payload_json,
+	rows, err := s.db.QueryContext(ctx, `SELECT en.event_id,en.kind,en.ts,e.type,COALESCE(e.actor_id,''),en.inbox_item_id,e.payload_json,e.refs_json,COALESCE(ar.expires_at,''),
 		COALESCE(r.resolution_type,''),COALESCE(r.resolution_event_id,''),COALESCE(closed.request_event_id,'')
 		FROM (SELECT event_id,kind,ts,inbox_item_id FROM inbox_thread_entries INDEXED BY idx_inbox_thread_entries_thread
 		      WHERE thread_id=? ORDER BY ts DESC, event_id DESC LIMIT ?) en
 		CROSS JOIN events e ON e.id=en.event_id
+		LEFT JOIN access_requests ar ON ar.request_event_id=en.event_id
 		LEFT JOIN human_attention_request_resolutions r ON r.request_event_id=en.event_id
 		LEFT JOIN human_attention_request_resolutions closed ON closed.resolution_event_id=en.event_id
 		ORDER BY en.ts ASC, en.event_id ASC`, threadID, InboxTimelineLimit)
@@ -44,8 +47,11 @@ func (s *Store) InboxThreadTimeline(ctx context.Context, threadID string) ([]Inb
 	out := []InboxEntryRow{}
 	for rows.Next() {
 		var v InboxEntryRow
-		var raw string
-		if err := rows.Scan(&v.EventID, &v.Kind, &v.TS, &v.Type, &v.ActorID, &v.InboxItemID, &raw, &v.ResolutionType, &v.ResolutionEvent, &v.RequestEventID); err != nil {
+		var raw, refs string
+		if err := rows.Scan(&v.EventID, &v.Kind, &v.TS, &v.Type, &v.ActorID, &v.InboxItemID, &raw, &refs, &v.AccessExpiresAt, &v.ResolutionType, &v.ResolutionEvent, &v.RequestEventID); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(refs), &v.Refs); err != nil {
 			return nil, err
 		}
 		var wrapper map[string]any
@@ -57,7 +63,23 @@ func (s *Store) InboxThreadTimeline(ctx context.Context, threadID string) ([]Inb
 		}
 		out = append(out, v)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	asks := []map[string]any{}
+	for _, r := range out {
+		if r.Kind == "proposal" {
+			asks = append(asks, map[string]any{"id": r.EventID, "payload": r.Payload})
+		}
+	}
+	states, err := s.AskPresentationStates(ctx, asks)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range out {
+		ApplyAskPresentationState(r.Payload, states[r.EventID])
+	}
+	return out, nil
 }
 
 // InboxSubjectCard is the bounded subject context for a card-anchored thread.

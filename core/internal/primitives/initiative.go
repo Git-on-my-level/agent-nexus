@@ -80,12 +80,11 @@ func (s *Store) InitiativeBudget(ctx context.Context) (map[string]any, error) {
 	}
 	return map[string]any{"count": count, "target": target, "truncated": scoped || physical > 200}, nil
 }
-func initiativeOverTarget(budget map[string]any, ref string) map[string]any {
+func initiativeOverTarget(budget map[string]any) map[string]any {
 	if budget["count"].(int) <= budget["target"].(int) {
 		return nil
 	}
-	argv := []string{"anx", "ask", "Initiatives exceed the target: fold this initiative or keep it?", "--subject-ref", ref, "--recommend", "Retire and fold this initiative into an existing initiative; keep it if it needs a separate outcome."}
-	return map[string]any{"count": budget["count"], "target": budget["target"], "truncated": budget["truncated"], "next_actions": []map[string]any{{"command_id": "ask", "argv": argv, "mutates": true, "side_effect_class": "remote_coordination_write"}}}
+	return map[string]any{"count": budget["count"], "target": budget["target"], "truncated": budget["truncated"]}
 }
 
 // Retain the original board as event provenance: a later layout move must not
@@ -250,7 +249,7 @@ func (s *Store) MoveWork(ctx context.Context, actor, id string, in MoveWorkInput
 				return err
 			}
 			out["initiative_budget"] = budget
-			if fact := initiativeOverTarget(budget, workString(work["ref"])); fact != nil {
+			if fact := initiativeOverTarget(budget); fact != nil {
 				out["over_target"] = fact
 			}
 		}

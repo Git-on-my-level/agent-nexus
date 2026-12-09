@@ -30,7 +30,10 @@ func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Tim
 		}
 		m := watcherMetadata(raw)
 		cadence := workMap(m["cadence"])
-		if card.ColumnKey == "done" || card.ColumnKey == "cancelled" || card.ArchivedAt.Valid || card.TrashedAt.Valid || len(cadence) == 0 && len(workMap(m["goal"])) == 0 {
+		if parseWatcherTime(workString(m["watcher_snoozed_until"])).After(now) {
+			return nil
+		}
+		if (len(cadence) == 0 && m["watcher_retired"] == true) || card.ColumnKey == "done" || card.ColumnKey == "cancelled" || card.ArchivedAt.Valid || card.TrashedAt.Valid || len(cadence) == 0 && len(workMap(m["goal"])) == 0 {
 			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
 		}
 		recipient, humanOwner, err := watcherRecipient(ctx, tx, firstCardLeaseAssignee(card.Assignee.String), id, now, cfg.AgentActivityWithin, false)
@@ -95,6 +98,10 @@ func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Tim
 			if !hs && !(stopAfter > 0 && hu && now.Sub(parseWatcherTime(a.Since)) >= time.Duration(stopAfter)*time.Second) {
 				return saveWatcherAlarm(ctx, tx, a)
 			}
+			change.facts, err = watcherPresentationFacts(humanCtx, tx, card, cadence, hf, now)
+			if err != nil {
+				return err
+			}
 			reason := "The loop stop rule has tripped. Decide whether to retire it or fix and resume it."
 			return s.reconcileWatcherAlarm(humanCtx, tx, a, "decide", human, "stop", thread, subject, reason, hf.refs, now, cfg, change)
 		}
@@ -116,6 +123,12 @@ func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Tim
 				kind = "recover"
 			}
 		}
+		if kind == "recover" {
+			change.facts, err = watcherPresentationFacts(scoped, tx, card, cadence, facts, now)
+			if err != nil {
+				return err
+			}
+		}
 		reason := "Loop is " + state + ": " + workString(loop["health_reason"]) + ". Record recovery or hand off."
 		return s.reconcileWatcherAlarm(scoped, tx, a, level, recipient, kind, thread, subject, reason, facts.refs, now, cfg, change)
 	})
@@ -128,6 +141,7 @@ var errWatcherEvidenceUnavailable = errors.New("watcher receipt candidates unava
 type watcherLoopRead struct {
 	loopFacts
 	refs              []string
+	lastRunner        string
 	effectUnavailable bool
 }
 
@@ -139,19 +153,20 @@ func watcherLoopFacts(ctx context.Context, tx *accessTx, id string, now time.Tim
 		return f, false, err
 	}
 	encoded, _ := json.Marshal(ids)
-	rows, err := tx.QueryContext(ctx, `SELECT id,ts,json_extract(payload_json,'$.payload.outcome'),COALESCE(json_extract(payload_json,'$.payload.stop_rule_triggered'),0) FROM events WHERE id IN(SELECT value FROM json_each(?)) ORDER BY ts DESC,id DESC`, string(encoded))
+	rows, err := tx.QueryContext(ctx, `SELECT id,ts,COALESCE(actor_id,''),json_extract(payload_json,'$.payload.outcome'),COALESCE(json_extract(payload_json,'$.payload.stop_rule_triggered'),0) FROM events WHERE id IN(SELECT value FROM json_each(?)) ORDER BY ts DESC,id DESC`, string(encoded))
 	if err != nil {
 		return f, false, err
 	}
 	for rows.Next() {
-		var eventID, at, outcome string
+		var eventID, at, runner, outcome string
 		var tripped bool
-		if err = rows.Scan(&eventID, &at, &outcome, &tripped); err != nil {
+		if err = rows.Scan(&eventID, &at, &runner, &outcome, &tripped); err != nil {
 			rows.Close()
 			return f, false, err
 		}
 		if len(f.Runs) == 0 {
 			f.LastRun = &at
+			f.lastRunner = runner
 			stop = tripped
 		}
 		f.Runs = append(f.Runs, map[string]any{"at": at, "outcome": outcome})

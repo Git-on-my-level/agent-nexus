@@ -29,6 +29,7 @@ func TestAskKeyNoNum(t *testing.T) {
 func TestRuleCatalog(t *testing.T) {
 	now := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
 	p, _ := askpolicy.Preset("team", now)
+	p.Ask.Require = append(p.Ask.Require, "situation", "options")
 	p.Lint.Mode = askpolicy.Enforce
 	p.Ask.MaxTitleChars = 4
 	p.Ask.MaxWords = 2
@@ -37,6 +38,8 @@ func TestRuleCatalog(t *testing.T) {
 		code   string
 		modify func(*Ask, *Facts)
 	}{
+		{"missing_situation", func(a *Ask, _ *Facts) { a.Situation = "" }},
+		{"missing_options", func(a *Ask, _ *Facts) { a.OptionCount = 1 }},
 		{"missing_topic", func(a *Ask, _ *Facts) { a.Topic = "" }},
 		{"missing_by", func(a *Ask, _ *Facts) { a.ExplicitBy = false }},
 		{"by_too_far", func(a *Ask, _ *Facts) { a.By = now.Add(15 * 24 * time.Hour) }},
@@ -58,7 +61,7 @@ func TestRuleCatalog(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.code, func(t *testing.T) {
-			a := Ask{Title: "Test", ReaderText: "Make choice", Topic: "workflow", Default: "Allow", Recommendation: "Allow", By: now.Add(time.Hour), ExplicitBy: true}
+			a := Ask{Title: "Test", Situation: "Choose release timing.", OptionCount: 2, ReaderText: "Make choice", Topic: "workflow", Default: "Allow", Recommendation: "Allow", By: now.Add(time.Hour), ExplicitBy: true}
 			f := Facts{}
 			tc.modify(&a, &f)
 			result := Lint(p, a, f, Options{Now: now, ReviewLevel: askpolicy.Enforce})
@@ -104,7 +107,7 @@ func TestLevelsWaiversAndSkipSignal(t *testing.T) {
 			if tc.deny {
 				p.Lint.Waivable = map[string]bool{"possible_duplicate": false}
 			}
-			a := Ask{}
+			a := Ask{Situation: "The queue is delayed.", OptionCount: 2}
 			if tc.waiver {
 				a.Waivers = []Waiver{{Code: "possible_duplicate", Reason: "Different workspace evidence."}}
 			}

@@ -7506,8 +7506,7 @@ paths:
         Records the human's decision on the thread's open proposal through the same rules as
         POST /inbox/{inbox_id}/respond (authorization, idempotency, delivery and requester wake).
         proposal_index picks one of the proposal's response options; response_text supplies a
-        free-form answer; note is appended to either. The thread moves to waiting on the agent
-        and is not resolved.
+        free-form answer. Core actions execute atomically and resolve the thread. Agent answers follow the ask delivery policy.
       tags: [inbox]
       x-anx-surface: projection
       x-anx-command-id: inbox.threads.decide
@@ -7551,7 +7550,7 @@ paths:
       operationId: resolveInboxThread
       summary: Resolve an inbox thread
       description: >
-        Moves the thread to done. Either side may resolve; an open proposal stays answerable from Decide until it is answered or withdrawn.
+        Moves the thread to done. A human resolving an open watcher-health proposal dismisses it in the same transaction. Other open proposals remain answerable until answered or withdrawn.
       tags: [inbox]
       x-anx-surface: projection
       x-anx-command-id: inbox.threads.resolve
@@ -13296,7 +13295,7 @@ components:
         ask:
           type: object
           properties:
-            require: {type: array, uniqueItems: true, items: {type: string, enum: [topic, by, default, recommendation]}}
+            require: {type: array, uniqueItems: true, items: {type: string, enum: [topic, by, default, recommendation, situation, options]}}
             approval_topics: {type: array, uniqueItems: true, items: {type: string}}
             review_link:
               type: object
@@ -13488,10 +13487,12 @@ components:
           type: array
           items:
             type: object
-            required: [label, url]
+            required: [label]
+            anyOf: [{required: [url]}, {required: [ref]}]
             properties:
               label: {type: string}
               url: {type: string, format: uri}
+              ref: {$ref: '#/components/schemas/TypedRef'}
 
     InboxItem:
       description: Open human attention requests remain actionable until response or withdrawal, independently of linked subject lifecycle. Thread privacy still applies.
@@ -13529,8 +13530,7 @@ components:
         response_proposals:
           type: array
           description: >
-            Ordered agent-provided response suggestions; index 0 is the recommended response
-            (highlighted in the respond UI). New asks need at least two distinct choices. Legacy asks and other request kinds can have fewer. Report reviews return an empty list. Strings have max length 240 after
+            Ordered response suggestions. Each typed option carries its own recommended flag. New asks need at least two distinct choices. Legacy asks and other request kinds can have fewer. Report reviews return an empty list. Strings have max length 240 after
             server normalization (trim, drop empty, exact dedupe).
           minItems: 0
           maxItems: 6
@@ -13549,7 +13549,13 @@ components:
         presentation_rewrite: {$ref: '#/components/schemas/AskPresentationRevision'}
         situation: {$ref: '#/components/schemas/AskPresentation/properties/situation'}
         impact: {$ref: '#/components/schemas/AskPresentation/properties/impact'}
-        recommendation: {$ref: '#/components/schemas/AskRecommendation'}
+        recommendation: {$ref: '#/components/schemas/InboxTimelineProposal/properties/recommendation'}
+        recommendation_why: {$ref: '#/components/schemas/InboxTimelineProposal/properties/recommendation_why'}
+        execution_mode: {$ref: '#/components/schemas/InboxTimelineProposal/properties/execution_mode'}
+        options: {$ref: '#/components/schemas/InboxTimelineProposal/properties/options'}
+        links: {$ref: '#/components/schemas/InboxTimelineProposal/properties/links'}
+        loop_facts: {$ref: '#/components/schemas/InboxTimelineProposal/properties/loop_facts'}
+        refs: {$ref: '#/components/schemas/InboxTimelineProposal/properties/refs'}
         alternatives: {$ref: '#/components/schemas/AskPresentation/properties/alternatives'}
         if_no_answer: {$ref: '#/components/schemas/AskPresentation/properties/if_no_answer'}
         details: {$ref: '#/components/schemas/AskPresentation/properties/details'}
@@ -13682,13 +13688,12 @@ components:
 
     InitiativeOverTarget:
       type: object
-      required: [count, target, truncated, next_actions]
+      required: [count, target, truncated]
       description: Visible active initiative count exceeds the advisory target. No write is blocked and no ask is created.
       properties:
         count: {type: integer}
         target: {type: integer}
         truncated: {type: boolean}
-        next_actions: {type: array, items: {type: object, additionalProperties: true}}
     InitiativeChanges:
       type: object
       required: [items, truncated]
@@ -14452,12 +14457,12 @@ components:
     RespondInboxItemRequest:
       type: object
       description: >
-        Records a human response to a human attention inbox item. The response target must be
-        resolvable unless `notify_mode` is `none` or a replacement target is supplied.
-        Server-linked access requests accept only approved or rejected; needs_context and other outcomes
-        return 400 without mutation. Approval atomically grants the persisted requested
+        Records a human response to a human attention inbox item. A Core action resolves the thread.
+        Select a Core option by action, outcome, or proposal_index. All supplied selectors must agree.
+        Handoff requires an active handoff_actor_id (alias notify_actor_id). Other Core actions need no wake target.
+        For access requests denied and its historical alias rejected both record a rejected response event and a denied request. Approval atomically grants the persisted requested
         grant to its persisted principal. Event-supplied correlation never grants authority.
-        A single-ask item requires response_text and outcome. A batch item — the derived
+        A free-form agent reply requires response_text and outcome. A batch item — the derived
         inbox id of a POST /asks/batch filing, or a brief curation id inbox:curation-batch:{key} —
         accepts that same flat response_text, outcome and notify_mode (`none` or `original`)
         and records it on every open member in one transaction. `none` records every member
@@ -14481,7 +14486,7 @@ components:
           type: string
           description: Must match path inbox_id when both are provided.
         response_text: { type: string }
-        outcome: { $ref: '#/components/schemas/HumanAttentionResponseOutcome' }
+        outcome: { oneOf: [{ $ref: '#/components/schemas/HumanAttentionResponseOutcome' }, { type: string, enum: [denied] }] }
         related_refs:
           type: array
           items: { $ref: '#/components/schemas/TypedRef' }
@@ -14491,6 +14496,10 @@ components:
           description: Defaults to original requester when resolvable.
         notify_target_actor_id: { type: string }
         notify_target_agent_id: { type: string }
+        proposal_index: { type: integer, minimum: 0 }
+        action: { type: string }
+        handoff_actor_id: { type: string }
+        notify_actor_id: { type: string }
         answers:
           type: array
           items: { $ref: '#/components/schemas/RespondInboxItemAnswer' }
@@ -14528,9 +14537,11 @@ components:
 
     InboxAgentRecipient:
       type: object
-      required: [id, display, wake_state]
+      required: [id, display, wake_state, actor_kind, lifecycle]
       properties:
-        id: { type: string, description: "Agent actor id." }
+        actor_kind: { type: string, enum: [agent, human, system] }
+        lifecycle: { type: string, enum: [active, archived, revoked, unknown] }
+        id: { type: string, description: "Owner or recipient actor id." }
         display: { type: string }
         host: { type: string, description: "Host slug for host-derived agents." }
         host_display: { type: string, description: "The host's friendly display name. Present only when it differs from host." }
@@ -14657,6 +14668,26 @@ components:
         evidence: { type: array, items: { type: string } }
         settled: { type: boolean, description: "True for an agent reply that resolved the thread." }
 
+    InboxLoopActor:
+      type: object
+      required: [actor_id, display, host_display]
+      properties:
+        actor_id: { type: string }
+        display: { type: string }
+        host_display: { type: string }
+    InboxLoopFact:
+      type: object
+      required: [card_ref, title, cadence, stop_rule, last_run_at, last_run_age]
+      properties:
+        card_ref: { type: string }
+        title: { type: string }
+        cadence: { type: object, description: "Recorded loop cadence, including every_seconds and optional stop criteria." }
+        stop_rule: { type: string }
+        last_run_at: { type: string, nullable: true }
+        last_run_age: { type: string, description: "Age when the watcher filed the proposal." }
+        assignee: { $ref: '#/components/schemas/InboxLoopActor' }
+        last_runner: { $ref: '#/components/schemas/InboxLoopActor' }
+
     InboxTimelineProposal:
       type: object
       required: [id, kind, inbox_item_id, created_at, actor, title, status]
@@ -14671,7 +14702,30 @@ components:
         title: { type: string }
         situation: { type: string }
         impact: { type: string }
-        recommendation: { type: string }
+        execution_mode: { type: string, enum: [agent_wake, core_action] }
+        recommendation:
+          oneOf:
+            - { type: string }
+            - { type: object, properties: { action: { type: string }, why: { type: string } } }
+        recommendation_why: { type: string }
+        options:
+          type: array
+          items:
+            type: object
+            required: [label, recommended, outcome, action]
+            properties:
+              label: { type: string }
+              recommended: { type: boolean }
+              outcome: { type: string }
+              action: { type: string, enum: [answer, approve_access, deny_access, retire_loop, snooze_loop, handoff_loop] }
+              description: { type: string }
+              why: { type: string }
+              consequence: { type: string }
+        refs: { type: array, items: { type: string } }
+        links: { type: array, items: { $ref: '#/components/schemas/JsonValue' }, description: 'Review links with url, or workspace destinations with ref.' }
+        blocks_count: { type: integer }
+        loop_facts: { type: array, items: { $ref: '#/components/schemas/InboxLoopFact' } }
+        meta: { type: object, properties: { reason: { type: string } } }
         alternatives: { type: array, items: { $ref: '#/components/schemas/JsonValue' } }
         proposals: { type: array, items: { type: string }, description: "Response options in order; proposal_index picks one." }
         review_links: { type: array, items: { $ref: '#/components/schemas/JsonValue' } }
@@ -14679,7 +14733,7 @@ components:
         decide_by: { type: string }
         if_no_answer: { type: string }
         details: { type: string }
-        blocks: { type: array, items: { type: string } }
+        blocks: { type: array, items: { type: object, properties: { ref: { type: string }, title: { type: string } } } }
         status: { type: string, enum: [open, answered, withdrawn, superseded] }
 
     InboxTimelineDecision:
@@ -14798,9 +14852,12 @@ components:
       type: object
       properties:
         inbox_item_id: { type: string, description: "Defaults to the thread's open proposal. Must match it when given." }
-        proposal_index: { type: integer, minimum: 0, description: "Index into the proposal's response options." }
+        proposal_index: { type: integer, minimum: 0 }
+        action: { type: string }
+        handoff_actor_id: { type: string }
+        notify_actor_id: { type: string, description: "Alias for handoff_actor_id." }
         response_text: { type: string, description: "Free-form answer when proposal_index is absent." }
-        outcome: { type: string, enum: [answered, approved, rejected, acknowledged], description: "Defaults to approved with proposal_index and answered otherwise." }
+        outcome: { type: string, enum: [answered, approved, denied, rejected, acknowledged, needs_context, resolved, skipped], description: "Must agree with the selected Core action. rejected is accepted for denied." }
         note: { type: string, maxLength: 4000, description: "Appended to the chosen text." }
         to_actor_id: { type: string, description: "Replacement agent to wake instead of the requester." }
         notify_mode: { type: string, enum: [original, replacement, none] }
@@ -16215,7 +16272,13 @@ components:
         presentation_rewrite: {$ref: '#/components/schemas/AskPresentationRevision'}
         situation: {$ref: '#/components/schemas/AskPresentation/properties/situation'}
         impact: {$ref: '#/components/schemas/AskPresentation/properties/impact'}
-        recommendation: {$ref: '#/components/schemas/AskRecommendation'}
+        recommendation: {$ref: '#/components/schemas/InboxTimelineProposal/properties/recommendation'}
+        recommendation_why: {$ref: '#/components/schemas/InboxTimelineProposal/properties/recommendation_why'}
+        execution_mode: {$ref: '#/components/schemas/InboxTimelineProposal/properties/execution_mode'}
+        options: {$ref: '#/components/schemas/InboxTimelineProposal/properties/options'}
+        links: {$ref: '#/components/schemas/InboxTimelineProposal/properties/links'}
+        loop_facts: {$ref: '#/components/schemas/InboxTimelineProposal/properties/loop_facts'}
+        refs: {$ref: '#/components/schemas/InboxTimelineProposal/properties/refs'}
         alternatives: {$ref: '#/components/schemas/AskPresentation/properties/alternatives'}
         if_no_answer: {$ref: '#/components/schemas/AskPresentation/properties/if_no_answer'}
         details: {$ref: '#/components/schemas/AskPresentation/properties/details'}
@@ -16234,7 +16297,7 @@ components:
         blocks: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/BriefRefTitle' }, description: Open blocked refs the reader can see. Terminal refs clear automatically. }
         blocks_count: { type: integer }
         priority: { type: string }
-        proposals: { type: array, maxItems: 6, items: { type: string }, description: First is the recommended response. }
+        proposals: { type: array, maxItems: 6, items: { type: string }, description: Ordered option labels. See options for recommendation and action. }
         ruling_proposal: { $ref: '#/components/schemas/StandingRuling' }
         batch:
           type: object
@@ -16267,7 +16330,13 @@ components:
                   presentation_rewrite: {$ref: '#/components/schemas/AskPresentationRevision'}
                   situation: {$ref: '#/components/schemas/AskPresentation/properties/situation'}
                   impact: {$ref: '#/components/schemas/AskPresentation/properties/impact'}
-                  recommendation: {$ref: '#/components/schemas/AskRecommendation'}
+                  recommendation: {$ref: '#/components/schemas/InboxTimelineProposal/properties/recommendation'}
+                  recommendation_why: {$ref: '#/components/schemas/InboxTimelineProposal/properties/recommendation_why'}
+                  execution_mode: {$ref: '#/components/schemas/InboxTimelineProposal/properties/execution_mode'}
+                  options: {$ref: '#/components/schemas/InboxTimelineProposal/properties/options'}
+                  links: {$ref: '#/components/schemas/InboxTimelineProposal/properties/links'}
+                  loop_facts: {$ref: '#/components/schemas/InboxTimelineProposal/properties/loop_facts'}
+                  refs: {$ref: '#/components/schemas/InboxTimelineProposal/properties/refs'}
                   alternatives: {$ref: '#/components/schemas/AskPresentation/properties/alternatives'}
                   if_no_answer: {$ref: '#/components/schemas/AskPresentation/properties/if_no_answer'}
                   details: {$ref: '#/components/schemas/AskPresentation/properties/details'}
@@ -16715,7 +16784,13 @@ components:
         presentation_rewrite: {$ref: '#/components/schemas/AskPresentationRevision'}
         situation: {$ref: '#/components/schemas/AskPresentation/properties/situation'}
         impact: {$ref: '#/components/schemas/AskPresentation/properties/impact'}
-        recommendation: {$ref: '#/components/schemas/AskRecommendation'}
+        recommendation: {$ref: '#/components/schemas/InboxTimelineProposal/properties/recommendation'}
+        recommendation_why: {$ref: '#/components/schemas/InboxTimelineProposal/properties/recommendation_why'}
+        execution_mode: {$ref: '#/components/schemas/InboxTimelineProposal/properties/execution_mode'}
+        options: {$ref: '#/components/schemas/InboxTimelineProposal/properties/options'}
+        links: {$ref: '#/components/schemas/InboxTimelineProposal/properties/links'}
+        loop_facts: {$ref: '#/components/schemas/InboxTimelineProposal/properties/loop_facts'}
+        refs: {$ref: '#/components/schemas/InboxTimelineProposal/properties/refs'}
         alternatives: {$ref: '#/components/schemas/AskPresentation/properties/alternatives'}
         if_no_answer: {$ref: '#/components/schemas/AskPresentation/properties/if_no_answer'}
         details: {$ref: '#/components/schemas/AskPresentation/properties/details'}

@@ -327,7 +327,7 @@ func (b *briefBuild) queryIndexedAsks(index, where string, args ...any) ([]brief
 		var a briefAskRow
 		var created, decide, blocks string
 		if err = rows.Scan(&a.AskID, &a.InboxItemID, &a.Kind, &a.Requester, &a.Recipient, &a.SubjectRef, &a.Title, &a.Priority, &a.State, &created, &decide, &blocks, &a.BlocksCount,
-			&a.thread, &a.pmOwner, &a.payload, &a.answeredAt, &a.responder, &a.responseText, &a.outcome); err != nil {
+			&a.thread, &a.pmOwner, &a.payload, &a.creator, &a.rawRefs, &a.answeredAt, &a.responder, &a.responseText, &a.outcome); err != nil {
 			return nil, err
 		}
 		a.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)

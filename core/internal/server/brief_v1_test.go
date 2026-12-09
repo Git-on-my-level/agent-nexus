@@ -239,7 +239,15 @@ func assertBriefMatchesFixture(t *testing.T, body map[string]any) {
 	if err = json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	optional := map[string]bool{"body": true, "priority": true, "subject": true, "outcome": true, "proposed": true, "yours": true, "stakes": true, "measure": true}
+	// Additive canonical AskPresentation fields projected by core/internal/askpresentation
+	// are allowed alongside legacy fixture keys so existing web-ui/CLI goldens stay stable.
+	optional := map[string]bool{
+		"body": true, "priority": true, "subject": true, "outcome": true,
+		"proposed": true, "yours": true, "stakes": true, "measure": true,
+		"execution_mode": true, "options": true, "refs": true, "links": true,
+		"situation": true, "impact": true, "recommendation_why": true,
+		"alternatives": true, "if_no_answer": true, "loop_facts": true,
+	}
 	for key := range body {
 		if _, ok := fixture[key]; !ok {
 			t.Errorf("brief field %q is not in the shared fixture", key)
