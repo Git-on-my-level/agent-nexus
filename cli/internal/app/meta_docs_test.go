@@ -154,9 +154,14 @@ func TestRunMetaDocPrintsAgentBridgeMarkdown(t *testing.T) {
 func TestRunMetaDocPrintsWakeRoutingMarkdown(t *testing.T) {
 	t.Parallel()
 	output := runHelpCommand(t, "debug", "meta", "doc", "wake-routing")
-	for _, part := range []string{"@<name>.<host>", "host bridge check-in", "anx runs ingest"} {
+	for _, part := range []string{"@<name>.<host>", "bridge check-in", "anx runs ingest", "anx bridge install", "anx bridge add --as <agent> --workspace <alias> --adapter <preset> --cwd <dir>", "anx bridge doctor"} {
 		if !strings.Contains(output, part) {
 			t.Fatalf("missing %q in %s", part, output)
+		}
+	}
+	for _, obsolete := range []string{"bridge.toml", "--config", "[router]"} {
+		if strings.Contains(output, obsolete) {
+			t.Fatalf("obsolete %q in %s", obsolete, output)
 		}
 	}
 }
