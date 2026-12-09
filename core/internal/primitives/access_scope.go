@@ -171,7 +171,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			return
 		}
 		materialization := ""
-		if snapshot != nil && snapshot.candidates || table == "document_search_postings" || table == "series_points" || strings.HasPrefix(table, "brief_") || table == "attention_placements" || table == "standing_rulings" || table == "ask_skip_signals" || table == "ask_lint_findings" || table == "ruling_matchers" {
+		if snapshot != nil && snapshot.candidates || table == "document_search_postings" || table == "series_points" || strings.HasPrefix(table, "brief_") || table == "attention_placements" || table == "standing_rulings" || table == "ask_skip_signals" || table == "ask_lint_findings" || table == "ruling_matchers" || table == "card_human_decisions" {
 			// Repeated endpoint and projection probes must retain indexed seeks
 			// through the privacy predicate. Materializing these shadows would
 			// copy workspace relations before candidate selection.
@@ -214,6 +214,9 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		add("attention_placements", "("+recipient+") AND "+denied("filter/attention_placement", "_row.record_id"))
 	}
 	add("brief_notes", denied("card", "_row.card_id")+" AND "+denied("event", "_row.event_id"))
+	// A decision note that also names a private resource stays invisible:
+	// the card it names must not surface the note's author or event.
+	add("card_human_decisions", denied("card", "_row.card_id")+" AND "+denied("event", "_row.event_id"))
 	add("brief_asks", denied("event", "_row.ask_id"))
 	// Duplicate lint may report the existence of a matching hidden peer.
 	// Only this bounded candidate relation can examine such a row, and the

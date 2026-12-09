@@ -611,6 +611,19 @@ not named. The flag only carries evidence ("all 2
 linked sources are merged", or the code `next_ask_decided`); it never auto-closes anything, and computation
 never changes phase.
 
+Open asks also carry `possibly_moot` when a decision made elsewhere overtook
+them, on `GET /inbox` items, `GET /inbox/threads` summaries with an open
+proposal, and brief decisions (`brief.v1`, `GET /brief/decisions`):
+`code: subject_decided` when the ask's subject card has a human decision note
+(`message_posted` with `payload.decided_by`, as `anx note --decided-by` writes)
+newer than the ask, with `note_ref`, `decided_by` and `decided_at`; and
+`code: linked_ruling` when an active ruling whose `source` is the ask's event
+ref was decided after the ask, with `ruling_ref` and `decided_at`. Decision
+notes are indexed by canonical card id (migration 173, `card_human_decisions`),
+so `card:<id>`, `card:<handle>` and retired aliases all match. A note, card,
+ask or ruling the reader cannot see never flags. Each read is a bounded set of
+indexed probes over the page (at most 200 asks).
+
 ### Computed card summaries
 
 Existing Card/Work reads keep their legacy response fields unless `summary=1`

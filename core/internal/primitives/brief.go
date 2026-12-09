@@ -368,6 +368,9 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated, ownAsk 
 			created: briefEventTime(event, a.CreatedAt),
 		}, payload))
 	}
+	if err := b.annotateDecisionMoot(out, metas); err != nil {
+		return nil, nil, false, err
+	}
 	return out, metas, truncated, nil
 }
 
@@ -433,6 +436,9 @@ func (b *briefBuild) collapseBatches(items []map[string]any, metas []briefDecisi
 			items[i]["ref"] = respondID
 			items[i]["inbox_item_id"] = respondID
 		}
+		// The collapsed row is the first member. A later member can be the
+		// one a decision or ruling overtook; keep that evidence on the decision.
+		carryBatchDecisionMoot(items, group)
 		out = append(out, items[i])
 	}
 	return out, nil
