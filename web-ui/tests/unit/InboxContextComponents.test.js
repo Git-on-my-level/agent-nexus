@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, within } from "@testing-library/svelte";
+import { cleanup, render, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 
 import ContextDrawer from "../../src/lib/components/inbox/ContextDrawer.svelte";
@@ -86,6 +86,18 @@ describe("ContextDrawer", () => {
   });
 });
 
+/** @param {EventTarget} target */
+function tab(target, { shiftKey = false } = {}) {
+  const event = new KeyboardEvent("keydown", {
+    key: "Tab",
+    shiftKey,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
 describe("ContextDrawer focus", () => {
   it("is modal, keeps Tab inside and returns focus to the opener", async () => {
     const h = inboxHarness();
@@ -105,10 +117,46 @@ describe("ContextDrawer focus", () => {
     const stops = [...drawer.querySelectorAll("button, a[href]")];
     expect(stops).toContain(document.activeElement);
     stops.at(-1).focus();
-    await fireEvent.keyDown(stops.at(-1), { key: "Tab" });
+    expect(tab(stops.at(-1)).defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(stops[0]);
-    await fireEvent.keyDown(stops[0], { key: "Tab", shiftKey: true });
+    expect(tab(stops[0], { shiftKey: true }).defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(stops.at(-1));
+
+    // Chrome on the tabindex="-1" shell, and the page behind the scrim.
+    drawer.focus();
+    expect(tab(drawer, { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(stops.at(-1));
+    drawer.focus();
+    expect(tab(drawer).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(stops[0]);
+    opener.focus();
+    expect(tab(opener).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(stops[0]);
+
+    await view.rerender({ open: false });
+    expect(document.activeElement).toBe(opener);
+    expect(tab(opener).defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it("holds Tab on the dialog when it has no controls", async () => {
+    const h = inboxHarness();
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    const view = render(ContextDrawer, {
+      props: { open: true },
+      context: h.context,
+    });
+    const drawer = view.getByRole("dialog", { name: "Initiative context" });
+    expect(document.activeElement).toBe(drawer);
+    const forward = tab(drawer);
+    expect(forward.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(drawer);
+    const back = tab(drawer, { shiftKey: true });
+    expect(back.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(drawer);
     await view.rerender({ open: false });
     expect(document.activeElement).toBe(opener);
     opener.remove();
