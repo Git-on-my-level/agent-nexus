@@ -42,6 +42,13 @@ func selectInboxOption(ctx context.Context, opts handlerOptions, event, p map[st
 		if access && outcome == "rejected" {
 			outcome = "denied"
 		}
+		// Shipped Inbox UI sends generic outcome="answered" alongside an
+		// explicit proposal_index or action. Treat it as non-constraining so
+		// the chosen typed option supplies its outcome, while still rejecting
+		// any conflicting specific outcome (e.g. Deny + outcome="approved").
+		if outcome == "answered" && (index >= 0 || r.Action != "") {
+			outcome = ""
+		}
 		matches := 0
 		var choice askpresentation.Option
 		for i, opt := range options {
@@ -81,7 +88,7 @@ func selectInboxOption(ctx context.Context, opts handlerOptions, event, p map[st
 			return core, errors.New("handoff_actor_id only applies to handoff_loop")
 		}
 		target := ""
-		for _, raw := range []string{r.HandoffActorID, r.NotifyActorID, r.NotifyTargetActorID} {
+		for _, raw := range []string{r.HandoffActorID, r.NotifyActorID} {
 			id := strings.TrimPrefix(strings.TrimSpace(raw), "actor:")
 			if target != "" && id != "" && id != target {
 				return core, errors.New("conflicting handoff actors")
@@ -89,6 +96,9 @@ func selectInboxOption(ctx context.Context, opts handlerOptions, event, p map[st
 			if id != "" {
 				target = id
 			}
+		}
+		if target == "" {
+			target = strings.TrimPrefix(strings.TrimSpace(r.NotifyTargetActorID), "actor:")
 		}
 		if target == "" {
 			return core, errors.New("handoff_actor_id is required for handoff_loop")

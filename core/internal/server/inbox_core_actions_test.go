@@ -47,10 +47,20 @@ func TestInboxCoreAccessOptions(t *testing.T) {
 			status, p = hostHTTP(t, "POST", path+"/decide", human, map[string]any{"proposal_index": 1, "outcome": "approved"})
 			hostStatus(t, status, 400, p)
 		}
-		status, p = hostHTTP(t, "POST", path+"/decide", human, map[string]any{"proposal_index": index})
+		// Shipped Inbox UI sends generic outcome="answered" with proposal_index and label.
+		status, p = hostHTTP(t, "POST", path+"/decide", human, map[string]any{
+			"proposal_index": index,
+			"outcome":        "answered",
+			"response_text":  option["label"],
+		})
 		hostStatus(t, status, 200, p)
 		if inboxDetailThread(t, p)["mailbox"] != "done" || anyString(p["resolved_at"]) == "" {
 			t.Fatal(p)
+		}
+		// Access Core decisions preserve the requester wake (matching /auth/access-requests/{id}/approve|deny).
+		var wakeCount int
+		if err := env.workspace.DB().QueryRow("SELECT count(*) FROM human_attention_answer_wake_batches WHERE target_actor_id=?", agent.ActorID).Scan(&wakeCount); err != nil || wakeCount != 1 {
+			t.Fatalf("expected 1 requester wake batch for %s, got %d (err %v)", agent.ActorID, wakeCount, err)
 		}
 		status, p = hostHTTP(t, "GET", env.server.URL+"/auth/admins", agent.AccessToken, nil)
 		if index == 0 {
@@ -118,6 +128,10 @@ func TestInboxCoreWatcherOptions(t *testing.T) {
 			}
 			body := map[string]any{"action": action}
 			verb := "decide"
+			if action == "retire_loop" {
+				// Shipped Inbox UI posts proposal_index with generic outcome="answered".
+				body = map[string]any{"proposal_index": 0, "outcome": "answered"}
+			}
 			if action == "resolve" {
 				verb = "resolve"
 				body = map[string]any{"reason": "Inspection complete"}
@@ -126,6 +140,8 @@ func TestInboxCoreWatcherOptions(t *testing.T) {
 				status, p = hostHTTP(t, "POST", path+"/decide", f.human.AccessToken, body)
 				hostStatus(t, status, 400, p)
 				body["handoff_actor_id"] = agent.ActorID
+				// A default To: recipient alongside an explicit handoff_actor_id must not conflict.
+				body["to_actor_id"] = "actor:" + f.human.ActorID
 			}
 			status, p = hostHTTP(t, "POST", path+"/"+verb, f.human.AccessToken, body)
 			hostStatus(t, status, 200, p)

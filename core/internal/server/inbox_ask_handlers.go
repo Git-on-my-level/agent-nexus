@@ -348,6 +348,18 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 		}
 		target = handoff
 		target.Mode = "target"
+	} else if coreAction && (req.Action == "approve_access" || req.Action == "deny_access") && strings.ToLower(strings.TrimSpace(req.NotifyMode)) != "none" {
+		requester, found, e := resolveAgentNotificationTarget(r.Context(), opts, requesterActorID, requesterAgentID)
+		if e != nil {
+			writeReadInternalError(w, r, e, "failed to resolve access requester wake target")
+			return
+		}
+		if found {
+			target = requester
+			target.Mode = "original"
+		} else {
+			target = humanAttentionResponseTarget{Mode: "none"}
+		}
 	} else if coreAction || askDelivery == "none" {
 		target = humanAttentionResponseTarget{Mode: "none"}
 	} else {
