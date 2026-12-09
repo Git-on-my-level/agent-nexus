@@ -12842,14 +12842,20 @@ components:
     PossiblyMoot:
       type: object
       required: [flagged, sources]
-      description: "Overtaken by events. Only sources ANX has actually observed count as terminal — a done card, or a PR observed merged or closed through the observation cache. A backlog or ready card, or an open ask, is flagged when at least one linked source is known and every linked source has reached a terminal state (done, cancelled, closed, merged, published, resolved). Linked sources are plan step refs and related_refs, resolved through the batched evidence-backed ref resolution; PR URLs read merged from ingested observations, never a read-time fetch. Context-only refs (documents, topics, boards, threads) neither contribute nor block; any other ref that is unresolved, invisible to the reader or of unknown workflow state withholds the flag entirely. The ask rule uses the phase the brief shows. A card placed in backlog, ready, in_progress, or review is also flagged when its latest live note — the note brief.v1 shows — cites an explicit event ref to an inbox ask or review the reader can see that is already answered, resolved, withdrawn, or expired, including a needs_context answer whose expires_at has passed; a skipped answer is not decided and does not flag. Stored blocked is placed in in_progress and stored in_review is placed in review, so both are eligible. done and cancelled stay closed. The linked-source rule stays on stored backlog and ready. The ask rule can flag with sources still zero. Prose without that ref is ignored. An ask the reader cannot see does not flag and is not named. Never closes anything: the flag only carries evidence so a human or agent can close the card or ask."
+      description: "Overtaken by events. Only sources ANX has actually observed count as terminal — a done card, or a PR observed merged or closed through the observation cache. A backlog or ready card, or an open ask, is flagged when at least one linked source is known and every linked source has reached a terminal state (done, cancelled, closed, merged, published, resolved). Linked sources are plan step refs and related_refs, resolved through the batched evidence-backed ref resolution; PR URLs read merged from ingested observations, never a read-time fetch. Context-only refs (documents, topics, boards, threads) neither contribute nor block; any other ref that is unresolved, invisible to the reader or of unknown workflow state withholds the flag entirely. The ask rule uses the phase the brief shows. A card placed in backlog, ready, in_progress, or review is also flagged when its latest live note — the note brief.v1 shows — cites an explicit event ref to an inbox ask or review the reader can see that is already answered, resolved, withdrawn, or expired, including a needs_context answer whose expires_at has passed; a skipped answer is not decided and does not flag. Stored blocked is placed in in_progress and stored in_review is placed in review, so both are eligible. done and cancelled stay closed. The linked-source rule stays on stored backlog and ready. The ask rule can flag with sources still zero. Prose without that ref is ignored. An ask the reader cannot see does not flag and is not named. An open ask (inbox items, threaded inbox summaries with an open proposal, and brief decisions) is also flagged when a decision made elsewhere overtook it: code subject_decided when its subject card has a human decision note (a message_posted note carrying decided_by, as anx note --decided-by writes) newer than the ask, and code linked_ruling when an active ruling whose source is the ask's event ref was decided after the ask. The subject card is matched by canonical card id, so card:<id>, card:<handle> and retired handle aliases all meet. A note, card, ask or ruling the reader cannot see never flags and is never named. Never closes anything: the flag only carries evidence so a human or agent can close the card or ask."
       properties:
         flagged: {type: boolean}
-        reason: {type: string, description: "Evidence sentence over observed sources only, for example \"all 2 linked sources are merged\", or the code next_ask_decided when that rule is what flagged the card."}
+        reason: {type: string, description: "Evidence sentence over observed sources only, for example \"all 2 linked sources are merged\", the code next_ask_decided when that rule is what flagged the card, or a sentence naming the decision for subject_decided and linked_ruling."}
         sources: {type: integer, description: Number of known linked sources; zero when any linked source is unobserved or of unknown state, which withholds the source rule. The next-ask rule can flag with sources still zero.}
-        code: {type: string, description: "Machine reason. next_ask_decided when the latest note cites a visible inbox ask or review that is already answered, resolved, withdrawn, or expired. Omitted for the linked-source rule."}
+        code:
+          type: string
+          enum: [next_ask_decided, subject_decided, linked_ruling]
+          description: "Machine reason. next_ask_decided when the latest note cites a visible inbox ask or review that is already answered, resolved, withdrawn, or expired. subject_decided when an open ask's subject card has a newer human decision note. linked_ruling when an active ruling citing an open ask as its source was decided after it. Omitted for the linked-source rule."
         ask_ref: {type: string, description: "event ref of the decided ask. Omitted unless code is next_ask_decided. Never set for an ask the reader cannot see."}
-        decided_at: {type: string, format: date-time, description: "When that ask was answered, withdrawn, or expired. Omitted unless code is next_ask_decided."}
+        decided_at: {type: string, format: date-time, description: "When that ask was answered, withdrawn, or expired (next_ask_decided), the decision note was posted (subject_decided), or the ruling was decided (linked_ruling). Omitted for the linked-source rule."}
+        note_ref: {type: string, description: "event ref of the human decision note. Present only when code is subject_decided."}
+        decided_by: {type: string, description: "Who made the decision, as the note's decided_by recorded it. Present only when code is subject_decided."}
+        ruling_ref: {type: string, description: "ruling:<id> of the newer active ruling. Present only when code is linked_ruling."}
     PlanStepDigestList:
       type: object
       required: [items, more]
@@ -14686,6 +14692,7 @@ components:
         snoozed_until: { type: string }
         has_open_proposal: { type: boolean }
         open_inbox_item_id: { type: string, description: "Inbox item id of the open proposal, for POST /inbox/threads/{thread_id}/decide." }
+        possibly_moot: { allOf: [{ $ref: '#/components/schemas/PossiblyMoot' }], description: "Present only when the open proposal was overtaken by a decision made elsewhere (code subject_decided or linked_ruling). Evidence, never a close." }
         stakes:
           oneOf:
             - $ref: '#/components/schemas/InboxStakes'
@@ -16299,6 +16306,7 @@ components:
       type: object
       required: [ref, inbox_item_id, kind, title, requested_by, created_at, age_seconds, decide_by, overdue_for_seconds, blocks, blocks_count, proposals]
       properties:
+        possibly_moot: { allOf: [{ $ref: '#/components/schemas/PossiblyMoot' }], description: "Present only when a decision made elsewhere overtook this ask (code subject_decided or linked_ruling). Evidence, never a close." }
         lint: { $ref: '#/components/schemas/BriefFiledAskLint' }
         why_different: {type: string, description: The filer's explanation of what changed when asking again.}
         lint_waivers:

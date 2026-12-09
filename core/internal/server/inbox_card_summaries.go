@@ -14,6 +14,14 @@ import (
 // Non-card linked sources resolve in a second bounded budget so open asks can
 // carry the possibly-moot flag without widening the card preview budget.
 func enrichInboxCardSummaries(r *http.Request, opts handlerOptions, items []map[string]any) error {
+	if err := enrichInboxLinkedCards(r, opts, items); err != nil {
+		return err
+	}
+	annotateInboxDecisionMoot(r.Context(), opts, items)
+	return nil
+}
+
+func enrichInboxLinkedCards(r *http.Request, opts handlerOptions, items []map[string]any) error {
 	store, ok := opts.primitiveStore.(planStore)
 	if !ok {
 		return nil

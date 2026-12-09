@@ -1,5 +1,20 @@
 # Architectural decisions
 
+## 2026-12-09 — Decision-overtaken asks keyed by canonical card id
+
+An open ask is possibly moot when a decision made elsewhere overtook it:
+`subject_decided` (a newer `decided_by` note on its subject card) or
+`linked_ruling` (a newer active ruling whose source is the ask's event). The
+note index `card_human_decisions` (migration 173) stores the canonical
+`cards.id`, never the ref spelling a writer used: `anx note --decided-by` writes
+`card:<id>` while asks name `card:<handle>`, and the first attempt (#611) never
+matched real data because it compared raw strings. The trigger, its one-time
+backfill and the read side share one resolver (`internal/cardref`: id, then
+normalized handle, then retired alias, plus the note's own card thread). The
+flag merges into the existing `PossiblyMoot` evidence beside linked-source and
+`next_ask_decided` reasons, is computed under the reader's access scope, and is
+never a close.
+
 ## 2026-12-09 — Delivery-aware Waiting and open-ask follow-ups
 
 An answered thread stays in Waiting only while something will still act on it.

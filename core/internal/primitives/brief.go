@@ -368,6 +368,9 @@ func (b *briefBuild) renderAsks(rows []briefAskRow, candidatesTruncated, ownAsk 
 			created: briefEventTime(event, a.CreatedAt),
 		}, payload))
 	}
+	if err := b.annotateDecisionMoot(out, metas); err != nil {
+		return nil, nil, false, err
+	}
 	return out, metas, truncated, nil
 }
 

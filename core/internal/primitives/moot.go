@@ -33,6 +33,11 @@ type PossiblyMoot struct {
 	Code      string `json:"code,omitempty"`
 	AskRef    string `json:"ask_ref,omitempty"`
 	DecidedAt string `json:"decided_at,omitempty"`
+	// NoteRef and DecidedBy name the decision note for subject_decided;
+	// RulingRef names the ruling for linked_ruling. See decision_moot.go.
+	NoteRef   string `json:"note_ref,omitempty"`
+	DecidedBy string `json:"decided_by,omitempty"`
+	RulingRef string `json:"ruling_ref,omitempty"`
 }
 
 // possiblyMootPhases are the parked phases whose cards can be overtaken by
@@ -302,16 +307,27 @@ func nextAskDecidedMoot(text string, asks map[string]citedAsk, now time.Time) Po
 // mergeNextAsk keeps a linked-source flag and adds the ask evidence beside it.
 // When only the ask rule flags, its reason code replaces the empty source reason.
 func mergeNextAsk(base, ask PossiblyMoot) PossiblyMoot {
-	if !ask.Flagged {
+	return MergePossiblyMoot(base, ask)
+}
+
+// MergePossiblyMoot keeps a linked-source flag (its reason and source count)
+// and adds coded evidence beside it: next_ask_decided, subject_decided or
+// linked_ruling. When only the coded rule flags, its reason replaces the empty
+// source reason. An unflagged extra leaves base untouched.
+func MergePossiblyMoot(base, extra PossiblyMoot) PossiblyMoot {
+	if !extra.Flagged {
 		return base
 	}
 	out := base
 	out.Flagged = true
-	out.Code = ask.Code
-	out.AskRef = ask.AskRef
-	out.DecidedAt = ask.DecidedAt
+	out.Code = extra.Code
+	out.AskRef = extra.AskRef
+	out.DecidedAt = extra.DecidedAt
+	out.NoteRef = extra.NoteRef
+	out.DecidedBy = extra.DecidedBy
+	out.RulingRef = extra.RulingRef
 	if !base.Flagged {
-		out.Reason = ask.Reason
+		out.Reason = extra.Reason
 	}
 	return out
 }
