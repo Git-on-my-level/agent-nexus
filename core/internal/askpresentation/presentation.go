@@ -115,15 +115,6 @@ func ProjectReviewLinks(item map[string]any) {
 	item["review_links"] = reviewlinks.Objects(reviewlinks.Effective(item))
 }
 
-// Project copies and maps the presentation fields for a brief decision.
-func Project(dst, src map[string]any) {
-	Copy(dst, src)
-	if refs, ok := src["related_refs"]; ok && refs != nil {
-		dst["related_refs"] = refs
-	}
-	ProjectReviewLinks(dst)
-}
-
 func text(v any, name string, max int, required bool) error {
 	s, ok := v.(string)
 	if !ok || (required && strings.TrimSpace(s) == "") || utf8.RuneCountInString(s) > max {

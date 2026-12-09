@@ -37,6 +37,9 @@ func readAskLintPayload(payload map[string]any, now time.Time) (asklint.Ask, err
 	a := asklint.Ask{Title: get("title"), Body: get("body"), Details: get("details"), Topic: get("topic"),
 		Default: get("default"), WhyDifferent: get("why_different"), ReviewWaived: reviewlinks.ValidWaiver(get("review_links_waived")),
 		Again: payload["again"] == true, Irreversible: asMapValue(payload["stakes"])["irreversible"] == true}
+	a.Situation = firstNonEmpty(get("situation"), get("body"))
+	proposals, _ := normalizeStringSlice(payload["response_proposals"])
+	a.OptionCount = len(proposals)
 	kind := get("kind")
 	strict := kind == "" || kind == "ask" || kind == "approval"
 	if strict {

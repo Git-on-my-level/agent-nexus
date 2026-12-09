@@ -2,7 +2,6 @@ package server
 
 import (
 	contractenums "agent-nexus-contracts-go-client/enums"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -39,14 +38,17 @@ type inboxReplyRequest struct {
 }
 
 type inboxDecideRequest struct {
-	InboxItemID   string `json:"inbox_item_id"`
-	ProposalIndex *int   `json:"proposal_index"`
-	ResponseText  string `json:"response_text"`
-	Outcome       string `json:"outcome"`
-	Note          string `json:"note"`
-	ToActorID     string `json:"to_actor_id"`
-	NotifyMode    string `json:"notify_mode"`
-	RequestKey    string `json:"request_key"`
+	Action         string `json:"action"`
+	HandoffActorID string `json:"handoff_actor_id"`
+	NotifyActorID  string `json:"notify_actor_id"`
+	InboxItemID    string `json:"inbox_item_id"`
+	ProposalIndex  *int   `json:"proposal_index"`
+	ResponseText   string `json:"response_text"`
+	Outcome        string `json:"outcome"`
+	Note           string `json:"note"`
+	ToActorID      string `json:"to_actor_id"`
+	NotifyMode     string `json:"notify_mode"`
+	RequestKey     string `json:"request_key"`
 }
 
 type inboxTransitionRequest struct {
@@ -384,8 +386,7 @@ func handleTransitionInboxThread(w http.ResponseWriter, r *http.Request, opts ha
 
 // handleDecideInboxThread answers the thread's open proposal through POST
 // /inbox/{inbox_id}/respond, so authorization, idempotency, ask batches and
-// the requester wake are exactly the legacy rules. The resolution trigger
-// moves the thread to waiting; it is never resolved here.
+// action selection share a single mutation path.
 func handleDecideInboxThread(w http.ResponseWriter, r *http.Request, opts handlerOptions, store inboxThreadStore, threadID string) {
 	if _, ok := requireHumanPrincipal(w, r, opts); !ok {
 		return
@@ -402,40 +403,31 @@ func handleDecideInboxThread(w http.ResponseWriter, r *http.Request, opts handle
 	}
 	item := strings.TrimSpace(req.InboxItemID)
 	reqKey := strings.TrimSpace(req.RequestKey)
-	if st.OpenInboxItemID == "" || (item != "" && item != st.OpenInboxItemID) {
-		// A replay after the proposal closed still reaches respond, which
-		// returns the original result for the same request_key. When the
-		// caller omitted optional inbox_item_id, recover the recorded item.
-		if item == "" && reqKey != "" {
-			if prev, ok, lerr := store.LookupInboxDecideItem(r.Context(), st.ThreadID, reader, reqKey); lerr == nil && ok {
-				item = prev
-			}
-		}
-		if item == "" || reqKey == "" {
-			writeError(w, http.StatusConflict, "conflict", "the thread has no open proposal with that inbox_item_id")
+	// Resolve retries against their original item even if a newer proposal is open.
+	bound := false
+	if reqKey != "" {
+		previous, found, err := store.LookupInboxDecideItem(r.Context(), st.ThreadID, reader, reqKey)
+		if err != nil {
+			writeInboxThreadError(w, r, err, "failed to look up decide replay")
 			return
 		}
-	} else {
+		if found {
+			if item != "" && item != previous {
+				writeError(w, 409, "idempotency_conflict", "request_key belongs to another proposal")
+				return
+			}
+			item, bound = previous, true
+		}
+	}
+	if !bound {
+		if st.OpenInboxItemID == "" || (item != "" && item != st.OpenInboxItemID) {
+			writeError(w, 409, "conflict", "the thread has no matching open proposal")
+			return
+		}
 		item = st.OpenInboxItemID
 	}
-	text := strings.TrimSpace(req.ResponseText)
-	outcome := strings.TrimSpace(req.Outcome)
-	if req.ProposalIndex != nil {
-		proposals, err := inboxProposalOptions(r.Context(), opts, firstNonEmptyString(st.OpenProposalEventID, st.LatestProposalEventID))
-		if err != nil || *req.ProposalIndex < 0 || *req.ProposalIndex >= len(proposals) {
-			writeError(w, http.StatusBadRequest, "invalid_request", "proposal_index does not name a response option of the open proposal")
-			return
-		}
-		text = proposals[*req.ProposalIndex]
-		if outcome == "" {
-			outcome = "approved"
-		}
-	}
-	if outcome == "" {
-		outcome = "answered"
-	}
-	if note := strings.TrimSpace(req.Note); note != "" {
-		text = strings.TrimSpace(text + "\n\n" + note)
+	if req.ProposalIndex == nil && req.Action == "" && req.Outcome == "" && req.ResponseText != "" {
+		req.Outcome = "answered"
 	}
 	notify := req.NotifyMode
 	if notify == "" && strings.TrimSpace(req.ToActorID) != "" {
@@ -448,7 +440,7 @@ func handleDecideInboxThread(w http.ResponseWriter, r *http.Request, opts handle
 		}
 	}
 	status, body := callRespondInboxItem(r, opts, item, inboxRespondRequest{
-		IdempotencyKey: reqKey, InboxItemID: item, ResponseText: text, Outcome: outcome,
+		IdempotencyKey: reqKey, InboxItemID: item, ResponseText: req.ResponseText, Outcome: req.Outcome, Note: req.Note, ProposalIndex: req.ProposalIndex, Action: req.Action, HandoffActorID: req.HandoffActorID, NotifyActorID: req.NotifyActorID,
 		NotifyMode: notify, NotifyTargetActorID: strings.TrimPrefix(strings.TrimSpace(req.ToActorID), "actor:"),
 	})
 	if status < 200 || status >= 300 {
@@ -456,17 +448,4 @@ func handleDecideInboxThread(w http.ResponseWriter, r *http.Request, opts handle
 		return
 	}
 	writeInboxThreadResult(w, r, opts, store, http.StatusOK, st.ThreadID)
-}
-
-func inboxProposalOptions(ctx context.Context, opts handlerOptions, eventID string) ([]string, error) {
-	if eventID == "" {
-		return nil, primitives.ErrNotFound
-	}
-	event, err := opts.primitiveStore.GetEvent(ctx, eventID)
-	if err != nil {
-		return nil, err
-	}
-	payload, _ := event["payload"].(map[string]any)
-	list, _ := extractStringSlice(payload["response_proposals"])
-	return list, nil
 }

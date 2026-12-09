@@ -1,6 +1,7 @@
 package primitives
 
 import (
+	"agent-nexus-core/internal/askpresentation"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -13,14 +14,16 @@ import (
 )
 
 type watcherRecoveryMember struct {
-	Card     string   `json:"card_id"`
-	Thread   string   `json:"thread_id"`
-	Reason   string   `json:"reason"`
-	Evidence []string `json:"evidence,omitempty"`
+	Card     string         `json:"card_id"`
+	Thread   string         `json:"thread_id"`
+	Reason   string         `json:"reason"`
+	Evidence []string       `json:"evidence,omitempty"`
+	Facts    map[string]any `json:"facts,omitempty"`
 }
 
 type watcherRecoveryChange struct {
 	recipient, detachedRecipient, detachedAsk string
+	facts                                     map[string]any
 	member                                    *watcherRecoveryMember
 }
 
@@ -132,11 +135,19 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 	if len(visible) > 0 {
 		title := "Restore reliable runs for these loops?"
 		situation := strings.Join(reasons, "\n")
-		proposals := []string{"Fix the affected loops and resume reliable runs", "Hand off the affected loops to an active owner"}
+		options := askpresentation.WatcherOptions()
+		proposals := askpresentation.Labels(options)
+		evidence := make([]map[string]any, 0, len(visible))
+		loopFacts := make([]map[string]any, 0, len(visible))
+		for _, m := range visible {
+			evidence = append(evidence, map[string]any{"label": "card:" + m.Card, "ref": "card:" + m.Card})
+			if m.Facts != nil {
+				loopFacts = append(loopFacts, m.Facts)
+			}
+		}
 		if len(visible) == 1 {
 			title = fmt.Sprintf("Restore reliable runs of %q?", names[0])
 			situation = visible[0].Reason
-			proposals = []string{"Fix the loop and resume reliable runs", "Hand off the loop to an active owner"}
 		}
 		lead := visible[0]
 		event, err := s.AppendEvent(scoped, actors.SystemActorID, map[string]any{
@@ -144,9 +155,9 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 			"payload": map[string]any{
 				"kind": "ask", "title": title, "subject_ref": "card:" + lead.Card,
 				"requester_actor_id": actors.SystemActorID, "recipient_actor_id": recipient,
-				"response_proposals": proposals, "situation": situation,
+				"response_proposals": proposals, "evidence": evidence, "options": options, "execution_mode": "core_action", "situation": situation, "loop_facts": loopFacts,
 				"impact":              "The affected loops cannot provide reliable follow-through until they recover.",
-				"recommendation":      map[string]any{"action": proposals[0], "why": "Restore follow-through or explicitly end the monitoring expectation."},
+				"recommendation":      map[string]any{"action": proposals[1], "why": "Allow time for recovery while preserving the loop."},
 				"watcher_health_kind": "recover", "watcher_recovery_members": visible,
 			},
 		})

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"agent-nexus-core/internal/askpresentation"
 	"context"
 	"errors"
 	"net/http"
@@ -318,6 +319,9 @@ func enrichAccessRequestInboxItem(ctx context.Context, opts handlerOptions, item
 }
 
 func applyAccessRequestInboxMetadata(item map[string]any, request primitives.AccessRequest) {
+	item["decide_by"] = request.ExpiresAt
+	item["execution_mode"] = "core_action"
+	item["options"] = askpresentation.OptionsFor(map[string]any{"response_proposals": item["response_proposals"]}, false, true)
 	item["allowed_response_outcomes"] = []any{"approved", "rejected"}
 	item["access_request_id"] = request.ID
 	item["requested_grant"] = request.Grant

@@ -3569,19 +3569,23 @@ Inputs:
   Required:
   - path `inbox_id`
   Optional:
+  - body `action` (string)
   - body `actor_id` (string)
   - body `answers` (list<any>)
+  - body `handoff_actor_id` (string)
   - body `idempotency_key` (string)
   - body `inbox_item_id` (string)
+  - body `notify_actor_id` (string)
   - body `notify_mode` (string)
   - body `notify_target_actor_id` (string)
   - body `notify_target_agent_id` (string)
-  - body `outcome` (string)
+  - body `outcome` (any|string)
   - body `partial` (boolean)
+  - body `proposal_index` (integer)
   - body `related_refs` (list<any>)
   - body `response_text` (string)
   - body `skip_reason` (string)
-  Enum values: notify_mode: none, original, replacement; outcome: acknowledged, answered, approved, needs_context, rejected, resolved, skipped
+  Enum values: notify_mode: none, original, replacement
 
 CLI flags (`inbox respond`):
   --inbox-item-id <id>    Inbox item id or list alias (see `debug inbox list`).

@@ -1,6 +1,7 @@
 package primitives
 
 import (
+	"agent-nexus-core/internal/askpresentation"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -13,8 +14,8 @@ import (
 // applyAskTaskOutcomeTx records the decision on the canonical card in the same
 // transaction as its response claim. Legacy non-card requests stay readable.
 func (s *Store) applyAskTaskOutcomeTx(ctx context.Context, tx *accessTx, actor, askID string, response map[string]any) (map[string]any, error) {
-	var raw, askHandle string
-	if err := tx.QueryRowContext(ctx, `SELECT payload_json,COALESCE(handle,'') FROM events WHERE id=? AND type='human_attention_requested'`, askID).Scan(&raw, &askHandle); err != nil {
+	var raw, askHandle, creator string
+	if err := tx.QueryRowContext(ctx, `SELECT payload_json,COALESCE(handle,''),COALESCE(actor_id,'') FROM events WHERE id=? AND type='human_attention_requested'`, askID).Scan(&raw, &askHandle, &creator); err != nil {
 		return nil, err
 	}
 	var wrapper map[string]any
@@ -22,6 +23,9 @@ func (s *Store) applyAskTaskOutcomeTx(ctx context.Context, tx *accessTx, actor, 
 		return nil, err
 	}
 	ask := asMapValue(wrapper["payload"])
+	if askpresentation.IsWatcher(creator, ask) {
+		return nil, s.applyWatcherActionTx(ctx, tx, askID, actor, ask, response)
+	}
 	if expires := anyStringValue(ask["expires_at"]); expires != "" {
 		at, e := time.Parse(time.RFC3339Nano, expires)
 		if e != nil {

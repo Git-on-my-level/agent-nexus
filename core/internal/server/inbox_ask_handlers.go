@@ -37,6 +37,12 @@ type inboxRespondAnswer struct {
 }
 
 type inboxRespondRequest struct {
+	ProposalIndex  *int   `json:"proposal_index,omitempty"`
+	Action         string `json:"action,omitempty"`
+	HandoffActorID string `json:"handoff_actor_id,omitempty"`
+	NotifyActorID  string `json:"notify_actor_id,omitempty"`
+	Note           string `json:"note,omitempty"`
+
 	IdempotencyKey      string               `json:"idempotency_key"`
 	ActorID             string               `json:"actor_id"`
 	InboxItemID         string               `json:"inbox_item_id"`
@@ -57,6 +63,12 @@ type inboxRespondRequest struct {
 // requests have always hashed, so replays of requests sent before batch
 // answers existed still match.
 type inboxRespondRequestCore struct {
+	ProposalIndex  *int   `json:"proposal_index,omitempty"`
+	Action         string `json:"action,omitempty"`
+	HandoffActorID string `json:"handoff_actor_id,omitempty"`
+	NotifyActorID  string `json:"notify_actor_id,omitempty"`
+	Note           string `json:"note,omitempty"`
+
 	IdempotencyKey      string   `json:"idempotency_key"`
 	ActorID             string   `json:"actor_id"`
 	InboxItemID         string   `json:"inbox_item_id"`
@@ -70,7 +82,7 @@ type inboxRespondRequestCore struct {
 }
 
 func (r inboxRespondRequest) core() inboxRespondRequestCore {
-	return inboxRespondRequestCore{
+	return inboxRespondRequestCore{ProposalIndex: r.ProposalIndex, Action: r.Action, HandoffActorID: r.HandoffActorID, NotifyActorID: r.NotifyActorID, Note: r.Note,
 		IdempotencyKey:      r.IdempotencyKey,
 		ActorID:             r.ActorID,
 		InboxItemID:         r.InboxItemID,
@@ -147,16 +159,11 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 	}
 
 	responseText := strings.TrimSpace(req.ResponseText)
-	if err := schema.ValidateEnum(opts.contract, "human_attention_response_outcome", req.Outcome); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
-		return
-	}
-	if responseText == "" {
-		writeError(w, http.StatusBadRequest, "invalid_request", "response_text is required")
-		return
-	}
 	var hygiene markdownHygieneCollector
-	if !hygiene.normalizeField(w, "response_text", &responseText) {
+	if req.Note != "" && !hygiene.normalizeField(w, "note", &req.Note) {
+		return
+	}
+	if responseText != "" && !hygiene.normalizeField(w, "response_text", &responseText) {
 		return
 	}
 	responseText = strings.TrimSpace(responseText)
@@ -303,12 +310,45 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 	// delivery server-side. The answer stays recorded and visible; no wake is
 	// resolved, queued, or flushed for it, even when the human passes an
 	// explicit notify target.
-	askDelivery := strings.TrimSpace(anyString(itemPayload["delivery"]))
-	if askDelivery == "" {
-		askDelivery = askDeliveryModeFromSourceEvent(r.Context(), opts, strings.TrimSpace(anyString(itemPayload["source_event_id"])))
+	source, err := opts.primitiveStore.GetEvent(r.Context(), sourceEventID)
+	if err != nil {
+		writeInboxThreadError(w, r, err, "failed to read source proposal")
+		return
 	}
+	sourcePayload, _ := source["payload"].(map[string]any)
+	coreAction, err := selectInboxOption(r.Context(), opts, source, sourcePayload, &req)
+	if errors.Is(err, errOptionSource) {
+		writeReadInternalError(w, r, err, "failed to read proposal type")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
+	responseText = strings.TrimSpace(req.ResponseText)
+	if responseText == "" {
+		writeError(w, 400, "invalid_request", "response_text is required")
+		return
+	}
+	if err = schema.ValidateEnum(opts.contract, "human_attention_response_outcome", req.Outcome); err != nil {
+		writeError(w, 400, "invalid_request", err.Error())
+		return
+	}
+	askDelivery := firstNonEmptyString(sourcePayload["delivery"], itemPayload["delivery"])
 	var target humanAttentionResponseTarget
-	if askDelivery == "none" {
+	if coreAction && req.Action == "handoff_loop" {
+		handoff, found, e := resolveAgentNotificationTarget(r.Context(), opts, req.HandoffActorID, "")
+		if e != nil {
+			writeReadInternalError(w, r, e, "failed to resolve handoff agent")
+			return
+		}
+		if !found {
+			writeError(w, 400, "invalid_request", "handoff_actor_id must name an active agent")
+			return
+		}
+		target = handoff
+		target.Mode = "target"
+	} else if coreAction || askDelivery == "none" {
 		target = humanAttentionResponseTarget{Mode: "none"}
 	} else {
 		var ok bool
@@ -361,6 +401,9 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 		},
 		"provenance": eventProvenance(),
 	}
+	if coreAction {
+		responseEvent["payload"].(map[string]any)["action"] = req.Action
+	}
 	if req.SkipReason != "" {
 		responseEvent["payload"].(map[string]any)["skip_reason"] = strings.TrimSpace(req.SkipReason)
 	}
@@ -404,7 +447,11 @@ func handleRespondInboxItem(w http.ResponseWriter, r *http.Request, opts handler
 		if writePrimitiveQuotaViolationError(w, err) || writeGrantPolicyError(w, err) {
 			return
 		}
-		if errors.Is(err, primitives.ErrInvalidAccessDecision) || errors.Is(err, auth.ErrInvalidRequest) || errors.Is(err, auth.ErrAgentNotFound) {
+		if errors.Is(err, primitives.ErrAccessRequestExpired) {
+			writeError(w, 409, "conflict", "access request expired")
+			return
+		}
+		if errors.Is(err, primitives.ErrInvalidWatcherDecision) || errors.Is(err, primitives.ErrInvalidAccessDecision) || errors.Is(err, auth.ErrInvalidRequest) || errors.Is(err, auth.ErrAgentNotFound) {
 			writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 			return
 		}

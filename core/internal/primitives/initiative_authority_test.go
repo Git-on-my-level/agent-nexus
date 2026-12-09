@@ -131,7 +131,7 @@ func TestInitiativeLifecycleFeedTargetAndPrivacy(t *testing.T) {
 		t.Fatal(err)
 	}
 	fact := promote["over_target"].(map[string]any)
-	if fact["count"] != 1 || fact["target"] != 0 || len(fact["next_actions"].([]map[string]any)) != 1 {
+	if fact["count"] != 1 || fact["target"] != 0 || fact["next_actions"] != nil {
 		t.Fatal(promote)
 	}
 	event := promote["event"].(map[string]any)
