@@ -30,7 +30,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
     bind:this={dialog}
-    class="ui-fade-in fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh] outline-none"
+    class="ui-fade-in fixed inset-0 z-50 flex items-start justify-center bg-scrim px-4 pt-[12vh] outline-none"
     role="dialog"
     aria-modal="true"
     aria-label={title}

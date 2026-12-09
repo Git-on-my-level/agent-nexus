@@ -1215,7 +1215,7 @@
 
 {#if trayOpen}
   <div
-    class="fixed inset-0 z-50 bg-black/60 md:hidden"
+    class="fixed inset-0 z-50 bg-scrim md:hidden"
     role="presentation"
     onclick={(event) => {
       if (event.target === event.currentTarget) closeTray();
