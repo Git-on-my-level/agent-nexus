@@ -116,6 +116,17 @@ func readRecoveryPinStatus(ctx context.Context, q queryRower, phase2 bool) (Reco
 			return status, err
 		}
 	}
+	if !migrated {
+		// checkPrePhase2Format treats the compression schema as Phase 2 even
+		// when this ledger row was never recorded. A partial install can
+		// create the table without the version, and pin-recovery then refuses
+		// to record a pin. Startup must use the same signal or the workspace
+		// can neither pin nor boot.
+		migrated, err = sqliteTableExists(ctx, q, "storage_compression_state")
+		if err != nil {
+			return status, err
+		}
+	}
 	// A brand-new or interrupted first boot has not recorded the Release A
 	// private-access index, so it has no established data to roll back to.
 	releaseA, err := sqliteTableExists(ctx, q, "ra_private_migration")

@@ -257,6 +257,16 @@ func TestPinRecoveryRejectsPhase2Workspace(t *testing.T) {
 	root := establishedPinWorkspace(t)
 	writePinBundle(t, root, root, PrePhase2RecoveryPath(root))
 	execPinDB(t, root, `CREATE TABLE storage_compression_state(class TEXT PRIMARY KEY)`)
+	// The schema table without the ledger row is already Phase 2 to
+	// pin-recovery. Startup must agree, or the gate waits for a pin that
+	// cannot be recorded.
+	status := pinStatus(t, root, true)
+	if status.Required || status.Reason != "phase2-applied" {
+		t.Fatalf("partial phase 2 status = %+v", status)
+	}
+	if err := enforcePin(t, root, true); err != nil {
+		t.Fatalf("partial phase 2 blocks startup: %v", err)
+	}
 	if _, err := pinRecovery(t, root, false); err == nil || !strings.Contains(err.Error(), "pin recovery before upgrading") {
 		t.Fatalf("pin on a Phase 2 workspace: %v", err)
 	}

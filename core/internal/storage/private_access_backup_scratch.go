@@ -7,11 +7,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/klauspost/compress/zstd"
 )
+
+// errBackupScratchNotPrivate is the privacy failure for a scratch path this
+// process must not use. Callers may fall back to a new directory; other
+// errors are returned as-is.
+var errBackupScratchNotPrivate = errors.New("backup verification scratch directory must be private")
 
 const (
 	privateAccessBackupTempEnv = "ANX_BACKUP_VERIFY_TMPDIR"
@@ -39,27 +43,22 @@ func inflatePrivateAccessBackup(ctx context.Context, path, base string, freeByte
 	if err != nil {
 		return "", nil, fmt.Errorf("resolve backup verification scratch volume: %w", err)
 	}
-	dir := filepath.Join(base, fmt.Sprintf("anx-backup-verification-%d", os.Geteuid()))
-	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-		return "", nil, err
-	}
-	info, err := os.Lstat(dir)
+	dir, ephemeral, err := preparePrivateAccessBackupScratch(base)
 	if err != nil {
 		return "", nil, err
-	}
-	if !info.IsDir() || (runtime.GOOS != "windows" && info.Mode().Perm() != 0700) {
-		return "", nil, errors.New("backup verification scratch directory must be private")
 	}
 	// Serialize verifiers on this scratch path. The kernel releases the lock
 	// on process exit, so the next verifier can remove a SIGKILL orphan.
 	lease, err := acquireScopeProcessLock(filepath.Join(dir, ".lock"))
 	if err != nil {
+		removePrivateAccessBackupScratch(dir, ephemeral)
 		return "", nil, fmt.Errorf("lock backup verification scratch directory: %w", err)
 	}
 	raw := filepath.Join(dir, privateAccessBackupTempDB)
 	cleanup := func() {
 		_ = os.Remove(raw)
 		_ = lease.Close()
+		removePrivateAccessBackupScratch(dir, ephemeral)
 	}
 	keep := false
 	defer func() {
@@ -122,6 +121,11 @@ func inflatePrivateAccessBackup(ctx context.Context, path, base string, freeByte
 	if err != nil {
 		return "", nil, err
 	}
+	if err := securePrivateAccessBackupPayload(raw); err != nil {
+		_ = file.Close()
+		_ = os.Remove(raw)
+		return "", nil, err
+	}
 	decoded := privateAccessBackupReader{ctx, reader}
 	_, copyErr := io.CopyN(file, decoded, size)
 	if err := errors.Join(copyErr, file.Close()); err != nil {
@@ -138,4 +142,59 @@ func inflatePrivateAccessBackup(ctx context.Context, path, base string, freeByte
 func privateAccessBackupSpaceError(free int64) error {
 	return fmt.Errorf("insufficient scratch space for backup verification: %d bytes free; need the uncompressed SQLite payload plus 8 GiB (set %s to a larger volume)",
 		free, privateAccessBackupTempEnv)
+}
+
+// preparePrivateAccessBackupScratch returns a directory owned by the current
+// user that other accounts cannot read. Mode 0700 does not prove ownership,
+// and on Windows os.Geteuid is always -1, so the predictable name is per
+// user and a path this user does not own is not used. Verification continues
+// in a unique directory on the same volume; a pre-created path cannot block
+// pinning or receive the decoded database.
+func preparePrivateAccessBackupScratch(base string) (string, bool, error) {
+	name, err := privateAccessBackupScratchName()
+	if err != nil {
+		return "", false, err
+	}
+	dir := filepath.Join(base, name)
+	err = os.Mkdir(dir, 0700)
+	if err == nil {
+		// Umask can clear owner bits. The directory is empty and ours.
+		if err := os.Chmod(dir, 0700); err != nil {
+			_ = os.Remove(dir)
+			return "", false, err
+		}
+	} else if !errors.Is(err, os.ErrExist) {
+		return "", false, err
+	}
+	if err := securePrivateAccessBackupScratch(dir); err != nil {
+		if !errors.Is(err, errBackupScratchNotPrivate) {
+			return "", false, err
+		}
+		return fallbackPrivateAccessBackupScratch(base)
+	}
+	return dir, false, nil
+}
+
+func fallbackPrivateAccessBackupScratch(base string) (string, bool, error) {
+	dir, err := os.MkdirTemp(base, "anx-backup-verification-")
+	if err != nil {
+		return "", false, err
+	}
+	if err := os.Chmod(dir, 0700); err != nil {
+		_ = os.Remove(dir)
+		return "", false, err
+	}
+	if err := securePrivateAccessBackupScratch(dir); err != nil {
+		_ = os.Remove(dir)
+		return "", false, err
+	}
+	return dir, true, nil
+}
+
+func removePrivateAccessBackupScratch(dir string, ephemeral bool) {
+	if !ephemeral {
+		return
+	}
+	_ = os.Remove(filepath.Join(dir, ".lock"))
+	_ = os.Remove(dir)
 }

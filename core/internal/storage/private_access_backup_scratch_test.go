@@ -63,6 +63,11 @@ func TestPrivateAccessBackupScratchSpacePreflight(t *testing.T) {
 			if !strings.HasPrefix(raw, canonicalDir+string(filepath.Separator)) {
 				t.Fatalf("decompressed outside the configured volume: %s", raw)
 			}
+			name, err := privateAccessBackupScratchName()
+			scopeMust(t, err)
+			if filepath.Dir(raw) != filepath.Join(canonicalDir, name) {
+				t.Fatalf("decoded database %s is not in the private scratch directory", raw)
+			}
 			got, err := os.ReadFile(raw)
 			scopeMust(t, err)
 			if !bytes.Equal(got, payload) {
@@ -70,6 +75,93 @@ func TestPrivateAccessBackupScratchSpacePreflight(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPrivateAccessBackupScratchDoesNotUseUnprivateDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix permission bits")
+	}
+	path, payload := privateAccessCompressedFixture(t)
+	name, err := privateAccessBackupScratchName()
+	scopeMust(t, err)
+	if name == "anx-backup-verification--1" || strings.ContainsAny(name, `/\`) {
+		t.Fatalf("scratch name %q is shared across accounts", name)
+	}
+	inflate := func(t *testing.T, base string) string {
+		t.Helper()
+		raw, cleanup, err := inflatePrivateAccessBackup(context.Background(), path, base, func(string) (int64, error) {
+			return privateAccessBackupMargin + int64(len(payload)), nil
+		})
+		t.Cleanup(func() {
+			if cleanup != nil {
+				cleanup()
+			}
+		})
+		scopeMust(t, err)
+		got, err := os.ReadFile(raw)
+		scopeMust(t, err)
+		if !bytes.Equal(got, payload) {
+			t.Fatal("decoded payload changed")
+		}
+		if err := securePrivateAccessBackupScratch(filepath.Dir(raw)); err != nil {
+			t.Fatalf("decoded database directory is not private: %v", err)
+		}
+		info, err := os.Lstat(raw)
+		scopeMust(t, err)
+		if info.Mode().Perm() != 0600 {
+			t.Fatalf("decoded database mode = %o", info.Mode().Perm())
+		}
+		return raw
+	}
+	t.Run("group readable", func(t *testing.T) {
+		base, err := filepath.EvalSymlinks(t.TempDir())
+		scopeMust(t, err)
+		poisoned := filepath.Join(base, name)
+		scopeMust(t, os.Mkdir(poisoned, 0755))
+		marker := filepath.Join(poisoned, "marker")
+		scopeMust(t, os.WriteFile(marker, []byte("keep"), 0644))
+		raw := inflate(t, base)
+		if filepath.Dir(raw) == poisoned {
+			t.Fatal("decoded database written into a non-private scratch directory")
+		}
+		if _, err := os.Stat(filepath.Join(poisoned, privateAccessBackupTempDB)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("non-private scratch received a database: %v", err)
+		}
+		got, err := os.ReadFile(marker)
+		scopeMust(t, err)
+		if string(got) != "keep" {
+			t.Fatalf("poisoned scratch marker = %q", got)
+		}
+	})
+	t.Run("symlink", func(t *testing.T) {
+		base, err := filepath.EvalSymlinks(t.TempDir())
+		scopeMust(t, err)
+		outside := filepath.Join(base, "outside")
+		scopeMust(t, os.Mkdir(outside, 0700))
+		scopeMust(t, os.Symlink(outside, filepath.Join(base, name)))
+		raw := inflate(t, base)
+		if filepath.Dir(raw) == outside {
+			t.Fatal("decoded database written through a scratch symlink")
+		}
+		if _, err := os.Stat(filepath.Join(outside, privateAccessBackupTempDB)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("symlink target received a database: %v", err)
+		}
+	})
+	t.Run("planted file", func(t *testing.T) {
+		base, err := filepath.EvalSymlinks(t.TempDir())
+		scopeMust(t, err)
+		planted := filepath.Join(base, name)
+		scopeMust(t, os.WriteFile(planted, []byte("planted"), 0644))
+		raw := inflate(t, base)
+		if raw == planted {
+			t.Fatal("decoded database replaced a planted scratch path")
+		}
+		got, err := os.ReadFile(planted)
+		scopeMust(t, err)
+		if string(got) != "planted" {
+			t.Fatalf("planted file = %q", got)
+		}
+	})
 }
 
 func TestPrivateAccessBackupScratchSignalCleanup(t *testing.T) {
