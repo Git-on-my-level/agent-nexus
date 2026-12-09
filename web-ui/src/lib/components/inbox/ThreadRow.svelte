@@ -2,7 +2,10 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import { parseAgentIdentity } from "$lib/agentIdentity.js";
   import { mailboxLabel, relTime, rowMeta } from "$lib/inboxThreadModel.js";
+  import { onDestroy } from "svelte";
   import { inboxContext } from "./inboxContext.js";
+
+  const WARM_DELAY_MS = 80;
 
   /** @type {{ row: any, now: number }} */
   let { row, now } = $props();
@@ -39,6 +42,20 @@
     reopen: { icon: "inboxIn", label: "Reopen" },
   };
 
+  // Warm the thread once the pointer or focus rests on its row, so opening
+  // it paints at once. A pass-through never starts a request.
+  let warmTimer;
+  function warm() {
+    if (ghost || selected) return;
+    clearTimeout(warmTimer);
+    warmTimer = setTimeout(() => store.prefetchDetail(row.key), WARM_DELAY_MS);
+  }
+  function cool() {
+    clearTimeout(warmTimer);
+    store.cancelPrefetch(row.key);
+  }
+  onDestroy(() => clearTimeout(warmTimer));
+
   function quickAction(kind, event) {
     if (kind === "snooze")
       openMenu("snooze", event.currentTarget, { key: row.key, align: "right" });
@@ -62,6 +79,10 @@
     type="button"
     aria-current={selected ? "true" : undefined}
     onclick={() => store.select(row.key)}
+    onpointerenter={(event) => event.pointerType === "mouse" && warm()}
+    onpointerleave={cool}
+    onfocus={warm}
+    onblur={cool}
   >
     <span class="thread-row-gutter">
       {#if meta.dot}<i class="dot {meta.dot}" aria-hidden="true"></i>{/if}

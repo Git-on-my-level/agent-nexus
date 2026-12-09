@@ -74,6 +74,16 @@ vi.mock("$lib/coreClient", () => ({
 }));
 
 import DocsListPage from "../../src/routes/o/[organization]/w/[workspace]/docs/+page.svelte";
+import { readerScopeKey } from "../../src/lib/readerScope.js";
+import {
+  clearWorkspaceViews,
+  readWorkspaceView,
+  writeWorkspaceView,
+} from "../../src/lib/workspaceViewCache.js";
+
+function docsViewKey() {
+  return `${readerScopeKey()}:docs:${JSON.stringify([["active"], ""])}`;
+}
 
 function doc(id, title, extra = {}) {
   return {
@@ -95,6 +105,7 @@ async function submitSearch(query) {
 
 afterEach(() => {
   cleanup();
+  clearWorkspaceViews();
   vi.clearAllMocks();
 });
 
@@ -180,6 +191,43 @@ describe("docs list search", () => {
     expect(
       screen.getByText("Confirmed the rollout plan with the platform team."),
     ).toBeTruthy();
+  });
+
+  it.each([401, 403])(
+    "revokes the visible docs snapshot on %s",
+    async (status) => {
+      writeWorkspaceView(docsViewKey(), {
+        documents: [doc("secret", "Quarterly plan")],
+      });
+      coreClientMock.listDocuments.mockRejectedValue(
+        Object.assign(new Error("denied"), { status }),
+      );
+
+      render(DocsListPage);
+
+      await waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toMatch(/denied/);
+      });
+      expect(screen.queryByText("Quarterly plan")).toBeNull();
+      expect(readWorkspaceView(docsViewKey())).toBeNull();
+    },
+  );
+
+  it("keeps the docs snapshot when a reload fails without a denial", async () => {
+    writeWorkspaceView(docsViewKey(), {
+      documents: [doc("kept", "Runbook")],
+    });
+    coreClientMock.listDocuments.mockRejectedValue(new Error("Offline"));
+
+    render(DocsListPage);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toMatch(/Offline/);
+    });
+    expect(screen.getByText("Runbook")).toBeTruthy();
+    expect(readWorkspaceView(docsViewKey())?.documents[0].title).toBe(
+      "Runbook",
+    );
   });
 
   it("renders a non-URL source as plain text without a link", async () => {

@@ -61,8 +61,7 @@
       : null,
   );
 
-  const wsCount = (key) =>
-    key === "all" ? store.counts.inbox : store.countFor("inbox", key);
+  const wsCount = (key) => store.countFor("inbox", key);
   const asleep = (key) => store.perWorkspace[key]?.source === "cached";
 </script>
 
