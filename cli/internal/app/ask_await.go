@@ -62,9 +62,16 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 		if errors.Is(awaitCtx.Err(), context.DeadlineExceeded) {
 			return nil, errnorm.New(errnorm.KindNetwork, "timeout", "await timed out")
 		}
-		return nil, err
+		// A visible ask need not belong to this reader. Subscriptions and
+		// delivery receipts remain requester-only; the stream independently
+		// authorizes read access, including revocation since the initial GET.
+		var remote *errnorm.Error
+		if !errors.As(err, &remote) || (remote.Code != "not_found" && remote.Code != "agent_required") {
+			return nil, err
+		}
+	} else {
+		subscription = anyString(commandResultBody(sub)["id"])
 	}
-	subscription = anyString(commandResultBody(sub)["id"])
 	backoff := 250 * time.Millisecond
 	for streamCtx.Err() == nil {
 		// Token refresh stays inside the await deadline; a hung refresh must
