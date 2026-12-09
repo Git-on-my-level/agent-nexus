@@ -16,6 +16,10 @@
     "milliseconds": 3549
   },
   {
+    "key": "GET /agent-inbox/subscriptions",
+    "milliseconds": 1000
+  },
+  {
     "key": "GET /agent-notifications",
     "milliseconds": 3548
   },

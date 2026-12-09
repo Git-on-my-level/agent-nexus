@@ -68,7 +68,12 @@ type PresencePatch struct {
 	Note    *string
 	SetNote bool
 }
-type Identity struct{ AgentID, ActorID, HostID, HostSlug, HostDisplay, Name, Handle, DisplayName, Kind, Adapter, RevokedAt, BridgeCheckedInAt, BridgeExpiresAt, ArchivedAt, ArchivedReason, LastUsedAt string }
+type Identity struct {
+	AgentID, ActorID, HostID, HostSlug, HostDisplay, Name, Handle, DisplayName, Kind, Adapter, RevokedAt, BridgeCheckedInAt, BridgeExpiresAt, ArchivedAt, ArchivedReason, LastUsedAt string
+	// WebhookOnline: an unrevoked, unarchived, non-excluded agent has an
+	// enabled standing wake webhook. It never implies bridge presence.
+	WebhookOnline bool
+}
 type IdentitySource interface {
 	ResolveAgent(context.Context, string) (Identity, error)
 	ListAgents(context.Context) ([]Identity, error)

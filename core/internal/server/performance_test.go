@@ -279,6 +279,10 @@ func newPerformanceEnv(t *testing.T) performanceEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The measured agent's standing wake webhook gives the list a real row.
+	if _, err = db.ExecContext(ctx, `INSERT INTO ask_subscriptions(id,actor_id,ask_id,kind,label,endpoint,created_at) VALUES('scale-wake-webhook',?,'','webhook','scale wake','https://hooks.example.com/scale',?)`, agent.ActorID, perfguard.Timestamp); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = ps.AppendEvent(ctx, owner.ActorID, map[string]any{"id": "scale-task-ask", "type": "human_attention_requested", "thread_id": threadID, "refs": []string{"card:" + cardID}, "payload": map[string]any{"subject_ref": "card:" + cardID, "requester_actor_id": agent.ActorID}}); err != nil {
 		t.Fatal(err)
 	}

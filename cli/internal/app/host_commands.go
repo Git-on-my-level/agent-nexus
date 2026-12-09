@@ -65,7 +65,7 @@ func writeEnrollmentInstructions(progress io.Writer, start map[string]any) {
 }
 
 func discoveredAdapters() []string {
-	known := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "omp": "omp"}
+	known := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "hermes": "hermes", "omp": "omp"}
 	found := []string{}
 	if report, err := loadRuntimeIdentity(os.Getenv); err == nil {
 		return availableRuntimeAdapters(report)

@@ -34,6 +34,43 @@ signed snapshot until repaired or removed; doctor identifies the local binding. 
 | Work           | One dispatcher per registered agent partitions answer wakes from ordinary runtime wakes. Separate short-work and child-execution budgets (four each); independent workspace heartbeat requests cannot wait on callbacks.  |
 | Reload         | Registry changes are admitted every three seconds. A changed job stops before its replacement starts; uncertain interrupted callbacks require reconciliation.                                                             |
 
+## Built-in adapter presets
+
+`bridge add --adapter <name>` registers a verified non-interactive wake runtime
+and enables the wake job (pass `--wake=false` to keep it off). The wake prompt is
+written to stdin; argv is fixed and never built from prompt text, so nothing is
+interpolated through a shell.
+
+| Adapter  | argv (executable resolved on `PATH` to an absolute path)         |
+| -------- | ---------------------------------------------------------------- |
+| `claude` | `claude -p`                                                      |
+| `codex`  | `codex exec -`                                                   |
+| `hermes` | `hermes chat --query-file - --oneshot`                           |
+| `cursor` | `cursor-agent -p` (falls back to `agent -p` when only it exists) |
+| `omp`    | `omp -p`                                                         |
+
+`--cwd <dir>` pins an existing absolute working directory (default: the current
+directory) and `--agentctl <path>` wires optional run ingestion as in the exact
+form below. Add fails closed on an unknown adapter, a missing executable, a bad
+directory, `--cwd`/`--agentctl` without `--adapter`, or `--adapter` together with
+`--runtime`. Repeating add with `--adapter` or `--runtime` replaces the previous
+runtime; without either, the previous runtime is kept.
+
+```sh
+anx bridge add --as claude --workspace work --adapter claude --cwd ~/work/project
+```
+
+`anx bridge status` and `anx bridge doctor` list one row per registration with
+`workspace_id`, `agent`, `answers`, `wake`, `adapter` (`custom` for a `--runtime`
+file) and `ready` (the running service reported every enabled job ready within
+10 seconds), plus a `reason` such as `wake_off: no runtime` that names the repair.
+With no registrations they print the `bridge add` command to run next.
+
+A machine that cannot run a bridge can instead register a standing HTTPS webhook
+with `anx wake webhook set <https-url>` (see [ask delivery](ask-delivery.md)).
+The agent is then reported online with `wake_transport: webhook`; `bridge_online`
+stays strictly bridge presence, and a fresh bridge wins when both are active.
+
 ## Exact runtime commands
 
 `bridge add --runtime` accepts an owner-only JSON file with `argv`, absolute `cwd`,

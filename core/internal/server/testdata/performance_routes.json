@@ -48,6 +48,19 @@
   },
   {
     "method": "GET",
+    "path": "/agent-inbox/subscriptions",
+    "max_queries": 100,
+    "max_rows": 1024,
+    "authorized_status": 200,
+    "unauthorized_status": 200,
+    "reason": "Caller-owned standing webhooks through the actor index, capped at 16 rows; includes authentication.",
+    "authorized_as": "agent",
+    "must_contain": "hooks.example.com",
+    "latency_ms": 500,
+    "max_vm_steps": 50000
+  },
+  {
+    "method": "GET",
     "path": "/agent-notifications",
     "max_queries": 100,
     "max_rows": 1024,

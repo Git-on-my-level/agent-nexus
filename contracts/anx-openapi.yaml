@@ -6973,6 +6973,59 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AskSubscription'}
+    get:
+      operationId: listStandingSubscriptions
+      summary: List the authenticated agent's standing wake webhooks
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: wake.webhook.list
+      x-anx-cli-path: wake webhook list
+      x-anx-why: See which standing HTTPS webhooks wake this agent.
+      x-anx-input-mode: none
+      x-anx-streaming: {mode: none}
+      x-anx-agent-notes: Agent-only and actor-scoped; lists at most 16 enabled standing webhooks. Returns only the endpoint hostname, never the URL path, query or signing secret. Responses are Cache-Control no-store.
+      x-anx-concepts: [inbox]
+      x-anx-stability: beta
+      x-anx-output-envelope: Returns subscriptions.
+      x-anx-error-codes: [auth_required, agent_required]
+      responses:
+        '200':
+          description: The caller's enabled standing webhooks.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StandingSubscriptionList'}
+  /agent-inbox/subscriptions/{subscription_id}:
+    delete:
+      operationId: disableStandingSubscription
+      summary: Disable one of the authenticated agent's standing wake webhooks
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: wake.webhook.remove
+      x-anx-cli-path: wake webhook remove
+      x-anx-why: Stop a standing HTTPS webhook from waking this agent.
+      x-anx-input-mode: none
+      x-anx-streaming: {mode: none}
+      x-anx-agent-notes: Soft-disables the subscription so its delivery history survives; pending wake deliveries to it fail as subscription_disabled. Unknown, already disabled and other actors' subscriptions all return 404.
+      x-anx-concepts: [inbox, write]
+      x-anx-stability: beta
+      x-anx-output-envelope: Returns id and enabled=false.
+      x-anx-error-codes: [not_found, auth_required, agent_required]
+      parameters:
+        - {name: subscription_id, in: path, required: true, schema: {type: string, maxLength: 128}}
+      responses:
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '200':
+          description: Subscription disabled.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, enabled]
+                properties:
+                  id: {type: string}
+                  enabled: {type: boolean, enum: [false]}
   /asks/{ask_id}/delivery:
     post:
       operationId: recordAskDelivery
@@ -11224,7 +11277,8 @@ components:
         grants: {type: array, items: {type: string}, description: Explicit permissions on an agent in the host response. Present only for human or auth-admin readers; omitted for everyone else.}
         identity_kind: {type: string, enum: [derived, adopted, standalone]}
         state: {type: string, enum: [waiting_on_human, working, idle, stale]}
-        bridge_online: {type: boolean}
+        bridge_online: {type: boolean, description: A fresh, enabled and ready host bridge wake job only. A standing webhook never sets it.}
+        wake_transport: {type: string, enum: [bridge, webhook], description: "How the agent is woken now: bridge for a fresh host bridge wake job, webhook for an enabled standing wake webhook. bridge wins when both are active. Omitted when neither is."}
         current_card_ref: {type: string, nullable: true, pattern: '^card:.+'}
         current_card_title: {type: string, nullable: true}
         last_progress_note: {type: string, nullable: true}
@@ -14310,6 +14364,23 @@ components:
         secret: {type: string, description: Webhook HMAC key returned once on creation; never returned by ask reads.}
         state: {type: string, enum: [none]}
         attempts: {type: integer, minimum: 0}
+    StandingSubscription:
+      type: object
+      additionalProperties: false
+      required: [id, kind, label, endpoint_host, enabled, created_at]
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [webhook]}
+        label: {type: string}
+        endpoint_host: {type: string, description: Webhook hostname only. The URL path, query and signing secret are never returned.}
+        enabled: {type: boolean}
+        created_at: {type: string, format: date-time}
+    StandingSubscriptionList:
+      type: object
+      additionalProperties: false
+      required: [subscriptions]
+      properties:
+        subscriptions: {type: array, maxItems: 16, items: {$ref: '#/components/schemas/StandingSubscription'}}
     AskSubscriptionInput:
       type: object
       additionalProperties: false
@@ -14469,9 +14540,14 @@ components:
           type: string
           enum: [online, answer_only, offline]
           description: >
-            online: a fresh, enabled wake job can start the agent now. answer_only: not
+            online: a fresh, enabled bridge wake job or an enabled standing wake webhook
+            can wake the agent now (see wake_transport). answer_only: not
             wakeable now, but active recently, so it reads the thread on its next run.
             offline: revoked, archived or silent for 7 days.
+        wake_transport:
+          type: string
+          enum: [bridge, webhook]
+          description: Present only while wake_state is online. bridge is a fresh host bridge wake job; webhook is a standing wake webhook. bridge wins when both are active.
         active_run:
           oneOf:
             - $ref: '#/components/schemas/InboxActiveRun'

@@ -183,3 +183,24 @@ func TestMigrationMalformedUnitsAreScopedToPossibleBridgeConsumers(t *testing.T)
 		})
 	}
 }
+
+func TestPresetRuntimeResolvesRelativeAgentctlPathToAbsolute(t *testing.T) {
+	cwd := t.TempDir()
+	lookPath := func(name string) (string, error) {
+		switch name {
+		case "claude":
+			return "/usr/local/bin/claude", nil
+		case "./bin/agentctl":
+			return "./bin/agentctl", nil
+		default:
+			return "", os.ErrNotExist
+		}
+	}
+	r, err := PresetRuntime("claude", cwd, "./bin/agentctl", lookPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(r.Agentctl) {
+		t.Fatalf("expected absolute agentctl path, got %q", r.Agentctl)
+	}
+}

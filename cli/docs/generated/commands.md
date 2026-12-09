@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `292`
+- Commands: `294`
 
 ## `access.index.status`
 
@@ -3460,6 +3460,32 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `ops`, `quotas`
 - Error codes: `auth_required`, `invalid_token`
 - Output: Returns v1 usage summary JSON.
+
+## `wake.webhook.list`
+
+- CLI path: `wake webhook list`
+- HTTP: `GET /agent-inbox/subscriptions`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `none`
+- Why: See which standing HTTPS webhooks wake this agent.
+- Concepts: `inbox`
+- Error codes: `auth_required`, `agent_required`
+- Output: Returns subscriptions.
+- Agent notes: Agent-only and actor-scoped; lists at most 16 enabled standing webhooks. Returns only the endpoint hostname, never the URL path, query or signing secret. Responses are Cache-Control no-store.
+
+## `wake.webhook.remove`
+
+- CLI path: `wake webhook remove`
+- HTTP: `DELETE /agent-inbox/subscriptions/{subscription_id}`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `none`
+- Why: Stop a standing HTTPS webhook from waking this agent.
+- Concepts: `inbox`, `write`
+- Error codes: `not_found`, `auth_required`, `agent_required`
+- Output: Returns id and enabled=false.
+- Agent notes: Soft-disables the subscription so its delivery history survives; pending wake deliveries to it fail as subscription_disabled. Unknown, already disabled and other actors' subscriptions all return 404.
 
 ## `watch.trends`
 

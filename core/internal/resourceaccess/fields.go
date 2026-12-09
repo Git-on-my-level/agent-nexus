@@ -76,18 +76,19 @@ const DocumentHistoryKind = "document_history"
 // FilterSources are ancillary rows with no navigable canonical resource kind.
 // Their complete rows are filtered by the same predicate before query limits.
 var FilterSources = map[string][]string{
-	"standing_rulings":       {"ruling_title", "body", "source_quote", "source", "aliases_json", "relations_json"},
-	"ask_subscriptions":      {"label", "endpoint"},
-	"ask_deliveries":         {"reason"},
-	"actors":                 {"display_name", "tags_json"},
-	"agents":                 {"metadata_json"},
-	"hosts":                  {"display_name", "hostname", "os_user", "discovered_adapters_json"},
-	"host_enrollments":       {"adoptions_json", "discovered_adapters_json", "hostname", "os_user"},
-	"host_enrollment_tokens": {"label"},
-	"auth_invites":           {"note"},
-	"secrets":                {"name", "description"},
-	"series_adapters":        {"description"},
-	"series_definitions":     {"unit"},
+	"standing_rulings":                {"ruling_title", "body", "source_quote", "source", "aliases_json", "relations_json"},
+	"ask_subscriptions":               {"label", "endpoint"},
+	"ask_deliveries":                  {"reason"},
+	"agent_wakeup_webhook_deliveries": {"reason"},
+	"actors":                          {"display_name", "tags_json"},
+	"agents":                          {"metadata_json"},
+	"hosts":                           {"display_name", "hostname", "os_user", "discovered_adapters_json"},
+	"host_enrollments":                {"adoptions_json", "discovered_adapters_json", "hostname", "os_user"},
+	"host_enrollment_tokens":          {"label"},
+	"auth_invites":                    {"note"},
+	"secrets":                         {"name", "description"},
+	"series_adapters":                 {"description"},
+	"series_definitions":              {"unit"},
 }
 
 // Ancillary profiles inherit content visibility but never become resource

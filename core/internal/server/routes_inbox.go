@@ -14,7 +14,7 @@ func registerInboxRoutes(registerRoute, registerStreamRoute func(string, routeAc
 		handleGetInbox(w, r, opts)
 	})
 
-	registerRoute("/agent-inbox/subscriptions", exactRouteAccess(routeAccessWorkspaceBusiness, routeMutationBusiness, http.MethodPost), func(w http.ResponseWriter, r *http.Request) { handleAskSubscription(w, r, opts, "") })
+	registerStandingSubscriptionRoutes(registerRoute, opts)
 	registerRoute("/asks/", func(r *http.Request) routeAccessRequirement {
 		rest := strings.TrimPrefix(r.URL.Path, "/asks/")
 		parts := strings.Split(rest, "/")
