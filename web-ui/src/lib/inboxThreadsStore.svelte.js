@@ -203,9 +203,10 @@ export class InboxThreadsStore {
   }
 
   rowByKey(key) {
+    // The list row matches the counts. A cached detail can still be older.
     return (
-      this.details[key]?.row ??
       this.rows.find((r) => r.key === key) ??
+      this.details[key]?.row ??
       (this.ghost?.row?.key === key ? this.ghost.row : null) ??
       null
     );
@@ -446,12 +447,14 @@ export class InboxThreadsStore {
   async #warmDetail(key, signal) {
     const generation = this.#detailGeneration.get(key);
     const epoch = this.epoch;
+    const era = this.#prefetch.era;
     const detail = await this.clientFor(key).get(splitRowKey(key).threadId, {
       signal,
     });
     if (
       signal.aborted ||
       epoch !== this.epoch ||
+      era !== this.#prefetch.era ||
       generation !== this.#detailGeneration.get(key)
     )
       throw new Error("Stale thread detail.");

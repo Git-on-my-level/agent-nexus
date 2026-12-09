@@ -238,6 +238,88 @@ describe("inbox responsiveness", () => {
       expect((await store.journal.pending("scope")).length).toBe(1);
     });
 
+    it("counts a move from the list mailbox when a cached detail is older", async () => {
+      const core = fakeCore([thread("a")]);
+      const store = makeStore(core);
+      await store.refresh();
+      await store.select(KEY("a"));
+      core.threads.set("a", thread("a", { mailbox: "waiting" }));
+      await store.setMailbox("waiting");
+      expect(store.details[KEY("a")].row.mailbox).toBe("inbox");
+      expect(store.rowByKey(KEY("a")).mailbox).toBe("waiting");
+
+      const sent = store.actions.reply(KEY("a"), "ping");
+      await flush();
+      expect(store.countFor("inbox")).toBe(0);
+      expect(store.countFor("waiting")).toBe(1);
+      await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS + 10);
+      await sent;
+      expect(store.counts).toMatchObject({ inbox: 0, waiting: 1 });
+
+      const ack = Promise.withResolvers();
+      core.client.resolve.mockReturnValueOnce(ack.promise);
+      const resolved = store.actions.resolve(KEY("a"));
+      expect(store.countFor("waiting")).toBe(0);
+      expect(store.countFor("done")).toBe(1);
+      expect(store.countFor("inbox")).toBe(0);
+      const done = thread("a", { mailbox: "done", turn: "none" });
+      core.threads.set("a", done);
+      ack.resolve(detailOf(done));
+      await resolved;
+      await flush();
+      expect(store.counts).toMatchObject({ inbox: 0, waiting: 0, done: 1 });
+    });
+
+    it("marks unread without putting a moved thread back", async () => {
+      const core = fakeCore([thread("a", { subject: "Fresh" })]);
+      const store = makeStore(core);
+      await store.refresh();
+      await store.select(KEY("a"));
+      const cached = store.details[KEY("a")];
+      store.details = {
+        ...store.details,
+        [KEY("a")]: {
+          detail: {
+            ...cached.detail,
+            thread: {
+              ...cached.detail.thread,
+              subject: "Stale",
+              mailbox: "inbox",
+            },
+          },
+          row: { ...cached.row, subject: "Stale", mailbox: "inbox" },
+        },
+      };
+      core.threads.set(
+        "a",
+        thread("a", { subject: "Fresh", mailbox: "waiting" }),
+      );
+      await store.setMailbox("waiting");
+      await store.setMailbox("inbox");
+      const waiting = store.setMailbox("waiting");
+      await waiting;
+      expect(store.visibleRows[0]).toMatchObject({
+        subject: "Fresh",
+        mailbox: "waiting",
+      });
+      await store.actions.markRead(KEY("a"), true);
+      expect(store.visibleRows[0]).toMatchObject({
+        subject: "Fresh",
+        mailbox: "waiting",
+        unread: true,
+      });
+      expect(store.selectedRow).toMatchObject({
+        subject: "Fresh",
+        mailbox: "waiting",
+        unread: true,
+      });
+      const gate = hold(core.client.list);
+      const back = store.setMailbox("inbox");
+      expect(keys(store.visibleRows)).toEqual([]);
+      gate.resolve();
+      await back;
+    });
+
     it("shows unread at once and puts it back when core rejects it", async () => {
       const core = fakeCore([thread("a")]);
       const store = makeStore(core);
@@ -348,6 +430,38 @@ describe("inbox responsiveness", () => {
       expect(store.detail.thread.thread_id).toBe("b");
       expect(store.detailError).toBe("");
       expect(gets(core)).toEqual(["b", "b"]);
+    });
+
+    it("does not apply a prefetch that started before a workspace change", async () => {
+      const core = fakeCore([thread("a"), thread("b")]);
+      const store = makeStore(core);
+      await store.refresh();
+      let release;
+      core.client.get.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () =>
+              resolve(
+                detailOf(thread("b", { subject: "Stale", mailbox: "inbox" })),
+              );
+          }),
+      );
+      store.prefetchDetail(KEY("b"));
+      await flush();
+      core.threads.set("b", thread("b", { mailbox: "done", subject: "Moved" }));
+      store.invalidate([{ id: "moved-b" }]);
+      await flush();
+      await flush();
+      expect(keys(store.visibleRows)).toEqual([KEY("a")]);
+      const opened = store.select(KEY("b"));
+      release();
+      await opened;
+      await flush();
+      expect(keys(store.visibleRows)).toEqual([KEY("a")]);
+      expect(store.detail.thread).toMatchObject({
+        mailbox: "done",
+        subject: "Moved",
+      });
     });
 
     it("stops trusting warmed details when someone else changes the workspace", async () => {

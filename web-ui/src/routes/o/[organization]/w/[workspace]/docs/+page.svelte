@@ -45,6 +45,7 @@
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
   import { readerScopeKey } from "$lib/readerScope.js";
   import {
+    purgeWorkspaceViews,
     readWorkspaceView,
     writeWorkspaceView,
   } from "$lib/workspaceViewCache.js";
@@ -307,6 +308,11 @@
         return;
       }
       error = `Failed to load documents: ${e instanceof Error ? e.message : String(e)}`;
+      // 401/403 revokes this reader's snapshots. A quiet failure keeps them.
+      if ([401, 403].includes(e?.status ?? e?.coreHttpStatus)) {
+        documents = [];
+        purgeWorkspaceViews(scope, e);
+      }
     } finally {
       if (
         loadToken === activeDocumentListLoadToken &&

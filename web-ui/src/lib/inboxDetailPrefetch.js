@@ -97,6 +97,14 @@ export function createDetailPrefetcher({
     },
 
     /**
+     * Bumped when every detail stops counting as fresh. A read captures this
+     * and rejects if the workspace changes before the body is applied.
+     */
+    get era() {
+      return era;
+    },
+
+    /**
      * Ask for `key`. Resolves with the detail, or null when a fresh one is
      * already held; rejects when the request fails or is cancelled.
      * @returns {Promise<any>}

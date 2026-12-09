@@ -135,7 +135,9 @@ describe("inbox detail prefetcher", () => {
     prefetcher.mark("a");
     const inFlight = prefetcher.prefetch("b");
     await tick();
+    const era = prefetcher.era;
     prefetcher.invalidate();
+    expect(prefetcher.era).toBe(era + 1);
     expect(prefetcher.fresh("a")).toBe(false);
     // The request already sent still lands, but predates the change.
     requests.get("b").resolve({ id: "b" });

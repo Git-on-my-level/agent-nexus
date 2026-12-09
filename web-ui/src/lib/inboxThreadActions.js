@@ -434,11 +434,20 @@ export function createInboxActions(store) {
     const before = Boolean(store.rowByKey(key)?.unread);
     const show = (value) => {
       const cached = store.details[key];
-      if (cached)
-        store.applyDetail(key, {
-          ...cached.detail,
-          thread: { ...cached.detail.thread, unread: value },
-        });
+      // Only the flag changes. Publishing the cached thread would write its
+      // old mailbox and subject back onto lists the thread has since left.
+      if (cached?.detail?.thread) {
+        store.details = {
+          ...store.details,
+          [key]: {
+            detail: {
+              ...cached.detail,
+              thread: { ...cached.detail.thread, unread: value },
+            },
+            row: { ...cached.row, unread: value },
+          },
+        };
+      }
       store.patchRow(key, { unread: value });
     };
     const epoch = store.epoch;
