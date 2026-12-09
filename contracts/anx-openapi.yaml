@@ -14624,13 +14624,19 @@ components:
       type: object
       required: [state]
       properties:
-        state: { type: string, enum: [idle, running, delivered, queued, offline, failed] }
+        state: { type: string, enum: [idle, running, delivered, queued, offline, failed, stalled] }
         target_actor_id: { type: string }
         target_display: { type: string }
         target_host: { type: string }
         started_at: { type: string }
         run_id: { type: string }
         reason: { type: string }
+        wakeup_id: { type: string, description: "Latest wake queued for the owner by this thread." }
+        wake_status: { type: string, enum: [requested, claimed, completed, failed] }
+        finished_at: { type: string, description: "When the latest wake completed or failed." }
+        stale_at: { type: string, description: "When a claimed wake with no result reads as stalled." }
+        failure_reason: { type: string }
+        retryable: { type: boolean, description: "Rerouting to the same owner retries delivery with a fresh wake." }
 
     InboxThreadCounts:
       type: object

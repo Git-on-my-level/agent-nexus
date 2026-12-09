@@ -92,13 +92,22 @@
   let reader = $state(null);
 
   const overlayOpen = $derived(Boolean(store.modal || ui.menu || store.drawer));
-  const waitingLive = $derived(store.counts.waiting_active > 0);
+  // Elapsed timers are client arithmetic from started_at: tick every second
+  // while the open thread runs, every 5s while a visible row runs, else 30s.
+  const isRunning = (row) =>
+    row?.mailbox === "waiting" &&
+    (row.delivery?.state === "running" ||
+      (!row.delivery?.state && Boolean(row.owner_agent?.active_run)));
+  const tickMs = $derived(
+    isRunning(store.selectedRow)
+      ? 1_000
+      : store.counts.waiting_active > 0 || store.visibleRows.some(isRunning)
+        ? 5_000
+        : 30_000,
+  );
 
   $effect(() => {
-    const id = setInterval(
-      () => (now = Date.now()),
-      waitingLive ? 5_000 : 30_000,
-    );
+    const id = setInterval(() => (now = Date.now()), tickMs);
     return () => clearInterval(id);
   });
 

@@ -137,6 +137,8 @@ func handleClaimAgentWakeup(w http.ResponseWriter, r *http.Request, opts handler
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to claim agent wakeup")
 		return
 	}
+	// Open inbox tabs refetch delivery state on agents_changed.
+	opts.agentChanges.publish()
 	writeJSON(w, http.StatusOK, map[string]any{"notification": agentNotificationFromWakeup(wakeup).toMap()})
 }
 
@@ -154,6 +156,8 @@ func handleCompleteAgentWakeup(w http.ResponseWriter, r *http.Request, opts hand
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to complete agent wakeup")
 		return
 	}
+	// Open inbox tabs refetch delivery state on agents_changed.
+	opts.agentChanges.publish()
 	writeJSON(w, http.StatusOK, map[string]any{"notification": agentNotificationFromWakeup(wakeup).toMap()})
 }
 
@@ -171,6 +175,8 @@ func handleFailAgentWakeup(w http.ResponseWriter, r *http.Request, opts handlerO
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fail agent wakeup")
 		return
 	}
+	// Open inbox tabs refetch delivery state on agents_changed.
+	opts.agentChanges.publish()
 	writeJSON(w, http.StatusOK, map[string]any{"notification": agentNotificationFromWakeup(wakeup).toMap()})
 }
 
