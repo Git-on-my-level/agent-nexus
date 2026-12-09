@@ -142,7 +142,9 @@
   };
 
   usePageTitle(() =>
-    store.counts.inbox ? `Inbox · ${store.counts.inbox}` : "Inbox",
+    store.countFor("inbox", "all")
+      ? `Inbox · ${store.countFor("inbox", "all")}`
+      : "Inbox",
   );
 
   const box = $page.url.searchParams.get("box");

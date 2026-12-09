@@ -30,6 +30,10 @@ import { autoRetryMaxAgeMs } from "./replayPolicy.js";
 import { createInboxTransitions } from "./inboxTransitions.js";
 
 export const UNDO_WINDOW_MS = 4000;
+const SENT_PATCH = Object.freeze({
+  mailbox: "waiting",
+  turn: "waiting_on_agent",
+});
 
 /** @param {import("./inboxThreadsStore.svelte.js").InboxThreadsStore} store */
 export function createInboxActions(store) {
@@ -108,6 +112,10 @@ export function createInboxActions(store) {
         expired: false,
         state: "holding",
         action: job.action,
+        // A reply or pick to an agent moves the thread to Waiting. The list
+        // and counts show that from now until it is undone or fails; a core
+        // action's destination is core's to decide, so it is not guessed.
+        optimistic: job.copy ? null : SENT_PATCH,
         target,
         scope,
       },
@@ -423,18 +431,27 @@ export function createInboxActions(store) {
   async function markRead(key, unread) {
     const client = store.clientFor(key);
     if (!client) return;
-    const cached = store.details[key];
-    if (cached)
-      store.applyDetail(key, {
-        ...cached.detail,
-        thread: { ...cached.detail.thread, unread },
-      });
-    store.rows = store.rows.map((r) => (r.key === key ? { ...r, unread } : r));
+    const before = Boolean(store.rowByKey(key)?.unread);
+    const show = (value) => {
+      const cached = store.details[key];
+      if (cached)
+        store.applyDetail(key, {
+          ...cached.detail,
+          thread: { ...cached.detail.thread, unread: value },
+        });
+      store.patchRow(key, { unread: value });
+    };
+    const epoch = store.epoch;
+    show(unread);
     try {
       await client.read(splitRowKey(key).threadId, { unread });
       if (unread) store.showToast("Marked as unread");
     } catch {
-      /* Read state is a convenience; the next refresh shows the truth. */
+      // Put the flag back unless something newer has set it since.
+      if (epoch !== store.epoch || store.disposed) return;
+      if (before !== unread && Boolean(store.rowByKey(key)?.unread) === unread)
+        show(before);
+      if (unread) store.showToast("Could not mark as unread. Try again.");
     }
   }
 

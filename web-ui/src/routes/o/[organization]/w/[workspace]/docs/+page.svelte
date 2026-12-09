@@ -43,6 +43,11 @@
   import { absoluteUrl } from "$lib/absoluteUrl.js";
   import { resourceRouteSegment } from "$lib/resourceIdentity.js";
   import { usePageTitle } from "$lib/pageTitle.svelte.js";
+  import { readerScopeKey } from "$lib/readerScope.js";
+  import {
+    readWorkspaceView,
+    writeWorkspaceView,
+  } from "$lib/workspaceViewCache.js";
 
   let documents = $state([]);
   // Search pages followed beyond the first before the list says "more".
@@ -52,6 +57,8 @@
   let error = $state("");
   let retrying = $state(false);
   let activeDocumentListLoadToken = 0;
+  // Which list view `documents` belongs to. Bookkeeping only, never rendered.
+  let listViewKey = null;
   let lifecycle = $state();
   let lifecycleWork = $state();
 
@@ -235,11 +242,23 @@
     const loadToken = ++activeDocumentListLoadToken;
     const loadWorkspaceSlug = workspaceSlug;
     const loadScopedThreadId = scopedThreadId;
+    const q = searchQueryTrimmed;
+    // The last list this reader saw for these filters paints at once and the
+    // read below replaces it. A different filter never shows the old rows,
+    // and search results are not remembered.
+    const scope = readerScopeKey();
+    const viewKey = q
+      ? ""
+      : `${scope}:docs:${JSON.stringify([docStates, String(scopedThreadId ?? "").trim()])}`;
+    if (viewKey !== listViewKey) {
+      const seen = viewKey ? readWorkspaceView(viewKey)?.documents : null;
+      documents = Array.isArray(seen) ? seen : [];
+    }
+    listViewKey = viewKey;
     loading = true;
     if (!live) error = "";
     retrying = isRetry;
     try {
-      const q = searchQueryTrimmed;
       let data;
       if (q) {
         // /docs/search takes q/knowledge/tag/cursor/limit only (no state or
@@ -277,6 +296,8 @@
       }
       documents = filterTopLevelDocuments(data.documents);
       error = "";
+      if (viewKey && scope === readerScopeKey())
+        writeWorkspaceView(viewKey, { documents });
     } catch (e) {
       if (
         loadToken !== activeDocumentListLoadToken ||
@@ -439,7 +460,7 @@
   <PageHeader title="Docs">
     {#snippet subtitle()}
       <!-- The query stays in the search box: it can be one unbroken token. -->
-      {#if !loading && !error && documents.length > 0}
+      {#if !error && documents.length > 0}
         {documents.length}
         {documents.length === 1 ? "document" : "documents"}
       {:else}
@@ -591,7 +612,8 @@
     {/if}
   {/if}
 
-  {#if !loading && documents.length > 0}
+  <!-- Rows stay on screen while a newer read is in flight. -->
+  {#if documents.length > 0}
     {#if docSel.selectMode}
       <WorkspaceListBulkToolbar
         {allVisibleSelected}
