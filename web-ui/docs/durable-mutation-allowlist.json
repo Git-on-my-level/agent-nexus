@@ -76,6 +76,14 @@
       "revokePrincipal": 1
     }
   },
+  "lib/components/decide/PromoteRulingPanel.svelte": {
+    "classification": "online-only",
+    "reason": "Deliberately online-only: a standing ruling answers later asks on the reader's behalf, so it must never replay from a device outbox. The form is prefilled from the answered ask, keeps its text with a visible error on failure, and a repeat replaces the same question's ruling instead of adding another.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "createStandingRuling": 1
+    }
+  },
   "lib/components/onboarding/WorkspaceTour.svelte": {
     "classification": "stage-2",
     "reason": "TODO: enrollment token creation and cleanup need private-result and original-receipt design.",

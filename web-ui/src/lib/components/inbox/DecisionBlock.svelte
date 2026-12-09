@@ -4,23 +4,36 @@
   import HostTag from "$lib/components/page/HostTag.svelte";
   import { parseAgentIdentity } from "$lib/agentIdentity.js";
   import {
-    deadlineCue,
     echoesSubject,
     initials,
     isOpenProposal,
-    proposalOptions,
     proposalVerb,
-    stakesItems,
+    splitRowKey,
     stampTime,
   } from "$lib/inboxThreadModel.js";
+  import {
+    HANDOFF_ACTION,
+    decisionOptions,
+    isCoreAction,
+    loopFacts,
+    otherPaths,
+    withdrawnReason,
+  } from "$lib/inboxDecisionModel.js";
   import DecisionBanner from "./DecisionBanner.svelte";
+  import DecisionContext from "./DecisionContext.svelte";
+  import DecisionLinks from "./DecisionLinks.svelte";
+  import HandoffPicker from "./HandoffPicker.svelte";
+  import LoopFactsCard from "./LoopFactsCard.svelte";
   import { inboxContext } from "./inboxContext.js";
 
   /**
-   * One proposal: title, situation and impact, review links, stakes, and the
-   * options as a radiogroup. The recommended option is tinted; a pick seals
-   * with a spring check and the others recede. A superseded proposal folds
-   * to one quiet struck-through line that expands on demand.
+   * One proposal: title, context (situation, impact, recommendation,
+   * stakes, deadline), the loops or work it is about, then the options as a
+   * radiogroup. The recommended option is tinted and says why; an option's
+   * consequence reads under it. A pick seals with a spring check and the
+   * others recede. A Core action ("Executed directly") moves the thread to
+   * Done; "Hand off to agent" asks which agent first. A superseded proposal
+   * folds to one quiet struck-through line that expands on demand.
    *
    * @type {{
    *   entry: any,
@@ -51,10 +64,16 @@
 
   const who = $derived(parseAgentIdentity(entry.actor ?? {}));
 
-  const { store, actions } = inboxContext();
+  const { store, actions, links } = inboxContext();
 
+  const workspaceKey = $derived(splitRowKey(rowKey).workspaceKey);
   const superseded = $derived(Boolean(entry.superseded_by));
-  const options = $derived(proposalOptions(entry));
+  const options = $derived(decisionOptions(entry));
+  const paths = $derived(otherPaths(entry, options));
+  const facts = $derived(loopFacts(entry));
+  const core = $derived(isCoreAction(entry));
+  const withdrawn = $derived(entry.status === "withdrawn");
+  const reason = $derived(withdrawnReason(entry));
   const held = $derived(store.picks[entry.id]);
   const open = $derived(isOpenProposal(entry) && held === undefined);
   const chosenIndex = $derived(
@@ -65,33 +84,28 @@
         : -1,
   );
   const sealing = $derived(store.justPicked === entry.id);
-  const stakes = $derived(open ? stakesItems(entry.stakes) : []);
-  const due = $derived(open ? deadlineCue(entry.decide_by, now) : null);
   const banner = $derived(
     store.banner?.key === rowKey && store.banner?.proposalId === entry.id
       ? store.banner
       : null,
   );
-  const prose = $derived(
-    [entry.situation, entry.impact, entry.details].filter(Boolean).join("\n\n"),
+  const handoff = $derived(
+    open ? options.find((o) => o.action === HANDOFF_ACTION) : null,
   );
-  const links = $derived(
-    (entry.review_links ?? [])
-      .map((l) =>
-        typeof l === "string"
-          ? { label: l, href: /^https?:/.test(l) ? l : "" }
-          : {
-              label: String(l?.label || l?.title || l?.url || ""),
-              href: String(l?.url || ""),
-            },
-      )
-      .filter((l) => l.label),
+  const handoffOpen = $derived(
+    Boolean(handoff) && store.handoffAsk === entry.id,
+  );
+  const refHref = $derived(
+    links.subject ? (ref) => links.subject(ref, workspaceKey) : null,
   );
   let expanded = $state(false);
   let ownOptions = $state(null);
   // Only the open proposal drives the jump chip and number-key guard.
   $effect(() => {
     if (open && ownOptions) optionsEl = ownOptions;
+  });
+  $effect(() => {
+    if (handoffOpen && workspaceKey) void store.ensureAllAgents(workspaceKey);
   });
 
   function choose(index) {
@@ -102,6 +116,18 @@
       index,
       options[index],
       store.drafts[rowKey] ?? "",
+    );
+  }
+
+  function handOff(id, name) {
+    if (!handoff) return;
+    void actions.pick(
+      rowKey,
+      entry,
+      handoff.index,
+      handoff,
+      store.drafts[rowKey] ?? "",
+      { handoffActorId: id, handoffName: name },
     );
   }
 </script>
@@ -141,8 +167,12 @@
     {#if expanded}
       {@render byline(proposalVerb(entry))}
       <h3 class="decision-title">{entry.title}</h3>
-      {#if prose}<div class="prose">
-          <MarkdownRenderer source={prose} {organizationSlug} {workspaceSlug} />
+      {#if entry.situation}<div class="prose">
+          <MarkdownRenderer
+            source={entry.situation}
+            {organizationSlug}
+            {workspaceSlug}
+          />
         </div>{/if}
     {/if}
   </section>
@@ -150,53 +180,47 @@
   <section
     class="decision {open ? 'is-open' : 'is-decided'}"
     class:is-continued={continued}
+    class:is-withdrawn={withdrawn}
     id="decision-{entry.id}"
     data-component="DecisionBlock"
+    data-execution-mode={entry.execution_mode || undefined}
     aria-label="Proposal"
   >
     {#if !continued}{@render byline(proposalVerb(entry))}{/if}
     {#if !echoesSubject(entry.title, subject)}
       <h3 class="decision-title">{entry.title}</h3>
     {/if}
-    {#if prose}
-      <div class="prose">
-        <MarkdownRenderer source={prose} {organizationSlug} {workspaceSlug} />
-      </div>
+    {#if withdrawn}
+      <p class="decision-withdrawn" role="note" data-withdrawn-reason>
+        <Icon name="undo" /><span
+          ><b>Withdrawn</b>{#if reason}<span class="sep">·</span
+            >{reason}{/if}</span
+        >
+      </p>
     {/if}
-    {#if open && links.length}
-      <div class="refs">
-        {#each links as l, i (i)}
-          {#if l.href}
-            <a
-              class="ref"
-              href={l.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              ><Icon name="link" /><span>{l.label}</span></a
-            >
-          {:else}
-            <span class="ref"><Icon name="link" /><span>{l.label}</span></span>
-          {/if}
+    <DecisionContext
+      {entry}
+      {now}
+      {open}
+      recommendationOnOption={options.some((o) => o.recommended)}
+      {organizationSlug}
+      {workspaceSlug}
+    />
+    {#if facts.length}
+      <div class="loop-facts" data-loop-facts>
+        {#each facts as fact (fact.ref || fact.title)}
+          <LoopFactsCard
+            {fact}
+            href={fact.ref && refHref ? refHref(fact.ref) : ""}
+          />
         {/each}
       </div>
     {/if}
-    {#if stakes.length || due}
-      <div class="decision-meta">
-        {#if stakes.length}
-          <span>
-            <Icon name="shield" />
-            <span>
-              {#each stakes as s, i (i)}{#if i}<span class="sep">·</span
-                  >{/if}<span class="tone-{s.tone}">{s.text}</span>{/each}
-            </span>
-          </span>
-        {/if}
-        {#if due}
-          <span class="decision-due" class:tone-danger={due.tone === "danger"}
-            ><Icon name="clock" />Decide {due.text}</span
-          >
-        {/if}
-      </div>
+    <DecisionLinks {entry} {refHref} skip={facts.map((f) => f.ref)} />
+    {#if open && core && options.length}
+      <p class="decision-core-hint" data-core-action-hint>
+        <Icon name="check" /><span>Executed directly — moves to Done</span>
+      </p>
     {/if}
     {#if options.length}
       <div
@@ -215,11 +239,13 @@
             class:is-sealing={chosen && sealing}
             class:is-dim={decided && !chosen}
             class:is-dimming={decided && !chosen && sealing}
+            class:is-pending={handoffOpen && o.action === HANDOFF_ACTION}
             type="button"
             role="radio"
             aria-checked={chosen}
             disabled={decided}
             title={decided ? undefined : `Press ${i + 1} to choose`}
+            data-option-action={o.action || undefined}
             onclick={() => choose(i)}
           >
             <span class="option-radio"
@@ -235,9 +261,40 @@
                   >{/if}</span
               >
               {#if o.detail}<span class="option-detail">{o.detail}</span>{/if}
+              {#if o.why && o.recommended && !decided}<span
+                  class="option-why"
+                  data-option-why>{o.why}</span
+                >{/if}
+              {#if o.consequence && !decided}<span
+                  class="option-consequence"
+                  data-option-consequence
+                  ><Icon name="arrowR" />{o.consequence}</span
+                >{/if}
             </span>
           </button>
         {/each}
+      </div>
+    {/if}
+    {#if handoffOpen}
+      <HandoffPicker
+        agents={store.agentsFor(workspaceKey)}
+        preselect={store.recipientPlan(rowKey).recipient?.id ?? ""}
+        {now}
+        onConfirm={handOff}
+        onCancel={() => (store.handoffAsk = "")}
+      />
+    {/if}
+    {#if open && paths.length}
+      <div class="decision-paths" data-ask-alternatives>
+        <span class="ask-links-label">Other paths</span>
+        <ul>
+          {#each paths as p, i (i)}
+            <li>
+              <b>{p.action}</b>{#if p.consequence}<span class="sep">—</span
+                >{p.consequence}{/if}
+            </li>
+          {/each}
+        </ul>
       </div>
     {/if}
     {#if open && entry.if_no_answer}

@@ -4,15 +4,18 @@
   import "./inbox-reader.css";
   import "./inbox-extras.css";
   import "./inbox-picker.css";
+  import "./inbox-decision.css";
   import { onMount, tick } from "svelte";
   import { goto } from "$app/navigation";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { theme } from "$lib/stores/theme.svelte.js";
   import { inboxShortcut } from "$lib/inboxThreadShortcuts.js";
-  import { proposalOptions, openProposal } from "$lib/inboxThreadModel.js";
+  import { openProposal } from "$lib/inboxThreadModel.js";
+  import { decisionOptions } from "$lib/inboxDecisionModel.js";
   import ComposeModal from "./ComposeModal.svelte";
   import ContextDrawer from "./ContextDrawer.svelte";
   import ForkModal from "./ForkModal.svelte";
+  import PromoteRulingModal from "./PromoteRulingModal.svelte";
   import InboxMenus from "./InboxMenus.svelte";
   import InboxRail from "./InboxRail.svelte";
   import ShortcutsModal from "./ShortcutsModal.svelte";
@@ -39,6 +42,10 @@
     menu: null,
     decisionVisible: true,
     optionCount: 0,
+    /** `{ rowKey, decisionId, draft }` while the ruling form is open. */
+    promote: null,
+    /** decision id -> true once promoted in this session. */
+    promoted: {},
   });
 
   function openMenu(kind, anchor, data = {}) {
@@ -131,7 +138,7 @@
       hasThread: Boolean(store.selectedRow),
       optionCount:
         proposal && store.picks[proposal.id] === undefined
-          ? proposalOptions(proposal).length
+          ? decisionOptions(proposal).length
           : 0,
       decisionVisible: ui.decisionVisible,
       inComposer: event.target === composerInput,
@@ -199,7 +206,7 @@
         return;
       case "pick": {
         event.preventDefault();
-        const options = proposalOptions(proposal);
+        const options = decisionOptions(proposal);
         void store.actions.pick(
           row.key,
           proposal,
@@ -272,6 +279,19 @@
     <ForkModal onClose={() => (store.modal = "")} />
   {:else if store.modal === "shortcuts"}
     <ShortcutsModal onClose={() => (store.modal = "")} />
+  {:else if store.modal === "promote" && ui.promote}
+    <PromoteRulingModal
+      rowKey={ui.promote.rowKey}
+      draft={ui.promote.draft}
+      onClose={() => {
+        store.modal = "";
+        ui.promote = null;
+      }}
+      onSaved={() => {
+        const id = ui.promote?.decisionId;
+        if (id) ui.promoted = { ...ui.promoted, [id]: true };
+      }}
+    />
   {/if}
 
   <InboxMenus />

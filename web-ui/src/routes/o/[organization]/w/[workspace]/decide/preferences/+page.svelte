@@ -15,6 +15,8 @@
   import { onMount } from "svelte";
   import { get } from "svelte/store";
   import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
+  import { coreClient } from "$lib/coreClient";
   import {
     authenticatedAgent,
     isHumanWorkspacePrincipal,
@@ -43,6 +45,7 @@
   import AskPolicyAdvanced from "$lib/components/decide/AskPolicyAdvanced.svelte";
   import AskPolicyConflict from "$lib/components/decide/AskPolicyConflict.svelte";
   import AskPolicyHistory from "$lib/components/decide/AskPolicyHistory.svelte";
+  import PromoteRulingPanel from "$lib/components/decide/PromoteRulingPanel.svelte";
   import {
     NOTES_EXAMPLE,
     STRICTNESS,
@@ -71,6 +74,15 @@
   let href = $derived(
     bindWorkspaceHref($page.params.organization, $page.params.workspace),
   );
+  // `?promote=<event_id>`: make that answered ask a standing ruling.
+  let promoteId = $derived($page.url.searchParams.get("promote") ?? "");
+  function closePromote() {
+    void goto(href("/decide/preferences"), {
+      replaceState: true,
+      noScroll: true,
+      keepFocus: true,
+    });
+  }
   let draft = $state(null);
   let draftReady = $state(false);
   let preparing = $state(false);
@@ -318,6 +330,17 @@
         Only people can change these preferences. Agents can propose a change
         for you to review in Inbox.
       </Callout>
+    {/if}
+
+    {#if promoteId}
+      <PromoteRulingPanel
+        eventId={promoteId}
+        answer={$page.url.searchParams.get("answer") ?? ""}
+        client={coreClient}
+        inboxHref={href("/inbox")}
+        {readOnly}
+        onDismiss={closePromote}
+      />
     {/if}
 
     {#if loadState === "failed" && !active}

@@ -7,6 +7,7 @@
     waitState,
   } from "$lib/inboxThreadModel.js";
   import { rowKey } from "$lib/inboxThreadModel.js";
+  import { subjectCrumb } from "$lib/inboxDecisionModel.js";
   import { inboxContext } from "./inboxContext.js";
 
   /**
@@ -17,7 +18,7 @@
    */
   let { row, now, variant = "desktop" } = $props();
 
-  const { store, actions, openMenu } = inboxContext();
+  const { store, actions, openMenu, links } = inboxContext();
 
   const pending = $derived(store.transitions[row.key]);
   const ws = $derived(store.workspace(row.workspaceKey));
@@ -27,8 +28,15 @@
   );
   const wait = $derived(row.mailbox === "waiting" ? waitState(row, now) : null);
   const hasContext = $derived(Boolean(store.detail?.context));
+  // The initiative crumb reads even when the detail has no context yet.
+  const crumb = $derived(
+    subjectCrumb(row, store.details[row.key]?.detail ?? null),
+  );
+  const crumbHref = $derived(
+    crumb && links.subject ? links.subject(crumb.ref, row.workspaceKey) : "",
+  );
   const hasLead = $derived(
-    Boolean(showWs || row.subject_item?.title || row.spawned_from?.thread_id),
+    Boolean(showWs || crumb || row.spawned_from?.thread_id),
   );
 
   function openParent() {
@@ -48,23 +56,31 @@
         <span translate="no">{ws.label}</span>
       </span>
     {/if}
-    {#if row.subject_item?.title}
+    {#if crumb}
       {#if showWs}<Icon name="chevR" class="crumb-sep" />{/if}
       {#if hasContext}
         <button
           class="crumb-link is-initiative"
           type="button"
-          title={row.subject_item.title}
-          onclick={() => (store.drawer = true)}>{row.subject_item.title}</button
+          title={crumb.title}
+          data-subject-ref={crumb.ref}
+          onclick={() => (store.drawer = true)}>{crumb.title}</button
+        >
+      {:else if crumbHref}
+        <a
+          class="crumb-link is-initiative"
+          href={crumbHref}
+          title={crumb.ref}
+          data-subject-ref={crumb.ref}>{crumb.title}</a
         >
       {:else}
-        <span class="crumb-link is-initiative" title={row.subject_item.title}
-          >{row.subject_item.title}</span
+        <span class="crumb-link is-initiative" title={crumb.ref}
+          >{crumb.title}</span
         >
       {/if}
     {/if}
     {#if row.spawned_from?.thread_id}
-      {#if showWs || row.subject_item?.title}<span class="sep">·</span>{/if}
+      {#if showWs || crumb}<span class="sep">·</span>{/if}
       <button
         class="crumb-link"
         type="button"

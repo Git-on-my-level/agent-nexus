@@ -1,6 +1,13 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { agentLabel, mailboxLabel, rowKey } from "$lib/inboxThreadModel.js";
+  import {
+    actorRegistry,
+    agentRegistry,
+    lookupActorDisplayName,
+    principalRegistry,
+  } from "$lib/actorSession";
+  import { mailboxLabel, rowKey } from "$lib/inboxThreadModel.js";
+  import { actorName, rulingSummary } from "$lib/inboxContextModel.js";
   import { inboxContext } from "./inboxContext.js";
 
   /**
@@ -31,9 +38,24 @@
     typeof v === "string"
       ? v
       : String(v?.title || v?.label || v?.ref || v?.text || v?.summary || "");
+  // Names, never raw `actor:…` ids: participants and the roster first,
+  // then the workspace directory, then a humanized id.
+  const people = $derived([
+    ...(store.detail?.participants ?? []),
+    ...(store.detail?.agents ?? []),
+    ...(row ? store.agentsFor(row.workspaceKey) : []),
+  ]);
+  const lookup = (id) =>
+    lookupActorDisplayName(
+      id,
+      $actorRegistry,
+      $principalRegistry,
+      $agentRegistry,
+    );
   const owner = $derived(
-    typeof ctx?.owner === "string" ? ctx.owner : agentLabel(ctx?.owner),
+    ctx?.owner ? actorName(ctx.owner, { people, lookup }) : "",
   );
+  const rulings = $derived((ctx?.standing_rulings ?? []).map(rulingSummary));
   const warn = $derived(
     /risk|block|stuck|late/i.test(String(ctx?.state ?? "")),
   );
@@ -145,16 +167,33 @@
           <p class="context-drawer-meta">No other threads yet.</p>
         {/if}
       </div>
-      {#if ctx.standing_rulings?.length}
-        <div class="context-drawer-section">
+      {#if rulings.length}
+        <div class="context-drawer-section" data-context-rulings>
           <h3>Standing rulings</h3>
-          {#each ctx.standing_rulings as r, i (i)}
-            <div class="context-item">
-              <span class="context-item-key">{r.id || r.ref || "Ruling"}</span>
-              <span class="context-item-value"
-                >{asText(r.statement ?? r.text ?? r)}</span
+          {#each rulings as r, i (r.ref || i)}
+            {#if links.subject && r.ref}
+              <a
+                class="context-item is-ruling"
+                href={links.subject(r.ref, row?.workspaceKey)}
+                title={r.ref}
               >
-            </div>
+                <span class="context-item-key is-wrap"
+                  >{r.question || r.answer || "Standing ruling"}</span
+                >
+                {#if r.question && r.answer}<span class="context-item-value"
+                    >{r.answer}</span
+                  >{/if}
+              </a>
+            {:else}
+              <div class="context-item is-ruling" title={r.ref}>
+                <span class="context-item-key is-wrap"
+                  >{r.question || r.answer || "Standing ruling"}</span
+                >
+                {#if r.question && r.answer}<span class="context-item-value"
+                    >{r.answer}</span
+                  >{/if}
+              </div>
+            {/if}
           {/each}
         </div>
       {/if}

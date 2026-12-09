@@ -4,6 +4,7 @@
   import AgentPicker from "./AgentPicker.svelte";
   import { copyText } from "$lib/clipboard.js";
   import InboxMenu from "./InboxMenu.svelte";
+  import { subjectCrumb } from "$lib/inboxDecisionModel.js";
   import { inboxContext } from "./inboxContext.js";
 
   /**
@@ -31,6 +32,9 @@
   const searchAgents = (q, opts) =>
     store.searchAgents?.(pickerKey, q, opts) ?? Promise.resolve(null);
   const recipient = $derived(row ? store.recipientFor(row.key) : null);
+  const crumb = $derived(
+    row ? subjectCrumb(row, store.details[row.key]?.detail ?? null) : null,
+  );
   const FILTERS = [
     { id: "unread", label: "Unread", sub: "" },
     { id: "proposal", label: "Needs a decision", sub: "Has an open proposal" },
@@ -112,6 +116,18 @@
             ></span
           >
         </button>
+      {:else if crumb && links.subject}
+        <a
+          class="menu-item"
+          role="menuitem"
+          href={links.subject(crumb.ref, row.workspaceKey)}
+          onclick={() => closeMenu(false)}
+        >
+          <Icon name="layers" /><span class="menu-item-text"
+            >Open initiative<span class="menu-item-sub">{crumb.title}</span
+            ></span
+          >
+        </a>
       {/if}
       <button
         class="menu-item"

@@ -26,6 +26,7 @@ import {
   splitRowKey,
 } from "./inboxThreadModel.js";
 import { createInboxActions } from "./inboxThreadActions.js";
+import { fallbackHints, resolveRecipient } from "./inboxRecipientFallback.js";
 import { createSendJournal } from "./inboxThreadSend.js";
 import { purgeWorkspaceViews } from "./workspaceViewCache.js";
 
@@ -69,6 +70,8 @@ export class InboxThreadsStore {
   /** proposal id -> option index, while a pick is held or sending. */
   picks = $state({});
   justPicked = $state("");
+  /** Proposal id whose hand-off picker is open (keyboard pick of a hand-off). */
+  handoffAsk = $state("");
 
   drawer = $state(false);
   modal = $state("");
@@ -230,14 +233,27 @@ export class InboxThreadsStore {
     );
   }
 
-  /** The agent a reply goes to: the composer override, else the owner. */
-  recipientFor(key) {
+  /**
+   * Who a reply goes to and why: the composer override, else the owner,
+   * else the deterministic fallback when the owner is System or inactive.
+   */
+  recipientPlan(key) {
     const row = this.rowByKey(key);
-    const id = this.toOverride[key] || row?.owner_agent?.id || "";
-    const agents = this.agentsFor(
-      row?.workspaceKey ?? splitRowKey(key).workspaceKey,
-    );
-    return agents.find((a) => a.id === id) ?? row?.owner_agent ?? null;
+    const workspaceKey = row?.workspaceKey ?? splitRowKey(key).workspaceKey;
+    const detail = this.details[key]?.detail;
+    return resolveRecipient({
+      owner: row?.owner_agent ?? null,
+      override: this.toOverride[key] ?? "",
+      agents: this.agentsFor(workspaceKey),
+      defaultRecipientId: this.defaultRecipient(workspaceKey),
+      hints: fallbackHints(detail?.entries, detail?.context),
+      now: this.now(),
+    });
+  }
+
+  /** The agent a reply goes to (see `recipientPlan`). */
+  recipientFor(key) {
+    return this.recipientPlan(key).recipient;
   }
 
   rowByKey(key) {

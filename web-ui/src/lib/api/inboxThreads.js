@@ -212,6 +212,10 @@ export function createInboxThreadsClient(options = {}) {
     fork(id, body, { signal } = {}) {
       return post(thread(id, "/fork"), body, signal);
     },
+    /** Make an answered ask a standing ruling (`POST /rulings`, human only). */
+    createRuling(body, { signal } = {}) {
+      return post("/rulings", body, signal);
+    },
     getSettings({ signal } = {}) {
       return request("GET", "/inbox/settings", { signal });
     },

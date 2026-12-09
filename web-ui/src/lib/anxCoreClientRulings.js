@@ -5,6 +5,11 @@
  * routing and error handling as every other method.
  */
 export const rulingCommands = (q, b, pb, pathParams) => [
+  [
+    "createStandingRuling",
+    "rulings.create",
+    (payload) => ({ options: b(payload) }),
+  ],
   ["getAskPolicy", "asks.policy.show"],
   [
     "listAskPolicyVersions",

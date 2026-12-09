@@ -655,7 +655,11 @@
           summary={cardSummary}
           {chips}
         />
-        <Section label="Open decisions" data-initiative-decisions>
+        <Section
+          label="Open decisions"
+          id="initiative-decisions"
+          data-initiative-decisions
+        >
           {#if decisions.length}
             <ul class="pg-list">
               {#each decisions as decision (decision.ref)}

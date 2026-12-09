@@ -17,6 +17,13 @@ import {
   rowKey,
   splitRowKey,
 } from "./inboxThreadModel.js";
+import {
+  HANDOFF_ACTION,
+  coreActionCopy,
+  decideBody,
+  decisionOptions,
+  isCoreAction,
+} from "./inboxDecisionModel.js";
 import { delay, newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
 import { autoRetryMaxAgeMs } from "./replayPolicy.js";
 
@@ -58,7 +65,7 @@ export function createInboxActions(store) {
 
   /**
    * Journal, hold for Undo, then send. Returns the confirmed detail or null.
-   * @param {{ key: string, action: string, body: any, text: string, proposalId?: string, restoreDraft?: string, send: (body: any) => Promise<any> }} job
+   * @param {{ key: string, action: string, body: any, text: string, proposalId?: string, restoreDraft?: string, copy?: { holding: string, done: string } | null, send: (body: any) => Promise<any> }} job
    */
   async function heldSend(job) {
     const { workspaceKey, threadId } = splitRowKey(job.key);
@@ -107,11 +114,11 @@ export function createInboxActions(store) {
     ]);
     const hold = new AbortController();
     holds.set(job.key, { hold, id, target, scope, job });
-    const recipient = store.recipientFor(job.key);
+    const recipient = job.copy ? null : store.recipientFor(job.key);
     store.banner = {
       key: job.key,
       proposalId: job.proposalId ?? "",
-      text: `Sending to ${agentName(recipient)}…`,
+      text: job.copy?.holding ?? `Sending to ${agentName(recipient)}…`,
       undo: true,
       fresh: true,
     };
@@ -145,15 +152,15 @@ export function createInboxActions(store) {
         store.patchCounts(key, fromMailbox, moved);
         store.applyMutation(key, detail);
       }
-      const copy = deliveredCopy(
-        store.recipientFor(key) ?? detail?.thread?.owner_agent,
-      );
+      const copy = job.copy
+        ? { text: job.copy.done, tone: "" }
+        : deliveredCopy(store.recipientFor(key) ?? detail?.thread?.owner_agent);
       store.banner = {
         key,
         proposalId: job.proposalId ?? "",
         text: copy.text,
         tone: copy.tone,
-        resolve: true,
+        resolve: !job.copy && moved !== "done",
         next: fromMailbox === "inbox",
         fresh: true,
       };
@@ -234,36 +241,59 @@ export function createInboxActions(store) {
     });
   }
 
-  function pick(key, proposal, index, option, note = "") {
+  /**
+   * Choose option `index` of `proposal`. The typed option (action, outcome)
+   * comes from the entry itself, so a number-key pick and a click send the
+   * same body. A hand-off needs an agent: without one the picker opens.
+   */
+  function pick(key, proposal, index, given, note = "", extra = {}) {
     if (!proposal?.inbox_item_id || store.picks[proposal.id] !== undefined)
       return Promise.resolve(null);
+    const option =
+      decisionOptions(proposal).find((o) => o.index === index) ??
+      (given?.label
+        ? {
+            index,
+            label: String(given.label),
+            action: String(given.action ?? ""),
+            outcome: String(given.outcome || "answered"),
+          }
+        : null);
+    if (!option) return Promise.resolve(null);
+    const handoffActorId = String(extra?.handoffActorId ?? "").trim();
+    if (option.action === HANDOFF_ACTION && !handoffActorId) {
+      store.handoffAsk = proposal.id;
+      return Promise.resolve(null);
+    }
+    store.handoffAsk = "";
     const { threadId } = splitRowKey(key);
-    const to = store.recipientFor(key);
+    const core = isCoreAction(proposal);
+    const to = core ? null : store.recipientFor(key);
     store.picks = { ...store.picks, [proposal.id]: index };
     store.justPicked = proposal.id;
     setTimeout(() => {
       if (store.justPicked === proposal.id) store.justPicked = "";
     }, 1100);
     const text = String(note ?? "").trim();
+    const copy = core
+      ? coreActionCopy(option, String(extra?.handoffName ?? ""))
+      : null;
     return heldSend({
       key,
       action: "decide",
       proposalId: proposal.id,
       text: text ? `${option.label}\n\n${text}` : option.label,
       restoreDraft: text,
+      copy,
       onJournaled: () => {
         if (text) store.setDraft(key, "");
       },
-      body: {
-        inbox_item_id: proposal.inbox_item_id,
-        proposal_index: index,
-        response_text: option.label,
-        outcome: "answered",
+      body: decideBody(proposal, option, {
         note: text,
-        to_actor_id: to?.id ?? "",
-        notify_mode: "original",
-        request_key: newRequestKey(),
-      },
+        toActorId: to?.id ?? "",
+        handoffActorId,
+        requestKey: newRequestKey(),
+      }),
       send: (b) => store.clientFor(key).decide(threadId, b),
     });
   }
