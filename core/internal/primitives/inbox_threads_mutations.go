@@ -463,6 +463,9 @@ func (s *Store) TransitionInboxThread(ctx context.Context, m InboxMutation, thre
 		st.LastActivityAt, st.LastActorID = anyStringValue(event["ts"]), m.ActorID
 		if in.Op == "reroute" {
 			text := m.ActorDisplay + " handed you this thread."
+			if payload["from_actor_id"] == in.ToActorID {
+				text = m.ActorDisplay + " retried delivery of this thread to you."
+			}
 			if strings.TrimSpace(in.Note) != "" {
 				text += " Note: " + strings.TrimSpace(in.Note)
 			}

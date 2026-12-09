@@ -28,6 +28,7 @@ import {
   sumCounts,
   timelineFold,
   waitState,
+  wakeFailureText,
 } from "../../src/lib/inboxThreadModel.js";
 
 const NOW = Date.parse("2026-12-07T15:00:00Z");
@@ -524,5 +525,79 @@ describe("stripSubjectEcho", () => {
       `${subject}\nBody`,
     );
     expect(stripSubjectEcho("Body", "")).toBe("Body");
+  });
+});
+
+describe("waitState wake lifecycle", () => {
+  it("downgrades a running wake past stale_at to stalled with Retry", () => {
+    const w = waitState(
+      {
+        owner_agent: claude,
+        delivery: {
+          state: "running",
+          started_at: iso(50),
+          stale_at: iso(5),
+          wake_status: "claimed",
+        },
+      },
+      NOW,
+    );
+    expect(w).toMatchObject({
+      dot: "is-danger",
+      row: "no result from host",
+      retry: "Retry",
+    });
+  });
+
+  it("keeps a claimed wake running before stale_at", () => {
+    const w = waitState(
+      {
+        owner_agent: claude,
+        delivery: { state: "running", started_at: iso(3), stale_at: iso(-42) },
+      },
+      NOW,
+    );
+    expect(w).toMatchObject({ dot: "is-live", row: "working 3m" });
+  });
+
+  it("offers Nudge when the agent finished without replying", () => {
+    const w = waitState(
+      { owner_agent: claude, delivery: { state: "idle", retryable: true } },
+      NOW,
+    );
+    expect(w).toMatchObject({
+      row: "finished without replying",
+      retry: "Nudge",
+    });
+  });
+
+  it("maps failure codes to human text with Retry", () => {
+    const w = waitState(
+      {
+        owner_agent: claude,
+        delivery: {
+          state: "failed",
+          failure_reason: "runtime_unavailable",
+          retryable: true,
+        },
+      },
+      NOW,
+    );
+    expect(w.head).toBe(
+      "Could not reach claude: the agent runtime could not start",
+    );
+    expect(w.retry).toBe("Retry");
+    expect(wakeFailureText("something_else")).toBe("something_else");
+  });
+
+  it("shows Waking for a requested wake with an online owner", () => {
+    const w = waitState(
+      {
+        owner_agent: claude,
+        delivery: { state: "delivered", wake_status: "requested" },
+      },
+      NOW,
+    );
+    expect(w).toMatchObject({ waking: true, row: "waking" });
   });
 });
