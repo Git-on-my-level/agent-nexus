@@ -61,8 +61,9 @@ func inboxDelivery(st primitives.InboxThreadState, roster inboxRoster, wake *pri
 			out["failure_reason"] = wake.FailureReason
 		}
 	}
+	canRetry := ok && agent.Lifecycle != "revoked"
 	retry := func(state, reason, finished string) any {
-		out["state"], out["reason"], out["retryable"] = state, reason, true
+		out["state"], out["reason"], out["retryable"] = state, reason, canRetry
 		if finished != "" {
 			out["finished_at"] = finished
 		}

@@ -24,9 +24,11 @@ func TestStalenessKnobs(t *testing.T) {
 	envKnob := regexp.MustCompile(`ANX_[A-Z0-9_]*(STALE|STALL|DARK|AFTER)[A-Z0-9_]*`)
 	durationName := regexp.MustCompile(`(?i)(stale|stall|dark|fallback)`)
 	durationValue := regexp.MustCompile(`\btime\.(Hour|Minute|Second|Duration)\b`)
-	// SignalStaleness measures agent process liveness, not initiative health.
+	// SignalStaleness and inboxWakeStaleAfter measure agent/bridge liveness,
+	// not initiative promise health.
 	exempt := map[string]bool{
 		"commandcenter.SignalStaleness": true,
+		"server.inboxWakeStaleAfter":    true,
 	}
 	root := filepath.Join("..", "..", "..")
 	found := map[string]bool{}
