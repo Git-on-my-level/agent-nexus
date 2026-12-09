@@ -13244,7 +13244,8 @@ export const commandRegistry = [
             "invalid_token",
             "human_required",
             "not_found",
-            "ask_open"
+            "ask_open",
+            "idempotency_conflict"
         ],
         "concepts": [
             "inbox",
@@ -13271,6 +13272,10 @@ export const commandRegistry = [
             "optional": [
                 {
                     "name": "answer",
+                    "type": "string"
+                },
+                {
+                    "name": "idempotency_key",
                     "type": "string"
                 }
             ]

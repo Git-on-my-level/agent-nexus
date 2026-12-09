@@ -26,7 +26,7 @@ export function inboxHarness({ agents = [], defaultRecipient = "" } = {}) {
     read: vi.fn(async () => ({})),
     decide: vi.fn(async () => null),
     reply: vi.fn(async () => null),
-    createRuling: vi.fn(async (body) => ({
+    createStandingRuling: vi.fn(async (body) => ({
       ruling: { id: "R-1", question: "Q", kind: body.kind },
     })),
   };

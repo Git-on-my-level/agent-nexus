@@ -96,58 +96,57 @@ func (s *Store) CreateStandingRuling(ctx context.Context, actorID, askID, kind, 
 	if len(answer) > standingRulingAnswerMax {
 		return StandingRuling{}, workInvalid("answer must be at most 2000 characters")
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return StandingRuling{}, err
-	}
-	defer tx.Rollback()
-	// Resolve through the caller's access scope first: an ask the caller
-	// cannot read is not found, and its title is never copied into a ruling.
-	resolved, err := resolveResourceRef(ctx, tx, ResourceRefInput{Type: "event", Ref: askID})
-	if err != nil {
-		return StandingRuling{}, ErrNotFound
-	}
-	askID = resolved.ID
-	var title, requester, state string
-	err = tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(e.payload_json,'$.payload.title'),''),COALESCE(NULLIF(trim(json_extract(e.payload_json,'$.payload.requester_actor_id')),''),e.actor_id,''),COALESCE((SELECT a.state FROM brief_asks a WHERE a.ask_id=e.id),'open')
+	var r StandingRuling
+	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
+		// Resolve through the caller's access scope first: an ask the caller
+		// cannot read is not found, and its title is never copied into a ruling.
+		resolved, err := resolveResourceRef(ctx, tx, ResourceRefInput{Type: "event", Ref: askID})
+		if err != nil {
+			return ErrNotFound
+		}
+		askID = resolved.ID
+		var title, requester, state string
+		err = tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(e.payload_json,'$.payload.title'),''),COALESCE(NULLIF(trim(json_extract(e.payload_json,'$.payload.requester_actor_id')),''),e.actor_id,''),COALESCE((SELECT a.state FROM brief_asks a WHERE a.ask_id=e.id),'open')
  FROM events e WHERE e.id=? AND e.type='human_attention_requested' AND COALESCE(e.trashed_at,'')=''`, askID).Scan(&title, &requester, &state)
-	if errors.Is(err, sql.ErrNoRows) {
-		return StandingRuling{}, ErrNotFound
-	}
-	if err != nil {
-		return StandingRuling{}, err
-	}
-	// A ruling is made from an ask the human has dealt with. Ruling on one
-	// that is still open would answer later copies while this one waits.
-	if state == "open" {
-		return StandingRuling{}, ErrStandingRulingAskOpen
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {
-		return StandingRuling{}, err
-	}
-	id, err := rulingid.Next(ctx, tx, now)
-	if err != nil {
-		return StandingRuling{}, err
-	}
-	r := StandingRuling{ID: id, Kind: kind, Question: strings.TrimSpace(title), Answer: answer, SourceAskID: askID, CreatedBy: actorID, CreatedAt: now.UTC().Format(time.RFC3339)}
-	key := strings.ToLower(strings.TrimSpace(title))
-	if kind == RulingKindNotADecision {
-		r.Requester = requester
-	}
-	if key == "" {
-		return StandingRuling{}, workInvalid("the ask has no title to rule on")
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE standing_rulings SET revoked_at=?,revoked_by=?,status='revoked' WHERE title_key=? AND requester=? AND kind=? AND revoked_at IS NULL`, r.CreatedAt, actorID, key, r.Requester, kind); err != nil {
-		return StandingRuling{}, err
-	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO standing_rulings(id,title_key,requester,kind,question,answer,source_ask_id,created_by,created_at,ruling_id,ruling_title,body,scope,topic,source,status,decided_by,decided_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'workspace',COALESCE(NULLIF((SELECT topic FROM brief_asks WHERE ask_id=?),''),'general'),?,'active',?,?)`, r.ID, key, r.Requester, kind, r.Question, r.Answer, askID, actorID, r.CreatedAt, r.ID, r.Question, firstNonEmpty(r.Answer, "File this as a tell."), askID, "event:"+askID, actorID, r.CreatedAt); err != nil {
-		return StandingRuling{}, err
-	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO standing_ruling_names(name,ruling_id) VALUES(?,?)`, r.ID, r.ID); err != nil {
-		return StandingRuling{}, err
-	}
-	return r, tx.Commit()
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		// A ruling is made from an ask the human has dealt with. Ruling on one
+		// that is still open would answer later copies while this one waits.
+		if state == "open" {
+			return ErrStandingRulingAskOpen
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {
+			return err
+		}
+		id, err := rulingid.Next(ctx, tx, now)
+		if err != nil {
+			return err
+		}
+		r = StandingRuling{ID: id, Kind: kind, Question: strings.TrimSpace(title), Answer: answer, SourceAskID: askID, CreatedBy: actorID, CreatedAt: now.UTC().Format(time.RFC3339)}
+		key := strings.ToLower(strings.TrimSpace(title))
+		if kind == RulingKindNotADecision {
+			r.Requester = requester
+		}
+		if key == "" {
+			return workInvalid("the ask has no title to rule on")
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE standing_rulings SET revoked_at=?,revoked_by=?,status='revoked' WHERE title_key=? AND requester=? AND kind=? AND revoked_at IS NULL`, r.CreatedAt, actorID, key, r.Requester, kind); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO standing_rulings(id,title_key,requester,kind,question,answer,source_ask_id,created_by,created_at,ruling_id,ruling_title,body,scope,topic,source,status,decided_by,decided_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'workspace',COALESCE(NULLIF((SELECT topic FROM brief_asks WHERE ask_id=?),''),'general'),?,'active',?,?)`, r.ID, key, r.Requester, kind, r.Question, r.Answer, askID, actorID, r.CreatedAt, r.ID, r.Question, firstNonEmpty(r.Answer, "File this as a tell."), askID, "event:"+askID, actorID, r.CreatedAt); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO standing_ruling_names(name,ruling_id) VALUES(?,?)`, r.ID, r.ID); err != nil {
+			return err
+		}
+		return nil
+	})
+	return r, err
 }
 
 // StandingRulings lists rulings newest first, bounded by

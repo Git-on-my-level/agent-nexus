@@ -82,18 +82,22 @@ export function draftProblem(draft) {
 }
 
 /** The `POST /rulings` body. */
-export function rulingRequest(draft) {
-  return {
+export function rulingRequest(draft, idempotencyKey = "") {
+  const body = {
     ask_ref: draft.askRef,
     kind: draft.kind,
     answer: draft.kind === "answer" ? text(draft.answer) : "",
   };
+  if (text(idempotencyKey)) body.idempotency_key = text(idempotencyKey);
+  return body;
 }
 
 /** Plain copy for a failed create. */
 export function promoteErrorCopy(error) {
   const status = Number(error?.status ?? error?.coreHttpStatus) || 0;
   const code = text(error?.code ?? error?.coreErrorCode);
+  if (code === "idempotency_conflict")
+    return "This ruling changed since your last attempt. Review it and save again.";
   if (code === "ask_open" || status === 409)
     return "This ask is still open. Answer it first, then make it a ruling.";
   if (status === 404) return "This ask is no longer visible to you.";

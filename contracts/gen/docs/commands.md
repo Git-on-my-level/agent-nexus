@@ -2944,7 +2944,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Input mode: `json-body`
 - Why: Stop a repeated question from returning to Decide.
 - Concepts: `inbox`, `write`
-- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `human_required`, `not_found`, `ask_open`
+- Error codes: `auth_required`, `invalid_request`, `invalid_token`, `human_required`, `not_found`, `ask_open`, `idempotency_conflict`
 - Output: Returns `{ ruling }`.
 - Agent notes: Human principals only; agents receive human_required.
 

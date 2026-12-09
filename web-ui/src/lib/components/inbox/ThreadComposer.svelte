@@ -152,6 +152,7 @@
   }
 
   function send() {
+    if (!to) return;
     const text = (input?.value ?? draft).trim();
     if (!text) {
       shaking = false;

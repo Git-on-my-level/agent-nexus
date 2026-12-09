@@ -37,29 +37,46 @@ func handleCreateRuling(w http.ResponseWriter, r *http.Request, opts handlerOpti
 		return
 	}
 	var body struct {
-		AskRef string `json:"ask_ref"`
-		Kind   string `json:"kind"`
-		Answer string `json:"answer"`
+		AskRef         string `json:"ask_ref"`
+		Kind           string `json:"kind"`
+		Answer         string `json:"answer"`
+		IdempotencyKey string `json:"idempotency_key,omitempty"`
 	}
 	if !decodeJSONBody(w, r, &body) {
 		return
 	}
-	if !strings.HasPrefix(strings.TrimSpace(body.AskRef), "event:") {
+	askRef := strings.TrimSpace(body.AskRef)
+	kind := strings.TrimSpace(body.Kind)
+	answer := strings.TrimSpace(body.Answer)
+	if !strings.HasPrefix(askRef, "event:") {
 		writeError(w, http.StatusBadRequest, "invalid_request", "ask_ref must be event:<ask-id>")
 		return
 	}
-	ruling, err := store.CreateStandingRuling(r.Context(), principal.ActorID, body.AskRef, strings.TrimSpace(body.Kind), body.Answer, time.Now())
+	requestKey := strings.TrimSpace(body.IdempotencyKey)
+	if requestKey == "" {
+		requestKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	}
+	replayPayload := map[string]any{"ask_ref": askRef, "kind": kind, "answer": answer}
+	status, out, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.create", principal.ActorID, requestKey, replayPayload, http.StatusCreated, func(ctx context.Context) (map[string]any, error) {
+		ruling, err := store.CreateStandingRuling(ctx, principal.ActorID, askRef, kind, answer, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"ruling": ruling.JSON()}, nil
+	})
 	switch {
 	case errors.Is(err, primitives.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "ask not found")
 	case errors.Is(err, primitives.ErrInvalidWorkRequest):
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+	case errors.Is(err, primitives.ErrMutationReplayConflict):
+		writeError(w, http.StatusConflict, "idempotency_conflict", "request key conflicts with an existing receipt")
 	case errors.Is(err, primitives.ErrStandingRulingAskOpen):
 		writeError(w, http.StatusConflict, "ask_open", err.Error())
 	case err != nil:
 		writeReadInternalError(w, r, err, "cannot create standing ruling")
 	default:
-		writeJSON(w, http.StatusCreated, map[string]any{"ruling": ruling.JSON()})
+		writeJSON(w, status, out)
 	}
 }
 

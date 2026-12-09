@@ -80,13 +80,29 @@ func TestDecideHoldsOnlyDecisions(t *testing.T) {
 	// An agent cannot make a ruling; a human can, and it answers the next ask.
 	status, p := hostHTTP(t, "POST", env.server.URL+"/rulings", asker.AccessToken, map[string]any{"ask_ref": "event:" + firstID, "kind": "answer", "answer": "Yes, counts-only reruns never need me."})
 	hostStatus(t, status, 403, p)
-	status, p = hostHTTP(t, "POST", env.server.URL+"/rulings", human.AccessToken, map[string]any{"ask_ref": "event:" + firstID, "kind": "answer", "answer": "Yes, counts-only reruns never need me."})
+	status, p = hostHTTP(t, "POST", env.server.URL+"/rulings", human.AccessToken, map[string]any{"ask_ref": "event:" + firstID, "kind": "answer", "answer": "Yes, counts-only reruns never need me.", "idempotency_key": "ruling-key-1"})
 	hostStatus(t, status, 201, p)
 	rulingID := anyString(p["ruling"].(map[string]any)["id"])
+	// Retrying with the same idempotency_key replays the first ruling without
+	// revoking a newer ruling for the same question; a different body conflicts.
+	status, newer := hostHTTP(t, "POST", env.server.URL+"/rulings", human.AccessToken, map[string]any{"ask_ref": "event:" + firstID, "kind": "answer", "answer": "Updated: counts-only reruns still skip me.", "idempotency_key": "ruling-key-2"})
+	hostStatus(t, status, 201, newer)
+	newerID := anyString(newer["ruling"].(map[string]any)["id"])
+	status, replayed := hostHTTP(t, "POST", env.server.URL+"/rulings", human.AccessToken, map[string]any{"ask_ref": "event:" + firstID, "kind": "answer", "answer": "Yes, counts-only reruns never need me.", "idempotency_key": "ruling-key-1"})
+	hostStatus(t, status, 201, replayed)
+	if anyString(replayed["ruling"].(map[string]any)["id"]) != rulingID {
+		t.Fatalf("replayed ruling id = %v, want %s", replayed, rulingID)
+	}
+	status, conflict := hostHTTP(t, "POST", env.server.URL+"/rulings", human.AccessToken, map[string]any{"ask_ref": "event:" + firstID, "kind": "answer", "answer": "Different answer.", "idempotency_key": "ruling-key-1"})
+	hostStatus(t, status, 409, conflict)
+	if anyString(conflict["code"]) != "idempotency_conflict" {
+		t.Fatalf("conflict=%v", conflict)
+	}
+	rulingID = newerID
 	status, covered := file("Rerun the counts-only diagnostic?", nil)
 	hostStatus(t, status, 200, covered)
-	if covered["answered_by_ruling"] != true || anyString(covered["ruling"].(map[string]any)["answer"]) != "Yes, counts-only reruns never need me." {
-		t.Fatalf("a covered ask must return the ruling: %v", covered)
+	if covered["answered_by_ruling"] != true || anyString(covered["ruling"].(map[string]any)["answer"]) != "Updated: counts-only reruns still skip me." {
+		t.Fatalf("a covered ask must return the newer active ruling (never reverted by stale replay): %v", covered)
 	}
 	status, list := hostHTTP(t, "GET", env.server.URL+"/rulings", asker.AccessToken, nil)
 	hostStatus(t, status, 200, list)

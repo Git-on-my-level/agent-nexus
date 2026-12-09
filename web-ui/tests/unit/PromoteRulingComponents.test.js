@@ -104,10 +104,11 @@ describe("Promote to standing ruling from the Inbox", () => {
       view.container.querySelector("[data-promote-submit]"),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(h.client.createRuling).toHaveBeenCalledWith({
+    expect(h.client.createStandingRuling).toHaveBeenCalledWith({
       ask_ref: "event:ask-1",
       kind: "answer",
       answer: "Merge after rerun",
+      idempotency_key: expect.stringMatching(/^promote-/),
     });
     expect(onSaved).toHaveBeenCalled();
     expect(h.store.toast.text).toMatch(/Standing ruling saved/);
@@ -115,7 +116,7 @@ describe("Promote to standing ruling from the Inbox", () => {
 
   it("keeps the form open with a plain error when the ask is still open", async () => {
     const h = inboxHarness();
-    h.client.createRuling.mockRejectedValueOnce(
+    h.client.createStandingRuling.mockRejectedValueOnce(
       Object.assign(new Error("ask_open"), { status: 409, code: "ask_open" }),
     );
     const key = h.show({ thread_id: "t3", subject: "S", mailbox: "inbox" });
@@ -138,11 +139,19 @@ describe("Promote to standing ruling from the Inbox", () => {
       expect.stringMatching(/still open/),
     );
     expect(onClose).not.toHaveBeenCalled();
-    expect(h.client.createRuling).toHaveBeenCalledWith({
+    expect(h.client.createStandingRuling).toHaveBeenCalledWith({
       ask_ref: "event:a",
       kind: "not_a_decision",
       answer: "",
+      idempotency_key: expect.stringMatching(/^promote-/),
     });
+    const firstKey =
+      h.client.createStandingRuling.mock.calls[0][0].idempotency_key;
+    await fireEvent.click(submit);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(h.client.createStandingRuling.mock.calls[1][0].idempotency_key).toBe(
+      firstKey,
+    );
   });
 });
 
@@ -195,6 +204,7 @@ describe("/decide/preferences?promote=<event_id>", () => {
       ask_ref: "event:ask-1",
       kind: "answer",
       answer: "Merge",
+      idempotency_key: expect.stringMatching(/^promote-/),
     });
   });
 

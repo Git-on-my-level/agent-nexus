@@ -1,4 +1,8 @@
 <script>
+  import { onMount } from "svelte";
+  import { get } from "svelte/store";
+  import { localWorkScope } from "$lib/localWorkScope.js";
+  import { localWorkEpoch } from "$lib/localWorkStore.js";
   import {
     ANSWER_MAX,
     answeredAskId,
@@ -8,6 +12,14 @@
     promotedCopy,
     rulingRequest,
   } from "$lib/promoteRuling.js";
+  import {
+    applyRestoredPromoteDraft,
+    clearConfirmedPromoteDraft,
+    loadPromoteDraft,
+    nextPromoteKey,
+    promoteSnapshot,
+    savePromoteDraft,
+  } from "$lib/promoteRulingDraft.js";
   import InlineAlert from "$lib/components/InlineAlert.svelte";
   import Callout from "$lib/components/page/Callout.svelte";
 
@@ -36,23 +48,60 @@
   } = $props();
 
   let draft = $state(null);
+  let pendingKey = $state("");
+  let pendingBody = $state("");
   let loadState = $state("loading");
   let saving = $state(false);
   let failure = $state("");
   let saved = $state("");
+  let alive = true;
+  let loadTicket = 0;
   const problem = $derived(draft ? draftProblem(draft) : "");
 
+  onMount(() => () => {
+    alive = false;
+  });
+
+  function checkpoint() {
+    if (!draft) return;
+    const scope = get(localWorkScope);
+    const snap = promoteSnapshot(draft, {
+      idempotencyKey: pendingKey,
+      bodyKey: pendingBody,
+    });
+    void savePromoteDraft(scope, draft.askRef, snap, localWorkEpoch(scope));
+  }
+
   async function load(id) {
+    const ticket = ++loadTicket;
     loadState = "loading";
+    pendingKey = "";
+    pendingBody = "";
     try {
       const { event } = (await client.getEvent(id)) ?? {};
       const askId = answeredAskId(event);
       const ask = askId
         ? ((await client.getEvent(askId).catch(() => null))?.event ?? null)
         : null;
-      draft = draftFromEvent(event, { ask, answer });
-      loadState = draft ? "ready" : "missing";
+      const base = draftFromEvent(event, { ask, answer });
+      if (!alive || ticket !== loadTicket) return;
+      if (!base) {
+        draft = null;
+        loadState = "missing";
+        return;
+      }
+      const restoredRaw = await loadPromoteDraft(
+        get(localWorkScope),
+        base.askRef,
+      );
+      if (!alive || ticket !== loadTicket) return;
+      const restored = applyRestoredPromoteDraft(base, restoredRaw);
+      draft = restored.draft;
+      pendingKey = restored.idempotencyKey;
+      pendingBody = restored.bodyKey;
+      loadState = "ready";
     } catch (error) {
+      if (!alive || ticket !== loadTicket) return;
       loadState = error?.status === 404 ? "missing" : "failed";
     }
   }
@@ -68,12 +117,28 @@
       failure = problem;
       return;
     }
+    const scope = get(localWorkScope);
+    const epoch = localWorkEpoch(scope);
+    const { key, bodyKey } = nextPromoteKey(draft, pendingKey, pendingBody);
+    pendingKey = key;
+    pendingBody = bodyKey;
+    const submitted = promoteSnapshot(draft, {
+      idempotencyKey: key,
+      bodyKey,
+    });
     saving = true;
     failure = "";
     try {
-      const result = await client.createStandingRuling(rulingRequest(draft));
+      await savePromoteDraft(scope, draft.askRef, submitted, epoch);
+      if (!alive) return;
+      const result = await client.createStandingRuling(
+        rulingRequest(draft, key),
+      );
+      await clearConfirmedPromoteDraft(scope, draft.askRef, submitted, epoch);
+      if (!alive) return;
       saved = promotedCopy(result?.ruling, draft);
     } catch (error) {
+      if (!alive) return;
       failure = promoteErrorCopy(error);
     } finally {
       saving = false;
@@ -119,7 +184,12 @@
       >
     </InlineAlert>
   {:else if draft}
-    <form class="space-y-4" onsubmit={submit}>
+    <form
+      class="space-y-4"
+      onsubmit={submit}
+      oninput={checkpoint}
+      onchange={checkpoint}
+    >
       <p class="m-0 rounded-md bg-sunken px-3 py-2 text-meta">
         <span class="block text-micro text-tertiary">When an agent asks</span>
         <span class="text-fg" data-promote-question

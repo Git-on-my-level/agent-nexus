@@ -1,6 +1,9 @@
 <script>
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { get } from "svelte/store";
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { localWorkScope } from "$lib/localWorkScope.js";
+  import { localWorkEpoch } from "$lib/localWorkStore.js";
   import {
     ANSWER_MAX,
     draftProblem,
@@ -8,6 +11,14 @@
     promotedCopy,
     rulingRequest,
   } from "$lib/promoteRuling.js";
+  import {
+    applyRestoredPromoteDraft,
+    clearConfirmedPromoteDraft,
+    loadPromoteDraft,
+    nextPromoteKey,
+    promoteSnapshot,
+    savePromoteDraft,
+  } from "$lib/promoteRulingDraft.js";
   import InboxModal from "./InboxModal.svelte";
   import { inboxContext } from "./inboxContext.js";
 
@@ -29,10 +40,46 @@
 
   // The form edits its own copy; the timeline's draft stays untouched.
   let draft = $state(untrack(() => ({ ...initial })));
+  let pendingKey = $state("");
+  let pendingBody = $state("");
+  let dirty = false;
   let saving = $state(false);
   let failure = $state("");
+  let alive = true;
   const problem = $derived(draftProblem(draft));
   const length = $derived([...String(draft.answer ?? "")].length);
+
+  function workScope() {
+    const wsKey = store.rowByKey?.(rowKey)?.workspaceKey;
+    return (
+      (wsKey ? store.workspace?.(wsKey)?.scope : "") || get(localWorkScope)
+    );
+  }
+
+  function checkpoint() {
+    dirty = true;
+    const scope = workScope();
+    const snap = promoteSnapshot(draft, {
+      idempotencyKey: pendingKey,
+      bodyKey: pendingBody,
+    });
+    void savePromoteDraft(scope, draft.askRef, snap, localWorkEpoch(scope));
+  }
+
+  onMount(() => {
+    const scope = workScope();
+    const askRef = draft.askRef;
+    void loadPromoteDraft(scope, askRef).then((saved) => {
+      if (!alive || dirty || !saved) return;
+      const restored = applyRestoredPromoteDraft(draft, saved);
+      draft = restored.draft;
+      pendingKey = restored.idempotencyKey;
+      pendingBody = restored.bodyKey;
+    });
+    return () => {
+      alive = false;
+    };
+  });
 
   async function submit(event) {
     event?.preventDefault();
@@ -42,18 +89,34 @@
       return;
     }
     const client = store.clientFor(rowKey);
-    if (!client?.createRuling) {
+    if (!client?.createStandingRuling) {
       failure = "This workspace can’t save rulings from here.";
       return;
     }
+    const scope = workScope();
+    const epoch = localWorkEpoch(scope);
+    const { key, bodyKey } = nextPromoteKey(draft, pendingKey, pendingBody);
+    pendingKey = key;
+    pendingBody = bodyKey;
+    const submitted = promoteSnapshot(draft, {
+      idempotencyKey: key,
+      bodyKey,
+    });
     saving = true;
     failure = "";
     try {
-      const result = await client.createRuling(rulingRequest(draft));
+      await savePromoteDraft(scope, draft.askRef, submitted, epoch);
+      if (!alive) return;
+      const result = await client.createStandingRuling(
+        rulingRequest(draft, key),
+      );
+      await clearConfirmedPromoteDraft(scope, draft.askRef, submitted, epoch);
+      if (!alive) return;
       store.showToast(promotedCopy(result?.ruling, draft));
       onSaved?.(result?.ruling ?? null);
       onClose();
     } catch (error) {
+      if (!alive) return;
       failure = promoteErrorCopy(error);
     } finally {
       saving = false;
@@ -70,6 +133,8 @@
     class="modal-body promote-form"
     id="nx-promote-form"
     onsubmit={submit}
+    oninput={checkpoint}
+    onchange={checkpoint}
     data-component="PromoteRulingModal"
   >
     <p class="promote-question">

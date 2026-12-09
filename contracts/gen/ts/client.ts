@@ -13295,7 +13295,8 @@ export const commandRegistry: CommandSpec[] = [
       "invalid_token",
       "human_required",
       "not_found",
-      "ask_open"
+      "ask_open",
+      "idempotency_conflict"
     ],
     "concepts": [
       "inbox",
@@ -13322,6 +13323,10 @@ export const commandRegistry: CommandSpec[] = [
       "optional": [
         {
           "name": "answer",
+          "type": "string"
+        },
+        {
+          "name": "idempotency_key",
           "type": "string"
         }
       ]
