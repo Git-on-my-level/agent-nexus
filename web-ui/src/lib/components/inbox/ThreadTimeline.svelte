@@ -16,11 +16,12 @@
   import SummaryFold from "./SummaryFold.svelte";
   import SystemEvent from "./SystemEvent.svelte";
   import { inboxContext } from "./inboxContext.js";
+  import { draftFromTimeline } from "$lib/promoteRuling.js";
 
   /** @type {{ row: any, detail: any, now: number, optionsEl?: HTMLElement | null }} */
   let { row, detail, now, optionsEl = $bindable(null) } = $props();
 
-  const { store, actions, me, links } = inboxContext();
+  const { store, actions, me, links, ui } = inboxContext();
 
   const ws = $derived(store.workspace(row.workspaceKey));
   const slugs = $derived({
@@ -60,6 +61,24 @@
       ? store.banner
       : null,
   );
+
+  const proposals = $derived(
+    new Map(entries.filter((e) => e.kind === "proposal").map((e) => [e.id, e])),
+  );
+  /** Decisions promoted in this session: the link becomes a quiet note. */
+  const promoted = $derived(ui.promoted ?? {});
+
+  /** Open the inline ruling form; the href stays as the no-JS fallback. */
+  function promote(event, entry) {
+    const draft = draftFromTimeline(
+      entry,
+      proposals.get(entry.proposal_event_id),
+    );
+    if (!draft || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    ui.promote = { rowKey: row.key, decisionId: entry.id, draft };
+    store.modal = "promote";
+  }
 
   function openThread(threadId) {
     store.resetView();
@@ -117,10 +136,16 @@
           {#if entry.ruling_ref}<span class="system-event-sub"
               >· under {entry.ruling_ref}</span
             >{/if}
-          {#if entry.can_promote_ruling && links.promoteRuling}
+          {#if promoted[entry.id]}
+            <span class="system-event-sub" data-promoted
+              >· now a standing ruling</span
+            >
+          {:else if entry.can_promote_ruling && links.promoteRuling}
             <a
               class="system-event-action"
               href={links.promoteRuling(entry, row)}
+              data-promote-ruling
+              onclick={(event) => promote(event, entry)}
               >Promote to standing ruling</a
             >
           {/if}

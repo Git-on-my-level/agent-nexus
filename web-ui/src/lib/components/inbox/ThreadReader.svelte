@@ -1,7 +1,8 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import { tick } from "svelte";
-  import { openProposal, proposalOptions } from "$lib/inboxThreadModel.js";
+  import { openProposal } from "$lib/inboxThreadModel.js";
+  import { decisionOptions } from "$lib/inboxDecisionModel.js";
   import InboxZero from "./InboxZero.svelte";
   import ThreadComposer from "./ThreadComposer.svelte";
   import ThreadHeader from "./ThreadHeader.svelte";
@@ -35,7 +36,7 @@
     const target = optionsEl;
     const root = scroller;
     ui.decisionVisible = true;
-    ui.optionCount = proposal ? proposalOptions(proposal).length : 0;
+    ui.optionCount = proposal ? decisionOptions(proposal).length : 0;
     if (
       !target ||
       !root ||

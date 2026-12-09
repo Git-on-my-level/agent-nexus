@@ -1,6 +1,8 @@
 import { getContext, setContext } from "svelte";
 
-const KEY = Symbol("anx-threaded-inbox");
+/** Exported for component tests that render one Inbox piece in isolation. */
+export const INBOX_CONTEXT_KEY = Symbol("anx-threaded-inbox");
+const KEY = INBOX_CONTEXT_KEY;
 
 /**
  * What every Inbox component reads instead of taking a dozen props:

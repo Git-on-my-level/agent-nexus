@@ -157,3 +157,61 @@ func TestDecideHoldsOnlyDecisions(t *testing.T) {
 		t.Fatalf("fyi=%v", fyi)
 	}
 }
+
+func TestCreateStandingRulingIdempotency(t *testing.T) {
+	requireIntegrationTest(t)
+	env := newAuthIntegrationEnv(t, authIntegrationOptions{bootstrapToken: testBootstrapToken})
+	ctx := context.Background()
+	store := env.primitiveStore.(*primitives.Store)
+	asker := seedNotificationTestAgent(t, env, "ruling.asker")
+	human := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "ruling-human", "ruling-human-actor", "ruling-human", "ruling-human-token")
+	work, err := store.CreateWork(ctx, asker.ActorID, "", map[string]any{"title": "Calibration", "phase": "in_progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := store.GetBoardCard(ctx, "", anyString(work["id"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := func(title string) (int, map[string]any) {
+		return hostHTTP(t, "POST", env.server.URL+"/events", asker.AccessToken, map[string]any{"actor_id": asker.ActorID, "event": map[string]any{
+			"type": "human_attention_requested", "thread_id": card["thread_id"], "refs": []string{anyString(card["ref"]), "thread:" + anyString(card["thread_id"])}, "summary": title,
+			"provenance": map[string]any{"sources": []string{"actor_statement:test"}},
+			"payload":    map[string]any{"kind": "ask", "title": title, "requester_actor_id": asker.ActorID, "subject_ref": card["ref"], "response_proposals": []any{"Yes", "No"}}}})
+	}
+	status, ask := file("Rerun calibration?")
+	hostStatus(t, status, 201, ask)
+	askID := anyString(ask["event"].(map[string]any)["id"])
+	status, resp := hostHTTP(t, "POST", env.server.URL+"/asks/"+url.PathEscape("event:"+askID)+"/retire", human.AccessToken, map[string]any{"request_key": "retire-ruling-ask", "reason": "Settled.", "evidence": []string{anyString(card["ref"])}})
+	hostStatus(t, status, 200, resp)
+
+	// First ruling commits under ruling-key-1.
+	status, first := hostHTTP(t, "POST", env.server.URL+"/rulings", human.AccessToken, map[string]any{"ask_ref": "event:" + askID, "kind": "answer", "answer": "First answer.", "idempotency_key": "ruling-key-1"})
+	hostStatus(t, status, 201, first)
+	firstID := anyString(first["ruling"].(map[string]any)["id"])
+
+	// A newer ruling replaces it under ruling-key-2.
+	status, newer := hostHTTP(t, "POST", env.server.URL+"/rulings", human.AccessToken, map[string]any{"ask_ref": "event:" + askID, "kind": "answer", "answer": "Updated answer.", "idempotency_key": "ruling-key-2"})
+	hostStatus(t, status, 201, newer)
+
+	// Retrying ruling-key-1 replays first without revoking newer.
+	status, replayed := hostHTTP(t, "POST", env.server.URL+"/rulings", human.AccessToken, map[string]any{"ask_ref": "event:" + askID, "kind": "answer", "answer": "First answer.", "idempotency_key": "ruling-key-1"})
+	hostStatus(t, status, 201, replayed)
+	if anyString(replayed["ruling"].(map[string]any)["id"]) != firstID {
+		t.Fatalf("replayed ruling id = %v, want %s", replayed, firstID)
+	}
+
+	// Reusing ruling-key-1 with a different body returns 409 idempotency_conflict.
+	status, conflict := hostHTTP(t, "POST", env.server.URL+"/rulings", human.AccessToken, map[string]any{"ask_ref": "event:" + askID, "kind": "answer", "answer": "Different answer.", "idempotency_key": "ruling-key-1"})
+	hostStatus(t, status, 409, conflict)
+	if errObj, _ := conflict["error"].(map[string]any); anyString(errObj["code"]) != "idempotency_conflict" {
+		t.Fatalf("conflict=%v", conflict)
+	}
+
+	// The newer ruling must still be the active one answering subsequent asks.
+	status, covered := file("Rerun calibration?")
+	hostStatus(t, status, 200, covered)
+	if covered["answered_by_ruling"] != true || anyString(covered["ruling"].(map[string]any)["answer"]) != "Updated answer." {
+		t.Fatalf("newer ruling must stay active after stale replay: %v", covered)
+	}
+}

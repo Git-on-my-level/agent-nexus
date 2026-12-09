@@ -76,6 +76,22 @@
       "revokePrincipal": 1
     }
   },
+  "lib/components/decide/PromoteRulingPanel.svelte": {
+    "classification": "online-only",
+    "reason": "Deliberately online-only: a standing ruling answers later asks on the reader's behalf, so it must never replay silently from a device outbox. Edits and the submitted idempotency key are checkpointed to localWorkStore before sending, reused on retry across reloads, and cleared only when the confirmed snapshot still matches.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "createStandingRuling": 1
+    }
+  },
+  "lib/components/inbox/PromoteRulingModal.svelte": {
+    "classification": "online-only",
+    "reason": "Deliberately online-only: a standing ruling answers later asks on the reader's behalf, so it must never replay silently from a device outbox. Edits and the submitted idempotency key are checkpointed to localWorkStore before sending, reused on retry across reloads, and cleared only when the confirmed snapshot still matches.",
+    "followup": "durable-user-work.md#stage-2-handoff",
+    "references": {
+      "createStandingRuling": 2
+    }
+  },
   "lib/components/onboarding/WorkspaceTour.svelte": {
     "classification": "stage-2",
     "reason": "TODO: enrollment token creation and cleanup need private-result and original-receipt design.",

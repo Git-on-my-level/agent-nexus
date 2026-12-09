@@ -1,0 +1,457 @@
+/* Threaded Inbox: ask context (impact, recommendation, loop facts, linked
+   work and refs), Core-action and withdrawn states, option why and
+   consequence, the hand-off picker, the composer recipient notice and the
+   standing-ruling modal. Theme tokens only, so light and dark both follow. */
+
+.nx .ask-fact {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-10);
+  margin: var(--space-8) 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+.nx .ask-fact-label,
+.nx .ask-links-label {
+  flex: none;
+  min-width: 4.5rem;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+.nx .ask-fact-text {
+  color: var(--text-primary);
+  min-width: 0;
+}
+.nx .ask-recommendation {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  margin: var(--space-10) 0 0;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-md);
+  background: var(--accent-bg);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+.nx .ask-recommendation .icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-top: 3px;
+  color: var(--accent-text);
+}
+.nx .ask-recommendation b {
+  font-weight: var(--weight-medium);
+}
+.nx .ask-recommendation-why {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--text-secondary);
+}
+
+/* Loops a watcher ask is about. */
+.nx .loop-facts {
+  display: grid;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}
+.nx .loop-fact {
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+.nx .loop-fact-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  min-width: 0;
+}
+.nx .loop-fact-head .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-tertiary);
+}
+.nx .loop-fact-title {
+  min-width: 0;
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+.nx a.loop-fact-title {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.nx a.loop-fact-title:hover {
+  text-decoration-color: currentColor;
+}
+.nx .loop-fact-cadence {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.nx .loop-fact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6) var(--space-16);
+  margin: var(--space-8) 0 0;
+}
+.nx .loop-fact-grid .is-wide {
+  grid-column: 1 / -1;
+}
+.nx .loop-fact-grid dt {
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+.nx .loop-fact-grid dd {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.nx .loop-fact-sub {
+  margin-left: var(--space-6);
+  color: var(--text-secondary);
+}
+
+/* Blocked work and typed refs. */
+.nx .ask-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin-top: var(--space-10);
+  font-size: var(--text-sm);
+}
+.nx .ask-links-more {
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+.nx .ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  text-decoration: none;
+  transition:
+    border-color var(--dur-2),
+    background var(--dur-2);
+}
+.nx .ref-chip > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nx a.ref-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+.nx a.ref-chip:focus-visible,
+.nx a.loop-fact-title:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.nx .ref-chip .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--text-tertiary);
+}
+.nx .ref-chip-kind {
+  color: var(--text-tertiary);
+}
+.nx .ref-chip.is-block {
+  border-color: var(--status-danger-border);
+}
+.nx .ref-chip.is-block .icon {
+  color: var(--status-danger);
+}
+
+/* Core-executed and withdrawn. */
+.nx .decision-core-hint,
+.nx .decision-withdrawn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: var(--space-12) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.nx .decision-core-hint .icon,
+.nx .decision-withdrawn .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.nx .decision-core-hint + .decision-options {
+  margin-top: var(--space-6);
+}
+.nx .decision-withdrawn {
+  margin: 0 0 var(--space-6);
+}
+.nx .decision-withdrawn b {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+}
+.nx .decision.is-withdrawn .decision-options {
+  opacity: 0.7;
+}
+
+/* Option why and consequence. */
+.nx .option-why {
+  display: block;
+  margin-top: var(--space-4);
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.nx .option-consequence {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+.nx .option-consequence .icon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-top: 3px;
+  color: var(--text-tertiary);
+}
+.nx .decision-option.is-pending {
+  background: var(--accent-bg);
+}
+.nx .decision-paths {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-10);
+  margin-top: var(--space-10);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.nx .decision-paths ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+.nx .decision-paths b {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+}
+.nx .decision-paths .sep,
+.nx .decision-withdrawn .sep {
+  margin: 0 var(--space-6);
+  color: var(--text-tertiary);
+}
+
+/* Hand-off picker. */
+.nx .handoff-picker {
+  margin-top: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+.nx .handoff-picker-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0 0 var(--space-6);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+.nx .handoff-picker-head .icon {
+  width: 12px;
+  height: 12px;
+}
+.nx .handoff-picker-list {
+  display: grid;
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0 calc(-1 * var(--space-6));
+}
+.nx .handoff-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--control-md);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  min-width: 0;
+}
+.nx .handoff-choice:hover {
+  background: var(--bg-hover);
+}
+.nx .handoff-choice.is-selected {
+  background: var(--accent-bg);
+}
+.nx .handoff-choice:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.nx .handoff-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.nx .handoff-choice-name {
+  font-weight: var(--weight-medium);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nx .handoff-choice-host,
+.nx .handoff-choice-state {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.nx .handoff-choice-state {
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+.nx .handoff-picker-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+}
+.nx .handoff-picker-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* Composer: why `To:` is not the owner. */
+.nx .composer-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  padding: var(--space-6) var(--space-12) 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  min-width: 0;
+}
+.nx .composer-notice .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--text-tertiary);
+}
+.nx .composer-notice span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nx .composer-notice.is-warn,
+.nx .composer-notice.is-warn .icon {
+  color: var(--status-warn);
+}
+
+/* Standing ruling from an answered ask. */
+.nx .promote-form {
+  display: grid;
+  gap: var(--space-12);
+}
+.nx .promote-question {
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  font-size: var(--text-sm);
+}
+.nx .promote-question span {
+  display: block;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+.nx .promote-kinds {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.nx .promote-kinds legend {
+  margin-bottom: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+.nx .promote-kind {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.nx .promote-kind small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.nx .promote-error {
+  margin: 0;
+  color: var(--status-danger);
+  font-size: var(--text-sm);
+}
+
+/* Initiative drawer: a standing ruling reads as its question, then answer. */
+.nx .context-item.is-ruling {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  color: inherit;
+  text-decoration: none;
+}
+.nx .context-item.is-ruling .context-item-key {
+  font-weight: var(--weight-medium);
+}
+.nx a.context-item:hover .context-item-key {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.nx a.context-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Phones: one fact per line. */
+.nx.is-mobile .loop-fact-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.nx.is-mobile .loop-fact-cadence {
+  margin-left: 0;
+  flex-basis: 100%;
+}
+.nx.is-mobile .ask-fact,
+.nx.is-mobile .decision-paths {
+  flex-direction: column;
+  gap: var(--space-2);
+}

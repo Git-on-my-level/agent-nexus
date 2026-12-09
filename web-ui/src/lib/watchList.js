@@ -443,3 +443,32 @@ export function recentChanges(changes, now = Date.now(), days = CHANGES_DAYS) {
     return Number.isFinite(at) && at >= since;
   });
 }
+
+/**
+ * Where a row's "Waiting on you", "Blocked" or "waiting on N answers" leads:
+ * the Inbox thread of the first open decision about the initiative or one of
+ * its children, else the initiative's own open decisions. Never dead text.
+ *
+ * @param {any} row a `watchRows` row
+ * @param {Map<string, any[]>} index `decisionIndex(brief)` (watchRollup.js)
+ * @param {{ inbox: (id: string) => string, initiative: (row: any) => string }} hrefs
+ * @returns {{ href: string, title: string, thread: boolean }}
+ */
+export function attentionLink(row, index, hrefs) {
+  const refs = [row?.ref, ...(row?.rollup?.children ?? []).map((c) => c.ref)];
+  for (const ref of refs) {
+    const decision = ref ? index?.get(ref)?.[0] : null;
+    const id = decision?.inboxItemId || decision?.ref;
+    if (id)
+      return {
+        href: hrefs.inbox(id),
+        title: decision.title || "Open the decision",
+        thread: true,
+      };
+  }
+  return {
+    href: hrefs.initiative(row),
+    title: "Open decisions on this initiative",
+    thread: false,
+  };
+}

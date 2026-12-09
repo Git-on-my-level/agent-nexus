@@ -57,6 +57,11 @@
     hrefFor,
     /** `(row) => href` into Decide for that initiative. */
     decideHref,
+    /**
+     * `(row) => { href, title }`: the thread that blocks it, else its open
+     * decisions. Links "Blocked" and "waiting on N answers"; null keeps text.
+     */
+    attentionFor = null,
     /** `brief.initiativeBudget`; null from a core that predates it. */
     budget = null,
     /** `brief.overTarget`; null within target. */
@@ -113,6 +118,9 @@
     accent: "bg-accent",
     ok: "bg-ok",
   };
+  /** Asks-based parts ("waiting on 2 answers", "1 open ask") link out. */
+  const linksOut = (part) =>
+    Boolean(attentionFor) && part.field === "initiatives.blocked_count";
   const ownerFull = (ref) =>
     actorDisplayLabel(ref, $actorRegistry, $principalRegistry);
   const ownerLabel = (ref) => readableOwnerName(ownerFull(ref));
@@ -175,10 +183,18 @@
             {#each summary as part, i (i)}{#if i > 0}<span
                   aria-hidden="true"
                   class="text-tertiary">{" · "}</span
-                >{/if}<span
-                class={part.tone ? `font-medium ${TONE[part.tone]}` : ""}
-                data-source="computed:{part.field}">{part.text}</span
-              >{/each}
+                >{/if}{#if linksOut(part)}{@const to = attentionFor(row)}<a
+                  class="ask-link {part.tone
+                    ? `font-medium ${TONE[part.tone]}`
+                    : ''}"
+                  href={to.href}
+                  title={to.title}
+                  data-source="computed:{part.field}"
+                  data-blocking-link>{part.text}</a
+                >{:else}<span
+                  class={part.tone ? `font-medium ${TONE[part.tone]}` : ""}
+                  data-source="computed:{part.field}">{part.text}</span
+                >{/if}{/each}
           </span>
         {/if}
         {#if bar}
@@ -205,6 +221,18 @@
             href={decideHref(row)}
             data-source="computed:{status.field}"
             data-rollup-status>{status.text}</a
+          >
+        {:else if row.section === "blocked" && attentionFor}
+          {@const to = attentionFor(row)}
+          <a
+            class="block truncate font-medium hover:underline {TONE[
+              status.tone
+            ]}"
+            href={to.href}
+            title={to.title}
+            data-source="computed:{status.field}"
+            data-rollup-status
+            data-blocking-link>{status.text}</a
           >
         {:else}
           <span
@@ -239,13 +267,19 @@
               >{/if}{#if part.prefix}<span
                 class={part.tone ? TONE[part.tone] : ""}
                 >{part.prefix}{" "}</span
-              >{/if}<span
-              class={part.tone ? TONE[part.tone] : ""}
-              data-source="computed:{part.field}"
-              >{#if part.label}<b class="font-semibold text-primary"
-                  >{part.label}</b
-                >{" "}{/if}{part.text}</span
-            >{/each}
+              >{/if}{#if linksOut(part)}{@const to = attentionFor(row)}<a
+                class="ask-link {part.tone ? TONE[part.tone] : ''}"
+                href={to.href}
+                title={to.title}
+                data-source="computed:{part.field}"
+                data-blocking-link>{part.text}</a
+              >{:else}<span
+                class={part.tone ? TONE[part.tone] : ""}
+                data-source="computed:{part.field}"
+                >{#if part.label}<b class="font-semibold text-primary"
+                    >{part.label}</b
+                  >{" "}{/if}{part.text}</span
+              >{/if}{/each}
         </p>
         {#if outcome}
           <p
@@ -528,6 +562,19 @@
   }
   .title-toggle:hover {
     color: var(--accent-text);
+  }
+  .ask-link {
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 3px;
+  }
+  .ask-link:hover {
+    text-decoration-color: currentColor;
+  }
+  .ask-link:focus-visible {
+    border-radius: 2px;
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .title-toggle:focus-visible,
   .fold:focus-visible {

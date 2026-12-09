@@ -27,8 +27,9 @@
     collectionFromLoops,
     collectionFromDailyDigest,
   } from "$lib/collection.js";
-  import { overTargetAsk } from "$lib/watchRollup.js";
+  import { decisionIndex, overTargetAsk } from "$lib/watchRollup.js";
   import {
+    attentionLink,
     recentChanges,
     sectionCounts,
     watchRows,
@@ -82,8 +83,18 @@
     workspaceHref(
       `/initiatives/${encodeURIComponent(ref.replace(/^card:/, ""))}`,
     );
-  const decideHref = (row) =>
-    workspaceHref(`/inbox?initiative=${encodeURIComponent(row.ref)}`);
+  // "Waiting on you", "Blocked" and "waiting on N answers" open the blocking
+  // thread, else the initiative's open decisions.
+  let decisions = $derived(decisionIndex(brief));
+  const attention = (row) =>
+    attentionLink(row, decisions, {
+      inbox: (id) => workspaceHref(`/inbox/${encodeURIComponent(id)}`),
+      initiative: (r) =>
+        workspaceHref(
+          `/initiatives/${encodeURIComponent(r.id || String(r.ref).replace(/^card:/, ""))}#initiative-decisions`,
+        ),
+    });
+  const decideHref = (row) => attention(row).href;
 
   // ?tab= and ?view=; see watchView for the links that still land.
   let params = $derived($page.url.searchParams);
@@ -562,6 +573,7 @@
       {now}
       hrefFor={childInitiativeHref}
       {decideHref}
+      attentionFor={attention}
       budget={brief.initiativeBudget}
       overTarget={brief.overTarget}
       overTargetHref={countAsk

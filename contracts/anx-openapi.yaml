@@ -6114,7 +6114,7 @@ paths:
       x-anx-concepts: [inbox, write]
       x-anx-stability: beta
       x-anx-output-envelope: "Returns `{ ruling }`."
-      x-anx-error-codes: [auth_required, invalid_request, invalid_token, human_required, not_found, ask_open]
+      x-anx-error-codes: [auth_required, invalid_request, invalid_token, human_required, not_found, ask_open, idempotency_conflict]
       requestBody:
         required: true
         content:
@@ -6126,6 +6126,7 @@ paths:
                 ask_ref: { type: string, description: "event:<ask-id>" }
                 kind: { type: string, enum: [answer, not_a_decision] }
                 answer: { type: string, maxLength: 2000 }
+                idempotency_key: { type: string, maxLength: 256, description: "Optional caller-generated key for safe retries." }
       responses:
         '201':
           description: The ruling.

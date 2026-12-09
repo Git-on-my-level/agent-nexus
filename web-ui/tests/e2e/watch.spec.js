@@ -283,11 +283,9 @@ test("lists initiatives by computed state with sources tagged", async ({
     });
     await page.setViewportSize({ width: 1280, height: 720 });
   }
-  // "Waiting on you" links into Inbox for that initiative.
+  // "Waiting on you" opens the waiting decision's Inbox thread.
   await fleet.locator("[data-rollup-status]").click();
-  await expect(page).toHaveURL(
-    /\/inbox\?initiative=card%3Afleet-onboarding|\/inbox\?initiative=card:fleet-onboarding/,
-  );
+  await expect(page).toHaveURL(/\/inbox\/[^/?#]+$/);
 });
 
 /** The brief, with children and an owner on Observability. */

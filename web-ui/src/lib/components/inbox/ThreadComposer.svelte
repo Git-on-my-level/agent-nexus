@@ -8,6 +8,7 @@
   import { mentionMatches } from "$lib/agentPickerModel.js";
   import { mentionQuery, presenceOf } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
+  import RecipientNotice from "./RecipientNotice.svelte";
 
   /**
    * Docked reply box: one row at rest, grows on focus or with a draft. `To:`
@@ -161,6 +162,7 @@
   }
 
   function send() {
+    if (!to) return;
     const text = (input?.value ?? draft).trim();
     if (!text) {
       shaking = false;
@@ -200,6 +202,7 @@
     {/if}
     <div class="reading-col">
       <div class="composer" class:is-open={open} bind:this={box}>
+        <RecipientNotice rowKey={key} workspaceKey={row.workspaceKey} />
         {#if offline}
           <div class="composer-handoff" role="status">
             <Icon name="alert" />
@@ -292,6 +295,7 @@
           type="button"
           aria-label="Send"
           title="Send"
+          disabled={!to}
           onclick={send}
         >
           <Icon name="send" /><span>Send</span>
