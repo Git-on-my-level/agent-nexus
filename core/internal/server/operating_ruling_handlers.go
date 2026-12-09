@@ -19,6 +19,7 @@ type operatingRulingStore interface {
 	ConfirmOperatingRuling(context.Context, string, string, primitives.OperatingRulingDecision, time.Time) (primitives.OperatingRuling, error)
 	RevokeOperatingRuling(context.Context, string, string, time.Time) (primitives.OperatingRuling, error)
 	WithdrawOperatingRulings(context.Context, string, bool, []string, time.Time) ([]primitives.OperatingRuling, error)
+	WithdrawOperatingRulingsAudited(context.Context, string, bool, []string, string, string, time.Time) ([]primitives.OperatingRuling, error)
 	GetEvent(context.Context, string) (map[string]any, error)
 	HumanAttentionAnswer(context.Context, string) (string, string, bool, error)
 }
@@ -220,15 +221,23 @@ func handleWithdrawOperatingRulings(w http.ResponseWriter, r *http.Request, opts
 		return
 	}
 	var body struct {
-		RulingIDs  []string `json:"ruling_ids"`
-		RequestKey string   `json:"idempotency_key"`
+		RulingIDs    []string `json:"ruling_ids"`
+		RequestKey   string   `json:"idempotency_key"`
+		SupersededBy string   `json:"superseded_by"`
+		Reason       string   `json:"reason"`
 	}
 	if !decodeJSONBody(w, r, &body) || !requireRulingRequestKey(w, body.RequestKey) {
 		return
 	}
 	human := isHumanPrincipal(principal)
-	status, payload, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.withdraw", principal.ActorID, body.RequestKey, body.RulingIDs, http.StatusOK, func(ctx context.Context) (map[string]any, error) {
-		rulings, err := store.WithdrawOperatingRulings(ctx, principal.ActorID, human, body.RulingIDs, time.Now())
+	// Audit fields join the replay fingerprint only when present, so plain
+	// withdrawals keep replaying their earlier receipts.
+	var fingerprint any = body.RulingIDs
+	if body.SupersededBy != "" || body.Reason != "" {
+		fingerprint = map[string]any{"ruling_ids": body.RulingIDs, "superseded_by": body.SupersededBy, "reason": body.Reason}
+	}
+	status, payload, err := executeAtomicMutation(r.Context(), opts.primitiveStore, "rulings.withdraw", principal.ActorID, body.RequestKey, fingerprint, http.StatusOK, func(ctx context.Context) (map[string]any, error) {
+		rulings, err := store.WithdrawOperatingRulingsAudited(ctx, principal.ActorID, human, body.RulingIDs, body.SupersededBy, body.Reason, time.Now())
 		if err != nil {
 			return nil, err
 		}

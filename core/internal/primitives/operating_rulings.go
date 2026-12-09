@@ -410,6 +410,11 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 		return r, err
 	}
 	decidedAt := now.UTC().Format(time.RFC3339Nano)
+	// Match the status switch below. A superseded, revoked, or spent import is
+	// not an active replacement, so it must not retire live proposals.
+	replacesOpenProposals := r.StatusHint != "superseded" && r.StatusHint != "revoked" && r.StatusHint != "spent"
+	var explicitProposedTargets []string
+	seenExplicitTarget := map[string]bool{}
 	for _, rel := range r.Relations {
 		var scope, status, hint, successorHint, successor string
 		err := tx.QueryRowContext(ctx, `SELECT scope,status,status_hint,superseded_by_hint,superseded_by FROM standing_rulings WHERE ruling_id=?`, rel.RulingID).Scan(&scope, &status, &hint, &successorHint, &successor)
@@ -426,6 +431,16 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 			continue
 		}
 		importedPredecessor := status == "proposed" && hint == "superseded" && successorHint == id
+		if replacesOpenProposals && scope == r.Scope && status == "proposed" && !importedPredecessor {
+			// Defer superseding open proposals until all explicit targets and
+			// same-topic competitors closed by this confirmation are collected
+			// together, so relations among closed proposals are preserved.
+			if !seenExplicitTarget[rel.RulingID] {
+				seenExplicitTarget[rel.RulingID] = true
+				explicitProposedTargets = append(explicitProposedTargets, rel.RulingID)
+			}
+			continue
+		}
 		if scope != r.Scope || (status != "active" && !importedPredecessor) {
 			return r, ErrRulingRelationChanged
 		}
@@ -446,6 +461,11 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 	if _, err := tx.ExecContext(ctx, `UPDATE standing_rulings SET status=?,decided_by=?,decided_at=?,superseded_by=?,revoked_by=?,revoked_at=?,decision_ref=?,decided_for=? WHERE ruling_id=?`, r.Status, r.DecidedBy, r.DecidedAt, r.SupersededBy, r.RevokedBy, revokedAt, r.DecisionRef, r.DecidedFor, id); err != nil {
 		return r, operatingRulingError(err)
 	}
+	if r.Status == "active" {
+		if err := supersedeConfirmedProposals(ctx, tx, r, explicitProposedTargets, actor, decidedAt); err != nil {
+			return r, err
+		}
+	}
 	return r, tx.Commit()
 }
 
@@ -458,8 +478,16 @@ func (s *Store) RevokeOperatingRuling(ctx context.Context, actor, id string, now
 		}
 		var err error
 		r, err = scanOperatingRuling(tx.QueryRowContext(ctx, "SELECT "+operatingRulingColumns+" FROM standing_rulings WHERE ruling_id=? AND (source_ask_id='' OR EXISTS(SELECT 1 FROM events e WHERE e.id=source_ask_id))", id))
-		if err != nil || r.Status == "revoked" {
+		if err != nil {
 			return err
+		}
+		// Match the brief's digest on both revokes and retries. A matcher hidden
+		// by the reader's scope stays omitted from the receipt, as in the brief.
+		if err := readRulingMatcher(ctx, tx, &r); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if r.Status == "revoked" {
+			return nil
 		}
 		r.Status, r.RevokedBy, r.RevokedAt = "revoked", actor, now.UTC().Format(time.RFC3339Nano)
 		_, err = tx.ExecContext(ctx, `UPDATE standing_rulings SET status=?,revoked_by=?,revoked_at=? WHERE ruling_id=?`, r.Status, r.RevokedBy, r.RevokedAt, id)

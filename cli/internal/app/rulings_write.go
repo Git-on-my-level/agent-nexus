@@ -322,7 +322,7 @@ func (a *App) readRulingInput(path string, max int64) ([]byte, error) {
 
 // withdrawRulings removes unconfirmed proposals in one atomic request and
 // refreshes the cached projection so their names are free at once.
-func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []string) (*commandResult, error) {
+func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []string, supersededBy, reason string) (*commandResult, error) {
 	sorted := append([]string(nil), ids...)
 	sort.Strings(sorted)
 	before, err := a.collectRulings(ctx, cfg, true, true)
@@ -332,8 +332,16 @@ func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []st
 	// Scope the key to the projection revision, so withdrawing a re-proposed
 	// ID never replays the earlier withdrawal's receipt.
 	revision := anyString(before.projections[0]["source_revision"])
-	key := fmt.Sprintf("withdraw:%x", sha256.Sum256([]byte(strings.Join(sorted, ",")+"\x00"+revision)))
-	result, err := a.invokeRawJSON(ctx, cfg, "rulings withdraw", http.MethodPost, "/rulings/withdraw", map[string]any{"ruling_ids": sorted, "idempotency_key": key})
+	keyMaterial := strings.Join(sorted, ",") + "\x00" + revision + "\x00" + strings.TrimSpace(supersededBy) + "\x00" + strings.TrimSpace(reason)
+	key := fmt.Sprintf("withdraw:%x", sha256.Sum256([]byte(keyMaterial)))
+	body := map[string]any{"ruling_ids": sorted, "idempotency_key": key}
+	if strings.TrimSpace(supersededBy) != "" {
+		body["superseded_by"] = strings.TrimSpace(supersededBy)
+	}
+	if strings.TrimSpace(reason) != "" {
+		body["reason"] = strings.TrimSpace(reason)
+	}
+	result, err := a.invokeRawJSON(ctx, cfg, "rulings withdraw", http.MethodPost, "/rulings/withdraw", body)
 	if err != nil {
 		return nil, err
 	}

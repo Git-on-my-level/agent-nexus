@@ -1,5 +1,28 @@
 # Architectural decisions
 
+## 2026-12-09 — Ruling lifecycle: topic superseding and ops-agent withdraw
+
+Confirming an operating ruling as active supersedes the other unconfirmed
+proposals in the same scope and topic, so Decide stops showing competitors a
+human already settled. A proposal stays open when either side declared a
+relation that keeps it alive: the confirmed ruling names it as `independent`
+or `amends`, or the proposal itself names the confirmed ruling with any
+relation (`independent`, `amends`, or `supersedes`, which makes it a successor
+draft). Each losing proposal's own relations are read from its row, so a
+proposal that declared itself independent of or amending the winner is never
+superseded by it. An explicit `supersedes` relation to a proposal in the same
+scope supersedes that proposal when the confirmed ruling stays active, and
+fails the confirm when that ruling is recorded as superseded, revoked, or
+spent. Proposals closed by either path drop edges to proposals that stay
+open, so those proposals can still be withdrawn. Superseded rows keep their
+date IDs. Ask policy `routing.ops_agent` names the workspace
+ops agent, which may withdraw another agent's proposal only with
+`--superseded-by` (an active ruling in the same scope and topic) and a 10 to
+500 character `--reason`, both recorded on the withdrawal. Naming a new ops
+agent counts as relaxing the policy, so an agent proposal of it needs human
+confirmation. Revoke receipts load the matcher on retries too, so an
+already-revoked ruling returns the same `content_digest` as the brief.
+
 ## 2026-12-09 — Ask quality lint ships at warn by default
 
 Four deterministic quality rules (`external_without_link`,

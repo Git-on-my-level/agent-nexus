@@ -314,7 +314,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `rulings pull` (local-helper): Refresh the local projection, even within its TTL.
 - `rulings check` (local-helper): Check local citations. Exit 0 for clean, 1 for findings, and 2 for usage or index errors.
 - `rulings propose` (local-helper): Send an operating ruling for human confirmation in Decide.
-- `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+- `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; the workspace ops agent may withdraw another agent's proposal with --superseded-by and --reason. Humans may withdraw any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
 - `rulings confirm` (local-helper): Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. A human can use --mode shadow to observe matches or --mode live to apply effects allowed by workspace policy.
 - `rulings import` (local-helper): Import a rulings index as proposals for human review in Decide.
 - `policy` (local-helper): Read, initialize, edit or propose a workspace ask policy.
@@ -10611,11 +10611,11 @@ Send an operating ruling for human confirmation in Decide.
 
 ## `rulings withdraw`
 
-Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+Withdraw unconfirmed proposals and free their names. Agents withdraw their own; the workspace ops agent may withdraw another agent's proposal with --superseded-by and --reason. Humans may withdraw any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
 
 ```text
-anx rulings withdraw R-YYYYMMDD-NN...
-Withdraw unconfirmed proposals and free their names. Agents withdraw their own; humans any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
+anx rulings withdraw R-YYYYMMDD-NN... [--superseded-by R-YYYYMMDD-NN --reason text]
+Withdraw unconfirmed proposals and free their names. Agents withdraw their own; the workspace ops agent may withdraw another agent's proposal with --superseded-by and --reason. Humans may withdraw any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
 To merge proposals, withdraw them, then propose the merged ruling with --alias for each withdrawn date ID and legacy name.
 ```
 
