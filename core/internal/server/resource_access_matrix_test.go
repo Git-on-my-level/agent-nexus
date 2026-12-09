@@ -205,7 +205,11 @@ func TestResourceAccessRouteMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	handoffID := seedHandoffFixture(t, store, owner.ActorID, rosterAgent.ActorID, []string{"event:" + anyString(event["id"])})
-	replacements := strings.NewReplacer("{handoff_id}", handoffID, "{ruling_id}", "matrix-private-ruling", "{ask_id}", "matrix-task-ask", "{request_id}", "matrix-private-access", "{host_id}", rosterAgent.Host.ID, "{run_id}", "matrix-private-run", "{agent_id}", agent.AgentID, "{decision_id}", "matrix-private-decision", "{action_id}", "matrix-private-action", "{document_id}", anyString(document["id"]), "{topic_id}", anyString(topic.Topic["id"]), "{comment_id}", anyString(event["id"]), "{board_id}", boardID, "{card_id}", cardID, "{card_ref}", "card:"+cardID, "{thread_id}", threadID, "{artifact_id}", anyString(artifact["id"]), "{event_id}", anyString(event["id"]), "{inbox_id}", askID, "{revision_id}", anyString(card.Card["head_revision_id"]))
+	// Another agent's standing wake webhook: DELETE by anyone else is a 404.
+	if _, err = db.ExecContext(ctx, `INSERT INTO ask_subscriptions(id,actor_id,ask_id,kind,label,endpoint,created_at) VALUES('matrix-private-subscription',?,'','webhook','Confidential wake webhook','https://hooks.example.com/private','2026-01-01T00:00:00Z')`, rosterAgent.ActorID); err != nil {
+		t.Fatal(err)
+	}
+	replacements := strings.NewReplacer("{handoff_id}", handoffID, "{subscription_id}", "matrix-private-subscription", "{ruling_id}", "matrix-private-ruling", "{ask_id}", "matrix-task-ask", "{request_id}", "matrix-private-access", "{host_id}", rosterAgent.Host.ID, "{run_id}", "matrix-private-run", "{agent_id}", agent.AgentID, "{decision_id}", "matrix-private-decision", "{action_id}", "matrix-private-action", "{document_id}", anyString(document["id"]), "{topic_id}", anyString(topic.Topic["id"]), "{comment_id}", anyString(event["id"]), "{board_id}", boardID, "{card_id}", cardID, "{card_ref}", "card:"+cardID, "{thread_id}", threadID, "{artifact_id}", anyString(artifact["id"]), "{event_id}", anyString(event["id"]), "{inbox_id}", askID, "{revision_id}", anyString(card.Card["head_revision_id"]))
 	hidden := []string{boardID, cardID, threadID, boardThread, anyString(event["id"]), anyString(artifact["id"]), askID, "matrix-private-decision", "matrix-private-action", "matrix-private-run", "matrix-private-ruling", privateDateRuling, "Confidential"}
 	snapshot := func() string {
 		var v string

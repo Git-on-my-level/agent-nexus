@@ -2,7 +2,7 @@
 
 Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_policy.yaml`.
 
-- Command count: 292
+- Command count: 294
 - Contract version: 0.6.0
 - OpenAPI version: 3.1.0
 
@@ -54,6 +54,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | threads | 5 |
 | topics | 10 |
 | usage | 1 |
+| wake | 2 |
 | watch | 1 |
 | where | 1 |
 | work | 20 |
@@ -69,7 +70,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | gated_sensitive | 11 |
 | unsupported_bootstrap_auth | 9 |
 | unsupported_interactive | 14 |
-| unsupported_other | 33 |
+| unsupported_other | 35 |
 | unsupported_shell_shaped | 26 |
 | unsupported_streaming | 6 |
 
@@ -81,7 +82,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | hosted default | 59 | explicit read-only private-app allowlist |
 | gated | 44 | requires explicit admin/sensitive policy scope |
 | adapted | 0 | provider compatibility adapters |
-| unsupported | 88 | not represented as direct MCP tools in v1 |
+| unsupported | 90 | not represented as direct MCP tools in v1 |
 
 ## Command Inventory
 
@@ -354,6 +355,8 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | topics.unarchive | topics | POST | /topics/{topic_id}/unarchive | exposed_write | ordinary reversible topic lifecycle write |
 | topics.workspace | topics | GET | /topics/{topic_id}/workspace | exposed_read | bounded topic workspace projection |
 | usage.summary.v1 | usage | GET | /v1/usage/summary | gated_admin | versioned usage summary is quota/billing telemetry |
+| wake.webhook.list | wake | GET | /agent-inbox/subscriptions | unsupported_other | Standing wake webhooks are managed by the agent through the CLI and HTTP API; MCP exposure requires separate qualification. |
+| wake.webhook.remove | wake | DELETE | /agent-inbox/subscriptions/{subscription_id} | unsupported_other | Standing wake webhooks are managed by the agent through the CLI and HTTP API; MCP exposure requires separate qualification. |
 | watch.trends | watch | GET | /watch/trends | exposed_read | Principal-scoped bounded trends over stored records; read only. |
 | work.briefing | work | GET | /work/{card_ref}/briefing | exposed_read | Read bounded authorized context, with source freshness, attributed checkpoint and explicit coverage. |
 | work.capabilities | work | GET | /work/capabilities | exposed_read | Read scoped central work or PM context and preserve evidence, freshness, pagination and receipt uncertainty. |

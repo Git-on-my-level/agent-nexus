@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Groups: `46`
+- Groups: `47`
 
 ## `topics`
 
@@ -476,6 +476,13 @@ Generated from `contracts/anx-openapi.yaml`.
 - Commands: `1`
 - Command IDs:
   - `usage.summary.v1` (`usage summary --api v1`)
+
+## `wake`
+
+- Commands: `2`
+- Command IDs:
+  - `wake.webhook.list` (`wake webhook list`)
+  - `wake.webhook.remove` (`wake webhook remove`)
 
 ## `watch`
 

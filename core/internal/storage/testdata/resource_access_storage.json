@@ -90,6 +90,20 @@
       "thread_id": "internal:reader-cursor",
       "wakeup_id": "internal:reader-cursor"
     },
+    "agent_wakeup_webhook_deliveries": {
+      "attempts": "parent:wakeup",
+      "created_at": "parent:wakeup",
+      "id": "parent:wakeup",
+      "last_at": "parent:wakeup",
+      "latency_ms": "parent:wakeup",
+      "next_at": "parent:wakeup",
+      "reason": "scope",
+      "state": "parent:wakeup",
+      "status_code": "parent:wakeup",
+      "subscription_id": "parent:wakeup",
+      "target_actor_id": "parent:wakeup",
+      "wakeup_id": "parent:wakeup"
+    },
     "agent_wakeups": {
       "bridge_instance_id": "parent:wakeup",
       "claimed_at": "parent:wakeup",

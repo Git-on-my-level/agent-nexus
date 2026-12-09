@@ -21,6 +21,9 @@ import (
 
 var bridgeCommandRun = defaultBridgeCommandRun
 
+// bridgeLookPath resolves adapter preset executables; tests replace it.
+var bridgeLookPath = exec.LookPath
+
 func defaultBridgeCommandRun(ctx context.Context, name string, args ...string) (string, string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = integrations.GitEnvironment(os.Environ())
@@ -50,7 +53,7 @@ func bridgeUsageText() string {
 	return `One optional bridge service per host, across all enrolled workspaces.
 
 Recommended: anx bridge install, then anx bridge add --as <agent> --workspace <alias>
-anx bridge add --as <agent> [--answers=true] [--git] [--spool] [--runtime <json-file>]
+anx bridge add --as <agent> [--answers=true] [--git] [--spool] [--adapter <claude|codex|cursor|hermes|omp> [--cwd <dir>] [--agentctl <path>] | --runtime <json-file>] [--wake=false]
 anx bridge remove --as <agent> [--workspace <alias>]
 anx bridge install [--dry-run]
 anx bridge run
@@ -58,6 +61,8 @@ anx bridge start|stop|status
 anx bridge doctor
 
 Install opts into signed presence reporting; add explicitly enables independent jobs.
+--adapter wires a built-in wake runtime (prompt on stdin, no shell) and enables wake.
+Without a bridge, anx wake webhook set <https-url> wakes the agent through a standing webhook.
 Without the answer job, unattended resumes wait; Git and spool drain remain manual.
 Await/batch and direct commands work without the bridge. Files require explicit anx sync enable with a card allowlist.
 Host commands share the canonical ~/.config/anx/bridge registry, service and lock.
@@ -70,9 +75,10 @@ func init() {
 	for _, topic := range []localHelperTopic{
 		{Path: "bridge run", Summary: "Run the host supervisor, or one legacy answers-only namespace for rollback.", JSONShape: "`stopped`", Composition: "Bare bridge run serves the host registry. Explicit --as or ANX_AS selects a single-namespace answers-only rollback executor, preserving its policy and receipts without publishing host presence. New service units clear ANX_AS. See cli/docs/host-bridge.md.", Flags: []localHelperFlag{{Name: "--command-timeout", Description: "Legacy rollback consumer command timeout (default 30m); requires --as."}, {Name: "--max-attempts", Description: "Legacy rollback consumer attempts (1..20, default 5); requires --as."}}, Examples: []string{"anx bridge run"}},
 		{Path: "bridge remove", Summary: "Remove a local registration, preserving commands and receipts.", JSONShape: "`removed`, `agent`, `retained_records`", Examples: []string{"anx bridge remove --as worker"}},
-		{Path: "bridge add", Summary: "Register an enrolled agent/workspace and enable its selected jobs.", JSONShape: "`workspace_id`, `host_id`, `actor_id`, `registered`", Examples: []string{"anx bridge add --as codex"}},
+		{Path: "bridge add", Summary: "Register an enrolled agent/workspace and enable its selected jobs.", JSONShape: "`workspace_id`, `host_id`, `actor_id`, `registered`, `jobs`, `adapter`", Composition: "--adapter resolves a built-in non-interactive wake runtime on PATH (claude -p, codex exec -, hermes chat --query-file - --oneshot, cursor-agent -p, omp -p), pins --cwd (default: current directory) and enables wake unless --wake=false. --runtime <json-file> remains the exact custom form; the two are mutually exclusive.", Flags: []localHelperFlag{{Name: "--adapter <claude|codex|cursor|hermes|omp>", Description: "Built-in wake runtime preset; enables the wake job."}, {Name: "--cwd <dir>", Description: "Existing working directory for the adapter (default: current directory); requires --adapter."}, {Name: "--agentctl <path>", Description: "Optional agentctl binary for run ingestion; requires --adapter."}, {Name: "--runtime <json-file>", Description: "Owner-only JSON with exact argv/cwd and optional agentctl wiring."}, {Name: "--wake=false", Description: "Register the runtime without enabling the wake job."}}, Examples: []string{"anx bridge add --as codex", "anx bridge add --as claude --adapter claude --cwd ~/work/project"}},
 		{Path: "bridge install", Summary: "Install one host unit and safely migrate legacy consumers.", JSONShape: "`unit_path`, `label`, `replaced`, `imported`, `dry_run`", Examples: []string{"anx bridge install --dry-run"}},
-		{Path: "bridge doctor", Summary: "Inspect host singleton, namespace safety, jobs and writer bindings.", JSONShape: "`running`, `registrations`, `checks`", Examples: []string{"anx bridge doctor"}},
+		{Path: "bridge status", Summary: "Show the host service state and each registered agent's jobs.", JSONShape: "`running`, `registrations`, `agents`", Examples: []string{"anx bridge status"}},
+		{Path: "bridge doctor", Summary: "Inspect host singleton, namespace safety, jobs and writer bindings.", JSONShape: "`running`, `registrations`, `agents`, `checks`", Examples: []string{"anx bridge doctor"}},
 	} {
 		localHelperTopics = append(localHelperTopics, topic)
 	}
@@ -155,6 +161,9 @@ func (a *App) addHostBridgeAgent(ctx context.Context, args []string, cfg config.
 	spool := fs.Bool("spool", false, "Enable configured integration spool drain")
 	wake := fs.Bool("wake", false, "Enable exact runtime wake routing (requires runtime configuration)")
 	runtime := fs.String("runtime", "", "Owner-only JSON with exact argv/cwd and optional agentctl wiring")
+	adapter := fs.String("adapter", "", "Built-in wake runtime preset: "+strings.Join(hostbridge.AdapterPresetNames(), ", "))
+	cwd := fs.String("cwd", "", "Adapter working directory (default: current directory)")
+	agentctl := fs.String("agentctl", "", "Optional agentctl binary wired into the adapter runtime")
 	attempts := fs.Int("max-attempts", 5, "Resume attempts (1..20)")
 	timeout := fs.Duration("command-timeout", 30*time.Minute, "Resume timeout")
 	if e := fs.Parse(args); e != nil {
@@ -162,6 +171,32 @@ func (a *App) addHostBridgeAgent(ctx context.Context, args []string, cfg config.
 	}
 	if len(fs.Args()) != 0 || !agentNamePattern.MatchString(*as) || *attempts < 1 || *attempts > 20 || *timeout <= 0 {
 		return nil, errnorm.Usage("invalid_args", "bridge add requires --as <agent> and valid execution policy")
+	}
+	// An explicit --adapter or --runtime replaces any previous runtime.
+	runtimeSpecified := *runtime != "" || *adapter != ""
+	var preset *hostbridge.Runtime
+	if *adapter != "" {
+		if *runtime != "" {
+			return nil, errnorm.Usage("invalid_flags", "--adapter and --runtime are mutually exclusive")
+		}
+		if _, ok := hostbridge.LookupAdapterPreset(*adapter); !ok {
+			return nil, errnorm.Usage("invalid_flags", "unknown --adapter "+*adapter+" (use "+strings.Join(hostbridge.AdapterPresetNames(), ", ")+")")
+		}
+		dir := *cwd
+		if dir == "" || !filepath.IsAbs(dir) {
+			wd, e := a.Getwd()
+			if e != nil {
+				return nil, errnorm.Local("runtime_unavailable", "cannot resolve the current directory; pass an absolute --cwd")
+			}
+			dir = filepath.Join(wd, dir)
+		}
+		r, e := hostbridge.PresetRuntime(*adapter, dir, *agentctl, bridgeLookPath)
+		if e != nil {
+			return nil, errnorm.Local("runtime_unavailable", e.Error())
+		}
+		preset = &r
+	} else if *cwd != "" || *agentctl != "" {
+		return nil, errnorm.Usage("invalid_flags", "--cwd and --agentctl require --adapter")
 	}
 	cfg.As = *as
 	w, agent, e := a.bridgeRegistration(ctx, cfg)
@@ -185,6 +220,10 @@ func (a *App) addHostBridgeAgent(ctx context.Context, args []string, cfg config.
 			return nil, e
 		}
 		agent.Runtime = &r
+		agent.Jobs["wake"] = true
+	}
+	if preset != nil {
+		agent.Runtime = preset
 		agent.Jobs["wake"] = true
 	}
 	for _, namespace := range agent.RegistryDirs {
@@ -214,7 +253,7 @@ func (a *App) addHostBridgeAgent(ctx context.Context, args []string, cfg config.
 				if old.ActorID != agent.ActorID {
 					continue
 				}
-				if *runtime == "" {
+				if !runtimeSpecified {
 					agent.Runtime = old.Runtime
 					if !wakeSpecified {
 						agent.Jobs["wake"] = old.Jobs["wake"]
@@ -240,7 +279,12 @@ func (a *App) addHostBridgeAgent(ctx context.Context, args []string, cfg config.
 	if e != nil {
 		return nil, e
 	}
-	return &commandResult{Data: map[string]any{"registered": true, "workspace_id": w.ID, "host_id": w.HostID, "actor_id": agent.ActorID, "jobs": agent.Jobs, "next": "anx bridge install"}}, nil
+	data := map[string]any{"registered": true, "workspace_id": w.ID, "host_id": w.HostID, "actor_id": agent.ActorID, "jobs": agent.Jobs, "next": "anx bridge install"}
+	if agent.Runtime != nil {
+		data["adapter"] = bridgeRuntimeAdapter(agent.Runtime)
+		data["cwd"] = agent.Runtime.CWD
+	}
+	return &commandResult{Data: data}, nil
 }
 
 // Removal uses the pinned local name, not a fresh agent grant, so a revoked
@@ -314,11 +358,16 @@ func (a *App) inspectHostBridge(ctx context.Context, doctor bool) (*commandResul
 			}
 			checks = append(checks, map[string]any{"check": "migration_paused_resumes", "ok": len(paused) == 0, "paths": paused, "repair": "verify the external outcome, reconcile the retained state and restore its original .json path; never reset attempts"})
 		}
-		raw, readErr := integrations.PrivateRead(filepath.Join(root, "status.json"))
-		var state localBridgeState
-		if readErr == nil && json.Unmarshal(raw, &state) == nil {
-			checks = append(checks, map[string]any{"check": "fresh_local_status", "ok": time.Since(state.At) < 10*time.Second, "as_of": state.At, "ready": state.Ready, "heartbeat_reports": state.Reports})
+	}
+	var state *localBridgeState
+	if raw, readErr := integrations.PrivateRead(filepath.Join(root, "status.json")); readErr == nil {
+		var decoded localBridgeState
+		if json.Unmarshal(raw, &decoded) == nil {
+			state = &decoded
 		}
+	}
+	if doctor && state != nil {
+		checks = append(checks, map[string]any{"check": "fresh_local_status", "ok": time.Since(state.At) < bridgeStatusFreshness, "as_of": state.At, "ready": state.Ready, "heartbeat_reports": state.Reports})
 	}
 
 	count := 0
@@ -343,7 +392,11 @@ func (a *App) inspectHostBridge(ctx context.Context, doctor bool) (*commandResul
 			}
 		}
 	}
-	return &commandResult{Data: map[string]any{"running": running, "registrations": count, "revision": r.Revision, "checks": checks, "registry_path": filepath.Join(root, "registry.json")}}, nil
+	data := map[string]any{"running": running, "registrations": count, "agents": bridgeAgentSummaries(r, running, state, time.Now()), "revision": r.Revision, "checks": checks, "registry_path": filepath.Join(root, "registry.json")}
+	if count == 0 {
+		data["next"] = "anx bridge add --as <agent> --adapter <" + strings.Join(hostbridge.AdapterPresetNames(), "|") + ">"
+	}
+	return &commandResult{Data: data}, nil
 }
 
 func (a *App) bridgeWorkspaceID(ctx context.Context, cfg config.Resolved, enrolled string) (string, error) {

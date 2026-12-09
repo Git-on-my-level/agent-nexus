@@ -635,6 +635,11 @@
     "reason": "Bounded subscription creation or acknowledgement; records no host command."
   },
   {
+    "method": "DELETE",
+    "path": "/agent-inbox/subscriptions/{subscription_id}",
+    "reason": "Bounded subscription creation or acknowledgement; records no host command."
+  },
+  {
     "method": "POST",
     "path": "/deliveries/claim",
     "reason": "Mutation or credential issuance; excluded from read budgets after side-effect review."

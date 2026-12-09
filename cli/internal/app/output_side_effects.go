@@ -103,6 +103,12 @@ func commandSideEffectClass(command string) string {
 		}
 		return "remote_coordination_write"
 	}
+	if parts[0] == "wake" {
+		if command == "wake webhook list" {
+			return "read_only"
+		}
+		return "remote_coordination_write"
+	}
 	if parts[0] == "deliveries" {
 		if len(parts) > 1 && parts[1] == "list" {
 			return "read_only"

@@ -64,22 +64,43 @@ func DescribeWakeRouting(principal AuthPrincipalSummary, workspaceID string, now
 	}
 
 	if principal.HostID != "" {
+		if principal.HostRevoked {
+			base.State = WakeRoutingStateOffline
+			base.Summary = "Host is revoked."
+			return base
+		}
 		if principal.HostExcluded {
 			base.State = WakeRoutingStateDisabled
 			base.Summary = "Agent name is excluded on its host."
 			return base
 		}
 		base.Taggable = true
-		base.Online = principal.HostBridgeOnline
-		if base.Online {
+		base.Online = principal.HostBridgeOnline || principal.WebhookOnline
+		if principal.HostBridgeOnline {
 			base.State = WakeRoutingStateOnline
 			base.Summary = "Online as @" + handle + "."
+		} else if principal.WebhookOnline {
+			base.State = WakeRoutingStateOnline
+			base.Summary = webhookOnlineSummary(handle)
 		} else {
 			base.State = WakeRoutingStateOffline
 			base.Summary = "Host bridge is offline."
 		}
 		return base
 	}
+	legacy := describeLegacyWakeRouting(principal, workspaceID, now, base)
+	if !legacy.Online && principal.WebhookOnline {
+		// A standing webhook wakes a hostless agent without any bridge.
+		return WakeRoutingStatus{Applicable: true, Handle: handle, Taggable: true, Online: true, State: WakeRoutingStateOnline, Summary: webhookOnlineSummary(handle)}
+	}
+	return legacy
+}
+
+func webhookOnlineSummary(handle string) string { return "Online via webhook as @" + handle + "." }
+
+// describeLegacyWakeRouting reports a hostless agent's legacy bridge setup.
+func describeLegacyWakeRouting(principal AuthPrincipalSummary, workspaceID string, now time.Time, base WakeRoutingStatus) WakeRoutingStatus {
+	handle := base.Handle
 	registration := principal.Registration
 	if registration == nil {
 		base.State = WakeRoutingStateUnregistered

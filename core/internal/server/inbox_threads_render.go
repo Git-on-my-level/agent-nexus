@@ -52,8 +52,10 @@ func requireInboxThreadStore(w http.ResponseWriter, opts handlerOptions) (inboxT
 // inboxAgent is one roster entry with the fields the inbox needs.
 type inboxAgent struct {
 	ActorID, Display, Handle, Host, HostDisplay, WakeState, Lifecycle string
-	LastSignalAt                                                      *string
-	ActiveRun                                                         map[string]any
+	// WakeTransport is "bridge" or "webhook" while WakeState is "online".
+	WakeTransport string
+	LastSignalAt  *string
+	ActiveRun     map[string]any
 }
 
 type inboxRoster struct {
@@ -117,6 +119,8 @@ func loadInboxRoster(ctx context.Context, opts handlerOptions, now time.Time, ac
 		}
 		if agent.Lifecycle != "active" {
 			agent.WakeState = "offline"
+		} else if agent.WakeState == "online" {
+			agent.WakeTransport = commandcenter.WakeTransport(s.BridgeOnline, s.WebhookOnline)
 		}
 		if s.HostSlug != nil {
 			agent.Host = *s.HostSlug
@@ -164,14 +168,11 @@ func inboxPageActors(threads []primitives.InboxThreadState, extra ...string) []s
 }
 
 func inboxWakeState(s commandcenter.Summary, now time.Time) string {
-	if s.RevokedAt != nil {
+	if s.RevokedAt != nil || s.ArchivedAt != nil {
 		return "offline"
 	}
-	if s.BridgeOnline {
+	if s.BridgeOnline || s.WebhookOnline {
 		return "online"
-	}
-	if s.ArchivedAt != nil {
-		return "offline"
 	}
 	for _, at := range []*string{s.LastSignalAt, s.LastUsedAt} {
 		if at == nil {
@@ -198,7 +199,7 @@ func (a inboxAgent) recipient() map[string]any {
 		run = a.ActiveRun
 	}
 	out := map[string]any{"actor_kind": "agent", "lifecycle": a.Lifecycle, "id": a.ActorID, "display": a.Display, "host": a.Host, "wake_state": a.WakeState, "active_run": run}
-	for key, value := range map[string]string{"host_display": a.HostDisplay, "handle": a.Handle} {
+	for key, value := range map[string]string{"host_display": a.HostDisplay, "handle": a.Handle, "wake_transport": a.WakeTransport} {
 		if value != "" {
 			out[key] = value
 		}

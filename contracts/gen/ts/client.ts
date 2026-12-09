@@ -15519,6 +15519,71 @@ export const commandRegistry: CommandSpec[] = [
     "ts_method": "usageSummaryV1"
   },
   {
+    "command_id": "wake.webhook.list",
+    "cli_path": "wake webhook list",
+    "group": "wake",
+    "method": "GET",
+    "path": "/agent-inbox/subscriptions",
+    "operation_id": "listStandingSubscriptions",
+    "summary": "List the authenticated agent's standing wake webhooks",
+    "why": "See which standing HTTPS webhooks wake this agent.",
+    "input_mode": "none",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns subscriptions.",
+    "error_codes": [
+      "auth_required",
+      "agent_required"
+    ],
+    "concepts": [
+      "inbox"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Agent-only and actor-scoped; lists at most 16 enabled standing webhooks. Returns only the endpoint hostname, never the URL path, query or signing secret. Responses are Cache-Control no-store.",
+    "adjacent_commands": [
+      "wake.webhook.remove"
+    ],
+    "go_method": "WakeWebhookList",
+    "ts_method": "wakeWebhookList"
+  },
+  {
+    "command_id": "wake.webhook.remove",
+    "cli_path": "wake webhook remove",
+    "group": "wake",
+    "method": "DELETE",
+    "path": "/agent-inbox/subscriptions/{subscription_id}",
+    "operation_id": "disableStandingSubscription",
+    "summary": "Disable one of the authenticated agent's standing wake webhooks",
+    "why": "Stop a standing HTTPS webhook from waking this agent.",
+    "input_mode": "none",
+    "streaming": {
+      "mode": "none"
+    },
+    "output_envelope": "Returns id and enabled=false.",
+    "error_codes": [
+      "not_found",
+      "auth_required",
+      "agent_required"
+    ],
+    "concepts": [
+      "inbox",
+      "write"
+    ],
+    "stability": "beta",
+    "surface": "canonical",
+    "agent_notes": "Soft-disables the subscription so its delivery history survives; pending wake deliveries to it fail as subscription_disabled. Unknown, already disabled and other actors' subscriptions all return 404.",
+    "path_params": [
+      "subscription_id"
+    ],
+    "adjacent_commands": [
+      "wake.webhook.list"
+    ],
+    "go_method": "WakeWebhookRemove",
+    "ts_method": "wakeWebhookRemove"
+  },
+  {
     "command_id": "watch.trends",
     "cli_path": "watch trends",
     "group": "watch",
@@ -18350,6 +18415,14 @@ export class AnxClient {
 
   usageSummaryV1(options: RequestOptions = {}): Promise<InvokeResult> {
     return this.invoke("usage.summary.v1", {}, options);
+  }
+
+  wakeWebhookList(options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("wake.webhook.list", {}, options);
+  }
+
+  wakeWebhookRemove(pathParams: Record<string, string>, options: RequestOptions = {}): Promise<InvokeResult> {
+    return this.invoke("wake.webhook.remove", pathParams, options);
   }
 
   watchTrends(options: RequestOptions = {}): Promise<InvokeResult> {
