@@ -21,7 +21,7 @@ func TestCurationUpgradeWithdrawsLegacyAsks(t *testing.T) {
 		}
 	}
 	if _, err := db.Exec(`INSERT INTO events(id,type,ts,actor_id,refs_json,payload_json) VALUES('answer','human_attention_responded','2026-10-25T00:01:00Z','human','[]','{}');
- INSERT INTO human_attention_request_resolutions VALUES('answered','answer','answered','human','2026-10-25T00:01:00Z');
+ INSERT INTO human_attention_request_resolutions(request_event_id,resolution_event_id,resolution_type,actor_id,created_at) VALUES('answered','answer','answered','human','2026-10-25T00:01:00Z');
  INSERT INTO curation_proposals(key,proposal_event_id,action,source,status,created_at) VALUES('k','proposal','batch','formula','open','2026-10-25T00:00:00Z');
  INSERT INTO deliveries(delivery_id,idempotency_key,principal_id,channel,kind,status,payload_json,source_ref,next_attempt_at,created_at,updated_at) VALUES('push','push','human','test','push','pending','{}','event:proposal','now','now','now');`); err != nil {
 		t.Fatal(err)

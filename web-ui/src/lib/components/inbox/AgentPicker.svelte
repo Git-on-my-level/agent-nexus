@@ -9,7 +9,7 @@
     searchNote,
   } from "$lib/agentPickerModel.js";
   import { ambiguousNames, parseAgentIdentity } from "$lib/agentIdentity.js";
-  import { presenceOf } from "$lib/inboxThreadModel.js";
+  import { PRESENCE, presenceOf } from "$lib/inboxThreadModel.js";
 
   /**
    * The compact agent picker: one 32px row per agent (dot · short name ·
@@ -164,6 +164,8 @@
       />{/if}
     <span class="picker-trail">
       {#if row.agent?.active_run}<span class="picker-working">working</span
+        >{:else if !row.host && presenceOf(row.agent) === PRESENCE.online_webhook}<span
+          class="picker-transport">webhook</span
         >{/if}
       {#if checked}<Icon name="check" class="is-check" />{/if}
     </span>

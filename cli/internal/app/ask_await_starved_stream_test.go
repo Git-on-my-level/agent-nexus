@@ -1,8 +1,10 @@
 package app
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -11,9 +13,18 @@ import (
 // durable. Await must decide from one final durable read instead of
 // reporting a timeout over an answer that already exists.
 func TestAwaitRecoversTerminalAnswerAfterStreamStarvation(t *testing.T) {
-	var gets atomic.Int32
+	var gets, acks atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/asks/ask-1/delivery":
+			// The fallback read picked the answer up: acknowledge it so a
+			// waiting_pickup inbox thread can close.
+			body, _ := io.ReadAll(r.Body)
+			if !strings.Contains(string(body), `"subscription_id":"sub-1"`) || !strings.Contains(string(body), `"state":"delivered"`) {
+				t.Errorf("delivery receipt body %s", body)
+			}
+			acks.Add(1)
+			_, _ = w.Write([]byte(`{}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/asks/ask-1":
 			if gets.Add(1) == 1 {
 				_, _ = w.Write([]byte(`{"status":"open","response":null}`))
@@ -38,6 +49,9 @@ func TestAwaitRecoversTerminalAnswerAfterStreamStarvation(t *testing.T) {
 	result := asMap(dailyJSON(t, out)["result"])
 	if result["answer"] != "Late answer" || result["responder"] != "human-1" {
 		t.Fatalf("lost terminal response: %s", out.String())
+	}
+	if acks.Load() != 1 || result["delivery_acknowledged"] != true {
+		t.Fatalf("fallback pickup acks=%d result=%v", acks.Load(), result["delivery_acknowledged"])
 	}
 }
 

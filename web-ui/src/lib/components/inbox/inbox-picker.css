@@ -119,6 +119,10 @@
 .nx .picker-working {
   color: var(--status-ok);
 }
+/* A hostless agent woken by a standing webhook: no host tag to show. */
+.nx .picker-transport {
+  color: var(--text-tertiary);
+}
 .nx .picker-empty {
   margin: 0;
   padding: var(--space-10);

@@ -115,6 +115,10 @@ func (s *Store) ListHumanAttentionInboxAsksPage(ctx context.Context, requesterAc
 		page.NextCursor = encodeEventKeysetCursor(anyStringValue(last["requested_at"]), askID)
 		page.Items = items[:limit]
 	}
+	// One batched follow-up read for the page's open asks; no per-row query.
+	if err := s.attachOpenAskFollowups(ctx, page.Items, "ask_id"); err != nil {
+		return HumanAttentionInboxPage{}, fmt.Errorf("load ask follow-ups: %w", err)
+	}
 	return page, nil
 }
 
