@@ -224,12 +224,11 @@ func run() (result error) {
 		return fmt.Errorf("failed to initialize workspace storage: %w", err)
 	}
 	// Startup errors also unwind the workspace and its process lease.
-	var stopDeadline time.Time
+	// Checkpoint after background work has returned. A deadline chosen when the
+	// signal arrives can already have passed by then; the truncate still needs
+	// its own budget so it can be the last use of the database.
 	defer func() {
-		if stopDeadline.IsZero() {
-			stopDeadline = time.Now().Add(shutdownTimeout)
-		}
-		ctx, cancel := context.WithDeadline(context.Background(), stopDeadline)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		result = errors.Join(result, workspace.CloseServing(ctx))
 		if result == nil {
@@ -592,19 +591,7 @@ func run() (result error) {
 	var workers sync.WaitGroup
 	launch := func(f func()) { workers.Add(1); go func() { defer workers.Done(); f() }() }
 	defer func() {
-		maintenanceCancel()
-		if stopDeadline.IsZero() {
-			stopDeadline = time.Now().Add(shutdownTimeout)
-		}
-		ctx, cancel := context.WithDeadline(context.Background(), stopDeadline)
-		defer cancel()
-		done := make(chan struct{})
-		go func() { workers.Wait(); sidecarHost.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-ctx.Done():
-			result = errors.Join(result, fmt.Errorf("maintenance shutdown: %w", ctx.Err()))
-		}
+		joinBackground(maintenanceCancel, &workers, sidecarHost.Wait)
 	}()
 	loops := maintenanceLoops{
 		workspace:                          workspace,
@@ -669,7 +656,6 @@ func run() (result error) {
 		return fmt.Errorf("server error: %w", err)
 	case sig := <-shutdown:
 		fmt.Printf("\nreceived %s, shutting down gracefully...\n", sig)
-		stopDeadline = time.Now().Add(shutdownTimeout)
-		return drainHTTP(httpServer, conns, stopDeadline)
+		return drainHTTP(httpServer, conns, time.Now().Add(shutdownTimeout))
 	}
 }
