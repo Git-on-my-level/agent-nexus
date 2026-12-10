@@ -26,8 +26,11 @@ func (s *Store) ExecuteWithReplay(ctx context.Context, scope, actor, key, hash s
 }
 
 func (s *Store) executeWithReplayStatus(ctx context.Context, scope, actor, key, hash string, run func(context.Context) (int, map[string]any, error)) (IdempotencyReplay, error) {
+
 	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
+		end := InboxPhase(ctx, "quota_mutex")
 		s.quotaMu.Lock()
+		end()
 		defer s.quotaMu.Unlock()
 		ctx = context.WithValue(ctx, replayQuotaKey{}, s)
 	}

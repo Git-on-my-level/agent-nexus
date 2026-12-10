@@ -1,10 +1,12 @@
 package primitives
 
 import (
-	"agent-nexus-core/internal/contentusage"
 	"context"
 	"encoding/json"
+	"log"
 	"time"
+
+	"agent-nexus-core/internal/contentusage"
 )
 
 type canonicalUsageSnapshot struct {
@@ -47,9 +49,12 @@ func (s *Store) workspaceUsageForSummary(ctx context.Context) (workspaceUsage, e
 		return workspaceUsage{}, err
 	}
 	// A dirty canonical snapshot must not capture a still-valid TTL byte sample.
+	lockStart := time.Now()
 	s.contentUsageMu.Lock()
+	waited := time.Since(lockStart)
 	s.contentUsageAt = time.Time{}
 	s.contentUsageMu.Unlock()
+	logUsageScan(ctx, waited, 0, log.Printf)
 	usage, err := s.currentWorkspaceUsage(ctx, true)
 	if err != nil {
 		return usage, err

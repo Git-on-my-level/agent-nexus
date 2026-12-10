@@ -12,6 +12,7 @@ import (
 
 	"agent-nexus-core/internal/buildinfo"
 	"agent-nexus-core/internal/primitives"
+	"agent-nexus-core/internal/requesttiming"
 	"agent-nexus-core/internal/server/stream"
 )
 
@@ -82,6 +83,7 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 			opts.routeObserver(pattern, classify)
 		}
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			r = r.WithContext(requesttiming.WithOp(r.Context(), routeOp(r.Method, pattern)))
 			started := time.Now()
 			w = &faultResponseWriter{ResponseWriter: w, r: r, started: started}
 			timed := r.Method == http.MethodGet && (r.URL.Path == "/overview" || r.URL.Path == "/inbox" || r.URL.Path == "/inbox/summary") ||
@@ -163,6 +165,7 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 			opts.routeObserver(stream.Prefix+sub, classify)
 		}
 		stream.Mount(mux, sub, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r = r.WithContext(requesttiming.WithOp(r.Context(), routeOp(r.Method, stream.Prefix+sub)))
 			if opts.streamShutdown != nil {
 				ctx, cancel := context.WithCancel(r.Context())
 				stop := context.AfterFunc(opts.streamShutdown, cancel)
@@ -259,4 +262,13 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func routeOp(method, pattern string) string {
+	switch method {
+	case http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodPut, http.MethodDelete, http.MethodHead, http.MethodOptions:
+		return method + "." + pattern
+	default:
+		return "other." + pattern
+	}
 }

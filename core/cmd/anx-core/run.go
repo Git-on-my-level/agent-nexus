@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -23,8 +24,6 @@ import (
 	"syscall"
 	"time"
 
-	sqlite3 "modernc.org/sqlite/lib"
-
 	"agent-nexus-core/internal/actors"
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/blob"
@@ -34,6 +33,7 @@ import (
 	"agent-nexus-core/internal/heartbeat"
 	"agent-nexus-core/internal/observation"
 	"agent-nexus-core/internal/primitives"
+	"agent-nexus-core/internal/requesttiming"
 	"agent-nexus-core/internal/router"
 	"agent-nexus-core/internal/runtimememory"
 	"agent-nexus-core/internal/schema"
@@ -42,9 +42,12 @@ import (
 	"agent-nexus-core/internal/server"
 	"agent-nexus-core/internal/sidecar"
 	"agent-nexus-core/internal/storage"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 func run() (result error) {
+	startupCtx := requesttiming.WithStartup(context.Background(), log.Printf)
+	endConfig := requesttiming.StartupPhase(startupCtx, "configuration")
 	pprofDiagnostics, pprofErr := runtimememory.StartPprof(envString("ANX_DEBUG_PPROF_ADDR", ""), envBool("ANX_DEBUG_PPROF_ALLOW_NON_LOOPBACK", false))
 	if pprofErr != nil {
 		return pprofErr
@@ -207,13 +210,16 @@ func run() (result error) {
 	if envString("ANX_HEARTBEAT_PUBLISHER_URL", "") != "" {
 		heartbeatInterval = envDuration("ANX_HEARTBEAT_INTERVAL", heartbeatInterval)
 	}
+	endConfig()
+	endTemp := requesttiming.StartupPhase(startupCtx, "temp_directory")
 	tempLease, err := storage.PrepareSQLiteTempDirectory(storage.NewLayout(workspaceRoot).DatabasePath)
 	if err != nil {
 		return fmt.Errorf("failed to configure SQLite temp storage: %w", err)
 	}
+	endTemp()
 	defer tempLease.Close()
 	sqlite3.Xsqlite3_temp_directory = tempLease.NativePath
-	workspace, err := storage.InitializeServingWorkspace(context.Background(), workspaceRoot)
+	workspace, err := storage.InitializeServingWorkspace(startupCtx, workspaceRoot)
 	if err != nil {
 		return fmt.Errorf("failed to initialize workspace storage: %w", err)
 	}
@@ -230,6 +236,7 @@ func run() (result error) {
 			fmt.Println("server stopped")
 		}
 	}()
+	endDeps := requesttiming.StartupPhase(startupCtx, "service_dependencies")
 	if err := workspace.SetCompactAccessLegacyReads(context.Background(), compactAccessLegacyReads); err != nil {
 		return errors.New("failed to configure compact authorization fallback")
 	}
@@ -578,7 +585,8 @@ func run() (result error) {
 	maintenanceCtx, maintenanceCancel := context.WithCancel(context.Background())
 	defer maintenanceCancel()
 	// Do not allow background writers or HTTP admission to compete with install.
-	if err := workspace.InitializeUsageTracking(maintenanceCtx); err != nil {
+	endDeps()
+	if err := requesttiming.StartupStep(startupCtx, "usage_tracking", func() error { return workspace.InitializeUsageTracking(maintenanceCtx) }); err != nil {
 		return errors.New("failed to initialize usage tracking")
 	}
 	var workers sync.WaitGroup
@@ -618,9 +626,16 @@ func run() (result error) {
 		heartbeatInterval:                  heartbeatInterval,
 		workspaceHumanGrantReplayRetention: workspaceHumanGrantReplayRetention,
 	}
+	endLoops := requesttiming.StartupPhase(startupCtx, "maintenance_launch")
 	if err := loops.start(maintenanceCtx, launch); err != nil {
 		return err
 	}
+	endLoops()
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+	requesttiming.StartupReady(startupCtx)
 	go func() {
 		humanAuthMode := auth.HumanAuthModeWorkspaceLocal
 		if workspaceHumanGrantVerifier != nil {
@@ -644,7 +659,7 @@ func run() (result error) {
 		if allowLoopbackVerifyReads {
 			fmt.Println("  WARNING: loopback verification reads enabled (read-only loopback bypass)")
 		}
-		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := httpServer.Serve(listener); err != nil && err != http.ErrServerClosed {
 			serverErr <- err
 		}
 		close(serverErr)

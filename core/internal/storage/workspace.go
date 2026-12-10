@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"agent-nexus-core/internal/requesttiming"
 	"agent-nexus-core/internal/storagecodec"
-
 	_ "modernc.org/sqlite"
 )
 
@@ -77,7 +77,7 @@ func initializeWorkspace(ctx context.Context, workspaceRoot string, requireRecov
 		return nil, err
 	}
 	layout := NewLayout(workspaceRoot)
-	if err := ensureLayout(layout); err != nil {
+	if err := requesttiming.StartupStep(ctx, "prepare_layout", func() error { return ensureLayout(layout) }); err != nil {
 		return nil, err
 	}
 	processLock := &scopeProcessLease{refs: 1}
@@ -93,58 +93,62 @@ func initializeWorkspace(ctx context.Context, workspaceRoot string, requireRecov
 		return nil, fmt.Errorf("resolve sqlite database path: %w", err)
 	}
 
+	endTemplate := requesttiming.StartupPhase(ctx, "database_template")
 	fresh, err := initializeWorkspaceDatabase(ctx, databasePath)
+	endTemplate()
 	if err != nil {
 		return nil, err
 	}
 	if fresh {
-		if err := publishFreshWorkspaceTemplate(databasePath); err != nil {
+		if err := requesttiming.StartupStep(ctx, "publish_template", func() error { return publishFreshWorkspaceTemplate(databasePath) }); err != nil {
 			return nil, err
 		}
 	}
+	endOpen := requesttiming.StartupPhase(ctx, "open_database")
 	db, err := openScopeDatabase(sqliteDSNWithJournalLimit(databasePath, maintenanceConfig.journalSizeLimit), processLock)
+	endOpen()
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database: %w", err)
 	}
 	applyWorkspacePoolLimits(db, maintenanceConfig)
 
-	if err := db.PingContext(ctx); err != nil {
+	if err := requesttiming.StartupStep(ctx, "ping_recovery", func() error { return db.PingContext(ctx) }); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping sqlite database: %w", err)
 	}
-	if err := enableExpandedScopeLease(ctx, db, processLock, layout.RootDir); err != nil {
+	if err := requesttiming.StartupStep(ctx, "scope_lease", func() error { return enableExpandedScopeLease(ctx, db, processLock, layout.RootDir) }); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 
-	if err := enableCompactAccessLease(ctx, db, processLock, layout.RootDir); err != nil {
+	if err := requesttiming.StartupStep(ctx, "compact_lease", func() error { return enableCompactAccessLease(ctx, db, processLock, layout.RootDir) }); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	if requireRecoveryPin {
-		if err := enforcePrePhase2RecoveryPin(ctx, db, storageCompressionPhase2Gate()); err != nil {
+		if err := requesttiming.StartupStep(ctx, "recovery_pin", func() error { return enforcePrePhase2RecoveryPin(ctx, db, storageCompressionPhase2Gate()) }); err != nil {
 			_ = db.Close()
 			return nil, err
 		}
 	}
-	if err := applyWorkspaceMigrations(ctx, db); err != nil {
+	if err := requesttiming.StartupStep(ctx, "migrations", func() error { return applyWorkspaceMigrations(ctx, db) }); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	// A's expand-only migration may have added the scope state table during
 	// this open. Require exclusive serving ownership before returning it.
-	if err := enableExpandedScopeLease(ctx, db, processLock, layout.RootDir); err != nil {
+	if err := requesttiming.StartupStep(ctx, "scope_lease_after_migration", func() error { return enableExpandedScopeLease(ctx, db, processLock, layout.RootDir) }); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 
-	if err := reconcileInboxLifecyclePreview(ctx, db); err != nil {
+	if err := requesttiming.StartupStep(ctx, "inbox_lifecycle", func() error { return reconcileInboxLifecyclePreview(ctx, db) }); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 
 	w := &Workspace{layout: layout, db: db, processLock: processLock}
-	if err := w.initializeCompactAccessMetadata(ctx); err != nil {
+	if err := requesttiming.StartupStep(ctx, "compact_metadata", func() error { return w.initializeCompactAccessMetadata(ctx) }); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
