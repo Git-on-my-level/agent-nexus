@@ -19,6 +19,14 @@ import (
 // Take the next free number when rebasing; keep it in this one place.
 var inboxThreadsMigration = migration{Version: 169, AfterApply: installInboxThreads}
 
+// Version 174: the unprioritized inbox segment orders by the same
+// rtrim(last_activity_at,'Z') key as proposed rulings. The expression index
+// keeps that page a bounded seek. Take the next free number when rebasing;
+// keep it in this one place.
+var inboxThreadChronoMigration = migration{Version: 174, Statements: []string{
+	`CREATE INDEX IF NOT EXISTS idx_inbox_thread_state_mailbox_chrono ON inbox_thread_state(mailbox, decide_by, priority, rtrim(last_activity_at,'Z') DESC, thread_id ASC)`,
+}}
+
 // inboxAskThreadSQL continues a thread only when it already exists, so a
 // forged payload field can never create or adopt an arbitrary thread id.
 const inboxAskThreadSQL = `COALESCE((SELECT s.thread_id FROM inbox_thread_state s WHERE s.thread_id=NULLIF(trim(COALESCE(json_extract(NEW.payload_json,'$.payload.inbox_thread_id'),'')),'')),NEW.id)`

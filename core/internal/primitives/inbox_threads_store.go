@@ -149,13 +149,25 @@ func scanInboxThreadState(row interface{ Scan(...any) error }) (InboxThreadState
 // mailbox reads dated threads first (decide_by, priority, recency), then
 // undated threads by priority p0..p3 and unprioritized, each by recency.
 // Other mailboxes read one recency range. Each segment is served in index
-// order by idx_inbox_thread_state_mailbox or idx_inbox_thread_state_recent.
+// order by idx_inbox_thread_state_mailbox, idx_inbox_thread_state_mailbox_chrono,
+// or idx_inbox_thread_state_recent.
 type inboxSegment struct {
 	where string
 	args  []any
 	order string
 	dated bool
+	// chrono orders the unprioritized segment by rtrim(last_activity_at,'Z'),
+	// the same key as proposed rulings, so a fractional timestamp in a second
+	// sorts after the exact second instead of before it.
+	chrono bool
 }
+
+// The final inbox segment and proposed rulings share this key. RFC3339Nano
+// drops a zero fraction, and the trailing Z would otherwise sort an earlier
+// exact second after every later fraction in that second.
+const inboxFinalRecencyOrder = `rtrim(s.last_activity_at,'Z') DESC, s.thread_id ASC`
+
+const inboxFinalRecencyAfter = `(rtrim(s.last_activity_at,'Z')<rtrim(?,'Z') OR (rtrim(s.last_activity_at,'Z')=rtrim(?,'Z') AND s.thread_id>?))`
 
 func inboxSegments(mailbox string) []inboxSegment {
 	if mailbox != "inbox" {
@@ -164,7 +176,11 @@ func inboxSegments(mailbox string) []inboxSegment {
 	segments := []inboxSegment{{where: "s.decide_by<>''", order: "s.decide_by ASC, s.priority ASC, s.last_activity_at DESC, s.thread_id ASC", dated: true}}
 	// Priorities are normalized to p0..p3 or empty on write.
 	for _, p := range append(append([]string{}, contractenums.PriorityValues...), "") {
-		segments = append(segments, inboxSegment{where: "s.decide_by='' AND s.priority=?", args: []any{p}, order: "s.last_activity_at DESC, s.thread_id ASC"})
+		seg := inboxSegment{where: "s.decide_by='' AND s.priority=?", args: []any{p}, order: "s.last_activity_at DESC, s.thread_id ASC"}
+		if p == "" {
+			seg.order, seg.chrono = inboxFinalRecencyOrder, true
+		}
+		segments = append(segments, seg)
 	}
 	return segments
 }
@@ -275,6 +291,9 @@ func (s *Store) listInboxSegment(ctx context.Context, f InboxThreadListFilter, m
 		if seg.dated {
 			where = append(where, `(s.decide_by>? OR (s.decide_by=? AND (s.priority>? OR (s.priority=? AND (s.last_activity_at<? OR (s.last_activity_at=? AND s.thread_id>?))))))`)
 			args = append(args, after.DecideBy, after.DecideBy, after.Priority, after.Priority, after.Last, after.Last, after.ThreadID)
+		} else if seg.chrono {
+			where = append(where, inboxFinalRecencyAfter)
+			args = append(args, after.Last, after.Last, after.ThreadID)
 		} else {
 			where = append(where, `(s.last_activity_at<? OR (s.last_activity_at=? AND s.thread_id>?))`)
 			args = append(args, after.Last, after.Last, after.ThreadID)
@@ -283,7 +302,9 @@ func (s *Store) listInboxSegment(ctx context.Context, f InboxThreadListFilter, m
 	where = append(where, visible)
 	args = append(args, visibleArgs...)
 	index := "idx_inbox_thread_state_mailbox"
-	if !seg.dated && seg.where == "" {
+	if seg.chrono {
+		index = "idx_inbox_thread_state_mailbox_chrono"
+	} else if !seg.dated && seg.where == "" {
 		index = "idx_inbox_thread_state_recent"
 	}
 	inner := `SELECT ` + inboxThreadColumns + ` FROM inbox_thread_state s INDEXED BY ` + index + inboxThreadVisibleJoin +

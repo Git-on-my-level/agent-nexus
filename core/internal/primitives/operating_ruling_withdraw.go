@@ -135,6 +135,11 @@ func (s *Store) WithdrawOperatingRulingsAudited(ctx context.Context, actor strin
 			if r.Status == "withdrawn" {
 				continue
 			}
+			// The matcher lives in ruling_matchers, which this withdrawal deletes.
+			// Archive it with the row so the inbox can still show what the proposal applied to.
+			if err := readRulingMatcher(ctx, tx, &r); err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
 			recorded := r.JSON()
 			if strings.TrimSpace(reason) != "" {
 				recorded["withdrawal_reason"] = strings.TrimSpace(reason)

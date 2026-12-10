@@ -154,8 +154,8 @@ type inboxRulingPage struct {
 
 // mergeInboxRulings merges visible proposals into one inbox-mailbox page.
 // Rulings carry no deadline or priority, so they sort in the final
-// (unprioritized) segment by last_activity_at DESC, thread_id ASC, exactly as
-// that segment's rows do, and share its cursor. dbThreads is the first
+// (unprioritized) segment by rtrim(last_activity_at,'Z') DESC, thread_id ASC,
+// exactly as that segment's rows do, and share its cursor. dbThreads is the first
 // `limit` rows after the cursor and dbNext says whether more exist, so the
 // first `limit` of the merged sequence is exact.
 func mergeInboxRulings(f primitives.InboxThreadListFilter, all []primitives.OperatingRuling, dbThreads []primitives.InboxThreadState, dbNext string, limit int) (inboxRulingPage, error) {
@@ -170,7 +170,8 @@ func mergeInboxRulings(f primitives.InboxThreadListFilter, all []primitives.Oper
 		if !inboxRulingMatches(r, f) {
 			continue
 		}
-		if pos.Set && pos.Final && !(st.LastActivityAt < pos.LastActivityAt || (st.LastActivityAt == pos.LastActivityAt && st.ThreadID > pos.Thread)) {
+		activity, cursorAt := inboxActivityAt(st.LastActivityAt), inboxActivityAt(pos.LastActivityAt)
+		if pos.Set && pos.Final && !(activity < cursorAt || (activity == cursorAt && st.ThreadID > pos.Thread)) {
 			continue
 		}
 		candidates = append(candidates, st)
@@ -201,10 +202,16 @@ func mergeInboxRulings(f primitives.InboxThreadListFilter, all []primitives.Oper
 	return page, nil
 }
 
+// inboxActivityAt matches rtrim(created_at,'Z') on the proposal seek and the
+// final inbox segment. time.RFC3339Nano omits a zero fraction, so an
+// exact-second value would otherwise sort after a later fraction in that second.
+func inboxActivityAt(ts string) string { return strings.TrimRight(ts, "Z") }
+
 // inboxFinalBefore orders the final segment: newest first, then thread id.
 func inboxFinalBefore(a, b primitives.InboxThreadState) bool {
-	if a.LastActivityAt != b.LastActivityAt {
-		return a.LastActivityAt > b.LastActivityAt
+	left, right := inboxActivityAt(a.LastActivityAt), inboxActivityAt(b.LastActivityAt)
+	if left != right {
+		return left > right
 	}
 	return a.ThreadID < b.ThreadID
 }

@@ -184,6 +184,44 @@ func TestInboxThreadRulingWithdraw(t *testing.T) {
 	hostStatus(t, status, 404, p)
 }
 
+func TestMergeInboxRulingsFractionalSecond(t *testing.T) {
+	const sec = "2026-12-09T12:00:00"
+	rulings := []primitives.OperatingRuling{
+		{OperatingRulingProposal: primitives.OperatingRulingProposal{RulingID: "R-20261209-01", Title: "Exact"}, CreatedAt: sec + "Z", Status: "proposed", CreatedBy: "author"},
+		{OperatingRulingProposal: primitives.OperatingRulingProposal{RulingID: "R-20261209-02", Title: "Half"}, CreatedAt: sec + ".5Z", Status: "proposed", CreatedBy: "author"},
+	}
+	threads := []primitives.InboxThreadState{
+		{ThreadID: "thread:later", Mailbox: "inbox", Turn: "needs_human", LastActivityAt: sec + ".51Z"},
+		{ThreadID: "thread:exact", Mailbox: "inbox", Turn: "needs_human", LastActivityAt: sec + "Z"},
+	}
+	full, err := mergeInboxRulings(primitives.InboxThreadListFilter{Mailbox: "inbox"}, rulings, threads, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, thread := range full.threads {
+		got = append(got, thread.ThreadID)
+	}
+	// .51, then .5, then the exact second. Equal instants break by thread id.
+	want := []string{"thread:later", "ruling:R-20261209-02", "ruling:R-20261209-01", "thread:exact"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("order = %v, want %v", got, want)
+	}
+	cursor := primitives.EncodeInboxCursorAfter(full.threads[1])
+	page, err := mergeInboxRulings(primitives.InboxThreadListFilter{Mailbox: "inbox", Cursor: cursor}, rulings, threads[1:], "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	for _, thread := range page.threads {
+		got = append(got, thread.ThreadID)
+	}
+	want = []string{"ruling:R-20261209-01", "thread:exact"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("after %s = %v, want %v", cursor, got, want)
+	}
+}
+
 func TestInboxThreadRulingPaginationMergesThreads(t *testing.T) {
 	env, human, agent := inboxRulingFixture(t)
 	for i := 1; i <= 3; i++ {
