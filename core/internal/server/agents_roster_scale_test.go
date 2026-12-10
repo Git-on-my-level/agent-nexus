@@ -20,6 +20,16 @@ import (
 // Exercise the same complete roster that GET /agents requests, including its
 // identity lookup. Adding older history must leave the result and work stable.
 func TestPerformanceAgentsRosterHistory(t *testing.T) {
+	requirePerformanceTest(t)
+	checkRosterHistory(t, 1000)
+}
+
+func TestAgentsRosterGoldenAndHistory(t *testing.T) {
+	checkRosterHistory(t, 3)
+}
+
+func checkRosterHistory(t *testing.T, agentCount int) {
+	t.Helper()
 	ctx := context.Background()
 	ws, err := storage.InitializeWorkspace(ctx, t.TempDir())
 	if err != nil {
@@ -34,8 +44,8 @@ func TestPerformanceAgentsRosterHistory(t *testing.T) {
 		}
 	}
 	const series = "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i+1<?) "
-	exec(series+"INSERT INTO actors SELECT printf('roster-%04d',i),'Agent','[]','now','{}' FROM n", 1000)
-	exec(series+"INSERT INTO agents(id,username,actor_id,created_at,updated_at,metadata_json) SELECT id,id,id,'now','now','{}' FROM (SELECT printf('roster-%04d',i) id FROM n)", 1000)
+	exec(series+"INSERT INTO actors SELECT printf('roster-%04d',i),'Agent','[]','now','{}' FROM n", agentCount)
+	exec(series+"INSERT INTO agents(id,username,actor_id,created_at,updated_at,metadata_json) SELECT id,id,id,'now','now','{}' FROM (SELECT printf('roster-%04d',i) id FROM n)", agentCount)
 	measured, capture, err := perfguard.Open("file:" + ws.Layout().DatabasePath)
 	if err != nil {
 		t.Fatal(err)
@@ -49,14 +59,14 @@ func TestPerformanceAgentsRosterHistory(t *testing.T) {
 	for _, batch := range []int{1, 9} {
 		// Older rows are for the same returned actors, exercising each history index.
 		ts := now.Add(-time.Duration(batch) * time.Minute).Format(time.RFC3339)
-		prefix := series + ", fixture AS (SELECT printf('roster-%04d',i%1000) agent,printf('history-%d-%05d',?,i) id FROM n) "
-		exec(prefix+"INSERT INTO events(id,type,ts,actor_id,refs_json,payload_json) SELECT id,'run_recorded',?,agent,'[]','{}' FROM fixture", batch*1000, batch, ts)
-		exec(prefix+"INSERT INTO runs(id,handle,launcher,external_id,host_id,agent_id,adapter,state,liveness,result_collected,labels_json,last_observed_at) SELECT id,id,'fixture',id,'host',agent,'test','completed','stale',0,'[]',? FROM fixture", batch*1000, batch, ts)
+		prefix := series + ", fixture AS (SELECT printf('roster-%04d',i%?) agent,printf('history-%d-%05d',?,i) id FROM n) "
+		exec(prefix+"INSERT INTO events(id,type,ts,actor_id,refs_json,payload_json) SELECT id,'run_recorded',?,agent,'[]','{}' FROM fixture", batch*agentCount, agentCount, batch, ts)
+		exec(prefix+"INSERT INTO runs(id,handle,launcher,external_id,host_id,agent_id,adapter,state,liveness,result_collected,labels_json,last_observed_at) SELECT id,id,'fixture',id,'host',agent,'test','completed','stale',0,'[]',? FROM fixture", batch*agentCount, agentCount, batch, ts)
 		capture.Start()
 		roster, err := store.Roster(ctx, now)
 		_, n, _ := capture.Stop()
 		work := capture.Work()
-		if err != nil || capture.WorkError() != nil || len(roster) != 1000 {
+		if err != nil || capture.WorkError() != nil || len(roster) != agentCount {
 			t.Fatalf("roster=%d err=%v work=%v", len(roster), err, capture.WorkError())
 		}
 		t.Logf("history batch=%d queries=%d steps=%d", batch, n, work.VMSteps)
