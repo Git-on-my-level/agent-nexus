@@ -83,7 +83,8 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			started := time.Now()
 			w = &faultResponseWriter{ResponseWriter: w, r: r, started: started}
-			timed := r.Method == http.MethodGet && (r.URL.Path == "/overview" || r.URL.Path == "/inbox" || r.URL.Path == "/inbox/summary")
+			timed := r.Method == http.MethodGet && (r.URL.Path == "/overview" || r.URL.Path == "/inbox" || r.URL.Path == "/inbox/summary") ||
+				r.Method == http.MethodPost && r.URL.Path == "/events"
 			if timed {
 				w = &serverTimingWriter{ResponseWriter: w, started: started}
 			}

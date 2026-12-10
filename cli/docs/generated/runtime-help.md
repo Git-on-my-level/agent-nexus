@@ -7646,6 +7646,7 @@ Flags:
   --summary <text>             Optional short event summary.
   --ref <typed-ref>            Additional typed ref, repeatable.
   --actor-id <actor-id>        Actor id; defaults from the resolved agent when available.
+  --request-key <key>          Reuse this key with the same request to retry an uncertain write safely.
   --dry-run                    Validate and render the request without sending it.
 
 
@@ -7665,7 +7666,7 @@ Local Help: cards messages
 - Kind: `local helper`
 - Side effect class: `read_only`
 - Summary: List message_posted events from a Card conversation.
-- Composition: Fetches the Card, then reads its backing thread timeline and filters to ordinary messages. Use `cards timeline` when you need lifecycle events too.
+- Composition: With a positive --max-events limit and without trash filters, fetches message pages from the server. Use `cards timeline` for expanded history.
 - JSON body: Fetches the Card backing thread and returns an `events.list`-style filtered timeline slice with card metadata.
 - Examples:
   - `anx cards messages card:implement-login`

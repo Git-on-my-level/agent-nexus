@@ -11,9 +11,8 @@ func addServerTiming(w http.ResponseWriter, name string, started time.Time) {
 	w.Header().Add("Server-Timing", fmt.Sprintf("%s;dur=%.3f", name, float64(time.Since(started))/float64(time.Millisecond)))
 }
 
-// Only used for finite Overview/Inbox JSON routes, never for streams. The
-// inclusive core duration makes proxy overhead measurable even on Inbox,
-// whose internals belong to a separate read-model workstream.
+// Used for selected finite JSON routes. The inclusive core duration lets
+// callers distinguish Core handling from proxy and network time.
 type serverTimingWriter struct {
 	http.ResponseWriter
 	started     time.Time
