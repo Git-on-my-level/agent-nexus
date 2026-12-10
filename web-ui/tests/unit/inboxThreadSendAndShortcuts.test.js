@@ -24,9 +24,20 @@ function fakePersistence({ durableScope = "durable" } = {}) {
     rows,
     drafts,
     usable: (scope) => scope === durableScope,
-    saveDraft: vi.fn(async (scope, target, value) => {
-      if (value === null) drafts.delete(`${scope}|${target}`);
-      else drafts.set(`${scope}|${target}`, value);
+    saveDraft: vi.fn(async (scope, target, value, options) => {
+      const k = `${scope}|${target}`;
+      if (value === null) {
+        if (
+          options?.onlyIfMatches !== undefined &&
+          drafts.has(k) &&
+          String(drafts.get(k)).trim() !== String(options.onlyIfMatches).trim()
+        ) {
+          return;
+        }
+        drafts.delete(k);
+      } else {
+        drafts.set(k, value);
+      }
     }),
     save: vi.fn(async (scope, target, value) => {
       if (value === null) rows.delete(`${scope}|${target}`);
@@ -286,8 +297,22 @@ describe("held reply and its device draft", () => {
       "scope",
       replyDraftTarget("acme/omi", "a"),
       null,
+      { onlyIfMatches: "Ship it" },
     );
     expect(persistence.drafts.has(draft)).toBe(false);
+  });
+
+  it("preserves a newer device draft written before the clear runs", async () => {
+    const { persistence, store, draft } = await setup();
+    persistence.drafts.set(draft, "Newer text from another tab");
+    const sent = store.actions.reply(KEY("a"), "Ship it");
+    await flush();
+    await store.actions.undo(KEY("a"));
+    await sent;
+    // Direct clear with mismatched expected text keeps the newer draft.
+    persistence.drafts.set(draft, "Newer text from another tab");
+    await store.journal.clearReplyDraft("scope", "acme/omi", "a", "Ship it");
+    expect(persistence.drafts.get(draft)).toBe("Newer text from another tab");
   });
 
   it("Undo during the hold puts the text back in memory and on the device", async () => {
@@ -320,6 +345,11 @@ describe("held reply and its device draft", () => {
     expect(store.banner).toMatchObject({ key: KEY("a"), undo: false });
     await store.actions.undo(KEY("a"));
     expect(toastUndo).not.toHaveBeenCalled();
+    // Unscoped undo (e.g. InboxZero's Undo button) still runs zeroNote.inverse.
+    const zeroInverse = vi.fn();
+    store.zeroNote = { text: "Resolved.", undo: true, inverse: zeroInverse };
+    await store.actions.undo();
+    expect(zeroInverse).toHaveBeenCalledTimes(1);
     release(null);
     await sent;
   });

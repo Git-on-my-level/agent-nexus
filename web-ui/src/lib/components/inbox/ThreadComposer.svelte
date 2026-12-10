@@ -277,7 +277,7 @@
           </div>
         {/if}
         {#if repeat}
-          <div class="composer-notice is-warn composer-repeat" role="alert">
+          <div class="composer-notice composer-repeat" role="alert">
             <Icon name="alert" />
             <p>
               Identical to your reply at {stampTime(repeat.created_at)}, already

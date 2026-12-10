@@ -588,14 +588,19 @@ export function stripLeadEcho(prose, subject) {
   const source = String(prose ?? "");
   const want = plain(subject);
   if (!want || text(subject).length > LONG_SUBJECT) return source;
-  const m = source.match(/^\s*([^\n]+(?:\n(?!\s*\n)[^\n]*)*)\s*(?:\n\s*\n|$)/);
+  const m = source.match(
+    /^(\s*)([^\n]+(?:\n(?!\s*\n)[^\n]*)*)\s*(?:\n\s*\n|$)/,
+  );
   if (!m) return source;
-  const lead = plain(m[1]);
+  const paraStart = m[1].length;
+  const para = m[2];
+  const lead = plain(para);
   if (lead === want) return source.slice(m[0].length);
   // A long title the paragraph opens with: keep only what follows it.
   if (want.length >= 60 && lead.startsWith(`${want} `)) {
-    const rest = trimLead(m[1], text(subject));
-    if (rest !== null) return `${rest}${source.slice(m[1].length)}`.trimStart();
+    const rest = trimLead(para, text(subject));
+    if (rest !== null)
+      return `${rest}${source.slice(paraStart + para.length)}`.trimStart();
   }
   return source;
 }
@@ -603,7 +608,9 @@ export function stripLeadEcho(prose, subject) {
 function trimLead(paragraph, subject) {
   const para = paragraph.trimStart();
   if (!para.toLowerCase().startsWith(subject.toLowerCase())) return null;
-  return para.slice(subject.length).replace(/^[\s.:;—–-]+/, "");
+  const tail = para.slice(subject.length);
+  if (tail && !/^([\s.:;—–]|-(?=\s))/.test(tail)) return null;
+  return tail.replace(/^[\s.:;—–-]+/, "");
 }
 
 /**
@@ -668,10 +675,18 @@ export function lastHumanMessage(entries) {
 /**
  * The persisted reply `draft` would post again word for word, or null. A
  * restored or re-typed draft that matches is almost always a double post.
+ * Stops at any intervening agent message so a legitimate repeated short
+ * reply in a later turn (e.g. "ok" after the agent answered) is not blocked.
  */
 export function repeatsLastReply(draft, entries) {
   const want = text(draft);
   if (!want) return null;
-  const last = lastHumanMessage(entries);
-  return last && text(last.body) === want ? last : null;
+  const list = entries ?? [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const e = list[i];
+    if (e?.kind !== "message") continue;
+    if (e.actor?.kind !== "human") return null;
+    return text(e.body) === want ? e : null;
+  }
+  return null;
 }

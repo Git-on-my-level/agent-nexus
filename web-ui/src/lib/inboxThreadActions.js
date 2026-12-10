@@ -102,7 +102,12 @@ export function createInboxActions(store) {
     // when the reader moved on and the composer is no longer mounted to
     // clear it, or returning to the thread restores it for a second Send.
     if (job.clearsDraft)
-      void store.journal.clearReplyDraft?.(scope, workspaceKey, threadId);
+      void store.journal.clearReplyDraft?.(
+        scope,
+        workspaceKey,
+        threadId,
+        job.restoreDraft ?? job.text,
+      );
     if (epoch !== store.epoch || store.disposed) return null;
     job.onJournaled?.();
     const id = job.body.request_key;
@@ -209,17 +214,19 @@ export function createInboxActions(store) {
   }
 
   /** Undo during the hold window, or the inverse of the last state change. */
-  async function undo(key = store.banner?.key) {
-    const held = holds.get(key);
+  async function undo(key) {
+    const explicit = key !== undefined;
+    const targetKey = explicit ? key : store.banner?.key;
+    const held = targetKey ? holds.get(targetKey) : null;
     if (held) {
       held.hold.abort();
-      holds.delete(key);
+      holds.delete(targetKey);
       await store.journal.confirm(held.scope, held.target).catch(() => {});
-      dropPending(key, held.id);
+      dropPending(targetKey, held.id);
       if (held.job.proposalId) clearPick(held.job.proposalId);
       if (held.job.restoreDraft) {
-        store.setDraft(key, held.job.restoreDraft);
-        const { workspaceKey, threadId } = splitRowKey(key);
+        store.setDraft(targetKey, held.job.restoreDraft);
+        const { workspaceKey, threadId } = splitRowKey(targetKey);
         void store.journal.restoreReplyDraft?.(
           held.scope,
           workspaceKey,
@@ -231,9 +238,11 @@ export function createInboxActions(store) {
       return;
     }
     // A send whose hold expired has nothing left to undo. Never fall through
-    // to a toast's or zero-note's inverse: that belongs to another action.
+    // to a toast's or zero-note's inverse when the banner's own Undo was
+    // called: that belongs to another action. Unscoped calls (e.g. InboxZero)
+    // still reach zeroNote.inverse.
     const b = store.banner;
-    if (b && b.key === key && !b.inverse && !b.undo) return;
+    if (explicit && b && b.key === targetKey && !b.inverse && !b.undo) return;
     const inverse =
       store.banner?.inverse ?? store.zeroNote?.inverse ?? store.toast?.undo;
     store.banner = null;

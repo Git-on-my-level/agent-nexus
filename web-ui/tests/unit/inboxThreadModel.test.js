@@ -683,6 +683,14 @@ describe("repeatsLastReply", () => {
     expect(repeatsLastReply("Go now, please", entries)).toBeNull();
     expect(repeatsLastReply("   ", entries)).toBeNull();
   });
+
+  it("resets once an agent replies in between", () => {
+    const withAgentReply = [
+      ...entries,
+      { id: "m4", kind: "message", actor: { kind: "agent" }, body: "Done" },
+    ];
+    expect(repeatsLastReply("Go now", withAgentReply)).toBeNull();
+  });
 });
 
 describe("stripLeadEcho", () => {
@@ -699,6 +707,21 @@ describe("stripLeadEcho", () => {
     expect(
       stripLeadEcho(`${subject} Owners sign off on Fridays.\n\nMore.`, subject),
     ).toBe("Owners sign off on Fridays.\n\nMore.");
+    expect(
+      stripLeadEcho(
+        `\n\n${subject} Owners sign off on Fridays.\n\nMore.`,
+        subject,
+      ),
+    ).toBe("Owners sign off on Fridays.\n\nMore.");
+  });
+
+  it("does not cut mid-word when a long subject is followed by an apostrophe or hyphen", () => {
+    const teamSubject =
+      "Adopt the weekly release train for the core platform infrastructure team";
+    const possessive = `${teamSubject}'s schedule starts Monday.\n\nMore.`;
+    expect(stripLeadEcho(possessive, teamSubject)).toBe(possessive);
+    const hyphenated = `${teamSubject}-wide rollout starts Monday.\n\nMore.`;
+    expect(stripLeadEcho(hyphenated, teamSubject)).toBe(hyphenated);
   });
 
   it("leaves prose alone when it does not repeat the subject", () => {
