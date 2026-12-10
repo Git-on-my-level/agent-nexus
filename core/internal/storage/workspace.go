@@ -188,8 +188,9 @@ func (w *Workspace) Ping(ctx context.Context) error {
 
 func (w *Workspace) Close() error { return w.close(nil) }
 
-// CloseServing finishes a serving process with a best-effort WAL truncate.
-// Other workspace handles may belong to tools running beside a serving core.
+// CloseServing truncates the WAL and then closes the database. The caller must
+// already have stopped every in-process user so the truncate is the last use.
+// A busy or failed checkpoint is returned. An external handle can still block it.
 func (w *Workspace) CloseServing(ctx context.Context) error { return w.close(ctx) }
 
 func (w *Workspace) close(ctx context.Context) error {
@@ -203,12 +204,14 @@ func (w *Workspace) close(ctx context.Context) error {
 		}
 		if ctx != nil {
 			checkpointCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-			if err := w.finalCheckpoint(checkpointCtx); err != nil {
-				log.Printf("shutdown checkpoint incomplete: %v", err)
-			}
+			err := w.finalCheckpoint(checkpointCtx)
 			cancel()
+			if err != nil {
+				log.Printf("shutdown checkpoint incomplete: %v", err)
+				w.closeErr = err
+			}
 		}
-		w.closeErr = w.db.Close()
+		w.closeErr = errors.Join(w.closeErr, w.db.Close())
 		if w.processLock != nil {
 			w.closeErr = errors.Join(w.closeErr, w.processLock.release(true))
 		}
