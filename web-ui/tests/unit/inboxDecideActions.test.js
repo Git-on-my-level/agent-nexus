@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { UNDO_WINDOW_MS } from "../../src/lib/inboxThreadActions.js";
 import { inboxHarness } from "./inboxHarness.js";
 
 const SYSTEM = {
@@ -53,10 +52,20 @@ describe("deciding from the Inbox", () => {
 
   it("applies a Core action straight to Done without a wake target", async () => {
     const { store, client, key } = setup();
+    const ack = Promise.withResolvers();
+    const decide = client.decide.getMockImplementation();
+    client.decide.mockImplementationOnce((...args) =>
+      ack.promise.then(() => decide(...args)),
+    );
     const sent = store.actions.pick(key, WATCHER, 1, null, "");
     await vi.advanceTimersByTimeAsync(0);
-    expect(store.banner.text).toBe("Applying “Snooze 7d”…");
-    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS + 10);
+    // A decision leaves at once: no Undo hold, and no Undo while it sends.
+    expect(client.decide).toHaveBeenCalledTimes(1);
+    expect(store.banner).toMatchObject({
+      text: "Applying “Snooze 7d”…",
+      undo: false,
+    });
+    ack.resolve();
     await sent;
     const [, body] = client.decide.mock.calls[0];
     expect(body).toMatchObject({
@@ -89,7 +98,6 @@ describe("deciding from the Inbox", () => {
       handoffActorId: "actor:claude",
       handoffName: "claude",
     });
-    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS + 10);
     await sent;
     expect(client.decide.mock.calls[0][1]).toMatchObject({
       action: "handoff_loop",
@@ -112,7 +120,6 @@ describe("deciding from the Inbox", () => {
       options: [{ label: "Yes", action: "answer", outcome: "answered" }],
     };
     const sent = store.actions.pick(key, ask, 0, null, "");
-    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS + 10);
     await sent;
     expect(client.decide.mock.calls[0][1]).toMatchObject({
       action: "answer",

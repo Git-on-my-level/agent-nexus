@@ -139,7 +139,9 @@ test("a watcher ask shows its loop and applies a Core action directly", async ({
     .getByRole("radiogroup", { name: "Options" })
     .getByRole("radio", { name: /Snooze 7d/ })
     .click();
-  await expect(page.getByText("Applying “Snooze 7d”…")).toBeVisible();
+  // A decision is sent at once (inboxSendPolicy.js), so "Applying…" can be
+  // replaced before it is observed; inbox-decision-immediate.spec.js holds
+  // the answer to check the sending banner.
   await expect.poll(() => decided.length, { timeout: 10_000 }).toBe(1);
   expect(decided[0]).toMatchObject({
     action: "snooze_loop",
