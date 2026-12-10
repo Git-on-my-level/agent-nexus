@@ -109,7 +109,8 @@ indicate startup or a failed observation. `oldest_read_snapshot_seconds` and
 `oldest_read_snapshot_op` describe the oldest tracked core read transaction
 at that tick. External SQLite readers are invisible to this diagnostic.
 
-Setting `ANX_SQLITE_WAL_WATCHDOG=false` disables the worker and ignores the
+Setting `ANX_SQLITE_WAL_WATCHDOG=false` publishes `interval_seconds: 0`,
+disables the worker and ignores the
 watchdog tuning values (interval, warn bytes, pinned runs and truncate busy
 timeout), even if they are invalid. The journal size limit and connection-pool
 limits are not watchdog tuning: `ANX_SQLITE_JOURNAL_SIZE_LIMIT_BYTES`,

@@ -114,6 +114,7 @@ func loadSQLiteMaintenanceConfig() (sqliteMaintenanceConfig, error) {
 	// Tuning values only matter while the watchdog runs. A disabled watchdog
 	// must not block workspace initialization on an invalid tuning value.
 	if !config.enabled {
+		config.interval = 0
 		return config, nil
 	}
 	if value, ok := os.LookupEnv("ANX_SQLITE_WAL_WATCHDOG_INTERVAL"); ok {

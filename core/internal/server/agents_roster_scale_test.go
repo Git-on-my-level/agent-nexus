@@ -100,6 +100,7 @@ func checkRosterHistory(t *testing.T, agentCount int) {
 }
 
 func TestOpsHealthServesPublishedWALObservation(t *testing.T) {
+	t.Setenv("ANX_SQLITE_WAL_WATCHDOG", "false")
 	ws, err := storage.InitializeServingWorkspace(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +114,10 @@ func TestOpsHealthServesPublishedWALObservation(t *testing.T) {
 	var body map[string]json.RawMessage
 	if rr.Code != 200 || json.Unmarshal(rr.Body.Bytes(), &body) != nil {
 		t.Fatal(rr.Code, rr.Body.String())
+	}
+	var health storage.WALHealth
+	if err := json.Unmarshal(body["sqlite_wal"], &health); err != nil || health.IntervalSeconds != 0 || health.LogFrames != -1 || health.Pinned {
+		t.Fatalf("disabled watchdog published %+v: %v", health, err)
 	}
 	data, err := os.ReadFile(filepath.Join(ws.Layout().LogsDir, "wal-health.json"))
 	if err != nil || !bytes.Equal(bytes.TrimSpace(data), body["sqlite_wal"]) {

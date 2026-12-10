@@ -335,7 +335,7 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	}
 	runQuery := "SELECT " + runColumns + " FROM runs" + ` WHERE id IN (
  SELECT (SELECT id FROM runs r WHERE r.agent_id=j.value ORDER BY anx_timestamp_key(r.last_observed_at) DESC,r.id DESC LIMIT 1) FROM json_each(?) j
- UNION SELECT (SELECT id FROM runs r WHERE r.agent_id=j.value AND r.state NOT IN ('completed','failed','cancelled') AND r.liveness='alive' AND anx_timestamp_key(r.last_observed_at) BETWEEN anx_timestamp_key(?) AND anx_timestamp_key(?) ORDER BY anx_timestamp_key(r.last_observed_at) DESC,r.id DESC LIMIT 1) FROM json_each(?) j) ORDER BY anx_timestamp_key(last_observed_at) DESC,id DESC`
+ UNION SELECT (SELECT id FROM runs r WHERE r.agent_id=j.value AND r.state NOT IN ('completed','failed','cancelled') AND r.liveness='alive' AND anx_timestamp_key(r.last_observed_at) BETWEEN anx_timestamp_key(?) AND anx_timestamp_key(?) ORDER BY anx_timestamp_key(r.last_observed_at) DESC,r.id DESC LIMIT 1) FROM json_each(?) j) ORDER BY anx_timestamp_key(last_observed_at) DESC`
 	runRows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, runQuery, string(idJSON), now.Add(-ActiveRunFreshness).Format(time.RFC3339Nano), now.Add(RunObservationFutureSkew).Format(time.RFC3339Nano), string(idJSON))
 	if e != nil {
 		return nil, false, e

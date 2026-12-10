@@ -119,7 +119,7 @@
     "../commandcenter/recipient_roster.go:SQLIdentities:ListRecipientsMatching": "47d76c575326904907542f2dae5594f0d7599732b6b6171f9a05522a1a6f8f6c",
     "../commandcenter/roster.go:*Store:AgentDetail": "6ee6609ee603af2498dff1b7324c69a9f7a3d78b05c7c4384af82a39013b5240",
     "../commandcenter/roster.go:*Store:RosterForActors": "203c592c9c137875a881b87d295aa8075829e76cf3319c79d72db2bfab21cd93",
-    "../commandcenter/roster.go:*Store:enrichRoster": "f9c65c51a0e2eaa42320bd5e3ed65d800541ad742ae9d72e2f23e0e05d93713c",
+    "../commandcenter/roster.go:*Store:enrichRoster": "3d42c3a2c946c23cb9705f9d54a8228e1a8ccb8b7fcba6481545f56ca571a494",
     "../commandcenter/roster.go:*Store:rosterMode": "f311264d34c185cda9d5f1231d4be596a447e7d7b91004e410052e77d54d4867",
     "../commandcenter/roster.go:SQLIdentities:ListAgentsByActor": "eaf1b48c789edd5480e19165f91b5ff3b81c8b7d03edaa6b987081937d4f3985",
     "../commandcenter/roster.go:SQLIdentities:ResolveAgent": "0ec637d16b0fea52480958bf4c48b81e31ce49955342568307ceba7b3fc28364",
