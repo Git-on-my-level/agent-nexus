@@ -1,7 +1,7 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import { tick } from "svelte";
-  import { openProposal } from "$lib/inboxThreadModel.js";
+  import { LONG_SUBJECT, openProposal } from "$lib/inboxThreadModel.js";
   import { decisionOptions } from "$lib/inboxDecisionModel.js";
   import InboxZero from "./InboxZero.svelte";
   import ThreadComposer from "./ThreadComposer.svelte";
@@ -97,7 +97,15 @@
     <div class="thread-scroll" bind:this={scroller}>
       <div class="reading-col">
         <ThreadHeader {row} {now} variant="mobile" />
-        <h1 class="thread-title">{row.subject}</h1>
+        <h1
+          class="thread-title"
+          class:is-long={(row.subject ?? "").length > LONG_SUBJECT}
+          title={(row.subject ?? "").length > LONG_SUBJECT
+            ? row.subject
+            : undefined}
+        >
+          {row.subject}
+        </h1>
         <ThreadHeader {row} {now} variant="status" />
         {#if detail}
           <ThreadTimeline {row} {detail} {now} bind:optionsEl />
