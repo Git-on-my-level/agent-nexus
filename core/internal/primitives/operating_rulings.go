@@ -461,8 +461,19 @@ func (s *Store) ConfirmOperatingRuling(ctx context.Context, actor, id string, de
 	if _, err := tx.ExecContext(ctx, `UPDATE standing_rulings SET status=?,decided_by=?,decided_at=?,superseded_by=?,revoked_by=?,revoked_at=?,decision_ref=?,decided_for=? WHERE ruling_id=?`, r.Status, r.DecidedBy, r.DecidedAt, r.SupersededBy, r.RevokedBy, revokedAt, r.DecisionRef, r.DecidedFor, id); err != nil {
 		return r, operatingRulingError(err)
 	}
+	var superseded []string
 	if r.Status == "active" {
-		if err := supersedeConfirmedProposals(ctx, tx, r, explicitProposedTargets, actor, decidedAt); err != nil {
+		var err error
+		superseded, err = supersedeConfirmedProposals(ctx, tx, r, explicitProposedTargets, actor, decidedAt)
+		if err != nil {
+			return r, err
+		}
+	}
+	if err := resolveInboxRulingBackingTx(ctx, tx, actor, now, []string{id}, "Ruling confirmed"); err != nil {
+		return r, err
+	}
+	if len(superseded) > 0 {
+		if err := resolveInboxRulingBackingTx(ctx, tx, actor, now, superseded, "Superseded by "+id); err != nil {
 			return r, err
 		}
 	}

@@ -20,7 +20,7 @@ import (
 // read from its own row. Edges from any closed proposal to a proposal that stays
 // open are removed so remaining proposals can still be withdrawn; edges among
 // proposals closed by this confirmation (and to r itself) are preserved.
-func supersedeConfirmedProposals(ctx context.Context, tx *accessTx, r OperatingRuling, explicitTargets []string, actor, decidedAt string) error {
+func supersedeConfirmedProposals(ctx context.Context, tx *accessTx, r OperatingRuling, explicitTargets []string, actor, decidedAt string) ([]string, error) {
 	keep := map[string]bool{r.RulingID: true}
 	for _, rel := range r.Relations {
 		if rel.Kind == "independent" || rel.Kind == "amends" {
@@ -39,31 +39,31 @@ func supersedeConfirmedProposals(ctx context.Context, tx *accessTx, r OperatingR
 		}
 		var raw string
 		if err := tx.QueryRowContext(ctx, `SELECT relations_json FROM standing_rulings WHERE ruling_id=? AND status='proposed'`, id).Scan(&raw); err != nil {
-			return err
+			return nil, err
 		}
 		var relations []OperatingRulingRelation
 		if err := json.Unmarshal([]byte(raw), &relations); err != nil {
-			return err
+			return nil, err
 		}
 		seenLoser[id] = true
 		losers = append(losers, loser{id, relations})
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT ruling_id,relations_json FROM standing_rulings WHERE status='proposed' AND scope=? AND topic=? AND ruling_id IS NOT NULL ORDER BY ruling_id`, r.Scope, r.Topic)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, raw string
 		if err := rows.Scan(&id, &raw); err != nil {
-			return err
+			return nil, err
 		}
 		if keep[id] || seenLoser[id] {
 			continue
 		}
 		var relations []OperatingRulingRelation
 		if err := json.Unmarshal([]byte(raw), &relations); err != nil {
-			return err
+			return nil, err
 		}
 		if !proposalRelatesTo(relations, r.RulingID) {
 			seenLoser[id] = true
@@ -71,11 +71,11 @@ func supersedeConfirmedProposals(ctx context.Context, tx *accessTx, r OperatingR
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	rows.Close()
 	if len(losers) == 0 {
-		return nil
+		return nil, nil
 	}
 	retain := make(map[string]bool, len(losers)+1)
 	retain[r.RulingID] = true
@@ -92,14 +92,16 @@ func supersedeConfirmedProposals(ctx context.Context, tx *accessTx, r OperatingR
 	}
 	open, err := proposedRulingIDs(ctx, tx, targets)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	closed := make([]string, 0, len(losers))
 	for _, row := range losers {
 		if err := writeSupersededProposal(ctx, tx, row.id, filterProposalRelations(row.relations, open, retain), r.RulingID, actor, decidedAt); err != nil {
-			return err
+			return nil, err
 		}
+		closed = append(closed, row.id)
 	}
-	return nil
+	return closed, nil
 }
 
 // filterProposalRelations drops edges to proposals that remain open. retain

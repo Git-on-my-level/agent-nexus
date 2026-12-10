@@ -13,6 +13,7 @@ import (
 	"time"
 
 	hostbridge "agent-nexus-cli/internal/bridge"
+	"agent-nexus-cli/internal/buildinfo"
 	"agent-nexus-cli/internal/config"
 	"agent-nexus-cli/internal/errnorm"
 	"agent-nexus-cli/internal/filetransport"
@@ -75,7 +76,7 @@ func init() {
 	for _, topic := range []localHelperTopic{
 		{Path: "bridge run", Summary: "Run the host supervisor, or one legacy answers-only namespace for rollback.", JSONShape: "`stopped`", Composition: "Bare bridge run serves the host registry. Explicit --as or ANX_AS selects a single-namespace answers-only rollback executor, preserving its policy and receipts without publishing host presence. New service units clear ANX_AS. See cli/docs/host-bridge.md.", Flags: []localHelperFlag{{Name: "--command-timeout", Description: "Legacy rollback consumer command timeout (default 30m); requires --as."}, {Name: "--max-attempts", Description: "Legacy rollback consumer attempts (1..20, default 5); requires --as."}}, Examples: []string{"anx bridge run"}},
 		{Path: "bridge remove", Summary: "Remove a local registration, preserving commands and receipts.", JSONShape: "`removed`, `agent`, `retained_records`", Examples: []string{"anx bridge remove --as worker"}},
-		{Path: "bridge add", Summary: "Register an enrolled agent/workspace and enable its selected jobs.", JSONShape: "`workspace_id`, `host_id`, `actor_id`, `registered`, `jobs`, `adapter`", Composition: "--adapter resolves a built-in non-interactive wake runtime on PATH (claude -p, codex exec -, hermes chat --query-file - --oneshot, cursor-agent -p, omp -p), pins --cwd (default: current directory) and enables wake unless --wake=false. --runtime <json-file> remains the exact custom form; the two are mutually exclusive.", Flags: []localHelperFlag{{Name: "--adapter <claude|codex|cursor|hermes|omp>", Description: "Built-in wake runtime preset; enables the wake job."}, {Name: "--cwd <dir>", Description: "Existing working directory for the adapter (default: current directory); requires --adapter."}, {Name: "--agentctl <path>", Description: "Optional agentctl binary for run ingestion; requires --adapter."}, {Name: "--runtime <json-file>", Description: "Owner-only JSON with exact argv/cwd and optional agentctl wiring."}, {Name: "--wake=false", Description: "Register the runtime without enabling the wake job."}}, Examples: []string{"anx bridge add --as codex", "anx bridge add --as claude --adapter claude --cwd ~/work/project"}},
+		{Path: "bridge add", Summary: "Register an enrolled agent/workspace and enable its selected jobs.", JSONShape: "`workspace_id`, `host_id`, `actor_id`, `registered`, `jobs`, `adapter`", Composition: "--adapter resolves a built-in non-interactive wake runtime on PATH (claude -p, codex exec --skip-git-repo-check -, hermes chat --query-file - --oneshot, cursor-agent -p, omp -p), pins --cwd (default: current directory) and enables wake unless --wake=false. --runtime <json-file> remains the exact custom form; the two are mutually exclusive.", Flags: []localHelperFlag{{Name: "--adapter <claude|codex|cursor|hermes|omp>", Description: "Built-in wake runtime preset; enables the wake job."}, {Name: "--cwd <dir>", Description: "Existing working directory for the adapter (default: current directory); requires --adapter."}, {Name: "--agentctl <path>", Description: "Optional agentctl binary for run ingestion; requires --adapter."}, {Name: "--runtime <json-file>", Description: "Owner-only JSON with exact argv/cwd and optional agentctl wiring."}, {Name: "--wake=false", Description: "Register the runtime without enabling the wake job."}}, Examples: []string{"anx bridge add --as codex", "anx bridge add --as claude --adapter claude --cwd ~/work/project"}},
 		{Path: "bridge install", Summary: "Install one host unit and safely migrate legacy consumers.", JSONShape: "`unit_path`, `label`, `replaced`, `imported`, `dry_run`", Examples: []string{"anx bridge install --dry-run"}},
 		{Path: "bridge status", Summary: "Show the host service state and each registered agent's jobs.", JSONShape: "`running`, `registrations`, `agents`", Examples: []string{"anx bridge status"}},
 		{Path: "bridge doctor", Summary: "Inspect host singleton, namespace safety, jobs and writer bindings.", JSONShape: "`running`, `registrations`, `agents`, `checks`", Examples: []string{"anx bridge doctor"}},
@@ -369,6 +370,10 @@ func (a *App) inspectHostBridge(ctx context.Context, doctor bool) (*commandResul
 	if doctor && state != nil {
 		checks = append(checks, map[string]any{"check": "fresh_local_status", "ok": time.Since(state.At) < bridgeStatusFreshness, "as_of": state.At, "ready": state.Ready, "heartbeat_reports": state.Reports})
 	}
+	versionCheck, stale := bridgeDaemonVersion(running, state, buildinfo.Current)
+	if doctor {
+		checks = append(checks, versionCheck)
+	}
 
 	count := 0
 	for _, w := range r.Workspaces {
@@ -392,7 +397,16 @@ func (a *App) inspectHostBridge(ctx context.Context, doctor bool) (*commandResul
 			}
 		}
 	}
-	data := map[string]any{"running": running, "registrations": count, "agents": bridgeAgentSummaries(r, running, state, time.Now()), "revision": r.Revision, "checks": checks, "registry_path": filepath.Join(root, "registry.json")}
+	agents := bridgeAgentSummaries(r, running, state, time.Now())
+	if doctor {
+		authChecks, failed := bridgeRuntimeAuthChecks(ctx, r)
+		checks = append(checks, authChecks...)
+		markBridgeAuthFailures(agents, failed)
+	}
+	data := map[string]any{"running": running, "registrations": count, "agents": agents, "revision": r.Revision, "checks": checks, "registry_path": filepath.Join(root, "registry.json")}
+	if stale != "" {
+		data["stale_daemon"] = stale
+	}
 	if count == 0 {
 		data["next"] = "anx bridge add --as <agent> --adapter <" + strings.Join(hostbridge.AdapterPresetNames(), "|") + ">"
 	}

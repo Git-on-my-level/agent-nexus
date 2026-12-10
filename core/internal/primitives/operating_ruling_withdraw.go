@@ -157,8 +157,10 @@ func (s *Store) WithdrawOperatingRulingsAudited(ctx context.Context, actor strin
 			return err
 		}
 		// The delete triggers guard hidden referrers and bump the revision.
-		_, err = tx.ExecContext(ctx, `DELETE FROM standing_rulings WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw))
-		return operatingRulingError(err)
+		if _, err := tx.ExecContext(ctx, `DELETE FROM standing_rulings WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)); err != nil {
+			return operatingRulingError(err)
+		}
+		return resolveInboxRulingBackingTx(ctx, tx, actor, now, pending, "Ruling proposal withdrawn")
 	})
 	if err != nil {
 		return nil, err
