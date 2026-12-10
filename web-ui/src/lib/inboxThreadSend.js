@@ -68,17 +68,11 @@ export function localWorkPersistence() {
       await ready;
       if (!usableFn?.(scope)) return;
       const [store] = await load();
-      if (value === null && options?.onlyIfMatches !== undefined) {
-        const current = await store.loadLocalWork(scope, "draft", target);
-        if (
-          typeof current === "string" &&
-          current.trim() !== String(options.onlyIfMatches).trim()
-        ) {
-          return;
-        }
-      }
       return store.saveLocalWork(scope, "draft", target, value, {
         deletionReason: value === null ? "sent" : "",
+        ...(value === null && options?.onlyIfMatches !== undefined
+          ? { onlyIfMatches: options.onlyIfMatches }
+          : {}),
       });
     },
   };

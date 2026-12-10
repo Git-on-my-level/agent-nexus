@@ -641,6 +641,9 @@ describe("failed wake copy", () => {
     expect(wakeFailureText("runtime_auth_failed")).toBe(
       "its runtime needs to sign in again",
     );
+    expect(wakeFailureText("runtime_config_failed")).toBe(
+      "the host bridge runtime configuration failed",
+    );
   });
 });
 
@@ -722,6 +725,9 @@ describe("stripLeadEcho", () => {
     expect(stripLeadEcho(possessive, teamSubject)).toBe(possessive);
     const hyphenated = `${teamSubject}-wide rollout starts Monday.\n\nMore.`;
     expect(stripLeadEcho(hyphenated, teamSubject)).toBe(hyphenated);
+    expect(
+      stripLeadEcho(`${teamSubject}, as discussed.\n\nMore.`, teamSubject),
+    ).toBe("as discussed.\n\nMore.");
   });
 
   it("leaves prose alone when it does not repeat the subject", () => {

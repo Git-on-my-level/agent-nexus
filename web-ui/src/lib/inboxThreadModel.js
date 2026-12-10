@@ -146,6 +146,7 @@ const WAKE_FAILURES = {
   runtime_unavailable: "the agent runtime could not start",
   runtime_failed: "the agent run exited with an error",
   runtime_auth_failed: "its runtime needs to sign in again",
+  runtime_config_failed: "the host bridge runtime configuration failed",
 };
 
 export function wakeFailureText(reason) {
@@ -609,8 +610,8 @@ function trimLead(paragraph, subject) {
   const para = paragraph.trimStart();
   if (!para.toLowerCase().startsWith(subject.toLowerCase())) return null;
   const tail = para.slice(subject.length);
-  if (tail && !/^([\s.:;—–]|-(?=\s))/.test(tail)) return null;
-  return tail.replace(/^[\s.:;—–-]+/, "");
+  if (tail && !/^([\s.,:;—–]|-(?=\s))/.test(tail)) return null;
+  return tail.replace(/^[\s.,:;—–-]+/, "");
 }
 
 /**
