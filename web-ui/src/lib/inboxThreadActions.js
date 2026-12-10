@@ -5,9 +5,10 @@
  *   screen, a banner confirms in place ("Sent to claude on dev-box. Moved to
  *   Waiting.") with Undo, Mark resolved and Next, and the row stays in the
  *   list marked "moved to Waiting" until the reader moves on.
- * - Reply, Pick, Compose and Fork carry text: each is written to the send
- *   journal before it leaves, held for a short Undo window, then sent with
- *   its original `request_key` until core answers.
+ * - Reply, Pick, Compose and Fork are written to the send journal before
+ *   they leave and sent with their original `request_key` until core
+ *   answers. A reply is held for a short Undo window first; a pick is an
+ *   explicit decision and leaves at once (`inboxSendPolicy.js`).
  * - Resolve, Snooze, Reopen and Reroute apply at once; Undo sends the inverse.
  */
 import {
@@ -28,8 +29,9 @@ import { delay, newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
 import { autoRetryMaxAgeMs } from "./replayPolicy.js";
 
 import { createInboxTransitions } from "./inboxTransitions.js";
+import { UNDO_WINDOW_MS, bannerFor, holdMsFor } from "./inboxSendPolicy.js";
 
-export const UNDO_WINDOW_MS = 4000;
+export { UNDO_WINDOW_MS };
 const SENT_PATCH = Object.freeze({
   mailbox: "waiting",
   turn: "waiting_on_agent",
@@ -68,7 +70,8 @@ export function createInboxActions(store) {
   }
 
   /**
-   * Journal, hold for Undo, then send. Returns the confirmed detail or null.
+   * Journal, hold for Undo when the policy says so, then send. Returns the
+   * confirmed detail or null.
    * @param {{ key: string, action: string, body: any, text: string, proposalId?: string, restoreDraft?: string, copy?: { holding: string, done: string } | null, send: (body: any) => Promise<any> }} job
    */
   async function heldSend(job) {
@@ -77,6 +80,7 @@ export function createInboxActions(store) {
     let target;
     const createdAt = store.now();
     const epoch = store.epoch;
+    const holdMs = holdMsFor(job.action);
     try {
       target = await store.journal.record(scope, {
         action: job.action,
@@ -84,7 +88,7 @@ export function createInboxActions(store) {
         threadId,
         body: job.body,
         createdAt,
-        holdUntil: createdAt + UNDO_WINDOW_MS,
+        holdUntil: createdAt + holdMs,
       });
     } catch (error) {
       if (epoch !== store.epoch || store.disposed) return null;
@@ -120,7 +124,7 @@ export function createInboxActions(store) {
         payload: job.body,
         createdAt,
         expired: false,
-        state: "holding",
+        state: holdMs > 0 ? "holding" : "sending",
         action: job.action,
         // A reply or pick to an agent moves the thread to Waiting. The list
         // and counts show that from now until it is undone or fails; a core
@@ -130,17 +134,21 @@ export function createInboxActions(store) {
         scope,
       },
     ]);
-    const hold = new AbortController();
-    holds.set(job.key, { hold, id, target, scope, job });
     const recipient = job.copy ? null : store.recipientFor(job.key);
-    store.banner = {
+    const notice = {
       key: job.key,
       proposalId: job.proposalId ?? "",
       text: job.copy?.holding ?? `Sending to ${agentName(recipient)}…`,
-      undo: true,
-      fresh: true,
     };
-    const waited = await delay(UNDO_WINDOW_MS, hold.signal);
+    // A decision leaves at once: no hold, so there is no Undo to offer.
+    if (holdMs <= 0) {
+      store.banner = bannerFor("sending", notice);
+      return dispatch(job, { id, target, scope });
+    }
+    const hold = new AbortController();
+    holds.set(job.key, { hold, id, target, scope, job });
+    store.banner = bannerFor("holding", notice);
+    const waited = await delay(holdMs, hold.signal);
     if (!waited) return null;
     holds.delete(job.key);
     return dispatch(job, { id, target, scope });
@@ -150,7 +158,7 @@ export function createInboxActions(store) {
     updatePending(job.key, id, { state: "sending", error: "" });
     // The hold is over: this banner's Undo can no longer take the send back.
     if (store.banner?.key === job.key && store.banner.undo)
-      store.banner = { ...store.banner, undo: false };
+      store.banner = bannerFor("sending", store.banner);
     const fromMailbox = store.rowByKey(job.key)?.mailbox ?? store.mailbox;
     const epoch = store.beginWrite(job.key);
     try {
@@ -176,15 +184,14 @@ export function createInboxActions(store) {
       const copy = job.copy
         ? { text: job.copy.done, tone: "" }
         : deliveredCopy(store.recipientFor(key) ?? detail?.thread?.owner_agent);
-      store.banner = {
+      store.banner = bannerFor("sent", {
         key,
-        proposalId: job.proposalId ?? "",
+        proposalId: job.proposalId,
         text: copy.text,
         tone: copy.tone,
         resolve: !job.copy && moved !== "done",
         next: fromMailbox === "inbox",
-        fresh: true,
-      };
+      });
 
       return detail;
     } catch (error) {
@@ -199,14 +206,13 @@ export function createInboxActions(store) {
       });
       if (job.proposalId) clearPick(job.proposalId);
       // Definitive failures stay journaled until the reader edits them.
-      store.banner = {
+      store.banner = bannerFor("failed", {
         key: job.key,
-        tone: "warn",
         text: uncertain
           ? "Not confirmed yet. It will be retried."
           : `Not sent. ${error?.message ?? ""}`.trim(),
         retry: { id, target, scope, job },
-      };
+      });
       return null;
     } finally {
       store.finishWrite(epoch);

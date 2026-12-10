@@ -7,6 +7,7 @@
   import { page } from "$app/stores";
   import { coreClient } from "$lib/coreClient";
   import { filterTopLevelDocuments } from "$lib/documentVisibility";
+  import { searchDocumentPages } from "$lib/docsSearchPages.js";
   import {
     actorDirectoryLoaded,
     actorRegistry,
@@ -51,8 +52,6 @@
   } from "$lib/workspaceViewCache.js";
 
   let documents = $state([]);
-  // Search pages followed beyond the first before the list says "more".
-  const SEARCH_PAGE_CEILING = 5;
   let searchTruncated = $state(false);
   let loading = $state(false);
   let error = $state("");
@@ -260,26 +259,33 @@
     loading = true;
     if (!live) error = "";
     retrying = isRetry;
+    const isCurrent = () =>
+      loadToken === activeDocumentListLoadToken &&
+      loadWorkspaceSlug === workspaceSlug &&
+      loadScopedThreadId === scopedThreadId;
     try {
       let data;
       if (q) {
         // /docs/search takes q/knowledge/tag/cursor/limit only (no state or
         // thread_id per contracts/anx-openapi.yaml), so the lifecycle filter
-        // and thread scope are dropped while searching.
-        // Search pages at 50; follow the cursor so a common word does not
-        // quietly show only its first page.
-        data = await coreClient.searchDocuments({ q });
-        let cursor = data?.next_cursor || "";
-        for (let pages = 0; cursor && pages < SEARCH_PAGE_CEILING; pages += 1) {
-          const more = await coreClient.searchDocuments({ q, cursor });
-          data = {
-            ...data,
-            documents: [...(data.documents || []), ...(more?.documents || [])],
-            next_cursor: more?.next_cursor || "",
-          };
-          cursor = data.next_cursor;
-        }
-        searchTruncated = Boolean(cursor);
+        // and thread scope are dropped while searching. The first page paints
+        // at once; later pages append while this load is still current.
+        const found = await searchDocumentPages(
+          (args) => coreClient.searchDocuments(args),
+          q,
+          {
+            isCurrent,
+            onPage: (rows) => {
+              documents = filterTopLevelDocuments(rows);
+              searchTruncated = false;
+              loading = false;
+              error = "";
+            },
+          },
+        );
+        if (!found) return;
+        data = found;
+        searchTruncated = found.truncated;
       } else {
         const filters = {
           state: docStates,
@@ -289,25 +295,13 @@
         data = await coreClient.listDocuments(filters);
         searchTruncated = false;
       }
-      if (
-        loadToken !== activeDocumentListLoadToken ||
-        loadWorkspaceSlug !== workspaceSlug ||
-        loadScopedThreadId !== scopedThreadId
-      ) {
-        return;
-      }
+      if (!isCurrent()) return;
       documents = filterTopLevelDocuments(data.documents);
       error = "";
       if (viewKey && scope === readerScopeKey())
         writeWorkspaceView(viewKey, { documents });
     } catch (e) {
-      if (
-        loadToken !== activeDocumentListLoadToken ||
-        loadWorkspaceSlug !== workspaceSlug ||
-        loadScopedThreadId !== scopedThreadId
-      ) {
-        return;
-      }
+      if (!isCurrent()) return;
       error = `Failed to load documents: ${e instanceof Error ? e.message : String(e)}`;
       // 401/403 revokes this reader's snapshots. A quiet failure keeps them.
       if ([401, 403].includes(e?.status ?? e?.coreHttpStatus)) {
@@ -315,11 +309,7 @@
         purgeWorkspaceViews(scope, e);
       }
     } finally {
-      if (
-        loadToken === activeDocumentListLoadToken &&
-        loadWorkspaceSlug === workspaceSlug &&
-        loadScopedThreadId === scopedThreadId
-      ) {
+      if (isCurrent()) {
         loading = false;
         retrying = false;
       }

@@ -146,7 +146,7 @@ describe("threaded inbox store", () => {
       store.drafts[KEY("a")],
     );
     expect(store.picks.p1).toBe(0);
-    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS + 10);
+    // A pick is an explicit decision: it is sent without an Undo hold.
     await picked;
     expect(core.calls.find((c) => c[0] === "decide")[2]).toMatchObject({
       inbox_item_id: "item-1",

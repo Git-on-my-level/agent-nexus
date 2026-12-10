@@ -28,8 +28,10 @@ mutation already satisfies the invariant.
 Threaded Inbox is the attention surface. `/decide` redirects to `/inbox`.
 `DecisionBlock` inside `InboxShell` and `DecisionCard` on the initiative page
 are the decision UI. A reply, pick, compose or fork is written by
-`inboxThreadSend.js` (`createSendJournal`) before it leaves the device, held
-for Undo, then sent with the original `request_key`. A pick calls
+`inboxThreadSend.js` (`createSendJournal`) before it leaves the device and
+sent with the original `request_key`. `inboxSendPolicy.js` sets the hold: a
+reply waits out the Undo window first, a pick (an explicit decision) is sent
+at once with no Undo. A pick calls
 `POST /inbox/threads/{thread_id}/decide`. A pick or reply moves the thread to
 Waiting and does not auto-advance or resolve; Resolve is a separate explicit
 action. Other authored mutations (moves, documents, assignments, uploads) go
@@ -205,8 +207,11 @@ helper, Skip all, and the built-in PM decision answer route are removed. Do not
 rebuild them.
 
 `inboxThreadActions.js` journals the full body, including `request_key`, through
-`inboxThreadSend.js` before the Undo window. After the window it sends that same
-body. A pick uses `POST /inbox/threads/{thread_id}/decide`. A reply uses
+`inboxThreadSend.js` before it is sent. The hold comes from `inboxSendPolicy.js`:
+a reply is held for the Undo window (`UNDO_WINDOW_MS`, 4 s) and a pick is sent
+at once, with the journal record's `holdUntil` equal to its creation time. Undo
+is offered only while a send is held; once it is sending, the banner drops Undo.
+Either way it sends that same body. A pick uses `POST /inbox/threads/{thread_id}/decide`. A reply uses
 `POST /inbox/threads/{thread_id}/reply`. An uncertain result stays in the journal
 and retries the original key. A definitive failure keeps the text for edit or
 copy. Sign-out moves the epoch and discards unsent device work.
