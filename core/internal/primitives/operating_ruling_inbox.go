@@ -182,3 +182,12 @@ func IsFinalInboxSegment(st InboxThreadState) bool { return InboxSegmentOf(st) =
 func EncodeInboxCursorAfter(st InboxThreadState) string {
 	return encodeInboxCursor(inboxCursor{Segment: InboxSegmentOf(st), DecideBy: st.DecideBy, Priority: st.Priority, Last: st.LastActivityAt, ThreadID: st.ThreadID})
 }
+
+// EncodeInboxMailboxCursorAfter resumes a list of mailbox after st. Waiting,
+// snoozed and done are one recency segment; the inbox mailbox uses st's segment.
+func EncodeInboxMailboxCursorAfter(mailbox string, st InboxThreadState) string {
+	if m := strings.TrimSpace(mailbox); m != "" && m != "inbox" {
+		return encodeInboxCursor(inboxCursor{Segment: 0, Last: st.LastActivityAt, ThreadID: st.ThreadID})
+	}
+	return EncodeInboxCursorAfter(st)
+}

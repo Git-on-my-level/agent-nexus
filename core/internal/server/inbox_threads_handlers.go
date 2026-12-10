@@ -221,7 +221,8 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 	endRoster()
 	counts["waiting_active"] = roster.waitingActive(waitingByOwner)
 	endSummaries := primitives.InboxPhase(r.Context(), "summaries")
-	sc := newInboxSummaryContext(r.Context(), opts, store, reader, dbThreads, roster, now)
+	summaryThreads := inboxRulingSummaryThreads(dbThreads, inboxRulingPage{threads: threads, backed: backed})
+	sc := newInboxSummaryContext(r.Context(), opts, store, reader, summaryThreads, roster, now)
 	if len(rulings) > 0 {
 		creators := []string{}
 		for _, ruling := range rulings {

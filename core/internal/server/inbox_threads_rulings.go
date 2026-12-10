@@ -153,8 +153,10 @@ type inboxRulingPage struct {
 // (unprioritized) segment by last_activity_at DESC, thread_id ASC, exactly as
 // that segment's rows do, and share its cursor. dbThreads is the first
 // `limit` rows after the cursor and dbNext says whether more exist, so the
-// first `limit` of the merged sequence is exact.
-func mergeInboxRulings(f primitives.InboxThreadListFilter, all []primitives.OperatingRuling, dbThreads []primitives.InboxThreadState, dbNext string, limit int) (inboxRulingPage, error) {
+// first `limit` of the merged sequence is exact. extras are backing threads
+// the thread query omitted because its subject_ref and preview do not carry
+// the ruling scope or body; they are the complete set, sorted the same way.
+func mergeInboxRulings(f primitives.InboxThreadListFilter, all []primitives.OperatingRuling, dbThreads []primitives.InboxThreadState, dbNext string, limit int, extras []primitives.InboxThreadState) (inboxRulingPage, error) {
 	page := inboxRulingPage{threads: dbThreads, next: dbNext, rulings: map[string]primitives.OperatingRuling{}, count: len(all)}
 	pos, err := primitives.DecodeInboxCursorPosition(f.Cursor)
 	if err != nil {
@@ -172,18 +174,27 @@ func mergeInboxRulings(f primitives.InboxThreadListFilter, all []primitives.Oper
 		candidates = append(candidates, st)
 		page.rulings[st.ThreadID] = r
 	}
-	if len(candidates) == 0 {
+	var side []primitives.InboxThreadState
+	for _, st := range extras {
+		if inboxRowAfterCursor(f.Mailbox, pos, st) {
+			side = append(side, st)
+		}
+	}
+	if len(candidates) == 0 && len(side) == 0 {
 		return page, nil
 	}
 	sort.SliceStable(candidates, func(i, j int) bool { return inboxFinalBefore(candidates[i], candidates[j]) })
+	sort.SliceStable(side, func(i, j int) bool { return inboxFinalBefore(side[i], side[j]) })
 	merged := make([]primitives.InboxThreadState, 0, limit+1)
-	i, j := 0, 0
-	for len(merged) <= limit && (i < len(dbThreads) || j < len(candidates)) {
-		takeDB := j >= len(candidates) || (i < len(dbThreads) && (!primitives.IsFinalInboxSegment(dbThreads[i]) || inboxFinalBefore(dbThreads[i], candidates[j])))
-		if takeDB {
+	i, j, k := 0, 0, 0
+	for len(merged) <= limit && (i < len(dbThreads) || j < len(side) || k < len(candidates)) {
+		switch nextInboxMerge(dbThreads, side, candidates, i, j, k) {
+		case 0:
 			merged, i = append(merged, dbThreads[i]), i+1
-		} else {
-			merged, j = append(merged, candidates[j]), j+1
+		case 1:
+			merged, j = append(merged, side[j]), j+1
+		default:
+			merged, k = append(merged, candidates[k]), k+1
 		}
 	}
 	more := dbNext != "" || len(merged) > limit
@@ -192,9 +203,53 @@ func mergeInboxRulings(f primitives.InboxThreadListFilter, all []primitives.Oper
 	}
 	page.threads, page.next = merged, ""
 	if more && len(merged) > 0 {
-		page.next = primitives.EncodeInboxCursorAfter(merged[len(merged)-1])
+		page.next = primitives.EncodeInboxMailboxCursorAfter(f.Mailbox, merged[len(merged)-1])
 	}
 	return page, nil
+}
+
+// inboxRowAfterCursor reports whether st still belongs after an inbox cursor.
+// A cursor in an earlier inbox segment has not reached final-segment rows yet.
+func inboxRowAfterCursor(mailbox string, pos primitives.InboxCursorPosition, st primitives.InboxThreadState) bool {
+	if !pos.Set {
+		return true
+	}
+	if (strings.TrimSpace(mailbox) == "" || strings.TrimSpace(mailbox) == "inbox") && !pos.Final && primitives.IsFinalInboxSegment(st) {
+		return true
+	}
+	return st.LastActivityAt < pos.LastActivityAt || (st.LastActivityAt == pos.LastActivityAt && st.ThreadID > pos.Thread)
+}
+
+// nextInboxMerge returns 0 for the next database row, 1 for an omitted backing
+// thread, or 2 for a virtual ruling. Non-final inbox rows sort ahead of the
+// final segment; within a segment, newer last_activity_at wins.
+func nextInboxMerge(db, side, cand []primitives.InboxThreadState, i, j, k int) int {
+	bestKind := -1
+	var best primitives.InboxThreadState
+	consider := func(kind int, rows []primitives.InboxThreadState, idx int) {
+		if idx >= len(rows) {
+			return
+		}
+		st := rows[idx]
+		if bestKind < 0 {
+			bestKind, best = kind, st
+			return
+		}
+		if !primitives.IsFinalInboxSegment(best) && primitives.IsFinalInboxSegment(st) {
+			return
+		}
+		if primitives.IsFinalInboxSegment(best) && !primitives.IsFinalInboxSegment(st) {
+			bestKind, best = kind, st
+			return
+		}
+		if inboxFinalBefore(st, best) {
+			bestKind, best = kind, st
+		}
+	}
+	consider(0, db, i)
+	consider(1, side, j)
+	consider(2, cand, k)
+	return bestKind
 }
 
 // inboxFinalBefore orders the final segment: newest first, then thread id.
@@ -208,7 +263,9 @@ func inboxFinalBefore(a, b primitives.InboxThreadState) bool {
 // loadInboxRulingPage adds a human reader's visible proposals to a list page
 // and returns the count of those it adds to counts.inbox. A proposal with an
 // open backing thread is listed once, as that thread's row in its mailbox
-// (page.backed), and is already counted there.
+// (page.backed), and is already counted there. A scope or text filter the
+// thread query cannot see still keeps that row: the thread's subject_ref is
+// ruling:<id>, and its searchable text is the title plus latest reply.
 func loadInboxRulingPage(ctx context.Context, rs inboxRulingStore, store any, f primitives.InboxThreadListFilter, dbThreads []primitives.InboxThreadState, dbNext string, limit int) (inboxRulingPage, error) {
 	all, err := rs.ListProposedOperatingRulings(ctx, primitives.InboxThreadCountCap)
 	if err != nil {
@@ -218,21 +275,110 @@ func loadInboxRulingPage(ctx context.Context, rs inboxRulingStore, store any, f 
 	if err != nil {
 		return inboxRulingPage{}, err
 	}
+	onPage := map[string]struct{}{}
+	for _, st := range dbThreads {
+		onPage[st.ThreadID] = struct{}{}
+	}
 	unlinked := make([]primitives.OperatingRuling, 0, len(all))
 	backed := map[string]primitives.OperatingRuling{}
+	var injected []primitives.InboxThreadState
 	for _, r := range all {
-		if link, ok := links[inboxRulingPrefix+r.RulingID]; ok {
-			backed[link.ThreadID] = r
+		link, ok := links[inboxRulingPrefix+r.RulingID]
+		if !ok {
+			unlinked = append(unlinked, r)
 			continue
 		}
-		unlinked = append(unlinked, r)
+		backed[link.ThreadID] = r
+		if _, seen := onPage[link.ThreadID]; seen || !backingOmittedByRulingFilters(link, r, f) {
+			continue
+		}
+		injected = append(injected, inboxBackingState(link))
 	}
 	if mailbox := strings.TrimSpace(f.Mailbox); mailbox != "" && mailbox != "inbox" {
-		return inboxRulingPage{threads: dbThreads, next: dbNext, backed: backed, count: len(unlinked)}, nil
+		if len(injected) == 0 {
+			return inboxRulingPage{threads: dbThreads, next: dbNext, backed: backed, count: len(unlinked)}, nil
+		}
+		page, err := mergeInboxRulings(f, nil, dbThreads, dbNext, limit, injected)
+		page.backed, page.count = backed, len(unlinked)
+		return page, err
 	}
-	page, err := mergeInboxRulings(f, unlinked, dbThreads, dbNext, limit)
+	page, err := mergeInboxRulings(f, unlinked, dbThreads, dbNext, limit, injected)
 	page.backed = backed
 	return page, err
+}
+
+// inboxListMailbox is the mailbox a list request reads. Empty means inbox.
+func inboxListMailbox(f primitives.InboxThreadListFilter) string {
+	if m := strings.TrimSpace(f.Mailbox); m != "" {
+		return m
+	}
+	return "inbox"
+}
+
+// backingOmittedByRulingFilters reports that the thread query dropped an open
+// conversation the ruling filter still accepts. filter=proposal stays on the
+// thread query: a backing thread has no open proposal event.
+func backingOmittedByRulingFilters(link primitives.InboxRulingThread, r primitives.OperatingRuling, f primitives.InboxThreadListFilter) bool {
+	if link.Mailbox != inboxListMailbox(f) || !inboxRulingMatches(r, f) || !backingPostFilterPasses(link, f.Filter) {
+		return false
+	}
+	ref := strings.TrimSpace(f.SubjectRef)
+	q := strings.ToLower(strings.TrimSpace(f.Query))
+	if ref == "" && q == "" {
+		return false
+	}
+	subjectExcludes := ref != "" && ref != inboxRulingPrefix+r.RulingID
+	queryExcludes := q != "" && !strings.Contains(strings.ToLower(link.Subject), q) && !strings.Contains(strings.ToLower(link.LastPreview), q)
+	return subjectExcludes || queryExcludes
+}
+
+func backingPostFilterPasses(link primitives.InboxRulingThread, filter string) bool {
+	switch filter {
+	case "unread":
+		return link.Unread
+	case "proposal":
+		return link.OpenProposalEventID != ""
+	case "blocked":
+		return false
+	default:
+		return true
+	}
+}
+
+func inboxBackingState(link primitives.InboxRulingThread) primitives.InboxThreadState {
+	return primitives.InboxThreadState{
+		ThreadID: link.ThreadID, Mailbox: link.Mailbox, Turn: link.Turn, Subject: link.Subject, SubjectRef: link.SubjectRef,
+		OwnerAgentActorID: link.OwnerAgentActorID, Unread: link.Unread, TurnCount: link.TurnCount, LastActivityAt: link.LastActivityAt,
+		LastActorID: link.LastActorID, LastPreview: link.LastPreview, OpenProposalEventID: link.OpenProposalEventID,
+		SnoozedUntil: link.SnoozedUntil, Priority: link.Priority, DecideBy: link.DecideBy,
+	}
+}
+
+// inboxRulingSummaryThreads adds backing rows the thread query omitted so
+// their delivery and names are loaded with the rest of the page.
+func inboxRulingSummaryThreads(db []primitives.InboxThreadState, page inboxRulingPage) []primitives.InboxThreadState {
+	if len(page.backed) == 0 {
+		return db
+	}
+	have := map[string]struct{}{}
+	for _, st := range db {
+		have[st.ThreadID] = struct{}{}
+	}
+	extra := []primitives.InboxThreadState{}
+	for _, st := range page.threads {
+		if _, ok := page.backed[st.ThreadID]; !ok {
+			continue
+		}
+		if _, ok := have[st.ThreadID]; ok {
+			continue
+		}
+		extra = append(extra, st)
+		have[st.ThreadID] = struct{}{}
+	}
+	if len(extra) == 0 {
+		return db
+	}
+	return append(append([]primitives.InboxThreadState{}, db...), extra...)
 }
 
 // findInboxRuling reads a ruling the reader can see, or the archived copy of

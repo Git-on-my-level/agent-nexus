@@ -892,6 +892,39 @@ func TestManagedUpdateSkillsFailureKeepsVerifiedRelease(t *testing.T) {
 	}
 }
 
+func TestManagedUpdateSkillsFailureRestartsBridge(t *testing.T) {
+	a, cfg, _ := managedUpdateFixture(t)
+	oldBase, oldSync, oldRestart := updateReleaseBaseURL, updateSyncSkills, updateRestartBridge
+	t.Cleanup(func() {
+		updateReleaseBaseURL, updateSyncSkills, updateRestartBridge = oldBase, oldSync, oldRestart
+	})
+	updateSyncSkills = func(context.Context, string, string) error { return errors.New("skill conflict") }
+	updateRestartBridge = func(context.Context, *App, string) map[string]any {
+		return map[string]any{"state": "failed", "next": bridgeRestartCommand}
+	}
+	archive, _ := updateArchiveName("v0.12.11")
+	content := buildReleaseArchiveForTest(t, archive, []byte("updated"))
+	server := newUpdateTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "checksums.txt") {
+			_, _ = w.Write([]byte(sha256HexForTest(content) + "  " + archive))
+		} else {
+			_, _ = w.Write(content)
+		}
+	}))
+	defer server.Close()
+	updateReleaseBaseURL = server.URL + "/releases"
+	_, err := a.runUpdate(context.Background(), []string{"--version", "v0.12.11"}, cfg)
+	got := errnorm.Normalize(err)
+	if got == nil || got.Code != "update_skills_failed" || !strings.Contains(got.Message, bridgeRestartCommand) {
+		t.Fatalf("err=%v", err)
+	}
+	details, _ := got.Details.(map[string]any)
+	restart, _ := details["bridge_restart"].(map[string]any)
+	if restart["state"] != "failed" || restart["next"] != bridgeRestartCommand {
+		t.Fatalf("details=%#v", details)
+	}
+}
+
 func TestStaleWorkerCannotReplaceNewerImage(t *testing.T) {
 	a, cfg, path := managedUpdateFixture(t)
 	updateProbeBinary = func(context.Context, string, string) error { return errors.New("version changed") }

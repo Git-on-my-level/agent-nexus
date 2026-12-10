@@ -40,6 +40,7 @@ func TestClassifyRuntimeAuthStatus(t *testing.T) {
 		{nil, false, `{"loggedIn": false}`, "auth_failed"},
 		{exitErr, false, "Not logged in", "auth_failed"},
 		{exitErr, false, "", "auth_failed"},
+		{exitErr, false, "Not inside a trusted directory and --skip-git-repo-check was not specified.", "runtime_config_failed"},
 		{nil, true, "", "unknown"},
 		{errors.New("exec: not found"), false, "", "unknown"},
 	} {
@@ -72,6 +73,48 @@ func TestBridgeDoctorReportsSignedOutRuntime(t *testing.T) {
 	status := f.run(t, "bridge", "status")
 	if row := asMap(asSlice(status["agents"])[0]); strings.HasPrefix(anyString(row["reason"]), "auth_failed") {
 		t.Fatalf("status ran the auth probe: %v", row)
+	}
+}
+
+func TestBridgeDoctorDoesNotTreatUntrustedDirectoryAsSignedOut(t *testing.T) {
+	bin := fakeBridgeBinaries(t, "codex")
+	writeExecutable(t, bin+"/codex", "#!/bin/sh\nif [ \"$1 $2\" = \"login status\" ]; then\n  for arg in \"$@\"; do\n    if [ \"$arg\" = \"--skip-git-repo-check\" ]; then echo 'Logged in using ChatGPT'; exit 0; fi\n  done\n  echo 'Not inside a trusted directory and --skip-git-repo-check was not specified.' >&2\n  exit 1\nfi\nexit 0\n")
+	f := newHookFixture(t)
+	f.run(t, "bridge", "add", "--as", "worker", "--adapter", "codex", "--cwd", t.TempDir())
+	doctor := f.run(t, "bridge", "doctor")
+	row := asMap(asSlice(doctor["agents"])[0])
+	reason := anyString(row["reason"])
+	if strings.Contains(reason, "not signed in") || strings.Contains(reason, "auth_failed") || strings.Contains(reason, "codex login") {
+		t.Fatalf("untrusted directory reported as signed out: %v", row)
+	}
+	var auth map[string]any
+	for _, raw := range asSlice(doctor["checks"]) {
+		if c := asMap(raw); c["check"] == "runtime_auth" {
+			auth = c
+		}
+	}
+	if auth == nil || auth["ok"] != true || auth["state"] != "ready" {
+		t.Fatalf("runtime_auth check %v", auth)
+	}
+}
+
+func TestBridgeRuntimeAuthConfigFailureIsNotSignedOut(t *testing.T) {
+	original := bridgeRuntimeAuthProbe
+	t.Cleanup(func() { bridgeRuntimeAuthProbe = original })
+	bridgeRuntimeAuthProbe = func(context.Context, hostbridge.Runtime) (bridgeRuntimeAuth, bool) {
+		return bridgeRuntimeAuth{State: "runtime_config_failed", Detail: "Not inside a trusted directory"}, true
+	}
+	runtime := &hostbridge.Runtime{Argv: []string{"/bin/codex", "login", "status", "--skip-git-repo-check"}, Adapter: "codex", CWD: "/w"}
+	checks, failed := bridgeRuntimeAuthChecks(context.Background(), hostbridge.Registry{Workspaces: []hostbridge.Workspace{{ID: "ws", Agents: []hostbridge.Agent{
+		{Name: "a", ActorID: "a", Jobs: map[string]bool{"wake": true}, Runtime: runtime},
+	}}}})
+	if len(failed) != 0 || len(checks) != 1 || checks[0]["ok"] != false || checks[0]["state"] != "runtime_config_failed" || strings.Contains(anyString(checks[0]["repair"]), "codex login") {
+		t.Fatalf("checks=%v failed=%v", checks, failed)
+	}
+	rows := []map[string]any{{"workspace_id": "ws", "actor_id": "a", "ready": true}}
+	markBridgeAuthFailures(rows, failed)
+	if rows[0]["ready"] != true {
+		t.Fatalf("agent marked signed out: %v", rows[0])
 	}
 }
 

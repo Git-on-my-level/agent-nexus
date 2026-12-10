@@ -294,7 +294,7 @@ func inboxRow(t *testing.T, p map[string]any, id string) map[string]any {
 	return nil
 }
 
-func rulingBackingThread(t *testing.T, env authIntegrationEnv, reader, rulingID string) primitives.InboxThreadLink {
+func rulingBackingThread(t *testing.T, env authIntegrationEnv, reader, rulingID string) primitives.InboxRulingThread {
 	t.Helper()
 	ref := "ruling:" + rulingID
 	links, err := env.primitiveStore.(*primitives.Store).InboxRulingBackingThreads(context.Background(), reader, []string{ref})
@@ -452,4 +452,100 @@ func TestInboxThreadRulingConversationStaysPrivate(t *testing.T) {
 	hostStatus(t, status, 404, p)
 	status, p = hostHTTP(t, "POST", env.server.URL+"/inbox/threads/"+id+"/reply", stranger.AccessToken, map[string]any{"body": "Hi", "notify_mode": "none", "request_key": "stranger-ask"})
 	hostStatus(t, status, 404, p)
+}
+
+func TestInboxThreadRulingOpenConversationMatchesScopeAndBody(t *testing.T) {
+	env, human, agent := inboxRulingFixture(t)
+	base := env.server.URL
+	before := inboxRulingList(t, env, human.AccessToken, "mailbox=inbox")
+	proposeInboxRuling(t, env, agent.AccessToken, "R-20261210-11", "Plain title", "unique-body-token in the ruling body")
+	id := "ruling:R-20261210-11"
+	status, p := hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/reply", human.AccessToken, map[string]any{"body": "a short question", "request_key": "ask-filter"})
+	hostStatus(t, status, 200, p)
+	waiting := inboxRulingList(t, env, human.AccessToken, "mailbox=waiting")
+	for _, query := range []string{
+		"mailbox=waiting&q=unique-body-token",
+		"mailbox=waiting&subject_ref=workspace",
+		"mailbox=waiting&q=" + url.QueryEscape("short question"),
+	} {
+		list := inboxRulingList(t, env, human.AccessToken, query)
+		row := inboxRow(t, list, id)
+		if row == nil || row["mailbox"] != "waiting" || row["subject_ref"] != id || !strings.Contains(anyString(row["last_preview"]), "short question") || row["has_open_proposal"] != true {
+			t.Fatalf("%s hid the open conversation: %#v ids=%v", query, row, inboxThreadIDs(list))
+		}
+		if inboxCount(list, "inbox") != inboxCount(waiting, "inbox") || inboxCount(list, "waiting") != inboxCount(waiting, "waiting") {
+			t.Fatalf("%s changed counts: %v vs %v", query, list["counts"], waiting["counts"])
+		}
+	}
+	if inboxContains(inboxThreadIDs(inboxRulingList(t, env, human.AccessToken, "mailbox=inbox&q=unique-body-token")), id) {
+		t.Fatal("waiting conversation listed in inbox")
+	}
+	if inboxContains(inboxThreadIDs(inboxRulingList(t, env, human.AccessToken, "mailbox=waiting&q=no-such-token")), id) {
+		t.Fatal("unrelated query kept the conversation")
+	}
+	if inboxContains(inboxThreadIDs(inboxRulingList(t, env, human.AccessToken, "mailbox=waiting&subject_ref=account")), id) {
+		t.Fatal("other scope kept the conversation")
+	}
+	if inboxCount(waiting, "inbox") != inboxCount(before, "inbox") || inboxCount(waiting, "waiting") != inboxCount(before, "waiting")+1 {
+		t.Fatalf("open conversation double-counted: before %v after %v", before["counts"], waiting["counts"])
+	}
+}
+
+func TestInboxThreadRulingReplyBindsVisibleOpenThread(t *testing.T) {
+	env, human, agent := inboxRulingFixture(t)
+	base := env.server.URL
+	ctx := context.Background()
+	stranger := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "ruling-reply-stranger", "ruling-reply-stranger-actor", "ruling-reply-stranger", "ruling-reply-stranger-token")
+	proposeInboxRuling(t, env, agent.AccessToken, "R-20261210-21", "Visible ruling", "Keep this proposal.")
+	id := "ruling:R-20261210-21"
+	status, p := hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/reply", human.AccessToken, map[string]any{"body": "First question", "request_key": "ask-a"})
+	hostStatus(t, status, 200, p)
+	first := rulingBackingThread(t, env, human.ActorID, "R-20261210-21")
+	if first.ThreadID == "" || first.Mailbox != "waiting" {
+		t.Fatalf("first conversation: %+v", first)
+	}
+	status, composed := hostHTTP(t, "POST", base+"/inbox/threads", human.AccessToken, map[string]any{
+		"subject": "Hidden", "body": "secret-newer", "subject_ref": id, "to_actor_id": agent.ActorID, "request_key": "hidden-newer",
+	})
+	hostStatus(t, status, 201, composed)
+	hiddenID := anyString(inboxDetailThread(t, composed)["thread_id"])
+	if hiddenID == "" || hiddenID == first.ThreadID {
+		t.Fatalf("hidden thread: %s", hiddenID)
+	}
+	if _, err := env.workspace.DB().ExecContext(ctx, `UPDATE inbox_thread_state SET recipient_actor_id=? WHERE thread_id=?`, stranger.ActorID, hiddenID); err != nil {
+		t.Fatal(err)
+	}
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/reply", human.AccessToken, map[string]any{"body": "Second question", "request_key": "ask-b"})
+	hostStatus(t, status, 200, p)
+	if !strings.Contains(fmt.Sprint(p), "Second question") || !strings.Contains(fmt.Sprint(p), "First question") || strings.Contains(fmt.Sprint(p), "secret-newer") {
+		t.Fatalf("reply diverged from the visible conversation: %#v", p)
+	}
+	var preview string
+	if err := env.workspace.DB().QueryRowContext(ctx, `SELECT last_preview FROM inbox_thread_state WHERE thread_id=?`, hiddenID).Scan(&preview); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(preview, "Second question") {
+		t.Fatalf("hidden thread received the reply: %q", preview)
+	}
+	if got := rulingBackingThread(t, env, human.ActorID, "R-20261210-21"); got.ThreadID != first.ThreadID {
+		t.Fatalf("reply forked the visible conversation: %+v", got)
+	}
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+first.ThreadID+"/resolve", human.AccessToken, map[string]any{"reason": "Enough for now", "request_key": "resolve-visible"})
+	hostStatus(t, status, 200, p)
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/reply", human.AccessToken, map[string]any{"body": "After resolve", "request_key": "ask-c"})
+	hostStatus(t, status, 200, p)
+	if !strings.Contains(fmt.Sprint(p), "After resolve") {
+		t.Fatalf("new question missing: %#v", p)
+	}
+	doneIDs := inboxThreadIDs(inboxRulingList(t, env, human.AccessToken, "mailbox=done"))
+	waitingIDs := inboxThreadIDs(inboxRulingList(t, env, human.AccessToken, "mailbox=waiting"))
+	if !inboxContains(doneIDs, first.ThreadID) || inboxContains(waitingIDs, first.ThreadID) {
+		t.Fatalf("resolved conversation reopened: done=%v waiting=%v", doneIDs, waitingIDs)
+	}
+	if !inboxContains(waitingIDs, id) {
+		t.Fatalf("new question not listed: %v", waitingIDs)
+	}
+	if next := rulingBackingThread(t, env, human.ActorID, "R-20261210-21"); next.ThreadID == "" || next.ThreadID == first.ThreadID || next.Mailbox == "done" {
+		t.Fatalf("reply reopened the resolved conversation: %+v", next)
+	}
 }

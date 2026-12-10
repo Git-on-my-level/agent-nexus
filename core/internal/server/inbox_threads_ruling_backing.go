@@ -22,15 +22,15 @@ import (
 
 type inboxRulingBackingStore interface {
 	ReplyInboxRulingThread(context.Context, primitives.InboxMutation, primitives.InboxComposeInput) (string, bool, error)
-	InboxRulingBackingThreads(context.Context, string, []string) (map[string]primitives.InboxThreadLink, error)
+	InboxRulingBackingThreads(context.Context, string, []string) (map[string]primitives.InboxRulingThread, error)
 }
 
 // inboxRulingLinks returns, per ruling thread id, the reader-visible backing
 // thread of each proposal that is still open (not done).
-func inboxRulingLinks(ctx context.Context, store any, reader string, rulings []primitives.OperatingRuling) (map[string]primitives.InboxThreadLink, error) {
+func inboxRulingLinks(ctx context.Context, store any, reader string, rulings []primitives.OperatingRuling) (map[string]primitives.InboxRulingThread, error) {
 	bs, ok := store.(inboxRulingBackingStore)
 	if !ok || len(rulings) == 0 {
-		return map[string]primitives.InboxThreadLink{}, nil
+		return map[string]primitives.InboxRulingThread{}, nil
 	}
 	refs := make([]string, 0, len(rulings))
 	for _, r := range rulings {

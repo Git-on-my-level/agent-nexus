@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	hostbridge "agent-nexus-cli/internal/bridge"
+	"agent-nexus-cli/internal/errnorm"
 )
 
 // updateRestartBridge restarts a running host service after anx update
@@ -55,6 +56,27 @@ func bridgeServiceRestart(ctx context.Context, unit hostbridge.UnitPlan) error {
 		return fmt.Errorf("%s: %w: %s", argv[0], err, strings.TrimSpace(out+stderr))
 	}
 	return nil
+}
+
+// updateSkillsFailure keeps the skills error after the binary is replaced and
+// attaches the bridge restart finishUpdateBridge recorded, so a skills failure
+// does not leave a running service on the old build without saying so.
+func updateSkillsFailure(result *commandResult, cause error) error {
+	msg := "binary updated; retry anx skills sync"
+	if result != nil {
+		if i := strings.LastIndex(result.Text, "\nBridge:"); i >= 0 {
+			if note := strings.TrimSpace(result.Text[i+1:]); note != "" {
+				msg += "; " + note
+			}
+		}
+	}
+	err := errnorm.Wrap(errnorm.KindLocal, "update_skills_failed", msg, cause)
+	if result != nil {
+		if data, ok := result.Data.(map[string]any); ok && data["bridge_restart"] != nil {
+			return errnorm.WithDetails(err, map[string]any{"bridge_restart": data["bridge_restart"]})
+		}
+	}
+	return err
 }
 
 // finishUpdateBridge restarts a running bridge onto the new binary and tells

@@ -58,7 +58,9 @@ func runtimeAuthStatusArgv(r hostbridge.Runtime) []string {
 	case "claude":
 		return []string{r.Argv[0], "auth", "status"}
 	case "codex":
-		return []string{r.Argv[0], "login", "status"}
+		// login status inherits the wake cwd. Without this flag an untrusted
+		// directory exits non-zero even when the runtime is signed in.
+		return []string{r.Argv[0], "login", "status", "--skip-git-repo-check"}
 	}
 	return nil
 }
@@ -95,11 +97,14 @@ func defaultBridgeRuntimeAuthProbe(ctx context.Context, r hostbridge.Runtime) (b
 }
 
 // classifyRuntimeAuthStatus reads a sign-in status command's outcome. A
-// non-zero exit or a signed-out report is auth_failed; a probe that could
-// not run or timed out is unknown, never a false ready.
+// signed-out report, or a non-zero exit that is not a setup failure, is
+// auth_failed. A directory or trust failure is runtime_config_failed, the
+// same split wake uses. A probe that could not run or timed out is unknown,
+// never a false ready.
 func classifyRuntimeAuthStatus(err error, timedOut bool, output string) bridgeRuntimeAuth {
 	lower := strings.ToLower(output)
-	signedOut := classifyRuntimeOutput(output) == runtimeAuthFailedCode ||
+	code := classifyRuntimeOutput(output)
+	signedOut := code == runtimeAuthFailedCode ||
 		strings.Contains(strings.ReplaceAll(lower, " ", ""), `"loggedin":false`)
 	var exit *exec.ExitError
 	switch {
@@ -107,7 +112,11 @@ func classifyRuntimeAuthStatus(err error, timedOut bool, output string) bridgeRu
 		return bridgeRuntimeAuth{State: "unknown", Detail: "sign-in status check timed out"}
 	case err != nil && !errors.As(err, &exit):
 		return bridgeRuntimeAuth{State: "unknown", Detail: sanitizeRuntimeOutput(err.Error())}
-	case err != nil || signedOut:
+	case signedOut:
+		return bridgeRuntimeAuth{State: "auth_failed", Detail: truncateHook(output, 512)}
+	case code == runtimeConfigFailedCode:
+		return bridgeRuntimeAuth{State: "runtime_config_failed", Detail: truncateHook(output, 512)}
+	case err != nil:
 		return bridgeRuntimeAuth{State: "auth_failed", Detail: truncateHook(output, 512)}
 	}
 	return bridgeRuntimeAuth{State: "ready"}
@@ -134,15 +143,20 @@ func bridgeRuntimeAuthChecks(ctx context.Context, r hostbridge.Registry) ([]map[
 			}
 			hint := runtimeAuthLoginHint(agent.Runtime.Adapter)
 			check := map[string]any{"workspace_id": w.ID, "actor_id": agent.ActorID, "check": "runtime_auth", "adapter": agent.Runtime.Adapter,
-				"ok": result.State != "auth_failed", "state": result.State}
+				"ok": result.State == "ready" || result.State == "unknown", "state": result.State}
 			if result.Detail != "" {
 				check["detail"] = result.Detail
 			}
-			if result.State != "ready" {
+			switch result.State {
+			case "auth_failed":
 				check["repair"] = "sign the runtime in as the bridge's user (" + hint + "), then rerun anx bridge doctor"
-			}
-			if result.State == "auth_failed" {
 				failed[w.ID+"\x00"+agent.ActorID] = "auth_failed: " + agent.Runtime.Adapter + " is not signed in; run " + hint + " as the bridge's user"
+			case "runtime_config_failed":
+				check["repair"] = "fix the runtime setup in its working directory, then rerun anx bridge doctor"
+			case "ready":
+				// Signed in.
+			default:
+				check["repair"] = "sign the runtime in as the bridge's user (" + hint + "), then rerun anx bridge doctor"
 			}
 			checks = append(checks, check)
 		}
