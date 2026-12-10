@@ -368,7 +368,7 @@ func (a *App) performManagedUpdate(ctx context.Context, cfg config.Resolved, o u
 				return nil, err
 			}
 			result := renderUpdatePlan(plan, true)
-			appendUpdateBridgeReminderText(&result.Text)
+			a.finishUpdateBridge(ctx, path, result)
 			return result, nil
 		}
 		return fail(errnorm.Wrap(errnorm.KindLocal, "update_skills_failed", "binary updated; retry anx skills sync", err))
@@ -387,6 +387,6 @@ func (a *App) performManagedUpdate(ctx context.Context, cfg config.Resolved, o u
 		return fail(err)
 	}
 	result := renderUpdatePlan(plan, true)
-	appendUpdateBridgeReminderText(&result.Text)
+	a.finishUpdateBridge(ctx, path, result)
 	return result, nil
 }

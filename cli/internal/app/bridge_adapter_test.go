@@ -59,7 +59,7 @@ func bridgeAgentRuntime(t *testing.T, f *hookFixture) hostbridge.Agent {
 func TestBridgeAddAdapterPresets(t *testing.T) {
 	for adapter, wantArgs := range map[string][]string{
 		"claude": {"claude", "-p"},
-		"codex":  {"codex", "exec", "-"},
+		"codex":  {"codex", "exec", "--skip-git-repo-check", "-"},
 		"hermes": {"hermes", "chat", "--query-file", "-", "--oneshot"},
 		"cursor": {"cursor-agent", "-p"},
 		"omp":    {"omp", "-p"},

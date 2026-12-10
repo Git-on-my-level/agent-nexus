@@ -246,56 +246,74 @@ func handleInboxThreadAction(w http.ResponseWriter, r *http.Request, opts handle
 }
 
 func handleReplyInboxThread(w http.ResponseWriter, r *http.Request, opts handlerOptions, store inboxThreadStore, st primitives.InboxThreadState) {
-	var req inboxReplyRequest
-	if !decodeJSONBody(w, r, &req) {
-		return
-	}
-	m, ok := inboxMutationFor(w, r, opts, "reply", st.ThreadID, req.RequestKey, req)
+	reply, ok := decodeInboxReply(w, r, opts, "reply", st.ThreadID, st.OwnerAgentActorID)
 	if !ok {
 		return
 	}
-	body, ok := validInboxText(w, "body", req.Body, true, inboxBodyMax)
-	if !ok {
-		return
-	}
-	switch req.NotifyMode {
-	case "", "original", "replacement", "none":
-	default:
-		writeError(w, http.StatusBadRequest, "invalid_request", "notify_mode must be original, replacement or none")
-		return
-	}
-	if len(req.Mentions) > 10 {
-		writeError(w, http.StatusBadRequest, "invalid_request", "at most 10 mention_actor_ids")
-		return
-	}
-	if req.Resolve && m.ActorIsHuman {
-		writeError(w, http.StatusBadRequest, "invalid_request", "a human reply never resolves; use POST /inbox/threads/{thread_id}/resolve")
-		return
-	}
-	targets := []string{}
-	if req.NotifyMode != "none" {
-		if m.ActorIsHuman {
-			targets = append(targets, firstNonEmptyString(req.ToActorID, st.OwnerAgentActorID))
-		}
-		targets = append(targets, req.Mentions...)
-	}
-	if m.ActorIsHuman && req.NotifyMode != "none" && strings.TrimSpace(targets[0]) == "" {
-		writeError(w, http.StatusBadRequest, "invalid_request", "to_actor_id is required: the thread has no owner agent")
-		return
-	}
-	if m.Wake, ok = resolveInboxWakeTargets(w, r, opts, targets); !ok {
-		return
-	}
-	to := ""
-	if len(m.Wake) > 0 {
-		to = m.Wake[0].ActorID
-	}
-	threadID, _, err := store.ReplyInboxThread(r.Context(), m, st.ThreadID, primitives.InboxReplyInput{Body: body, ToActorID: to, Resolve: req.Resolve})
+	threadID, _, err := store.ReplyInboxThread(r.Context(), reply.m, st.ThreadID, primitives.InboxReplyInput{Body: reply.body, ToActorID: reply.to, Resolve: reply.req.Resolve})
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to reply on inbox thread")
 		return
 	}
 	writeInboxThreadResult(w, r, opts, store, http.StatusOK, threadID)
+}
+
+// inboxReply is a validated reply body with its mutation and wake targets.
+type inboxReply struct {
+	req  inboxReplyRequest
+	m    primitives.InboxMutation
+	body string
+	to   string
+}
+
+// decodeInboxReply decodes and validates a reply body for op on threadID.
+// A human reply wakes to_actor_id, else owner, plus any mentions.
+func decodeInboxReply(w http.ResponseWriter, r *http.Request, opts handlerOptions, op, threadID, owner string) (inboxReply, bool) {
+	var out inboxReply
+	if !decodeJSONBody(w, r, &out.req) {
+		return out, false
+	}
+	req := out.req
+	var ok bool
+	if out.m, ok = inboxMutationFor(w, r, opts, op, threadID, req.RequestKey, req); !ok {
+		return out, false
+	}
+	m := out.m
+	if out.body, ok = validInboxText(w, "body", req.Body, true, inboxBodyMax); !ok {
+		return out, false
+	}
+	switch req.NotifyMode {
+	case "", "original", "replacement", "none":
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_request", "notify_mode must be original, replacement or none")
+		return out, false
+	}
+	if len(req.Mentions) > 10 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "at most 10 mention_actor_ids")
+		return out, false
+	}
+	if req.Resolve && m.ActorIsHuman {
+		writeError(w, http.StatusBadRequest, "invalid_request", "a human reply never resolves; use POST /inbox/threads/{thread_id}/resolve")
+		return out, false
+	}
+	targets := []string{}
+	if req.NotifyMode != "none" {
+		if m.ActorIsHuman {
+			targets = append(targets, firstNonEmptyString(req.ToActorID, owner))
+		}
+		targets = append(targets, req.Mentions...)
+	}
+	if m.ActorIsHuman && req.NotifyMode != "none" && strings.TrimSpace(targets[0]) == "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "to_actor_id is required: the thread has no owner agent")
+		return out, false
+	}
+	if out.m.Wake, ok = resolveInboxWakeTargets(w, r, opts, targets); !ok {
+		return out, false
+	}
+	if len(out.m.Wake) > 0 {
+		out.to = out.m.Wake[0].ActorID
+	}
+	return out, true
 }
 
 func resolveInboxWakeTargets(w http.ResponseWriter, r *http.Request, opts handlerOptions, ids []string) ([]primitives.InboxWakeTarget, bool) {
@@ -361,16 +379,24 @@ func handleTransitionInboxThread(w http.ResponseWriter, r *http.Request, opts ha
 		writeJSON(w, http.StatusOK, map[string]any{"thread_id": st.ThreadID, "unread": req.Unread})
 		return
 	}
+	if threadID, ok := applyInboxTransition(w, r, opts, store, st, action, req); ok {
+		writeInboxThreadResult(w, r, opts, store, http.StatusOK, threadID)
+	}
+}
+
+// applyInboxTransition validates and records resolve, reopen, snooze or
+// reroute on st; it writes any error response itself.
+func applyInboxTransition(w http.ResponseWriter, r *http.Request, opts handlerOptions, store inboxThreadStore, st primitives.InboxThreadState, action string, req inboxTransitionRequest) (string, bool) {
 	m, ok := inboxMutationFor(w, r, opts, action, st.ThreadID, req.RequestKey, req)
 	if !ok {
-		return
+		return "", false
 	}
 	in := primitives.InboxTransitionInput{Op: action}
 	if in.Reason, ok = validInboxText(w, "reason", req.Reason, false, 500); !ok {
-		return
+		return "", false
 	}
 	if in.Note, ok = validInboxText(w, "note", req.Note, false, 2000); !ok {
-		return
+		return "", false
 	}
 	switch action {
 	case "snooze":
@@ -378,7 +404,7 @@ func handleTransitionInboxThread(w http.ResponseWriter, r *http.Request, opts ha
 			at, err := time.Parse(time.RFC3339, strings.TrimSpace(*req.Until))
 			if err != nil || !at.After(time.Now()) {
 				writeError(w, http.StatusBadRequest, "invalid_request", "until must be a future RFC 3339 time or null")
-				return
+				return "", false
 			}
 			in.Until = at.UTC().Format(time.RFC3339)
 		}
@@ -386,16 +412,16 @@ func handleTransitionInboxThread(w http.ResponseWriter, r *http.Request, opts ha
 		target, found := resolveInboxAgent(r.Context(), opts, req.ToActorID)
 		if !found {
 			writeError(w, http.StatusBadRequest, "invalid_request", "to_actor_id must be a registered agent")
-			return
+			return "", false
 		}
 		in.ToActorID, m.Wake = target.ActorID, []primitives.InboxWakeTarget{target}
 	}
 	threadID, _, err := store.TransitionInboxThread(r.Context(), m, st.ThreadID, in)
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to update inbox thread")
-		return
+		return "", false
 	}
-	writeInboxThreadResult(w, r, opts, store, http.StatusOK, threadID)
+	return threadID, true
 }
 
 // handleDecideInboxThread answers the thread's open proposal through POST

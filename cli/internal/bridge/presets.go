@@ -21,7 +21,7 @@ type AdapterPreset struct {
 
 var adapterPresets = map[string]AdapterPreset{
 	"claude": {Name: "claude", Executables: []string{"claude"}, Args: []string{"-p"}},
-	"codex":  {Name: "codex", Executables: []string{"codex"}, Args: []string{"exec", "-"}},
+	"codex":  {Name: "codex", Executables: []string{"codex"}, Args: []string{"exec", "--skip-git-repo-check", "-"}},
 	"hermes": {Name: "hermes", Executables: []string{"hermes"}, Args: []string{"chat", "--query-file", "-", "--oneshot"}},
 	"cursor": {Name: "cursor", Executables: []string{"cursor-agent", "agent"}, Args: []string{"-p"}},
 	"omp":    {Name: "omp", Executables: []string{"omp"}, Args: []string{"-p"}},

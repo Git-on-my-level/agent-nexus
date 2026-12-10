@@ -31,6 +31,9 @@ type localBridgeState struct {
 	Reports map[string]bridgeReportState `json:"reports"`
 	At      time.Time                    `json:"as_of"`
 	Ready   map[string]bool              `json:"ready"`
+	// Version is the build the running service was started from, so status
+	// can tell a service left running on an older binary.
+	Version string `json:"version,omitempty"`
 }
 type bridgeHealth struct {
 	sync.Mutex
@@ -46,7 +49,7 @@ func (h *bridgeHealth) set(w hostbridge.Workspace, a hostbridge.Agent, job strin
 func (h *bridgeHealth) snapshot() localBridgeState {
 	h.Lock()
 	defer h.Unlock()
-	v := localBridgeState{At: time.Now().UTC(), Ready: map[string]bool{}, Reports: map[string]bridgeReportState{}}
+	v := localBridgeState{At: time.Now().UTC(), Ready: map[string]bool{}, Reports: map[string]bridgeReportState{}, Version: buildinfo.Current}
 	for k, r := range h.reports {
 		v.Reports[k] = r
 	}

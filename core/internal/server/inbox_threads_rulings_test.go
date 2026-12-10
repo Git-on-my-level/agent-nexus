@@ -121,7 +121,9 @@ func TestInboxThreadRulingListDetailConfirm(t *testing.T) {
 
 	status, read := hostHTTP(t, "POST", base+"/inbox/threads/"+one+"/read", human.AccessToken, map[string]any{"unread": false})
 	hostStatus(t, status, 200, read)
-	for _, action := range []string{"reply", "snooze", "resolve", "reopen", "reroute", "fork"} {
+	// Without a conversation there is nothing to snooze; reply starts one
+	// (TestInboxThreadRulingConversation) and the rest stay refused.
+	for _, action := range []string{"snooze", "resolve", "reopen", "reroute", "fork"} {
 		status, p := hostHTTP(t, "POST", base+"/inbox/threads/"+one+"/"+action, human.AccessToken, map[string]any{"body": "x", "request_key": "k-" + action})
 		hostStatus(t, status, 400, p)
 	}
@@ -280,4 +282,174 @@ func TestInboxThreadRulingHiddenFromReadersWithoutAccess(t *testing.T) {
 	if !strings.Contains(fmt.Sprint(p), "Applies to asks matching:") {
 		t.Fatalf("withdrawn matcher proposal dropped matcher criteria: %v", p)
 	}
+}
+
+func inboxRow(t *testing.T, p map[string]any, id string) map[string]any {
+	t.Helper()
+	for _, raw := range p["threads"].([]any) {
+		if row := raw.(map[string]any); row["thread_id"] == id {
+			return row
+		}
+	}
+	return nil
+}
+
+func rulingBackingThread(t *testing.T, env authIntegrationEnv, reader, rulingID string) primitives.InboxThreadLink {
+	t.Helper()
+	ref := "ruling:" + rulingID
+	links, err := env.primitiveStore.(*primitives.Store).InboxRulingBackingThreads(context.Background(), reader, []string{ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return links[ref]
+}
+
+func TestInboxThreadRulingConversation(t *testing.T) {
+	env, human, agent := inboxRulingFixture(t)
+	base := env.server.URL
+	before := inboxRulingList(t, env, human.AccessToken, "mailbox=inbox")
+	proposeInboxRuling(t, env, agent.AccessToken, "R-20261210-01", strings.Repeat("Long deploy window title ", 12), "Deploy only on weekdays.")
+	id := "ruling:R-20261210-01"
+	inboxBefore, waitingBefore := inboxCount(before, "inbox"), inboxCount(before, "waiting")
+
+	ask := map[string]any{"body": "Why weekdays only?", "request_key": "ask-1"}
+	var backingID string
+	for i := 0; i < 2; i++ { // the second call replays
+		status, p := hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/reply", human.AccessToken, ask)
+		hostStatus(t, status, 200, p)
+		thread, entries := inboxDetailThread(t, p), rulingDetailEntries(t, p)
+		delivery, _ := thread["delivery"].(map[string]any)
+		if thread["thread_id"] != id || thread["mailbox"] != "waiting" || thread["has_open_proposal"] != true || delivery["target_actor_id"] != agent.ActorID ||
+			len(entries) != 2 || entries[0]["status"] != "open" || entries[1]["kind"] != "message" || entries[1]["body"] != "Why weekdays only?" {
+			t.Fatalf("reply %d: %#v", i, p)
+		}
+		link := rulingBackingThread(t, env, human.ActorID, "R-20261210-01")
+		if link.ThreadID == "" || (backingID != "" && link.ThreadID != backingID) || len([]rune(link.Subject)) > 200 {
+			t.Fatalf("backing thread %d: %+v (first %s)", i, link, backingID)
+		}
+		backingID = link.ThreadID
+	}
+	assertListedOnce := func(mailbox string) map[string]any {
+		t.Helper()
+		for _, box := range []string{"inbox", "waiting", "snoozed"} {
+			list := inboxRulingList(t, env, human.AccessToken, "mailbox="+box)
+			ids := inboxThreadIDs(list)
+			if inboxContains(ids, backingID) || inboxContains(ids, id) != (box == mailbox) {
+				t.Fatalf("%s lists %v (ruling in %s)", box, ids, mailbox)
+			}
+		}
+		list := inboxRulingList(t, env, human.AccessToken, "mailbox="+mailbox)
+		return list
+	}
+	list := assertListedOnce("waiting")
+	if inboxCount(list, "inbox") != inboxBefore || inboxCount(list, "waiting") != waitingBefore+1 {
+		t.Fatalf("counts double the ruling: %v (before inbox=%d waiting=%d)", list["counts"], inboxBefore, waitingBefore)
+	}
+	// The proposing agent works the backing thread; it never sees ruling:<id>.
+	status, p := hostHTTP(t, "POST", base+"/inbox/threads/ruling:R-20261210-01/reply", agent.AccessToken, map[string]any{"body": "x", "request_key": "agent-ruling"})
+	hostStatus(t, status, 403, p)
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+backingID+"/reply", agent.AccessToken, map[string]any{"body": "Weekend on-call is thin.", "request_key": "answer-1"})
+	hostStatus(t, status, 200, p)
+
+	list = assertListedOnce("inbox")
+	row := inboxRow(t, list, id)
+	open, _ := row["open_proposal"].(map[string]any)
+	if row["mailbox"] != "inbox" || row["has_open_proposal"] != true || open["kind"] != "ruling_proposal" || row["subject_ref"] != id ||
+		!strings.Contains(anyString(row["last_preview"]), "Weekend on-call") || inboxCount(list, "inbox") != inboxBefore+1 || inboxCount(list, "waiting") != waitingBefore {
+		t.Fatalf("answered ruling row: %#v counts %v", row, list["counts"])
+	}
+	status, detail := hostHTTP(t, "GET", base+"/inbox/threads/"+id, human.AccessToken, nil)
+	hostStatus(t, status, 200, detail)
+	entries := rulingDetailEntries(t, detail)
+	if len(entries) != 3 || entries[0]["kind"] != "proposal" || entries[0]["status"] != "open" || entries[2]["body"] != "Weekend on-call is thin." {
+		t.Fatalf("merged timeline: %#v", entries)
+	}
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/read", human.AccessToken, map[string]any{"unread": false})
+	hostStatus(t, status, 200, p)
+	if row := inboxRow(t, inboxRulingList(t, env, human.AccessToken, "mailbox=inbox"), id); row["unread"] != false {
+		t.Fatalf("read did not clear the conversation: %#v", row)
+	}
+
+	until := time.Now().UTC().Add(48 * time.Hour).Format(time.RFC3339)
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/snooze", human.AccessToken, map[string]any{"until": until, "request_key": "snooze-1"})
+	hostStatus(t, status, 200, p)
+	if inboxDetailThread(t, p)["mailbox"] != "snoozed" {
+		t.Fatalf("snooze: %#v", p)
+	}
+	assertListedOnce("snoozed")
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/snooze", human.AccessToken, map[string]any{"until": nil, "request_key": "snooze-2"})
+	hostStatus(t, status, 200, p)
+	assertListedOnce("inbox")
+
+	decide := map[string]any{"inbox_item_id": id, "action": "confirm_ruling", "request_key": "confirm-conversation"}
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/decide", human.AccessToken, decide)
+	hostStatus(t, status, 200, p)
+	entries = rulingDetailEntries(t, p)
+	if inboxDetailThread(t, p)["mailbox"] != "done" || len(entries) < 4 || entries[0]["status"] != "answered" || entries[len(entries)-1]["kind"] != "decision" {
+		t.Fatalf("confirm with conversation: %#v", p)
+	}
+	if link := rulingBackingThread(t, env, human.ActorID, "R-20261210-01"); link.Mailbox != "done" {
+		t.Fatalf("backing thread left open after confirm: %+v", link)
+	}
+	for _, box := range []string{"inbox", "waiting", "snoozed"} {
+		if ids := inboxThreadIDs(inboxRulingList(t, env, human.AccessToken, "mailbox="+box)); inboxContains(ids, id) || inboxContains(ids, backingID) {
+			t.Fatalf("decided ruling lingers in %s: %v", box, ids)
+		}
+	}
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/reply", human.AccessToken, map[string]any{"body": "Too late?", "request_key": "ask-late"})
+	hostStatus(t, status, 409, p)
+}
+
+func TestInboxThreadRulingConversationWithdrawResolvesBacking(t *testing.T) {
+	env, human, agent := inboxRulingFixture(t)
+	base := env.server.URL
+	proposeInboxRuling(t, env, agent.AccessToken, "R-20261210-02", "Withdraw after asking", "Temporary.")
+	id := "ruling:R-20261210-02"
+	status, p := hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/reply", human.AccessToken, map[string]any{"body": "Is this still needed?", "request_key": "ask-w"})
+	hostStatus(t, status, 200, p)
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+id+"/decide", human.AccessToken, map[string]any{"action": "withdraw_ruling", "request_key": "withdraw-w"})
+	hostStatus(t, status, 200, p)
+	entries := rulingDetailEntries(t, p)
+	if inboxDetailThread(t, p)["mailbox"] != "done" || entries[0]["status"] != "withdrawn" || entries[1]["body"] != "Is this still needed?" {
+		t.Fatalf("withdraw with conversation: %#v", p)
+	}
+	if link := rulingBackingThread(t, env, human.ActorID, "R-20261210-02"); link.Mailbox != "done" {
+		t.Fatalf("backing thread left open after withdraw: %+v", link)
+	}
+}
+
+func TestInboxThreadRulingConversationStaysPrivate(t *testing.T) {
+	env, owner, _ := inboxRulingFixture(t)
+	ctx := context.Background()
+	if err := env.workspace.InitializePrivateAccessIndex(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s := env.primitiveStore.(*primitives.Store)
+	stranger := seedHumanPrincipalForLockoutTest(t, ctx, env.workspace.DB(), "ruling-talk-stranger", "ruling-talk-stranger-actor", "ruling-talk-stranger", "ruling-talk-stranger-token")
+	board, err := s.CreateBoard(ctx, owner.ActorID, map[string]any{"title": "Private board"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PatchThread(ctx, owner.ActorID, anyString(board["thread_id"]), map[string]any{"pm_actor_id": owner.ActorID}, nil); err != nil {
+		t.Fatal(err)
+	}
+	proposeInboxRuling(t, env, owner.AccessToken, "R-20261210-03", "Private conversation", "Use "+anyString(board["ref"]))
+	id := "ruling:R-20261210-03"
+	status, p := hostHTTP(t, "POST", env.server.URL+"/inbox/threads/"+id+"/reply", owner.AccessToken, map[string]any{"body": "Note to self.", "notify_mode": "none", "request_key": "self-note"})
+	hostStatus(t, status, 200, p)
+	backing := rulingBackingThread(t, env, owner.ActorID, "R-20261210-03")
+	if backing.ThreadID == "" {
+		t.Fatal("owner cannot see the conversation")
+	}
+	// Visibility is enforced on the stranger's scoped HTTP reads.
+	for _, box := range []string{"inbox", "waiting", "snoozed", "done"} {
+		list := inboxRulingList(t, env, stranger.AccessToken, "mailbox="+box)
+		if ids := inboxThreadIDs(list); inboxContains(ids, backing.ThreadID) || inboxContains(ids, id) || strings.Contains(fmt.Sprint(list), "Private conversation") {
+			t.Fatalf("private conversation leaked into %s: %v", box, list)
+		}
+	}
+	status, p = hostHTTP(t, "GET", env.server.URL+"/inbox/threads/"+backing.ThreadID, stranger.AccessToken, nil)
+	hostStatus(t, status, 404, p)
+	status, p = hostHTTP(t, "POST", env.server.URL+"/inbox/threads/"+id+"/reply", stranger.AccessToken, map[string]any{"body": "Hi", "notify_mode": "none", "request_key": "stranger-ask"})
+	hostStatus(t, status, 404, p)
 }
