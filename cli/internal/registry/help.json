@@ -2388,6 +2388,10 @@
           {
             "name": "event.thread_ref",
             "type": "string"
+          },
+          {
+            "name": "request_key",
+            "type": "string"
           }
         ]
       },
@@ -9153,6 +9157,10 @@
           {
             "name": "event.thread_ref",
             "type": "string"
+          },
+          {
+            "name": "request_key",
+            "type": "string"
           }
         ]
       },
@@ -14229,6 +14237,10 @@
           },
           {
             "name": "event.thread_ref",
+            "type": "string"
+          },
+          {
+            "name": "request_key",
             "type": "string"
           }
         ]
