@@ -603,7 +603,11 @@ export function stripLeadEcho(prose, subject) {
 function trimLead(paragraph, subject) {
   const para = paragraph.trimStart();
   if (!para.toLowerCase().startsWith(subject.toLowerCase())) return null;
-  return para.slice(subject.length).replace(/^[\s.:;—–-]+/, "");
+  const rest = para.slice(subject.length);
+  // plain() folds apostrophes and hyphens into spaces, so a possessive or
+  // hyphenated continuation looks like a new word. Cutting there is mid-token.
+  if (/^['’]|^-(?=[\p{L}\p{N}])/u.test(rest)) return null;
+  return rest.replace(/^[\s.:;—–-]+/, "");
 }
 
 /**

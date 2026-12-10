@@ -699,6 +699,22 @@ describe("stripLeadEcho", () => {
     expect(
       stripLeadEcho(`${subject} Owners sign off on Fridays.\n\nMore.`, subject),
     ).toBe("Owners sign off on Fridays.\n\nMore.");
+    const stem =
+      "Adopt the weekly release train for the web app and retire ad hoc tags";
+    expect(
+      stripLeadEcho(`${stem} - Owners sign off on Fridays.\n\nMore.`, stem),
+    ).toBe("Owners sign off on Fridays.\n\nMore.");
+  });
+
+  it("does not cut a possessive or hyphen that continues the last word", () => {
+    const stem =
+      "Adopt the weekly release train for the web app and retire ad hoc";
+    const possessive = `${stem} tags' owners sign off on Fridays.\n\nMore.`;
+    expect(stripLeadEcho(possessive, `${stem} tags`)).toBe(possessive);
+    const curly = `${stem} tags’ owners sign off on Fridays.\n\nMore.`;
+    expect(stripLeadEcho(curly, `${stem} tags`)).toBe(curly);
+    const hyphenated = `${stem} pre-release checks on Fridays.\n\nMore.`;
+    expect(stripLeadEcho(hyphenated, `${stem} pre`)).toBe(hyphenated);
   });
 
   it("leaves prose alone when it does not repeat the subject", () => {
