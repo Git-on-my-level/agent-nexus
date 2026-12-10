@@ -165,13 +165,14 @@ func (a *App) parseDocReplyInput(ctx context.Context, args []string, cfg config.
 func (a *App) parseCardMessageInput(ctx context.Context, args []string, cfg config.Resolved, commandName string, replyToEventID string) (map[string]any, map[string]any, bool, error) {
 	leadingCardID, args := popLeadingPositional(args)
 	fs := newSilentFlagSet(commandName)
-	var bodyFlag, bodyFileFlag, summaryFlag, actorIDFlag trackedString
+	var bodyFlag, bodyFileFlag, summaryFlag, actorIDFlag, requestKeyFlag trackedString
 	var refFlags trackedStrings
 	var dryRunFlag trackedBool
 	fs.Var(&bodyFlag, "body", "Message body text")
 	fs.Var(&bodyFileFlag, "body-file", "Load message body text from a local file")
 	fs.Var(&summaryFlag, "summary", "Optional short event summary")
 	fs.Var(&actorIDFlag, "actor-id", "Actor id; defaults from the resolved agent")
+	fs.Var(&requestKeyFlag, "request-key", "Reuse this key to safely retry the same message")
 	fs.Var(&refFlags, "ref", "Additional typed ref to attach to the message, repeatable")
 	fs.Var(&dryRunFlag, "dry-run", "Validate and render request without sending the mutation")
 	if err := fs.Parse(args); err != nil {
@@ -204,6 +205,9 @@ func (a *App) parseCardMessageInput(ctx context.Context, args []string, cfg conf
 	body, err := buildMessagePostedBody(cfg, actorIDFlag.value, target, message, summaryFlag.value, refFlags.values, replyToEventID)
 	if err != nil {
 		return nil, nil, false, err
+	}
+	if key := strings.TrimSpace(requestKeyFlag.value); key != "" {
+		body["request_key"] = key
 	}
 	return body, card, dryRunFlag.set && dryRunFlag.value, nil
 }
@@ -353,7 +357,23 @@ func (a *App) runCardMessagesCommand(ctx context.Context, args []string, cfg con
 	if trashedOnly {
 		eventArgs = append(eventArgs, "--trashed-only")
 	}
-	result, err := a.runEventsListCommand(ctx, eventArgs, cfg)
+	var result *commandResult
+	if maxEventsFlag.value > 0 && !includeTrashed && !trashedOnly {
+		actor := strings.TrimSpace(actorIDFlag.value)
+		if mineFlag.value {
+			if actor != "" && actor != "me" {
+				return nil, errnorm.Usage("invalid_request", "--mine cannot be combined with --actor-id unless --actor-id=me")
+			}
+			actor = "me"
+		}
+		actorID, resolveErr := resolveActorIDAlias(actor, cfg)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		result, err = a.readBoundedCardMessages(ctx, cfg, target.ThreadID, actorID, maxEventsFlag.value, fullIDFlag.value, includeArchived, archivedOnly)
+	} else {
+		result, err = a.runEventsListCommand(ctx, eventArgs, cfg)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -3742,6 +3742,9 @@ func TestCardsMessageBuildsThreadScopedEvent(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&posted); err != nil {
 				t.Fatalf("decode cards message body: %v", err)
 			}
+			if got := anyStringValue(posted["request_key"]); got != "page-123" {
+				t.Errorf("request key = %q, want page-123", got)
+			}
 			assertMessagePostedMutation(t, posted, derivedActor, threadID, []string{"card:" + cardID, "thread:" + threadID, "board:" + boardID}, "Implemented via domain command.")
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"event":{"id":"` + eventID + `","type":"message_posted","thread_id":"` + threadID + `","refs":["card:` + cardID + `","thread:` + threadID + `","board:` + boardID + `"]}}`))
@@ -3756,7 +3759,7 @@ func TestCardsMessageBuildsThreadScopedEvent(t *testing.T) {
 
 	raw := runCLIForTest(t, home, nil, nil, []string{
 		"--json", "--base-url", server.URL, "--as", "agent-message",
-		"cards", "message", cardID, "--body", "Implemented via domain command.",
+		"cards", "message", cardID, "--request-key", "page-123", "--body", "Implemented via domain command.",
 	})
 	payload := assertEnvelopeOK(t, raw)
 	if got := anyStringValue(payload["command"]); got != "cards message" {
@@ -3775,7 +3778,7 @@ func TestCardsMessageBuildsThreadScopedEvent(t *testing.T) {
 
 	textOut := runCLIForTest(t, home, nil, nil, []string{
 		"--base-url", server.URL, "--as", "agent-message",
-		"cards", "message", cardID, "--body", "Implemented via domain command.",
+		"cards", "message", cardID, "--request-key", "page-123", "--body", "Implemented via domain command.",
 	})
 	if !strings.Contains(textOut, "result.event.type=message_posted") || !strings.Contains(textOut, "result.card_title=\"Message card\"") || !strings.Contains(textOut, "result.thread_id="+threadID) {
 		t.Fatalf("expected domain text output, got:\n%s", textOut)
@@ -3795,12 +3798,19 @@ func TestCardsMessagesListsMessageEventsForCardThread(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/cards/"+cardID:
 			_, _ = w.Write([]byte(`{"card":{"id":"` + cardID + `","title":"List messages","thread_id":"` + threadID + `","board_ref":"board:board_messages"}}`))
-		case r.Method == http.MethodGet && r.URL.Path == "/threads/"+threadID+"/timeline":
-			_, _ = w.Write([]byte(`{"thread_id":"` + threadID + `","events":[
-				{"id":"event_1","thread_id":"` + threadID + `","type":"message_posted","summary":"first"},
-				{"id":"event_2","thread_id":"` + threadID + `","type":"card_moved","summary":"moved"},
-				{"id":"event_3","thread_id":"` + threadID + `","type":"message_posted","summary":"second","payload":{"reply_to_event_id":"event_1"}}
-			],"artifacts":{}}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/events":
+			q := r.URL.Query()
+			if q.Get("thread_id") != threadID || q.Get("type") != "message_posted" || q.Get("limit") != "1" {
+				t.Errorf("unexpected event query %s", r.URL.RawQuery)
+			}
+			if q.Get("cursor") == "" {
+				_, _ = w.Write([]byte(`{"events":[{"id":"event_archived","type":"message_posted","archived_at":"2026-12-01T00:00:00Z"}],"page_info":{"next_cursor":"older"}}`))
+				return
+			}
+			if q.Get("cursor") != "older" {
+				t.Errorf("unexpected cursor %q", q.Get("cursor"))
+			}
+			_, _ = w.Write([]byte(`{"events":[{"id":"event_3","thread_id":"` + threadID + `","type":"message_posted","summary":"second","payload":{"reply_to_event_id":"event_1"}}],"page_info":{}}`))
 		default:
 			http.NotFound(w, r)
 		}

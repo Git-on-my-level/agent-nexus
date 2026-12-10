@@ -17,6 +17,7 @@ import (
 )
 
 func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptions) {
+	started := time.Now()
 	if opts.primitiveStore == nil {
 		writeError(w, http.StatusServiceUnavailable, "primitives_unavailable", "primitives store is not configured")
 		return
@@ -162,6 +163,8 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 
 	}
 
+	appendStarted := time.Now()
+	addServerTiming(w, "event_prepare", started)
 	var stored map[string]any
 	var atomicReplay *primitives.IdempotencyReplay
 	atomicEvent := typeValue == "message_posted" && strings.TrimSpace(req.RequestKey) != ""
@@ -349,6 +352,18 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		}
 		log.Printf("append event failed: %v", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to append event")
+		return
+	}
+	addServerTiming(w, "event_append", appendStarted)
+	if typeValue == "message_posted" {
+		// Message receipts are ready when the append transaction returns. The
+		// transaction has already recorded projection invalidation durably.
+		if atomicReplay != nil {
+			writeJSON(w, atomicReplay.Status, atomicReplay.Response)
+		} else {
+			writeJSON(w, http.StatusCreated, hygiene.attach(map[string]any{"event": stored}))
+		}
+		notifyProjectionMaintainer(opts)
 		return
 	}
 	threadID := anyString(stored["thread_id"])

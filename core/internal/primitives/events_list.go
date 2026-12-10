@@ -249,29 +249,9 @@ func (s *Store) ListEventsPage(ctx context.Context, filter EventListFilter) (Eve
 	}
 	// Release the collection cursor before reference hydration (including on
 	// single-connection imports), then resolve only this page's reference IDs.
-	values := []any{}
-	for _, row := range stored {
-		var refs, payload any
-		if err := json.Unmarshal([]byte(row.refs), &refs); err != nil {
-			return EventPage{}, err
-		}
-		if err := json.Unmarshal([]byte(row.payload), &payload); err != nil {
-			return EventPage{}, err
-		}
-		values = append(values, map[string]any{"refs": refs, "thread_ref": "thread:" + row.thread.String, "payload": payload})
-	}
-	ctx, err = withBatchPublicRefs(ctx, s.db, values)
+	events, err := s.decodeEventRows(ctx, stored)
 	if err != nil {
 		return EventPage{}, err
-	}
-	events := make([]map[string]any, 0, len(stored))
-	for _, row := range stored {
-		body, err := decodeEventBodyFromRow(ctx, s.db, row.id, row.handle, row.kind, row.ts, row.actor, row.thread, row.refs, row.payload)
-		if err != nil {
-			return EventPage{}, err
-		}
-		overlayEventLifecycleFromSQLColumns(body, row.archivedAt, row.archivedBy, row.trashedAt, row.trashedBy, row.trashReason)
-		events = append(events, body)
 	}
 
 	nextCursor := ""
@@ -281,6 +261,35 @@ func (s *Store) ListEventsPage(ctx context.Context, filter EventListFilter) (Eve
 		nextCursor = encodeEventKeysetCursor(anyStringValue(last["ts"]), anyStringValue(last["id"]))
 	}
 	return EventPage{Events: events, NextCursor: nextCursor}, nil
+}
+
+func (s *Store) decodeEventRows(ctx context.Context, stored []storedEventRow) ([]map[string]any, error) {
+	values := []any{}
+	for _, row := range stored {
+		var refs, payload any
+		if err := json.Unmarshal([]byte(row.refs), &refs); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(row.payload), &payload); err != nil {
+			return nil, err
+		}
+		values = append(values, map[string]any{"refs": refs, "thread_ref": "thread:" + row.thread.String, "payload": payload})
+	}
+	ctx, err := withBatchPublicRefs(ctx, s.db, values)
+	if err != nil {
+		return nil, err
+	}
+	events := make([]map[string]any, 0, len(stored))
+	for _, row := range stored {
+		body, err := decodeEventBodyFromRow(ctx, s.db, row.id, row.handle, row.kind, row.ts, row.actor, row.thread, row.refs, row.payload)
+		if err != nil {
+			return nil, err
+		}
+		overlayEventLifecycleFromSQLColumns(body, row.archivedAt, row.archivedBy, row.trashedAt, row.trashedBy, row.trashReason)
+		events = append(events, body)
+	}
+
+	return events, nil
 }
 
 func (s *Store) ListEventsByThread(ctx context.Context, threadID string) ([]map[string]any, error) {
@@ -315,43 +324,55 @@ func (s *Store) listThreadEvents(ctx context.Context, threadID string, bodyTypes
 	}
 	defer rows.Close()
 
-	events := make([]map[string]any, 0)
+	type threadEventRow struct {
+		storedEventRow
+		activityOnly bool
+	}
+	var stored []threadEventRow
 	for rows.Next() {
-		var (
-			eventID     string
-			eventHandle string
-			typeValue   string
-			ts          string
-			actorID     string
-			thread      sql.NullString
-			refsJSON    sql.NullString
-			payloadJSON sql.NullString
-			archivedAt  sql.NullString
-			archivedBy  sql.NullString
-			trashedAt   sql.NullString
-			trashedBy   sql.NullString
-			trashReason sql.NullString
-		)
-		if err := rows.Scan(&eventID, &eventHandle, &typeValue, &ts, &actorID, &thread, &refsJSON, &payloadJSON,
-			&archivedAt, &archivedBy, &trashedAt, &trashedBy, &trashReason); err != nil {
+		var row threadEventRow
+		var refs, payload sql.NullString
+		if err := rows.Scan(&row.id, &row.handle, &row.kind, &row.ts, &row.actor, &row.thread, &refs, &payload,
+			&row.archivedAt, &row.archivedBy, &row.trashedAt, &row.trashedBy, &row.trashReason); err != nil {
 			return nil, fmt.Errorf("scan thread event: %w", err)
 		}
-
-		if bodyTypes != nil && !payloadJSON.Valid {
-			events = append(events, map[string]any{"type": typeValue, "ts": ts, "thread_id": thread.String})
-			continue
-		}
-		body, err := decodeEventBodyFromRow(ctx, s.db, eventID, eventHandle, typeValue, ts, actorID, thread, refsJSON.String, payloadJSON.String)
-		if err != nil {
-			return nil, err
-		}
-		overlayEventLifecycleFromSQLColumns(body, archivedAt, archivedBy, trashedAt, trashedBy, trashReason)
-		events = append(events, body)
+		row.refs, row.payload = refs.String, payload.String
+		row.activityOnly = bodyTypes != nil && !payload.Valid
+		stored = append(stored, row)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate thread events: %w", err)
 	}
+	// Reference resolution issues queries of its own. Release the collection
+	// cursor first and hydrate in batches so a long history does not pin a
+	// pool connection while acquiring another one per event.
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
 
+	events := make([]map[string]any, 0, len(stored))
+	const batchSize = 200
+	for start := 0; start < len(stored); start += batchSize {
+		batch := stored[start:min(start+batchSize, len(stored))]
+		bodies := make([]storedEventRow, 0, len(batch))
+		for _, row := range batch {
+			if !row.activityOnly {
+				bodies = append(bodies, row.storedEventRow)
+			}
+		}
+		decoded, err := s.decodeEventRows(ctx, bodies)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range batch {
+			if row.activityOnly {
+				events = append(events, map[string]any{"type": row.kind, "ts": row.ts, "thread_id": row.thread.String})
+				continue
+			}
+			events = append(events, decoded[0])
+			decoded = decoded[1:]
+		}
+	}
 	return events, nil
 }
 
