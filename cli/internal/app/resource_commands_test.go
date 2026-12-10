@@ -3866,6 +3866,9 @@ func TestCardsReplyRequiresTargetMessageOnCardThread(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&posted); err != nil {
 				t.Fatalf("decode cards reply body: %v", err)
 			}
+			if got := anyStringValue(posted["request_key"]); got != "reply-123" {
+				t.Errorf("request key = %q, want reply-123", got)
+			}
 			event, _ := posted["event"].(map[string]any)
 			payload, _ := event["payload"].(map[string]any)
 			if got := anyStringValue(payload["reply_to_event_id"]); got != "event_parent_123456" {
@@ -3886,7 +3889,7 @@ func TestCardsReplyRequiresTargetMessageOnCardThread(t *testing.T) {
 	writeDerivedAgentFixture(t, home, "agent-reply", `{"agent":"agent-reply","actor_id":"`+derivedActor+`","access_token":"token","access_token_expires_at":"2099-01-01T00:00:00Z"}`)
 	raw := runCLIForTest(t, home, nil, nil, []string{
 		"--json", "--base-url", server.URL, "--as", "agent-reply",
-		"cards", "reply", cardID, "--to", "event_parent_123456", "--body", "Reply from CLI",
+		"cards", "reply", cardID, "--to", "event_parent_123456", "--body", "Reply from CLI", "--request-key", "reply-123",
 	})
 	assertEnvelopeOK(t, raw)
 }

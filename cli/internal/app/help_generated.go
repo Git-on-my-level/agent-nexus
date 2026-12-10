@@ -609,6 +609,7 @@ var localHelperTopics = []localHelperTopic{
 			{Name: "--summary <text>", Description: "Optional short event summary."},
 			{Name: "--ref <typed-ref>", Description: "Additional typed ref, repeatable."},
 			{Name: "--actor-id <actor-id>", Description: "Actor id; defaults from the resolved agent when available."},
+			{Name: "--request-key <key>", Description: "Reuse this key with the same request to retry an uncertain write safely."},
 			{Name: "--dry-run", Description: "Validate and render the request without sending it."},
 		},
 	},

@@ -355,17 +355,6 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		return
 	}
 	addServerTiming(w, "event_append", appendStarted)
-	if typeValue == "message_posted" {
-		// Message receipts are ready when the append transaction returns. The
-		// transaction has already recorded projection invalidation durably.
-		if atomicReplay != nil {
-			writeJSON(w, atomicReplay.Status, atomicReplay.Response)
-		} else {
-			writeJSON(w, http.StatusCreated, hygiene.attach(map[string]any{"event": stored}))
-		}
-		notifyProjectionMaintainer(opts)
-		return
-	}
 	threadID := anyString(stored["thread_id"])
 	if typeValue == humanAttentionRequestedEventType {
 		withdrawSupersededAsk(r.Context(), opts, actorID, stored)
