@@ -11110,6 +11110,7 @@ export const commandRegistry: CommandSpec[] = [
             "acknowledged",
             "answered",
             "approved",
+            "declined",
             "denied",
             "needs_context",
             "rejected",

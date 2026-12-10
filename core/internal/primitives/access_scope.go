@@ -326,6 +326,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	add("dashboard_pins", "_row.principal_id="+("'"+strings.ReplaceAll(scope.ActorID, "'", "''")+"'"))
 	add("workspace_dashboard", denied("document", "_row.document_id"))
 	add("idempotency_replays", cleanJSON("_row.response_json"))
+	add("standing_ruling_withdrawals", cleanJSON("_row.record_json"))
 	for _, source := range resourceaccess.FilterOwnershipSources() {
 		if source.Table == "series_adapters" || source.Table == "ask_subscriptions" || source.Table == "ask_deliveries" {
 			continue // Custom projection below also filters shared freshness.

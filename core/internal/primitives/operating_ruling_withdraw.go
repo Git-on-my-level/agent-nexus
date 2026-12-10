@@ -130,6 +130,9 @@ func (s *Store) WithdrawOperatingRulingsAudited(ctx context.Context, actor strin
 		if _, err := tx.ExecContext(ctx, `UPDATE standing_rulings SET status='withdrawing' WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)); err != nil {
 			return err
 		}
+		if err := fillRulingMatchersQuery(ctx, tx, out); err != nil {
+			return err
+		}
 		withdrawnAt := now.UTC().Format(time.RFC3339Nano)
 		for _, r := range out {
 			if r.Status == "withdrawn" {
