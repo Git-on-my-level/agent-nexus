@@ -14,6 +14,12 @@ import (
 // Hydrate a page in one read. Preview examples inherit the original ask's
 // visibility, which can change after the preview was recorded.
 func (s *Store) fillRulingMatchers(ctx context.Context, rulings []OperatingRuling) error {
+	return fillRulingMatchersQuery(ctx, s.db, rulings)
+}
+
+func fillRulingMatchersQuery(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, rulings []OperatingRuling) error {
 	if len(rulings) == 0 {
 		return nil
 	}
@@ -24,7 +30,7 @@ func (s *Store) fillRulingMatchers(ctx context.Context, rulings []OperatingRulin
 		ids = append(ids, r.RulingID)
 	}
 	raw, _ := json.Marshal(ids)
-	rows, err := s.db.QueryContext(ctx, `SELECT m.ruling_id,m.predicates_json,m.regex,m.regex_field,m.effect,m.answer,m.mode,m.expires_at,
+	rows, err := q.QueryContext(ctx, `SELECT m.ruling_id,m.predicates_json,m.regex,m.regex_field,m.effect,m.answer,m.mode,m.expires_at,
 		CASE WHEN EXISTS(SELECT 1 FROM json_each(m.preview_json,'$.example_refs') ref
 			WHERE NOT EXISTS(SELECT 1 FROM events WHERE id=substr(ref.value,7) AND trashed_at IS NULL))
 		THEN json_remove(m.preview_json,'$.examples','$.example_refs') ELSE m.preview_json END

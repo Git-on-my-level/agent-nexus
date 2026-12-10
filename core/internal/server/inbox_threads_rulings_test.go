@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"agent-nexus-core/internal/primitives"
 )
@@ -248,5 +249,35 @@ func TestInboxThreadRulingHiddenFromReadersWithoutAccess(t *testing.T) {
 	hostStatus(t, status, 404, p)
 	if r, err := s.GetOperatingRulingByID(ctx, "R-20261129-01"); err != nil || r.Status != "proposed" {
 		t.Fatalf("stranger changed the ruling: %+v %v", r, err)
+	}
+	// F1: even if a human without board access withdraws a private proposal
+	// via /rulings/withdraw, the archived Inbox detail must still stay 404.
+	_, _ = hostHTTP(t, "POST", env.server.URL+"/rulings/withdraw", stranger.AccessToken, map[string]any{
+		"ruling_ids": []string{"R-20261129-01"}, "idempotency_key": "stranger-withdraw",
+	})
+	status, p = hostHTTP(t, "GET", env.server.URL+"/inbox/threads/"+id, stranger.AccessToken, nil)
+	hostStatus(t, status, 404, p)
+	if strings.Contains(fmt.Sprint(p), "Private ruling") || strings.Contains(fmt.Sprint(p), anyString(board["ref"])) {
+		t.Fatalf("withdrawn private proposal leaked to stranger: %v", p)
+	}
+	// F3: an authorized withdrawer still sees a matcher proposal's criteria.
+	matcherReq := reviewRulingBody("R-20261129-02")
+	matcherReq["topic"] = "matcher-archive"
+	matcherReq["title"] = "Matcher ruling"
+	matcherReq["body"] = "Inform the operator."
+	matcherReq["source_quote"] = "Send a notice for this."
+	matcherReq["matcher"] = map[string]any{
+		"predicates": []map[string]any{{"field": "topic", "op": "eq", "value": "alerts"}},
+		"effect":     "tell",
+		"expires_at": time.Now().UTC().AddDate(0, 0, 30).Format(time.RFC3339),
+	}
+	status, p = hostHTTP(t, "POST", env.server.URL+"/rulings/propose", owner.AccessToken, matcherReq)
+	hostStatus(t, status, 201, p)
+	status, p = hostHTTP(t, "POST", env.server.URL+"/inbox/threads/ruling:R-20261129-02/decide", owner.AccessToken, map[string]any{
+		"action": "withdraw_ruling", "request_key": "withdraw-matcher",
+	})
+	hostStatus(t, status, 200, p)
+	if !strings.Contains(fmt.Sprint(p), "Applies to asks matching:") {
+		t.Fatalf("withdrawn matcher proposal dropped matcher criteria: %v", p)
 	}
 }

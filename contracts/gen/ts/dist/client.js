@@ -11059,6 +11059,7 @@ export const commandRegistry = [
                         "acknowledged",
                         "answered",
                         "approved",
+                        "declined",
                         "denied",
                         "needs_context",
                         "rejected",

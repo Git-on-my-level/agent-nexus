@@ -11638,6 +11638,7 @@
               "acknowledged",
               "answered",
               "approved",
+              "declined",
               "denied",
               "needs_context",
               "rejected",

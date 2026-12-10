@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	contractenums "agent-nexus-contracts-go-client/enums"
+	"agent-nexus-core/internal/askmatcher"
 )
 
 const operatingRulingVisible = `(source_ask_id='' OR EXISTS(SELECT 1 FROM events e WHERE e.id=source_ask_id))`
@@ -61,17 +62,30 @@ func (s *Store) GetWithdrawnOperatingRuling(ctx context.Context, rulingID, actor
 		return OperatingRuling{}, err
 	}
 	var saved struct {
-		Question  string                    `json:"question"`
-		Scope     string                    `json:"scope"`
-		Topic     string                    `json:"topic"`
-		Body      string                    `json:"body"`
-		CreatedBy string                    `json:"created_by"`
-		CreatedAt string                    `json:"created_at"`
-		Relations []OperatingRulingRelation `json:"relations"`
+		Question    string                    `json:"question"`
+		Scope       string                    `json:"scope"`
+		Topic       string                    `json:"topic"`
+		Body        string                    `json:"body"`
+		CreatedBy   string                    `json:"created_by"`
+		CreatedAt   string                    `json:"created_at"`
+		SourceAskID string                    `json:"source_ask_id"`
+		Relations   []OperatingRulingRelation `json:"relations"`
+		Matcher     *askmatcher.Spec          `json:"matcher"`
 	}
-	_ = json.Unmarshal([]byte(record), &saved)
+	if err := json.Unmarshal([]byte(record), &saved); err != nil {
+		return OperatingRuling{}, ErrNotFound
+	}
+	if saved.SourceAskID != "" {
+		var visible int
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM events e WHERE e.id=?`, saved.SourceAskID).Scan(&visible); err != nil {
+			return OperatingRuling{}, err
+		}
+		if visible == 0 {
+			return OperatingRuling{}, ErrNotFound
+		}
+	}
 	return OperatingRuling{
-		OperatingRulingProposal: OperatingRulingProposal{RulingID: rulingID, Scope: saved.Scope, Topic: saved.Topic, Title: saved.Question, Body: saved.Body, Relations: saved.Relations},
+		OperatingRulingProposal: OperatingRulingProposal{RulingID: rulingID, Scope: saved.Scope, Topic: saved.Topic, Title: saved.Question, Body: saved.Body, Relations: saved.Relations, Matcher: saved.Matcher},
 		CreatedBy:               saved.CreatedBy, CreatedAt: saved.CreatedAt, Status: "withdrawn", DecidedBy: by, DecidedAt: at,
 	}, nil
 }

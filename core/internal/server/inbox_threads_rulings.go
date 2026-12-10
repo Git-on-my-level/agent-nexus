@@ -468,18 +468,3 @@ func handleDecideInboxRuling(w http.ResponseWriter, r *http.Request, opts handle
 	}
 	writeJSON(w, http.StatusOK, detail)
 }
-
-// inboxDBThreads drops ruling threads, which have no inbox_thread_state row
-// for the summary context's batched lookups.
-func inboxDBThreads(threads []primitives.InboxThreadState, rulings map[string]primitives.OperatingRuling) []primitives.InboxThreadState {
-	if len(rulings) == 0 {
-		return threads
-	}
-	out := make([]primitives.InboxThreadState, 0, len(threads))
-	for _, st := range threads {
-		if _, ok := rulings[st.ThreadID]; !ok {
-			out = append(out, st)
-		}
-	}
-	return out
-}
