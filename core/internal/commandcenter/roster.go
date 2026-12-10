@@ -1,7 +1,6 @@
 package commandcenter
 
 import (
-	"agent-nexus-core/internal/resourceaccess"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -9,6 +8,9 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"agent-nexus-core/internal/requesttiming"
+	"agent-nexus-core/internal/resourceaccess"
 )
 
 func wakeWebhooksEnabled() bool {
@@ -309,11 +311,15 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 		index[v.AgentID] = i
 	}
 	presenceQuery := `SELECT agent_id,current_card_ref,note,observed_at FROM agent_presence WHERE agent_id IN (SELECT value FROM json_each(?))`
+	endPresence := requesttiming.Phase(ctx, "roster_presence")
+	var presenceRowsRead int
+	defer func() { endPresence(); requesttiming.RecordRows(ctx, "roster_presence", presenceRowsRead) }()
 	rows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, presenceQuery, string(idJSON))
 	if e != nil {
 		return nil, false, e
 	}
 	for rows.Next() {
+		presenceRowsRead++
 		var id, at string
 		var card, note sql.NullString
 		if e = rows.Scan(&id, &card, &note, &at); e != nil {
@@ -330,17 +336,22 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	}
 	e = rows.Err()
 	rows.Close()
+	endPresence()
 	if e != nil {
 		return nil, false, e
 	}
 	runQuery := "SELECT " + runColumns + " FROM runs" + ` WHERE id IN (
  SELECT (SELECT id FROM runs r WHERE r.agent_id=j.value ORDER BY anx_timestamp_key(r.last_observed_at) DESC,r.id DESC LIMIT 1) FROM json_each(?) j
  UNION SELECT (SELECT id FROM runs r WHERE r.agent_id=j.value AND r.state NOT IN ('completed','failed','cancelled') AND r.liveness='alive' AND anx_timestamp_key(r.last_observed_at) BETWEEN anx_timestamp_key(?) AND anx_timestamp_key(?) ORDER BY anx_timestamp_key(r.last_observed_at) DESC,r.id DESC LIMIT 1) FROM json_each(?) j) ORDER BY anx_timestamp_key(last_observed_at) DESC`
+	endRuns := requesttiming.Phase(ctx, "roster_runs")
+	var runsRowsRead int
+	defer func() { endRuns(); requesttiming.RecordRows(ctx, "roster_runs", runsRowsRead) }()
 	runRows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, runQuery, string(idJSON), now.Add(-ActiveRunFreshness).Format(time.RFC3339Nano), now.Add(RunObservationFutureSkew).Format(time.RFC3339Nano), string(idJSON))
 	if e != nil {
 		return nil, false, e
 	}
 	for runRows.Next() {
+		runsRowsRead++
 		r, scanErr := readRun(runRows)
 		if scanErr != nil {
 			runRows.Close()
@@ -368,10 +379,14 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	}
 	e = runRows.Err()
 	runRows.Close()
+	endRuns()
 	if e != nil {
 		return nil, false, e
 	}
 	eventQuery := `SELECT actor_id,ts FROM events WHERE id IN (SELECT (SELECT id FROM events e WHERE e.actor_id=j.value ORDER BY anx_timestamp_key(e.ts) DESC,e.id DESC LIMIT 1) FROM json_each(?) j)`
+	endEvents := requesttiming.Phase(ctx, "roster_events")
+	var eventsRowsRead int
+	defer func() { endEvents(); requesttiming.RecordRows(ctx, "roster_events", eventsRowsRead) }()
 	rows, e = resourceaccess.NewDB(s.DB).QueryContext(ctx, eventQuery, string(actorJSON))
 	if e != nil {
 		return nil, false, e
@@ -381,6 +396,7 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 		actorIndex[v.ActorID] = i
 	}
 	for rows.Next() {
+		eventsRowsRead++
 		var id, at string
 		if e = rows.Scan(&id, &at); e != nil {
 			rows.Close()
@@ -392,6 +408,7 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	}
 	e = rows.Err()
 	rows.Close()
+	endEvents()
 	if e != nil {
 		return nil, false, e
 	}
@@ -429,12 +446,16 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	}
 	raw, _ := json.Marshal(refs)
 	cardQuery := `SELECT id,handle,title FROM cards WHERE id IN (SELECT value FROM json_each(?)) OR (handle IN (SELECT value FROM json_each(?)) AND handle IS NOT NULL AND trim(handle)<>'')`
+	endCards := requesttiming.Phase(ctx, "roster_cards")
+	var cardsRowsRead int
+	defer func() { endCards(); requesttiming.RecordRows(ctx, "roster_cards", cardsRowsRead) }()
 	cardRows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, cardQuery, string(raw), string(raw))
 	if e != nil {
 		return nil, false, e
 	}
 	cardTitles := map[string]string{}
 	for cardRows.Next() {
+		cardsRowsRead++
 		var id, handle, title string
 		if e = cardRows.Scan(&id, &handle, &title); e != nil {
 			cardRows.Close()
@@ -445,6 +466,7 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	}
 	e = cardRows.Err()
 	cardRows.Close()
+	endCards()
 	if e != nil {
 		return nil, false, e
 	}

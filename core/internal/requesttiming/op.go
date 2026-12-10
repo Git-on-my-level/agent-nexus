@@ -14,3 +14,12 @@ func Op(ctx context.Context) string {
 	}
 	return "unattributed"
 }
+
+func RecordRows(ctx context.Context, phase string, n int) {
+	if p, _ := ctx.Value(key{}).(*Phases); p != nil {
+		if p.Rows == nil {
+			p.Rows = make(map[string]int)
+		}
+		p.Rows[phase] += n
+	}
+}

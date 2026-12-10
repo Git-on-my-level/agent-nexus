@@ -1,11 +1,12 @@
 package server
 
 import (
-	"agent-nexus-core/internal/requesttiming"
 	"log/slog"
 	"net/http"
 	"sync/atomic"
 	"time"
+
+	"agent-nexus-core/internal/requesttiming"
 )
 
 var inboxSample atomic.Uint64
@@ -43,6 +44,6 @@ func timeResourceRequest(w http.ResponseWriter, r *http.Request, message string)
 		for k, d := range phases {
 			elapsed[k] = d.Microseconds()
 		}
-		slog.Info(message, "phase_counts", timing.Counts, "method", r.Method, "route", routeTemplate(r), "status", writer.status, "request_id", id, "duration_us", duration.Microseconds(), "phases_us", elapsed, "canceled", ctx.Err() != nil)
+		slog.Info(message, "phase_rows", timing.Rows, "phase_counts", timing.Counts, "method", r.Method, "route", routeTemplate(r), "status", writer.status, "request_id", id, "duration_us", duration.Microseconds(), "phases_us", elapsed, "canceled", ctx.Err() != nil)
 	}
 }

@@ -3,6 +3,9 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"strconv"
+
+	"agent-nexus-core/internal/requesttiming"
 )
 
 // migration is one ordered schema step. The runner owns the ledger write; a
@@ -20,4 +23,20 @@ type migration struct {
 	// resources before the next bounded phase.
 	BetweenChunks func(ctx context.Context, db *sql.DB) error
 	Verify        func(ctx context.Context, tx *sql.Tx) error
+}
+
+// Verifiers are shared by the legacy ledger and the fenced ledger. Decorate
+// the static catalog once so both report the same version-specific phases.
+func init() {
+	for i := range migrations {
+		verify := migrations[i].Verify
+		if verify == nil {
+			continue
+		}
+		phase := "verify_migration_" + strconv.Itoa(migrations[i].Version)
+		migrations[i].Verify = func(ctx context.Context, tx *sql.Tx) error {
+			defer requesttiming.StartupPhase(ctx, phase)()
+			return verify(ctx, tx)
+		}
+	}
 }

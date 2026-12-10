@@ -13,6 +13,7 @@ import (
 
 	"agent-nexus-core/internal/actors"
 	"agent-nexus-core/internal/auth"
+	"agent-nexus-core/internal/loopstats"
 )
 
 type principalContextKey struct{}
@@ -84,6 +85,7 @@ func handleIssueAuthToken(w http.ResponseWriter, r *http.Request, opts handlerOp
 			return
 		}
 		opts.agentChanges.publish()
+		loopstats.TokenIssued("host_assertion")
 		writeJSON(w, http.StatusOK, hostAssertionResponse(agent, issued))
 		return
 	case "refresh_token":
@@ -162,6 +164,7 @@ func handleIssueAuthToken(w http.ResponseWriter, r *http.Request, opts handlerOp
 		return
 	}
 
+	loopstats.TokenIssued(strings.TrimSpace(req.GrantType))
 	writeJSON(w, http.StatusOK, map[string]any{"tokens": tokens})
 }
 
@@ -259,6 +262,7 @@ func exchangeWorkspaceGrant(w http.ResponseWriter, r *http.Request, opts handler
 		}
 		return
 	}
+	loopstats.TokenIssued(grant.grantType)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"agent":  agent,
 		"tokens": issuedTokens,

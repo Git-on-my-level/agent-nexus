@@ -235,6 +235,8 @@ func handleAgents(w http.ResponseWriter, r *http.Request, opts handlerOptions) {
 		return
 	}
 	if r.URL.Path == "/agents" && r.Method == http.MethodGet {
+		w, r, finish := timeResourceRequest(w, r, "agents request")
+		defer finish()
 		v, e := opts.runStore.Roster(r.Context(), time.Now().UTC())
 		if e != nil {
 			writeError(w, 500, "internal_error", "failed to load roster")

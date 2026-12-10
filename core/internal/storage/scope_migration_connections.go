@@ -6,12 +6,15 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sync"
 	"sync/atomic"
+	"time"
 
+	"agent-nexus-core/internal/loopstats"
 	"agent-nexus-core/internal/resourceaccess"
 )
 
@@ -172,6 +175,21 @@ func (c *scopeConnection) Close() error {
 	return c.closeErr
 }
 func (c *scopeConnection) BeginTx(ctx context.Context, options driver.TxOptions) (driver.Tx, error) {
+	if options.ReadOnly {
+		return c.begin(ctx, options)
+	}
+	start := time.Now()
+	tx, err := c.begin(ctx, options)
+	acquired := time.Now()
+	wait := acquired.Sub(start)
+	loopstats.AddPhase(ctx, "writer_wait", wait)
+	if err != nil {
+		logSlowWrite(ctx, wait, 0, "begin_error", log.Printf)
+		return nil, err
+	}
+	return &timedWrite{Tx: tx, ctx: ctx, acquired: acquired, wait: wait}, nil
+}
+func (c *scopeConnection) begin(ctx context.Context, options driver.TxOptions) (driver.Tx, error) {
 	if conn, ok := c.Conn.(driver.ConnBeginTx); ok {
 		tx, err := conn.BeginTx(ctx, options)
 		if err == nil && options.ReadOnly && c.lease.health != nil {

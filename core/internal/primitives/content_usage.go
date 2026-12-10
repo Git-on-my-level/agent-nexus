@@ -1,11 +1,14 @@
 package primitives
 
 import (
-	"agent-nexus-core/internal/contentusage"
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
+
+	"agent-nexus-core/internal/contentusage"
+	"agent-nexus-core/internal/requesttiming"
 )
 
 // Bill canonical row values, not SQLite allocation, indexes, WAL, FTS,
@@ -15,21 +18,34 @@ var contentUsageTables = contentusage.Tables()
 
 const contentUsageCacheTTL = 30 * time.Second
 
+// A measured scan can round to zero milliseconds.
+const noUsageScan time.Duration = -1
+
 func (s *Store) databaseContentUsageBytes(ctx context.Context) (int64, error) {
 	// Preserve blob-only behavior for stores without database accounting.
 	if strings.TrimSpace(s.dbPath) == "" {
 		return 0, nil
 	}
-	if _, scoped := accessScopeFrom(ctx); scoped {
-		// Never share canonical totals with readers or cache authorization decisions.
+	var lockWait time.Duration
+	scan := noUsageScan
+	defer func() { logUsageScan(ctx, lockWait, scan, log.Printf) }()
+	measure := func() (int64, error) {
+		start := time.Now()
+		defer func() { scan = time.Since(start) }()
 		return s.measureDatabaseContentUsageBytes(ctx)
 	}
+	if _, scoped := accessScopeFrom(ctx); scoped {
+		// Never share canonical totals with readers or cache authorization decisions.
+		return measure()
+	}
+	start := time.Now()
 	s.contentUsageMu.Lock()
+	lockWait = time.Since(start)
 	defer s.contentUsageMu.Unlock()
 	if !s.contentUsageAt.IsZero() && time.Since(s.contentUsageAt) < contentUsageCacheTTL {
 		return s.contentUsageBytes, nil
 	}
-	bytes, err := s.measureDatabaseContentUsageBytes(ctx)
+	bytes, err := measure()
 	if err != nil {
 		return 0, err
 	}
@@ -84,4 +100,15 @@ func (s *Store) measureDatabaseContentUsageBytes(ctx context.Context) (int64, er
 		return 0, fmt.Errorf("sum canonical content: %w", err)
 	}
 	return bytes, nil
+}
+
+func logUsageScan(ctx context.Context, wait, scan time.Duration, print func(string, ...any)) {
+	if wait <= 100*time.Millisecond && scan <= 100*time.Millisecond {
+		return
+	}
+	if scan == noUsageScan {
+		print("usage_scan lock_wait_ms=%d caller=%s", wait.Milliseconds(), requesttiming.Op(ctx))
+	} else {
+		print("usage_scan lock_wait_ms=%d scan_ms=%d caller=%s", wait.Milliseconds(), scan.Milliseconds(), requesttiming.Op(ctx))
+	}
 }
