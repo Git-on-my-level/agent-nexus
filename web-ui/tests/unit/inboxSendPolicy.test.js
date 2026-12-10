@@ -10,6 +10,7 @@ import {
 import { createSendJournal } from "../../src/lib/inboxThreadSend.js";
 import {
   KEY,
+  WS,
   fakeCore,
   flush,
   makeStore,
@@ -124,6 +125,47 @@ describe("inbox sends follow the policy", () => {
     await picked;
     expect(core.client.decide).toHaveBeenCalledTimes(1);
     expect(store.pending[KEY("a")]).toBeUndefined();
+    expect(await journal.pending("scope")).toEqual([]);
+  });
+
+  it("does not send a decision again while that send is still in flight", async () => {
+    const { core, store } = await onThread();
+    const ack = Promise.withResolvers();
+    const decide = core.client.decide.getMockImplementation();
+    core.client.decide.mockImplementationOnce((...args) =>
+      ack.promise.then(() => decide(...args)),
+    );
+    const picked = store.actions.pick(KEY("a"), proposal, 0, {
+      label: "Ship to 5%",
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(core.client.decide).toHaveBeenCalledTimes(1);
+
+    // Leaving Inbox and coming back mounts the shell again. The store, and
+    // this POST, are still here; recover must not replay the same key.
+    await store.actions.recover();
+    expect(core.client.decide).toHaveBeenCalledTimes(1);
+
+    ack.resolve();
+    await picked;
+    expect(core.client.decide).toHaveBeenCalledTimes(1);
+    expect(await store.journal.pending("scope")).toEqual([]);
+  });
+
+  it("still recovers a decision that no send has in flight", async () => {
+    const { core, store, journal } = await onThread();
+    const createdAt = store.now();
+    await journal.record("scope", {
+      action: "decide",
+      workspaceKey: WS,
+      threadId: "a",
+      body: { request_key: "decide-key", response_text: "Ship to 5%" },
+      createdAt,
+      holdUntil: createdAt,
+    });
+    await store.actions.recover();
+    expect(core.client.decide).toHaveBeenCalledTimes(1);
+    expect(core.client.decide.mock.calls[0][1].request_key).toBe("decide-key");
     expect(await journal.pending("scope")).toEqual([]);
   });
 

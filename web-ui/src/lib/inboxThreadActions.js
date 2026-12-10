@@ -41,6 +41,13 @@ const SENT_PATCH = Object.freeze({
 export function createInboxActions(store) {
   /** key -> AbortController for a held send */
   const holds = new Map();
+  /**
+   * request_key of a POST this store has started and not finished. The store
+   * survives leaving Inbox, and a decision never enters `holds` (its journal
+   * `holdUntil` is already due), so `recover` on the next mount would send
+   * that same key again while this POST is still outstanding.
+   */
+  const sendingKeys = new Set();
 
   const scopeOf = (workspaceKey) => store.workspace(workspaceKey)?.scope ?? "";
 
@@ -161,6 +168,7 @@ export function createInboxActions(store) {
       store.banner = bannerFor("sending", store.banner);
     const fromMailbox = store.rowByKey(job.key)?.mailbox ?? store.mailbox;
     const epoch = store.beginWrite(job.key);
+    if (id) sendingKeys.add(id);
     try {
       const detail = await sendWithRetry(() => {
         if (epoch !== store.epoch || store.disposed)
@@ -215,6 +223,7 @@ export function createInboxActions(store) {
       });
       return null;
     } finally {
+      if (id) sendingKeys.delete(id);
       store.finishWrite(epoch);
     }
   }
@@ -566,8 +575,16 @@ export function createInboxActions(store) {
         }
         const t = rec.threadId;
         const key = rowKey(ws.key, t);
-        // Never race ahead of an active Undo hold window in this or another tab.
-        if (holds.has(key) || (rec.holdUntil && store.now() < rec.holdUntil)) {
+        const id = rec.body?.request_key || rec.target;
+        // An Undo hold is journaled, so another tab waits it out too. A POST
+        // already running here is not in `holds` when the send is a decision:
+        // it leaves at once and its holdUntil is already due. Leave that
+        // record until the POST settles, so a remount keeps the same key.
+        if (
+          holds.has(key) ||
+          sendingKeys.has(id) ||
+          (rec.holdUntil && store.now() < rec.holdUntil)
+        ) {
           continue;
         }
         const send = {
@@ -579,7 +596,6 @@ export function createInboxActions(store) {
         if (!send) continue;
         const text =
           rec.body?.body || rec.body?.note || rec.body?.response_text || "";
-        const id = rec.body?.request_key || rec.target;
         const ageMs =
           typeof rec.createdAt === "number"
             ? store.now() - rec.createdAt

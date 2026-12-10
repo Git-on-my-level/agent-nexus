@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { nextPaint } from "../helpers/pageReady.js";
 import { installWorkspaceApi } from "../helpers/workspaceApiMock.js";
 
 /**
@@ -90,9 +91,20 @@ test("a changed query discards the old query's late pages", async ({
   await box.fill("beta");
   await box.press("Enter");
   await expect(page.getByText("Beta plan")).toBeVisible();
+  const lateAlpha = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      /\/docs\/search(\?|$)/.test(`${url.pathname}${url.search}`) &&
+      url.searchParams.get("q") === "alpha" &&
+      url.searchParams.get("cursor") === "1"
+    );
+  });
   release("alpha");
-  // Let the late alpha page land; it must not reach the list.
-  await page.waitForTimeout(300);
+  // The late page has arrived. A leaked row would be painted by the next
+  // frame; its absence then is the drop.
+  const late = await lateAlpha;
+  await late.finished();
+  await nextPaint(page);
   await expect(page.getByText("Alpha late page")).toHaveCount(0);
   await expect(page.getByText("Alpha plan")).toHaveCount(0);
   await expect(page.getByText("Beta plan")).toBeVisible();
