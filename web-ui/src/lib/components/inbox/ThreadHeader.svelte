@@ -119,6 +119,7 @@
             class="text-btn"
             type="button"
             data-action="retry-delivery"
+            title={wait.retryHint}
             onclick={() => void actions.retryDelivery(row.key)}
             >{wait.retry}</button
           >

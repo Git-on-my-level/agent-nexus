@@ -217,6 +217,7 @@
       {entry}
       {now}
       {open}
+      {subject}
       recommendationOnOption={options.some((o) => o.recommended)}
       {organizationSlug}
       {workspaceSlug}
