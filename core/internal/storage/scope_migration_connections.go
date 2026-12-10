@@ -22,6 +22,7 @@ import (
 // Tie the OS lease to driver connection lifetimes as well as the DB owner, so
 // a still-usable old transaction prevents a second server from being admitted.
 type scopeProcessLease struct {
+	health *walPublisher
 	mu     sync.Mutex
 	file   *os.File
 	refs   int
@@ -190,7 +191,11 @@ func (c *scopeConnection) BeginTx(ctx context.Context, options driver.TxOptions)
 }
 func (c *scopeConnection) begin(ctx context.Context, options driver.TxOptions) (driver.Tx, error) {
 	if conn, ok := c.Conn.(driver.ConnBeginTx); ok {
-		return conn.BeginTx(ctx, options)
+		tx, err := conn.BeginTx(ctx, options)
+		if err == nil && options.ReadOnly && c.lease.health != nil {
+			tx = c.lease.health.track(ctx, tx)
+		}
+		return tx, err
 	}
 	if options.ReadOnly || options.Isolation != 0 {
 		return nil, errors.New("unsupported transaction options")

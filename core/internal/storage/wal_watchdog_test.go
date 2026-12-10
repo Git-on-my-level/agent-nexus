@@ -153,7 +153,7 @@ func TestSQLiteMaintenanceConfigDisabledSkipsTuning(t *testing.T) {
 		if config.enabled {
 			t.Fatal("watchdog should be disabled")
 		}
-		if config.interval != defaultWALWatchdogInterval || config.warnBytes != defaultWALWarnBytes {
+		if config.interval != 0 || config.warnBytes != defaultWALWarnBytes {
 			t.Fatalf("disabled watchdog parsed tuning values: %#v", config)
 		}
 		if config.journalSizeLimit != 5678 {

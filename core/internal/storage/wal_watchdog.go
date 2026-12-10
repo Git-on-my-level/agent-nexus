@@ -114,6 +114,7 @@ func loadSQLiteMaintenanceConfig() (sqliteMaintenanceConfig, error) {
 	// Tuning values only matter while the watchdog runs. A disabled watchdog
 	// must not block workspace initialization on an invalid tuning value.
 	if !config.enabled {
+		config.interval = 0
 		return config, nil
 	}
 	if value, ok := os.LookupEnv("ANX_SQLITE_WAL_WATCHDOG_INTERVAL"); ok {
@@ -212,6 +213,7 @@ type walCheckpointExecutor interface {
 }
 
 type walWatchdog struct {
+	health       *walPublisher
 	db           *sql.DB
 	walPath      string
 	config       sqliteMaintenanceConfig
@@ -261,6 +263,9 @@ func (w *Workspace) startWALWatchdog(config sqliteMaintenanceConfig, databasePat
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	watchdog := newWALWatchdog(w.db, databasePath+"-wal", config)
+	if w.processLock != nil {
+		watchdog.health = w.processLock.health
+	}
 	watchdog.cancel = cancel
 	watchdog.done = make(chan struct{})
 	w.walWatchdog = watchdog
@@ -291,6 +296,11 @@ func (w *walWatchdog) tick(ctx context.Context) {
 			w.reclaimIncremental(ctx)
 		}
 	}()
+	walBytes := int64(-1)
+	passive := unknownCheckpoint()
+	if w.health != nil {
+		defer func() { w.health.publish(walBytes, passive, w.consecutive) }()
+	}
 	executor, err := w.openExecutor(ctx)
 	if err != nil {
 		w.recordFailure(ctx)
@@ -299,13 +309,15 @@ func (w *walWatchdog) tick(ctx context.Context) {
 	defer func() {
 		_ = executor.Close(ctx)
 	}()
-	walBytes, err := w.statWAL()
+	walBytes, err = w.statWAL()
 	if err != nil {
+		walBytes = -1
 		w.recordFailure(ctx)
 		return
 	}
-	passive, err := executor.Passive(ctx)
+	passive, err = executor.Passive(ctx)
 	if err != nil {
+		passive = unknownCheckpoint()
 		w.recordFailure(ctx)
 		return
 	}

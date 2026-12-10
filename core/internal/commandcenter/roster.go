@@ -102,17 +102,15 @@ func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args 
 	return out, rows.Err()
 }
 func (s SQLIdentities) ResolveAgent(ctx context.Context, id string) (Identity, error) {
-	all, e := s.ListAgents(ctx)
-	if e != nil {
-		return Identity{}, e
-	}
 	id = strings.TrimPrefix(id, "actor:")
-	for _, v := range all {
-		if v.AgentID == id || v.ActorID == id || v.Handle == id {
-			return v, nil
-		}
+	all, err := s.listAgentsWhere(ctx, ` AND (a.id=? OR a.actor_id=? OR a.username=? COLLATE BINARY)`, []any{id, id, id}, "a.username", 1)
+	if err != nil {
+		return Identity{}, err
 	}
-	return Identity{}, ErrNotFound
+	if len(all) == 0 {
+		return Identity{}, ErrNotFound
+	}
+	return all[0], nil
 }
 func str(v any) string { s, _ := v.(string); return s }
 
@@ -312,17 +310,11 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 		out[i].LastUsedAt, out[i].ArchivedAt, out[i].ArchivedReason = stringPtr(v.LastUsedAt), stringPtr(v.ArchivedAt), stringPtr(v.ArchivedReason)
 		index[v.AgentID] = i
 	}
-	// Each source is scanned once. No per-agent event query is performed.
-	presenceQuery := `SELECT agent_id,current_card_ref,note,observed_at FROM agent_presence`
-	presenceArgs := []any{}
-	if limit > 0 {
-		presenceQuery += ` WHERE agent_id IN (SELECT value FROM json_each(?))`
-		presenceArgs = append(presenceArgs, string(idJSON))
-	}
+	presenceQuery := `SELECT agent_id,current_card_ref,note,observed_at FROM agent_presence WHERE agent_id IN (SELECT value FROM json_each(?))`
 	endPresence := requesttiming.Phase(ctx, "roster_presence")
 	var presenceRowsRead int
 	defer func() { endPresence(); requesttiming.RecordRows(ctx, "roster_presence", presenceRowsRead) }()
-	rows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, presenceQuery, presenceArgs...)
+	rows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, presenceQuery, string(idJSON))
 	if e != nil {
 		return nil, false, e
 	}
@@ -348,19 +340,13 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	if e != nil {
 		return nil, false, e
 	}
-	runQuery := "SELECT " + runColumns + " FROM runs"
-	runArgs := []any{}
-	if limit > 0 {
-		runQuery += ` WHERE id IN (
+	runQuery := "SELECT " + runColumns + " FROM runs" + ` WHERE id IN (
  SELECT (SELECT id FROM runs r WHERE r.agent_id=j.value ORDER BY anx_timestamp_key(r.last_observed_at) DESC,r.id DESC LIMIT 1) FROM json_each(?) j
- UNION SELECT (SELECT id FROM runs r WHERE r.agent_id=j.value AND r.state NOT IN ('completed','failed','cancelled') AND r.liveness='alive' AND anx_timestamp_key(r.last_observed_at) BETWEEN anx_timestamp_key(?) AND anx_timestamp_key(?) ORDER BY anx_timestamp_key(r.last_observed_at) DESC,r.id DESC LIMIT 1) FROM json_each(?) j)`
-		runArgs = append(runArgs, string(idJSON), now.Add(-ActiveRunFreshness).Format(time.RFC3339Nano), now.Add(RunObservationFutureSkew).Format(time.RFC3339Nano), string(idJSON))
-	}
-	runQuery += ` ORDER BY anx_timestamp_key(last_observed_at) DESC`
+ UNION SELECT (SELECT id FROM runs r WHERE r.agent_id=j.value AND r.state NOT IN ('completed','failed','cancelled') AND r.liveness='alive' AND anx_timestamp_key(r.last_observed_at) BETWEEN anx_timestamp_key(?) AND anx_timestamp_key(?) ORDER BY anx_timestamp_key(r.last_observed_at) DESC,r.id DESC LIMIT 1) FROM json_each(?) j) ORDER BY anx_timestamp_key(last_observed_at) DESC`
 	endRuns := requesttiming.Phase(ctx, "roster_runs")
 	var runsRowsRead int
 	defer func() { endRuns(); requesttiming.RecordRows(ctx, "roster_runs", runsRowsRead) }()
-	runRows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, runQuery, runArgs...)
+	runRows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, runQuery, string(idJSON), now.Add(-ActiveRunFreshness).Format(time.RFC3339Nano), now.Add(RunObservationFutureSkew).Format(time.RFC3339Nano), string(idJSON))
 	if e != nil {
 		return nil, false, e
 	}
@@ -397,16 +383,11 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	if e != nil {
 		return nil, false, e
 	}
-	eventQuery := `SELECT actor_id,ts FROM (SELECT actor_id,ts,ROW_NUMBER() OVER (PARTITION BY actor_id ORDER BY anx_timestamp_key(ts) DESC,id DESC) AS row_number FROM events) WHERE row_number=1`
-	eventArgs := []any{}
-	if limit > 0 {
-		eventQuery = `SELECT actor_id,ts FROM events WHERE id IN (SELECT (SELECT id FROM events e WHERE e.actor_id=j.value ORDER BY anx_timestamp_key(e.ts) DESC,e.id DESC LIMIT 1) FROM json_each(?) j)`
-		eventArgs = append(eventArgs, string(actorJSON))
-	}
+	eventQuery := `SELECT actor_id,ts FROM events WHERE id IN (SELECT (SELECT id FROM events e WHERE e.actor_id=j.value ORDER BY anx_timestamp_key(e.ts) DESC,e.id DESC LIMIT 1) FROM json_each(?) j)`
 	endEvents := requesttiming.Phase(ctx, "roster_events")
 	var eventsRowsRead int
 	defer func() { endEvents(); requesttiming.RecordRows(ctx, "roster_events", eventsRowsRead) }()
-	rows, e = resourceaccess.NewDB(s.DB).QueryContext(ctx, eventQuery, eventArgs...)
+	rows, e = resourceaccess.NewDB(s.DB).QueryContext(ctx, eventQuery, string(actorJSON))
 	if e != nil {
 		return nil, false, e
 	}
@@ -457,23 +438,18 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 			}
 		}
 	}
-	cardQuery := `SELECT id,handle,title FROM cards`
-	cardArgs := []any{}
-	if limit > 0 {
-		refs := []string{}
-		for _, v := range out {
-			if v.CurrentCardRef != nil {
-				refs = append(refs, strings.TrimPrefix(*v.CurrentCardRef, "card:"))
-			}
+	refs := []string{}
+	for _, v := range out {
+		if v.CurrentCardRef != nil {
+			refs = append(refs, strings.TrimPrefix(*v.CurrentCardRef, "card:"))
 		}
-		raw, _ := json.Marshal(refs)
-		cardQuery += ` WHERE id IN (SELECT value FROM json_each(?)) OR (handle IN (SELECT value FROM json_each(?)) AND handle IS NOT NULL AND trim(handle)<>'')`
-		cardArgs = append(cardArgs, string(raw), string(raw))
 	}
+	raw, _ := json.Marshal(refs)
+	cardQuery := `SELECT id,handle,title FROM cards WHERE id IN (SELECT value FROM json_each(?)) OR (handle IN (SELECT value FROM json_each(?)) AND handle IS NOT NULL AND trim(handle)<>'')`
 	endCards := requesttiming.Phase(ctx, "roster_cards")
 	var cardsRowsRead int
 	defer func() { endCards(); requesttiming.RecordRows(ctx, "roster_cards", cardsRowsRead) }()
-	cardRows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, cardQuery, cardArgs...)
+	cardRows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, cardQuery, string(raw), string(raw))
 	if e != nil {
 		return nil, false, e
 	}
@@ -603,23 +579,15 @@ func (s *Store) openAsksLimit(ctx context.Context, limit int, ids, identities st
 	return out, rows.Err()
 }
 func (s *Store) AgentDetail(ctx context.Context, id string, now time.Time) (Detail, error) {
-	all, e := s.Roster(ctx, now)
+	identity, e := s.Identities.ResolveAgent(ctx, strings.TrimPrefix(id, "actor:"))
 	if e != nil {
 		return Detail{}, e
 	}
-	id = strings.TrimPrefix(id, "actor:")
-	var d Detail
-	found := false
-	for _, v := range all {
-		if v.ID == id || v.ActorID == id || v.Handle == id {
-			d.Agent = v
-			found = true
-			break
-		}
+	summaries, _, e := s.enrichRoster(ctx, now, []Identity{identity}, 1, false, false, false)
+	if e != nil {
+		return Detail{}, e
 	}
-	if !found {
-		return Detail{}, ErrNotFound
-	}
+	d := Detail{Agent: summaries[0]}
 	d.RecentCards = []map[string]any{}
 	d.RecentRuns = []Run{}
 	d.OpenAsks = []OpenAsk{}

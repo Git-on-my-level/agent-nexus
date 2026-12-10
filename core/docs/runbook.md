@@ -100,7 +100,17 @@ responsible, because SQLite does not expose reader identities. TRUNCATE is
 conditional and best-effort, so a pinned WAL may persist until the responsible
 reader finishes or disconnects.
 
-Setting `ANX_SQLITE_WAL_WATCHDOG=false` disables the worker and ignores the
+Each tick atomically replaces `logs/wal-health.json` and updates the
+`sqlite_wal` section of `GET /ops/health` from the same observation.
+`boot_id` identifies the serving process. On Linux it combines the PID namespace
+link and process start ticks. Check `observed_at`, `interval_seconds` and
+`pinned_consecutive` before acting on a pin. Negative checkpoint counters
+indicate startup or a failed observation. `oldest_read_snapshot_seconds` and
+`oldest_read_snapshot_op` describe the oldest tracked core read transaction
+at that tick. External SQLite readers are invisible to this diagnostic.
+
+Setting `ANX_SQLITE_WAL_WATCHDOG=false` publishes `interval_seconds: 0`,
+disables the worker and ignores the
 watchdog tuning values (interval, warn bytes, pinned runs and truncate busy
 timeout), even if they are invalid. The journal size limit and connection-pool
 limits are not watchdog tuning: `ANX_SQLITE_JOURNAL_SIZE_LIMIT_BYTES`,

@@ -71,7 +71,7 @@ type handlerOptions struct {
 	beforeGrantConsume  func()
 	workspaceID         string
 	readinessChecks     []namedReadinessCheck
-	opsHealthSections   map[string]OpsHealthSectionFunc
+	opsHealthSections   map[string]func(context.Context) any
 	secretsStore        *secrets.Store
 	workspaceAccessMode string
 }
@@ -94,15 +94,19 @@ func WithReadinessCheck(name string, code string, message string, check HealthCh
 }
 
 func WithOpsHealthSection(name string, fn OpsHealthSectionFunc) HandlerOption {
+	return WithOpsHealthValue(name, fn)
+}
+
+func WithOpsHealthValue[T any](name string, fn func(context.Context) T) HandlerOption {
 	return func(opts *handlerOptions) {
 		name = strings.TrimSpace(name)
 		if name == "" || fn == nil {
 			return
 		}
 		if opts.opsHealthSections == nil {
-			opts.opsHealthSections = make(map[string]OpsHealthSectionFunc)
+			opts.opsHealthSections = make(map[string]func(context.Context) any)
 		}
-		opts.opsHealthSections[name] = fn
+		opts.opsHealthSections[name] = func(ctx context.Context) any { return fn(ctx) }
 	}
 }
 
