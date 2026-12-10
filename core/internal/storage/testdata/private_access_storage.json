@@ -232,7 +232,7 @@
     "../primitives/mutation_replay.go:*Store:executeWithReplayStatus": "1bfd8afdbfe44493ef346de1e927dad0f2f4b345d9e253af79f175230c976e9b",
     "../primitives/operating_ruling_inbox.go:*Store:CountProposedOperatingRulings": "d53f9a1011a648eeab98eedb0e9639d26bdcef8050b72d0b573c81e0a9f81a2a",
     "../primitives/operating_ruling_inbox.go:*Store:GetOperatingRulingByID": "84b4d829361bcc8d3af6666907e17ddf340346f879864549017fafaa72f535c4",
-    "../primitives/operating_ruling_inbox.go:*Store:GetWithdrawnOperatingRuling": "f5680b8ace695b9bc0697f337eefad37b4a90d2b160678932fa1eff7f1de02be",
+    "../primitives/operating_ruling_inbox.go:*Store:GetWithdrawnOperatingRuling": "091dafb1d109e1bfaf4e3782f5283031fb0e1abb883665bfa9335b0f4e2c7a9e",
     "../primitives/operating_ruling_inbox.go:*Store:ListProposedOperatingRulings": "b49d7e282db2cf533400ef5dfdc8888bfe555faaaf3731f882e9038d23e1a528",
     "../primitives/operating_ruling_inbox.go:*Store:proposedOperatingRulingIDs": "7c5d7812c4103369c17c7ae4a5286221ef6440405f2efb35505dc5c716dcfafd",
     "../primitives/operating_ruling_withdraw.go:*Store:WithdrawOperatingRulings": "972dfbe0347e33e5cb275484c46a8a0c1a0e59f87fad11b103f255da552d2318",
