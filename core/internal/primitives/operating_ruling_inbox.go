@@ -66,6 +66,9 @@ func (s *Store) GetWithdrawnOperatingRuling(ctx context.Context, rulingID, actor
 		Scope       string                    `json:"scope"`
 		Topic       string                    `json:"topic"`
 		Body        string                    `json:"body"`
+		SourceQuote string                    `json:"source_quote"`
+		Source      string                    `json:"source"`
+		Aliases     []string                  `json:"aliases"`
 		CreatedBy   string                    `json:"created_by"`
 		CreatedAt   string                    `json:"created_at"`
 		SourceAskID string                    `json:"source_ask_id"`
@@ -85,8 +88,12 @@ func (s *Store) GetWithdrawnOperatingRuling(ctx context.Context, rulingID, actor
 		}
 	}
 	return OperatingRuling{
-		OperatingRulingProposal: OperatingRulingProposal{RulingID: rulingID, Scope: saved.Scope, Topic: saved.Topic, Title: saved.Question, Body: saved.Body, Relations: saved.Relations, Matcher: saved.Matcher},
-		CreatedBy:               saved.CreatedBy, CreatedAt: saved.CreatedAt, Status: "withdrawn", DecidedBy: by, DecidedAt: at,
+		OperatingRulingProposal: OperatingRulingProposal{
+			RulingID: rulingID, Scope: saved.Scope, Topic: saved.Topic, Title: saved.Question, Body: saved.Body,
+			SourceQuote: saved.SourceQuote, Source: saved.Source, Aliases: saved.Aliases,
+			Relations: saved.Relations, Matcher: saved.Matcher,
+		},
+		CreatedBy: saved.CreatedBy, CreatedAt: saved.CreatedAt, Status: "withdrawn", DecidedBy: by, DecidedAt: at,
 	}, nil
 }
 
