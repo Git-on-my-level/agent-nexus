@@ -5,6 +5,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -162,6 +163,12 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 			opts.routeObserver(stream.Prefix+sub, classify)
 		}
 		stream.Mount(mux, sub, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if opts.streamShutdown != nil {
+				ctx, cancel := context.WithCancel(r.Context())
+				stop := context.AfterFunc(opts.streamShutdown, cancel)
+				defer func() { stop(); cancel() }()
+				r = r.WithContext(ctx)
+			}
 			w = &faultResponseWriter{ResponseWriter: w, r: r, started: time.Now()}
 			requirement := enrichRouteMutationPolicy(r, classify(r))
 			if !enforceRouteAccess(w, r, opts, requirement) {

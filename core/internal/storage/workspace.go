@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"agent-nexus-core/internal/storagecodec"
 
@@ -184,7 +186,13 @@ func (w *Workspace) Ping(ctx context.Context) error {
 	return w.db.PingContext(ctx)
 }
 
-func (w *Workspace) Close() error {
+func (w *Workspace) Close() error { return w.close(nil) }
+
+// CloseServing finishes a serving process with a best-effort WAL truncate.
+// Other workspace handles may belong to tools running beside a serving core.
+func (w *Workspace) CloseServing(ctx context.Context) error { return w.close(ctx) }
+
+func (w *Workspace) close(ctx context.Context) error {
 	if w == nil || w.db == nil {
 		return nil
 	}
@@ -192,6 +200,13 @@ func (w *Workspace) Close() error {
 		if w.walWatchdog != nil {
 			w.walWatchdog.cancel()
 			<-w.walWatchdog.done
+		}
+		if ctx != nil {
+			checkpointCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			if err := w.finalCheckpoint(checkpointCtx); err != nil {
+				log.Printf("shutdown checkpoint incomplete: %v", err)
+			}
+			cancel()
 		}
 		w.closeErr = w.db.Close()
 		if w.processLock != nil {
@@ -226,4 +241,19 @@ func sqliteDSNWithJournalLimit(databasePath string, journalSizeLimit int64) stri
 	query.Set("_txlock", "immediate")
 	dsn.RawQuery = query.Encode()
 	return dsn.String()
+}
+
+func (w *Workspace) finalCheckpoint(ctx context.Context) error {
+	conn, err := w.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	deadline, _ := ctx.Deadline()
+	e := sqliteWALCheckpointExecutor{conn: conn, truncateBusyTimeout: max(0, min(time.Until(deadline), time.Second))}
+	defer e.Close(ctx)
+	result, err := e.TruncateCheckpoint(ctx)
+	if err == nil && result.busy != 0 {
+		return fmt.Errorf("checkpoint busy: %d of %d frames checkpointed", result.checkpointedFrames, result.logFrames)
+	}
+	return err
 }

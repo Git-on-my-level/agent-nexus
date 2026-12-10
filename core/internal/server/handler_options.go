@@ -4,6 +4,7 @@
 package server
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 type HandlerOption func(*handlerOptions)
 
 type handlerOptions struct {
+	streamShutdown                 context.Context
 	reportPanels                   *reportPanelCache
 	readAdmission                  *readAdmission
 	routeObserver                  func(string, routeAccessClassifier)
@@ -332,4 +334,8 @@ func newWorkspaceGrantPrincipalRateLimiter(limits RouteRateLimits) *routeRateLim
 	limiter.maxKeys = defaultWorkspaceGrantPrincipalMaxKeys
 	limiter.failClosedWhenFull = true
 	return limiter
+}
+
+func WithStreamShutdown(ctx context.Context) HandlerOption {
+	return func(opts *handlerOptions) { opts.streamShutdown = ctx }
 }
