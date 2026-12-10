@@ -7462,7 +7462,14 @@ paths:
         Appends a message. A human reply wakes the target agent (to_actor_id, else the
         thread owner agent) plus any mention_actor_ids and moves the thread to waiting; it never
         resolves the thread. An agent reply moves the thread to inbox (needs the human) unless
-        resolve is true, which moves it to done.
+        resolve is true, which moves it to done. On ruling:<ruling_id> (a proposed operating
+        ruling) a human reply asks the proposing agent (or to_actor_id) a clarifying question:
+        the first reply starts a backing thread with subject_ref ruling:<ruling_id>, later replies
+        append to it, and the response is the ruling thread, still open for Confirm ruling or
+        Withdraw proposal, with the conversation after the proposal. While that conversation is
+        open, ruling:<ruling_id> is listed once, in its mailbox, with its turn and delivery;
+        deciding the ruling resolves it. A decided ruling answers 409; an agent answers 403 and
+        replies on the backing thread instead.
       tags: [inbox]
       x-anx-surface: projection
       x-anx-command-id: inbox.threads.reply
@@ -7642,6 +7649,7 @@ paths:
       summary: Snooze or unsnooze an inbox thread
       description: >
         until moves the thread to snoozed until that time; null returns it to inbox. Lists move expired snoozes back to inbox on read.
+        On ruling:<ruling_id> it snoozes the ruling's open conversation; a proposal without one answers 400.
       tags: [inbox]
       x-anx-surface: projection
       x-anx-command-id: inbox.threads.snooze
@@ -14653,13 +14661,13 @@ components:
         target_host: { type: string }
         started_at: { type: string }
         run_id: { type: string }
-        reason: { type: string }
+        reason: { type: string, description: "Why the state needs attention. For failure_reason runtime_auth_failed it reads \"<agent> on <host> needs sign-in\"." }
         wakeup_id: { type: string, description: "Latest wake queued for the owner by this thread." }
         wake_status: { type: string, enum: [requested, claimed, completed, failed] }
         finished_at: { type: string, description: "When the latest wake completed or failed." }
         stale_at: { type: string, description: "When a claimed wake with no result reads as stalled." }
-        failure_reason: { type: string }
-        retryable: { type: boolean, description: "Rerouting to the same owner retries delivery with a fresh wake." }
+        failure_reason: { type: string, description: "Code the host bridge reported for a failed wake: runtime_unavailable (never started), runtime_failed (exited with an error), runtime_auth_failed (the runtime is not signed in) or runtime_config_failed (the runtime refused its setup, such as an untrusted directory). Other values may appear." }
+        retryable: { type: boolean, description: "Rerouting to the same owner retries delivery with a fresh wake. False for runtime_auth_failed and runtime_config_failed, which need a human on that host first." }
 
     InboxThreadCounts:
       type: object

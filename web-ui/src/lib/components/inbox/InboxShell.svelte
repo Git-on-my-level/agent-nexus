@@ -90,6 +90,37 @@
   let searchInput = $state(null);
   let composerInput = $state(null);
   let reader = $state(null);
+  let root = $state(null);
+  let dockH = $state(0);
+
+  // Toasts sit above the reply dock, never over Send or its shortcut hint:
+  // the dock's live height is published as `--dock-h` on the root.
+  $effect(() => {
+    if (!root || typeof ResizeObserver !== "function") return;
+    let dock = null;
+    const sizer = new ResizeObserver(() => {
+      dockH = dock?.isConnected ? dock.offsetHeight : 0;
+    });
+    const find = () => {
+      const next = root.querySelector(".composer-dock");
+      if (next === dock) return;
+      if (dock) sizer.unobserve(dock);
+      dock = next;
+      if (dock) sizer.observe(dock);
+      else dockH = 0;
+    };
+    const watcher = new MutationObserver(find);
+    watcher.observe(root, { childList: true, subtree: true });
+    find();
+    return () => {
+      watcher.disconnect();
+      sizer.disconnect();
+    };
+  });
+  // On phones the dock is on screen only while a thread is open.
+  const dockShown = $derived(
+    dockH > 0 && (!ui.mobile || (store.reading && Boolean(store.selectedRow))),
+  );
 
   const overlayOpen = $derived(Boolean(store.modal || ui.menu || store.drawer));
   // Elapsed timers are client arithmetic from started_at: tick every second
@@ -237,6 +268,8 @@
 
 <div
   class="nx"
+  bind:this={root}
+  style:--dock-h={dockShown ? `${dockH}px` : null}
   class:is-mobile={ui.mobile}
   class:is-reading={ui.mobile && store.reading && Boolean(store.selectedRow)}
   class:is-rail-open={ui.mobile && store.railOpen}

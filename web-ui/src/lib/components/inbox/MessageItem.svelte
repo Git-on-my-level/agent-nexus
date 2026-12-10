@@ -131,8 +131,11 @@
             onclick={onRetry}
             >{pending.expired ? "Retry as new" : "Retry"}</button
           >{/if}
-        {#if onEdit}<button class="text-btn" type="button" onclick={onEdit}
-            >Edit</button
+        <!-- An uncertain send may have landed: editing would re-post it. -->
+        {#if onEdit && !pending.uncertain}<button
+            class="text-btn"
+            type="button"
+            onclick={onEdit}>Edit</button
           >{/if}
       {/if}
     </div>

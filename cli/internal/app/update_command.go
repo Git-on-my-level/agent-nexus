@@ -431,7 +431,7 @@ Behavior:
   - update status stays offline; help, local maintenance and dry runs do not trigger binary updates
   - resolves the latest GitHub release, falling back to its public redirect when the API is rate-limited
   - downloads the matching release archive for the current OS/arch and replaces the current binary
-  - reminds managed bridge users to rerun anx bridge install
+  - restarts a running host bridge onto the new binary; otherwise prints the restart command (bridge_restart)
 
 Examples:
   anx update --check

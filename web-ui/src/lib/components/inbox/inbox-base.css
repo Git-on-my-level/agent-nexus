@@ -581,7 +581,8 @@
 .nx .toast {
   position: absolute;
   left: 50%;
-  bottom: var(--space-24);
+  /* Above the reply dock (`--dock-h`, set by InboxShell) when one is open. */
+  bottom: max(var(--space-24), calc(var(--dock-h, 0px) + var(--space-12)));
   transform: translateX(-50%);
   z-index: var(--z-toast);
   display: flex;

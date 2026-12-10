@@ -1,10 +1,12 @@
 // Proposed operating rulings in the threaded Inbox. A row of standing_rulings
 // with status 'proposed' is projected as a virtual thread "ruling:<id>": it
-// is listed in a human's inbox mailbox, opens as a thread whose single
-// proposal offers Confirm or Withdraw, and is decided through the same
-// /inbox/threads/{id}/decide route. The ruling row stays the only record;
-// no inbox_thread_state row is written. Per list request: one bounded seek of
-// at most InboxThreadCountCap proposals (with their visibility check).
+// is listed in a human's inbox mailbox, opens as a thread whose proposal
+// offers Confirm or Withdraw, and is decided through the same
+// /inbox/threads/{id}/decide route. The ruling row stays the record of the
+// proposal; a clarifying conversation lives on a backing thread (see
+// inbox_threads_ruling_backing.go). Per list request: one bounded seek of at
+// most InboxThreadCountCap proposals (with their visibility check) and one
+// batched backing-thread lookup.
 
 package server
 
@@ -26,7 +28,6 @@ type inboxRulingStore interface {
 	GetOperatingRulingByID(context.Context, string) (primitives.OperatingRuling, error)
 	GetWithdrawnOperatingRuling(context.Context, string, string) (primitives.OperatingRuling, error)
 	ListProposedOperatingRulings(context.Context, int) ([]primitives.OperatingRuling, error)
-	CountProposedOperatingRulings(context.Context) (int, error)
 	ConfirmOperatingRuling(context.Context, string, string, primitives.OperatingRulingDecision, time.Time) (primitives.OperatingRuling, error)
 	WithdrawOperatingRulings(context.Context, string, bool, []string, time.Time) ([]primitives.OperatingRuling, error)
 }
@@ -116,16 +117,7 @@ func inboxRulingState(r primitives.OperatingRuling) primitives.InboxThreadState 
 
 // inboxRulingSummary is the InboxThreadSummary for a ruling thread.
 func inboxRulingSummary(sc inboxSummaryContext, r primitives.OperatingRuling, st primitives.InboxThreadState) map[string]any {
-	out := sc.summary(st)
-	out["ref"] = st.ThreadID
-	out["subject_item"] = map[string]any{"ref": st.ThreadID, "title": inboxRulingTitle(r), "state": r.Status, "owner": ""}
-	if r.Status == "proposed" {
-		out["open_proposal"] = map[string]any{
-			"inbox_item_id": st.ThreadID, "kind": "ruling_proposal", "title": inboxRulingTitle(r), "execution_mode": "core_action",
-			"proposals": []string{"Confirm ruling", "Withdraw proposal"},
-		}
-	}
-	return out
+	return inboxRulingOverlay(sc.summary(st), r)
 }
 
 func inboxRulingMatches(r primitives.OperatingRuling, f primitives.InboxThreadListFilter) bool {
@@ -149,7 +141,10 @@ type inboxRulingPage struct {
 	threads []primitives.InboxThreadState
 	next    string
 	rulings map[string]primitives.OperatingRuling
-	count   int
+	// backed maps a page row that is a ruling's open backing thread to the
+	// ruling it is listed as.
+	backed map[string]primitives.OperatingRuling
+	count  int
 }
 
 // mergeInboxRulings merges visible proposals into one inbox-mailbox page.
@@ -210,17 +205,33 @@ func inboxFinalBefore(a, b primitives.InboxThreadState) bool {
 }
 
 // loadInboxRulingPage adds a human reader's visible proposals to a list page
-// and returns their count for counts.inbox.
-func loadInboxRulingPage(ctx context.Context, rs inboxRulingStore, f primitives.InboxThreadListFilter, dbThreads []primitives.InboxThreadState, dbNext string, limit int) (inboxRulingPage, error) {
-	if mailbox := strings.TrimSpace(f.Mailbox); mailbox != "" && mailbox != "inbox" {
-		n, err := rs.CountProposedOperatingRulings(ctx)
-		return inboxRulingPage{threads: dbThreads, next: dbNext, count: n}, err
-	}
+// and returns the count of those it adds to counts.inbox. A proposal with an
+// open backing thread is listed once, as that thread's row in its mailbox
+// (page.backed), and is already counted there.
+func loadInboxRulingPage(ctx context.Context, rs inboxRulingStore, store any, f primitives.InboxThreadListFilter, dbThreads []primitives.InboxThreadState, dbNext string, limit int) (inboxRulingPage, error) {
 	all, err := rs.ListProposedOperatingRulings(ctx, primitives.InboxThreadCountCap)
 	if err != nil {
 		return inboxRulingPage{}, err
 	}
-	return mergeInboxRulings(f, all, dbThreads, dbNext, limit)
+	links, err := inboxRulingLinks(ctx, store, f.ReaderActorID, all)
+	if err != nil {
+		return inboxRulingPage{}, err
+	}
+	unlinked := make([]primitives.OperatingRuling, 0, len(all))
+	backed := map[string]primitives.OperatingRuling{}
+	for _, r := range all {
+		if link, ok := links[inboxRulingPrefix+r.RulingID]; ok {
+			backed[link.ThreadID] = r
+			continue
+		}
+		unlinked = append(unlinked, r)
+	}
+	if mailbox := strings.TrimSpace(f.Mailbox); mailbox != "" && mailbox != "inbox" {
+		return inboxRulingPage{threads: dbThreads, next: dbNext, backed: backed, count: len(unlinked)}, nil
+	}
+	page, err := mergeInboxRulings(f, unlinked, dbThreads, dbNext, limit)
+	page.backed = backed
+	return page, err
 }
 
 // findInboxRuling reads a ruling the reader can see, or the archived copy of
@@ -340,18 +351,33 @@ func loadInboxRulingDetail(ctx context.Context, opts handlerOptions, rs inboxRul
 		return nil, err
 	}
 	st := inboxRulingState(r)
+	conversation, err := loadInboxRulingConversation(ctx, opts, reader, rulingID)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC()
 	people := append([]string{}, st.Participants...)
 	if r.RevokedBy != "" {
 		people = append(people, stripActorID(r.RevokedBy))
 	}
+	people = append(people, conversation.actors...)
 	roster := loadInboxRoster(ctx, opts, now, people, nil)
 	roster.loadNames(ctx, opts, people)
 	sc := inboxSummaryContext{roster: roster, parents: map[string]string{}, subjects: map[string]primitives.InboxSubjectCard{}, now: now}
+	summary := inboxRulingSummary(sc, r, st)
+	ids := append([]string{}, st.Participants...)
+	if b := conversation.state; b != nil {
+		ids = append(ids, b.Participants...)
+		if store, ok := opts.primitiveStore.(inboxThreadStore); ok && r.Status == "proposed" && b.Mailbox != "done" {
+			summary = inboxRulingBackedSummary(newInboxSummaryContext(ctx, opts, store, reader, []primitives.InboxThreadState{*b}, roster, now), r, *b)
+		}
+	}
 	participants := []map[string]any{}
-	for _, p := range st.Participants {
+	for _, p := range uniqueServerStrings(ids) {
 		participants = append(participants, roster.actor(p))
 	}
+	entries := inboxRulingEntries(r, st, roster)
+	entries = append(append(entries[:1:1], conversation.entries(roster)...), entries[1:]...)
 	var resolvedBy any
 	if st.ResolvedBy != "" {
 		resolvedBy = roster.actor(st.ResolvedBy)
@@ -362,8 +388,8 @@ func loadInboxRulingDetail(ctx context.Context, opts handlerOptions, rs inboxRul
 		"ruling_proposal": r.JSON(),
 	}
 	return map[string]any{
-		"thread": inboxRulingSummary(sc, r, st), "participants": participants, "summary_text": "", "resolved_at": st.ResolvedAt,
-		"resolved_by": resolvedBy, "child_threads": []map[string]any{}, "entries": inboxRulingEntries(r, st, roster),
+		"thread": summary, "participants": participants, "summary_text": "", "resolved_at": st.ResolvedAt,
+		"resolved_by": resolvedBy, "child_threads": []map[string]any{}, "entries": entries,
 		"context": subject, "agents": roster.recipients(),
 	}, nil
 }
@@ -383,8 +409,9 @@ func handleGetInboxRulingThread(w http.ResponseWriter, r *http.Request, opts han
 }
 
 // handleInboxRulingAction serves POST /inbox/threads/ruling:{id}/{action}.
-// read is a no-op (a proposal stays unread until decided); decide confirms
-// or withdraws; every other action is refused.
+// read marks the ruling's conversation (a proposal without one stays unread
+// until decided); reply asks a clarifying question; snooze hides an open
+// conversation; decide confirms or withdraws; every other action is refused.
 func handleInboxRulingAction(w http.ResponseWriter, r *http.Request, opts handlerOptions, threadID, action string) {
 	rs, ok := opts.primitiveStore.(inboxRulingStore)
 	if !ok || opts.primitiveStore == nil {
@@ -402,11 +429,21 @@ func handleInboxRulingAction(w http.ResponseWriter, r *http.Request, opts handle
 			writeInboxThreadError(w, r, err, "failed to read ruling thread")
 			return
 		}
+		if err := markInboxRulingRead(r.Context(), opts, inboxReader(r), rulingID, req.Unread); err != nil {
+			writeInboxThreadError(w, r, err, "failed to mark ruling thread")
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"thread_id": threadID, "unread": req.Unread})
+	case "reply":
+		handleReplyInboxRuling(w, r, opts, rs, rulingID)
+	case "snooze":
+		handleTransitionInboxRuling(w, r, opts, rs, rulingID, "snooze")
+	case "reroute":
+		handleTransitionInboxRuling(w, r, opts, rs, rulingID, "reroute")
 	case "decide":
 		handleDecideInboxRuling(w, r, opts, rs, rulingID)
 	default:
-		writeError(w, http.StatusBadRequest, "invalid_request", "a ruling proposal is decided with Confirm ruling or Withdraw proposal")
+		writeError(w, http.StatusBadRequest, "invalid_request", "a ruling proposal is discussed with a reply and decided with Confirm ruling or Withdraw proposal")
 	}
 }
 
