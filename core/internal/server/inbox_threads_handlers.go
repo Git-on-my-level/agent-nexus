@@ -163,10 +163,11 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 	endUnsnooze()
 	reader := inboxReader(r)
 	endList := primitives.InboxPhase(r.Context(), "list")
-	threads, next, err := store.ListInboxThreads(r.Context(), primitives.InboxThreadListFilter{
+	filter := primitives.InboxThreadListFilter{
 		ReaderActorID: reader, Mailbox: query.Get("mailbox"), Query: query.Get("q"), Filter: query.Get("filter"),
 		SubjectRef: query.Get("subject_ref"), Limit: limit, Cursor: query.Get("cursor"),
-	})
+	}
+	threads, next, err := store.ListInboxThreads(r.Context(), filter)
 	endList()
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to list inbox threads")
@@ -178,6 +179,20 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to count inbox threads")
 		return
+	}
+	// A human's inbox also lists proposed operating rulings as ruling:<id>
+	// threads (see inbox_threads_rulings.go).
+	dbThreads, rulings := threads, map[string]primitives.OperatingRuling{}
+	if rs, ok := inboxRulingsForReader(r, opts); ok {
+		endRulings := primitives.InboxPhase(r.Context(), "rulings")
+		page, err := loadInboxRulingPage(r.Context(), rs, filter, threads, next, limit)
+		endRulings()
+		if err != nil {
+			writeInboxThreadError(w, r, err, "failed to list ruling proposals")
+			return
+		}
+		threads, next, rulings = page.threads, page.next, page.rulings
+		counts["inbox"] = min(counts["inbox"]+page.count, primitives.InboxThreadCountCap)
 	}
 	endSettings := primitives.InboxPhase(r.Context(), "settings")
 	settings, err := store.GetInboxSettings(r.Context())
@@ -206,9 +221,20 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 	endRoster()
 	counts["waiting_active"] = roster.waitingActive(waitingByOwner)
 	endSummaries := primitives.InboxPhase(r.Context(), "summaries")
-	sc := newInboxSummaryContext(r.Context(), opts, store, reader, threads, roster, now)
+	sc := newInboxSummaryContext(r.Context(), opts, store, reader, inboxDBThreads(dbThreads, rulings), roster, now)
+	if len(rulings) > 0 {
+		creators := []string{}
+		for _, ruling := range rulings {
+			creators = append(creators, stripActorID(ruling.CreatedBy))
+		}
+		sc.roster.loadNames(r.Context(), opts, creators)
+	}
 	out := make([]map[string]any, 0, len(threads))
 	for _, st := range threads {
+		if ruling, ok := rulings[st.ThreadID]; ok {
+			out = append(out, inboxRulingSummary(sc, ruling, st))
+			continue
+		}
 		out = append(out, sc.summary(st))
 	}
 	endSummaries()
@@ -224,6 +250,10 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 }
 
 func handleGetInboxThread(w http.ResponseWriter, r *http.Request, opts handlerOptions, threadID string) {
+	if isInboxRulingThread(threadID) {
+		handleGetInboxRulingThread(w, r, opts, threadID)
+		return
+	}
 	store, ok := requireInboxThreadStore(w, opts)
 	if !ok {
 		return

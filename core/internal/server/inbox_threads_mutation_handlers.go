@@ -209,6 +209,10 @@ func handleInboxThreadAction(w http.ResponseWriter, r *http.Request, opts handle
 	if !ok {
 		return
 	}
+	if isInboxRulingThread(threadID) {
+		handleInboxRulingAction(w, r, opts, threadID, action)
+		return
+	}
 	if action == "decide" {
 		handleDecideInboxThread(w, r, opts, store, threadID)
 		return
