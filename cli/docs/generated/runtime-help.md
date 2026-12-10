@@ -3347,6 +3347,7 @@ Inputs:
   - body `event.provenance.notes` (string)
   - body `event.ref` (typed_ref)
   - body `event.thread_ref` (string)
+  - body `request_key` (string)
   Enum values: event.type (strict): agent_notification_dismissed, agent_notification_read, attention_feedback, board_created, board_updated, card_archived, card_created, card_lease_acquired, card_lease_expired, card_lease_released, card_lease_renewed, card_moved, card_resolved, card_trashed, card_updated, curation_receipt, curation_suggested, document_created, document_restored, document_revised, document_trashed, exception_raised, human_attention_reopened, human_attention_requested, human_attention_responded, human_attention_retired, human_attention_retirement_audited, human_attention_revised, human_attention_withdrawn, inbox_thread_forked, inbox_thread_reopened, inbox_thread_rerouted, inbox_thread_resolved, inbox_thread_snoozed, initiative_moved, initiative_promoted, initiative_retired, message_posted, receipt_added, review_completed, run_recorded, topic_archived, topic_created, topic_restored, topic_trashed, topic_updated
 
 Common authoring types:
@@ -7646,6 +7647,7 @@ Flags:
   --summary <text>             Optional short event summary.
   --ref <typed-ref>            Additional typed ref, repeatable.
   --actor-id <actor-id>        Actor id; defaults from the resolved agent when available.
+  --request-key <key>          Reuse this key with the same request to retry an uncertain write safely.
   --dry-run                    Validate and render the request without sending it.
 
 
@@ -7665,7 +7667,7 @@ Local Help: cards messages
 - Kind: `local helper`
 - Side effect class: `read_only`
 - Summary: List message_posted events from a Card conversation.
-- Composition: Fetches the Card, then reads its backing thread timeline and filters to ordinary messages. Use `cards timeline` when you need lifecycle events too.
+- Composition: With a positive --max-events limit and without trash filters, fetches message pages from the server. Use `cards timeline` for expanded history.
 - JSON body: Fetches the Card backing thread and returns an `events.list`-style filtered timeline slice with card metadata.
 - Examples:
   - `anx cards messages card:implement-login`
@@ -7710,6 +7712,7 @@ Flags:
   --summary <text>             Optional short event summary.
   --ref <typed-ref>            Additional typed ref, repeatable.
   --actor-id <actor-id>        Actor id; defaults from the resolved agent when available.
+  --request-key <key>          Reuse this key with the same request to retry an uncertain write safely.
   --dry-run                    Validate and render the request without sending it.
 
 

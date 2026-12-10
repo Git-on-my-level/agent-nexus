@@ -1860,6 +1860,10 @@ export const commandRegistry: CommandSpec[] = [
         {
           "name": "event.thread_ref",
           "type": "string"
+        },
+        {
+          "name": "request_key",
+          "type": "string"
         }
       ]
     },
@@ -8625,6 +8629,10 @@ export const commandRegistry: CommandSpec[] = [
         {
           "name": "event.thread_ref",
           "type": "string"
+        },
+        {
+          "name": "request_key",
+          "type": "string"
         }
       ]
     },
@@ -13701,6 +13709,10 @@ export const commandRegistry: CommandSpec[] = [
         },
         {
           "name": "event.thread_ref",
+          "type": "string"
+        },
+        {
+          "name": "request_key",
           "type": "string"
         }
       ]

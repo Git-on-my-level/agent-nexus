@@ -1809,6 +1809,10 @@ export const commandRegistry = [
                 {
                     "name": "event.thread_ref",
                     "type": "string"
+                },
+                {
+                    "name": "request_key",
+                    "type": "string"
                 }
             ]
         },
@@ -8574,6 +8578,10 @@ export const commandRegistry = [
                 {
                     "name": "event.thread_ref",
                     "type": "string"
+                },
+                {
+                    "name": "request_key",
+                    "type": "string"
                 }
             ]
         },
@@ -13650,6 +13658,10 @@ export const commandRegistry = [
                 },
                 {
                     "name": "event.thread_ref",
+                    "type": "string"
+                },
+                {
+                    "name": "request_key",
                     "type": "string"
                 }
             ]

@@ -570,6 +570,7 @@ var localHelperTopics = []localHelperTopic{
 			{Name: "--summary <text>", Description: "Optional short event summary."},
 			{Name: "--ref <typed-ref>", Description: "Additional typed ref, repeatable."},
 			{Name: "--actor-id <actor-id>", Description: "Actor id; defaults from the resolved agent when available."},
+			{Name: "--request-key <key>", Description: "Reuse this key with the same request to retry an uncertain write safely."},
 			{Name: "--dry-run", Description: "Validate and render the request without sending it."},
 		},
 	},
@@ -577,7 +578,7 @@ var localHelperTopics = []localHelperTopic{
 		Path:        "cards messages",
 		Summary:     "List message_posted events from a Card conversation.",
 		JSONShape:   "Fetches the Card backing thread and returns an `events.list`-style filtered timeline slice with card metadata.",
-		Composition: "Fetches the Card, then reads its backing thread timeline and filters to ordinary messages. Use `cards timeline` when you need lifecycle events too.",
+		Composition: "With a positive --max-events limit and without trash filters, fetches message pages from the server. Use `cards timeline` for expanded history.",
 		Examples: []string{
 			"anx cards messages card:implement-login",
 			"anx cards messages card:implement-login --max-events 5 --mine",
@@ -608,6 +609,7 @@ var localHelperTopics = []localHelperTopic{
 			{Name: "--summary <text>", Description: "Optional short event summary."},
 			{Name: "--ref <typed-ref>", Description: "Additional typed ref, repeatable."},
 			{Name: "--actor-id <actor-id>", Description: "Actor id; defaults from the resolved agent when available."},
+			{Name: "--request-key <key>", Description: "Reuse this key with the same request to retry an uncertain write safely."},
 			{Name: "--dry-run", Description: "Validate and render the request without sending it."},
 		},
 	},
@@ -1085,7 +1087,9 @@ Loop (stable):
 Setup: anx integrations list; anx help enroll|tokens|secrets|adapters|bridge; anx doctor; anx install skill --path ./SKILL.md
 Scripts: anx api <operationId|command-id> [--param k=v] [--json-body <json>]
 Help: anx help onboarding; anx help <command>; anx help --all
-Global flags: --json, --base-url, --workspace, --as, --timeout`) + "\n"
+Global flags: --json, --base-url, --workspace, --as, --timeout
+Exit 6 indicates a transport or service failure, including outcome_unknown after a write may have landed.
+Exit 8 indicates a request or wait timeout. Inspect the JSON error code for the specific failure.`) + "\n"
 }
 
 func (a *App) rootUsageTextAll() string {

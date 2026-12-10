@@ -17,6 +17,7 @@ import (
 )
 
 func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptions) {
+	started := time.Now()
 	if opts.primitiveStore == nil {
 		writeError(w, http.StatusServiceUnavailable, "primitives_unavailable", "primitives store is not configured")
 		return
@@ -162,6 +163,8 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 
 	}
 
+	appendStarted := time.Now()
+	addServerTiming(w, "event_prepare", started)
 	var stored map[string]any
 	var atomicReplay *primitives.IdempotencyReplay
 	atomicEvent := typeValue == "message_posted" && strings.TrimSpace(req.RequestKey) != ""
@@ -351,6 +354,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to append event")
 		return
 	}
+	addServerTiming(w, "event_append", appendStarted)
 	threadID := anyString(stored["thread_id"])
 	if typeValue == humanAttentionRequestedEventType {
 		withdrawSupersededAsk(r.Context(), opts, actorID, stored)

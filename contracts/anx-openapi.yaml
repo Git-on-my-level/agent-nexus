@@ -14365,6 +14365,9 @@ components:
       type: object
       properties:
         event: { $ref: '#/components/schemas/EventCreateInput' }
+        request_key:
+          type: string
+          description: Optional actor-scoped replay key. For message_posted events, the event and replay receipt commit atomically. Reuse the original key and request body until the result is confirmed. A different request body using the same key returns 409.
       required: [event]
 
     AskEvidence:
