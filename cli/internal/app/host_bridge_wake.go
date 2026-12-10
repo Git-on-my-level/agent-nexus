@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -25,6 +26,19 @@ type runtimeWakeReceipt struct {
 	State    string `json:"state"`
 	Instance string `json:"instance"`
 	Wake     string `json:"wake"`
+	// Failure is the wake failure code reported to core for a failed run.
+	Failure string `json:"failure,omitempty"`
+}
+
+// runtimeFailureCode separates a runtime that never started (missing binary,
+// unusable working directory, launcher setup) from one that ran and exited
+// non-zero, so the inbox can tell the human which one happened.
+func runtimeFailureCode(err error) string {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return "runtime_failed"
+	}
+	return "runtime_unavailable"
 }
 
 func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir string, r hostbridge.Runtime, item map[string]any, workers chan struct{}, timeout time.Duration) error {
@@ -164,7 +178,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 			return ctx.Err()
 		}
 		if e != nil {
-			receipt.State = "failed"
+			receipt.State, receipt.Failure = "failed", runtimeFailureCode(e)
 		} else {
 			receipt.State = "delivered"
 		}
@@ -175,7 +189,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 	action := "complete"
 	if receipt.State == "failed" {
 		action = "fail"
-		body["error"] = "runtime_failed"
+		body["error"] = firstNonEmpty(receipt.Failure, "runtime_failed")
 	}
 	if receipt.State == "acknowledged" {
 		return nil

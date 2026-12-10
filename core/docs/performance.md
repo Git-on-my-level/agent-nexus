@@ -2809,3 +2809,22 @@ its own total. Without `agents=all`, `agent_q` is ignored and the response is
 unchanged. The browser debounces `agent_q` by 200ms and sends it only after the
 unfiltered roster reported `agents_truncated`.
 `TestRecipientRosterPageSearchesAndCounts` covers the filter and count.
+
+### Inbox delivery wake status
+
+`GET /inbox/threads` and `GET /inbox/threads/{thread_id}` add one batched read
+per page (`InboxThreadWakes`) for the page's waiting threads with an owner, at
+most 100. For each thread it seeks `inbox_thread_state` by primary key, then
+seeks `idx_agent_wakeups_thread_trigger_created` on the anchor thread,
+range-bounded to wakes created since the inbox thread began, for the owner's
+newest wake whose trigger event is on this inbox thread (one
+`inbox_thread_entries` primary-key probe per candidate), keeping one row.
+`created_at` is `time.RFC3339Nano`, which omits trailing fractional zeros, so
+that bounded range is ordered by a fixed-width nanosecond key (one temp
+B-tree) instead of raw text. Work is O(page threads × wakes on that anchor
+since the thread opened); nothing grows with the workspace. The delivery
+projection is in-memory. Wake claim, complete and fail publish the existing
+`/stream/agents` change signal, so open inboxes refetch instead of polling;
+elapsed timers tick client-side from `started_at`.
+`TestInboxThreadWakesUsesIndexes` pins the plan (index range, no table scans,
+only that order-by sorter).

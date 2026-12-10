@@ -190,6 +190,7 @@
         name: parseAgentIdentity(row.owner_agent ?? {}).name,
         host: shortHost(row.owner_agent?.host),
         since: wait.since,
+        waking: Boolean(wait.waking),
       }}
     />
   {/if}

@@ -149,7 +149,7 @@
     aria-label="Thread list"
     aria-busy={store.loading}
   >
-    {#if store.loading && !store.loaded}
+    {#if store.loading && !rows.length}
       {#each [0, 1, 2, 3, 4] as i (i)}<div
           class="skeleton-row"
           aria-hidden="true"

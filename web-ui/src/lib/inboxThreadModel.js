@@ -137,18 +137,35 @@ export function deadlineCue(decideBy, now = Date.now()) {
   return { text: `due ${when}`, tone: t - now < DAY ? "warn" : "" };
 }
 
+/** Human text for a wake failure code a host bridge reported. */
+const WAKE_FAILURES = {
+  runtime_unavailable: "the agent runtime could not start",
+  runtime_failed: "the agent run exited with an error",
+};
+
+export function wakeFailureText(reason) {
+  const code = text(reason);
+  return WAKE_FAILURES[code] || code || "delivery failed";
+}
+
 /**
- * Whose move it is while a thread waits on an agent.
- * @returns {{ dot: string, row: string, head: string, tone: string, since: number }}
+ * Whose move it is while a thread waits on an agent. `retry` names the
+ * same-owner reroute action ("Retry" or "Nudge") when core marks the wake
+ * retryable; `waking` is a requested wake not yet claimed by an online owner.
+ * A running wake past its `stale_at` reads as stalled locally, so a dead
+ * bridge shows without a refetch.
+ * @returns {{ dot: string, row: string, head: string, tone: string, since: number, retry?: string, waking?: boolean }}
  */
 export function waitState(thread, now = Date.now()) {
   const owner = thread?.owner_agent;
+  const delivery = thread?.delivery ?? {};
   const name = agentLabel(owner);
-  const host = text(thread?.delivery?.target_host || owner?.host);
-  const state = text(thread?.delivery?.state);
-  const started = ms(
-    thread?.delivery?.started_at || owner?.active_run?.started_at,
-  );
+  const host = text(delivery.target_host || owner?.host);
+  let state = text(delivery.state);
+  const started = ms(delivery.started_at || owner?.active_run?.started_at);
+  const staleAt = ms(delivery.stale_at);
+  if (state === "running" && Number.isFinite(staleAt) && now > staleAt)
+    state = "stalled";
   if (state === "running" || (!state && owner?.active_run)) {
     const since = Number.isFinite(started) ? started : now;
     return {
@@ -159,13 +176,43 @@ export function waitState(thread, now = Date.now()) {
       since,
     };
   }
+  if (state === "stalled")
+    return {
+      dot: "is-danger",
+      row: "no result from host",
+      head: `No result from ${host || name}`,
+      tone: "danger",
+      since: 0,
+      retry: "Retry",
+    };
+  if (state === "idle")
+    return {
+      dot: "is-ring",
+      row: "finished without replying",
+      head: `${name} finished without replying`,
+      tone: "warn",
+      since: 0,
+      retry: "Nudge",
+    };
   if (state === "failed")
     return {
       dot: "is-danger",
       row: "delivery failed",
-      head: `Could not reach ${name}`,
+      head: delivery.failure_reason
+        ? `Could not reach ${name}: ${wakeFailureText(delivery.failure_reason)}`
+        : `Could not reach ${name}`,
       tone: "danger",
       since: 0,
+      ...(delivery.retryable ? { retry: "Retry" } : {}),
+    };
+  if (delivery.wake_status === "requested" && owner?.wake_state === "online")
+    return {
+      dot: "is-live",
+      row: "waking",
+      head: `Waking ${name}`,
+      tone: "ok",
+      since: 0,
+      waking: true,
     };
   // No live wake target, but the agent is still seen: the thread is not
   // blocked, it is read on the agent's next check-in. Neutral, never red.

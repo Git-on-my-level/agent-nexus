@@ -269,36 +269,13 @@ func (r inboxRoster) actor(id string) map[string]any {
 	return map[string]any{"id": id, "display": firstNonEmptyString(r.names[id], strings.TrimPrefix(id, "actor:")), "kind": "human", "host": ""}
 }
 
-func inboxDelivery(st primitives.InboxThreadState, roster inboxRoster) any {
-	if st.Mailbox != "waiting" || st.OwnerAgentActorID == "" {
-		return nil
-	}
-	agent, ok := roster.byActor[st.OwnerAgentActorID]
-	out := map[string]any{"target_actor_id": st.OwnerAgentActorID, "target_display": st.OwnerAgentActorID, "target_host": "", "started_at": "", "run_id": "", "reason": ""}
-	if !ok {
-		out["state"] = "queued"
-		return out
-	}
-	out["target_display"], out["target_host"] = agent.Display, agent.Host
-	switch {
-	case agent.ActiveRun != nil:
-		out["state"], out["run_id"], out["started_at"] = "running", agent.ActiveRun["id"], agent.ActiveRun["started_at"]
-	case agent.WakeState == "online":
-		out["state"] = "delivered"
-	case agent.WakeState == "answer_only":
-		out["state"], out["reason"] = "queued", "Agent is not wakeable now; it reads the thread on its next run."
-	default:
-		out["state"], out["reason"] = "offline", "Agent has not been seen for 7 days; reroute to an online agent."
-	}
-	return out
-}
-
 type inboxSummaryContext struct {
 	legacyAccess map[string]primitives.AccessRequest
 	roster       inboxRoster
 	parents      map[string]string
 	subjects     map[string]primitives.InboxSubjectCard
 	moot         map[string]primitives.PossiblyMoot
+	wakes        map[string]primitives.AgentWakeup
 	now          time.Time
 }
 
@@ -329,6 +306,7 @@ func newInboxSummaryContext(ctx context.Context, opts handlerOptions, store inbo
 		c.subjects = m
 	}
 	c.moot = inboxThreadDecisionMoot(ctx, opts, threads)
+	c.wakes = loadInboxThreadWakes(ctx, store, threads)
 	return c
 }
 
@@ -375,7 +353,7 @@ func (c inboxSummaryContext) summary(st primitives.InboxThreadState) map[string]
 		"last_actor": c.roster.actor(st.LastActorID), "last_activity_at": st.LastActivityAt, "last_preview": st.LastPreview,
 		"priority": st.Priority, "decide_by": st.DecideBy, "overdue_for_seconds": overdue, "snoozed_until": st.SnoozedUntil,
 		"has_open_proposal": st.OpenProposalEventID != "", "open_inbox_item_id": st.OpenInboxItemID, "stakes": nil,
-		"blocks_count": st.BlocksCount, "subject_item": subjectItem, "spawned_from": spawned, "delivery": inboxDelivery(st, c.roster),
+		"blocks_count": st.BlocksCount, "subject_item": subjectItem, "spawned_from": spawned, "delivery": c.delivery(st),
 	}
 	// Present only when an open proposal is overtaken by a decision made
 	// elsewhere (subject_decided or linked_ruling); evidence, never a close.
@@ -383,6 +361,14 @@ func (c inboxSummaryContext) summary(st primitives.InboxThreadState) map[string]
 		out["possibly_moot"] = moot
 	}
 	return out
+}
+
+func (c inboxSummaryContext) delivery(st primitives.InboxThreadState) any {
+	var wake *primitives.AgentWakeup
+	if w, ok := c.wakes[st.ThreadID]; ok {
+		wake = &w
+	}
+	return inboxDelivery(st, c.roster, wake, c.now)
 }
 
 // inboxTimelineEntries turns timeline rows into typed entries. Proposal status
@@ -478,7 +464,11 @@ func inboxSystemText(row primitives.InboxEntryRow, roster inboxRoster) (string, 
 		}
 		return "snoozed", who + " unsnoozed the thread"
 	case "inbox_thread_rerouted":
-		return "rerouted", who + " handed the thread to " + anyString(roster.actor(anyString(p["to_actor_id"]))["display"])
+		to := anyString(p["to_actor_id"])
+		if from := anyString(p["from_actor_id"]); from != "" && from == to {
+			return "rerouted", who + " retried delivery to " + anyString(roster.actor(to)["display"])
+		}
+		return "rerouted", who + " handed the thread to " + anyString(roster.actor(to)["display"])
 	case "inbox_thread_forked":
 		return "forked", who + " forked \"" + anyString(p["child_subject"]) + "\""
 	}

@@ -114,6 +114,15 @@
         <span class="crumb-state"
           ><i class="dot {wait.dot}"></i>{wait.head}</span
         >
+        {#if wait.retry}
+          <button
+            class="text-btn"
+            type="button"
+            data-action="retry-delivery"
+            onclick={() => void actions.retryDelivery(row.key)}
+            >{wait.retry}</button
+          >
+        {/if}
       {:else if row.mailbox === "snoozed" && row.snoozed_until}
         {#if due}<span class="sep">·</span>{/if}
         <span class="crumb-state"

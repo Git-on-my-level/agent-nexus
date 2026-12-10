@@ -31,7 +31,7 @@
     return watchWorkspaceInbox(next, coreClient);
   });
 
-  const count = $derived(store?.counts.inbox ?? 0);
+  const count = $derived(store?.countFor("inbox", "all") ?? 0);
   const text = $derived(count > 0 ? String(count) : "");
 </script>
 

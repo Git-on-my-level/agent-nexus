@@ -44,6 +44,25 @@ export function createInboxTransitions(store) {
         const agent = store
           .agentsFor(splitRowKey(key).workspaceKey)
           .find((a) => a.id === body.to_actor_id) ?? { id: body.to_actor_id };
+        // Rerouting to the current owner retries delivery with a fresh wake.
+        if (from?.id && from.id === body.to_actor_id)
+          return {
+            send: (payload) => client.reroute(threadId, payload),
+            patch: {
+              mailbox: "waiting",
+              turn: "waiting_on_agent",
+              delivery: {
+                ...(row?.delivery ?? {}),
+                state: "delivered",
+                wake_status: "requested",
+                retryable: false,
+                stale_at: "",
+              },
+            },
+            pending: "Retrying delivery…",
+            done: `Retried delivery to ${agentName(from)}.`,
+            inverse: null,
+          };
         return {
           send: (payload) => client.reroute(threadId, payload),
           patch: {
@@ -289,5 +308,10 @@ export function createInboxTransitions(store) {
     if (!request_key) return null;
     return submit(rowKey(ws.key, rec.threadId), rec.action, input, rec);
   }
-  return { resolve, reopen, snooze, reroute, recover };
+  /** Retry delivery to the thread's current owner (Retry / Nudge). */
+  const retryDelivery = (key = store.selectedKey) => {
+    const owner = store.rowByKey(key)?.owner_agent?.id;
+    return owner ? reroute(owner, key) : null;
+  };
+  return { resolve, reopen, snooze, reroute, retryDelivery, recover };
 }
