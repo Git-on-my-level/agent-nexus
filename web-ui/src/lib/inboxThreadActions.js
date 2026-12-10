@@ -98,6 +98,11 @@ export function createInboxActions(store) {
       };
       return null;
     }
+    // The text is journaled: the composer's device draft must go now, even
+    // when the reader moved on and the composer is no longer mounted to
+    // clear it, or returning to the thread restores it for a second Send.
+    if (job.clearsDraft)
+      void store.journal.clearReplyDraft?.(scope, workspaceKey, threadId);
     if (epoch !== store.epoch || store.disposed) return null;
     job.onJournaled?.();
     const id = job.body.request_key;
@@ -138,6 +143,9 @@ export function createInboxActions(store) {
 
   async function dispatch(job, { id, target, scope }) {
     updatePending(job.key, id, { state: "sending", error: "" });
+    // The hold is over: this banner's Undo can no longer take the send back.
+    if (store.banner?.key === job.key && store.banner.undo)
+      store.banner = { ...store.banner, undo: false };
     const fromMailbox = store.rowByKey(job.key)?.mailbox ?? store.mailbox;
     const epoch = store.beginWrite(job.key);
     try {
@@ -209,10 +217,23 @@ export function createInboxActions(store) {
       await store.journal.confirm(held.scope, held.target).catch(() => {});
       dropPending(key, held.id);
       if (held.job.proposalId) clearPick(held.job.proposalId);
-      if (held.job.restoreDraft) store.setDraft(key, held.job.restoreDraft);
+      if (held.job.restoreDraft) {
+        store.setDraft(key, held.job.restoreDraft);
+        const { workspaceKey, threadId } = splitRowKey(key);
+        void store.journal.restoreReplyDraft?.(
+          held.scope,
+          workspaceKey,
+          threadId,
+          held.job.restoreDraft,
+        );
+      }
       store.banner = null;
       return;
     }
+    // A send whose hold expired has nothing left to undo. Never fall through
+    // to a toast's or zero-note's inverse: that belongs to another action.
+    const b = store.banner;
+    if (b && b.key === key && !b.inverse && !b.undo) return;
     const inverse =
       store.banner?.inverse ?? store.zeroNote?.inverse ?? store.toast?.undo;
     store.banner = null;
@@ -244,6 +265,7 @@ export function createInboxActions(store) {
       body: payload,
       text: body,
       restoreDraft: body,
+      clearsDraft: true,
       onJournaled: () => store.setDraft(key, ""),
       send: (b) => store.clientFor(key).reply(threadId, b),
     });
@@ -292,6 +314,7 @@ export function createInboxActions(store) {
       proposalId: proposal.id,
       text: text ? `${option.label}\n\n${text}` : option.label,
       restoreDraft: text,
+      clearsDraft: Boolean(text),
       copy,
       onJournaled: () => {
         if (text) store.setDraft(key, "");
@@ -411,7 +434,9 @@ export function createInboxActions(store) {
   /** Take a failed reply back into the composer before removing its journal record. */
   function editFailed(key, id) {
     const item = (store.pending[key] ?? []).find((p) => p.id === id);
-    if (!item || item.action !== "reply") return;
+    // An uncertain send may already have landed. Editing would drop its
+    // request_key, and the edited resend could post it a second time.
+    if (!item || item.action !== "reply" || item.uncertain) return;
     store.setDraft(key, item.body);
     void store.journal.confirm(item.scope, item.target).catch(() => {});
     dropPending(key, id);

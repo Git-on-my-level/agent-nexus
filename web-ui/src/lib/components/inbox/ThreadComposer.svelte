@@ -6,7 +6,13 @@
   import HostTag from "$lib/components/page/HostTag.svelte";
   import { mentionHandle, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { mentionMatches } from "$lib/agentPickerModel.js";
-  import { mentionQuery, presenceOf } from "$lib/inboxThreadModel.js";
+  import {
+    agentChoiceLabel,
+    mentionQuery,
+    presenceOf,
+    repeatsLastReply,
+    stampTime,
+  } from "$lib/inboxThreadModel.js";
   import { formatShortcut } from "$lib/keyboardHints.js";
   import { inboxContext } from "./inboxContext.js";
   import RecipientNotice from "./RecipientNotice.svelte";
@@ -54,10 +60,25 @@
     else next[key] = id;
     store.toOverride = next;
   }
+  // Same name on another host (`claude` here and there): say which one.
+  const altLabel = $derived(alt ? agentChoiceLabel(alt, to, agents) : "");
+  const whoLabel = $derived(
+    alt && altLabel !== parseAgentIdentity(alt).name && who.hostLabel
+      ? `${who.name} on ${who.hostLabel}`
+      : who.name,
+  );
+  const wakeFailed = $derived(row.delivery?.state === "failed");
   const placeholder = $derived(
-    hasProposal && !ui.mobile
-      ? "Reply, or add a note to your choice…"
-      : `Reply to ${who.name}…`,
+    wakeFailed
+      ? `Add more for ${who.name}… (your reply is saved)`
+      : hasProposal && !ui.mobile
+        ? "Reply, or add a note to your choice…"
+        : `Reply to ${who.name}…`,
+  );
+  // A draft that repeats the reply already in the thread (a restored copy,
+  // or a retype after a failed wake) needs an explicit "Send anyway".
+  const repeat = $derived(
+    repeatsLastReply(draft, store.details[key]?.detail?.entries),
   );
   const target = $derived(replyDraftTarget(row.workspaceKey, row.thread_id));
 
@@ -164,9 +185,18 @@
     }
   }
 
-  function send() {
+  function clearDraft() {
+    store.setDraft(key, "");
+    input?.focus();
+  }
+
+  function send(force = false) {
     if (!to) return;
     const text = (input?.value ?? draft).trim();
+    if (repeat && !force) {
+      input?.focus();
+      return;
+    }
     if (!text) {
       shaking = false;
       void tick().then(() => (shaking = true));
@@ -220,8 +250,7 @@
                 type="button"
                 onclick={() => void actions.reroute(alt.id, key)}
               >
-                <Icon name="handoff" />Hand off to {parseAgentIdentity(alt)
-                  .name}
+                <Icon name="handoff" />Hand off to {altLabel}
               </button>
             {/if}
           </div>
@@ -229,7 +258,7 @@
           <div class="composer-notice" role="status">
             <Icon name="clock" />
             <p>
-              <b translate="no">{who.name}</b> has no live wake target — replies
+              <b translate="no">{whoLabel}</b> has no live wake target — replies
               wait until its next check-in.{hasProposal
                 ? " Pick a choice above to resolve, or switch To: to an online agent."
                 : alt
@@ -242,9 +271,27 @@
                 type="button"
                 onclick={() => switchTo(alt.id)}
               >
-                Switch to {parseAgentIdentity(alt).name}
+                Switch to {altLabel}
               </button>
             {/if}
+          </div>
+        {/if}
+        {#if repeat}
+          <div class="composer-notice is-warn composer-repeat" role="alert">
+            <Icon name="alert" />
+            <p>
+              Identical to your reply at {stampTime(repeat.created_at)}, already
+              in the thread.
+            </p>
+            <button class="btn btn-sm" type="button" onclick={clearDraft}
+              >Clear</button
+            >
+            <button
+              class="btn btn-sm"
+              type="button"
+              data-action="send-anyway"
+              onclick={() => send(true)}>Send anyway</button
+            >
           </div>
         {/if}
         <div class="composer-row">
@@ -301,7 +348,7 @@
           aria-keyshortcuts="Meta+Enter Control+Enter"
           title="Send ({sendKeys})"
           disabled={!to}
-          onclick={send}
+          onclick={() => send()}
         >
           <Icon name="send" /><span>Send</span>
         </button>

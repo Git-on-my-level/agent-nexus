@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentChoiceLabel,
   cutIndex,
+  lastHumanMessage,
+  repeatsLastReply,
+  stripLeadEcho,
   deadlineCue,
   deliveredCopy,
   filtersOn,
@@ -147,7 +151,7 @@ describe("turn grammar", () => {
     expect(
       waitState({ owner_agent: claude, delivery: { state: "failed" } }, NOW)
         .row,
-    ).toBe("delivery failed");
+    ).toBe("didn't pick up");
   });
 });
 
@@ -583,10 +587,14 @@ describe("waitState wake lifecycle", () => {
       },
       NOW,
     );
-    expect(w.head).toBe(
-      "Could not reach claude: the agent runtime could not start",
-    );
-    expect(w.retry).toBe("Retry");
+    expect(w).toMatchObject({
+      head: "claude didn't pick up your reply",
+      reason: "the agent runtime could not start",
+      code: "runtime_unavailable",
+      saved: true,
+      retry: "Retry wake",
+      retryHint: "Wakes claude on dev-box again. Doesn't re-post your message.",
+    });
     expect(wakeFailureText("something_else")).toBe("something_else");
   });
 
@@ -599,5 +607,108 @@ describe("waitState wake lifecycle", () => {
       NOW,
     );
     expect(w).toMatchObject({ waking: true, row: "waking" });
+  });
+});
+
+describe("failed wake copy", () => {
+  const failed = (delivery) =>
+    waitState(
+      { owner_agent: claude, delivery: { state: "failed", ...delivery } },
+      NOW,
+    );
+
+  it("says the reply is saved and only offers Retry wake when retryable", () => {
+    const w = failed({ failure_reason: "runtime_failed" });
+    expect(w.saved).toBe(true);
+    expect(w.retry).toBeUndefined();
+    expect(w.retryHint).toContain("Doesn't re-post");
+  });
+
+  it("names a runtime sign-in failure in plain words", () => {
+    const w = failed({
+      failure_reason: "runtime_auth_failed",
+      target_host: "box-b",
+      retryable: true,
+      finished_at: "2026-12-07T14:58:00Z",
+    });
+    expect(w).toMatchObject({
+      head: "claude on box-b needs sign-in",
+      row: "needs sign-in",
+      code: "runtime_auth_failed",
+      host: "box-b",
+      failedAt: "2026-12-07T14:58:00Z",
+    });
+    expect(wakeFailureText("runtime_auth_failed")).toBe(
+      "its runtime needs to sign in again",
+    );
+  });
+});
+
+describe("agentChoiceLabel", () => {
+  const here = { id: "actor:claude-a", display: "claude", host: "box-a" };
+  const there = { id: "actor:claude-b", display: "claude", host: "box-b" };
+  const codex = { id: "actor:codex", display: "codex", host: "box-b" };
+
+  it("adds the host when the name matches the current recipient", () => {
+    expect(agentChoiceLabel(there, here)).toBe("claude (box-b)");
+  });
+
+  it("adds the host when another roster agent shares the name", () => {
+    expect(agentChoiceLabel(there, codex, [here, there, codex])).toBe(
+      "claude (box-b)",
+    );
+  });
+
+  it("keeps a unique name bare", () => {
+    expect(agentChoiceLabel(codex, here, [here, codex])).toBe("codex");
+  });
+});
+
+describe("repeatsLastReply", () => {
+  const entries = [
+    { id: "m1", kind: "message", actor: { kind: "human" }, body: "Ship it" },
+    { id: "m2", kind: "message", actor: { kind: "agent" }, body: "On it" },
+    { id: "m3", kind: "message", actor: { kind: "human" }, body: " Go now " },
+    { id: "p1", kind: "proposal", actor: { kind: "agent" } },
+  ];
+
+  it("finds the reader's last persisted message", () => {
+    expect(lastHumanMessage(entries)?.id).toBe("m3");
+    expect(lastHumanMessage([])).toBeNull();
+  });
+
+  it("matches only the last reply, trimmed", () => {
+    expect(repeatsLastReply("Go now\n", entries)?.id).toBe("m3");
+    expect(repeatsLastReply("Ship it", entries)).toBeNull();
+    expect(repeatsLastReply("Go now, please", entries)).toBeNull();
+    expect(repeatsLastReply("   ", entries)).toBeNull();
+  });
+});
+
+describe("stripLeadEcho", () => {
+  const subject =
+    "Adopt the weekly release train for the web app and retire ad hoc tags.";
+
+  it("drops an opening paragraph that repeats the subject", () => {
+    expect(stripLeadEcho(`${subject}\n\nWhy: tags drift.`, subject)).toBe(
+      "Why: tags drift.",
+    );
+  });
+
+  it("keeps what follows a long subject in the same paragraph", () => {
+    expect(
+      stripLeadEcho(`${subject} Owners sign off on Fridays.\n\nMore.`, subject),
+    ).toBe("Owners sign off on Fridays.\n\nMore.");
+  });
+
+  it("leaves prose alone when it does not repeat the subject", () => {
+    const prose = "Something else entirely.\n\nMore.";
+    expect(stripLeadEcho(prose, subject)).toBe(prose);
+    expect(stripLeadEcho(prose, "")).toBe(prose);
+  });
+
+  it("keeps the body whole when the title is long enough to be clamped", () => {
+    const long = `${subject} ${subject}`;
+    expect(stripLeadEcho(`${long}\n\nMore.`, long)).toBe(`${long}\n\nMore.`);
   });
 });

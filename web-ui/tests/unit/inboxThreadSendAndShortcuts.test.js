@@ -1,4 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UNDO_WINDOW_MS } from "../../src/lib/inboxThreadActions.js";
+import {
+  KEY,
+  fakeCore,
+  flush,
+  makeStore,
+  thread,
+} from "./inboxStoreFixtures.js";
 import {
   createSendJournal,
   replyDraftTarget,
@@ -9,11 +17,17 @@ import {
   SHORTCUT_SHEET,
 } from "../../src/lib/inboxThreadShortcuts.js";
 
-function fakePersistence() {
+function fakePersistence({ durableScope = "durable" } = {}) {
   const rows = new Map();
+  const drafts = new Map();
   return {
     rows,
-    usable: (scope) => scope === "durable",
+    drafts,
+    usable: (scope) => scope === durableScope,
+    saveDraft: vi.fn(async (scope, target, value) => {
+      if (value === null) drafts.delete(`${scope}|${target}`);
+      else drafts.set(`${scope}|${target}`, value);
+    }),
     save: vi.fn(async (scope, target, value) => {
       if (value === null) rows.delete(`${scope}|${target}`);
       else rows.set(`${scope}|${target}`, { target, value });
@@ -199,5 +213,134 @@ describe("inbox shortcuts", () => {
         "Esc",
       ]),
     );
+  });
+});
+
+describe("reply device draft", () => {
+  const draftKey = `durable|${replyDraftTarget("acme/omi", "t1")}`;
+
+  it("clears and restores the composer's device draft", async () => {
+    const persistence = fakePersistence();
+    const journal = createSendJournal({ persistence });
+    persistence.drafts.set(draftKey, "hi");
+    expect(await journal.clearReplyDraft("durable", "acme/omi", "t1")).toBe(
+      true,
+    );
+    expect(persistence.saveDraft).toHaveBeenCalledWith(
+      "durable",
+      replyDraftTarget("acme/omi", "t1"),
+      null,
+    );
+    expect(persistence.drafts.has(draftKey)).toBe(false);
+    await journal.restoreReplyDraft("durable", "acme/omi", "t1", "hi again");
+    expect(persistence.drafts.get(draftKey)).toBe("hi again");
+  });
+
+  it("is a quiet no-op without a durable scope or a draft writer", async () => {
+    const persistence = fakePersistence();
+    const journal = createSendJournal({ persistence });
+    expect(await journal.clearReplyDraft("hosted", "acme/omi", "t1")).toBe(
+      false,
+    );
+    expect(persistence.saveDraft).not.toHaveBeenCalled();
+    const bare = createSendJournal();
+    expect(await bare.clearReplyDraft("durable", "acme/omi", "t1")).toBe(false);
+  });
+
+  it("never rejects when the draft write fails", async () => {
+    const persistence = fakePersistence();
+    persistence.saveDraft.mockRejectedValueOnce(new Error("signed out"));
+    const journal = createSendJournal({ persistence });
+    expect(await journal.clearReplyDraft("durable", "acme/omi", "t1")).toBe(
+      false,
+    );
+  });
+});
+
+describe("held reply and its device draft", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const setup = async () => {
+    const persistence = fakePersistence({ durableScope: "scope" });
+    const journal = createSendJournal({ persistence });
+    const core = fakeCore([thread("a"), thread("b")]);
+    const store = makeStore(core, journal);
+    await store.refresh();
+    store.select(KEY("a"));
+    await flush();
+    const draft = `scope|${replyDraftTarget("acme/omi", "a")}`;
+    return { persistence, core, store, draft };
+  };
+
+  it("deletes the device draft once journaled, even after the reader moves on", async () => {
+    const { persistence, store, draft } = await setup();
+    persistence.drafts.set(draft, "Ship it");
+    const sent = store.actions.reply(KEY("a"), "Ship it");
+    // The reader leaves before the journal write lands: the composer that
+    // would have cleared its own draft is gone.
+    store.epoch += 1;
+    await flush();
+    await sent;
+    expect(persistence.saveDraft).toHaveBeenCalledWith(
+      "scope",
+      replyDraftTarget("acme/omi", "a"),
+      null,
+    );
+    expect(persistence.drafts.has(draft)).toBe(false);
+  });
+
+  it("Undo during the hold puts the text back in memory and on the device", async () => {
+    const { persistence, core, store, draft } = await setup();
+    const sent = store.actions.reply(KEY("a"), "Wait, not yet");
+    await flush();
+    expect(store.drafts[KEY("a")]).toBe("");
+    await store.actions.undo(KEY("a"));
+    await sent;
+    await flush();
+    expect(store.drafts[KEY("a")]).toBe("Wait, not yet");
+    expect(persistence.drafts.get(draft)).toBe("Wait, not yet");
+    expect(core.client.reply).not.toHaveBeenCalled();
+  });
+
+  it("drops the banner's Undo when the hold ends and never undoes a toast instead", async () => {
+    const { store } = await setup();
+    const toastUndo = vi.fn();
+    const sent = store.actions.reply(KEY("a"), "Ship it");
+    await flush();
+    store.showToast("Resolved b", { undo: toastUndo });
+    let release;
+    store
+      .workspace("acme/omi")
+      .client.reply.mockImplementationOnce(
+        () => new Promise((resolve) => (release = resolve)),
+      );
+    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS + 10);
+    // Sending now: the hold is over and Undo is no longer offered.
+    expect(store.banner).toMatchObject({ key: KEY("a"), undo: false });
+    await store.actions.undo(KEY("a"));
+    expect(toastUndo).not.toHaveBeenCalled();
+    release(null);
+    await sent;
+  });
+
+  it("refuses to edit an uncertain failed reply, which may already have landed", async () => {
+    const { store } = await setup();
+    store.pending = {
+      [KEY("a")]: [
+        {
+          id: "k1",
+          body: "Maybe sent",
+          action: "reply",
+          state: "failed",
+          uncertain: true,
+          target: "t",
+          scope: "scope",
+        },
+      ],
+    };
+    store.actions.editFailed(KEY("a"), "k1");
+    expect(store.pending[KEY("a")]).toHaveLength(1);
+    expect(store.drafts[KEY("a")] ?? "").toBe("");
   });
 });

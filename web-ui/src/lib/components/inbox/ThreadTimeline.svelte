@@ -3,6 +3,7 @@
   import { parseAgentIdentity, shortHost } from "$lib/agentIdentity.js";
   import {
     agentLabel,
+    lastHumanMessage,
     proposalVerb,
     rowKey as makeKey,
     sameTurn,
@@ -12,6 +13,7 @@
   } from "$lib/inboxThreadModel.js";
   import DecisionBanner from "./DecisionBanner.svelte";
   import DecisionBlock from "./DecisionBlock.svelte";
+  import DeliveryNotice from "./DeliveryNotice.svelte";
   import MessageItem from "./MessageItem.svelte";
   import SummaryFold from "./SummaryFold.svelte";
   import SystemEvent from "./SystemEvent.svelte";
@@ -56,6 +58,14 @@
     entries.find((e) => e.kind === "message")?.id,
   );
   const wait = $derived(row.mailbox === "waiting" ? waitState(row, now) : null);
+  // A failed wake reads under the reply it failed to deliver; when that
+  // reply is folded out of view, at the end of the thread.
+  const wakeFailed = $derived(
+    row.mailbox === "waiting" && row.delivery?.state === "failed",
+  );
+  const lastReplyId = $derived(
+    wakeFailed ? (lastHumanMessage(shown)?.id ?? "") : "",
+  );
   const banner = $derived(
     store.banner?.key === row.key && !store.banner?.proposalId
       ? store.banner
@@ -109,6 +119,9 @@
           ? (detail?.thread?.subject ?? row.subject ?? "")
           : ""}
       />
+      {#if lastReplyId && entry.id === lastReplyId}
+        <DeliveryNotice {row} {now} />
+      {/if}
     {:else if entry.kind === "proposal"}
       <DecisionBlock
         {entry}
@@ -177,11 +190,13 @@
               asNew: Boolean(p.expired),
             })
         : undefined}
-      onEdit={p.state === "failed" && p.action === "reply"
+      onEdit={p.state === "failed" && p.action === "reply" && !p.uncertain
         ? () => actions.editFailed(row.key, p.id)
         : undefined}
     />
   {/each}
+
+  {#if wakeFailed && !lastReplyId}<DeliveryNotice {row} {now} />{/if}
 
   {#if wait && wait.dot === "is-live" && !pending.length}
     <SystemEvent

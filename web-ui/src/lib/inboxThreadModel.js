@@ -5,7 +5,11 @@
  * No I/O and no DOM, so every rule here is unit-tested.
  */
 
-import { ambiguousNames, parseAgentIdentity } from "./agentIdentity.js";
+import {
+  ambiguousNames,
+  parseAgentIdentity,
+  shortHost,
+} from "./agentIdentity.js";
 import {
   bylineTime,
   clockLabel,
@@ -141,6 +145,7 @@ export function deadlineCue(decideBy, now = Date.now()) {
 const WAKE_FAILURES = {
   runtime_unavailable: "the agent runtime could not start",
   runtime_failed: "the agent run exited with an error",
+  runtime_auth_failed: "its runtime needs to sign in again",
 };
 
 export function wakeFailureText(reason) {
@@ -154,7 +159,7 @@ export function wakeFailureText(reason) {
  * retryable; `waking` is a requested wake not yet claimed by an online owner.
  * A running wake past its `stale_at` reads as stalled locally, so a dead
  * bridge shows without a refetch.
- * @returns {{ dot: string, row: string, head: string, tone: string, since: number, retry?: string, waking?: boolean }}
+ * @returns {{ dot: string, row: string, head: string, tone: string, since: number, retry?: string, waking?: boolean, saved?: boolean, retryHint?: string, reason?: string, code?: string, host?: string, failedAt?: string }}
  */
 export function waitState(thread, now = Date.now()) {
   const owner = thread?.owner_agent;
@@ -194,17 +199,7 @@ export function waitState(thread, now = Date.now()) {
       since: 0,
       retry: "Nudge",
     };
-  if (state === "failed")
-    return {
-      dot: "is-danger",
-      row: "delivery failed",
-      head: delivery.failure_reason
-        ? `Could not reach ${name}: ${wakeFailureText(delivery.failure_reason)}`
-        : `Could not reach ${name}`,
-      tone: "danger",
-      since: 0,
-      ...(delivery.retryable ? { retry: "Retry" } : {}),
-    };
+  if (state === "failed") return failedWait(delivery, name, host);
   if (delivery.wake_status === "requested" && owner?.wake_state === "online")
     return {
       dot: "is-live",
@@ -249,6 +244,45 @@ export function waitState(thread, now = Date.now()) {
     tone: "",
     since: 0,
   };
+}
+
+/**
+ * A failed wake: the reply itself is saved in the thread (`saved`); only the
+ * agent did not pick it up. `retry` re-wakes the same owner and never
+ * re-posts the message, which `retryHint` says.
+ */
+function failedWait(delivery, name, host) {
+  const code = text(delivery.failure_reason);
+  const on = host ? ` on ${shortHost(host)}` : "";
+  const auth = code === "runtime_auth_failed";
+  return {
+    dot: "is-danger",
+    row: auth ? "needs sign-in" : "didn't pick up",
+    head: auth
+      ? `${name}${on} needs sign-in`
+      : `${name} didn't pick up your reply`,
+    tone: "danger",
+    since: 0,
+    saved: true,
+    code,
+    host,
+    reason: code ? wakeFailureText(code) : "",
+    failedAt: text(delivery.failed_at || delivery.finished_at),
+    retryHint: `Wakes ${name}${on} again. Doesn't re-post your message.`,
+    ...(delivery.retryable ? { retry: "Retry wake" } : {}),
+  };
+}
+
+/**
+ * Button label for choosing `agent` over `current`: the bare name, plus the
+ * host when the name alone would not tell them apart (`claude (box-b)`).
+ */
+export function agentChoiceLabel(agent, current = null, agents = []) {
+  const id = parseAgentIdentity(agent ?? {});
+  const same = (a) =>
+    a && a.id !== agent?.id && parseAgentIdentity(a).name === id.name;
+  const clash = same(current) || (agents ?? []).some(same);
+  return clash && id.hostLabel ? `${id.name} (${id.hostLabel})` : id.name;
 }
 
 /** The single highest-priority cue for an Inbox row, or null. */
@@ -540,6 +574,38 @@ export function stripSubjectEcho(body, subject) {
   return source.slice(m[0].length).replace(/^\s*\n/, "");
 }
 
+/** A subject too long to read as a title: the reader clamps it instead. */
+export const LONG_SUBJECT = 140;
+
+/**
+ * A subject (a ruling proposal's, often) can be the whole opening paragraph
+ * of the ask. Drop that paragraph when it says exactly the title, or the
+ * title's text when the paragraph opens with it, so the same sentences are
+ * not read twice back to back. A subject over `LONG_SUBJECT` is clamped in
+ * the title, so the body keeps it in full. Render-time only.
+ */
+export function stripLeadEcho(prose, subject) {
+  const source = String(prose ?? "");
+  const want = plain(subject);
+  if (!want || text(subject).length > LONG_SUBJECT) return source;
+  const m = source.match(/^\s*([^\n]+(?:\n(?!\s*\n)[^\n]*)*)\s*(?:\n\s*\n|$)/);
+  if (!m) return source;
+  const lead = plain(m[1]);
+  if (lead === want) return source.slice(m[0].length);
+  // A long title the paragraph opens with: keep only what follows it.
+  if (want.length >= 60 && lead.startsWith(`${want} `)) {
+    const rest = trimLead(m[1], text(subject));
+    if (rest !== null) return `${rest}${source.slice(m[1].length)}`.trimStart();
+  }
+  return source;
+}
+
+function trimLead(paragraph, subject) {
+  const para = paragraph.trimStart();
+  if (!para.toLowerCase().startsWith(subject.toLowerCase())) return null;
+  return para.slice(subject.length).replace(/^[\s.:;—–-]+/, "");
+}
+
 /**
  * Does a heading say the same as the thread's subject, by the same rule as
  * `stripSubjectEcho`? Then the reader's title already says it.
@@ -587,4 +653,25 @@ export function splitRowKey(key) {
   return i < 0
     ? { workspaceKey: "", threadId: s }
     : { workspaceKey: s.slice(0, i), threadId: s.slice(i + 1) };
+}
+
+/** The reader's last persisted message in a thread's entries, or null. */
+export function lastHumanMessage(entries) {
+  const list = entries ?? [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const e = list[i];
+    if (e?.kind === "message" && e.actor?.kind === "human") return e;
+  }
+  return null;
+}
+
+/**
+ * The persisted reply `draft` would post again word for word, or null. A
+ * restored or re-typed draft that matches is almost always a double post.
+ */
+export function repeatsLastReply(draft, entries) {
+  const want = text(draft);
+  if (!want) return null;
+  const last = lastHumanMessage(entries);
+  return last && text(last.body) === want ? last : null;
 }

@@ -30,6 +30,7 @@ export function replyDraftTarget(workspaceKey, threadId) {
  *   save: (scope: string, target: string, value: SendRecord | null) => Promise<unknown>,
  *   list: (scope: string) => Promise<Array<{ target: string, value: SendRecord }>>,
  *   usable: (scope: string) => boolean,
+ *   saveDraft?: (scope: string, target: string, value: string | null) => Promise<unknown>,
  * }} SendPersistence
  */
 
@@ -61,6 +62,15 @@ export function localWorkPersistence() {
       const [store] = await load();
       const rows = await store.listLocalWork(scope, SEND_KIND);
       return rows.map((r) => ({ target: r.target, value: r.value }));
+    },
+    /** Write (or, with `null`, delete as sent) a composer's device draft. */
+    async saveDraft(scope, target, value) {
+      await ready;
+      if (!usableFn?.(scope)) return;
+      const [store] = await load();
+      return store.saveLocalWork(scope, "draft", target, value, {
+        deletionReason: value === null ? "sent" : "",
+      });
     },
   };
 }
@@ -112,7 +122,35 @@ export function createSendJournal({ persistence = null } = {}) {
         .map(([target, value]) => ({ target, ...value }))
         .sort((a, b) => a.createdAt - b.createdAt);
     },
+    /**
+     * Delete the reply composer's device draft (the `use:durableDraft`
+     * record) once its text is journaled. Without this, a composer that
+     * unmounted before the clear would restore the sent text on return and
+     * a second Send would post it again. Never rejects.
+     */
+    async clearReplyDraft(scope, workspaceKey, threadId) {
+      return writeDraft(scope, workspaceKey, threadId, null);
+    },
+    /** Put text back into the device draft (Undo during the hold). */
+    async restoreReplyDraft(scope, workspaceKey, threadId, value) {
+      return writeDraft(scope, workspaceKey, threadId, String(value ?? ""));
+    },
   };
+
+  async function writeDraft(scope, workspaceKey, threadId, value) {
+    if (typeof persistence?.saveDraft !== "function") return false;
+    try {
+      if (!(await durable(scope))) return false;
+      await persistence.saveDraft(
+        scope,
+        replyDraftTarget(workspaceKey, threadId),
+        value,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
 
 /** Wait `ms`, resolving early (false) when `signal` aborts. */
