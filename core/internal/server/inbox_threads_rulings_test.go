@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -452,4 +453,58 @@ func TestInboxThreadRulingConversationStaysPrivate(t *testing.T) {
 	hostStatus(t, status, 404, p)
 	status, p = hostHTTP(t, "POST", env.server.URL+"/inbox/threads/"+id+"/reply", stranger.AccessToken, map[string]any{"body": "Hi", "notify_mode": "none", "request_key": "stranger-ask"})
 	hostStatus(t, status, 404, p)
+}
+
+func TestInboxThreadRulingDirectWithdrawConfirmAndNamespaceGuards(t *testing.T) {
+	env, human, agent := inboxRulingFixture(t)
+	base := env.server.URL
+
+	// F7: clients cannot pre-empt a ruling conversation via compose or fork.
+	proposeInboxRuling(t, env, agent.AccessToken, "R-20261210-04", "Namespace guard", "Body.")
+	status, p := hostHTTP(t, "POST", base+"/inbox/threads", agent.AccessToken, map[string]any{
+		"subject": "Spoof", "body": "Hijack", "subject_ref": "ruling:R-20261210-04", "request_key": "spoof-compose",
+	})
+	hostStatus(t, status, 400, p)
+
+	// Start a real backing conversation on R-20261210-04, then withdraw via /rulings/withdraw (F4).
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/ruling:R-20261210-04/reply", human.AccessToken, map[string]any{
+		"body": "Clarify before withdraw?", "request_key": "ask-direct-w",
+	})
+	hostStatus(t, status, 200, p)
+	if link := rulingBackingThread(t, env, human.ActorID, "R-20261210-04"); link.Mailbox != "waiting" {
+		t.Fatalf("expected open waiting backing thread before withdraw: %+v", link)
+	}
+	status, p = hostHTTP(t, "POST", base+"/rulings/withdraw", agent.AccessToken, map[string]any{
+		"ruling_ids": []string{"R-20261210-04"}, "idempotency_key": "direct-withdraw-04",
+	})
+	hostStatus(t, status, 200, p)
+	if link := rulingBackingThread(t, env, human.ActorID, "R-20261210-04"); link.Mailbox != "done" {
+		t.Fatalf("backing thread left open after /rulings/withdraw: %+v", link)
+	}
+
+	// Start a conversation on R-20261210-05, then confirm via /rulings/{id}/confirm (F4).
+	proposeInboxRuling(t, env, agent.AccessToken, "R-20261210-05", "Confirm direct", "Body.")
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/ruling:R-20261210-05/reply", human.AccessToken, map[string]any{
+		"body": "Looks good?", "request_key": "ask-direct-c",
+	})
+	hostStatus(t, status, 200, p)
+	status, p = hostHTTP(t, "POST", base+"/rulings/R-20261210-05/confirm", human.AccessToken, map[string]any{
+		"idempotency_key": "direct-confirm-05",
+	})
+	hostStatus(t, status, 200, p)
+	if link := rulingBackingThread(t, env, human.ActorID, "R-20261210-05"); link.Mailbox != "done" {
+		t.Fatalf("backing thread left open after /rulings/{id}/confirm: %+v", link)
+	}
+
+	// F3: primitive ReplyInboxRulingThread rejects a reply on an already-decided ruling inside its write tx.
+	s := env.primitiveStore.(*primitives.Store)
+	_, _, err := s.ReplyInboxRulingThread(context.Background(), primitives.InboxMutation{
+		ActorID: human.ActorID, ActorDisplay: "Human", ActorIsHuman: true,
+		RequestScope: "ruling_reply", RequestKey: "late-reply-05", RequestHash: "late-reply-05",
+	}, primitives.InboxComposeInput{
+		Subject: "Confirm direct", Body: "Too late", SubjectRef: "ruling:R-20261210-05", ToActorID: agent.ActorID,
+	})
+	if !errors.Is(err, primitives.ErrConflict) {
+		t.Fatalf("expected ErrConflict for decided ruling reply, got %v", err)
+	}
 }

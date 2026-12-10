@@ -39,6 +39,7 @@ func TestClassifyRuntimeAuthStatus(t *testing.T) {
 		{nil, false, "Logged in using ChatGPT", "ready"},
 		{nil, false, `{"loggedIn": false}`, "auth_failed"},
 		{exitErr, false, "Not logged in", "auth_failed"},
+		{exitErr, false, "Not inside a trusted directory and --skip-git-repo-check was not specified.", "unknown"},
 		{exitErr, false, "", "auth_failed"},
 		{nil, true, "", "unknown"},
 		{errors.New("exec: not found"), false, "", "unknown"},
@@ -94,6 +95,15 @@ func TestBridgeRuntimeAuthChecksProbeOncePerRuntime(t *testing.T) {
 	checks, failed := bridgeRuntimeAuthChecks(context.Background(), hostbridge.Registry{Workspaces: []hostbridge.Workspace{w}})
 	if calls != 1 || len(checks) != 2 || len(failed) != 0 {
 		t.Fatalf("calls=%d checks=%v failed=%v", calls, checks, failed)
+	}
+
+	// F5: unknown probe state must not report ok=true or leave the agent ready.
+	bridgeRuntimeAuthProbe = func(context.Context, hostbridge.Runtime) (bridgeRuntimeAuth, bool) {
+		return bridgeRuntimeAuth{State: "unknown", Detail: "sign-in status check timed out"}, true
+	}
+	checks, failed = bridgeRuntimeAuthChecks(context.Background(), hostbridge.Registry{Workspaces: []hostbridge.Workspace{w}})
+	if len(checks) != 2 || checks[0]["ok"] != false || checks[0]["state"] != "unknown" || len(failed) != 2 {
+		t.Fatalf("unknown probe marked ok: checks=%v failed=%v", checks, failed)
 	}
 }
 

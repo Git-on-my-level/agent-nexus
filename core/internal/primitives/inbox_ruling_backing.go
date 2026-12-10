@@ -11,19 +11,37 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
+	"time"
 )
 
+const inboxRulingSubjectPrefix = "ruling:"
+
 // ReplyInboxRulingThread appends a message to the newest backing thread whose
-// subject_ref is in.SubjectRef, or composes one when none exists. Lookup and
-// write share one write transaction, so concurrent first replies cannot fork
-// the conversation, and one request scope covers both branches for replay.
+// subject_ref is in.SubjectRef, or composes one when none exists. Ruling status
+// verification, lookup and write share one write transaction serialized with
+// ruling confirmations and withdrawals, so a concurrent decision can never
+// leave an orphan open conversation behind.
 func (s *Store) ReplyInboxRulingThread(ctx context.Context, m InboxMutation, in InboxComposeInput) (string, bool, error) {
-	if in.SubjectRef == "" {
-		return "", false, inboxThreadInvalid("subject_ref is required")
+	rulingID, ok := strings.CutPrefix(in.SubjectRef, inboxRulingSubjectPrefix)
+	if !ok || strings.TrimSpace(rulingID) == "" {
+		return "", false, inboxThreadInvalid("subject_ref must be ruling:<id>")
 	}
 	return s.runInboxMutation(ctx, m, len(in.Body)+len(in.Subject), func(tx *accessTx, now string) (string, error) {
+		if _, err := tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {
+			return "", err
+		}
+		var status string
+		err := tx.QueryRowContext(ctx, `SELECT status FROM standing_rulings WHERE ruling_id=?`, rulingID).Scan(&status)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && status != "proposed") {
+			return "", fmt.Errorf("%w: the ruling proposal is already decided", ErrConflict)
+		}
+		if err != nil {
+			return "", err
+		}
 		var existing string
-		err := tx.QueryRowContext(ctx, `SELECT thread_id FROM inbox_thread_state INDEXED BY idx_inbox_thread_state_subject
+		err = tx.QueryRowContext(ctx, `SELECT thread_id FROM inbox_thread_state INDEXED BY idx_inbox_thread_state_subject
 			WHERE subject_ref=? ORDER BY last_activity_at DESC, thread_id LIMIT 1`, in.SubjectRef).Scan(&existing)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
@@ -33,6 +51,55 @@ func (s *Store) ReplyInboxRulingThread(ctx context.Context, m InboxMutation, in 
 		}
 		return m.replyTx(ctx, tx, existing, InboxReplyInput{Body: in.Body, ToActorID: in.ToActorID})
 	})
+}
+
+// resolveInboxRulingBackingTx closes any open backing conversation for each
+// ruling id inside the ruling decision's own write transaction, so no
+// confirmation, supersession, or withdrawal path can leave an orphan thread in
+// inbox or waiting.
+func resolveInboxRulingBackingTx(ctx context.Context, tx *accessTx, actor string, now time.Time, rulingIDs []string, reason string) error {
+	if len(rulingIDs) == 0 {
+		return nil
+	}
+	resolvedAt := now.UTC().Format(time.RFC3339Nano)
+	for _, rulingID := range rulingIDs {
+		rows, err := tx.QueryContext(ctx, `SELECT thread_id FROM inbox_thread_state INDEXED BY idx_inbox_thread_state_subject
+			WHERE subject_ref=? AND mailbox!='done' ORDER BY last_activity_at DESC, thread_id`, inboxRulingSubjectPrefix+rulingID)
+		if err != nil {
+			return err
+		}
+		var threadIDs []string
+		for rows.Next() {
+			var tid string
+			if err := rows.Scan(&tid); err != nil {
+				rows.Close()
+				return err
+			}
+			threadIDs = append(threadIDs, tid)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+		for _, tid := range threadIDs {
+			st, err := loadInboxStateTx(ctx, tx, tid)
+			if err != nil {
+				return err
+			}
+			st.Mailbox, st.Turn, st.Unread, st.SnoozedUntil, st.ResolvedAt, st.ResolvedBy = "done", "none", false, "", resolvedAt, actor
+			event, err := insertInboxEventTx(ctx, tx, actor, "inbox_thread_resolved", st.AnchorThreadID, st.ThreadID, "system", "Resolved: "+st.Subject, nil, map[string]any{"reason": reason})
+			if err != nil {
+				return err
+			}
+			st.TurnCount++
+			st.LastActivityAt, st.LastActorID = anyStringValue(event["ts"]), actor
+			if err := saveInboxStateTx(ctx, tx, st); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // InboxRulingBackingThreads returns, per subject_ref in refs, the newest

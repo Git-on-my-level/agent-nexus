@@ -93,4 +93,38 @@ func TestUpdateRestartsRunningBridge(t *testing.T) {
 	if restart := asMap(asMap(result.Data)["bridge_restart"]); restart["state"] != "skipped" || !strings.Contains(result.Text, "run `anx bridge stop && anx bridge start`") {
 		t.Fatalf("update result %v %q", result.Data, result.Text)
 	}
+
+	// F1: defer restart when a wake runtime receipt is currently executing.
+	a.Getenv = func(k string) string {
+		if k == "HOME" {
+			return home
+		}
+		return ""
+	}
+	root := hostbridge.Root(home)
+	regDir := filepath.Join(t.TempDir(), "ns")
+	if err := os.MkdirAll(filepath.Join(regDir, "runtime-receipts"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := integrations.PrivateWrite(filepath.Join(regDir, "runtime-receipts", "wake-1.json"), []byte(`{"wake":"wake-1","state":"executing"}`)); err != nil {
+		t.Fatal(err)
+	}
+	reg := hostbridge.Registry{
+		Version: 1,
+		Workspaces: []hostbridge.Workspace{{
+			ID: "ws-1", BaseURL: "https://anx.invalid", HostID: "host-1", ConfigDir: t.TempDir(),
+			Agents: []hostbridge.Agent{{
+				Name: "worker", ActorID: "actor:worker",
+				Jobs: map[string]bool{"wake": true}, RegistryDirs: []string{regDir},
+				Policy: hostbridge.Policy{MaxAttempts: 3, Timeout: time.Minute},
+			}},
+		}},
+	}
+	if err := integrations.PrivateWrite(filepath.Join(root, "registry.json"), integrations.JSON(reg)); err != nil {
+		t.Fatal(err)
+	}
+	calls = nil
+	if got := a.restartBridgeAfterUpdate(context.Background(), "/opt/anx/bin/anx"); got["state"] != "deferred" || got["next"] != bridgeRestartCommand || len(calls) != 0 {
+		t.Fatalf("in-flight wake was interrupted by restart: %v %v", got, calls)
+	}
 }

@@ -71,15 +71,16 @@ func TestBridgeRuntimeChildMarker(t *testing.T) {
 }
 
 func TestSanitizeRuntimeOutputRedactsCredentials(t *testing.T) {
-	in := "Authorization: Bearer abcdefghijklmnop\nCLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-abcdefghijklmnop\nkey ghp_abcdefghijklmnopqrst\n" +
+	in := "Authorization: Bearer abcdefghijklmnop\nCLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-abcdefghijklmnop\n" +
+		"DB_PASSWORD=correct horse battery staple\nkey ghp_abcdefghijklmnopqrst\n" +
 		"jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlc2lnbmF0dXJl\x1b[31m red\x00"
 	out := sanitizeRuntimeOutput(in)
-	for _, leaked := range []string{"abcdefghijklmnop", "ghp_", "eyJhbGci", "\x1b", "\x00"} {
+	for _, leaked := range []string{"abcdefghijklmnop", "horse", "battery", "staple", "ghp_", "eyJhbGci", "\x1b", "\x00"} {
 		if strings.Contains(out, leaked) {
 			t.Fatalf("leaked %q: %q", leaked, out)
 		}
 	}
-	if !strings.Contains(out, "CLAUDE_CODE_OAUTH_TOKEN=[redacted]") || classifyRuntimeOutput(out) != runtimeAuthFailedCode {
+	if !strings.Contains(out, "CLAUDE_CODE_OAUTH_TOKEN=[redacted]") || !strings.Contains(out, "DB_PASSWORD=[redacted]") || classifyRuntimeOutput(out) != runtimeAuthFailedCode {
 		t.Fatalf("sanitized output lost its diagnosis: %q", out)
 	}
 }

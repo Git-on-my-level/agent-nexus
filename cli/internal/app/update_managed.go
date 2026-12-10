@@ -371,7 +371,17 @@ func (a *App) performManagedUpdate(ctx context.Context, cfg config.Resolved, o u
 			a.finishUpdateBridge(ctx, path, result)
 			return result, nil
 		}
-		return fail(errnorm.Wrap(errnorm.KindLocal, "update_skills_failed", "binary updated; retry anx skills sync", err))
+		result := renderUpdatePlan(plan, true)
+		a.finishUpdateBridge(ctx, path, result)
+		msg := "binary updated; retry anx skills sync"
+		if data, ok := result.Data.(map[string]any); ok {
+			if br, ok := data["bridge_restart"].(map[string]any); ok {
+				if st := anyString(br["state"]); st != "" && st != "restarted" && st != "not_running" {
+					msg += "; bridge still running old binary (" + st + "): run `" + bridgeRestartCommand + "`"
+				}
+			}
+		}
+		return fail(errnorm.Wrap(errnorm.KindLocal, "update_skills_failed", msg, err))
 	}
 	state.SkillsSynced = true
 	state.SkillsSyncError = ""

@@ -177,9 +177,9 @@ func handleReplyInboxRuling(w http.ResponseWriter, r *http.Request, opts handler
 	writeInboxRulingDetail(w, r, opts, rs, rulingID)
 }
 
-// handleSnoozeInboxRuling snoozes the conversation on a proposed ruling. A
-// ruling with no open conversation stays in the inbox until decided.
-func handleSnoozeInboxRuling(w http.ResponseWriter, r *http.Request, opts handlerOptions, rs inboxRulingStore, rulingID string) {
+// handleTransitionInboxRuling applies snooze or reroute (including Retry/Nudge
+// wake delivery) to the open conversation on a proposed ruling.
+func handleTransitionInboxRuling(w http.ResponseWriter, r *http.Request, opts handlerOptions, rs inboxRulingStore, rulingID, op string) {
 	store, ok := requireInboxThreadStore(w, opts)
 	if !ok || !requireHumanInboxReader(w, r) {
 		return
@@ -197,10 +197,10 @@ func handleSnoozeInboxRuling(w http.ResponseWriter, r *http.Request, opts handle
 		return
 	}
 	if !found || backing.Mailbox == "done" {
-		writeError(w, http.StatusBadRequest, "invalid_request", "a ruling proposal can be snoozed once a reply starts its conversation; otherwise confirm or withdraw it")
+		writeError(w, http.StatusBadRequest, "invalid_request", "a ruling proposal can be "+op+"d once a reply starts its conversation; otherwise confirm or withdraw it")
 		return
 	}
-	if _, ok := applyInboxTransition(w, r, opts, store, backing, "snooze", req); !ok {
+	if _, ok := applyInboxTransition(w, r, opts, store, backing, op, req); !ok {
 		return
 	}
 	writeInboxRulingDetail(w, r, opts, rs, rulingID)
@@ -218,33 +218,6 @@ func markInboxRulingRead(ctx context.Context, opts handlerOptions, reader, rulin
 		return err
 	}
 	return store.MarkInboxThreadRead(ctx, backing.ThreadID, unread)
-}
-
-// resolveInboxRulingBacking closes the open conversation of a ruling the
-// reader just decided, so no orphan thread stays in inbox or waiting. It is
-// safe to repeat: a done backing thread is left alone.
-func resolveInboxRulingBacking(w http.ResponseWriter, r *http.Request, opts handlerOptions, rulingID, reason string) bool {
-	store, ok := opts.primitiveStore.(inboxThreadStore)
-	if !ok {
-		return true
-	}
-	backing, found, err := inboxRulingBacking(r.Context(), opts, inboxReader(r), rulingID)
-	if err != nil {
-		writeInboxThreadError(w, r, err, "failed to read ruling conversation")
-		return false
-	}
-	if !found || backing.Mailbox == "done" {
-		return true
-	}
-	m, ok := inboxMutationFor(w, r, opts, "resolve", backing.ThreadID, "", map[string]any{"reason": reason})
-	if !ok {
-		return false
-	}
-	if _, _, err := store.TransitionInboxThread(r.Context(), m, backing.ThreadID, primitives.InboxTransitionInput{Op: "resolve", Reason: reason}); err != nil {
-		writeInboxThreadError(w, r, err, "failed to resolve ruling conversation")
-		return false
-	}
-	return true
 }
 
 func writeInboxRulingDetail(w http.ResponseWriter, r *http.Request, opts handlerOptions, rs inboxRulingStore, rulingID string) {

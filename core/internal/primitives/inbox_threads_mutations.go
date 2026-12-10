@@ -325,6 +325,9 @@ func saveInboxStateTx(ctx context.Context, tx *accessTx, st InboxThreadState) er
 // ComposeInboxThread creates a backing thread, its first message and the
 // thread state. A human sender hands the turn to the agent it wakes.
 func (s *Store) ComposeInboxThread(ctx context.Context, m InboxMutation, in InboxComposeInput) (string, bool, error) {
+	if strings.HasPrefix(strings.TrimSpace(in.SubjectRef), inboxRulingSubjectPrefix) {
+		return "", false, inboxThreadInvalid("ruling:* subject_ref is reserved for ruling conversations")
+	}
 	return s.runInboxMutation(ctx, m, len(in.Body)+len(in.Subject), func(tx *accessTx, now string) (string, error) {
 		return m.composeTx(ctx, tx, now, in)
 	})
@@ -490,6 +493,9 @@ func (s *Store) TransitionInboxThread(ctx context.Context, m InboxMutation, thre
 
 // ForkInboxThread creates a flat child thread and records the fork on the parent.
 func (s *Store) ForkInboxThread(ctx context.Context, m InboxMutation, parentID string, in InboxComposeInput) (string, bool, error) {
+	if strings.HasPrefix(strings.TrimSpace(in.SubjectRef), inboxRulingSubjectPrefix) {
+		return "", false, inboxThreadInvalid("ruling:* subject_ref is reserved for ruling conversations")
+	}
 	return s.runInboxMutation(ctx, m, len(in.Body)+len(in.Subject), func(tx *accessTx, now string) (string, error) {
 		parent, err := loadInboxStateTx(ctx, tx, parentID)
 		if err != nil {

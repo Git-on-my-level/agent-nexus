@@ -165,6 +165,10 @@ func inboxComposeInput(w http.ResponseWriter, r *http.Request, opts handlerOptio
 			writeError(w, http.StatusBadRequest, "invalid_request", "subject_ref must be a typed reference")
 			return in, false
 		}
+		if isInboxRulingThread(in.SubjectRef) {
+			writeError(w, http.StatusBadRequest, "invalid_request", "ruling:* subject_ref is reserved; reply on /inbox/threads/ruling:<id>/reply instead")
+			return in, false
+		}
 	}
 	if in.Priority = strings.ToLower(strings.TrimSpace(req.Priority)); in.Priority != "" && !contractenums.IsPriority(in.Priority) {
 		writeError(w, http.StatusBadRequest, "invalid_request", "priority must be one of "+strings.Join(contractenums.PriorityValues, ", ")+" or empty")

@@ -28,7 +28,6 @@ type inboxRulingStore interface {
 	GetOperatingRulingByID(context.Context, string) (primitives.OperatingRuling, error)
 	GetWithdrawnOperatingRuling(context.Context, string, string) (primitives.OperatingRuling, error)
 	ListProposedOperatingRulings(context.Context, int) ([]primitives.OperatingRuling, error)
-	CountProposedOperatingRulings(context.Context) (int, error)
 	ConfirmOperatingRuling(context.Context, string, string, primitives.OperatingRulingDecision, time.Time) (primitives.OperatingRuling, error)
 	WithdrawOperatingRulings(context.Context, string, bool, []string, time.Time) ([]primitives.OperatingRuling, error)
 }
@@ -438,7 +437,9 @@ func handleInboxRulingAction(w http.ResponseWriter, r *http.Request, opts handle
 	case "reply":
 		handleReplyInboxRuling(w, r, opts, rs, rulingID)
 	case "snooze":
-		handleSnoozeInboxRuling(w, r, opts, rs, rulingID)
+		handleTransitionInboxRuling(w, r, opts, rs, rulingID, "snooze")
+	case "reroute":
+		handleTransitionInboxRuling(w, r, opts, rs, rulingID, "reroute")
 	case "decide":
 		handleDecideInboxRuling(w, r, opts, rs, rulingID)
 	default:
@@ -468,11 +469,11 @@ func handleDecideInboxRuling(w http.ResponseWriter, r *http.Request, opts handle
 	if req.ProposalIndex != nil {
 		index = *req.ProposalIndex
 	}
-	var scope, reason string
+	var scope string
 	var run func(context.Context) (map[string]any, error)
 	switch {
 	case req.Action == "confirm_ruling" || (req.Action == "" && index == 0):
-		scope, reason = "rulings.confirm", "Ruling confirmed"
+		scope = "rulings.confirm"
 		run = func(ctx context.Context) (map[string]any, error) {
 			ruling, err := rs.ConfirmOperatingRuling(ctx, principal.ActorID, rulingID, primitives.OperatingRulingDecision{Principal: *principal}, time.Now())
 			if err != nil {
@@ -481,7 +482,7 @@ func handleDecideInboxRuling(w http.ResponseWriter, r *http.Request, opts handle
 			return map[string]any{"ruling": ruling.JSON()}, nil
 		}
 	case req.Action == "withdraw_ruling" || (req.Action == "" && index == 1):
-		scope, reason = "rulings.withdraw", "Ruling proposal withdrawn"
+		scope = "rulings.withdraw"
 		run = func(ctx context.Context) (map[string]any, error) {
 			if _, err := rs.WithdrawOperatingRulings(ctx, principal.ActorID, true, []string{rulingID}, time.Now()); err != nil {
 				return nil, err
@@ -495,9 +496,6 @@ func handleDecideInboxRuling(w http.ResponseWriter, r *http.Request, opts handle
 	fingerprint := map[string]any{"ruling_id": rulingID, "via": "inbox", "scope": scope}
 	if _, _, err := executeAtomicMutation(r.Context(), opts.primitiveStore, scope, principal.ActorID, key, fingerprint, http.StatusOK, run); err != nil {
 		writeOperatingRulingResult(w, r, 0, nil, err)
-		return
-	}
-	if !resolveInboxRulingBacking(w, r, opts, rulingID, reason) {
 		return
 	}
 	detail, err := loadInboxRulingDetail(r.Context(), opts, rs, principal.ActorID, rulingID)

@@ -114,7 +114,7 @@ func classifyRuntimeOutput(text string) string {
 
 var runtimeSecretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`),
-	regexp.MustCompile(`(?i)\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|APIKEY)[A-Z0-9_]*)\s*[=:]\s*\S+`),
+	regexp.MustCompile(`(?i)\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|APIKEY)[A-Z0-9_]*)\s*[=:]\s*[^\r\n]+`),
 	regexp.MustCompile(`\b(?:sk|pk|rk|ghp|gho|ghu|ghs|ghr|xox[abpr])[-_][A-Za-z0-9_-]{8,}`),
 	regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`),
 	regexp.MustCompile(`[A-Za-z0-9+/_-]{40,}={0,2}`),

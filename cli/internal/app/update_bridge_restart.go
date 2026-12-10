@@ -19,8 +19,9 @@ var updateRestartBridge = func(ctx context.Context, a *App, path string) map[str
 }
 
 // restartBridgeAfterUpdate restarts the host service in place when it is
-// running. It never starts a stopped service, and it skips a restart from
-// inside a bridge wake, which would stop the very run asking for it.
+// running. It never starts a stopped service, skips a restart from inside a
+// bridge wake, and defers when any wake runtime receipt is currently executing
+// so an in-flight wake is never interrupted.
 func (a *App) restartBridgeAfterUpdate(ctx context.Context, path string) map[string]any {
 	root, err := a.hostBridgeRoot()
 	if err != nil || askBridgeLockState(filepath.Join(root, "service.lock")) != answerBridgeRunning {
@@ -28,6 +29,9 @@ func (a *App) restartBridgeAfterUpdate(ctx context.Context, path string) map[str
 	}
 	if a.Getenv != nil && a.Getenv(bridgeChildEnv) != "" {
 		return map[string]any{"state": "skipped", "reason": "this anx runs inside a bridge wake; restarting would stop it", "next": bridgeRestartCommand}
+	}
+	if reason := bridgeInFlightWakeReason(root); reason != "" {
+		return map[string]any{"state": "deferred", "reason": reason, "next": bridgeRestartCommand}
 	}
 	home, err := a.bridgeHome()
 	if err != nil {
@@ -41,6 +45,30 @@ func (a *App) restartBridgeAfterUpdate(ctx context.Context, path string) map[str
 		return map[string]any{"state": "failed", "detail": truncateHook(err.Error(), 256), "next": bridgeRestartCommand}
 	}
 	return map[string]any{"state": "restarted", "service": unit.Label}
+}
+
+func bridgeInFlightWakeReason(root string) string {
+	reg, err := hostbridge.Load(root)
+	if err != nil {
+		return "could not inspect bridge registry for in-flight wakes"
+	}
+	for _, w := range reg.Workspaces {
+		for _, agent := range w.Agents {
+			if !agent.Jobs["wake"] {
+				continue
+			}
+			for _, dir := range agent.RegistryDirs {
+				inProgress, err := inspectRuntimeReceipts(dir, true, false)
+				if err != nil {
+					return "could not verify runtime wake receipts are idle"
+				}
+				if inProgress {
+					return "a bridge wake is currently executing; restarting would interrupt it"
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // bridgeServiceRestart restarts a loaded unit in place: launchctl kickstart -k

@@ -99,7 +99,8 @@ func defaultBridgeRuntimeAuthProbe(ctx context.Context, r hostbridge.Runtime) (b
 // not run or timed out is unknown, never a false ready.
 func classifyRuntimeAuthStatus(err error, timedOut bool, output string) bridgeRuntimeAuth {
 	lower := strings.ToLower(output)
-	signedOut := classifyRuntimeOutput(output) == runtimeAuthFailedCode ||
+	classified := classifyRuntimeOutput(output)
+	signedOut := classified == runtimeAuthFailedCode ||
 		strings.Contains(strings.ReplaceAll(lower, " ", ""), `"loggedin":false`)
 	var exit *exec.ExitError
 	switch {
@@ -107,6 +108,8 @@ func classifyRuntimeAuthStatus(err error, timedOut bool, output string) bridgeRu
 		return bridgeRuntimeAuth{State: "unknown", Detail: "sign-in status check timed out"}
 	case err != nil && !errors.As(err, &exit):
 		return bridgeRuntimeAuth{State: "unknown", Detail: sanitizeRuntimeOutput(err.Error())}
+	case classified == runtimeConfigFailedCode && !signedOut:
+		return bridgeRuntimeAuth{State: "unknown", Detail: truncateHook(output, 512)}
 	case err != nil || signedOut:
 		return bridgeRuntimeAuth{State: "auth_failed", Detail: truncateHook(output, 512)}
 	}
@@ -134,15 +137,22 @@ func bridgeRuntimeAuthChecks(ctx context.Context, r hostbridge.Registry) ([]map[
 			}
 			hint := runtimeAuthLoginHint(agent.Runtime.Adapter)
 			check := map[string]any{"workspace_id": w.ID, "actor_id": agent.ActorID, "check": "runtime_auth", "adapter": agent.Runtime.Adapter,
-				"ok": result.State != "auth_failed", "state": result.State}
+				"ok": result.State == "ready", "state": result.State}
 			if result.Detail != "" {
 				check["detail"] = result.Detail
 			}
 			if result.State != "ready" {
 				check["repair"] = "sign the runtime in as the bridge's user (" + hint + "), then rerun anx bridge doctor"
 			}
-			if result.State == "auth_failed" {
+			switch result.State {
+			case "auth_failed":
 				failed[w.ID+"\x00"+agent.ActorID] = "auth_failed: " + agent.Runtime.Adapter + " is not signed in; run " + hint + " as the bridge's user"
+			case "unknown":
+				reason := "auth_unknown: could not verify " + agent.Runtime.Adapter + " sign-in"
+				if result.Detail != "" {
+					reason += " (" + result.Detail + ")"
+				}
+				failed[w.ID+"\x00"+agent.ActorID] = reason
 			}
 			checks = append(checks, check)
 		}
@@ -159,11 +169,15 @@ func hostbridgeEnvKey(env map[string]string) string {
 	return strings.Join(keys, "\x00")
 }
 
-// markBridgeAuthFailures turns agent rows whose runtime is signed out to not
-// ready, so doctor never reports a wake runtime that cannot run as ready.
+// markBridgeAuthFailures turns agent rows whose runtime is signed out (or
+// whose sign-in could not be verified while otherwise ready) to not ready, so
+// doctor never reports an unverified or signed-out wake runtime as ready.
 func markBridgeAuthFailures(rows []map[string]any, failed map[string]string) {
 	for _, row := range rows {
 		if reason, ok := failed[anyString(row["workspace_id"])+"\x00"+anyString(row["actor_id"])]; ok {
+			if strings.HasPrefix(reason, "auth_unknown:") && row["ready"] != true {
+				continue
+			}
 			row["ready"], row["reason"] = false, reason
 		}
 	}
