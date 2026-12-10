@@ -18,12 +18,16 @@ var contentUsageTables = contentusage.Tables()
 
 const contentUsageCacheTTL = 30 * time.Second
 
+// A measured scan can round to zero milliseconds.
+const noUsageScan time.Duration = -1
+
 func (s *Store) databaseContentUsageBytes(ctx context.Context) (int64, error) {
 	// Preserve blob-only behavior for stores without database accounting.
 	if strings.TrimSpace(s.dbPath) == "" {
 		return 0, nil
 	}
-	var lockWait, scan time.Duration
+	var lockWait time.Duration
+	scan := noUsageScan
 	defer func() { logUsageScan(ctx, lockWait, scan, log.Printf) }()
 	measure := func() (int64, error) {
 		start := time.Now()
@@ -99,7 +103,12 @@ func (s *Store) measureDatabaseContentUsageBytes(ctx context.Context) (int64, er
 }
 
 func logUsageScan(ctx context.Context, wait, scan time.Duration, print func(string, ...any)) {
-	if wait > 100*time.Millisecond || scan > 100*time.Millisecond {
+	if wait <= 100*time.Millisecond && scan <= 100*time.Millisecond {
+		return
+	}
+	if scan == noUsageScan {
+		print("usage_scan lock_wait_ms=%d caller=%s", wait.Milliseconds(), requesttiming.Op(ctx))
+	} else {
 		print("usage_scan lock_wait_ms=%d scan_ms=%d caller=%s", wait.Milliseconds(), scan.Milliseconds(), requesttiming.Op(ctx))
 	}
 }

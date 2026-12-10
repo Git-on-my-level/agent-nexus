@@ -1,10 +1,10 @@
-// Operation labels come from route registrations and maintenance loop names.
 package requesttiming
 
 import "context"
 
 type opKey struct{}
 
+// WithOp attaches a label from a route registration or maintenance loop name.
 func WithOp(ctx context.Context, name string) context.Context {
 	return context.WithValue(ctx, opKey{}, name)
 }

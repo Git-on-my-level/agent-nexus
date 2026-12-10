@@ -11,7 +11,11 @@ import re
 import shlex
 import sys
 
-MARKER = re.compile(r'(?:^|\s)(slow_write |usage_scan |startup |background_loop=|token_issuance |bridge_checkin |(?:agents|inbox|resource write) request )')
+HTTP_MESSAGE = r"(?:agents|inbox|resource write) request"
+MARKER = re.compile(
+    rf'(?:^|\s)(?:msg="(?P<message>{HTTP_MESSAGE})"(?=\s|$)|'
+    rf'(?P<kind>background_loop=|(?:slow_write|usage_scan|startup|token_issuance|bridge_checkin|{HTTP_MESSAGE})(?=\s|$)))'
+)
 
 
 def parse_map(raw):
@@ -30,7 +34,7 @@ def report(lines, out, errors):
         match = MARKER.search(line)
         if not match:
             continue
-        kind = match.group(1).strip()
+        kind = match["message"] or match["kind"]
         try:
             fields = dict(word.split("=", 1) for word in shlex.split(line[match.start():]) if "=" in word)
             if kind == "slow_write":
@@ -40,8 +44,10 @@ def report(lines, out, errors):
                 if fields["outcome"] != "begin_error":
                     samples[("slow_write", op, "hold_ms")].append(int(fields["hold_ms"]))
             elif kind == "usage_scan":
-                for metric in ("lock_wait_ms", "scan_ms"):
-                    samples[(kind, fields["caller"], metric)].append(int(fields[metric]))
+                caller = fields["caller"]
+                samples[(kind, caller, "lock_wait_ms")].append(int(fields["lock_wait_ms"]))
+                if "scan_ms" in fields:
+                    samples[(kind, caller, "scan_ms")].append(int(fields["scan_ms"]))
             elif kind == "startup":
                 if "ready_ms" in fields:
                     samples[(kind, "ready", "ms")].append(int(fields["ready_ms"]))

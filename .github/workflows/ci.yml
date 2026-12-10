@@ -108,6 +108,7 @@ jobs:
               - 'scripts/release-patch.sh'
               - 'scripts/*version*.sh'
               - 'scripts/tests/**'
+              - 'scripts/perf/write-latency-report.py'
               - 'scripts/migrate-tracking-cadence.py'
             go_shared:
               - '.github/actions/setup-go/**'
@@ -187,6 +188,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p "test_new_routes_vs_base.py"
           python3 -m unittest discover -s scripts/tests -p "test_tracking_cadence_migration.py"
           python3 scripts/tests/test_release_preflight.py
+          python3 -m unittest scripts/tests/test_write_latency_report.py
 
       - name: Check GitHub automation formatting
         run: pnpm -C web-ui exec prettier --check "../.github/**/*.{yml,yaml}"

@@ -54,7 +54,7 @@ func (s *Store) workspaceUsageForSummary(ctx context.Context) (workspaceUsage, e
 	waited := time.Since(lockStart)
 	s.contentUsageAt = time.Time{}
 	s.contentUsageMu.Unlock()
-	logUsageScan(ctx, waited, 0, log.Printf)
+	logUsageScan(ctx, waited, noUsageScan, log.Printf)
 	usage, err := s.currentWorkspaceUsage(ctx, true)
 	if err != nil {
 		return usage, err
