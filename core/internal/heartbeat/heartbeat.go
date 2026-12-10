@@ -1,7 +1,6 @@
 package heartbeat
 
 import (
-	"agent-nexus-core/internal/loopstats"
 	"bytes"
 	"context"
 	"crypto/ed25519"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"agent-nexus-core/internal/loopstats"
 	"agent-nexus-core/internal/wsservicejwt"
 )
 
@@ -112,7 +112,9 @@ func (p *Publisher) publishOnce(ctx context.Context) error {
 
 	maxAttempts := p.maxAttempts()
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		ioStart := time.Now()
 		retry, postErr := p.post(ctx, body, token)
+		loopstats.AddPhase(ctx, "io", time.Since(ioStart))
 		if postErr == nil {
 			return nil
 		}

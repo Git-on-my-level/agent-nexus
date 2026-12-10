@@ -21,6 +21,7 @@ type Registration struct {
 }
 
 type Host struct {
+	workers  sync.WaitGroup
 	services []Registration
 
 	mu     sync.RWMutex
@@ -54,7 +55,9 @@ func (h *Host) Run(ctx context.Context) {
 		}
 		name := registration.Service.Name()
 		h.markStarted(name)
+		h.workers.Add(1)
 		go func(service Service) {
+			defer h.workers.Done()
 			err := service.Run(ctx)
 			if err != nil && ctx.Err() == nil {
 				h.markStopped(service.Name(), err)
@@ -165,3 +168,6 @@ func (h *Host) ensureStateLocked(name string) *runtimeState {
 	}
 	return state
 }
+
+// Wait joins services after their run context is canceled.
+func (h *Host) Wait() { h.workers.Wait() }

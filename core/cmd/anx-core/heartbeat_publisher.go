@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -18,7 +19,7 @@ import (
 	"agent-nexus-core/internal/storage"
 )
 
-func startHeartbeatPublisher(maintenanceCtx context.Context, workspaceID, coreVersion string, workspace *storage.Workspace, sidecarHost *sidecar.Host, projectionMaintainer *server.ProjectionMaintainer, primitiveStore *primitives.Store) {
+func startHeartbeatPublisher(maintenanceCtx context.Context, workspaceID, coreVersion string, workspace *storage.Workspace, sidecarHost *sidecar.Host, projectionMaintainer *server.ProjectionMaintainer, primitiveStore *primitives.Store, heartbeatInterval time.Duration, launch func(func())) error {
 	heartbeatURL := strings.TrimSpace(os.Getenv("ANX_HEARTBEAT_PUBLISHER_URL"))
 	if heartbeatURL == "" {
 		fmt.Println("heartbeat publisher: disabled (ANX_HEARTBEAT_PUBLISHER_URL unset)")
@@ -26,20 +27,16 @@ func startHeartbeatPublisher(maintenanceCtx context.Context, workspaceID, coreVe
 		serviceIdentityID := strings.TrimSpace(os.Getenv("ANX_WORKSPACE_SERVICE_ID"))
 		serviceIdentityPrivateKeyB64 := strings.TrimSpace(os.Getenv("ANX_WORKSPACE_SERVICE_PRIVATE_KEY"))
 		if serviceIdentityID == "" || serviceIdentityPrivateKeyB64 == "" {
-			fmt.Fprintln(os.Stderr, "heartbeat publisher: ANX_HEARTBEAT_PUBLISHER_URL is set but ANX_WORKSPACE_SERVICE_ID and ANX_WORKSPACE_SERVICE_PRIVATE_KEY are required")
-			os.Exit(1)
+			return errors.New("heartbeat publisher: ANX_HEARTBEAT_PUBLISHER_URL is set but ANX_WORKSPACE_SERVICE_ID and ANX_WORKSPACE_SERVICE_PRIVATE_KEY are required")
 		}
 		serviceIdentityPrivateKey, err := base64.StdEncoding.DecodeString(serviceIdentityPrivateKeyB64)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "heartbeat publisher: invalid ANX_WORKSPACE_SERVICE_PRIVATE_KEY: %v\n", err)
-			os.Exit(1)
+			return fmt.Errorf("heartbeat publisher: invalid ANX_WORKSPACE_SERVICE_PRIVATE_KEY: %w", err)
 		}
 		if len(serviceIdentityPrivateKey) != ed25519.PrivateKeySize {
-			fmt.Fprintf(os.Stderr, "heartbeat publisher: invalid ANX_WORKSPACE_SERVICE_PRIVATE_KEY length %d (expected %d)\n", len(serviceIdentityPrivateKey), ed25519.PrivateKeySize)
-			os.Exit(1)
+			return fmt.Errorf("heartbeat publisher: invalid ANX_WORKSPACE_SERVICE_PRIVATE_KEY length %d (expected %d)", len(serviceIdentityPrivateKey), ed25519.PrivateKeySize)
 		}
 
-		heartbeatInterval := envDuration("ANX_HEARTBEAT_INTERVAL", heartbeat.DefaultInterval)
 		if heartbeatInterval <= 0 {
 			heartbeatInterval = heartbeat.DefaultInterval
 		}
@@ -93,7 +90,8 @@ func startHeartbeatPublisher(maintenanceCtx context.Context, workspaceID, coreVe
 				}
 			},
 		}
-		go publisher.Run(maintenanceCtx)
+		launch(func() { publisher.Run(maintenanceCtx) })
 		fmt.Printf("heartbeat publisher: enabled (url=%s, workspace_id=%s, identity=%s, interval=%s)\n", heartbeatURL, workspaceID, serviceIdentityID, heartbeatInterval)
 	}
+	return nil
 }

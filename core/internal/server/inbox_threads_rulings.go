@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"agent-nexus-core/internal/primitives"
+	"agent-nexus-core/internal/requesttiming"
 )
 
 const inboxRulingPrefix = "ruling:"
@@ -494,7 +495,7 @@ func handleDecideInboxRuling(w http.ResponseWriter, r *http.Request, opts handle
 		return
 	}
 	fingerprint := map[string]any{"ruling_id": rulingID, "via": "inbox", "scope": scope}
-	if _, _, err := executeAtomicMutation(r.Context(), opts.primitiveStore, scope, principal.ActorID, key, fingerprint, http.StatusOK, run); err != nil {
+	if _, _, err := executeAtomicMutation(requesttiming.WithOp(r.Context(), scope), opts.primitiveStore, scope, principal.ActorID, key, fingerprint, http.StatusOK, run); err != nil {
 		writeOperatingRulingResult(w, r, 0, nil, err)
 		return
 	}

@@ -12,7 +12,6 @@ import subprocess
 import sys
 import tempfile
 
-
 ROOT = Path(__file__).resolve().parents[2]
 MODULES = ("core", "cli", "mcp", "web-ui")
 GO_MODULES = MODULES[:-1]
@@ -696,9 +695,10 @@ def fast_tests(changed, base=None, *, prepush=False):
            for p in changed):
         run("python3", "-B", "-m", "unittest", "scripts/tests/test_owned_process.py")
         run("bash", "scripts/tests/test_e2e_smoke_lifecycle.sh", slot="tests")
-    if any(p in {"scripts/slot", "scripts/tests/test_slot.py",
-                 "scripts/git-hooks/checks.py"} for p in changed):
-        run("python3", "-B", "-m", "unittest", "scripts/tests/test_slot.py")
+    for source, test in (("scripts/slot", "scripts/tests/test_slot.py"),
+                         ("scripts/perf/write-latency-report.py", "scripts/tests/test_write_latency_report.py")):
+        if changed & {source, test, "scripts/git-hooks/checks.py"}:
+            run("python3", "-B", "-m", "unittest", test)
     if changed & LEGIBILITY_GUARDS:
         run("python3", "-B", "-m", "unittest", "scripts/tests/test_check_file_sizes.py",
             "scripts/tests/test_gen_map.py", "scripts/tests/test_check_agent_guides.py")

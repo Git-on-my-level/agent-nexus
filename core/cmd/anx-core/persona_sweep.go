@@ -27,12 +27,8 @@ func personaArchiveSweepEnabled() bool {
 // startPersonaArchiveSweep archives idle derived personas every few hours.
 // Each run reads a bounded keyset page budget and remembers where it stopped,
 // so a large roster is covered across runs instead of in one long scan.
-func startPersonaArchiveSweep(ctx context.Context, store *auth.Store) {
-	if !personaArchiveSweepEnabled() || store == nil {
-		fmt.Println("persona archive sweep: disabled")
-		return
-	}
-	go func() {
+func startPersonaArchiveSweep(ctx context.Context, store *auth.Store, launch func(func())) {
+	launch(func() {
 		var cursor auth.PersonaSweepCursor
 		runEvery(ctx, personaSweepInterval, personaSweepTimeout, func(jobCtx context.Context) {
 			result, err := store.ArchiveInactivePersonas(jobCtx, auth.PersonaSweepOptions{InactiveFor: personaArchiveIdleFor, After: cursor})
@@ -45,5 +41,5 @@ func startPersonaArchiveSweep(ctx context.Context, store *auth.Store) {
 				fmt.Printf("persona archive sweep: archived %d of %d personas unused for %s\n", result.Archived, result.Scanned, personaArchiveIdleFor)
 			}
 		})
-	}()
+	})
 }

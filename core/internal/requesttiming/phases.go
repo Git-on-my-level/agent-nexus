@@ -10,10 +10,11 @@ type key struct{}
 type Phases struct {
 	Durations map[string]time.Duration
 	Counts    map[string]int
+	Rows      map[string]int
 }
 
 func Start(ctx context.Context) (context.Context, *Phases) {
-	p := &Phases{make(map[string]time.Duration), make(map[string]int)}
+	p := &Phases{Durations: make(map[string]time.Duration), Counts: make(map[string]int)}
 	return context.WithValue(ctx, key{}, p), p
 }
 

@@ -7,8 +7,13 @@ import (
 	"errors"
 	"time"
 
+	"agent-nexus-core/internal/loopstats"
 	"agent-nexus-core/internal/resourceaccess"
 )
+
+// Two bits per job encode absent, disabled, enabled, and ready. The admission
+// query returns this same mask so check-ins need no additional result rows.
+var bridgeJobShift = map[string]uint{"answers": 0, "wake": 2, "git": 4, "files": 6, "spool": 8}
 
 type BridgeJob struct {
 	Kind    string `json:"kind"`
@@ -74,41 +79,52 @@ func (s *Store) CheckInHostBridge(ctx context.Context, id, signed string, in Bri
 	if revoked.Valid {
 		return out, ErrHostRevoked
 	}
-	seen := map[string]bool{}
+	incoming := make(map[string]int, len(in.Agents))
 	actorIDs := []string{}
 	jobRows := []map[string]any{}
 	for _, a := range in.Agents {
-		if !bridgeASCII(a.ActorID, 256) || seen[a.ActorID] || len(a.Jobs) > 5 || a.Jobs == nil {
+		_, duplicate := incoming[a.ActorID]
+		if !bridgeASCII(a.ActorID, 256) || duplicate || len(a.Jobs) > 5 || a.Jobs == nil {
 			return out, ErrInvalidRequest
 		}
-		seen[a.ActorID] = true
+		var mask int
 		actorIDs = append(actorIDs, a.ActorID)
-		jobs := map[string]bool{}
+
 		for _, j := range a.Jobs {
-			if jobs[j.Kind] || j.Ready && !j.Enabled {
+			shift, ok := bridgeJobShift[j.Kind]
+			if !ok || mask&(3<<shift) != 0 || j.Ready && !j.Enabled {
 				return out, ErrInvalidRequest
 			}
-			jobs[j.Kind] = true
+			state := 1
+			if j.Enabled {
+				state++
+			}
+			if j.Ready {
+				state++
+			}
+			mask |= state << shift
 			jobRows = append(jobRows, map[string]any{"actor_id": a.ActorID, "kind": j.Kind, "enabled": j.Enabled, "ready": j.Ready})
-			switch j.Kind {
-			case "answers", "wake", "git", "files", "spool":
-			default:
-				return out, ErrInvalidRequest
-			}
 		}
+		incoming[a.ActorID] = mask
 	}
 	admitted, _ := json.Marshal(actorIDs)
-	rows, err := tx.QueryContext(ctx, `SELECT a.actor_id FROM json_each(?) selected CROSS JOIN agents a ON a.actor_id=selected.value JOIN host_agents ha ON ha.agent_id=a.id AND ha.host_id=? WHERE a.revoked_at IS NULL AND ha.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM host_exclusions hx WHERE hx.host_id=ha.host_id AND hx.name=ha.name)`, string(admitted), id)
+	rows, err := tx.QueryContext(ctx, `SELECT a.actor_id, COALESCE((
+        SELECT sum((1 + j.enabled + j.ready) << (CASE j.kind WHEN 'answers' THEN 0 WHEN 'wake' THEN 2 WHEN 'git' THEN 4 WHEN 'files' THEN 6 WHEN 'spool' THEN 8 END))
+        FROM host_bridge_jobs j WHERE j.host_id=ha.host_id AND j.actor_id=a.actor_id
+    ), 0) FROM json_each(?) selected CROSS JOIN agents a ON a.actor_id=selected.value JOIN host_agents ha ON ha.agent_id=a.id AND ha.host_id=? WHERE a.revoked_at IS NULL AND ha.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM host_exclusions hx WHERE hx.host_id=ha.host_id AND hx.name=ha.name)`, string(admitted), id)
 	if err != nil {
 		return out, err
 	}
+	changed := false
 	valid := 0
 	for rows.Next() {
 		var actor string
-		if err = rows.Scan(&actor); err != nil {
+		var oldMask int
+		if err = rows.Scan(&actor, &oldMask); err != nil {
 			rows.Close()
 			return out, err
 		}
+		changed = changed || incoming[actor] != oldMask
 		valid++
 	}
 	err = rows.Err()
@@ -163,14 +179,22 @@ func (s *Store) CheckInHostBridge(ctx context.Context, id, signed string, in Bri
 	if err != nil {
 		return out, err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM host_bridge_jobs WHERE host_id=?`, id); err != nil {
+	deleted, err := tx.ExecContext(ctx, `DELETE FROM host_bridge_jobs WHERE host_id=?`, id)
+	if err != nil {
+		return out, err
+	}
+	count, err := deleted.RowsAffected()
+	if err != nil {
 		return out, err
 	}
 	jobJSON, _ := json.Marshal(jobRows)
 	if _, err = tx.ExecContext(ctx, `INSERT INTO host_bridge_jobs(host_id,actor_id,kind,enabled,ready) SELECT ?,json_extract(value,'$.actor_id'),json_extract(value,'$.kind'),json_extract(value,'$.enabled'),json_extract(value,'$.ready') FROM json_each(?)`, id, string(jobJSON)); err != nil {
 		return out, err
 	}
-	return out, tx.Commit()
+	if err = tx.Commit(); err == nil {
+		loopstats.BridgeCheckedIn(changed || count != int64(len(jobRows)))
+	}
+	return out, err
 }
 
 // Explicit IDs admit the host cohort before profile filtering. Per host the PK

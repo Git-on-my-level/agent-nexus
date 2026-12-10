@@ -28,6 +28,6 @@ ENV ANX_SCHEMA_PATH=/etc/anx/anx-schema.yaml
 ENV ANX_META_COMMANDS_PATH=/etc/anx/meta/commands.json
 VOLUME ["/state"]
 USER 10001:10001
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15m --retries=3 \
   CMD ["/usr/local/bin/anx-core", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/anx-core"]
