@@ -79,6 +79,9 @@ func initializeWorkspace(ctx context.Context, workspaceRoot string, requireRecov
 		return nil, err
 	}
 	processLock := &scopeProcessLease{refs: 1}
+	if requireRecoveryPin {
+		processLock.health = newWALPublisher(layout.LogsDir, maintenanceConfig.interval)
+	}
 	succeeded := false
 	defer func() {
 		if !succeeded {
@@ -145,6 +148,9 @@ func initializeWorkspace(ctx context.Context, workspaceRoot string, requireRecov
 	if err := w.initializeCompactAccessMetadata(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
+	}
+	if processLock.health != nil {
+		processLock.health.publish(-1, unknownCheckpoint(), 0)
 	}
 	w.startWALWatchdog(maintenanceConfig, databasePath)
 	succeeded = true

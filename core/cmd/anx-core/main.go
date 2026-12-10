@@ -574,6 +574,7 @@ func main() {
 		server.WithCORSAllowedOrigins(corsAllowedOrigins),
 		server.WithProjectionMaintainer(projectionMaintainer),
 		server.WithOpsHealthSection("sidecars", sidecarHost.Snapshot),
+		server.WithOpsHealthValue("sqlite_wal", workspace.WALHealth),
 		server.WithRequestBodyLimits(requestBodyLimits),
 		server.WithRouteRateLimits(routeRateLimits),
 	)
