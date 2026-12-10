@@ -18,6 +18,22 @@ import (
 
 const inboxRulingSubjectPrefix = "ruling:"
 
+func requireProposedRulingTx(ctx context.Context, tx *accessTx, subjectRef string) error {
+	rulingID, ok := strings.CutPrefix(subjectRef, inboxRulingSubjectPrefix)
+	if !ok || strings.TrimSpace(rulingID) == "" {
+		return inboxThreadInvalid("subject_ref must be ruling:<id>")
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {
+		return err
+	}
+	var status string
+	err := tx.QueryRowContext(ctx, `SELECT status FROM standing_rulings WHERE ruling_id=?`, rulingID).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && status != "proposed") {
+		return fmt.Errorf("%w: the ruling proposal is already decided", ErrConflict)
+	}
+	return err
+}
+
 // ReplyInboxRulingThread appends a message to the newest backing thread whose
 // subject_ref is in.SubjectRef, or composes one when none exists. Ruling status
 // verification, lookup and write share one write transaction serialized with
@@ -29,19 +45,11 @@ func (s *Store) ReplyInboxRulingThread(ctx context.Context, m InboxMutation, in 
 		return "", false, inboxThreadInvalid("subject_ref must be ruling:<id>")
 	}
 	return s.runInboxMutation(ctx, m, len(in.Body)+len(in.Subject), func(tx *accessTx, now string) (string, error) {
-		if _, err := tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {
-			return "", err
-		}
-		var status string
-		err := tx.QueryRowContext(ctx, `SELECT status FROM standing_rulings WHERE ruling_id=?`, rulingID).Scan(&status)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && status != "proposed") {
-			return "", fmt.Errorf("%w: the ruling proposal is already decided", ErrConflict)
-		}
-		if err != nil {
+		if err := requireProposedRulingTx(ctx, tx, in.SubjectRef); err != nil {
 			return "", err
 		}
 		var existing string
-		err = tx.QueryRowContext(ctx, `SELECT thread_id FROM inbox_thread_state INDEXED BY idx_inbox_thread_state_subject
+		err := tx.QueryRowContext(ctx, `SELECT thread_id FROM inbox_thread_state INDEXED BY idx_inbox_thread_state_subject
 			WHERE subject_ref=? ORDER BY last_activity_at DESC, thread_id LIMIT 1`, in.SubjectRef).Scan(&existing)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):

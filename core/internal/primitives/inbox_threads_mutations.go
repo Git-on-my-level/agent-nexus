@@ -439,6 +439,14 @@ func (s *Store) TransitionInboxThread(ctx context.Context, m InboxMutation, thre
 		if err != nil {
 			return "", err
 		}
+		if strings.HasPrefix(st.SubjectRef, inboxRulingSubjectPrefix) && in.Op != "resolve" {
+			if err := requireProposedRulingTx(ctx, tx, st.SubjectRef); err != nil {
+				return "", err
+			}
+			if st.Mailbox == "done" {
+				return "", ErrConflict
+			}
+		}
 		var eventType, summary string
 		payload := map[string]any{}
 		switch in.Op {

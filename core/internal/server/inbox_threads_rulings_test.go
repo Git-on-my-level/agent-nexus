@@ -507,4 +507,19 @@ func TestInboxThreadRulingDirectWithdrawConfirmAndNamespaceGuards(t *testing.T) 
 	if !errors.Is(err, primitives.ErrConflict) {
 		t.Fatalf("expected ErrConflict for decided ruling reply, got %v", err)
 	}
+
+	// F9: TransitionInboxThread refuses reroute/snooze on a decided ruling's backing thread inside its write tx.
+	backing05 := rulingBackingThread(t, env, human.ActorID, "R-20261210-05")
+	for _, op := range []string{"reroute", "snooze"} {
+		_, _, err = s.TransitionInboxThread(context.Background(), primitives.InboxMutation{
+			ActorID: human.ActorID, ActorDisplay: "Human", ActorIsHuman: true,
+			RequestScope: "ruling_" + op, RequestKey: "late-" + op + "-05", RequestHash: "late-" + op + "-05",
+		}, backing05.ThreadID, primitives.InboxTransitionInput{Op: op, ToActorID: agent.ActorID})
+		if !errors.Is(err, primitives.ErrConflict) {
+			t.Fatalf("expected ErrConflict for decided ruling %s, got %v", op, err)
+		}
+	}
+	if link := rulingBackingThread(t, env, human.ActorID, "R-20261210-05"); link.Mailbox != "done" {
+		t.Fatalf("decided ruling backing thread was reopened: %+v", link)
+	}
 }
