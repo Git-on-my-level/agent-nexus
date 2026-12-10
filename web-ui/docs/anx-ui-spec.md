@@ -169,8 +169,8 @@ and standing rulings are threads, not a separate list. `/decide` and
 redirects to `/hosted/inbox`.
 
 The initiative page still renders an open decision with `DecisionCard`.
-Inside a thread the same decision is `DecisionBlock`. Undo for a decision
-answer remains the client-held delayed send in `inboxResponseQueue.js`.
+Inside a thread the same decision is `DecisionBlock`. A decision answer is
+sent at once with no Undo; a reply keeps the Undo hold (`inboxSendPolicy.js`).
 `?initiative=<ref>` narrows the list to that subject. Copy ref stays on the
 thread.
 
@@ -395,7 +395,8 @@ hosted account view is the same shell over `POST /account/inbox`.
   a time, or clears the snooze.
 - **`To:`** defaults to `owner_agent_actor_id`. Compose uses
   `default_recipient_actor_id` when set. Otherwise the operator picks an agent.
-- Undo for a decision answer is the delayed send in `inboxResponseQueue.js`.
+- A decision answer is sent at once, without an Undo hold. A reply is held
+  for Undo first (`inboxSendPolicy.js`).
   A refused send stays on the thread with Retry. It does not jump mailboxes
   by itself.
 

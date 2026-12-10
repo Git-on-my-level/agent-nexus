@@ -71,6 +71,12 @@ func inboxDelivery(st primitives.InboxThreadState, roster inboxRoster, wake *pri
 	}
 	switch {
 	case status == primitives.AgentWakeupStatusFailed:
+		if reason, ok := inboxWakeNeedsHuman(wake.FailureReason, anyString(out["target_display"]), anyString(out["target_host"])); ok {
+			// A retry cannot succeed until a human signs the runtime in or
+			// fixes its setup on that host.
+			canRetry = false
+			return retry("failed", reason, inboxTime(wake.FailedAt))
+		}
 		return retry("failed", firstNonEmptyString(wake.FailureReason, "Delivery failed"), inboxTime(wake.FailedAt))
 	case ok && agent.ActiveRun != nil:
 		out["state"], out["run_id"], out["started_at"] = "running", agent.ActiveRun["id"], agent.ActiveRun["started_at"]
@@ -110,4 +116,27 @@ func inboxTime(at string) string {
 		return parsed.UTC().Format(time.RFC3339)
 	}
 	return at
+}
+
+// Wake failure codes a host bridge reports when the runtime ran but cannot
+// work until a human acts on that host.
+const (
+	inboxWakeRuntimeAuthFailed   = "runtime_auth_failed"
+	inboxWakeRuntimeConfigFailed = "runtime_config_failed"
+)
+
+// inboxWakeNeedsHuman names the human action a wake failure needs, or false
+// when a retry may succeed.
+func inboxWakeNeedsHuman(code, agent, host string) (string, bool) {
+	who := firstNonEmptyString(agent, "The agent")
+	if host != "" {
+		who += " on " + host
+	}
+	switch code {
+	case inboxWakeRuntimeAuthFailed:
+		return who + " needs sign-in", true
+	case inboxWakeRuntimeConfigFailed:
+		return who + " could not start: its runtime setup needs fixing (working directory or trust settings)", true
+	}
+	return "", false
 }

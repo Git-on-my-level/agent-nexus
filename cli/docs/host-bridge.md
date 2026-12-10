@@ -44,7 +44,7 @@ interpolated through a shell.
 | Adapter  | argv (executable resolved on `PATH` to an absolute path)         |
 | -------- | ---------------------------------------------------------------- |
 | `claude` | `claude -p`                                                      |
-| `codex`  | `codex exec -`                                                   |
+| `codex`  | `codex exec --skip-git-repo-check -`                             |
 | `hermes` | `hermes chat --query-file - --oneshot`                           |
 | `cursor` | `cursor-agent -p` (falls back to `agent -p` when only it exists) |
 | `omp`    | `omp -p`                                                         |

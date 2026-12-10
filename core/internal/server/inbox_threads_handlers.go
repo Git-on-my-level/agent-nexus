@@ -182,16 +182,16 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 	}
 	// A human's inbox also lists proposed operating rulings as ruling:<id>
 	// threads (see inbox_threads_rulings.go).
-	dbThreads, rulings := threads, map[string]primitives.OperatingRuling{}
+	dbThreads, rulings, backed := threads, map[string]primitives.OperatingRuling{}, map[string]primitives.OperatingRuling{}
 	if rs, ok := inboxRulingsForReader(r, opts); ok {
 		endRulings := primitives.InboxPhase(r.Context(), "rulings")
-		page, err := loadInboxRulingPage(r.Context(), rs, filter, threads, next, limit)
+		page, err := loadInboxRulingPage(r.Context(), rs, store, filter, threads, next, limit)
 		endRulings()
 		if err != nil {
 			writeInboxThreadError(w, r, err, "failed to list ruling proposals")
 			return
 		}
-		threads, next, rulings = page.threads, page.next, page.rulings
+		threads, next, rulings, backed = page.threads, page.next, page.rulings, page.backed
 		counts["inbox"] = min(counts["inbox"]+page.count, primitives.InboxThreadCountCap)
 	}
 	endSettings := primitives.InboxPhase(r.Context(), "settings")
@@ -233,6 +233,10 @@ func handleListInboxThreads(w http.ResponseWriter, r *http.Request, opts handler
 	for _, st := range threads {
 		if ruling, ok := rulings[st.ThreadID]; ok {
 			out = append(out, inboxRulingSummary(sc, ruling, st))
+			continue
+		}
+		if ruling, ok := backed[st.ThreadID]; ok {
+			out = append(out, inboxRulingBackedSummary(sc, ruling, st))
 			continue
 		}
 		out = append(out, sc.summary(st))

@@ -576,3 +576,40 @@ it("logs a warning, falls back to in-tab exclusion, and sends at most once per t
   expect(sentKeys).toEqual([persistedKey]);
   expect(warn).toHaveBeenCalled();
 });
+
+it("deletes a draft conditionally with onlyIfMatches without clobbering newer text", async () => {
+  await saveLocalWork(scope, "draft", "inbox:cond:reply", "  Sent reply  ");
+  await saveLocalWork(scope, "draft", "inbox:cond:reply", null, {
+    deletionReason: "sent",
+    onlyIfMatches: "Different text",
+  });
+  expect(await loadLocalWork(scope, "draft", "inbox:cond:reply")).toBe(
+    "  Sent reply  ",
+  );
+
+  await saveLocalWork(scope, "draft", "inbox:cond:reply", null, {
+    deletionReason: "sent",
+    onlyIfMatches: "Sent reply",
+  });
+  expect(await loadLocalWork(scope, "draft", "inbox:cond:reply")).toBeNull();
+});
+
+it("does not clobber a newer draft written while a conditional delete is queued", async () => {
+  await saveLocalWork(scope, "draft", "inbox:race:reply", "First draft");
+  // Simulate another tab writing newer text synchronously before the delete runs,
+  // and also queuing a save right after a matching delete starts.
+  const firstDelete = saveLocalWork(scope, "draft", "inbox:race:reply", null, {
+    deletionReason: "sent",
+    onlyIfMatches: "First draft",
+  });
+  const newerSave = saveLocalWork(
+    scope,
+    "draft",
+    "inbox:race:reply",
+    "Newer draft in tab B",
+  );
+  await Promise.all([firstDelete, newerSave]);
+  expect(await loadLocalWork(scope, "draft", "inbox:race:reply")).toBe(
+    "Newer draft in tab B",
+  );
+});

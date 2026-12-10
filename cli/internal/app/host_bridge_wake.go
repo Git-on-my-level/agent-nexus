@@ -30,17 +30,6 @@ type runtimeWakeReceipt struct {
 	Failure string `json:"failure,omitempty"`
 }
 
-// runtimeFailureCode separates a runtime that never started (missing binary,
-// unusable working directory, launcher setup) from one that ran and exited
-// non-zero, so the inbox can tell the human which one happened.
-func runtimeFailureCode(err error) string {
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return "runtime_failed"
-	}
-	return "runtime_unavailable"
-}
-
 func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir string, r hostbridge.Runtime, item map[string]any, workers chan struct{}, timeout time.Duration) error {
 	wake := anyString(item["wakeup_id"])
 	if wake == "" {
@@ -179,6 +168,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 		}
 		if e != nil {
 			receipt.State, receipt.Failure = "failed", runtimeFailureCode(e)
+			a.logBridgeRuntimeFailure(wake, receipt.Failure, e)
 		} else {
 			receipt.State = "delivered"
 		}
@@ -189,7 +179,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 	action := "complete"
 	if receipt.State == "failed" {
 		action = "fail"
-		body["error"] = firstNonEmpty(receipt.Failure, "runtime_failed")
+		body["error"] = firstNonEmpty(receipt.Failure, runtimeFailedCode)
 	}
 	if receipt.State == "acknowledged" {
 		return nil
@@ -256,7 +246,9 @@ func (a *App) launchBridgeRuntime(ctx context.Context, cfg config.Resolved, r ho
 		}
 		env = append(env, k+"="+v)
 	}
-	env = append(env, "ANX_AS="+cfg.As, "ANX_BASE_URL="+cfg.BaseURL, "ANX_CONFIG_DIR="+cfg.ConfigDir)
+	// ANX_BRIDGE_CHILD tells a woken agent's anx (for example anx update) that
+	// restarting the host service would stop its own run.
+	env = append(env, "ANX_AS="+cfg.As, "ANX_BASE_URL="+cfg.BaseURL, "ANX_CONFIG_DIR="+cfg.ConfigDir, bridgeChildEnv+"=1")
 	argv := r.Argv
 	run := func(argv []string, input string, capture bool) ([]byte, error) {
 		if len(argv) == 0 {
@@ -267,16 +259,23 @@ func (a *App) launchBridgeRuntime(ctx context.Context, cfg config.Resolved, r ho
 		cmd.Dir = r.CWD
 		cmd.Env = integrations.GitEnvironment(env)
 		cmd.Stdin = strings.NewReader(input)
-		cmd.Stderr = io.Discard
+		// Keep a bounded tail of what the runtime printed so a failed wake
+		// can say why (an expired sign-in, an untrusted directory).
+		stderr, stdout := newRuntimeOutputTail(), newRuntimeOutputTail()
+		cmd.Stderr = stderr
 		var out bridgeControlOutput
 		if capture {
-			cmd.Stdout = &out
+			cmd.Stdout = io.MultiWriter(&out, stdout)
 		} else {
-			cmd.Stdout = io.Discard
+			cmd.Stdout = stdout
 		}
 		e := cmd.Run()
 		if out.Len() > 64<<10 {
 			return nil, fmt.Errorf("runtime control output exceeds bound")
+		}
+		var exit *exec.ExitError
+		if errors.As(e, &exit) {
+			e = &runtimeExitError{err: e, tail: runtimeExitTail(stderr, stdout)}
 		}
 		return out.Bytes(), e
 	}

@@ -350,3 +350,12 @@
 .nx .thread > :first-child {
   margin-top: 0;
 }
+/* A paragraph-long subject: two lines here, read in full in the body. */
+.nx .thread-title.is-long {
+  font-size: var(--text-xl);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}

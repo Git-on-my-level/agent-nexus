@@ -5,9 +5,10 @@
  *   screen, a banner confirms in place ("Sent to claude on dev-box. Moved to
  *   Waiting.") with Undo, Mark resolved and Next, and the row stays in the
  *   list marked "moved to Waiting" until the reader moves on.
- * - Reply, Pick, Compose and Fork carry text: each is written to the send
- *   journal before it leaves, held for a short Undo window, then sent with
- *   its original `request_key` until core answers.
+ * - Reply, Pick, Compose and Fork are written to the send journal before
+ *   they leave and sent with their original `request_key` until core
+ *   answers. A reply is held for a short Undo window first; a pick is an
+ *   explicit decision and leaves at once (`inboxSendPolicy.js`).
  * - Resolve, Snooze, Reopen and Reroute apply at once; Undo sends the inverse.
  */
 import {
@@ -28,8 +29,9 @@ import { delay, newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
 import { autoRetryMaxAgeMs } from "./replayPolicy.js";
 
 import { createInboxTransitions } from "./inboxTransitions.js";
+import { UNDO_WINDOW_MS, bannerFor, holdMsFor } from "./inboxSendPolicy.js";
 
-export const UNDO_WINDOW_MS = 4000;
+export { UNDO_WINDOW_MS };
 const SENT_PATCH = Object.freeze({
   mailbox: "waiting",
   turn: "waiting_on_agent",
@@ -39,6 +41,13 @@ const SENT_PATCH = Object.freeze({
 export function createInboxActions(store) {
   /** key -> AbortController for a held send */
   const holds = new Map();
+  /**
+   * request_key of a POST this store has started and not finished. The store
+   * survives leaving Inbox, and a decision never enters `holds` (its journal
+   * `holdUntil` is already due), so `recover` on the next mount would send
+   * that same key again while this POST is still outstanding.
+   */
+  const sendingKeys = new Set();
 
   const scopeOf = (workspaceKey) => store.workspace(workspaceKey)?.scope ?? "";
 
@@ -68,7 +77,8 @@ export function createInboxActions(store) {
   }
 
   /**
-   * Journal, hold for Undo, then send. Returns the confirmed detail or null.
+   * Journal, hold for Undo when the policy says so, then send. Returns the
+   * confirmed detail or null.
    * @param {{ key: string, action: string, body: any, text: string, proposalId?: string, restoreDraft?: string, copy?: { holding: string, done: string } | null, send: (body: any) => Promise<any> }} job
    */
   async function heldSend(job) {
@@ -77,6 +87,7 @@ export function createInboxActions(store) {
     let target;
     const createdAt = store.now();
     const epoch = store.epoch;
+    const holdMs = holdMsFor(job.action);
     try {
       target = await store.journal.record(scope, {
         action: job.action,
@@ -84,7 +95,7 @@ export function createInboxActions(store) {
         threadId,
         body: job.body,
         createdAt,
-        holdUntil: createdAt + UNDO_WINDOW_MS,
+        holdUntil: createdAt + holdMs,
       });
     } catch (error) {
       if (epoch !== store.epoch || store.disposed) return null;
@@ -98,6 +109,16 @@ export function createInboxActions(store) {
       };
       return null;
     }
+    // The text is journaled: the composer's device draft must go now, even
+    // when the reader moved on and the composer is no longer mounted to
+    // clear it, or returning to the thread restores it for a second Send.
+    if (job.clearsDraft)
+      void store.journal.clearReplyDraft?.(
+        scope,
+        workspaceKey,
+        threadId,
+        job.restoreDraft ?? job.text,
+      );
     if (epoch !== store.epoch || store.disposed) return null;
     job.onJournaled?.();
     const id = job.body.request_key;
@@ -110,7 +131,7 @@ export function createInboxActions(store) {
         payload: job.body,
         createdAt,
         expired: false,
-        state: "holding",
+        state: holdMs > 0 ? "holding" : "sending",
         action: job.action,
         // A reply or pick to an agent moves the thread to Waiting. The list
         // and counts show that from now until it is undone or fails; a core
@@ -120,17 +141,21 @@ export function createInboxActions(store) {
         scope,
       },
     ]);
-    const hold = new AbortController();
-    holds.set(job.key, { hold, id, target, scope, job });
     const recipient = job.copy ? null : store.recipientFor(job.key);
-    store.banner = {
+    const notice = {
       key: job.key,
       proposalId: job.proposalId ?? "",
       text: job.copy?.holding ?? `Sending to ${agentName(recipient)}…`,
-      undo: true,
-      fresh: true,
     };
-    const waited = await delay(UNDO_WINDOW_MS, hold.signal);
+    // A decision leaves at once: no hold, so there is no Undo to offer.
+    if (holdMs <= 0) {
+      store.banner = bannerFor("sending", notice);
+      return dispatch(job, { id, target, scope });
+    }
+    const hold = new AbortController();
+    holds.set(job.key, { hold, id, target, scope, job });
+    store.banner = bannerFor("holding", notice);
+    const waited = await delay(holdMs, hold.signal);
     if (!waited) return null;
     holds.delete(job.key);
     return dispatch(job, { id, target, scope });
@@ -138,8 +163,12 @@ export function createInboxActions(store) {
 
   async function dispatch(job, { id, target, scope }) {
     updatePending(job.key, id, { state: "sending", error: "" });
+    // The hold is over: this banner's Undo can no longer take the send back.
+    if (store.banner?.key === job.key && store.banner.undo)
+      store.banner = bannerFor("sending", store.banner);
     const fromMailbox = store.rowByKey(job.key)?.mailbox ?? store.mailbox;
     const epoch = store.beginWrite(job.key);
+    if (id) sendingKeys.add(id);
     try {
       const detail = await sendWithRetry(() => {
         if (epoch !== store.epoch || store.disposed)
@@ -163,15 +192,14 @@ export function createInboxActions(store) {
       const copy = job.copy
         ? { text: job.copy.done, tone: "" }
         : deliveredCopy(store.recipientFor(key) ?? detail?.thread?.owner_agent);
-      store.banner = {
+      store.banner = bannerFor("sent", {
         key,
-        proposalId: job.proposalId ?? "",
+        proposalId: job.proposalId,
         text: copy.text,
         tone: copy.tone,
         resolve: !job.copy && moved !== "done",
         next: fromMailbox === "inbox",
-        fresh: true,
-      };
+      });
 
       return detail;
     } catch (error) {
@@ -186,33 +214,50 @@ export function createInboxActions(store) {
       });
       if (job.proposalId) clearPick(job.proposalId);
       // Definitive failures stay journaled until the reader edits them.
-      store.banner = {
+      store.banner = bannerFor("failed", {
         key: job.key,
-        tone: "warn",
         text: uncertain
           ? "Not confirmed yet. It will be retried."
           : `Not sent. ${error?.message ?? ""}`.trim(),
         retry: { id, target, scope, job },
-      };
+      });
       return null;
     } finally {
+      if (id) sendingKeys.delete(id);
       store.finishWrite(epoch);
     }
   }
 
   /** Undo during the hold window, or the inverse of the last state change. */
-  async function undo(key = store.banner?.key) {
-    const held = holds.get(key);
+  async function undo(key) {
+    const explicit = key !== undefined;
+    const targetKey = explicit ? key : store.banner?.key;
+    const held = targetKey ? holds.get(targetKey) : null;
     if (held) {
       held.hold.abort();
-      holds.delete(key);
+      holds.delete(targetKey);
       await store.journal.confirm(held.scope, held.target).catch(() => {});
-      dropPending(key, held.id);
+      dropPending(targetKey, held.id);
       if (held.job.proposalId) clearPick(held.job.proposalId);
-      if (held.job.restoreDraft) store.setDraft(key, held.job.restoreDraft);
+      if (held.job.restoreDraft) {
+        store.setDraft(targetKey, held.job.restoreDraft);
+        const { workspaceKey, threadId } = splitRowKey(targetKey);
+        void store.journal.restoreReplyDraft?.(
+          held.scope,
+          workspaceKey,
+          threadId,
+          held.job.restoreDraft,
+        );
+      }
       store.banner = null;
       return;
     }
+    // A send whose hold expired has nothing left to undo. Never fall through
+    // to a toast's or zero-note's inverse when the banner's own Undo was
+    // called: that belongs to another action. Unscoped calls (e.g. InboxZero)
+    // still reach zeroNote.inverse.
+    const b = store.banner;
+    if (explicit && b && b.key === targetKey && !b.inverse && !b.undo) return;
     const inverse =
       store.banner?.inverse ?? store.zeroNote?.inverse ?? store.toast?.undo;
     store.banner = null;
@@ -244,6 +289,7 @@ export function createInboxActions(store) {
       body: payload,
       text: body,
       restoreDraft: body,
+      clearsDraft: true,
       onJournaled: () => store.setDraft(key, ""),
       send: (b) => store.clientFor(key).reply(threadId, b),
     });
@@ -292,6 +338,7 @@ export function createInboxActions(store) {
       proposalId: proposal.id,
       text: text ? `${option.label}\n\n${text}` : option.label,
       restoreDraft: text,
+      clearsDraft: Boolean(text),
       copy,
       onJournaled: () => {
         if (text) store.setDraft(key, "");
@@ -411,7 +458,9 @@ export function createInboxActions(store) {
   /** Take a failed reply back into the composer before removing its journal record. */
   function editFailed(key, id) {
     const item = (store.pending[key] ?? []).find((p) => p.id === id);
-    if (!item || item.action !== "reply") return;
+    // An uncertain send may already have landed. Editing would drop its
+    // request_key, and the edited resend could post it a second time.
+    if (!item || item.action !== "reply" || item.uncertain) return;
     store.setDraft(key, item.body);
     void store.journal.confirm(item.scope, item.target).catch(() => {});
     dropPending(key, id);
@@ -526,8 +575,16 @@ export function createInboxActions(store) {
         }
         const t = rec.threadId;
         const key = rowKey(ws.key, t);
-        // Never race ahead of an active Undo hold window in this or another tab.
-        if (holds.has(key) || (rec.holdUntil && store.now() < rec.holdUntil)) {
+        const id = rec.body?.request_key || rec.target;
+        // An Undo hold is journaled, so another tab waits it out too. A POST
+        // already running here is not in `holds` when the send is a decision:
+        // it leaves at once and its holdUntil is already due. Leave that
+        // record until the POST settles, so a remount keeps the same key.
+        if (
+          holds.has(key) ||
+          sendingKeys.has(id) ||
+          (rec.holdUntil && store.now() < rec.holdUntil)
+        ) {
           continue;
         }
         const send = {
@@ -539,7 +596,6 @@ export function createInboxActions(store) {
         if (!send) continue;
         const text =
           rec.body?.body || rec.body?.note || rec.body?.response_text || "";
-        const id = rec.body?.request_key || rec.target;
         const ageMs =
           typeof rec.createdAt === "number"
             ? store.now() - rec.createdAt

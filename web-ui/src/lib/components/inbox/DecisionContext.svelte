@@ -2,7 +2,7 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
   import { formatAbsoluteDateTime } from "$lib/time/format.js";
-  import { deadlineCue } from "$lib/inboxThreadModel.js";
+  import { deadlineCue, stripLeadEcho } from "$lib/inboxThreadModel.js";
   import { askContext } from "$lib/inboxDecisionModel.js";
 
   /**
@@ -18,6 +18,7 @@
    *   recommendationOnOption?: boolean,
    *   organizationSlug?: string,
    *   workspaceSlug?: string,
+   *   subject?: string,
    * }}
    */
   let {
@@ -27,11 +28,16 @@
     recommendationOnOption = false,
     organizationSlug = "",
     workspaceSlug = "",
+    /** The thread's title: an opening paragraph that repeats it is dropped. */
+    subject = "",
   } = $props();
 
   const ctx = $derived(askContext(entry));
   const prose = $derived(
-    [ctx.situation, ctx.details].filter(Boolean).join("\n\n"),
+    stripLeadEcho(
+      [ctx.situation, ctx.details].filter(Boolean).join("\n\n"),
+      subject,
+    ),
   );
   const due = $derived(open ? deadlineCue(ctx.decideBy, now) : null);
   const stakes = $derived(open ? ctx.stakes : []);

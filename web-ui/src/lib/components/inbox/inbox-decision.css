@@ -455,3 +455,64 @@
   flex-direction: column;
   gap: var(--space-2);
 }
+
+/* Composer: the draft repeats the reply already in the thread. */
+.nx .composer-repeat p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.nx .composer-repeat .btn {
+  flex: none;
+}
+
+/* Under a reply whose wake failed: saved, not picked up, what next. */
+.nx .delivery-notice {
+  display: grid;
+  gap: var(--space-4);
+  margin: calc(-1 * var(--space-4)) 0 var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border-default);
+  border-left: 2px solid var(--status-danger);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+.nx .delivery-notice p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+}
+.nx .delivery-notice .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.nx .delivery-saved,
+.nx .delivery-saved .icon {
+  color: var(--text-secondary);
+}
+.nx .delivery-failed .icon {
+  color: var(--status-danger);
+}
+.nx .delivery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-8);
+  padding-top: var(--space-4);
+}
+.nx .delivery-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-12);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.nx .delivery-details dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
