@@ -14700,8 +14700,8 @@ components:
       type: object
       required: [thread_id, ref, subject, mailbox, turn, unread, turn_count, last_actor, last_activity_at, last_preview, has_open_proposal]
       properties:
-        thread_id: { type: string }
-        ref: { type: string, description: "thread:<thread_id>; resolve with GET /inbox/threads/{thread_id}." }
+        thread_id: { type: string, description: "Thread id, or ruling:<ruling_id> for a proposed operating ruling." }
+        ref: { type: string, description: "thread:<thread_id> or ruling:<ruling_id>; resolve with GET /inbox/threads/{thread_id}." }
         subject: { type: string }
         subject_ref: { type: string }
         mailbox: { $ref: '#/components/schemas/InboxMailbox' }
@@ -14720,7 +14720,16 @@ components:
         overdue_for_seconds: { type: integer, description: "Seconds past decide_by while a proposal is open; 0 otherwise." }
         snoozed_until: { type: string }
         has_open_proposal: { type: boolean }
-        open_inbox_item_id: { type: string, description: "Inbox item id of the open proposal, for POST /inbox/threads/{thread_id}/decide." }
+        open_inbox_item_id: { type: string, description: "Inbox item id of the open proposal, or ruling:<ruling_id> for a ruling proposal, for POST /inbox/threads/{thread_id}/decide." }
+        open_proposal:
+          type: object
+          description: "Compact summary of an open ruling proposal thread."
+          properties:
+            inbox_item_id: { type: string }
+            kind: { type: string }
+            title: { type: string }
+            execution_mode: { type: string, enum: [agent_wake, core_action] }
+            proposals: { type: array, items: { type: string } }
         possibly_moot: { allOf: [{ $ref: '#/components/schemas/PossiblyMoot' }], description: "Present only when the open proposal was overtaken by a decision made elsewhere (code subject_decided or linked_ruling). Evidence, never a close." }
         stakes:
           oneOf:
@@ -14778,9 +14787,10 @@ components:
       type: object
       required: [id, kind, inbox_item_id, created_at, actor, title, status]
       properties:
-        id: { type: string, description: "Ask event id." }
+        id: { type: string, description: "Ask event id, or ruling:<ruling_id> for a ruling proposal." }
         kind: { type: string, enum: [proposal] }
-        inbox_item_id: { type: string }
+        proposal_kind: { type: string, description: "Optional proposal subtype, such as ruling_proposal." }
+        inbox_item_id: { type: string, description: "Inbox item id, or ruling:<ruling_id> for a ruling proposal." }
         created_at: { type: string }
         actor: { $ref: '#/components/schemas/InboxActor' }
         revision: { type: integer }
@@ -14803,7 +14813,7 @@ components:
               label: { type: string }
               recommended: { type: boolean }
               outcome: { type: string }
-              action: { type: string, enum: [answer, approve_access, deny_access, retire_loop, snooze_loop, handoff_loop] }
+              action: { type: string, enum: [answer, approve_access, deny_access, retire_loop, snooze_loop, handoff_loop, confirm_ruling, withdraw_ruling] }
               description: { type: string }
               why: { type: string }
               consequence: { type: string }
@@ -14943,7 +14953,7 @@ components:
         handoff_actor_id: { type: string }
         notify_actor_id: { type: string, description: "Alias for handoff_actor_id." }
         response_text: { type: string, description: "Free-form answer when proposal_index is absent." }
-        outcome: { type: string, enum: [answered, approved, denied, rejected, acknowledged, needs_context, resolved, skipped], description: "Must agree with the selected Core action. rejected is accepted for denied." }
+        outcome: { type: string, enum: [answered, approved, denied, rejected, declined, acknowledged, needs_context, resolved, skipped], description: "Must agree with the selected Core action. rejected is accepted for denied." }
         note: { type: string, maxLength: 4000, description: "Appended to the chosen text." }
         to_actor_id: { type: string, description: "Replacement agent to wake instead of the requester." }
         notify_mode: { type: string, enum: [original, replacement, none] }
