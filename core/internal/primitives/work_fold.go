@@ -186,7 +186,7 @@ func (s *Store) FoldWork(ctx context.Context, actor, id, into, after string) (ma
 		cm["source_refs"] = []any{}
 		if len(sources) > 0 {
 			pm[sourceEvidenceKey] = snapshot.ArchivedAt
-			pm[sourceEvidenceRefsKey] = sources
+			setSourceEvidenceRefs(pm, sources)
 		}
 		// Canonical discussion, asks and observations are append-only and stay
 		// attached to C. The plan and related child ref keep all of them

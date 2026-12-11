@@ -166,12 +166,12 @@ supports `--status`. Workspaces that have only used Phase 1 and earlier releases
 can roll back directly to v0.13.86, including new incremental auto-vacuum
 databases and databases the watchdog has vacuumed.
 
-Phase 2 runs migration 164 in every compression mode. The `on` mode then
+Phase 2 runs migration 174 in every compression mode. The `on` mode then
 enables packed writes and background backfill. Verify a pre-upgrade backup
-and decoder-capable restore tooling before that rollout. Once migration 164
+and decoder-capable restore tooling before that rollout. Once migration 174
 runs, Phase 2 is forward-only relative to v0.13.86. A Phase 1 binary can serve
 the migrated schema and read packed values. To return to v0.13.86, restore a
-backup from before migration 164. See the
+backup from before migration 174. See the
 [storage compression reference](storage-compression.md) for formats, progress,
 and offline operation.
 

@@ -12,7 +12,7 @@ import (
 func installMetadataEdgeDelta(ctx context.Context, tx *sql.Tx) error {
 	const source = "source_kind='work_metadata'"
 	proposed := "SELECT value AS atom FROM json_each(" + resourceaccess.ReferenceSQLAtoms("NEW.metadata_json", true) + ") WHERE value<>'' UNION SELECT value FROM json_each(" + resourceaccess.ReferenceSQLAtoms("NEW.refresh_json", true) + ") WHERE value<>''"
-	stored := "CASE WHEN " + resourceaccess.LongInlineAtomSQL("atom", "0") + " THEN " + resourceaccess.LongAtomSentinelSQL("atom") + " ELSE atom END"
+	stored := storedAccessAtomSQL("atom")
 	if _, err := tx.ExecContext(ctx, "DROP TRIGGER IF EXISTS access_work_metadata_update"); err != nil {
 		return err
 	}

@@ -73,7 +73,7 @@ func insertWorkMetadata(ctx context.Context, tx *accessTx, cardID, actorID strin
 	delete(m, recoveryCheckpointKey)
 	if sourceEvidenceChanged(nil, m["source_refs"]) {
 		m[sourceEvidenceKey] = now
-		m[sourceEvidenceRefsKey] = m["source_refs"]
+		setSourceEvidenceRefs(m, m["source_refs"])
 	}
 	if raw, ok := m["plan"]; ok {
 		p, err := workCreatePlan(raw)

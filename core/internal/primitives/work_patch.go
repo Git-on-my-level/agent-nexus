@@ -130,14 +130,23 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	}
 	// Preserve concurrent observation progress: observations do not bump the
 	// annotation version, and must not be overwritten by this earlier snapshot.
-	var evidenceAt, evidenceRefs any
+	// The retained evidence refs are resolved from the row under the writer
+	// and stored as a marker while they equal source_refs (see
+	// sourceEvidenceRefsSame), so a large list is never written twice.
+	retained, hadRetained := effectiveSourceEvidenceRefs(latestMetadata)
 	if sourceChanged {
-		evidenceAt = time.Now().UTC().Format(time.RFC3339Nano)
-		raw, _ := json.Marshal(m["source_refs"])
-		evidenceRefs = string(raw)
+		m[sourceEvidenceKey] = time.Now().UTC().Format(time.RFC3339Nano)
+		retained, hadRetained = m["source_refs"], true
+	} else {
+		m[sourceEvidenceKey] = latestMetadata[sourceEvidenceKey]
+	}
+	if hadRetained {
+		setSourceEvidenceRefs(m, retained)
+	} else {
+		m[sourceEvidenceRefsKey] = nil
 	}
 	endMetadata := InboxPhase(ctx, "metadata_update")
-	res, err := tx.ExecContext(ctx, `UPDATE work_metadata SET metadata_json=json_set(?, '$._anx_source_evidence_at', COALESCE(?,json_extract(metadata_json,'$._anx_source_evidence_at')), '$._anx_source_evidence_refs', json(COALESCE(?,json_extract(metadata_json,'$._anx_source_evidence_refs'),'null'))),version=version+1,updated_at=?,updated_by=? WHERE card_id=? AND version=?`, workJSON(m), evidenceAt, evidenceRefs, now, actor, id, version)
+	res, err := tx.ExecContext(ctx, `UPDATE work_metadata SET metadata_json=?,version=version+1,updated_at=?,updated_by=? WHERE card_id=? AND version=?`, workJSON(m), now, actor, id, version)
 	endMetadata()
 	if err != nil {
 		return nil, err
@@ -153,6 +162,11 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 		return nil, err
 	}
 
+	// A request abandoned while it held the writer must not commit work its
+	// caller can no longer observe; roll back instead.
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
 	endCommit := InboxPhase(ctx, "commit")
 	err = tx.Commit()
 	endCommit()

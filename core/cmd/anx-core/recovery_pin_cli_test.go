@@ -14,14 +14,7 @@ import (
 func TestStorageMaintenanceRecoveryPinCLI(t *testing.T) {
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "workspace")
-	ws, err := storage.InitializeWorkspace(ctx, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := ws.InitializePrivateAccessIndex(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := ws.Close(); err != nil {
+	if err := storage.InitializePrePhase2WorkspaceForTest(ctx, root); err != nil {
 		t.Fatal(err)
 	}
 	run := func(args ...string) (int, string, string) {
@@ -44,10 +37,10 @@ func TestStorageMaintenanceRecoveryPinCLI(t *testing.T) {
 			t.Fatalf("pin-status --json lacks %q: %s", key, out)
 		}
 	}
-	// Phase 2 is off on main (phase2_enabled=false), while required/reason
-	// report what a Phase-2-enabled build will require for hosted dry-runs.
-	if status["phase2_enabled"] != false || status["required"] != true || status["exempt"] != false || status["reason"] != "unpinned" {
-		t.Fatalf("inert status: %s", out)
+	// Phase 2 is enabled: an established pre-Phase 2 workspace requires a pin
+	// before a serving start may apply migration 174.
+	if status["phase2_enabled"] != true || status["required"] != true || status["exempt"] != false || status["reason"] != "unpinned" {
+		t.Fatalf("unpinned status: %s", out)
 	}
 	if code, out, _ := run("pin-status"); code != 0 || !strings.Contains(out, "required=true") {
 		t.Fatalf("pin-status text exit=%d out=%s", code, out)

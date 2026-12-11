@@ -41,7 +41,11 @@ func restrictAdmissionUpdates(ctx context.Context, tx *sql.Tx) error {
 		// keep exact/compact keys, mentions and reachability contributions intact.
 		t.sql = admissionSourceReplacement.ReplaceAllStringFunc(t.sql, func(body string) string {
 			m := admissionSourceReplacement.FindStringSubmatch(body)
-			return m[4] + m[6] + ` ON CONFLICT(source_kind,source_id,` + m[5] + `) DO NOTHING; DELETE FROM ` + m[1] + ` WHERE source_kind='` + m[2] + `' AND source_id=OLD.` + m[3] + ` AND (OLD.` + m[3] + ` IS NOT NEW.` + m[3] + ` OR ` + m[5] + ` NOT IN (WITH proposed(kind,id,ref) AS (` + m[6] + `) SELECT ref FROM proposed));`
+			kept := "ref"
+			if m[1] == "resource_access_edges" {
+				kept = storedAccessAtomSQL("ref")
+			}
+			return m[4] + m[6] + ` ON CONFLICT(source_kind,source_id,` + m[5] + `) DO NOTHING; DELETE FROM ` + m[1] + ` WHERE source_kind='` + m[2] + `' AND source_id=OLD.` + m[3] + ` AND (OLD.` + m[3] + ` IS NOT NEW.` + m[3] + ` OR ` + m[5] + ` NOT IN (WITH proposed(kind,id,ref) AS (` + m[6] + `) SELECT ` + kept + ` FROM proposed));`
 		})
 		at := strings.Index(t.sql, " BEGIN ")
 		if at < 0 || strings.Contains(t.sql[:at], " WHEN ") {
@@ -113,4 +117,12 @@ func restrictAdmissionEvidenceWrites(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// storedAccessAtomSQL is the spelling resource_access_edges stores for an
+// atom: long atoms are externalized to their body sentinel on insert. A delta
+// trigger that keeps "every proposed atom" must compare stored spellings, or
+// it deletes the sentinel edge of every unchanged long atom it just kept.
+func storedAccessAtomSQL(atom string) string {
+	return "CASE WHEN " + resourceaccess.LongInlineAtomSQL(atom, "0") + " THEN " + resourceaccess.LongAtomSentinelSQL(atom) + " ELSE " + atom + " END"
 }
