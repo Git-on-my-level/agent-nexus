@@ -95,18 +95,8 @@ func cardRevisionContentMigrationChunk(ctx context.Context, tx *sql.Tx) (bool, e
 		return false, err
 	}
 	if len(work) == 0 {
-		// The usage triggers on card_revisions predate the content columns
-		// until startup reinstalls them, so mark the cached usage totals
-		// stale for the bytes this migration added.
-		var tracked bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'background_usage_revision')`).Scan(&tracked); err != nil {
-			return false, err
-		}
-		if tracked {
-			if _, err := tx.ExecContext(ctx, `UPDATE background_usage_revision SET revision = revision + 1 WHERE singleton = 1`); err != nil {
-				return false, err
-			}
-		}
+		// The content columns change card_revisions' billed column set, so the
+		// next usage-counter install resets and reseeds that table's counter.
 		return true, nil
 	}
 	if err := migrateCardRevisionContentChunk(ctx, tx, work); err != nil {

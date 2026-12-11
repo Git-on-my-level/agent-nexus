@@ -232,7 +232,7 @@ func TestResourceAccessPurgeRetainsEvidenceAndSharedBlobs(t *testing.T) {
 		t.Fatalf("rebuild exposed private totals: %#v", readRebuild)
 	}
 	s.quota.MaxArtifacts = 1
-	quotaErr := s.checkWorkspaceWriteQuota(scoped, 0, quotaWriteDelta{artifacts: 1}, blobLedgerWritePlan{})
+	quotaErr := s.checkWorkspaceWriteQuota(scoped, nil, 0, quotaWriteDelta{artifacts: 1}, blobLedgerWritePlan{})
 	var violation *QuotaViolation
 	if !errors.As(quotaErr, &violation) || violation.Current != 0 || violation.Projected != 1 {
 		t.Fatalf("quota did not enforce global limit with scoped totals: %#v", quotaErr)
@@ -244,7 +244,7 @@ func TestResourceAccessPurgeRetainsEvidenceAndSharedBlobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.quota.MaxBlobBytes = 1
-	quotaErr = s.checkWorkspaceWriteQuota(scoped, 11, quotaWriteDelta{dbBytes: 2}, blobLedgerWritePlan{contentHash: privateHash, ledgerPresent: true})
+	quotaErr = s.checkWorkspaceWriteQuota(scoped, nil, 11, quotaWriteDelta{dbBytes: 2}, blobLedgerWritePlan{contentHash: privateHash, ledgerPresent: true})
 	if !errors.As(quotaErr, &violation) || violation.Projected-violation.Current != 13 {
 		t.Fatalf("private dedup exposed: %#v", quotaErr)
 	}

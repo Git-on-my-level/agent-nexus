@@ -15,15 +15,11 @@ func (s *Store) AppendEventWithReplay(ctx context.Context, actorID, key, hash st
 	if key == "" || hash == "" {
 		return IdempotencyReplay{}, false, fmt.Errorf("event replay key and hash are required")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return IdempotencyReplay{}, false, err
 	}
 	prepared, err := prepareEventForInsert(actorID, event)
 	if err != nil {
-		return IdempotencyReplay{}, false, err
-	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
 		return IdempotencyReplay{}, false, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -31,6 +27,9 @@ func (s *Store) AppendEventWithReplay(ctx context.Context, actorID, key, hash st
 		return IdempotencyReplay{}, false, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
+		return IdempotencyReplay{}, false, err
+	}
 	var replay IdempotencyReplay
 	var raw string
 	err = tx.QueryRowContext(ctx, `SELECT request_hash,response_status,response_json FROM idempotency_replays WHERE scope='events.create' AND actor_id=? AND request_key=?`, actorID, key).Scan(&replay.RequestHash, &replay.Status, &raw)

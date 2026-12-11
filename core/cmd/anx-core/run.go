@@ -624,6 +624,8 @@ func run() (result error) {
 		return fmt.Errorf("listen: %w", err)
 	}
 	requesttiming.StartupReady(startupCtx)
+	// Seed usage counters only once requests can be admitted.
+	launch(func() { workspace.RunUsageSeeding(maintenanceCtx) })
 	go func() {
 		humanAuthMode := auth.HumanAuthModeWorkspaceLocal
 		if workspaceHumanGrantVerifier != nil {

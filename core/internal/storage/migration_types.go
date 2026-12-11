@@ -22,7 +22,13 @@ type migration struct {
 	// transaction. It lets a large migration checkpoint its WAL or release
 	// resources before the next bounded phase.
 	BetweenChunks func(ctx context.Context, db *sql.DB) error
-	Verify        func(ctx context.Context, tx *sql.Tx) error
+	// Verify runs on every boot for a recorded migration, so it must be
+	// O(schema): table, column, index and trigger presence, or bounded probes.
+	Verify func(ctx context.Context, tx *sql.Tx) error
+	// Audit re-checks row-level postconditions. It runs in the transaction
+	// that records the migration and on explicit request (AuditRecordedMigrations),
+	// never at boot: once recorded, installed triggers maintain the invariants.
+	Audit func(ctx context.Context, tx *sql.Tx) error
 }
 
 // Verifiers are shared by the legacy ledger and the fenced ledger. Decorate

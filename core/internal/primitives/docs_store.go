@@ -60,9 +60,8 @@ func (s *Store) CreateDocument(ctx context.Context, actorID string, document map
 	if s.blob == nil {
 		return nil, nil, fmt.Errorf("blob backend is not configured")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return nil, nil, err
 	}
 	actorID = strings.TrimSpace(actorID)
 	if actorID == "" {
@@ -158,7 +157,8 @@ func (s *Store) CreateDocument(ctx context.Context, actorID string, document map
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1, documents: 1, revisions: 1}, blobPlan); err != nil {
+	// Early rejection before staging content; the transaction re-checks.
+	if err := s.checkWorkspaceWriteQuota(ctx, nil, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1, documents: 1, revisions: 1}, blobPlan); err != nil {
 		return nil, nil, err
 	}
 
@@ -242,6 +242,10 @@ func (s *Store) CreateDocument(ctx context.Context, actorID string, document map
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("begin document create transaction: %w", err)
+	}
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1, documents: 1, revisions: 1}, blobPlan); err != nil {
+		_ = tx.Rollback()
+		return nil, nil, err
 	}
 	if threadID, err = ensureDocumentBackingThreadTx(ctx, tx, actorID, documentID, threadID, title, now); err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {

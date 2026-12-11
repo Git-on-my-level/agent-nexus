@@ -120,7 +120,7 @@ func (s *Store) insertCardRevisionTx(ctx context.Context, tx *accessTx, actorID,
 		return fmt.Errorf("card revision content hash mismatch")
 	}
 	// Stored bytes count toward the storage quota through database accounting.
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{artifacts: 1, revisions: 1, dbBytes: int64(len(record.Payload) + len(revision.MetadataJSON) + len(revision.RefsJSON))}, blobLedgerWritePlan{}); err != nil {
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{artifacts: 1, revisions: 1, dbBytes: int64(len(record.Payload) + len(revision.MetadataJSON) + len(revision.RefsJSON))}, blobLedgerWritePlan{}); err != nil {
 		return err
 	}
 	parent := firstNonEmpty(strings.TrimSpace(cardHandle), cardID)
@@ -208,11 +208,8 @@ func (s *Store) CreateCardRevision(ctx context.Context, actorID, cardID string, 
 	if s == nil || s.db == nil {
 		return BoardCardMutationResult{}, nil, fmt.Errorf("primitives store database is not initialized")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		ctx = context.WithValue(ctx, replayQuotaKey{}, s)
-
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return BoardCardMutationResult{}, nil, err
 	}
 	// Bind quota/ledger and projection reads to the writer, even without an
 	// HTTP replay wrapper. Nested callers borrow it through scoped savepoints.

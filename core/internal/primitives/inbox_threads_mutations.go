@@ -137,11 +137,8 @@ func (s *Store) runInboxMutation(ctx context.Context, m InboxMutation, bytes int
 	if s == nil || s.db == nil {
 		return "", false, errors.New("primitives store database is not initialized")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		end := InboxPhase(ctx, "quota_mutex")
-		s.quotaMu.Lock()
-		end()
-		defer s.quotaMu.Unlock()
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return "", false, err
 	}
 	// Resolve idempotent replays before enforcing write quota so a committed
 	// write that exhausted remaining quota can still be replayed cleanly.
@@ -153,9 +150,6 @@ func (s *Store) runInboxMutation(ctx context.Context, m InboxMutation, bytes int
 	} else if found {
 		return replayID, true, nil
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(bytes + 1024)}, blobLedgerWritePlan{}); err != nil {
-		return "", false, err
-	}
 	endWriter := InboxPhase(ctx, "writer_wait")
 	tx, err := mutationTxBegin(ctx, s.db)
 	endWriter()
@@ -164,6 +158,9 @@ func (s *Store) runInboxMutation(ctx context.Context, m InboxMutation, bytes int
 	}
 	defer InboxPhase(ctx, "writer_hold")()
 	defer tx.Rollback()
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(bytes + 1024)}, blobLedgerWritePlan{}); err != nil {
+		return "", false, err
+	}
 	if m.RequestKey != "" {
 		var hash, raw string
 		err := tx.QueryRowContext(ctx, `SELECT request_hash,response_json FROM idempotency_replays WHERE scope=? AND actor_id=? AND request_key=?`, m.RequestScope, m.ActorID, m.RequestKey).Scan(&hash, &raw)

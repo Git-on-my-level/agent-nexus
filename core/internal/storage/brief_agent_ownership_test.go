@@ -38,6 +38,7 @@ func TestBriefAgentOwnershipMigrationAndSessionLifecycle(t *testing.T) {
 	// Recreate the pre-accounting schema, retaining all upgrade assertions.
 	for _, op := range []string{"insert", "update", "delete"} {
 		exec(`DROP TRIGGER IF EXISTS background_usage_work_participants_` + op)
+		exec(`DROP TRIGGER IF EXISTS workspace_usage_work_participants_` + op)
 	}
 	for _, query := range []string{
 		`DROP TRIGGER work_participants_session_active_insert`,

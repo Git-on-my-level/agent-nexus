@@ -50,7 +50,7 @@ func (s *Store) reconcileWatcherRecovery(ctx context.Context, tx *accessTx, chan
 
 func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *accessTx, recipient string, updates []watcherRecoveryChange) error {
 	canonical := CanonicalMaintenanceContext(ctx)
-	scoped := WithAccessScope(ctx, AccessScope{ActorID: recipient})
+	scoped := watcherScope(ctx, recipient)
 	active, err := watcherRecoveryLinks(canonical, tx, recipient)
 	if err != nil {
 		return err
@@ -124,6 +124,9 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 	}
 	if unchanged && len(open) <= 1 {
 		return nil
+	}
+	if err := watcherWrite(ctx); err != nil {
+		return err
 	}
 	for _, ask := range open {
 		if err = s.withdrawWatcherAsk(ctx, ask, "Watcher recovery questions updated as loop health or responsibility changed."); err != nil {

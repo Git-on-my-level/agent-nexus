@@ -28,6 +28,9 @@ func TestBoardRoleMigrationPreservesLegacyBoards(t *testing.T) {
 		if _, err := db.Exec(`DROP TRIGGER IF EXISTS background_usage_boards_` + op); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := db.Exec(`DROP TRIGGER IF EXISTS workspace_usage_boards_` + op); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if _, err = db.ExecContext(ctx, `ALTER TABLE boards DROP COLUMN role`); err != nil {

@@ -264,24 +264,18 @@ func (s *Store) ProposeOperatingRuling(ctx context.Context, actor string, p Oper
 	}
 	aliases, _ := json.Marshal(p.Aliases)
 	relations, _ := json.Marshal(p.Relations)
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		if s.quota.MaxBlobBytes > 0 {
-			if err := s.ensureBlobUsageLedgerInitialized(ctx); err != nil {
-				return OperatingRuling{}, err
-			}
-		}
-	}
-	bytes := len(p.Title) + len(p.Body) + len(p.SourceQuote) + len(p.Source) + len(aliases) + len(relations) + 512
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(bytes)}, blobLedgerWritePlan{}); err != nil {
+	if err := s.prepareQuotaWrite(ctx); err != nil {
 		return OperatingRuling{}, err
 	}
+	bytes := len(p.Title) + len(p.Body) + len(p.SourceQuote) + len(p.Source) + len(aliases) + len(relations) + 512
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return OperatingRuling{}, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(bytes)}, blobLedgerWritePlan{}); err != nil {
+		return OperatingRuling{}, err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {
 		return OperatingRuling{}, err
 	}

@@ -88,6 +88,12 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	if _, ok := patch["next_action"]; ok {
 		m["next_action_at"] = now
 	}
+	// Pin the reader's canonical denial set for this flat transaction. It is
+	// recomputed after any authority-epoch change and every consuming statement
+	// is epoch-guarded, so checks inside the writer stop rebuilding the
+	// recursive closure per statement while keeping the same answer.
+	ctx, closeAdmission := withResponseMutationReads(ctx)
+	defer closeAdmission()
 	endWait := InboxPhase(ctx, "writer_wait")
 	tx, err := mutationTxBegin(ctx, s.db)
 	endWait()
@@ -151,6 +157,7 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	err = tx.Commit()
 	endCommit()
 	endHold()
+	closeAdmission()
 	if err != nil {
 		return nil, &MutationOutcomeUnknown{Cause: err}
 	}

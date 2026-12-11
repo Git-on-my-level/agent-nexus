@@ -11,6 +11,8 @@ func installWatcherHealth(ctx context.Context, tx *sql.Tx) error {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS watcher_health(alarm_key TEXT PRIMARY KEY,card_id TEXT NOT NULL DEFAULT '',unhealthy_since TEXT NOT NULL DEFAULT '',episode INTEGER NOT NULL DEFAULT 0,level TEXT NOT NULL DEFAULT '',recipient TEXT NOT NULL DEFAULT '',ask_id TEXT NOT NULL DEFAULT '',raise_count INTEGER NOT NULL DEFAULT 0,next_raise_at TEXT NOT NULL DEFAULT '',thread_id TEXT NOT NULL DEFAULT '')`,
 		`CREATE INDEX IF NOT EXISTS idx_watcher_health_card ON watcher_health(card_id) WHERE card_id<>''`,
+		// Recovery reconciliation seeks a recipient's linked asks.
+		`CREATE INDEX IF NOT EXISTS idx_watcher_health_recipient_ask ON watcher_health(recipient,ask_id) WHERE ask_id<>''`,
 		`CREATE TABLE IF NOT EXISTS watcher_health_cursor(singleton INTEGER PRIMARY KEY CHECK(singleton=1),after_card_id TEXT NOT NULL DEFAULT '')`,
 		`INSERT INTO watcher_health_cursor(singleton) VALUES(1) ON CONFLICT DO NOTHING`,
 		`CREATE TABLE IF NOT EXISTS watcher_loop_candidates(card_id TEXT PRIMARY KEY)`,

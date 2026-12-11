@@ -43,9 +43,8 @@ func (s *Store) appendEvent(ctx context.Context, actorID string, event map[strin
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("primitives store database is not initialized")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return nil, err
 	}
 
 	prepared, err := prepareEventForInsert(actorID, event)
@@ -53,14 +52,14 @@ func (s *Store) appendEvent(ctx context.Context, actorID string, event map[strin
 		return nil, err
 	}
 	prepared.cardUpdate = provenance
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
-		return nil, err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
+		return nil, err
+	}
 	if prepared.Type == "run_recorded" {
 		if err := ValidateRunRecorded(event); err != nil {
 			return nil, err

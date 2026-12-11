@@ -206,20 +206,8 @@ func (s *Store) CreateAccessRequest(ctx context.Context, actor auth.Principal, r
 	if err := s.expireAccessRequests(ctx, time.Now(), actor.AgentID); err != nil {
 		return AccessRequest{}, err
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		// Quota reads use the database pool, so run them before opening a write
-		// transaction. A retry of a pending request consumes no space.
-		var pending int
-		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM access_requests INDEXED BY access_requests_principal WHERE principal_id=? AND status='pending'`, actor.AgentID).Scan(&pending); err != nil {
-			return AccessRequest{}, err
-		}
-		if pending == 0 {
-			if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(2*len(reason) + len(actor.Username) + 8192)}, blobLedgerWritePlan{}); err != nil {
-				return AccessRequest{}, err
-			}
-		}
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return AccessRequest{}, err
 	}
 	// A competing insert may invalidate a deferred SQLite snapshot. Start a
 	// fresh transaction so the normal covering-request lookup sees the winner.
@@ -242,6 +230,18 @@ func (s *Store) createAccessRequest(ctx context.Context, actor auth.Principal, g
 		return AccessRequest{}, err
 	}
 	defer tx.Rollback()
+	if s.quota.enabled() {
+		// A retry of a pending request consumes no space.
+		var pending int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM access_requests INDEXED BY access_requests_principal WHERE principal_id=? AND status='pending'`, actor.AgentID).Scan(&pending); err != nil {
+			return AccessRequest{}, err
+		}
+		if pending == 0 {
+			if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(2*len(reason) + len(actor.Username) + 8192)}, blobLedgerWritePlan{}); err != nil {
+				return AccessRequest{}, err
+			}
+		}
+	}
 	if err := auth.RequireAgentTx(ctx, tx, actor); err != nil {
 		return AccessRequest{}, err
 	}
@@ -419,9 +419,8 @@ func (s *Store) expireAccessRequests(ctx context.Context, now time.Time, princip
 	if err := rows.Err(); err != nil || len(due) == 0 {
 		return err
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return err
 	}
 	return s.db.WriteTransaction(ctx, func(ctx context.Context, _ *accessTx) error {
 		for _, id := range due {

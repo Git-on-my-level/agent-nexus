@@ -21,10 +21,8 @@ func (s *Store) ApplyDocumentLifecycle(ctx context.Context, actorID, documentID,
 	if s == nil || s.db == nil {
 		return nil, nil, fmt.Errorf("primitives store database is not initialized")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		ctx = context.WithValue(ctx, replayQuotaKey{}, s)
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return nil, nil, err
 	}
 	var document, revision map[string]any
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *resourceaccess.Tx) error {
@@ -128,7 +126,7 @@ func (s *Store) trashDocument(ctx context.Context, actorID string, documentID st
 		}
 		return nil, nil, err
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(lifecycleEvent.PayloadJSON) + len(lifecycleEvent.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(lifecycleEvent.PayloadJSON) + len(lifecycleEvent.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
 		_ = tx.Rollback()
 		return nil, nil, err
 	}
@@ -376,7 +374,7 @@ func (s *Store) restoreDocument(ctx context.Context, actorID, documentID string,
 		}
 		return nil, nil, err
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(lifecycleEvent.PayloadJSON) + len(lifecycleEvent.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(lifecycleEvent.PayloadJSON) + len(lifecycleEvent.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
 		_ = tx.Rollback()
 		return nil, nil, err
 	}

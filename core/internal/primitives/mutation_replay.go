@@ -27,12 +27,8 @@ func (s *Store) ExecuteWithReplay(ctx context.Context, scope, actor, key, hash s
 
 func (s *Store) executeWithReplayStatus(ctx context.Context, scope, actor, key, hash string, run func(context.Context) (int, map[string]any, error)) (IdempotencyReplay, error) {
 
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		end := InboxPhase(ctx, "quota_mutex")
-		s.quotaMu.Lock()
-		end()
-		defer s.quotaMu.Unlock()
-		ctx = context.WithValue(ctx, replayQuotaKey{}, s)
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return IdempotencyReplay{}, err
 	}
 	var out IdempotencyReplay
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *resourceaccess.Tx) error {
@@ -82,10 +78,6 @@ func (s *Store) executeWithReplayStatus(ctx context.Context, scope, actor, key, 
 	})
 	return out, err
 }
-
-type replayQuotaKey struct{}
-
-func replayOwnsQuota(ctx context.Context, s *Store) bool { return ctx.Value(replayQuotaKey{}) == s }
 
 func decodeMutationReceipt(raw []byte, response *map[string]any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))

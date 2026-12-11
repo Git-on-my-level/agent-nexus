@@ -66,7 +66,8 @@ func (s *Store) prepareArtifactWrite(ctx context.Context, actorID string, artifa
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
+	// Early rejection before staging content; the transaction re-checks.
+	if err := s.checkWorkspaceWriteQuota(ctx, nil, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
 		return nil, err
 	}
 	metadata["id"] = artifactID
@@ -96,6 +97,9 @@ func (s *Store) prepareArtifactWrite(ctx context.Context, actorID string, artifa
 }
 
 func (s *Store) insertPreparedArtifactTx(ctx context.Context, tx *accessTx, prepared *preparedArtifactWrite) error {
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, int64(len(prepared.encodedContent)), quotaWriteDelta{artifacts: 1}, prepared.blobPlan); err != nil {
+		return err
+	}
 	handle, err := uniqueHandleTx(ctx, tx, "artifact", firstNonEmpty(anyStringValue(prepared.metadata["title"]), anyStringValue(prepared.metadata["summary"]), prepared.kind), "artifact-"+prepared.artifactID)
 	if err != nil {
 		return fmt.Errorf("allocate artifact handle: %w", err)

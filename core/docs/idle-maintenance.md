@@ -23,13 +23,12 @@ successful chunks. Existing 200-row adaptive ceilings and time targets remain.
 Replay collection uses nonblocking writer admission and commits its existing
 bounded batch without canceling SQL inside the transaction.
 
-Heartbeat accounting now reuses a numeric canonical snapshot while the durable
-accounting revision and SQLite schema version remain unchanged. Canonical writes
-and blob totals advance that revision atomically. Optional PM and investigation
-schemas install their own tracking; missing tracking disables the cache. Reader
-scopes always take the original scoped accounting path. Physical database bytes
-are refreshed on every snapshot. Public usage reads and quota checks retain their
-existing paths.
+Heartbeat accounting reads the transactional `workspace_usage_counters` rows
+(see the runbook's capacity section) plus `blob_usage_totals`; it never scans
+canonical tables. While counters are still seeding after an upgrade the usage
+summary carries its existing error field. Reader scopes always take the
+original scoped accounting path. Physical database bytes are refreshed on every
+snapshot.
 
 ## Operator diagnostics
 

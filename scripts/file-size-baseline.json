@@ -7,7 +7,7 @@
   "core/cmd/contract-gen/main.go": 2426,
   "core/internal/auth/store.go": 948,
   "core/internal/primitives/card_leases.go": 829,
-  "core/internal/primitives/topics_store.go": 1315,
+  "core/internal/primitives/topics_store.go": 1313,
   "core/internal/primitives/watch_trends.go": 908,
   "core/internal/server/stream_handlers.go": 959,
   "core/internal/storage/migrations.go": 1238,

@@ -29,6 +29,11 @@ func TestWatcherPrivateCardCannotEscalateToUnrelatedHuman(t *testing.T) {
 	if got := watcherNotices(t, s, ctx, "human", true); len(got) != 0 {
 		t.Fatal(got)
 	}
+	// Sweeps no longer write a blank alarm row for a loop with nothing to
+	// raise; seed one so its visibility is still checked.
+	if _, err = s.db.ExecContext(ctx, `INSERT INTO watcher_health(alarm_key,card_id) VALUES(?,?) ON CONFLICT DO NOTHING`, "loop:"+id, id); err != nil {
+		t.Fatal(err)
+	}
 	// All bookkeeping columns inherit the subject card's visibility.
 	for _, actor := range []string{"placer", "human"} {
 		var n int

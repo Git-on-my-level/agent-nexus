@@ -35,9 +35,8 @@ func (s *Store) withdrawHumanAttention(ctx context.Context, actorID, withdrawnBy
 	if actorID == "" || sourceEventID == "" || withdrawnBy == "" {
 		return nil, fmt.Errorf("request actor and source event id are required")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return nil, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -136,7 +135,7 @@ func (s *Store) withdrawHumanAttention(ctx context.Context, actorID, withdrawnBy
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
 		return nil, err
 	}
 	if err := insertPreparedEvent(ctx, tx, prepared); err != nil {

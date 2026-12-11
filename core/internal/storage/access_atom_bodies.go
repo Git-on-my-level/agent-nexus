@@ -254,13 +254,43 @@ func deleteUnreferencedAtomBodies(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-func verifyExternalizedAccessAtoms(ctx context.Context, tx *sql.Tx) error {
-	ready, err := atomExternalizeReady(ctx, tx)
-	if err != nil {
+// verifyExternalizedAccessAtomSchema is the boot check for a recorded 156. It
+// reads only sqlite_schema: the externalize/promote/GC triggers, the body
+// table, the flag column and its partial index. Those triggers keep every new
+// or rewritten edge externalized, so rescanning edges on each boot (tens of
+// seconds on large workspaces) proves nothing new. Row-level checks live in
+// auditExternalizedAccessAtoms.
+func verifyExternalizedAccessAtomSchema(ctx context.Context, tx *sql.Tx) error {
+	var triggers int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_schema WHERE type='trigger' AND tbl_name='resource_access_edges' AND name IN
+		('access_atom_externalize_insert','access_atom_promote_sentinel','access_atom_externalize_update','access_atom_body_gc_delete','access_atom_body_gc_update')`).Scan(&triggers); err != nil {
 		return err
 	}
-	if !ready {
+	if triggers != 5 {
 		return errors.New("access atom externalize trigger missing")
+	}
+	for _, check := range []struct{ name, query string }{
+		{"body table", `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='resource_access_atom_bodies')`},
+		{"external flag", `SELECT EXISTS(SELECT 1 FROM pragma_table_info('resource_access_edges') WHERE name='ref_external')`},
+		{"external index", `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='index' AND name='idx_access_edges_external_ref' AND tbl_name='resource_access_edges')`},
+	} {
+		var ok bool
+		if err := tx.QueryRowContext(ctx, check.query).Scan(&ok); err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("access atom externalization schema missing: %s", check.name)
+		}
+	}
+	return nil
+}
+
+// auditExternalizedAccessAtoms proves the row-level result: no long atom left
+// inline and every sentinel backed by its body and compact key. It runs when
+// 156 completes and on explicit audit, not at boot.
+func auditExternalizedAccessAtoms(ctx context.Context, tx *sql.Tx) error {
+	if err := verifyExternalizedAccessAtomSchema(ctx, tx); err != nil {
+		return err
 	}
 	// External rows are the only ones this migration rewrites. The partial index
 	// makes the check independent of how many short edges the workspace has.

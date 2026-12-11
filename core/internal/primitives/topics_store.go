@@ -606,10 +606,8 @@ func (s *Store) PatchTopic(ctx context.Context, actorID string, topicID string, 
 	if s == nil || s.db == nil {
 		return TopicPatchResult{}, fmt.Errorf("primitives store database is not initialized")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		ctx = context.WithValue(ctx, replayQuotaKey{}, s)
+	if err := s.prepareQuotaWrite(ctx); err != nil {
+		return TopicPatchResult{}, err
 	}
 	var out TopicPatchResult
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *resourceaccess.Tx) error {
@@ -810,7 +808,7 @@ func (s *Store) patchTopic(ctx context.Context, actorID string, topicID string, 
 	if err != nil {
 		return TopicPatchResult{}, fmt.Errorf("prepare topic event: %w", err)
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(preparedEvent.PayloadJSON) + len(preparedEvent.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(preparedEvent.PayloadJSON) + len(preparedEvent.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
 		return TopicPatchResult{}, err
 	}
 	if err := insertPreparedEvent(ctx, tx, preparedEvent); err != nil {
