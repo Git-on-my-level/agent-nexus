@@ -21,9 +21,6 @@ func (s *Store) ApplyDocumentLifecycle(ctx context.Context, actorID, documentID,
 	if s == nil || s.db == nil {
 		return nil, nil, fmt.Errorf("primitives store database is not initialized")
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, nil, err
-	}
 	var document, revision map[string]any
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *resourceaccess.Tx) error {
 		// Acquire the writer before reading the base, avoiding deferred read upgrades.

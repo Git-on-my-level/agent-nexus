@@ -2431,7 +2431,6 @@
     "../primitives/blob_usage.go:*Store:RebuildBlobUsageLedger": "469c0e9f1210e63b25e3294ecd0fc6a9a7f8cfd8601e4bd1770e505af9acce3a",
     "../primitives/blob_usage.go:*Store:applyBlobLedgerWritePlanTx": "dbdc31f737f0359569db0ec4b6e7a01c1629e296362834cb17ba2cf932dc1662",
     "../primitives/blob_usage.go:*Store:ensureBlobUsageLedgerInitialized": "bcba1a55e793e6abcf7dc63e1c586d393c88f109bdf2f0c16da3bad28e576b7b",
-    "../primitives/blob_usage.go:*Store:listCanonicalBlobHashes": "219bf7ef37df12ab3e245cca940ce8bfff9eb24431a32a7c834c0d57d5ba53b7",
     "../primitives/blob_usage.go:*Store:loadBlobUsageTotals": "b2ac7bdff258e00a605400242c98191b8c15a0eb15f9f3e2f30996de13ddc116",
     "../primitives/blob_usage.go:*Store:lookupBlobLedgerEntry": "a054117c4a7bba78ee53bb97a4687b74741d4ce524d42d36673278259c14b9ce",
     "../primitives/blob_usage.go:*Store:prepareBlobLedgerWritePlan": "4319e7232aaffc72d9897728caeba7833a2a2bcc8fd3b2406aa068ffdee19951",

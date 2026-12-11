@@ -42,10 +42,6 @@ const countersDDL = `CREATE TABLE IF NOT EXISTS workspace_usage_counters(table_n
 // counted must change it so every table is reset and seeded again.
 const accountingFormat = "workspace_usage_counters/v1"
 
-// seedInlineRows bounds the scan Install may perform in its own transaction.
-// Larger tables are left unseeded for the online seeder.
-const seedInlineRows = 1024
-
 type Database interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -297,24 +293,19 @@ func installTable(ctx context.Context, tx Database, table string) error {
 			return fmt.Errorf("install usage trigger for %s: %w", table, err)
 		}
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO workspace_usage_counters(table_name,columns_hash,delta_bytes,delta_rows,base_bytes,base_rows) VALUES(?,?,0,0,NULL,NULL)
-		ON CONFLICT(table_name) DO UPDATE SET columns_hash=excluded.columns_hash,delta_bytes=0,delta_rows=0,base_bytes=NULL,base_rows=NULL`, table, a.hash); err != nil {
+	// Only an empty table is seeded here (O(1) probe): every non-empty table
+	// waits for the online seeder, so install does the same work whatever
+	// the workspace's history.
+	var nonEmpty bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+quoteIdent(table)+`)`).Scan(&nonEmpty); err != nil {
 		return err
 	}
-	// Small tables are measured exactly inside this transaction. The bound
-	// keeps an upgrade of a large workspace from scanning before it serves.
-	var sampled int
-	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT 1 FROM `+quoteIdent(table)+` LIMIT ?)`, seedInlineRows+1).Scan(&sampled); err != nil {
-		return err
+	var base any
+	if !nonEmpty {
+		base = int64(0)
 	}
-	if sampled > seedInlineRows {
-		return nil
-	}
-	var bytes, rows int64
-	if err = tx.QueryRowContext(ctx, a.scanSQL()).Scan(&bytes, &rows); err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE workspace_usage_counters SET base_bytes=?,base_rows=? WHERE table_name=?`, bytes, rows, table)
+	_, err = tx.ExecContext(ctx, `INSERT INTO workspace_usage_counters(table_name,columns_hash,delta_bytes,delta_rows,base_bytes,base_rows) VALUES(?,?,0,0,?,?)
+		ON CONFLICT(table_name) DO UPDATE SET columns_hash=excluded.columns_hash,delta_bytes=0,delta_rows=0,base_bytes=excluded.base_bytes,base_rows=excluded.base_rows`, table, a.hash, base, base)
 	return err
 }
 

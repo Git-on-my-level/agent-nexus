@@ -52,9 +52,6 @@ func (s *Store) WithdrawOperatingRulingsAudited(ctx context.Context, actor strin
 	raw, _ := json.Marshal(sorted)
 	// The archive is metered storage. It replaces rows already counted, so
 	// charge only its per-row overhead.
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, err
-	}
 	var out []OperatingRuling
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {

@@ -117,14 +117,23 @@ type WorkspaceUsageV1 struct {
 	LastActiveAt  *string `json:"last_active_at,omitempty"`
 }
 
-// prepareQuotaWrite runs before a mutation opens its write transaction. Only
-// the one-time blob ledger bootstrap may need a separate write; the counter
-// check itself runs inside the mutation's transaction.
-func (s *Store) prepareQuotaWrite(ctx context.Context) error {
-	if s == nil || s.db == nil || s.quota.MaxBlobBytes <= 0 || s.db.InWriteTransaction(ctx) {
-		return nil
+var errNoWriteTransaction = errors.New("blob ledger bootstrap needs the write transaction")
+
+// bootstrapBlobLedgerInTx rebuilds a missing blob ledger through the caller's
+// write transaction: q itself, or the write transaction bound to ctx (where
+// the nested call becomes a savepoint of it).
+func (s *Store) bootstrapBlobLedgerInTx(ctx context.Context, q quotaReader) error {
+	if tx, ok := q.(*accessTx); ok && !tx.ReadOnly() {
+		_, err := s.rebuildBlobUsageLedgerTx(ctx, tx)
+		return err
 	}
-	return s.ensureBlobUsageLedgerInitialized(ctx)
+	if s.db.InWriteTransaction(ctx) {
+		return s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
+			_, err := s.rebuildBlobUsageLedgerTx(ctx, tx)
+			return err
+		})
+	}
+	return errNoWriteTransaction
 }
 
 // checkWorkspaceWriteQuota is authoritative when q is the mutation's write
@@ -195,7 +204,11 @@ func (s *Store) checkWorkspaceWriteQuota(ctx context.Context, q quotaReader, upl
 	}
 
 	if s.quota.MaxBlobBytes > 0 && ready.storage {
-		projected := usage.storageBytes() + blobPlan.growthBytes() + delta.dbBytes
+		growth, err := blobGrowthBytes(CanonicalMaintenanceContext(ctx), q, blobPlan)
+		if err != nil {
+			return err
+		}
+		projected := usage.storageBytes() + growth + delta.dbBytes
 		if projected > s.quota.MaxBlobBytes {
 			return &QuotaViolation{
 				Code:      "workspace_quota_exceeded",
@@ -262,15 +275,27 @@ func (s *Store) workspaceQuotaUsage(ctx context.Context, q quotaReader) (workspa
 		return usage, ready, err
 	}
 	if s.quota.MaxBlobBytes > 0 {
-		err := q.QueryRowContext(ctx, `SELECT blob_bytes FROM blob_usage_totals WHERE id=?`, blobUsageTotalsRowID).Scan(&usage.blobBytes)
+		readTotals := func() error {
+			return q.QueryRowContext(ctx, `SELECT blob_bytes FROM blob_usage_totals WHERE id=?`, blobUsageTotalsRowID).Scan(&usage.blobBytes)
+		}
+		err := readTotals()
 		if errors.Is(err, sql.ErrNoRows) {
-			return usage, ready, fmt.Errorf("blob usage totals are not initialized")
+			// First quota-enforced write: bootstrap the ledger inside this
+			// mutation's write transaction, so a rejected or failed mutation
+			// leaves no partial state. Outside a write transaction (the early
+			// pre-check) storage is left to the authoritative in-tx check.
+			if err = s.bootstrapBlobLedgerInTx(ctx, q); err == nil {
+				err = readTotals()
+			}
 		}
-		if err != nil {
+		if errors.Is(err, errNoWriteTransaction) {
+			err = nil
+		} else if err != nil {
 			return usage, ready, fmt.Errorf("query blob usage totals: %w", err)
+		} else {
+			ready.storage = true
 		}
-		ready.storage = true
-		if strings.TrimSpace(s.dbPath) != "" {
+		if ready.storage && strings.TrimSpace(s.dbPath) != "" {
 			ready.storage = counters.contentReady()
 			usage.contentBytes = counters.contentBytes
 		}

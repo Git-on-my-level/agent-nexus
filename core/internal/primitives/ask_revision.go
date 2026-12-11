@@ -177,9 +177,6 @@ func (s *Store) ReviseAskPresentation(ctx context.Context, principal auth.Princi
 	} else if err := ValidateAskRevision(patch); err != nil {
 		return nil, err
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, err
-	}
 	var result map[string]any
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		var err error

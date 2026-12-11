@@ -15,9 +15,6 @@ func (s *Store) AppendEventWithReplay(ctx context.Context, actorID, key, hash st
 	if key == "" || hash == "" {
 		return IdempotencyReplay{}, false, fmt.Errorf("event replay key and hash are required")
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return IdempotencyReplay{}, false, err
-	}
 	prepared, err := prepareEventForInsert(actorID, event)
 	if err != nil {
 		return IdempotencyReplay{}, false, err

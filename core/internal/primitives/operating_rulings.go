@@ -264,9 +264,6 @@ func (s *Store) ProposeOperatingRuling(ctx context.Context, actor string, p Oper
 	}
 	aliases, _ := json.Marshal(p.Aliases)
 	relations, _ := json.Marshal(p.Relations)
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return OperatingRuling{}, err
-	}
 	bytes := len(p.Title) + len(p.Body) + len(p.SourceQuote) + len(p.Source) + len(aliases) + len(relations) + 512
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

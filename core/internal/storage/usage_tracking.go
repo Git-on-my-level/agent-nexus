@@ -22,6 +22,20 @@ func (w *Workspace) InitializeUsageTracking(ctx context.Context) error {
 	return tx.Commit()
 }
 
+// seedFreshUsageCounters measures a newly created workspace's few bootstrap
+// rows, so quota enforcement is exact before its first request.
+func (w *Workspace) seedFreshUsageCounters(ctx context.Context) error {
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = contentusage.SeedPendingInTx(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // usageSeedPoll is how often seeding rechecks a pinned WAL or retries a failure.
 var usageSeedPoll = 5 * time.Second
 

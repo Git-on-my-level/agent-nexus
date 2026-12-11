@@ -217,9 +217,6 @@ func (s *Store) createArtifactAttachment(ctx context.Context, actorID string, ar
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = DefaultAttachmentMaxUploadBytes
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, err
-	}
 
 	kind := strings.TrimSpace(anyStringValue(artifact["kind"]))
 	if kind != "" && !strings.EqualFold(kind, "attachment") {

@@ -45,6 +45,13 @@ func readCounter(t *testing.T, db *sql.DB, table string) counter {
 	return c
 }
 
+func seed(t *testing.T, db *sql.DB, table string) {
+	t.Helper()
+	if result, err := Seed(context.Background(), db, table); err != nil || !result.Seeded {
+		t.Fatalf("seed %s: %+v %v", table, result, err)
+	}
+}
+
 // requireExact proves base + delta equals an authoritative scan.
 func requireExact(t *testing.T, db *sql.DB, table string) {
 	t.Helper()
@@ -69,7 +76,8 @@ func TestCountersTrackInsertUpdateDeleteUpsertAndRollback(t *testing.T) {
 	if err := InstallTable(ctx, db, "events"); err != nil {
 		t.Fatal(err)
 	}
-	// Small tables are seeded inside the install transaction.
+	// A non-empty table is left to the online seeder.
+	seed(t, db, "events")
 	requireExact(t, db, "events")
 	for _, q := range []string{
 		`INSERT INTO events VALUES('a','first',1,'derived','f','[]')`,
@@ -113,6 +121,7 @@ func TestCountersChargeOnlyOperatingRulings(t *testing.T) {
 	if err := InstallTable(context.Background(), db, "standing_rulings"); err != nil {
 		t.Fatal(err)
 	}
+	seed(t, db, "standing_rulings")
 	requireExact(t, db, "standing_rulings")
 	for _, q := range []string{
 		`INSERT INTO standing_rulings VALUES('legacy2',NULL,'uncharged')`,
@@ -169,6 +178,10 @@ func TestInstallIsNoOpWhenColumnsMatchAndResetsOnChange(t *testing.T) {
 	if after.hash == before.hash || after.deltaBytes != 0 {
 		t.Fatalf("column change did not reset counter: %+v -> %+v", before, after)
 	}
+	if after.baseBytes.Valid {
+		t.Fatal("reset counter must wait for the online seeder")
+	}
+	seed(t, db, "events")
 	requireExact(t, db, "events")
 	exec(t, db, `UPDATE events SET summary='new canonical field'`)
 	requireExact(t, db, "events")
@@ -178,6 +191,7 @@ func TestInstallIsNoOpWhenColumnsMatchAndResetsOnChange(t *testing.T) {
 	if err := Install(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	seed(t, db, "events")
 	requireExact(t, db, "events")
 }
 
@@ -190,7 +204,7 @@ func fillLargeTable(t *testing.T, db *sql.DB, rows int) {
 func TestSeedIsExactWithWritesDuringSnapshot(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
-	fillLargeTable(t, db, seedInlineRows+500)
+	fillLargeTable(t, db, 1500)
 	if err := Install(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -213,6 +227,9 @@ func TestSeedIsExactWithWritesDuringSnapshot(t *testing.T) {
 	if err != nil || !result.Seeded {
 		t.Fatalf("seed: %+v %v", result, err)
 	}
+	if result.Commit <= 0 {
+		t.Fatalf("seed commit time not reported: %+v", result)
+	}
 	requireExact(t, db, "events")
 	if pending, _ = Pending(ctx, db); len(pending) != 0 {
 		t.Fatalf("still pending: %v", pending)
@@ -228,7 +245,7 @@ func TestSeedIsExactWithWritesDuringSnapshot(t *testing.T) {
 func TestSeedSkipsAResetBetweenScanAndWrite(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
-	fillLargeTable(t, db, seedInlineRows+10)
+	fillLargeTable(t, db, 1034)
 	if err := Install(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -311,4 +328,28 @@ func TestInstallRejectsUnaccountedTablesAndDropsMissingOnes(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM workspace_usage_counters WHERE table_name='series_points'`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("dropped table counter remains: %d %v", n, err)
 	}
+}
+
+// Install seeds only empty tables (an O(1) probe); any existing row leaves the
+// table to the online seeder, so boot work does not depend on history size.
+func TestInstallSeedsOnlyEmptyTables(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	exec(t, db, `CREATE TABLE events(id TEXT PRIMARY KEY,payload_json TEXT)`)
+	exec(t, db, `CREATE TABLE documents(id TEXT PRIMARY KEY,title TEXT)`)
+	exec(t, db, `INSERT INTO documents VALUES('d1','one row')`)
+	if err := Install(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if c := readCounter(t, db, "events"); !c.baseBytes.Valid || c.baseBytes.Int64 != 0 {
+		t.Fatalf("empty table not seeded at install: %+v", c)
+	}
+	if c := readCounter(t, db, "documents"); c.baseBytes.Valid {
+		t.Fatalf("non-empty table seeded at install: %+v", c)
+	}
+	if result, err := Seed(ctx, db, "documents"); err != nil || !result.Seeded {
+		t.Fatalf("seed: %+v %v", result, err)
+	}
+	requireExact(t, db, "documents")
+	requireExact(t, db, "events")
 }

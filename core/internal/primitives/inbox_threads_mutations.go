@@ -137,9 +137,6 @@ func (s *Store) runInboxMutation(ctx context.Context, m InboxMutation, bytes int
 	if s == nil || s.db == nil {
 		return "", false, errors.New("primitives store database is not initialized")
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return "", false, err
-	}
 	// Resolve idempotent replays before enforcing write quota so a committed
 	// write that exhausted remaining quota can still be replayed cleanly.
 	endReplay := InboxPhase(ctx, "replay_lookup")

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
@@ -14,11 +13,11 @@ import (
 
 const blobUsageTotalsRowID = 1
 
+// blobLedgerWritePlan sizes a blob before its write transaction. Whether it
+// adds storage is decided inside that transaction (blobGrowthBytes).
 type blobLedgerWritePlan struct {
-	contentHash    string
-	sizeBytes      int64
-	ledgerPresent  bool
-	backendPresent bool
+	contentHash string
+	sizeBytes   int64
 }
 
 type BlobUsageLedgerRebuildResult struct {
@@ -29,11 +28,23 @@ type BlobUsageLedgerRebuildResult struct {
 	RebuiltAt          string `json:"rebuilt_at"`
 }
 
-func (p blobLedgerWritePlan) growthBytes() int64 {
-	if strings.TrimSpace(p.contentHash) == "" || p.ledgerPresent || p.backendPresent {
-		return 0
+// blobGrowthBytes is the storage growth of a planned blob write, measured
+// from the ledger visible to q. In the write transaction this is
+// authoritative: a blob counts until its ledger row exists in that
+// transaction, whatever the backend already holds (an object stored by a
+// concurrent upload that has not committed its ledger row is still unpaid).
+func blobGrowthBytes(ctx context.Context, q quotaReader, p blobLedgerWritePlan) (int64, error) {
+	if strings.TrimSpace(p.contentHash) == "" {
+		return 0, nil
 	}
-	return p.sizeBytes
+	var present bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM blob_usage_ledger WHERE content_hash=?)`, p.contentHash).Scan(&present); err != nil {
+		return 0, fmt.Errorf("query blob usage ledger entry: %w", err)
+	}
+	if present {
+		return 0, nil
+	}
+	return p.sizeBytes, nil
 }
 
 // needsLedgerInsert is true even when the plan saw a ledger entry: plans are
@@ -48,20 +59,12 @@ func (s *Store) prepareBlobLedgerWritePlan(ctx context.Context, contentHash stri
 	if contentHash == "" {
 		return blobLedgerWritePlan{}, nil
 	}
-	if err := s.ensureBlobUsageLedgerInitialized(ctx); err != nil {
-		return blobLedgerWritePlan{}, err
-	}
-
 	sizeBytes, found, err := s.lookupBlobLedgerEntry(ctx, contentHash)
 	if err != nil {
 		return blobLedgerWritePlan{}, err
 	}
 	if found {
-		return blobLedgerWritePlan{
-			contentHash:   contentHash,
-			sizeBytes:     sizeBytes,
-			ledgerPresent: true,
-		}, nil
+		return blobLedgerWritePlan{contentHash: contentHash, sizeBytes: sizeBytes}, nil
 	}
 
 	if s.blob == nil {
@@ -70,11 +73,7 @@ func (s *Store) prepareBlobLedgerWritePlan(ctx context.Context, contentHash stri
 
 	stat, err := s.blob.Stat(ctx, contentHash)
 	if err == nil {
-		return blobLedgerWritePlan{
-			contentHash:    contentHash,
-			sizeBytes:      stat.Bytes,
-			backendPresent: true,
-		}, nil
+		return blobLedgerWritePlan{contentHash: contentHash, sizeBytes: stat.Bytes}, nil
 	}
 	if !errors.Is(err, blob.ErrBlobNotFound) {
 		return blobLedgerWritePlan{}, fmt.Errorf("check blob existence: %w", err)
@@ -105,7 +104,7 @@ func (s *Store) ensureBlobUsageLedgerInitialized(ctx context.Context) error {
 		return fmt.Errorf("query blob usage totals: %w", err)
 	}
 
-	_, err := s.rebuildBlobUsageLedger(ctx)
+	_, err := s.rebuildBlobUsageLedger(ctx, true)
 	return err
 }
 
@@ -254,12 +253,12 @@ func (s *Store) RebuildBlobUsageLedger(ctx context.Context) (BlobUsageLedgerRebu
 	if s.blob == nil {
 		return BlobUsageLedgerRebuildResult{}, fmt.Errorf("blob backend is not configured")
 	}
-	result, err := s.rebuildBlobUsageLedger(ctx)
+	result, err := s.rebuildBlobUsageLedger(ctx, false)
 	if err != nil {
 		return result, err
 	}
 	if _, scoped := accessScopeFrom(ctx); scoped {
-		hashes, e := s.listCanonicalBlobHashes(ctx)
+		hashes, e := listCanonicalBlobHashes(ctx, s.db)
 		if e != nil {
 			return BlobUsageLedgerRebuildResult{}, e
 		}
@@ -275,37 +274,49 @@ func (s *Store) RebuildBlobUsageLedger(ctx context.Context) (BlobUsageLedgerRebu
 	return result, nil
 }
 
-func (s *Store) rebuildBlobUsageLedger(ctx context.Context) (BlobUsageLedgerRebuildResult, error) {
+// rebuildBlobUsageLedger recomputes the ledger in its own write transaction.
+// With onlyIfMissing it is the lazy bootstrap: the totals row is re-checked
+// under the writer, so concurrent bootstraps run the rebuild once.
+func (s *Store) rebuildBlobUsageLedger(ctx context.Context, onlyIfMissing bool) (BlobUsageLedgerRebuildResult, error) {
 	ctx = CanonicalMaintenanceContext(ctx)
-	hashes, err := s.listCanonicalBlobHashes(ctx)
+	var result BlobUsageLedgerRebuildResult
+	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
+		if onlyIfMissing {
+			var present bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM blob_usage_totals WHERE id=?)`, blobUsageTotalsRowID).Scan(&present); err != nil {
+				return fmt.Errorf("query blob usage totals: %w", err)
+			}
+			if present {
+				return nil
+			}
+		}
+		var err error
+		result, err = s.rebuildBlobUsageLedgerTx(ctx, tx)
+		return err
+	})
+	return result, err
+}
+
+// rebuildBlobUsageLedgerTx rebuilds inside tx. Canonical hashes are listed in
+// the same write transaction, so a blob write committed by another writer can
+// never be wiped by the clear below.
+func (s *Store) rebuildBlobUsageLedgerTx(ctx context.Context, tx *accessTx) (BlobUsageLedgerRebuildResult, error) {
+	ctx = CanonicalMaintenanceContext(ctx)
+	if s.blob == nil {
+		return BlobUsageLedgerRebuildResult{}, fmt.Errorf("blob backend is not configured")
+	}
+	hashes, err := listCanonicalBlobHashes(ctx, tx)
 	if err != nil {
 		return BlobUsageLedgerRebuildResult{}, err
 	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return BlobUsageLedgerRebuildResult{}, fmt.Errorf("begin blob usage ledger rebuild transaction: %w", err)
-	}
-
 	if _, err := tx.ExecContext(ctx, `DELETE FROM blob_usage_ledger`); err != nil {
-		if rbErr := tx.Rollback(); rbErr != nil {
-			log.Printf("tx rollback failed: %v", rbErr)
-		}
 		return BlobUsageLedgerRebuildResult{}, fmt.Errorf("clear blob usage ledger: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM blob_usage_totals WHERE id = ?`, blobUsageTotalsRowID); err != nil {
-		if rbErr := tx.Rollback(); rbErr != nil {
-			log.Printf("tx rollback failed: %v", rbErr)
-		}
 		return BlobUsageLedgerRebuildResult{}, fmt.Errorf("clear blob usage totals: %w", err)
 	}
-
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	var (
-		blobBytes          int64
-		blobObjects        int64
-		missingBlobObjects int64
-	)
+	var blobBytes, blobObjects, missingBlobObjects int64
 	for _, contentHash := range hashes {
 		stat, err := s.blob.Stat(ctx, contentHash)
 		if errors.Is(err, blob.ErrBlobNotFound) {
@@ -313,50 +324,17 @@ func (s *Store) rebuildBlobUsageLedger(ctx context.Context) (BlobUsageLedgerRebu
 			continue
 		}
 		if err != nil {
-			if rbErr := tx.Rollback(); rbErr != nil {
-				log.Printf("tx rollback failed: %v", rbErr)
-			}
 			return BlobUsageLedgerRebuildResult{}, fmt.Errorf("inspect blob %s during rebuild: %w", contentHash, err)
 		}
-
-		if _, err := tx.ExecContext(
-			ctx,
-			`INSERT INTO blob_usage_ledger(content_hash, size_bytes, created_at, updated_at)
-			 VALUES (?, ?, ?, ?)`,
-			contentHash,
-			stat.Bytes,
-			now,
-			now,
-		); err != nil {
-			if rbErr := tx.Rollback(); rbErr != nil {
-				log.Printf("tx rollback failed: %v", rbErr)
-			}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO blob_usage_ledger(content_hash, size_bytes, created_at, updated_at) VALUES (?, ?, ?, ?)`, contentHash, stat.Bytes, now, now); err != nil {
 			return BlobUsageLedgerRebuildResult{}, fmt.Errorf("insert blob usage ledger rebuild entry: %w", err)
 		}
 		blobBytes += stat.Bytes
 		blobObjects++
 	}
-
-	if _, err := tx.ExecContext(
-		ctx,
-		`INSERT INTO blob_usage_totals(id, blob_bytes, blob_objects, rebuilt_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		blobUsageTotalsRowID,
-		blobBytes,
-		blobObjects,
-		now,
-		now,
-	); err != nil {
-		if rbErr := tx.Rollback(); rbErr != nil {
-			log.Printf("tx rollback failed: %v", rbErr)
-		}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO blob_usage_totals(id, blob_bytes, blob_objects, rebuilt_at, updated_at) VALUES (?, ?, ?, ?, ?)`, blobUsageTotalsRowID, blobBytes, blobObjects, now, now); err != nil {
 		return BlobUsageLedgerRebuildResult{}, fmt.Errorf("insert blob usage totals rebuild row: %w", err)
 	}
-
-	if err := tx.Commit(); err != nil {
-		return BlobUsageLedgerRebuildResult{}, fmt.Errorf("commit blob usage ledger rebuild transaction: %w", err)
-	}
-
 	return BlobUsageLedgerRebuildResult{
 		CanonicalHashes:    int64(len(hashes)),
 		MissingBlobObjects: missingBlobObjects,
@@ -366,8 +344,8 @@ func (s *Store) rebuildBlobUsageLedger(ctx context.Context) (BlobUsageLedgerRebu
 	}, nil
 }
 
-func (s *Store) listCanonicalBlobHashes(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(
+func listCanonicalBlobHashes(ctx context.Context, q quotaReader) ([]string, error) {
+	rows, err := q.QueryContext(
 		ctx,
 		`SELECT DISTINCT content_hash
 		   FROM artifacts

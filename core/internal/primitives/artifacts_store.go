@@ -42,9 +42,6 @@ func (s *Store) CreateArtifact(ctx context.Context, actorID string, artifact map
 	if s.blob == nil {
 		return nil, fmt.Errorf("blob backend is not configured")
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, err
-	}
 
 	kind, ok := artifact["kind"].(string)
 	if !ok || strings.TrimSpace(kind) == "" {
@@ -186,9 +183,6 @@ func (s *Store) CreateArtifactAndEvent(ctx context.Context, actorID string, arti
 	}
 	if s.blob == nil {
 		return nil, nil, fmt.Errorf("blob backend is not configured")
-	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, nil, err
 	}
 
 	kind, ok := artifact["kind"].(string)

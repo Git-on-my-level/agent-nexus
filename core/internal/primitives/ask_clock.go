@@ -39,9 +39,6 @@ func askDefault(payload map[string]any) string {
 // requests before any resolution can claim the ask.
 func (s *Store) ExpireDueAsks(ctx context.Context, now time.Time) error {
 	ctx = CanonicalMaintenanceContext(ctx)
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return err
-	}
 	return s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT a.ask_id,a.inbox_item_id,COALESCE(e.thread_id,''),a.subject_ref,a.requester,a.recipient,e.payload_json
 			FROM brief_asks a INDEXED BY idx_brief_asks_expiry

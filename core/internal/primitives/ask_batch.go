@@ -97,9 +97,6 @@ func (s *Store) AppendTaskAttentionEventBatch(ctx context.Context, actor, reques
 		payload["batch_id"] = batchID
 		body["payload"] = payload
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, false, err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, err
@@ -242,9 +239,6 @@ func (s *Store) appendHumanAttentionBatchResponse(
 ) (map[string]any, bool, error) {
 	if strings.TrimSpace(batchID) == "" || len(members) == 0 {
 		return nil, false, fmt.Errorf("batch id and members are required")
-	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, false, err
 	}
 	dbBytes := 0
 	type preparedMember struct {

@@ -34,9 +34,6 @@ type watcherAlarm struct {
 // foreground requests keep priority. On contention the slice yields and is
 // retried with backoff; nested event/attention helpers become savepoints.
 func (s *Store) watcherWriteTransaction(ctx context.Context, run func(context.Context, *accessTx) error) error {
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return err
-	}
 	delay := 5 * time.Millisecond
 	for attempt := 0; ; attempt++ {
 		err := s.db.MaintenanceWriteTransaction(ctx, watcherWriterWait, run)
@@ -61,22 +58,25 @@ const (
 )
 
 // MaintainLoopHealth walks indexed loop identities and existing alarm rows in
-// pages of 25. The durable cursor rotates, so an unhealthy prefix cannot starve
-// later loops. Every card is first evaluated on one read-only snapshot; only
+// pages of 25. The cursor rotates, so an unhealthy prefix cannot starve later
+// loops; clean pages advance it in memory and it is persisted with the next
+// write a sweep needs anyway (on restart a sweep resumes from that position). Every card is first evaluated on one read-only snapshot; only
 // cards whose alarm state would change, and recovery asks that would change,
 // are re-evaluated authoritatively in one short write slice. A steady-state
 // sweep therefore never takes the writer. Card savepoints isolate failures.
 func (s *Store) MaintainLoopHealth(ctx context.Context, now time.Time, cfg WatcherHealthConfig) error {
 	var failures, dirtyFailures []error
-	var cursor, after string
+	var after string
 	var dirty []string
 	var changes []watcherRecoveryChange
 	recoveryDirty := false
+	s.watcherSweep.Lock()
+	defer s.watcherSweep.Unlock()
 	err := s.db.ReadTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		ctx = withWatcherDryRun(ctx)
 		var cardIDs []string
 		var err error
-		cursor, cardIDs, err = watcherSweepCards(ctx, tx)
+		cardIDs, err = s.watcherSweepCards(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -107,7 +107,8 @@ func (s *Store) MaintainLoopHealth(ctx context.Context, now time.Time, cfg Watch
 	if err != nil {
 		return errors.Join(append(failures, err)...)
 	}
-	if len(dirty) == 0 && !recoveryDirty && after == cursor {
+	if len(dirty) == 0 && !recoveryDirty {
+		s.watcherSweep.cursor, s.watcherSweep.loaded = after, true
 		return errors.Join(failures...)
 	}
 	err = s.watcherWriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
@@ -126,25 +127,30 @@ func (s *Store) MaintainLoopHealth(ctx context.Context, now time.Time, cfg Watch
 				return err
 			}
 		}
-		// Compare-and-set: a concurrent sweep of the same page advances once.
-		_, err := tx.ExecContext(ctx, `UPDATE watcher_health_cursor SET after_card_id=? WHERE singleton=1 AND after_card_id=?`, after, cursor)
+		// Persist the in-memory round-robin position with this write.
+		_, err := tx.ExecContext(ctx, `UPDATE watcher_health_cursor SET after_card_id=? WHERE singleton=1 AND after_card_id<>?`, after, after)
 		return err
 	})
+	if err == nil {
+		s.watcherSweep.cursor, s.watcherSweep.loaded = after, true
+	}
 	return errors.Join(append(append(failures, dirtyFailures...), err)...)
 }
 
-func watcherSweepCards(ctx context.Context, tx *accessTx) (string, []string, error) {
-	var after string
-	if err := tx.QueryRowContext(ctx, `SELECT after_card_id FROM watcher_health_cursor WHERE singleton=1`).Scan(&after); err != nil {
-		return "", nil, err
+func (s *Store) watcherSweepCards(ctx context.Context, tx *accessTx) ([]string, error) {
+	after := s.watcherSweep.cursor
+	if !s.watcherSweep.loaded {
+		if err := tx.QueryRowContext(ctx, `SELECT after_card_id FROM watcher_health_cursor WHERE singleton=1`).Scan(&after); err != nil {
+			return nil, err
+		}
 	}
 	ids, err := queryStrings(ctx, tx, `SELECT card_id FROM watcher_loop_candidates WHERE card_id>? ORDER BY card_id LIMIT 25`, after)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	active, err := queryStrings(ctx, tx, `SELECT card_id FROM watcher_health INDEXED BY idx_watcher_health_card WHERE card_id<>'' AND card_id>? ORDER BY card_id LIMIT 25`, after)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	ids = append(ids, active...)
 	sort.Strings(ids)
@@ -154,7 +160,7 @@ func watcherSweepCards(ctx context.Context, tx *accessTx) (string, []string, err
 			unique = append(unique, id)
 		}
 	}
-	return after, unique[:min(watcherSweepPage, len(unique))], nil
+	return unique[:min(watcherSweepPage, len(unique))], nil
 }
 
 func loadWatcherAlarm(ctx context.Context, tx *accessTx, key, card string) (watcherAlarm, error) {

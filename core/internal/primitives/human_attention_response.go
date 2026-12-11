@@ -68,9 +68,6 @@ func (s *Store) AppendHumanAttentionResponse(ctx context.Context, actorID, sourc
 	if err != nil {
 		return nil, false, err
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, false, err
-	}
 	ctx, closeAdmission := withResponseMutationReads(ctx)
 	defer closeAdmission()
 	tx, err := s.db.BeginTx(ctx, nil)

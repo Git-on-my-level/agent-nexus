@@ -77,3 +77,55 @@ func TestWatcherDryRunDefersDueRaisesToWriter(t *testing.T) {
 		t.Fatal(raises, err)
 	}
 }
+
+// A full 25-loop page of stable loops also stays writer-free: the round-robin
+// cursor advances in memory and is persisted only with a needed write.
+func TestWatcherFullStablePageTakesNoWriter(t *testing.T) {
+	s, ctx := attentionFixture(t)
+	now := time.Now().UTC()
+	for i := 0; i < 27; i++ {
+		watcherLoopFixture(t, s, ctx, now)
+	}
+	watcherStep(t, s, ctx, now.Add(6*time.Minute))
+	watcherStep(t, s, ctx, now.Add(6*time.Minute))
+	var raised int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM watcher_health WHERE raise_count=1`).Scan(&raised); err != nil || raised != 27 {
+		t.Fatal("fixture did not raise every loop", raised, err)
+	}
+	durable := func() string {
+		var cursor string
+		if err := s.db.QueryRowContext(ctx, `SELECT after_card_id FROM watcher_health_cursor WHERE singleton=1`).Scan(&cursor); err != nil {
+			t.Fatal(err)
+		}
+		return cursor
+	}
+	persisted := durable()
+	writer, err := s.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Rollback()
+	if _, err = writer.ExecContext(context.Background(), `UPDATE watcher_health_cursor SET after_card_id=after_card_id WHERE singleton=1`); err != nil {
+		t.Fatal(err)
+	}
+	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var positions []string
+	for i := 0; i < 3; i++ {
+		if err = s.MaintainLoopHealth(bounded, now.Add(7*time.Minute), DefaultWatcherHealthConfig()); err != nil {
+			t.Fatalf("stable full-page sweep %d needed the writer: %v", i, err)
+		}
+		s.watcherSweep.Lock()
+		positions = append(positions, s.watcherSweep.cursor)
+		s.watcherSweep.Unlock()
+	}
+	if err = writer.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if positions[0] == positions[1] || positions[1] == positions[2] {
+		t.Fatal("in-memory cursor did not rotate", positions)
+	}
+	if durable() != persisted {
+		t.Fatal("clean sweeps wrote the durable cursor")
+	}
+}

@@ -35,9 +35,6 @@ func (s *Store) withdrawHumanAttention(ctx context.Context, actorID, withdrawnBy
 	if actorID == "" || sourceEventID == "" || withdrawnBy == "" {
 		return nil, fmt.Errorf("request actor and source event id are required")
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err

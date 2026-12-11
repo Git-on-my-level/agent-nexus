@@ -81,7 +81,15 @@ type Store struct {
 	quota                WorkspaceQuota
 	// quotaDegraded logs once per boot that counter-backed limits are skipped
 	// while usage counters seed. No mutex serializes quota: SQLite's writer does.
-	quotaDegraded      sync.Once
+	quotaDegraded sync.Once
+	// watcherSweep serializes in-process watcher sweeps and holds the
+	// round-robin cursor. A clean page advances only this in-memory cursor;
+	// the durable row is written with a sweep that already needs the writer.
+	watcherSweep struct {
+		sync.Mutex
+		cursor string
+		loaded bool
+	}
 	askLifecycleMu     sync.Mutex
 	askPolicyCache     atomic.Pointer[askPolicySnapshot]
 	rulingMatcherCache rulingMatcherCache

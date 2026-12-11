@@ -206,9 +206,6 @@ func (s *Store) CreateAccessRequest(ctx context.Context, actor auth.Principal, r
 	if err := s.expireAccessRequests(ctx, time.Now(), actor.AgentID); err != nil {
 		return AccessRequest{}, err
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return AccessRequest{}, err
-	}
 	// A competing insert may invalidate a deferred SQLite snapshot. Start a
 	// fresh transaction so the normal covering-request lookup sees the winner.
 	for attempt := 0; ; attempt++ {
@@ -417,9 +414,6 @@ func (s *Store) expireAccessRequests(ctx context.Context, now time.Time, princip
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil || len(due) == 0 {
-		return err
-	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
 		return err
 	}
 	return s.db.WriteTransaction(ctx, func(ctx context.Context, _ *accessTx) error {

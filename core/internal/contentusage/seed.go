@@ -34,8 +34,8 @@ type SeedResult struct {
 // and later trigger deltas keep base + delta exact. The base is written by a
 // short conditional update that never overwrites a reset or a concurrent seed.
 // Seed holds no write lock while scanning.
-func Seed(ctx context.Context, db *sql.DB, table string) (SeedResult, error) {
-	out := SeedResult{Table: table}
+func Seed(ctx context.Context, db *sql.DB, table string) (out SeedResult, err error) {
+	out = SeedResult{Table: table}
 	if !accounted(table) {
 		return out, errors.New("unsupported accounting table")
 	}
@@ -113,4 +113,32 @@ func writeSeed(ctx context.Context, db *sql.DB, table, hash string, baseBytes, b
 		return false, err
 	}
 	return n == 1, tx.Commit()
+}
+
+// SeedPendingInTx measures every unseeded table inside the caller's write
+// transaction. Only a freshly created workspace calls it: its tables hold at
+// most a few bootstrap rows, so enforcement is exact from the first request.
+// Upgraded workspaces leave non-empty tables to the online seeder.
+func SeedPendingInTx(ctx context.Context, tx Database) error {
+	pending, err := Pending(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, table := range pending {
+		a, ok, err := describe(ctx, tx, table)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		var total, rows int64
+		if err = tx.QueryRowContext(ctx, a.scanSQL()).Scan(&total, &rows); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE workspace_usage_counters SET base_bytes=?-delta_bytes,base_rows=?-delta_rows WHERE table_name=? AND base_bytes IS NULL AND columns_hash=?`, total, rows, table, a.hash); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -73,3 +73,6 @@ func (d *DB) MaintenanceWriteTransaction(ctx context.Context, wait time.Duration
 	committed = true
 	return nil
 }
+
+// ReadOnly reports whether t came from ReadTransaction.
+func (t *Tx) ReadOnly() bool { return t.readOnly }

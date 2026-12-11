@@ -43,9 +43,6 @@ func (s *Store) appendEvent(ctx context.Context, actorID string, event map[strin
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("primitives store database is not initialized")
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, err
-	}
 
 	prepared, err := prepareEventForInsert(actorID, event)
 	if err != nil {

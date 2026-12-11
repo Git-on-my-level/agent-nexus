@@ -21,9 +21,6 @@ func (s *Store) AppendTaskAttentionEvent(ctx context.Context, actor string, even
 	if err != nil {
 		return nil, err
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err

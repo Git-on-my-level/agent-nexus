@@ -220,9 +220,6 @@ func (s *Store) deliverHumanAttentionAnswerWakeBatch(ctx context.Context, batch 
 	if s == nil || s.db == nil {
 		return false, fmt.Errorf("primitives store database is not initialized")
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return false, err
-	}
 	preparedArtifact, err := s.prepareArtifactWrite(ctx, artifactActorID, artifact, content, contentType)
 	if err != nil {
 		return false, err

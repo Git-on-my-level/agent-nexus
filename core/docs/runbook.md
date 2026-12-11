@@ -571,7 +571,9 @@ each write, so a quota check reads about 40 counter rows inside the write
 transaction and is exact; no cache, no workspace scan and no process mutex.
 Each counter is seeded once (after an upgrade, or when an accounted table's
 columns change) by a background task that starts after the HTTP listener,
-scans one table per read snapshot and waits while the WAL is pinned. Until a
+scans one table per read snapshot and waits while the WAL is pinned. Boot
+itself never scans a non-empty table: empty tables and newly created
+workspaces are seeded immediately, everything else by that task. Until a
 table is seeded, limits that depend on it are not enforced and Core logs
 `quota_enforcement=degraded reason=usage_seeding` once per boot;
 `ANX_ATTACHMENT_MAX_UPLOAD_BYTES` and other technical limits stay enforced.

@@ -144,9 +144,6 @@ func (s *Store) UpdateDocument(ctx context.Context, actorID string, documentID s
 	if s.blob == nil {
 		return nil, nil, fmt.Errorf("blob backend is not configured")
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, nil, err
-	}
 	actorID = strings.TrimSpace(actorID)
 	if actorID == "" {
 		return nil, nil, invalidDocumentRequest("actorID is required")

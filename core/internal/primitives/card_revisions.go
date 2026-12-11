@@ -208,9 +208,6 @@ func (s *Store) CreateCardRevision(ctx context.Context, actorID, cardID string, 
 	if s == nil || s.db == nil {
 		return BoardCardMutationResult{}, nil, fmt.Errorf("primitives store database is not initialized")
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return BoardCardMutationResult{}, nil, err
-	}
 	// Bind quota/ledger and projection reads to the writer, even without an
 	// HTTP replay wrapper. Nested callers borrow it through scoped savepoints.
 	var result BoardCardMutationResult

@@ -157,7 +157,6 @@ func (s *Store) PatchWork(ctx context.Context, actor, identifier string, version
 	err = tx.Commit()
 	endCommit()
 	endHold()
-	closeAdmission()
 	if err != nil {
 		return nil, &MutationOutcomeUnknown{Cause: err}
 	}

@@ -42,9 +42,6 @@ func (s *Store) RetireAsk(ctx context.Context, principal auth.Principal, ref, ke
 			}
 		}
 	}
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return nil, err
-	}
 	var result map[string]any
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		// Lock before reads so a concurrent answer/retirement observes this commit.

@@ -206,7 +206,7 @@ func TestStaleLedgerPlanReinsertsCollectedEntry(t *testing.T) {
 	}
 	hash := anyStringValue(original["content_hash"])
 	plan, err := s.prepareBlobLedgerWritePlan(ctx, hash, int64(len("stale plan")))
-	if err != nil || !plan.ledgerPresent {
+	if err != nil || plan.contentHash != hash {
 		t.Fatalf("plan before collection: %+v %v", plan, err)
 	}
 	if _, err = s.db.ExecContext(ctx, `DELETE FROM artifacts WHERE id = ?`, anyStringValue(original["id"])); err != nil {

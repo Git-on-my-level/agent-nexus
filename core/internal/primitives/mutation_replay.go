@@ -27,9 +27,6 @@ func (s *Store) ExecuteWithReplay(ctx context.Context, scope, actor, key, hash s
 
 func (s *Store) executeWithReplayStatus(ctx context.Context, scope, actor, key, hash string, run func(context.Context) (int, map[string]any, error)) (IdempotencyReplay, error) {
 
-	if err := s.prepareQuotaWrite(ctx); err != nil {
-		return IdempotencyReplay{}, err
-	}
 	var out IdempotencyReplay
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *resourceaccess.Tx) error {
 		// Establish a write snapshot before reading a replay, avoiding read-upgrade

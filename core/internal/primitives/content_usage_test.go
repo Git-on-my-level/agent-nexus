@@ -159,7 +159,7 @@ func TestQuotaCheckReadsBoundedCountersAndKeepsReaderScope(t *testing.T) {
 		t.Fatalf("counter missed canonical write: %d -> %d %v", before, after, err)
 	}
 	s.quota = WorkspaceQuota{MaxBlobBytes: 1 << 30, MaxArtifacts: 100, MaxDocuments: 100, MaxRevisions: 100}
-	if err = s.prepareQuotaWrite(ctx); err != nil {
+	if err = s.ensureBlobUsageLedgerInitialized(ctx); err != nil {
 		t.Fatal(err)
 	}
 	err = s.db.WriteTransaction(ctx, func(ctx context.Context, tx *resourceaccess.Tx) error {

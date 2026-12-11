@@ -244,7 +244,10 @@ func TestResourceAccessPurgeRetainsEvidenceAndSharedBlobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.quota.MaxBlobBytes = 1
-	quotaErr = s.checkWorkspaceWriteQuota(scoped, nil, 11, quotaWriteDelta{dbBytes: 2}, blobLedgerWritePlan{contentHash: privateHash, ledgerPresent: true})
+	if err = s.ensureBlobUsageLedgerInitialized(ctx); err != nil {
+		t.Fatal(err)
+	}
+	quotaErr = s.checkWorkspaceWriteQuota(scoped, nil, 11, quotaWriteDelta{dbBytes: 2}, blobLedgerWritePlan{contentHash: privateHash, sizeBytes: 11})
 	if !errors.As(quotaErr, &violation) || violation.Projected-violation.Current != 13 {
 		t.Fatalf("private dedup exposed: %#v", quotaErr)
 	}
