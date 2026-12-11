@@ -211,17 +211,22 @@ func stuckRuntimeReceipts(namespace string) ([]stuckRuntimeReceipt, error) {
 	return out, nil
 }
 
-// runtimeReceiptBusy names why an executing receipt may still change: its
-// namespace owner is live, or the bridge process that started it still runs.
+// runtimeReceiptBusy names why an executing receipt may still change. A
+// recorded PID decides: the wake runs while that bridge process lives, even
+// if a restarted service now owns the namespace. A legacy receipt without a
+// PID is busy while any namespace owner is live.
 func runtimeReceiptBusy(r runtimeWakeReceipt, live bool) string {
 	if r.State != "executing" {
 		return ""
 	}
+	if r.PID > 0 {
+		if bridgeProcessAlive(r.PID) {
+			return fmt.Sprintf("wake_running: process %d that started this wake is still running", r.PID)
+		}
+		return ""
+	}
 	if live {
 		return "wake_running: the bridge service still owns this namespace; wait for the run or stop the service with anx bridge stop"
-	}
-	if bridgeProcessAlive(r.PID) {
-		return fmt.Sprintf("wake_running: process %d that started this wake is still running", r.PID)
 	}
 	return ""
 }

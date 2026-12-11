@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -268,5 +269,51 @@ func TestBridgeReconcileUsageErrors(t *testing.T) {
 		if code := f.app.Run(append([]string{"--json", "bridge", "reconcile"}, args...)); code != 2 {
 			t.Errorf("%v exit=%d: %s", args, code, f.read())
 		}
+	}
+}
+
+// A restarted service owns the namespace, but the bridge process recorded on
+// the receipt is gone, so the stale wake can be settled without stopping it.
+func TestBridgeReconcileSettlesDeadPIDUnderLiveService(t *testing.T) {
+	f := newReconcileFixture(t)
+	done := exec.Command("true")
+	if e := done.Run(); e != nil {
+		t.Skip("cannot spawn a short-lived process")
+	}
+	dead := done.Process.Pid
+	if bridgeProcessAlive(dead) {
+		t.Skip("finished pid reused")
+	}
+	dir := f.dirs["ws-a/worker"]
+	path := f.receipt("ws-a/worker", "wake-crashed", runtimeWakeReceipt{State: "executing", PID: dead})
+	unlock, e := lockAskBridge(filepath.Join(dir, "consumer.lock"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer unlock()
+	if out := f.run(0, "--as", "worker", "--workspace", "ws-a", "--yes", "--outcome", "failed"); out["reconciled"] != float64(1) || out["refused"] != float64(0) {
+		t.Fatalf("result %v", out)
+	}
+	if r := readReceipt(t, path); r.State != "failed" || r.Failure != runtimeFailedCode {
+		t.Fatalf("receipt %+v", r)
+	}
+}
+
+// A wake stopped by its timeout records an uncertain outcome, not a run
+// that still looks in progress.
+func TestBridgeWakeInterruptionRecordsUncertainReceipt(t *testing.T) {
+	h, runtime := newWakeSessionHarness(t, "claude")
+	slow := filepath.Join(h.root, "slow")
+	if e := os.WriteFile(slow, []byte("#!/bin/sh\nexec sleep 5\n"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	runtime.Argv = []string{slow}
+	item := map[string]any{"wakeup_id": "wake-slow", "target_actor_id": "actor", "delivery_status": "requested", "trigger_text": "ping"}
+	if e := h.a.deliverRuntimeWake(context.Background(), h.cfg, h.dir, runtime, item, nil, 200*time.Millisecond); e == nil || !strings.Contains(e.Error(), "interrupted") {
+		t.Fatalf("err %v", e)
+	}
+	found, e := stuckRuntimeReceipts(h.dir)
+	if e != nil || len(found) != 1 || found[0].receipt.State != "uncertain" || found[0].receipt.PID != 0 || found[0].receipt.Wake != "wake-slow" {
+		t.Fatalf("receipts %+v %v", found, e)
 	}
 }

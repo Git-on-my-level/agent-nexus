@@ -168,6 +168,10 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 		interrupted := runCtx.Err() != nil
 		done()
 		if interrupted {
+			// The run was stopped with an unknown outcome. Record that (best
+			// effort) so bridge reconcile can settle it while the service runs.
+			receipt.State, receipt.PID = "uncertain", 0
+			_ = integrations.PrivateWrite(path, integrations.JSON(receipt))
 			return fmt.Errorf("runtime execution interrupted; reconcile retained receipt")
 		}
 		if ctx.Err() != nil {
