@@ -129,12 +129,16 @@ func compressionSchemaSQL(name, program string) (string, error) {
 	}
 	old := resourceaccess.ManifestSQL("OLD.content_refs_json")
 	newValue := resourceaccess.ManifestSQL("NEW.content_refs_json")
+	aManifest := resourceaccess.ManifestSQL("a.content_refs_json")
 	program = strings.NewReplacer(
 		"NEW.content_refs_json = anx_resource_without_prose(CAST(OLD.content_refs_json AS BLOB))",
 		newValue+" = anx_resource_without_prose(CAST("+old+" AS BLOB))",
 		"OLD.content_refs_json IS NOT NEW.content_refs_json", manifestChangedSQL,
 		"anx_resource_json_refs(CAST(NEW.content_refs_json AS BLOB))", "anx_resource_json_refs(CAST("+newValue+" AS BLOB))",
 		"anx_resource_json_refs(CAST(OLD.content_refs_json AS BLOB))", "anx_resource_json_refs(CAST("+old+" AS BLOB))",
+		"SELECT a.content_refs_json FROM artifacts a", "SELECT "+aManifest+" FROM artifacts a",
+		"instr(OLD.content_refs_json,", "instr("+old+",",
+		"instr(NEW.content_refs_json,", "instr("+newValue+",",
 	).Replace(program)
 	if name == "access_artifacts_update" && !strings.Contains(program, "WHEN NOT ("+artifactManifestEncodingOnly+")") {
 		head, body, ok := strings.Cut(program, " BEGIN ")

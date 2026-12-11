@@ -500,6 +500,7 @@
     "../storage/card_update_manifest.go:installCardUpdateEventAccess": "a3b4b93c20ede6e8fce99af84a33228ad56d359742e96ac6bb018063f3f154d2",
     "../storage/card_update_manifest.go:installCardUpdateManifest": "bd0189498f477cc67f53eb61f2bea4863ec75906e7debe1944f1696cb1d075f9",
     "../storage/compact_access_retired.go:*Workspace:RunCompactAccessRetiredMaintenance": "aae4a3e3860cfade3eec7bf2df298051698396e382bf3f57a4e3120c2054fa5d",
+    "../storage/compression_schema.go:compressionSchemaSQL": "e508929d50a00d8348c7abe46c7d4f0b2a8143d62abf1022b7df1935d71cf21c",
     "../storage/compression_schema.go:installStorageCompression": "de97cb0a4ebfab798fe50a1392cfeb15832d18bf1213d01583a3a3c378e81c1a",
     "../storage/compression_schema.go:refuseDraftStorageCompression": "05e4c0bac8f45561840ae427b63caa9f6493d730ad4a3558f2b6e2ed973ba93f",
     "../storage/evidence_identity_slots.go:installEvidenceIdentitySlots": "9e4b7f50b5fc55714550c85ee4e4dd16760b32966c597a04a422e74bf9726d4e",
