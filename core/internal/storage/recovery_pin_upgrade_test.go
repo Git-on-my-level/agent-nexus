@@ -55,7 +55,7 @@ func TestServingUpgradeFrom173AppliesPhase2AndClaimsPin(t *testing.T) {
 	}
 	status, err := ReadRecoveryPinStatus(ctx, root)
 	scopeMust(t, err)
-	if !status.Claimed || status.Required || status.Reason != "phase2-applied" || status.LedgerMax != compressionVersion {
+	if !status.Claimed || status.Required || status.Reason != "phase2-applied" || status.LedgerMax < compressionVersion {
 		t.Fatalf("status after upgrade = %+v", status)
 	}
 	// Later starts accept the claimed workspace.

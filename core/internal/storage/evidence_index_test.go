@@ -83,7 +83,9 @@ func TestEvidenceIndex65BoundsLegacyAliasBackfill(t *testing.T) {
 	if _, err = ws.DB().Exec(`UPDATE work_metadata SET metadata_json=json_set(metadata_json,'$.source_refs',json(?)) WHERE card_id=?`, string(raw), card["id"]); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`DROP TRIGGER work_evidence_metadata_insert`, `DROP TRIGGER work_evidence_metadata_update`, `DROP TRIGGER work_evidence_metadata_delete`, `DROP VIEW work_evidence_keys`, `DROP VIEW work_evidence_entries`, `DROP TABLE work_evidence_index`, `DROP TABLE work_evidence_records`, `DELETE FROM schema_migrations WHERE version=65`} {
+	for _, q := range []string{`DROP TRIGGER work_evidence_metadata_insert`, `DROP TRIGGER work_evidence_metadata_update`, `DROP TRIGGER work_evidence_metadata_delete`, `DROP VIEW work_evidence_keys`, `DROP VIEW work_evidence_entries`, `DROP TABLE work_evidence_index`, `DROP TABLE work_evidence_records`, `DELETE FROM schema_migrations WHERE version=65`,
+		// Replaying 65 rebuilds the positional view; 175 keys it by identity again.
+		`DELETE FROM schema_migrations WHERE version=175`} {
 		if _, err = ws.DB().Exec(q); err != nil {
 			t.Fatal(err)
 		}
