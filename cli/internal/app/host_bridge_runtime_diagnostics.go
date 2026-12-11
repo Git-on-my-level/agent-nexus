@@ -56,6 +56,9 @@ func (t *runtimeOutputTail) String() string { return string(t.buf) }
 type runtimeExitError struct {
 	err  error
 	tail string
+	// stderr and stdout are the separate sanitized tails, so callers can
+	// tell a startup error (stderr only) from output the agent produced.
+	stderr, stdout string
 }
 
 func (e *runtimeExitError) Error() string { return e.err.Error() }

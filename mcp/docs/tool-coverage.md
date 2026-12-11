@@ -2,7 +2,7 @@
 
 Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_policy.yaml`.
 
-- Command count: 294
+- Command count: 295
 - Contract version: 0.6.0
 - OpenAPI version: 3.1.0
 
@@ -21,7 +21,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | attention | 2 |
 | auth | 23 |
 | boards | 13 |
-| bridge | 8 |
+| bridge | 9 |
 | brief | 2 |
 | cards | 14 |
 | deliveries | 3 |
@@ -71,7 +71,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | unsupported_bootstrap_auth | 9 |
 | unsupported_interactive | 14 |
 | unsupported_other | 35 |
-| unsupported_shell_shaped | 26 |
+| unsupported_shell_shaped | 27 |
 | unsupported_streaming | 6 |
 
 ## Counts by Surface
@@ -82,7 +82,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | hosted default | 59 | explicit read-only private-app allowlist |
 | gated | 44 | requires explicit admin/sensitive policy scope |
 | adapted | 0 | provider compatibility adapters |
-| unsupported | 90 | not represented as direct MCP tools in v1 |
+| unsupported | 91 | not represented as direct MCP tools in v1 |
 
 ## Command Inventory
 
@@ -180,6 +180,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | bridge.add | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
 | bridge.doctor | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
 | bridge.install | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
+| bridge.reconcile | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
 | bridge.remove | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
 | bridge.run | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |
 | bridge.start | bridge | LOCAL |  | unsupported_shell_shaped | host service and execution registration stay on the local CLI |

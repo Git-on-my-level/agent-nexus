@@ -73,3 +73,36 @@ func configureAnswerCommand(cmd *exec.Cmd) {
 		return err
 	}
 }
+
+// bridgeProcessAlive reports whether pid names a live process. EPERM still
+// means the process exists; only ESRCH proves it is gone.
+func bridgeProcessAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+// Wake runtimes start in their own process group (configureAnswerCommand),
+// so the group id is the child's PID.
+func bridgeRuntimeGroup(pid int) int { return pid }
+
+// bridgeProcessGroupAlive reports whether any process in group pgid lives.
+func bridgeProcessGroupAlive(pgid int) bool {
+	if pgid <= 0 {
+		return false
+	}
+	err := syscall.Kill(-pgid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+// terminateRuntimeCommand kills a started runtime's whole process group.
+func terminateRuntimeCommand(cmd *exec.Cmd) {
+	if cmd.Process == nil {
+		return
+	}
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil {
+		_ = cmd.Process.Kill()
+	}
+}

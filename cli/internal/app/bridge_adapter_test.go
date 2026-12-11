@@ -177,7 +177,7 @@ func TestBridgeAgentSummaryReadiness(t *testing.T) {
 		t.Fatalf("ready row %v", row)
 	}
 	state.Ready[key+"\x00wake"] = false
-	if row := bridgeAgentSummaries(r, true, state, now)[0]; row["ready"] != false || row["reason"] != "job_not_ready: run anx bridge doctor" {
+	if row := bridgeAgentSummaries(r, true, state, now)[0]; row["ready"] != false || row["reason"] != "job_not_ready: run anx bridge doctor; settle stuck wake receipts with anx bridge reconcile --as worker --workspace ws --dry-run" {
 		t.Fatalf("not ready row %v", row)
 	}
 	if row := bridgeAgentSummaries(r, true, state, now.Add(time.Minute))[0]; row["ready"] != false || !strings.HasPrefix(anyString(row["reason"]), "status_stale") {

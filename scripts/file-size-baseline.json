@@ -2,7 +2,6 @@
   "cli/dogfood/pi/run.mjs": 1946,
   "cli/dogfood/pi/seed/kids-lemonade-stand-chapters.mjs": 1594,
   "cli/internal/app/host_bridge_install.go": 909,
-  "cli/internal/app/resource_messages.go": 879,
   "cli/internal/app/skills_sync.go": 912,
   "core/cmd/contract-gen/main.go": 2426,
   "core/internal/auth/store.go": 948,

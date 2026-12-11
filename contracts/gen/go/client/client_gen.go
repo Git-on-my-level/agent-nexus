@@ -1066,7 +1066,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"hosts", "integrations"},
-		Adjacent:  []string{"bridge.doctor", "bridge.install", "bridge.remove", "bridge.run", "bridge.start", "bridge.status", "bridge.stop"},
+		Adjacent:  []string{"bridge.doctor", "bridge.install", "bridge.reconcile", "bridge.remove", "bridge.run", "bridge.start", "bridge.status", "bridge.stop"},
 		Examples: []Example{
 			{
 				Title:   "Operate the opt-in host bridge.",
@@ -1083,7 +1083,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"hosts", "integrations"},
-		Adjacent:  []string{"bridge.add", "bridge.install", "bridge.remove", "bridge.run", "bridge.start", "bridge.status", "bridge.stop"},
+		Adjacent:  []string{"bridge.add", "bridge.install", "bridge.reconcile", "bridge.remove", "bridge.run", "bridge.start", "bridge.status", "bridge.stop"},
 		Examples: []Example{
 			{
 				Title:   "Operate the opt-in host bridge.",
@@ -1100,11 +1100,36 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"hosts", "integrations"},
-		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.remove", "bridge.run", "bridge.start", "bridge.status", "bridge.stop"},
+		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.reconcile", "bridge.remove", "bridge.run", "bridge.start", "bridge.status", "bridge.stop"},
 		Examples: []Example{
 			{
 				Title:   "Operate the opt-in host bridge.",
 				Command: "anx bridge install",
+			},
+		},
+	},
+	{
+		CommandID: "bridge.reconcile",
+		CLIPath:   "bridge reconcile",
+		Group:     "bridge",
+		Method:    "LOCAL",
+		Path:      "",
+		InputMode: "none",
+		Stability: "beta",
+		Concepts:  []string{"hosts", "integrations"},
+		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.remove", "bridge.run", "bridge.start", "bridge.status", "bridge.stop"},
+		Examples: []Example{
+			{
+				Title:   "Preview stuck wake receipts for one agent.",
+				Command: "anx bridge reconcile --as worker --dry-run",
+			},
+			{
+				Title:   "Discard every stuck wake receipt on this host.",
+				Command: "anx bridge reconcile --all --yes --outcome discard",
+			},
+			{
+				Title:   "Settle a verified failed wake.",
+				Command: "anx bridge reconcile --as worker --workspace example --yes --outcome failed",
 			},
 		},
 	},
@@ -1117,7 +1142,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"hosts", "integrations"},
-		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.run", "bridge.start", "bridge.status", "bridge.stop"},
+		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.reconcile", "bridge.run", "bridge.start", "bridge.status", "bridge.stop"},
 		Examples: []Example{
 			{
 				Title:   "Retire an agent from the host bridge.",
@@ -1134,7 +1159,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"hosts", "integrations"},
-		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.remove", "bridge.start", "bridge.status", "bridge.stop"},
+		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.reconcile", "bridge.remove", "bridge.start", "bridge.status", "bridge.stop"},
 		Examples: []Example{
 			{
 				Title:   "Operate the opt-in host bridge.",
@@ -1151,7 +1176,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"hosts", "integrations"},
-		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.remove", "bridge.run", "bridge.status", "bridge.stop"},
+		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.reconcile", "bridge.remove", "bridge.run", "bridge.status", "bridge.stop"},
 		Examples: []Example{
 			{
 				Title:   "Operate the opt-in host bridge.",
@@ -1168,7 +1193,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"hosts", "integrations"},
-		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.remove", "bridge.run", "bridge.start", "bridge.stop"},
+		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.reconcile", "bridge.remove", "bridge.run", "bridge.start", "bridge.stop"},
 		Examples: []Example{
 			{
 				Title:   "Operate the opt-in host bridge.",
@@ -1185,7 +1210,7 @@ var CommandRegistry = []CommandSpec{
 		InputMode: "none",
 		Stability: "beta",
 		Concepts:  []string{"hosts", "integrations"},
-		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.remove", "bridge.run", "bridge.start", "bridge.status"},
+		Adjacent:  []string{"bridge.add", "bridge.doctor", "bridge.install", "bridge.reconcile", "bridge.remove", "bridge.run", "bridge.start", "bridge.status"},
 		Examples: []Example{
 			{
 				Title:   "Operate the opt-in host bridge.",
