@@ -30,58 +30,119 @@ type watcherAlarm struct {
 	Episode, Raises                                       int
 }
 
-// Keep the quota -> SQLite lock order used by ordinary mutations. Nested
-// event/attention helpers inherit ownership rather than reacquiring the mutex.
+// Alarm writes take the writer through the nonblocking maintenance protocol so
+// foreground requests keep priority. On contention the slice yields and is
+// retried with backoff; nested event/attention helpers become savepoints.
 func (s *Store) watcherWriteTransaction(ctx context.Context, run func(context.Context, *accessTx) error) error {
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		ctx = context.WithValue(ctx, replayQuotaKey{}, s)
-	}
-	return s.db.WriteTransaction(ctx, run)
-}
-
-// MaintainLoopHealth walks indexed loop identities and existing alarm rows in
-// pages of 25. The durable cursor rotates, so an unhealthy prefix cannot starve
-// later loops. Card savepoints isolate evaluation failures within one sweep.
-func (s *Store) MaintainLoopHealth(ctx context.Context, now time.Time, cfg WatcherHealthConfig) error {
-	var failures []error
-	err := s.watcherWriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
-		// Acquire the writer before reading the cursor. Concurrent sweeps
-		// must observe the same alarm membership as the cursor they advance.
-		if _, err := tx.ExecContext(ctx, `UPDATE watcher_health_cursor SET after_card_id=after_card_id WHERE singleton=1`); err != nil {
+	delay := 5 * time.Millisecond
+	for attempt := 0; ; attempt++ {
+		err := s.db.MaintenanceWriteTransaction(ctx, watcherWriterWait, run)
+		if err == nil || !sqliteBusyOrLocked(err) || attempt >= watcherWriterAttempts || ctx.Err() != nil {
 			return err
 		}
-		cardIDs, err := watcherSweepCards(ctx, tx)
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+		delay = min(delay*2, 250*time.Millisecond)
+	}
+}
+
+const (
+	watcherWriterWait     = 50 * time.Millisecond
+	watcherWriterAttempts = 60
+	watcherSweepPage      = 25
+)
+
+// MaintainLoopHealth walks indexed loop identities and existing alarm rows in
+// pages of 25. The cursor rotates, so an unhealthy prefix cannot starve later
+// loops; clean pages advance it in memory and it is persisted with the next
+// write a sweep needs anyway (on restart a sweep resumes from that position). Every card is first evaluated on one read-only snapshot; only
+// cards whose alarm state would change, and recovery asks that would change,
+// are re-evaluated authoritatively in one short write slice. A steady-state
+// sweep therefore never takes the writer. Card savepoints isolate failures.
+func (s *Store) MaintainLoopHealth(ctx context.Context, now time.Time, cfg WatcherHealthConfig) error {
+	var failures, dirtyFailures []error
+	var after string
+	var dirty []string
+	var changes []watcherRecoveryChange
+	recoveryDirty := false
+	s.watcherSweep.Lock()
+	defer s.watcherSweep.Unlock()
+	err := s.db.ReadTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
+		ctx = withWatcherDryRun(ctx)
+		var cardIDs []string
+		var err error
+		cardIDs, err = s.watcherSweepCards(ctx, tx)
 		if err != nil {
 			return err
 		}
-		var changes []watcherRecoveryChange
-		for _, id := range cardIDs {
-			var change watcherRecoveryChange
-			if err = s.maintainWatcherLoop(ctx, id, now, cfg, &change); err != nil {
-				failures = append(failures, err)
-				continue
-			}
-			changes = append(changes, change)
-		}
-		if err = s.reconcileWatcherRecovery(ctx, tx, changes); err != nil {
-			return err
-		}
-		after := ""
-		if len(cardIDs) == 25 {
+		if len(cardIDs) == watcherSweepPage {
 			after = cardIDs[len(cardIDs)-1]
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE watcher_health_cursor SET after_card_id=? WHERE singleton=1`, after)
+		for _, id := range cardIDs {
+			var change watcherRecoveryChange
+			err := s.evaluateWatcherLoop(ctx, tx, id, now, cfg, &change)
+			switch {
+			case watcherWriteNeeded(err):
+				dirty = append(dirty, id)
+			case err != nil:
+				failures = append(failures, err)
+			default:
+				changes = append(changes, change)
+			}
+		}
+		if len(dirty) == 0 {
+			err = s.reconcileWatcherRecovery(ctx, tx, changes)
+			recoveryDirty = watcherWriteNeeded(err)
+			if err != nil && !recoveryDirty {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return errors.Join(append(failures, err)...)
+	}
+	if len(dirty) == 0 && !recoveryDirty {
+		s.watcherSweep.cursor, s.watcherSweep.loaded = after, true
+		return errors.Join(failures...)
+	}
+	err = s.watcherWriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
+		dirtyFailures = nil
+		all := append([]watcherRecoveryChange(nil), changes...)
+		for _, id := range dirty {
+			var change watcherRecoveryChange
+			if err := s.maintainWatcherLoop(ctx, id, now, cfg, &change); err != nil {
+				dirtyFailures = append(dirtyFailures, err)
+				continue
+			}
+			all = append(all, change)
+		}
+		if len(dirty) > 0 || recoveryDirty {
+			if err := s.reconcileWatcherRecovery(ctx, tx, all); err != nil {
+				return err
+			}
+		}
+		// Persist the in-memory round-robin position with this write.
+		_, err := tx.ExecContext(ctx, `UPDATE watcher_health_cursor SET after_card_id=? WHERE singleton=1 AND after_card_id<>?`, after, after)
 		return err
 	})
-	return errors.Join(append(failures, err)...)
+	if err == nil {
+		s.watcherSweep.cursor, s.watcherSweep.loaded = after, true
+	}
+	return errors.Join(append(append(failures, dirtyFailures...), err)...)
 }
 
-func watcherSweepCards(ctx context.Context, tx *accessTx) ([]string, error) {
-	var after string
-	if err := tx.QueryRowContext(ctx, `SELECT after_card_id FROM watcher_health_cursor WHERE singleton=1`).Scan(&after); err != nil {
-		return nil, err
+func (s *Store) watcherSweepCards(ctx context.Context, tx *accessTx) ([]string, error) {
+	after := s.watcherSweep.cursor
+	if !s.watcherSweep.loaded {
+		if err := tx.QueryRowContext(ctx, `SELECT after_card_id FROM watcher_health_cursor WHERE singleton=1`).Scan(&after); err != nil {
+			return nil, err
+		}
 	}
 	ids, err := queryStrings(ctx, tx, `SELECT card_id FROM watcher_loop_candidates WHERE card_id>? ORDER BY card_id LIMIT 25`, after)
 	if err != nil {
@@ -99,23 +160,42 @@ func watcherSweepCards(ctx context.Context, tx *accessTx) ([]string, error) {
 			unique = append(unique, id)
 		}
 	}
-	return unique[:min(25, len(unique))], nil
+	return unique[:min(watcherSweepPage, len(unique))], nil
 }
 
 func loadWatcherAlarm(ctx context.Context, tx *accessTx, key, card string) (watcherAlarm, error) {
 	a := watcherAlarm{Key: key, Card: card}
-	// Establish a writer before reading; competing ticks serialize on this row.
-	if _, err := tx.ExecContext(ctx, `INSERT INTO watcher_health(alarm_key,card_id) VALUES(?,?) ON CONFLICT DO NOTHING`, key, card); err != nil {
-		return a, err
+	if !watcherDryRun(ctx) {
+		// Establish the row the recovery links update; writes are serialized.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO watcher_health(alarm_key,card_id) VALUES(?,?) ON CONFLICT DO NOTHING`, key, card); err != nil {
+			return a, err
+		}
 	}
 	err := tx.QueryRowContext(ctx, `SELECT unhealthy_since,episode,level,recipient,ask_id,raise_count,next_raise_at,thread_id FROM watcher_health WHERE alarm_key=?`, key).Scan(&a.Since, &a.Episode, &a.Level, &a.Recipient, &a.Ask, &a.Raises, &a.Next, &a.Thread)
+	if errors.Is(err, sql.ErrNoRows) && watcherDryRun(ctx) {
+		return a, nil
+	}
 	return a, err
 }
+
+// saveWatcherAlarm writes only a changed alarm. A dry run reports that a write
+// is needed instead of writing; an absent row equals the blank alarm.
 func saveWatcherAlarm(ctx context.Context, tx *accessTx, a watcherAlarm) error {
 	// Internal clock state never leaves maintenance; recipient-scoped content
 	// writes are checked separately before the state advances.
 	ctx = CanonicalMaintenanceContext(ctx)
-	_, err := tx.ExecContext(ctx, `UPDATE watcher_health SET unhealthy_since=?,episode=?,level=?,recipient=?,ask_id=?,raise_count=?,next_raise_at=?,thread_id=? WHERE alarm_key=?`, a.Since, a.Episode, a.Level, a.Recipient, a.Ask, a.Raises, a.Next, a.Thread, a.Key)
+	current := watcherAlarm{Key: a.Key, Card: a.Card}
+	err := tx.QueryRowContext(ctx, `SELECT unhealthy_since,episode,level,recipient,ask_id,raise_count,next_raise_at,thread_id FROM watcher_health WHERE alarm_key=?`, a.Key).Scan(&current.Since, &current.Episode, &current.Level, &current.Recipient, &current.Ask, &current.Raises, &current.Next, &current.Thread)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if current == a {
+		return nil
+	}
+	if err := watcherWrite(ctx); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE watcher_health SET unhealthy_since=?,episode=?,level=?,recipient=?,ask_id=?,raise_count=?,next_raise_at=?,thread_id=? WHERE alarm_key=?`, a.Since, a.Episode, a.Level, a.Recipient, a.Ask, a.Raises, a.Next, a.Thread, a.Key)
 	return err
 }
 
@@ -133,6 +213,8 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 	if a.Ask != "" && (level == "" || !ask || a.Recipient != recipient || previousAskKind != askKind) {
 		if previousAskKind == "recover" {
 			change.detachedAsk, change.detachedRecipient = a.Ask, a.Recipient
+		} else if err := watcherWrite(ctx); err != nil {
+			return err
 		} else if err := s.withdrawWatcherAsk(ctx, a.Ask, "Watcher health recovered, monitoring ended, or responsibility changed."); err != nil {
 			return err
 		}
@@ -159,6 +241,9 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 			change.recipient = recipient
 		}
 		return saveWatcherAlarm(ctx, tx, a)
+	}
+	if err := watcherWrite(ctx); err != nil {
+		return err
 	}
 	key := fmt.Sprintf("%s:%d:%d", a.Key, a.Episode, a.Raises)
 	if ask && a.Ask != "" {

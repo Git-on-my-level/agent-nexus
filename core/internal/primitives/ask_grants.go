@@ -99,10 +99,6 @@ func (s *Store) ResolveAskUnderRuling(ctx context.Context, actor auth.Principal,
 	if !ok || name == "" || answer == "" {
 		return nil, workInvalid("under must be a ruling ref and answer must be a proposed choice")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-	}
 	var out map[string]any
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		// Humans may resolve a reversible ask under a readable active ruling.

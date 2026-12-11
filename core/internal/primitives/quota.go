@@ -117,7 +117,30 @@ type WorkspaceUsageV1 struct {
 	LastActiveAt  *string `json:"last_active_at,omitempty"`
 }
 
-func (s *Store) checkWorkspaceWriteQuota(ctx context.Context, uploadBytes int64, delta quotaWriteDelta, blobPlan blobLedgerWritePlan) (result error) {
+var errNoWriteTransaction = errors.New("blob ledger bootstrap needs the write transaction")
+
+// bootstrapBlobLedgerInTx rebuilds a missing blob ledger through the caller's
+// write transaction: q itself, or the write transaction bound to ctx (where
+// the nested call becomes a savepoint of it).
+func (s *Store) bootstrapBlobLedgerInTx(ctx context.Context, q quotaReader) error {
+	if tx, ok := q.(*accessTx); ok && !tx.ReadOnly() {
+		_, err := s.rebuildBlobUsageLedgerTx(ctx, tx)
+		return err
+	}
+	if s.db.InWriteTransaction(ctx) {
+		return s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
+			_, err := s.rebuildBlobUsageLedgerTx(ctx, tx)
+			return err
+		})
+	}
+	return errNoWriteTransaction
+}
+
+// checkWorkspaceWriteQuota is authoritative when q is the mutation's write
+// transaction (or ctx is bound to one): BEGIN IMMEDIATE already excludes every
+// other writer, so the ~40 counter rows it reads cannot change before commit.
+// No process mutex is involved; SQLite's writer is the sole serializer.
+func (s *Store) checkWorkspaceWriteQuota(ctx context.Context, q quotaReader, uploadBytes int64, delta quotaWriteDelta, blobPlan blobLedgerWritePlan) (result error) {
 	// Enforce global limits, but report only the requesting reader's totals.
 	// The rejection itself is an operational quota signal, not a record count.
 	if _, scoped := accessScopeFrom(ctx); scoped {
@@ -172,13 +195,20 @@ func (s *Store) checkWorkspaceWriteQuota(ctx context.Context, uploadBytes int64,
 		}
 	}
 
-	usage, err := s.workspaceQuotaUsage(CanonicalMaintenanceContext(ctx))
+	if q == nil {
+		q = s.db
+	}
+	usage, ready, err := s.workspaceQuotaUsage(CanonicalMaintenanceContext(ctx), q)
 	if err != nil {
 		return err
 	}
 
-	if s.quota.MaxBlobBytes > 0 {
-		projected := usage.storageBytes() + blobPlan.growthBytes() + delta.dbBytes
+	if s.quota.MaxBlobBytes > 0 && ready.storage {
+		growth, err := blobGrowthBytes(CanonicalMaintenanceContext(ctx), q, blobPlan)
+		if err != nil {
+			return err
+		}
+		projected := usage.storageBytes() + growth + delta.dbBytes
 		if projected > s.quota.MaxBlobBytes {
 			return &QuotaViolation{
 				Code:      "workspace_quota_exceeded",
@@ -189,7 +219,7 @@ func (s *Store) checkWorkspaceWriteQuota(ctx context.Context, uploadBytes int64,
 			}
 		}
 	}
-	if s.quota.MaxArtifacts > 0 {
+	if s.quota.MaxArtifacts > 0 && ready.artifacts {
 		projected := usage.artifacts + delta.artifacts
 		if projected > s.quota.MaxArtifacts {
 			return &QuotaViolation{
@@ -201,7 +231,7 @@ func (s *Store) checkWorkspaceWriteQuota(ctx context.Context, uploadBytes int64,
 			}
 		}
 	}
-	if s.quota.MaxDocuments > 0 {
+	if s.quota.MaxDocuments > 0 && ready.documents {
 		projected := usage.documents + delta.documents
 		if projected > s.quota.MaxDocuments {
 			return &QuotaViolation{
@@ -213,7 +243,7 @@ func (s *Store) checkWorkspaceWriteQuota(ctx context.Context, uploadBytes int64,
 			}
 		}
 	}
-	if s.quota.MaxRevisions > 0 {
+	if s.quota.MaxRevisions > 0 && ready.revisions {
 		projected := usage.revisions + delta.revisions
 		if projected > s.quota.MaxRevisions {
 			return &QuotaViolation{
@@ -229,41 +259,59 @@ func (s *Store) checkWorkspaceWriteQuota(ctx context.Context, uploadBytes int64,
 	return nil
 }
 
-// The write path loads only enabled metrics. In particular a storage-only
-// policy must not count every event/revision or stat SQLite files per append.
-func (s *Store) workspaceQuotaUsage(ctx context.Context) (workspaceUsage, error) {
+type quotaReadiness struct{ storage, artifacts, documents, revisions bool }
+
+// The write path loads only enabled metrics, from transactional counters and
+// the constant-size blob totals. A limit whose counters are still seeding is
+// skipped (logged once per boot) rather than scanning the workspace.
+func (s *Store) workspaceQuotaUsage(ctx context.Context, q quotaReader) (workspaceUsage, quotaReadiness, error) {
 	var usage workspaceUsage
-	var err error
-	if s.quota.MaxBlobBytes > 0 {
-		blobs, loadErr := s.loadBlobUsageTotals(ctx)
-		if loadErr != nil {
-			return usage, loadErr
-		}
-		usage.blobBytes = blobs.Bytes
-		usage.contentBytes, err = s.databaseContentUsageBytes(ctx)
-		if err != nil {
-			return usage, err
-		}
+	ready := quotaReadiness{}
+	if s.quota.MaxBlobBytes <= 0 && s.quota.MaxArtifacts <= 0 && s.quota.MaxDocuments <= 0 && s.quota.MaxRevisions <= 0 {
+		return usage, ready, nil
 	}
-	for _, metric := range []struct {
-		enabled bool
-		table   string
-		total   *int64
-	}{
-		{s.quota.MaxArtifacts > 0, "artifacts", &usage.artifacts},
-		{s.quota.MaxDocuments > 0, "documents", &usage.documents},
-		{s.quota.MaxRevisions > 0, "document_revisions", &usage.docRevisions},
-		{s.quota.MaxRevisions > 0, "card_revisions", &usage.cardRevisions},
-	} {
-		if metric.enabled {
-			*metric.total, err = countTableRows(ctx, s.db, metric.table)
-			if err != nil {
-				return usage, err
+	counters, err := loadUsageCounters(ctx, q)
+	if err != nil {
+		return usage, ready, err
+	}
+	if s.quota.MaxBlobBytes > 0 {
+		readTotals := func() error {
+			return q.QueryRowContext(ctx, `SELECT blob_bytes FROM blob_usage_totals WHERE id=?`, blobUsageTotalsRowID).Scan(&usage.blobBytes)
+		}
+		err := readTotals()
+		if errors.Is(err, sql.ErrNoRows) {
+			// First quota-enforced write: bootstrap the ledger inside this
+			// mutation's write transaction, so a rejected or failed mutation
+			// leaves no partial state. Outside a write transaction (the early
+			// pre-check) storage is left to the authoritative in-tx check.
+			if err = s.bootstrapBlobLedgerInTx(ctx, q); err == nil {
+				err = readTotals()
 			}
 		}
+		if errors.Is(err, errNoWriteTransaction) {
+			err = nil
+		} else if err != nil {
+			return usage, ready, fmt.Errorf("query blob usage totals: %w", err)
+		} else {
+			ready.storage = true
+		}
+		if ready.storage && strings.TrimSpace(s.dbPath) != "" {
+			ready.storage = counters.contentReady()
+			usage.contentBytes = counters.contentBytes
+		}
 	}
+	var docRevisions, cardRevisions bool
+	usage.artifacts, ready.artifacts = counters.count("artifacts")
+	usage.documents, ready.documents = counters.count("documents")
+	usage.docRevisions, docRevisions = counters.count("document_revisions")
+	usage.cardRevisions, cardRevisions = counters.count("card_revisions")
+	ready.revisions = docRevisions && cardRevisions
 	usage.revisions = usage.docRevisions + usage.cardRevisions
-	return usage, nil
+	if (s.quota.MaxBlobBytes > 0 && !ready.storage) || (s.quota.MaxArtifacts > 0 && !ready.artifacts) ||
+		(s.quota.MaxDocuments > 0 && !ready.documents) || (s.quota.MaxRevisions > 0 && !ready.revisions) {
+		s.logQuotaDegraded()
+	}
+	return usage, ready, nil
 }
 
 func (s *Store) currentWorkspaceUsage(ctx context.Context, includeBlobBytes bool) (workspaceUsage, error) {
@@ -271,6 +319,12 @@ func (s *Store) currentWorkspaceUsage(ctx context.Context, includeBlobBytes bool
 		return workspaceUsage{}, fmt.Errorf("primitives store database is not initialized")
 	}
 
+	if !isAccessScoped(ctx) {
+		// Canonical totals come from transactional counters once seeded.
+		if usage, ok, err := s.counterWorkspaceUsage(ctx, includeBlobBytes); err != nil || ok {
+			return usage, err
+		}
+	}
 	usage := workspaceUsage{}
 	if includeBlobBytes {
 		blobUsage, err := s.loadBlobUsageTotals(ctx)
@@ -286,7 +340,7 @@ func (s *Store) currentWorkspaceUsage(ctx context.Context, includeBlobBytes bool
 	}
 	usage.dbBytes = dbBytes
 	if includeBlobBytes {
-		usage.contentBytes, err = s.databaseContentUsageBytes(ctx)
+		usage.contentBytes, err = s.visibleContentUsageBytes(ctx)
 		if err != nil {
 			return workspaceUsage{}, fmt.Errorf("measure content usage: %w", err)
 		}
@@ -342,12 +396,24 @@ func (s *Store) GetWorkspaceUsageSummary(ctx context.Context) (WorkspaceUsageSum
 	}, nil
 }
 
-// GetMaintenanceWorkspaceUsageSummary reuses unchanged canonical metrics for the background heartbeat.
+// GetMaintenanceWorkspaceUsageSummary reads canonical metrics for the background
+// heartbeat from transactional counters: a fixed number of reads, never a
+// workspace scan. While counters are seeding it reports ErrUsageSeeding.
 func (s *Store) GetMaintenanceWorkspaceUsageSummary(ctx context.Context) (WorkspaceUsageSummary, error) {
 	if s == nil || s.db == nil {
 		return WorkspaceUsageSummary{}, fmt.Errorf("primitives store database is not initialized")
 	}
-	usage, err := s.workspaceUsageForSummary(ctx)
+	var usage workspaceUsage
+	var err error
+	if isAccessScoped(ctx) {
+		usage, err = s.currentWorkspaceUsage(ctx, true)
+	} else {
+		var ok bool
+		usage, ok, err = s.counterWorkspaceUsage(ctx, true)
+		if err == nil && !ok {
+			err = ErrUsageSeeding
+		}
+	}
 	if err != nil {
 		return WorkspaceUsageSummary{}, err
 	}

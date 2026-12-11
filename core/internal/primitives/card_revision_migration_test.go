@@ -105,6 +105,9 @@ func rewindToLegacyCardRevisions(t *testing.T, ctx context.Context, db *sql.DB, 
 		// Migration 142's artifact trigger names the content hash column this
 		// rewind removes; drop it and replay both migrations after the rewind.
 		`DROP TRIGGER IF EXISTS access_artifacts_update`,
+		`DROP TRIGGER IF EXISTS workspace_usage_card_revisions_insert`,
+		`DROP TRIGGER IF EXISTS workspace_usage_card_revisions_update`,
+		`DROP TRIGGER IF EXISTS workspace_usage_card_revisions_delete`,
 		`ALTER TABLE card_revisions DROP COLUMN content_payload`,
 		`ALTER TABLE card_revisions DROP COLUMN summary_bytes`,
 		`ALTER TABLE card_revisions DROP COLUMN content_bytes`,

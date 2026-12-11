@@ -52,25 +52,16 @@ func (s *Store) WithdrawOperatingRulingsAudited(ctx context.Context, actor strin
 	raw, _ := json.Marshal(sorted)
 	// The archive is metered storage. It replaces rows already counted, so
 	// charge only its per-row overhead.
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		if s.quota.MaxBlobBytes > 0 {
-			if err := s.ensureBlobUsageLedgerInitialized(ctx); err != nil {
-				return nil, err
-			}
-		}
-	}
-	var archiveBytes int64
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*)*1024 FROM standing_rulings WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)).Scan(&archiveBytes); err != nil {
-		return nil, err
-	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: archiveBytes}, blobLedgerWritePlan{}); err != nil {
-		return nil, err
-	}
 	var out []OperatingRuling
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE standing_ruling_revision SET version=version WHERE singleton=1`); err != nil {
+			return err
+		}
+		var archiveBytes int64
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*)*1024 FROM standing_rulings WHERE ruling_id IN (SELECT value FROM json_each(?))`, string(raw)).Scan(&archiveBytes); err != nil {
+			return err
+		}
+		if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: archiveBytes}, blobLedgerWritePlan{}); err != nil {
 			return err
 		}
 		out = out[:0]

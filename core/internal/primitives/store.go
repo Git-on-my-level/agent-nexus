@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"agent-nexus-core/internal/blob"
 	"agent-nexus-core/internal/commentindex"
@@ -80,17 +79,22 @@ type Store struct {
 	blobRoot             string
 	dbPath               string
 	quota                WorkspaceQuota
-	quotaMu              sync.Mutex
-	contentUsageMu       sync.Mutex
-	contentUsageBytes    int64
-	contentUsageAt       time.Time
-	canonicalUsageMu     sync.Mutex
-	canonicalUsageCache  *canonicalUsageSnapshot
-	askLifecycleMu       sync.Mutex
-	askPolicyCache       atomic.Pointer[askPolicySnapshot]
-	rulingMatcherCache   rulingMatcherCache
-	askCloseCursor       string
-	askCloseBackoff      map[string]askBackoffState
+	// quotaDegraded logs once per boot that counter-backed limits are skipped
+	// while usage counters seed. No mutex serializes quota: SQLite's writer does.
+	quotaDegraded sync.Once
+	// watcherSweep serializes in-process watcher sweeps and holds the
+	// round-robin cursor. A clean page advances only this in-memory cursor;
+	// the durable row is written with a sweep that already needs the writer.
+	watcherSweep struct {
+		sync.Mutex
+		cursor string
+		loaded bool
+	}
+	askLifecycleMu     sync.Mutex
+	askPolicyCache     atomic.Pointer[askPolicySnapshot]
+	rulingMatcherCache rulingMatcherCache
+	askCloseCursor     string
+	askCloseBackoff    map[string]askBackoffState
 	// blobCollectHook is a test seam that runs after a purge commits and before
 	// it collects unreferenced blobs.
 	blobCollectHook func(hashes []string)

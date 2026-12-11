@@ -18,10 +18,14 @@ func runStorageMaintenanceCLI(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && (args[0] == "pin-status" || args[0] == "pin-recovery") {
 		return runRecoveryPinCLI(args, stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "audit-migrations" {
+		return runMigrationAuditCLI(args[1:], stdout, stderr)
+	}
 	usage := func() {
 		fmt.Fprintln(stderr, "Usage:")
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance access-index status [--workspace <root>]")
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance access-index set-mode <off|compare|on> [--workspace <root>]")
+		fmt.Fprintln(stderr, "  anx-core storage-maintenance audit-migrations [--workspace <root>]")
 		recoveryPinUsage(stderr)
 		fmt.Fprintln(stderr, "The workspace defaults to ANX_WORKSPACE_ROOT or .anx-workspace.")
 	}
@@ -94,4 +98,34 @@ func runAccessIndexMaintenance(ctx context.Context, root, mode string, stdout io
 		auth.PrivateAccessIndexState
 		CompareNote string `json:"compare_note"`
 	}{state, "Compare counters are in-process only. See the serving core's logs or GET /auth/access/index."})
+}
+
+// runMigrationAuditCLI runs the row-level migration audits that boot skips.
+// It opens the workspace read-only and may take minutes on a large database.
+func runMigrationAuditCLI(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("audit-migrations", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	root := flags.String("workspace", envString("ANX_WORKSPACE_ROOT", defaultWorkspaceRoot), "initialized workspace root containing state.sqlite")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if flags.NArg() != 0 || *root == "" {
+		flags.Usage()
+		return 2
+	}
+	db, err := storage.OpenMaintenanceDatabase(*root, false)
+	if err != nil {
+		fmt.Fprintf(stderr, "audit-migrations: %v\n", err)
+		return 1
+	}
+	defer db.Close()
+	if err := storage.AuditRecordedMigrations(context.Background(), db); err != nil {
+		fmt.Fprintf(stderr, "audit-migrations: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, `{"ok":true}`)
+	return 0
 }

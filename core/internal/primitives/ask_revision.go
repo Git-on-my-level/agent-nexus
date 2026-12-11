@@ -177,10 +177,6 @@ func (s *Store) ReviseAskPresentation(ctx context.Context, principal auth.Princi
 	} else if err := ValidateAskRevision(patch); err != nil {
 		return nil, err
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-	}
 	var result map[string]any
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		var err error
@@ -296,7 +292,7 @@ func (s *Store) reviseAskPresentationTx(ctx context.Context, tx *accessTx, princ
 	}
 	result := map[string]any{"ask_id": "event:" + resolved.ID, "presentation_revision": revision + 1, "presentation": next, "presentation_rewrite": map[string]any{"actor_id": principal.ActorID, "at": event.Body["ts"], "event_ref": "event:" + anyStringValue(event.Body["id"]), "previous": current, "original": askPresentation(payload), "undo": undo}}
 	encoded, _ := json.Marshal(result)
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(event.PayloadJSON) + len(event.RefsJSON) + len(encoded) + 1024)}, blobLedgerWritePlan{}); err != nil {
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(event.PayloadJSON) + len(event.RefsJSON) + len(encoded) + 1024)}, blobLedgerWritePlan{}); err != nil {
 		return nil, err
 	}
 	if err = insertPreparedEvent(ctx, tx, event); err != nil {

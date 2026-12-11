@@ -61,3 +61,19 @@ func installWatcherHealth(ctx context.Context, tx *sql.Tx) error {
 	}
 	return nil
 }
+
+// watcherHealthRecipientIndexSQL serves recovery reconciliation, which seeks
+// a recipient's linked asks.
+const watcherHealthRecipientIndexSQL = `CREATE INDEX IF NOT EXISTS idx_watcher_health_recipient_ask ON watcher_health(recipient,ask_id) WHERE ask_id<>''`
+
+// ensureWatcherHealthIndexes is boot-time DDL, not a numbered migration, so
+// workspaces already past migration 136 receive indexes added later. It is a
+// no-op once they exist.
+func ensureWatcherHealthIndexes(ctx context.Context, db *sql.DB) error {
+	var present bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='watcher_health')`).Scan(&present); err != nil || !present {
+		return err
+	}
+	_, err := db.ExecContext(ctx, watcherHealthRecipientIndexSQL)
+	return err
+}

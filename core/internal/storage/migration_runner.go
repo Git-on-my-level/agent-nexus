@@ -64,6 +64,11 @@ func applyMigrationToLedger(ctx context.Context, db *sql.DB, m migration, ledger
 						return false, err
 					}
 				}
+				if m.Audit != nil {
+					if err := m.Audit(ctx, tx); err != nil {
+						return false, err
+					}
+				}
 				if _, err := tx.ExecContext(ctx, `INSERT INTO `+ledger+`(version,applied_at) VALUES(?,CURRENT_TIMESTAMP)`, m.Version); err != nil {
 					return false, err
 				}

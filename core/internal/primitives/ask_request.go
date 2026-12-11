@@ -21,23 +21,14 @@ func (s *Store) AppendTaskAttentionEvent(ctx context.Context, actor string, even
 	if err != nil {
 		return nil, err
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		if s.quota.MaxBlobBytes > 0 {
-			if err := s.ensureBlobUsageLedgerInitialized(ctx); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 4096)}, blobLedgerWritePlan{}); err != nil {
-		return nil, err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 4096)}, blobLedgerWritePlan{}); err != nil {
+		return nil, err
+	}
 	stored, _, err := s.appendTaskAttentionEventTx(ctx, tx, actor, body)
 	if err != nil {
 		return nil, err

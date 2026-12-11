@@ -217,10 +217,6 @@ func (s *Store) createArtifactAttachment(ctx context.Context, actorID string, ar
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = DefaultAttachmentMaxUploadBytes
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-	}
 
 	kind := strings.TrimSpace(anyStringValue(artifact["kind"]))
 	if kind != "" && !strings.EqualFold(kind, "attachment") {
@@ -290,7 +286,8 @@ func (s *Store) createArtifactAttachment(ctx context.Context, actorID string, ar
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, size, quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
+	// Early rejection before staging content; the transaction re-checks.
+	if err := s.checkWorkspaceWriteQuota(ctx, nil, size, quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
 		return nil, err
 	}
 
@@ -328,6 +325,9 @@ func (s *Store) createArtifactAttachment(ctx context.Context, actorID string, ar
 		return nil, fmt.Errorf("begin attachment transaction: %w", err)
 	}
 	defer tx.Rollback()
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, size, quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
+		return nil, err
+	}
 	if key != "" {
 		// Acquire the write lock before reading so identical concurrent requests
 		// serialize rather than upgrading a stale read snapshot.

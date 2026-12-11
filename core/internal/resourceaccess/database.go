@@ -68,6 +68,7 @@ type Tx struct {
 	afterWrite WriteHook
 	savepoint  string
 	closed     bool
+	readOnly   bool
 	ctx        context.Context
 }
 type writeTransactionKey struct{}
@@ -311,6 +312,9 @@ func (t *Tx) PrepareReadContext(ctx context.Context, q string) (*sql.Stmt, error
 	return t.raw.PrepareContext(ctx, ReadQuery(ctx, q))
 }
 func (t *Tx) ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error) {
+	if t.readOnly {
+		return nil, ErrReadOnlyTransaction
+	}
 	if err := ValidateSQLValues(args); err != nil {
 		return nil, err
 	}

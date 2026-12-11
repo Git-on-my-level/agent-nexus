@@ -97,23 +97,14 @@ func (s *Store) AppendTaskAttentionEventBatch(ctx context.Context, actor, reques
 		payload["batch_id"] = batchID
 		body["payload"] = payload
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		if s.quota.MaxBlobBytes > 0 {
-			if err := s.ensureBlobUsageLedgerInitialized(ctx); err != nil {
-				return nil, false, err
-			}
-		}
-	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(dbBytes)}, blobLedgerWritePlan{}); err != nil {
-		return nil, false, err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(dbBytes)}, blobLedgerWritePlan{}); err != nil {
+		return nil, false, err
+	}
 	if requestKey != "" {
 		// Replay inside the filing transaction: an exact retry returns the
 		// original batch and a changed body conflicts before anything writes.
@@ -249,10 +240,6 @@ func (s *Store) appendHumanAttentionBatchResponse(
 	if strings.TrimSpace(batchID) == "" || len(members) == 0 {
 		return nil, false, fmt.Errorf("batch id and members are required")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-	}
 	dbBytes := 0
 	type preparedMember struct {
 		member   HumanAttentionBatchResponseMember
@@ -267,9 +254,6 @@ func (s *Store) appendHumanAttentionBatchResponse(
 		dbBytes += len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512
 		preparedMembers = append(preparedMembers, preparedMember{member: member, prepared: prepared})
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(dbBytes)}, blobLedgerWritePlan{}); err != nil {
-		return nil, false, err
-	}
 	ctx, closeAdmission := withResponseMutationReads(ctx)
 	defer closeAdmission()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -277,6 +261,9 @@ func (s *Store) appendHumanAttentionBatchResponse(
 		return nil, false, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(dbBytes)}, blobLedgerWritePlan{}); err != nil {
+		return nil, false, err
+	}
 	results := make([]HumanAttentionBatchResponseResult, 0, len(preparedMembers))
 	for _, pm := range preparedMembers {
 		payload := asMapValue(pm.prepared.Body["payload"])

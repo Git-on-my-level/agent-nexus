@@ -42,10 +42,6 @@ func (s *Store) RetireAsk(ctx context.Context, principal auth.Principal, ref, ke
 			}
 		}
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-	}
 	var result map[string]any
 	err := s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		// Lock before reads so a concurrent answer/retirement observes this commit.
@@ -222,7 +218,7 @@ func (s *Store) RetireAsk(ctx context.Context, principal auth.Principal, ref, ke
 		}
 		result = map[string]any{"ask_id": "event:" + resolved.ID, "status": status, "event": event.Body, "retirement_event_ref": "event:" + retirementID, "audit_event_ref": "event:" + auditID, "notified_actor_id": requester, "notification_event_ref": "event:" + anyStringValue(notification.Body["id"])}
 		encoded, _ := json.Marshal(result)
-		if err = s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(event.PayloadJSON) + len(event.RefsJSON) + len(audit.PayloadJSON) + len(audit.RefsJSON) + len(notification.PayloadJSON) + len(notification.RefsJSON) + len(encoded) + 12288)}, blobLedgerWritePlan{}); err != nil {
+		if err = s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(event.PayloadJSON) + len(event.RefsJSON) + len(audit.PayloadJSON) + len(audit.RefsJSON) + len(notification.PayloadJSON) + len(notification.RefsJSON) + len(encoded) + 12288)}, blobLedgerWritePlan{}); err != nil {
 			return err
 		}
 		if err = insertAskVisibleEvent(ctx, tx, requester, event); err != nil {

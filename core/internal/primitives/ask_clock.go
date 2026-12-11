@@ -39,10 +39,6 @@ func askDefault(payload map[string]any) string {
 // requests before any resolution can claim the ask.
 func (s *Store) ExpireDueAsks(ctx context.Context, now time.Time) error {
 	ctx = CanonicalMaintenanceContext(ctx)
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-	}
 	return s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT a.ask_id,a.inbox_item_id,COALESCE(e.thread_id,''),a.subject_ref,a.requester,a.recipient,e.payload_json
 			FROM brief_asks a INDEXED BY idx_brief_asks_expiry
@@ -113,7 +109,7 @@ func (s *Store) resolveAutomaticAskTx(ctx context.Context, tx *accessTx, ask aut
 	if err != nil {
 		return nil, err
 	}
-	if err = s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
+	if err = s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
 		return nil, err
 	}
 	if err = insertPreparedEvent(ctx, tx, prepared); err != nil {

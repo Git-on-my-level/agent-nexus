@@ -373,10 +373,6 @@
       "assertion_hash": "identity",
       "used_at": "identity"
     },
-    "background_usage_revision": {
-      "revision": "internal:canonical-accounting",
-      "singleton": "internal:canonical-accounting"
-    },
     "blob_usage_ledger": {
       "content_hash": "internal:canonical-accounting",
       "created_at": "internal:canonical-accounting",
@@ -1777,6 +1773,14 @@
       "singleton_id": "internal:schema",
       "updated_at": "identity",
       "updated_by": "identity"
+    },
+    "workspace_usage_counters": {
+      "base_bytes": "internal:canonical-accounting",
+      "base_rows": "internal:canonical-accounting",
+      "columns_hash": "internal:canonical-accounting",
+      "delta_bytes": "internal:canonical-accounting",
+      "delta_rows": "internal:canonical-accounting",
+      "table_name": "internal:canonical-accounting"
     }
   },
   "writers": {
@@ -2427,7 +2431,6 @@
     "../primitives/blob_usage.go:*Store:RebuildBlobUsageLedger": "469c0e9f1210e63b25e3294ecd0fc6a9a7f8cfd8601e4bd1770e505af9acce3a",
     "../primitives/blob_usage.go:*Store:applyBlobLedgerWritePlanTx": "dbdc31f737f0359569db0ec4b6e7a01c1629e296362834cb17ba2cf932dc1662",
     "../primitives/blob_usage.go:*Store:ensureBlobUsageLedgerInitialized": "bcba1a55e793e6abcf7dc63e1c586d393c88f109bdf2f0c16da3bad28e576b7b",
-    "../primitives/blob_usage.go:*Store:listCanonicalBlobHashes": "219bf7ef37df12ab3e245cca940ce8bfff9eb24431a32a7c834c0d57d5ba53b7",
     "../primitives/blob_usage.go:*Store:loadBlobUsageTotals": "b2ac7bdff258e00a605400242c98191b8c15a0eb15f9f3e2f30996de13ddc116",
     "../primitives/blob_usage.go:*Store:lookupBlobLedgerEntry": "a054117c4a7bba78ee53bb97a4687b74741d4ce524d42d36673278259c14b9ce",
     "../primitives/blob_usage.go:*Store:prepareBlobLedgerWritePlan": "4319e7232aaffc72d9897728caeba7833a2a2bcc8fd3b2406aa068ffdee19951",
@@ -2590,7 +2593,6 @@
     "../primitives/collection.go:*Store:CollectionActivity": "a1271f987ec7de480bb1b6f26c6a4bdadc246b23dabadf6d4fa84bf21cd141cc",
     "../primitives/collection.go:*Store:CollectionWork": "781f50264066897c2c44af57ffbee235df9458188349bf233bd2e6c04844096d",
     "../primitives/collection.go:*Store:WaitingCollectionRefs": "0a6c0656f866f5add51f296f5e793bc72ba98f1cda1b922c72bbf9eb718debda",
-    "../primitives/content_usage.go:*Store:databaseContentUsageBytes": "7daf2bd497d543cd3c671f9efae2f45cca3c5497e28d60aa64ce61bbb831a4d1",
     "../primitives/content_usage.go:*Store:measureDatabaseContentUsageBytes": "36d149bc9c7caa31866160cb487d61951e299aea97eb10f218b1a4b130c72e97",
     "../primitives/dashboard_pins.go:*Store:DashboardPins": "5f37e80cabbfe9c6d1723fe63925aa0d723d3ca5799723907b4a5bb4c35ed720",
     "../primitives/dashboard_pins.go:*Store:SetDashboardPins": "76eeb024e76de9344c9000620056a2867626445c6a17424df94e16216852d190",
@@ -2961,7 +2963,6 @@
     "../primitives/topics_store.go:*Store:loadTopicRefBucketsBatch": "a9f2690652cb34863061e154177c8769ccc53743c232ccb760dc96663f3bd0be",
     "../primitives/topics_store.go:*Store:patchTopic": "95d3eed6128a74f20b2a93207267119bc450354cd5834abb6c26735fa959f399",
     "../primitives/topics_store.go:topicRow:toMap": "68321947f0a1ee3605638f1567b7627d6f11dd2e5d6365756f552e29ed74b0b5",
-    "../primitives/usage_snapshot.go:*Store:workspaceUsageForSummary": "295a42ea247382788e48176e744a65f22b5bf8ee57d413f2d09f53b9cc56cdc1",
     "../primitives/watch_trends.go:*Store:WatchTrends": "b4f18c75fd163e4cbb937e169a02326c89062b19bf825ba0e5a33873f5120aef",
     "../primitives/watch_trends.go:*Store:buildWatchTrends": "b3dc63436eafd0679c9079f41a3aba7a345bfc876fae4f325f3a96d836cc5421",
     "../primitives/watch_trends.go:*trendsBuild:admitTrendRows": "62a6edd7381f23dd81403aa60d4203e3c4edbbf760119a0c3046260d33046854",
@@ -3814,7 +3815,6 @@
     "../storage/access_atom_bodies.go:reinstallIdentityAtomTrigger": "8908607187c10013d14fc50a94f6457d6162a76678ba72c024a4f3a3aaedff7c",
     "../storage/access_atom_bodies.go:reinstallSeriesAtomTriggers": "37a1fa097979e9b080cc058eada2912690fc38d5515413e5b461227e1de4ee77",
     "../storage/access_atom_bodies.go:seriesRefEdgeStatements": "035f8b62651dcffbf9536b35548ba1d2d05b03fd32a44f096c70318d98375f8c",
-    "../storage/access_atom_bodies.go:verifyExternalizedAccessAtoms": "35ec771e1c3c7d645d158a76c6ca7b629bcf63705f1d1c553f44e7254771495d",
     "../storage/access_ledger_retirement.go:admissionLedgerMatches": "3398c2595adb5e2bece8b03ead5000a36313c2baa623128df7ecaac0c8283c8f",
     "../storage/access_ledger_retirement.go:createAdmissionLinkIndex": "523a8c05e602b9cb21bbce0ea49b3ac8a1dbdb2d7473d0fea7cec15aca0bb354",
     "../storage/access_ledger_retirement.go:ensureCompactAccessLedger": "c7842b11a454124ef1e8d3492f613c2959846b7d34fd7136a529c394187bfc09",

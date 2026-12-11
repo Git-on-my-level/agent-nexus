@@ -5,133 +5,141 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sort"
 	"time"
 )
 
 func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Time, cfg WatcherHealthConfig, change *watcherRecoveryChange) error {
 	return s.watcherWriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
-		a, err := loadWatcherAlarm(ctx, tx, "loop:"+id, id)
+		*change = watcherRecoveryChange{}
+		return s.evaluateWatcherLoop(ctx, tx, id, now, cfg, change)
+	})
+}
+
+// evaluateWatcherLoop folds one loop's alarm. On a dry-run snapshot it returns
+// errWatcherWriteNeeded at the first write instead of writing.
+func (s *Store) evaluateWatcherLoop(ctx context.Context, tx *accessTx, id string, now time.Time, cfg WatcherHealthConfig, change *watcherRecoveryChange) error {
+	a, err := loadWatcherAlarm(ctx, tx, "loop:"+id, id)
+	if err != nil {
+		return err
+	}
+	card, err := s.loadBoardCardByGlobalID(ctx, tx, id, true)
+	subject := "card:" + id
+	if errors.Is(err, ErrNotFound) {
+		return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", "", subject, "", nil, now, cfg, change)
+	}
+	if err != nil {
+		return err
+	}
+	thread := card.ThreadID.String
+	var raw string
+	err = tx.QueryRowContext(ctx, `SELECT metadata_json FROM work_metadata WHERE card_id=?`, id).Scan(&raw)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	m := watcherMetadata(raw)
+	cadence := workMap(m["cadence"])
+	if parseWatcherTime(workString(m["watcher_snoozed_until"])).After(now) {
+		return nil
+	}
+	if (len(cadence) == 0 && m["watcher_retired"] == true) || card.ColumnKey == "done" || card.ColumnKey == "cancelled" || card.ArchivedAt.Valid || card.TrashedAt.Valid || len(cadence) == 0 && len(workMap(m["goal"])) == 0 {
+		return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
+	}
+	recipient, humanOwner, err := watcherRecipient(ctx, tx, firstCardLeaseAssignee(card.Assignee.String), id, now, cfg.AgentActivityWithin, false)
+	if err != nil {
+		return err
+	}
+	if recipient == "" {
+		return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
+	}
+	scoped := watcherScope(ctx, recipient)
+	facts, stop, err := watcherLoopFacts(scoped, tx, id, now)
+	if errors.Is(err, errWatcherEvidenceUnavailable) {
+		return saveWatcherAlarm(ctx, tx, a)
+	}
+	if err != nil {
+		return err
+	}
+	loop := computeLoop(loopCard{id: id, phase: card.ColumnKey, created: card.CreatedAt, metadata: m}, facts.loopFacts, now)
+	state := workString(loop["health"])
+	known := watcherHealthKnown(facts, state, len(workMap(m["goal"])) > 0)
+	unhealthy := known && (state == "failing" || state == "overdue" || state == "stalled")
+	every, _ := workInt(cadence["every_seconds"])
+	if every == 0 {
+		every, _ = workInt(cadence["progress_budget_seconds"])
+		if every == 0 {
+			every = 604800
+		}
+	}
+	interval := time.Duration(every) * time.Second
+	if unhealthy && a.Since == "" {
+		since := now
+		// Missed receipt boundaries are known without observing every prior tick.
+		if state == "overdue" {
+			since = parseWatcherTime(workString(loop["next_run_due_at"])).Add(interval)
+		}
+		a.Since = loopTS(since)
+	}
+	stopAfter, _ := workInt(cadence["stop_after_unhealthy_seconds"])
+	if unhealthy && stopAfter > 0 && now.Sub(parseWatcherTime(a.Since)) >= time.Duration(stopAfter)*time.Second {
+		stop = true
+	}
+	if stop {
+		// Asks are for humans, even while the loop has an active agent owner.
+		human, _, err := watcherRecipient(ctx, tx, firstCardLeaseAssignee(card.Assignee.String), id, now, cfg.AgentActivityWithin, true)
 		if err != nil {
 			return err
 		}
-		card, err := s.loadBoardCardByGlobalID(ctx, tx, id, true)
-		subject := "card:" + id
-		if errors.Is(err, ErrNotFound) {
-			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", "", subject, "", nil, now, cfg, change)
+		if human == "" {
+			return saveWatcherAlarm(ctx, tx, a)
 		}
-		if err != nil {
-			return err
-		}
-		thread := card.ThreadID.String
-		var raw string
-		err = tx.QueryRowContext(ctx, `SELECT metadata_json FROM work_metadata WHERE card_id=?`, id).Scan(&raw)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		m := watcherMetadata(raw)
-		cadence := workMap(m["cadence"])
-		if parseWatcherTime(workString(m["watcher_snoozed_until"])).After(now) {
-			return nil
-		}
-		if (len(cadence) == 0 && m["watcher_retired"] == true) || card.ColumnKey == "done" || card.ColumnKey == "cancelled" || card.ArchivedAt.Valid || card.TrashedAt.Valid || len(cadence) == 0 && len(workMap(m["goal"])) == 0 {
-			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
-		}
-		recipient, humanOwner, err := watcherRecipient(ctx, tx, firstCardLeaseAssignee(card.Assignee.String), id, now, cfg.AgentActivityWithin, false)
-		if err != nil {
-			return err
-		}
-		if recipient == "" {
-			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
-		}
-		scoped := WithAccessScope(ctx, AccessScope{ActorID: recipient})
-		facts, stop, err := watcherLoopFacts(scoped, tx, id, now)
+		// Don't forward a private stop assertion to a less privileged human.
+		humanCtx := watcherScope(ctx, human)
+		hf, hs, err := watcherLoopFacts(humanCtx, tx, id, now)
 		if errors.Is(err, errWatcherEvidenceUnavailable) {
 			return saveWatcherAlarm(ctx, tx, a)
 		}
 		if err != nil {
 			return err
 		}
-		loop := computeLoop(loopCard{id: id, phase: card.ColumnKey, created: card.CreatedAt, metadata: m}, facts.loopFacts, now)
-		state := workString(loop["health"])
-		known := watcherHealthKnown(facts, state, len(workMap(m["goal"])) > 0)
-		unhealthy := known && (state == "failing" || state == "overdue" || state == "stalled")
-		every, _ := workInt(cadence["every_seconds"])
-		if every == 0 {
-			every, _ = workInt(cadence["progress_budget_seconds"])
-			if every == 0 {
-				every = 604800
-			}
-		}
-		interval := time.Duration(every) * time.Second
-		if unhealthy && a.Since == "" {
-			since := now
-			// Missed receipt boundaries are known without observing every prior tick.
-			if state == "overdue" {
-				since = parseWatcherTime(workString(loop["next_run_due_at"])).Add(interval)
-			}
-			a.Since = loopTS(since)
-		}
-		stopAfter, _ := workInt(cadence["stop_after_unhealthy_seconds"])
-		if unhealthy && stopAfter > 0 && now.Sub(parseWatcherTime(a.Since)) >= time.Duration(stopAfter)*time.Second {
-			stop = true
-		}
-		if stop {
-			// Asks are for humans, even while the loop has an active agent owner.
-			human, _, err := watcherRecipient(ctx, tx, firstCardLeaseAssignee(card.Assignee.String), id, now, cfg.AgentActivityWithin, true)
-			if err != nil {
-				return err
-			}
-			if human == "" {
-				return saveWatcherAlarm(ctx, tx, a)
-			}
-			// Don't forward a private stop assertion to a less privileged human.
-			humanCtx := WithAccessScope(ctx, AccessScope{ActorID: human})
-			hf, hs, err := watcherLoopFacts(humanCtx, tx, id, now)
-			if errors.Is(err, errWatcherEvidenceUnavailable) {
-				return saveWatcherAlarm(ctx, tx, a)
-			}
-			if err != nil {
-				return err
-			}
-			hloop := computeLoop(loopCard{id: id, phase: card.ColumnKey, created: card.CreatedAt, metadata: m}, hf.loopFacts, now)
-			hu := watcherHealthKnown(hf, workString(hloop["health"]), len(workMap(m["goal"])) > 0) && (hloop["health"] == "failing" || hloop["health"] == "overdue" || hloop["health"] == "stalled")
-			if !hs && !(stopAfter > 0 && hu && now.Sub(parseWatcherTime(a.Since)) >= time.Duration(stopAfter)*time.Second) {
-				return saveWatcherAlarm(ctx, tx, a)
-			}
-			change.facts, err = watcherPresentationFacts(humanCtx, tx, card, cadence, hf, now)
-			if err != nil {
-				return err
-			}
-			reason := "The loop stop rule has tripped. Decide whether to retire it or fix and resume it."
-			return s.reconcileWatcherAlarm(humanCtx, tx, a, "decide", human, "stop", thread, subject, reason, hf.refs, now, cfg, change)
-		}
-		if !known {
+		hloop := computeLoop(loopCard{id: id, phase: card.ColumnKey, created: card.CreatedAt, metadata: m}, hf.loopFacts, now)
+		hu := watcherHealthKnown(hf, workString(hloop["health"]), len(workMap(m["goal"])) > 0) && (hloop["health"] == "failing" || hloop["health"] == "overdue" || hloop["health"] == "stalled")
+		if !hs && !(stopAfter > 0 && hu && now.Sub(parseWatcherTime(a.Since)) >= time.Duration(stopAfter)*time.Second) {
 			return saveWatcherAlarm(ctx, tx, a)
 		}
-		if !unhealthy {
-			return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
+		change.facts, err = watcherPresentationFacts(humanCtx, tx, card, cadence, hf, now)
+		if err != nil {
+			return err
 		}
-		age := now.Sub(parseWatcherTime(a.Since))
-		if age.Seconds()/interval.Seconds() < float64(cfg.LoopDigestCadences) {
-			return saveWatcherAlarm(ctx, tx, a)
+		reason := "The loop stop rule has tripped. Decide whether to retire it or fix and resume it."
+		return s.reconcileWatcherAlarm(humanCtx, tx, a, "decide", human, "stop", thread, subject, reason, hf.refs, now, cfg, change)
+	}
+	if !known {
+		return saveWatcherAlarm(ctx, tx, a)
+	}
+	if !unhealthy {
+		return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
+	}
+	age := now.Sub(parseWatcherTime(a.Since))
+	if age.Seconds()/interval.Seconds() < float64(cfg.LoopDigestCadences) {
+		return saveWatcherAlarm(ctx, tx, a)
+	}
+	level, kind := "digest", ""
+	if age.Seconds()/interval.Seconds() >= float64(cfg.LoopDecideCadences) {
+		level = "decide"
+		// One recovery ask, not a card placement an attention agent can demote.
+		if humanOwner {
+			kind = "recover"
 		}
-		level, kind := "digest", ""
-		if age.Seconds()/interval.Seconds() >= float64(cfg.LoopDecideCadences) {
-			level = "decide"
-			// One recovery ask, not a card placement an attention agent can demote.
-			if humanOwner {
-				kind = "recover"
-			}
+	}
+	if kind == "recover" {
+		change.facts, err = watcherPresentationFacts(scoped, tx, card, cadence, facts, now)
+		if err != nil {
+			return err
 		}
-		if kind == "recover" {
-			change.facts, err = watcherPresentationFacts(scoped, tx, card, cadence, facts, now)
-			if err != nil {
-				return err
-			}
-		}
-		reason := "Loop is " + state + ": " + workString(loop["health_reason"]) + ". Record recovery or hand off."
-		return s.reconcileWatcherAlarm(scoped, tx, a, level, recipient, kind, thread, subject, reason, facts.refs, now, cfg, change)
-	})
+	}
+	reason := "Loop is " + state + ": " + workString(loop["health_reason"]) + ". Record recovery or hand off."
+	return s.reconcileWatcherAlarm(scoped, tx, a, level, recipient, kind, thread, subject, reason, facts.refs, now, cfg, change)
 }
 
 var errWatcherEvidenceUnavailable = errors.New("watcher receipt candidates unavailable to recipient")
@@ -153,29 +161,43 @@ func watcherLoopFacts(ctx context.Context, tx *accessTx, id string, now time.Tim
 		return f, false, err
 	}
 	encoded, _ := json.Marshal(ids)
-	rows, err := tx.QueryContext(ctx, `SELECT id,ts,COALESCE(actor_id,''),json_extract(payload_json,'$.payload.outcome'),COALESCE(json_extract(payload_json,'$.payload.stop_rule_triggered'),0) FROM events WHERE id IN(SELECT value FROM json_each(?)) ORDER BY ts DESC,id DESC`, string(encoded))
+	// At most two rows: order them here rather than in a temp B-tree.
+	rows, err := tx.QueryContext(ctx, `SELECT id,ts,COALESCE(actor_id,''),json_extract(payload_json,'$.payload.outcome'),COALESCE(json_extract(payload_json,'$.payload.stop_rule_triggered'),0) FROM events WHERE id IN(SELECT value FROM json_each(?))`, string(encoded))
 	if err != nil {
 		return f, false, err
 	}
+	type runRow struct {
+		id, at, runner, outcome string
+		tripped                 bool
+	}
+	var runs []runRow
 	for rows.Next() {
-		var eventID, at, runner, outcome string
-		var tripped bool
-		if err = rows.Scan(&eventID, &at, &runner, &outcome, &tripped); err != nil {
+		var r runRow
+		if err = rows.Scan(&r.id, &r.at, &r.runner, &r.outcome, &r.tripped); err != nil {
 			rows.Close()
 			return f, false, err
 		}
-		if len(f.Runs) == 0 {
-			f.LastRun = &at
-			f.lastRunner = runner
-			stop = tripped
-		}
-		f.Runs = append(f.Runs, map[string]any{"at": at, "outcome": outcome})
-		f.refs = appendUnique(f.refs, "event:"+eventID)
+		runs = append(runs, r)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
 		return f, false, err
+	}
+	sort.Slice(runs, func(i, j int) bool {
+		if runs[i].at != runs[j].at {
+			return runs[i].at > runs[j].at
+		}
+		return runs[i].id > runs[j].id
+	})
+	for _, r := range runs {
+		if len(f.Runs) == 0 {
+			f.LastRun = &r.at
+			f.lastRunner = r.runner
+			stop = r.tripped
+		}
+		f.Runs = append(f.Runs, map[string]any{"at": r.at, "outcome": r.outcome})
+		f.refs = appendUnique(f.refs, "event:"+r.id)
 	}
 	if len(f.Runs) != len(ids) {
 		return f, false, errWatcherEvidenceUnavailable
@@ -215,7 +237,7 @@ func watcherRecipient(ctx context.Context, tx *accessTx, owner, card string, now
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", false, err
 		}
-		if err == nil && trackingActorCanRead(ctx, tx, actor, card) {
+		if err == nil && watcherCanRead(ctx, tx, actor, card) {
 			if kind == "human" {
 				return actor, true, nil
 			}
@@ -240,7 +262,7 @@ func watcherHumanRecipient(ctx context.Context, tx *accessTx, card string) (stri
 		return "", err
 	}
 	for _, actor := range humans {
-		if card == "" || trackingActorCanRead(ctx, tx, actor, card) {
+		if card == "" || watcherCanRead(ctx, tx, actor, card) {
 			return actor, nil
 		}
 	}

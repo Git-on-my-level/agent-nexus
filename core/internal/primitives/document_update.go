@@ -144,10 +144,6 @@ func (s *Store) UpdateDocument(ctx context.Context, actorID string, documentID s
 	if s.blob == nil {
 		return nil, nil, fmt.Errorf("blob backend is not configured")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-	}
 	actorID = strings.TrimSpace(actorID)
 	if actorID == "" {
 		return nil, nil, invalidDocumentRequest("actorID is required")
@@ -348,7 +344,8 @@ func (s *Store) UpdateDocument(ctx context.Context, actorID string, documentID s
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1, revisions: 1}, blobPlan); err != nil {
+	// Early rejection before staging content; the transaction re-checks.
+	if err := s.checkWorkspaceWriteQuota(ctx, nil, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1, revisions: 1}, blobPlan); err != nil {
 		return nil, nil, err
 	}
 
@@ -429,6 +426,10 @@ func (s *Store) UpdateDocument(ctx context.Context, actorID string, documentID s
 	if outer {
 		endHold = InboxPhase(ctx, "writer_hold")
 		defer endHold()
+	}
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1, revisions: 1}, blobPlan); err != nil {
+		_ = tx.Rollback()
+		return nil, nil, err
 	}
 	if nextThreadID, err = ensureDocumentBackingThreadTx(ctx, tx, actorID, documentID, nextThreadID, nextTitle, now); err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {

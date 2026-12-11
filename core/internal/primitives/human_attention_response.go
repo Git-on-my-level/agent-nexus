@@ -68,13 +68,6 @@ func (s *Store) AppendHumanAttentionResponse(ctx context.Context, actorID, sourc
 	if err != nil {
 		return nil, false, err
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-	}
-	if err := s.checkWorkspaceWriteQuota(ctx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
-		return nil, false, err
-	}
 	ctx, closeAdmission := withResponseMutationReads(ctx)
 	defer closeAdmission()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -82,6 +75,9 @@ func (s *Store) AppendHumanAttentionResponse(ctx context.Context, actorID, sourc
 		return nil, false, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
+		return nil, false, err
+	}
 	if err := insertPreparedEvent(ctx, tx, prepared); err != nil {
 		return nil, false, err
 	}

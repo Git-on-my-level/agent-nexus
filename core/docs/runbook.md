@@ -565,11 +565,22 @@ Storage quotas count deduplicated blob bytes plus the byte lengths of stored
 canonical content row values. Rebuildable authorization/search indexes, projections,
 SQLite allocation, WAL and shared-memory files are excluded. `db_bytes` still
 reports physical SQLite file sizes for operations; it is not added to
-`storage_bytes`. Canonical content measurement is cached for 30 seconds, so
-quota enforcement can lag cumulative database-content growth within that window.
-Blob accounting remains immediate. Reader summaries and quota errors measure
-only visible content rows and never reuse the canonical cache. Stores without
-a configured database path retain blob-only accounting.
+`storage_bytes`. Canonical content bytes and row counts are kept in
+`workspace_usage_counters`, maintained by triggers in the same transaction as
+each write, so a quota check reads about 40 counter rows inside the write
+transaction and is exact; no cache, no workspace scan and no process mutex.
+Each counter is seeded once (after an upgrade, or when an accounted table's
+columns change) by a background task that starts after the HTTP listener,
+scans one table per read snapshot and waits while the WAL is pinned. Boot
+itself never scans a non-empty table: empty tables and newly created
+workspaces are seeded immediately, everything else by that task. Until a
+table is seeded, limits that depend on it are not enforced and Core logs
+`quota_enforcement=degraded reason=usage_seeding` once per boot;
+`ANX_ATTACHMENT_MAX_UPLOAD_BYTES` and other technical limits stay enforced.
+Progress is logged as `usage_seed table=... seeded=... scan_ms=...`. Blob
+accounting remains immediate. Reader summaries and quota errors measure only
+visible content rows. Stores without a configured database path retain
+blob-only accounting.
 
 Technical limits stay active in both modes: `ANX_REQUEST_BODY_LIMIT_BYTES`,
 `ANX_AUTH_REQUEST_BODY_LIMIT_BYTES`, `ANX_CONTENT_REQUEST_BODY_LIMIT_BYTES`,
@@ -579,6 +590,20 @@ The 64 KiB card summary limit is a fixed core limit, not a quota: it applies
 with or without quotas and next to the 1 MiB default request-body cap. A card
 stored before the limit stays readable; its next content revision returns
 `400 invalid_request` naming the limit until the summary is shortened.
+
+### Migration audits
+
+Boot verifies only the schema structure of applied migrations (tables, indexes
+and triggers), so startup cost does not grow with row count. Row-level audits,
+such as the externalized access-atom check of migration 156, run once when a
+migration is applied and on demand, read-only, against a stopped or running
+workspace:
+
+```sh
+anx-core storage-maintenance audit-migrations --workspace "$ANX_WORKSPACE_ROOT"
+```
+
+It prints `{"ok":true}` or exits non-zero naming the failing migration.
 
 ## Document search cutover
 

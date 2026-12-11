@@ -136,7 +136,7 @@ var recentMigrations = append([]migration{
 	}},
 	// Long authorization atoms are stored once and referenced by a fixed-size
 	// sentinel. Existing long edges are rewritten in bounded batches.
-	{Version: 156, ApplyChunk: externalizeLongAccessAtomsChunk, Verify: verifyExternalizedAccessAtoms},
+	{Version: 156, ApplyChunk: externalizeLongAccessAtomsChunk, Verify: verifyExternalizedAccessAtomSchema, Audit: auditExternalizedAccessAtoms},
 	// Board list column counts are maintained on card writes. Due dates, done
 	// resolutions, and parent threads are read only from the rows that have them.
 	{Version: 157, Statements: []string{

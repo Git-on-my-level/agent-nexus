@@ -42,10 +42,6 @@ func (s *Store) CreateArtifact(ctx context.Context, actorID string, artifact map
 	if s.blob == nil {
 		return nil, fmt.Errorf("blob backend is not configured")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-	}
 
 	kind, ok := artifact["kind"].(string)
 	if !ok || strings.TrimSpace(kind) == "" {
@@ -75,7 +71,8 @@ func (s *Store) CreateArtifact(ctx context.Context, actorID string, artifact map
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
+	// Early rejection before staging content; the transaction re-checks.
+	if err := s.checkWorkspaceWriteQuota(ctx, nil, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
 		return nil, err
 	}
 
@@ -110,6 +107,10 @@ func (s *Store) CreateArtifact(ctx context.Context, actorID string, artifact map
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin artifact transaction: %w", err)
+	}
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
+		_ = tx.Rollback()
+		return nil, err
 	}
 	artifactHandle, err := uniqueHandleTx(ctx, tx, "artifact", firstNonEmpty(anyStringValue(metadata["title"]), anyStringValue(metadata["summary"]), kind), "artifact-"+artifactID)
 	if err != nil {
@@ -183,10 +184,6 @@ func (s *Store) CreateArtifactAndEvent(ctx context.Context, actorID string, arti
 	if s.blob == nil {
 		return nil, nil, fmt.Errorf("blob backend is not configured")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-	}
 
 	kind, ok := artifact["kind"].(string)
 	if !ok || strings.TrimSpace(kind) == "" {
@@ -216,7 +213,8 @@ func (s *Store) CreateArtifactAndEvent(ctx context.Context, actorID string, arti
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.checkWorkspaceWriteQuota(ctx, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
+	// Early rejection before staging content; the transaction re-checks.
+	if err := s.checkWorkspaceWriteQuota(ctx, nil, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
 		return nil, nil, err
 	}
 
@@ -258,6 +256,10 @@ func (s *Store) CreateArtifactAndEvent(ctx context.Context, actorID string, arti
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("begin transaction: %w", err)
+	}
+	if err := s.checkWorkspaceWriteQuota(ctx, tx, int64(len(encodedContent)), quotaWriteDelta{artifacts: 1}, blobPlan); err != nil {
+		_ = tx.Rollback()
+		return nil, nil, err
 	}
 	artifactHandle, err := uniqueHandleTx(ctx, tx, "artifact", firstNonEmpty(anyStringValue(metadata["title"]), anyStringValue(metadata["summary"]), kind), "artifact-"+artifactID)
 	if err != nil {

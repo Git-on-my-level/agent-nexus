@@ -2699,11 +2699,16 @@ ANX_PERFORMANCE_TEST=1 ./scripts/slot run tests -- go test -C core ./internal/st
   -run '^TestPerformanceStartupAndMigrations$' -count=1 -v -timeout=10m
 ```
 
-Alarm mutations acquire optional quota serialization before the SQLite writer,
-matching ordinary mutations. Nested event and attention replay calls retain that
-ownership; they still enforce quota limits and roll back the entire alarm on a
-rejection. Quota-enabled tests cover agent placements and concurrent ordinary
-idempotent writes without lock inversion.
+Each sweep first evaluates its page of loops on one read-only snapshot, with
+one pinned, epoch-guarded denial set per recipient instead of a recursive
+denial closure per statement. Only loops whose alarm state would change, and
+recovery asks that would change, are re-evaluated under the writer, in one
+short slice taken through the nonblocking maintenance protocol (50 ms admission,
+yield and retry with backoff). A steady-state sweep takes no writer and writes
+no row; unchanged alarm rows are never rewritten. Quota limits are checked
+inside that write transaction and a rejection rolls back the entire alarm.
+`TestWatcherSteadyStateSweepTakesNoWriter` holds the writer on another
+connection and requires a steady-state sweep to complete without it.
 
 On 2026-11-10, `TestPerformanceWatcherHealthReleasedUpgrade` measured genuine
 schema-135 → 136 readiness at **119.8 ms** (unchanged 90-second budget) and

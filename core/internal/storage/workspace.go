@@ -151,6 +151,22 @@ func initializeWorkspace(ctx context.Context, workspaceRoot string, requireRecov
 	}
 
 	w := &Workspace{layout: layout, db: db, processLock: processLock}
+	// Boot-time DDL, not a numbered migration: no-op when every billed column
+	// set already matches its counter, and it never scans a large table.
+	if err := requesttiming.StartupStep(ctx, "usage_counters", func() error { return w.InitializeUsageTracking(ctx) }); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if fresh {
+		if err := requesttiming.StartupStep(ctx, "usage_seed_fresh", func() error { return w.seedFreshUsageCounters(ctx) }); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+	}
+	if err := requesttiming.StartupStep(ctx, "watcher_indexes", func() error { return ensureWatcherHealthIndexes(ctx, db) }); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if err := requesttiming.StartupStep(ctx, "compact_metadata", func() error { return w.initializeCompactAccessMetadata(ctx) }); err != nil {
 		_ = db.Close()
 		return nil, err

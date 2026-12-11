@@ -17,15 +17,6 @@ func (s *Store) CreateBoardCard(ctx context.Context, actorID, boardID string, in
 	if s == nil || s.db == nil {
 		return BoardCardMutationResult{}, fmt.Errorf("primitives store database is not initialized")
 	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		if s.quota.MaxBlobBytes > 0 {
-			if err := s.ensureBlobUsageLedgerInitialized(ctx); err != nil {
-				return BoardCardMutationResult{}, err
-			}
-		}
-	}
 	if strings.TrimSpace(actorID) == "" {
 		return BoardCardMutationResult{}, invalidBoardRequest("actorID is required")
 	}
@@ -33,6 +24,10 @@ func (s *Store) CreateBoardCard(ctx context.Context, actorID, boardID string, in
 	if err != nil {
 		return BoardCardMutationResult{}, err
 	}
+	// One epoch-guarded denial set per authority epoch for this flat
+	// transaction, as in PatchWork, instead of a closure per statement.
+	ctx, closeAdmission := withResponseMutationReads(ctx)
+	defer closeAdmission()
 	tx, err := mutationTxBegin(ctx, s.db)
 	if err != nil {
 		return BoardCardMutationResult{}, fmt.Errorf("begin board card create transaction: %w", err)
@@ -150,15 +145,6 @@ func (s *Store) CreateBoardCard(ctx context.Context, actorID, boardID string, in
 func (s *Store) CreateBoardCardsBatch(ctx context.Context, actorID, boardID string, ifBoard *string, inputs []AddBoardCardInput) (mutationResults []BoardCardMutationResult, mutationErr error) {
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("primitives store database is not initialized")
-	}
-	if s.quota.enabled() && !replayOwnsQuota(ctx, s) {
-		s.quotaMu.Lock()
-		defer s.quotaMu.Unlock()
-		if s.quota.MaxBlobBytes > 0 {
-			if err := s.ensureBlobUsageLedgerInitialized(ctx); err != nil {
-				return nil, err
-			}
-		}
 	}
 	if strings.TrimSpace(actorID) == "" {
 		return nil, invalidBoardRequest("actorID is required")
