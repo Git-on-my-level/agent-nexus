@@ -3,6 +3,7 @@ package storage
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -256,4 +257,72 @@ func privateAccessCompressedFixture(t *testing.T) (string, []byte) {
 	scopeMust(t, writer.Close())
 	scopeMust(t, file.Close())
 	return path, payload
+}
+
+func TestPrivateAccessBackupStreamCompareWritesNothing(t *testing.T) {
+	path, payload := privateAccessCompressedFixture(t)
+	compressed, err := os.ReadFile(path)
+	scopeMust(t, err)
+	compressedSum := fmt.Sprintf("%x", sha256.Sum256(compressed))
+	decodedSum := fmt.Sprintf("%x", sha256.Sum256(payload))
+	flipped := bytes.Clone(payload)
+	flipped[len(flipped)-1] ^= 1
+	for _, tc := range []struct {
+		name    string
+		live    []byte
+		decoded string
+		same    bool
+		wantErr string
+	}{
+		{name: "identical", live: payload, decoded: decodedSum, same: true},
+		{name: "one byte differs", live: flipped, decoded: decodedSum},
+		{name: "live shorter", live: payload[:len(payload)-1], decoded: decodedSum},
+		{name: "live longer", live: append(bytes.Clone(payload), 0), decoded: decodedSum},
+		{name: "manifest digest", live: payload, decoded: strings.Repeat("0", 64), wantErr: "payload checksum mismatch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			live := filepath.Join(dir, "state.sqlite")
+			scopeMust(t, os.WriteFile(live, tc.live, 0o600))
+			cold, ok, err := coldPrivateAccessLiveFile(live)
+			scopeMust(t, err)
+			if !ok {
+				t.Fatal("cold live file was not eligible")
+			}
+			same, err := streamComparePrivateAccessBackup(context.Background(), path, cold, compressedSum, tc.decoded)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("stream compare error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			scopeMust(t, err)
+			if same != tc.same {
+				t.Fatalf("stream compare = %v, want %v", same, tc.same)
+			}
+			entries, err := os.ReadDir(dir)
+			scopeMust(t, err)
+			if len(entries) != 1 {
+				t.Fatalf("stream compare wrote files: %v", entries)
+			}
+			scopeMust(t, cold.unchanged())
+		})
+	}
+	t.Run("compressed file changed after checksums", func(t *testing.T) {
+		live := filepath.Join(t.TempDir(), "state.sqlite")
+		scopeMust(t, os.WriteFile(live, payload, 0o600))
+		cold, _, err := coldPrivateAccessLiveFile(live)
+		scopeMust(t, err)
+		if _, err := streamComparePrivateAccessBackup(context.Background(), path, cold, strings.Repeat("0", 64), decodedSum); err == nil || !strings.Contains(err.Error(), "changed during verification") {
+			t.Fatalf("stale compressed checksum: %v", err)
+		}
+	})
+	t.Run("pending WAL is not cold", func(t *testing.T) {
+		live := filepath.Join(t.TempDir(), "state.sqlite")
+		scopeMust(t, os.WriteFile(live, payload, 0o600))
+		scopeMust(t, os.WriteFile(live+"-wal", []byte("frame"), 0o600))
+		if _, ok, err := coldPrivateAccessLiveFile(live); err != nil || ok {
+			t.Fatalf("live file with WAL bytes eligible=%v err=%v", ok, err)
+		}
+	})
 }

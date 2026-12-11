@@ -12,21 +12,33 @@ import (
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"modernc.org/sqlite"
 )
 
-// established opens and closes a workspace that recorded the Release A
-// private-access index, as every workspace served by anx-core has.
+// establishedPinWorkspace builds a workspace at the last migration before
+// Phase 2 (173) that recorded the Release A private-access index, as every
+// workspace served by a pre-Phase 2 anx-core has.
 func establishedPinWorkspace(t *testing.T) string {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	scopeMust(t, err)
 	root := filepath.Join(base, "workspace")
-	ws, err := InitializeWorkspace(context.Background(), root)
-	scopeMust(t, err)
-	scopeMust(t, ws.InitializePrivateAccessIndex(context.Background()))
-	scopeMust(t, ws.Close())
+	scopeMust(t, os.MkdirAll(root, 0o755))
+	db := mainHistoryDatabase(t, root, compressionVersion-1)
+	scopeMust(t, initializePrivateAccessIndex(context.Background(), db))
+	if _, err := db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	scopeMust(t, db.Close())
 	return root
+}
+
+func setPhase2Gate(t *testing.T, enabled bool) {
+	t.Helper()
+	previous := storageCompressionPhase2Gate
+	storageCompressionPhase2Gate = func() bool { return enabled }
+	t.Cleanup(func() { storageCompressionPhase2Gate = previous })
 }
 
 func pinStatus(t *testing.T, root string, phase2 bool) RecoveryPinStatus {
@@ -59,6 +71,9 @@ func advanceLedger(t *testing.T, root string, version int) {
 	ledger, err := activeMigrationLedger(context.Background(), db)
 	scopeMust(t, err)
 	scopeMust(t, db.Close())
+	if version == compressionVersion {
+		version++ // an intervening migration, not Phase 2 itself
+	}
 	execPinDB(t, root, fmt.Sprintf(`INSERT INTO %s(version,applied_at) VALUES(%d,'now')`, ledger, version))
 }
 
@@ -89,6 +104,7 @@ func TestRecoveryPinStatusInertWhilePhase2Disabled(t *testing.T) {
 		t.Fatal("an inert gate recorded a claim")
 	}
 	// A disabled build must not block startup of an unpinned workspace.
+	setPhase2Gate(t, false)
 	ws, err := InitializeServingWorkspace(context.Background(), root)
 	scopeMust(t, err)
 	scopeMust(t, ws.Close())
@@ -201,9 +217,7 @@ func TestRecoveryPinRequiredPinnedStaleAndClaimed(t *testing.T) {
 func TestServingStartupEnforcesRecoveryPinWhenPhase2Enabled(t *testing.T) {
 	ctx := context.Background()
 	root := establishedPinWorkspace(t)
-	previous := storageCompressionPhase2Gate
-	storageCompressionPhase2Gate = func() bool { return true }
-	t.Cleanup(func() { storageCompressionPhase2Gate = previous })
+	setPhase2Gate(t, true)
 
 	if ws, err := InitializeServingWorkspace(ctx, root); !errors.Is(err, errPrePhase2RecoveryUnpinned) {
 		if ws != nil {
@@ -211,13 +225,13 @@ func TestServingStartupEnforcesRecoveryPinWhenPhase2Enabled(t *testing.T) {
 		}
 		t.Fatalf("unpinned serving start: %v", err)
 	}
-	// Tools and fixtures keep opening the workspace without the gate.
-	ws, err := InitializeWorkspace(ctx, root)
-	scopeMust(t, err)
-	scopeMust(t, ws.Close())
+	// The refused start applied nothing: the workspace is still pre-Phase 2.
+	if status := pinStatus(t, root, true); status.LedgerMax != compressionVersion-1 || status.Reason != "unpinned" {
+		t.Fatalf("refused serving start changed the workspace: %+v", status)
+	}
 
 	writePinBundle(t, root, root, PrePhase2RecoveryPath(root))
-	_, err = pinRecovery(t, root, false)
+	_, err := pinRecovery(t, root, false)
 	scopeMust(t, err)
 	for range 2 {
 		ws, err := InitializeServingWorkspace(ctx, root)
@@ -322,6 +336,13 @@ func copyPinFixtureSQLite(t *testing.T, root, path string) {
 // SHA256SUMS and workspace/state.sqlite.
 func writePinBundleFrom(t *testing.T, manifestRoot, bundle, staging string) {
 	t.Helper()
+	writePinBundleFile(t, manifestRoot, bundle, staging, false)
+}
+
+// writePinBundleFile writes the bundle with workspace/state.sqlite.zst when
+// compress is set, as hosted backups do.
+func writePinBundleFile(t *testing.T, manifestRoot, bundle, staging string, compress bool) {
+	t.Helper()
 	scopeMust(t, os.MkdirAll(filepath.Join(bundle, "workspace"), 0o700))
 	db, err := openImmutablePrivateAccessDB(staging)
 	scopeMust(t, err)
@@ -337,18 +358,214 @@ func writePinBundleFrom(t *testing.T, manifestRoot, bundle, staging string) {
 	scopeMust(t, db.Close())
 	raw, err := os.ReadFile(staging)
 	scopeMust(t, err)
-	const name = "workspace/state.sqlite"
-	scopeMust(t, os.WriteFile(filepath.Join(bundle, name), raw, 0o600))
+	name := "workspace/state.sqlite"
+	if compress {
+		name += ".zst"
+		scopeMust(t, os.WriteFile(filepath.Join(bundle, name), zstdPinPayload(t, raw), 0o600))
+	} else {
+		scopeMust(t, os.WriteFile(filepath.Join(bundle, name), raw, 0o600))
+	}
 	record := fmt.Sprintf("SOURCE_WORKSPACE_ROOT='%s'\nCREATED_AT=%s\nSQLITE_BACKUP_PATH=%s\nSQLITE_BACKUP_SHA256=%x\n",
 		manifestRoot, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), name, sha256.Sum256(raw))
 	record += fmt.Sprintf("SQLITE_SCHEMA_VERSION=%d\nSQLITE_USER_VERSION=%d\nARTIFACT_COUNT=%d\nAGENT_COUNT=%d\n"+
 		"INVITE_COUNT=%d\nDOCUMENT_COUNT=%d\nDOCUMENT_REVISION_COUNT=%d\n", values...)
 	scopeMust(t, os.WriteFile(filepath.Join(bundle, "manifest.env"), []byte(record), 0o600))
+	writePinBundleSums(t, bundle)
+}
+
+func writePinBundleSums(t *testing.T, bundle string) {
+	t.Helper()
 	var sums strings.Builder
-	for _, entry := range []string{"manifest.env", name} {
+	entries, err := filepath.Glob(filepath.Join(bundle, "workspace", "state.sqlite*"))
+	scopeMust(t, err)
+	if len(entries) != 1 {
+		t.Fatalf("bundle payloads = %v", entries)
+	}
+	for _, entry := range []string{"manifest.env", "workspace/" + filepath.Base(entries[0])} {
 		raw, err := os.ReadFile(filepath.Join(bundle, entry))
 		scopeMust(t, err)
 		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(raw), entry)
 	}
 	scopeMust(t, os.WriteFile(filepath.Join(bundle, "SHA256SUMS"), []byte(sums.String()), 0o600))
+}
+
+func zstdPinPayload(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	writer, err := zstd.NewWriter(nil)
+	scopeMust(t, err)
+	defer writer.Close()
+	return writer.EncodeAll(raw, nil)
+}
+
+// coldPinBundle writes a .zst bundle from the stopped live file itself, as a
+// cold backup of a stopped workspace is, and returns the decoded size.
+func coldPinBundle(t *testing.T, root string) int64 {
+	t.Helper()
+	live := NewLayout(root).DatabasePath
+	for _, suffix := range []string{"-wal", "-journal"} {
+		if info, err := os.Stat(live + suffix); err == nil && info.Size() > 0 {
+			t.Fatalf("fixture workspace is not cold: %s has %d bytes", suffix, info.Size())
+		}
+	}
+	raw, err := os.ReadFile(live)
+	scopeMust(t, err)
+	staging := filepath.Join(t.TempDir(), "state.sqlite")
+	scopeMust(t, os.WriteFile(staging, raw, 0o600))
+	writePinBundleFile(t, root, PrePhase2RecoveryPath(root), staging, true)
+	return int64(len(raw))
+}
+
+// stubPinScratch points scratch verification at an empty directory whose
+// reported free space is just below decoded+margin unless room is set.
+func stubPinScratch(t *testing.T, decoded int64, room bool) (string, *int) {
+	t.Helper()
+	scratch, err := filepath.EvalSymlinks(t.TempDir())
+	scopeMust(t, err)
+	t.Setenv(privateAccessBackupTempEnv, scratch)
+	calls := 0
+	previous := privateAccessBackupFreeBytes
+	privateAccessBackupFreeBytes = func(string) (int64, error) {
+		calls++
+		if room {
+			return privateAccessBackupMargin + decoded, nil
+		}
+		return privateAccessBackupMargin + decoded - 1, nil
+	}
+	t.Cleanup(func() { privateAccessBackupFreeBytes = previous })
+	return scratch, &calls
+}
+
+func scratchEntries(t *testing.T, dir string) []string {
+	t.Helper()
+	var names []string
+	scopeMust(t, filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() {
+			names = append(names, path)
+		}
+		return nil
+	}))
+	return names
+}
+
+func TestPinRecoveryStreamsColdZstdBundleWithoutScratch(t *testing.T) {
+	root := establishedPinWorkspace(t)
+	decoded := coldPinBundle(t, root)
+	scratch, calls := stubPinScratch(t, decoded, false)
+	result, err := pinRecovery(t, root, false)
+	scopeMust(t, err)
+	if *calls != 0 {
+		t.Fatalf("streaming verification measured scratch space %d times", *calls)
+	}
+	if entries := scratchEntries(t, scratch); len(entries) != 0 {
+		t.Fatalf("streaming verification wrote scratch files: %v", entries)
+	}
+	status := pinStatus(t, root, true)
+	if !status.Pinned || status.BackupID != result.Backup.ID || result.Backup.SnapshotSHA256 == "" {
+		t.Fatalf("streamed pin status = %+v result = %+v", status, result)
+	}
+}
+
+func TestPinRecoveryStreamingRejectsCorruptBundles(t *testing.T) {
+	bundleFile := func(root, name string) string {
+		return filepath.Join(PrePhase2RecoveryPath(root), filepath.FromSlash(name))
+	}
+	for _, tc := range []struct {
+		name, want string
+		corrupt    func(t *testing.T, root string)
+	}{
+		{"compressed byte without new sums", "checksum mismatch", func(t *testing.T, root string) {
+			flipPinByte(t, bundleFile(root, "workspace/state.sqlite.zst"))
+		}},
+		{"compressed byte with new sums", "", func(t *testing.T, root string) {
+			flipPinByte(t, bundleFile(root, "workspace/state.sqlite.zst"))
+			writePinBundleSums(t, PrePhase2RecoveryPath(root))
+		}},
+		{"manifest digest", "payload checksum mismatch", func(t *testing.T, root string) {
+			path := bundleFile(root, "manifest.env")
+			raw, err := os.ReadFile(path)
+			scopeMust(t, err)
+			lines := strings.Split(string(raw), "\n")
+			for i, line := range lines {
+				if strings.HasPrefix(line, "SQLITE_BACKUP_SHA256=") {
+					lines[i] = "SQLITE_BACKUP_SHA256=" + strings.Repeat("0", 64)
+				}
+			}
+			scopeMust(t, os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o600))
+			writePinBundleSums(t, PrePhase2RecoveryPath(root))
+		}},
+		{"manifest count", "does not match ARTIFACT_COUNT", func(t *testing.T, root string) {
+			path := bundleFile(root, "manifest.env")
+			raw, err := os.ReadFile(path)
+			scopeMust(t, err)
+			scopeMust(t, os.WriteFile(path, []byte(strings.Replace(string(raw), "ARTIFACT_COUNT=0", "ARTIFACT_COUNT=7", 1)), 0o600))
+			writePinBundleSums(t, PrePhase2RecoveryPath(root))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := establishedPinWorkspace(t)
+			decoded := coldPinBundle(t, root)
+			scratch, _ := stubPinScratch(t, decoded, false)
+			tc.corrupt(t, root)
+			_, err := pinRecovery(t, root, false)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("corrupt bundle pin: %v, want %q", err, tc.want)
+			}
+			if status := pinStatus(t, root, true); status.Pinned {
+				t.Fatalf("corrupt bundle recorded a pin: %+v", status)
+			}
+			// A corrupt frame can fall back to the materialized decode, whose
+			// private scratch directory keeps only its lock file.
+			for _, entry := range scratchEntries(t, scratch) {
+				if filepath.Base(entry) != ".lock" {
+					t.Fatalf("rejected verification left scratch files: %v", entry)
+				}
+			}
+		})
+	}
+}
+
+func TestPinRecoveryFallsBackToScratchWhenBundleDiffersFromLive(t *testing.T) {
+	root := establishedPinWorkspace(t)
+	// An online backup is the same content with different bytes (SQLite
+	// rewrites the header), so it cannot be streamed against the live file.
+	staging := filepath.Join(t.TempDir(), "state.sqlite")
+	copyPinFixtureSQLite(t, root, staging)
+	online, err := os.ReadFile(staging)
+	scopeMust(t, err)
+	live, err := os.ReadFile(NewLayout(root).DatabasePath)
+	scopeMust(t, err)
+	if string(online) == string(live) {
+		t.Fatal("fixture online backup is byte-identical to the live file")
+	}
+	writePinBundleFile(t, root, PrePhase2RecoveryPath(root), staging, true)
+
+	_, calls := stubPinScratch(t, int64(len(online)), false)
+	if _, err := pinRecovery(t, root, false); err == nil || !strings.Contains(err.Error(), "insufficient scratch space") {
+		t.Fatalf("fallback without scratch room: %v", err)
+	}
+	if *calls == 0 {
+		t.Fatal("fallback did not enforce the scratch free-space guard")
+	}
+	scratch, calls := stubPinScratch(t, int64(len(online)), true)
+	_, err = pinRecovery(t, root, false)
+	scopeMust(t, err)
+	if *calls == 0 || !pinStatus(t, root, true).Pinned {
+		t.Fatalf("materialized fallback calls=%d status=%+v", *calls, pinStatus(t, root, true))
+	}
+	for _, entry := range scratchEntries(t, scratch) {
+		if filepath.Base(entry) == privateAccessBackupTempDB {
+			t.Fatalf("materialized fallback left its decoded database: %s", entry)
+		}
+	}
+}
+
+func flipPinByte(t *testing.T, path string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	scopeMust(t, err)
+	raw[len(raw)/2] ^= 0xff
+	scopeMust(t, os.WriteFile(path, raw, 0o600))
 }

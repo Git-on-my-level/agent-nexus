@@ -193,8 +193,10 @@ var recentMigrations = append([]migration{
 			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
 	}},
 	{Version: admissionLedger1Version, AfterApply: prepareAdmissionLedger1Retirement, Verify: verifyAdmissionLedger1Retired},
-}, append(compressionMigrations(), accessRequestsMigration, askPolicyMigration, pmLeftoversMigration, inboxThreadsMigration, cardUpdateManifestMigration, wakeWebhookDeliveriesMigration, inboxWaitingDispositionMigration, cardHumanDecisionsMigration)...)
+}, append([]migration{accessRequestsMigration, askPolicyMigration, pmLeftoversMigration, inboxThreadsMigration, cardUpdateManifestMigration, wakeWebhookDeliveriesMigration, inboxWaitingDispositionMigration, cardHumanDecisionsMigration}, compressionMigrations()...)...)
 
+// Phase 2 storage compression is 174: it rewrites every trigger and view
+// installed by 165-173, so it runs after them. Drafts numbered it 164.
 func compressionMigrations() []migration {
 	if storagecodec.StorageCompressionPhase2 {
 		return []migration{storageCompressionMigration}
@@ -206,7 +208,7 @@ func compressionMigrations() []migration {
 // can be asked again after a decision. Rebuilding drops UNIQUE(principal,
 // grant), which made a denied request permanent. auth-admin rows become
 // access.admin; legacy pending rows expire 14 days after they were made.
-// Version 165: 164 is storage compression on main (#595).
+// Version 165: 164 was the draft storage compression number (now 174).
 var accessRequestsMigration = migration{Version: 165, AfterApply: upgradeAccessRequests}
 
 // Version 167: ask policy, lint findings, ruling matchers and skip signals.

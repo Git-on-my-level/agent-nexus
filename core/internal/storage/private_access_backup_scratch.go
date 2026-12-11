@@ -31,7 +31,7 @@ func privateAccessBackupSQLite(ctx context.Context, path string) (string, func()
 	if dir == "" {
 		dir = os.TempDir()
 	}
-	return inflatePrivateAccessBackup(ctx, path, dir, filesystemFreeBytes)
+	return inflatePrivateAccessBackup(ctx, path, dir, privateAccessBackupFreeBytes)
 }
 
 func inflatePrivateAccessBackup(ctx context.Context, path, base string, freeBytes func(string) (int64, error)) (string, func(), error) {
