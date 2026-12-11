@@ -5029,6 +5029,7 @@ export const commandRegistry = [
         "adjacent_commands": [
             "bridge.doctor",
             "bridge.install",
+            "bridge.reconcile",
             "bridge.remove",
             "bridge.run",
             "bridge.start",
@@ -5073,6 +5074,7 @@ export const commandRegistry = [
         "adjacent_commands": [
             "bridge.add",
             "bridge.install",
+            "bridge.reconcile",
             "bridge.remove",
             "bridge.run",
             "bridge.start",
@@ -5117,6 +5119,59 @@ export const commandRegistry = [
         "adjacent_commands": [
             "bridge.add",
             "bridge.doctor",
+            "bridge.reconcile",
+            "bridge.remove",
+            "bridge.run",
+            "bridge.start",
+            "bridge.status",
+            "bridge.stop"
+        ],
+        "go_method": "",
+        "ts_method": ""
+    },
+    {
+        "command_id": "bridge.reconcile",
+        "cli_path": "bridge reconcile",
+        "group": "bridge",
+        "method": "LOCAL",
+        "path": "",
+        "operation_id": "",
+        "why": "Inspects and settles wake runtime receipts left executing or uncertain after an interrupted run, so a registration can become ready again.",
+        "input_mode": "none",
+        "streaming": {
+            "mode": "none"
+        },
+        "output_envelope": "CLI envelope v2.",
+        "error_codes": [
+            "invalid_args",
+            "invalid_flags",
+            "receipt_unreadable"
+        ],
+        "concepts": [
+            "hosts",
+            "integrations"
+        ],
+        "stability": "beta",
+        "surface": "utility",
+        "agent_notes": "Local only. Previews without --yes. --yes needs an explicit --outcome and --as, --workspace, --wakeup-id or --all; completed or failed reports the verified outcome on the wake's next delivery, discard fences it locally. Refuses while the recorded runtime process group or bridge still runs unless --force after confirming it is idle; never re-runs a wake.",
+        "examples": [
+            {
+                "title": "Preview stuck wake receipts for one agent.",
+                "command": "anx bridge reconcile --as worker --dry-run"
+            },
+            {
+                "title": "Discard every stuck wake receipt on this host.",
+                "command": "anx bridge reconcile --all --yes --outcome discard"
+            },
+            {
+                "title": "Settle a verified failed wake.",
+                "command": "anx bridge reconcile --as worker --workspace example --yes --outcome failed"
+            }
+        ],
+        "adjacent_commands": [
+            "bridge.add",
+            "bridge.doctor",
+            "bridge.install",
             "bridge.remove",
             "bridge.run",
             "bridge.start",
@@ -5160,6 +5215,7 @@ export const commandRegistry = [
             "bridge.add",
             "bridge.doctor",
             "bridge.install",
+            "bridge.reconcile",
             "bridge.run",
             "bridge.start",
             "bridge.status",
@@ -5204,6 +5260,7 @@ export const commandRegistry = [
             "bridge.add",
             "bridge.doctor",
             "bridge.install",
+            "bridge.reconcile",
             "bridge.remove",
             "bridge.start",
             "bridge.status",
@@ -5248,6 +5305,7 @@ export const commandRegistry = [
             "bridge.add",
             "bridge.doctor",
             "bridge.install",
+            "bridge.reconcile",
             "bridge.remove",
             "bridge.run",
             "bridge.status",
@@ -5292,6 +5350,7 @@ export const commandRegistry = [
             "bridge.add",
             "bridge.doctor",
             "bridge.install",
+            "bridge.reconcile",
             "bridge.remove",
             "bridge.run",
             "bridge.start",
@@ -5336,6 +5395,7 @@ export const commandRegistry = [
             "bridge.add",
             "bridge.doctor",
             "bridge.install",
+            "bridge.reconcile",
             "bridge.remove",
             "bridge.run",
             "bridge.start",

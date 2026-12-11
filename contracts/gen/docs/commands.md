@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `294`
+- Commands: `295`
 
 ## `access.index.status`
 
@@ -1164,6 +1164,23 @@ Generated from `contracts/anx-openapi.yaml`.
 - Agent notes: Single host unit with ownership-verified migration; preview first. Never silently drops registrations.
 - Examples:
   - Operate the opt-in host bridge.: `anx bridge install`
+
+## `bridge.reconcile`
+
+- CLI path: `bridge reconcile`
+- Execution: local CLI handler (no HTTP route)
+- Stability: `beta`
+- Surface: `utility`
+- Input mode: `none`
+- Why: Inspects and settles wake runtime receipts left executing or uncertain after an interrupted run, so a registration can become ready again.
+- Concepts: `hosts`, `integrations`
+- Error codes: `invalid_args`, `invalid_flags`, `receipt_unreadable`
+- Output: CLI envelope v2.
+- Agent notes: Local only. Previews without --yes. --yes needs an explicit --outcome and --as, --workspace, --wakeup-id or --all; completed or failed reports the verified outcome on the wake's next delivery, discard fences it locally. Refuses while the recorded runtime process group or bridge still runs unless --force after confirming it is idle; never re-runs a wake.
+- Examples:
+  - Preview stuck wake receipts for one agent.: `anx bridge reconcile --as worker --dry-run`
+  - Discard every stuck wake receipt on this host.: `anx bridge reconcile --all --yes --outcome discard`
+  - Settle a verified failed wake.: `anx bridge reconcile --as worker --workspace example --yes --outcome failed`
 
 ## `bridge.remove`
 

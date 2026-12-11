@@ -212,6 +212,16 @@ func (a *App) Run(args []string) int {
 		resolved.Sources["integration_workspace"] = *overrides.Workspace
 		resolved.Sources["sync_workspace"] = *overrides.Workspace
 	}
+	// bridge reconcile is workspace-independent; it filters the host registry
+	// by the explicit selectors only, never by an inferred default.
+	if cmdPeek == "bridge" && subPeek == "reconcile" {
+		if overrides.Workspace != nil {
+			resolved.Sources["bridge_workspace"] = *overrides.Workspace
+		}
+		if overrides.As != nil {
+			resolved.Sources["bridge_as"] = *overrides.As
+		}
+	}
 	if !workspaceIndependentCommand(remaining) || legacyBridge || cmdPeek == "config" && subPeek == "workspaces" && overrides.Workspace != nil {
 		resolved, err = a.resolveWorkspace(resolved, overrides.Workspace)
 		if err != nil {

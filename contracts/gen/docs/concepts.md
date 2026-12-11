@@ -341,11 +341,12 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `hosts`
 
-- Commands: `26`
+- Commands: `27`
 - Command IDs:
   - `bridge.add`
   - `bridge.doctor`
   - `bridge.install`
+  - `bridge.reconcile`
   - `bridge.remove`
   - `bridge.run`
   - `bridge.start`
@@ -444,11 +445,12 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `integrations`
 
-- Commands: `24`
+- Commands: `25`
 - Command IDs:
   - `bridge.add`
   - `bridge.doctor`
   - `bridge.install`
+  - `bridge.reconcile`
   - `bridge.remove`
   - `bridge.run`
   - `bridge.start`

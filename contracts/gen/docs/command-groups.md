@@ -169,11 +169,12 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `bridge`
 
-- Commands: `8`
+- Commands: `9`
 - Command IDs:
   - `bridge.add` (`bridge add`)
   - `bridge.doctor` (`bridge doctor`)
   - `bridge.install` (`bridge install`)
+  - `bridge.reconcile` (`bridge reconcile`)
   - `bridge.remove` (`bridge remove`)
   - `bridge.run` (`bridge run`)
   - `bridge.start` (`bridge start`)

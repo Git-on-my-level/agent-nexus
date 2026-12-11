@@ -28,6 +28,23 @@ type runtimeWakeReceipt struct {
 	Wake     string `json:"wake"`
 	// Failure is the wake failure code reported to core for a failed run.
 	Failure string `json:"failure,omitempty"`
+	// PID is the bridge process that marked the receipt executing, so
+	// bridge reconcile can refuse to settle a wake that is still running.
+	PID int `json:"pid,omitempty"`
+	// RuntimePID and RuntimePGID name the launched runtime child (and, on
+	// Unix, its process group), recorded right after it starts. Reconcile
+	// treats the wake as running while that child or group lives.
+	RuntimePID  int `json:"runtime_pid,omitempty"`
+	RuntimePGID int `json:"runtime_pgid,omitempty"`
+}
+
+// runtimeLaunchHooks observe one runtime launch: observe receives a copy of
+// the runtime's stdout and must accept every write. started is called with
+// the runtime child's PID right after it starts and before it receives any
+// input; if it fails, the child's process group is killed unprompted.
+type runtimeLaunchHooks struct {
+	observe io.Writer
+	started func(pid int) error
 }
 
 func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir string, r hostbridge.Runtime, item map[string]any, workers chan struct{}, timeout time.Duration) error {
@@ -97,6 +114,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 	run := receipt.State == "" || receipt.State == "prepared"
 	var prompt string
 	var p map[string]any
+	var turn *wakeTurn
 	if addressed && run {
 		if anyString(item["target_actor_id"]) != cfg.ActorID {
 			return integrations.ErrIdentityChanged
@@ -137,12 +155,11 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 			}
 			subject := firstNonEmpty(anyString(p["subject_ref"]), anyString(asMap(p["resolved_subject"])["ref"]), wakeSubjectRef(item))
 			trigger := firstNonEmpty(anyString(asMap(p["trigger"])["text"]), anyString(item["trigger_text"]))
-			prompt = fmt.Sprintf("Agent Nexus wake for %s\nSubject: %s\nThread: %s\nTrigger: %s\nUse anx to read context and post your response.\n", cfg.As, subject, anyString(item["thread_id"]), trigger)
-			// Inline the inbox thread when it can be read; enrichment never
-			// fails a wake, so any error keeps the plain prompt above.
-			if inline, _, err := a.buildWakeContext(ctx, cfg, item, ""); err == nil && inline != "" {
-				prompt = inline
-			}
+			plain := fmt.Sprintf("Agent Nexus wake for %s\nSubject: %s\nThread: %s\nTrigger: %s\nUse anx to read context and post your response.\n", cfg.As, subject, anyString(item["thread_id"]), trigger)
+			// Inline the inbox thread when it can be read, or only its new
+			// entries when the runtime resumes this thread's session.
+			// Enrichment never fails a wake; errors keep the plain prompt.
+			turn = a.prepareWakeTurn(ctx, cfg, host.WorkspaceID, r, item, plain)
 		}
 		if workers != nil {
 			select {
@@ -152,20 +169,40 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 				return ctx.Err()
 			}
 		}
-		receipt.State = "executing"
+		receipt.State, receipt.PID = "executing", os.Getpid()
 		if e = integrations.PrivateWrite(path, integrations.JSON(receipt)); e != nil {
 			return e
 		}
+		// Record the runtime child durably before it gets its prompt, so
+		// reconcile never mistakes a running wake for a crashed one. If the
+		// record cannot be written the child is killed unprompted.
+		started := func(pid int) error {
+			receipt.RuntimePID, receipt.RuntimePGID = pid, bridgeRuntimeGroup(pid)
+			if err := integrations.PrivateWrite(path, integrations.JSON(receipt)); err != nil {
+				return fmt.Errorf("record runtime process: %w", err)
+			}
+			return nil
+		}
 		runCtx, done := context.WithTimeout(ctx, timeout)
-		e = a.launchBridgeRuntime(runCtx, cfg, r, prompt, p)
+		if turn != nil {
+			turn.started = started
+			e = a.runWakeTurn(runCtx, cfg, r, turn, p)
+		} else {
+			e = a.launchBridgeRuntimeObserved(runCtx, cfg, r, prompt, p, runtimeLaunchHooks{started: started})
+		}
 		interrupted := runCtx.Err() != nil
 		done()
 		if interrupted {
+			// The run was stopped with an unknown outcome. Record that (best
+			// effort) so bridge reconcile can settle it while the service runs.
+			receipt.State, receipt.PID, receipt.RuntimePID, receipt.RuntimePGID = "uncertain", 0, 0, 0
+			_ = integrations.PrivateWrite(path, integrations.JSON(receipt))
 			return fmt.Errorf("runtime execution interrupted; reconcile retained receipt")
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		receipt.PID, receipt.RuntimePID, receipt.RuntimePGID = 0, 0, 0
 		if e != nil {
 			receipt.State, receipt.Failure = "failed", runtimeFailureCode(e)
 			a.logBridgeRuntimeFailure(wake, receipt.Failure, e)
@@ -233,6 +270,12 @@ func (a *App) loadAddressedWakePrompt(ctx context.Context, cfg config.Resolved, 
 }
 
 func (a *App) launchBridgeRuntime(ctx context.Context, cfg config.Resolved, r hostbridge.Runtime, prompt string, packet map[string]any) error {
+	return a.launchBridgeRuntimeObserved(ctx, cfg, r, prompt, packet, runtimeLaunchHooks{})
+}
+
+// launchBridgeRuntimeObserved runs the runtime with hooks applied to its
+// final (prompt-carrying) process only.
+func (a *App) launchBridgeRuntimeObserved(ctx context.Context, cfg config.Resolved, r hostbridge.Runtime, prompt string, packet map[string]any, hooks runtimeLaunchHooks) error {
 	env := []string{}
 	for _, v := range integrations.GitEnvironment(os.Environ()) {
 		k, _, _ := strings.Cut(v, "=")
@@ -250,7 +293,7 @@ func (a *App) launchBridgeRuntime(ctx context.Context, cfg config.Resolved, r ho
 	// restarting the host service would stop its own run.
 	env = append(env, "ANX_AS="+cfg.As, "ANX_BASE_URL="+cfg.BaseURL, "ANX_CONFIG_DIR="+cfg.ConfigDir, bridgeChildEnv+"=1")
 	argv := r.Argv
-	run := func(argv []string, input string, capture bool) ([]byte, error) {
+	run := func(argv []string, input string, capture bool, hooks runtimeLaunchHooks) ([]byte, error) {
 		if len(argv) == 0 {
 			return nil, fmt.Errorf("empty runtime argv")
 		}
@@ -258,24 +301,64 @@ func (a *App) launchBridgeRuntime(ctx context.Context, cfg config.Resolved, r ho
 		configureAnswerCommand(cmd)
 		cmd.Dir = r.CWD
 		cmd.Env = integrations.GitEnvironment(env)
-		cmd.Stdin = strings.NewReader(input)
+		// The prompt goes through a pipe written only after started has
+		// recorded the child. A bridge that dies first closes the pipe, so
+		// an unrecorded child never receives its prompt.
+		stdin, e := cmd.StdinPipe()
+		if e != nil {
+			return nil, e
+		}
 		// Keep a bounded tail of what the runtime printed so a failed wake
 		// can say why (an expired sign-in, an untrusted directory).
 		stderr, stdout := newRuntimeOutputTail(), newRuntimeOutputTail()
 		cmd.Stderr = stderr
 		var out bridgeControlOutput
-		if capture {
+		switch {
+		case capture:
 			cmd.Stdout = io.MultiWriter(&out, stdout)
-		} else {
+		case hooks.observe != nil:
+			cmd.Stdout = io.MultiWriter(hooks.observe, stdout)
+		default:
 			cmd.Stdout = stdout
 		}
-		e := cmd.Run()
+		if e = cmd.Start(); e != nil {
+			return nil, e
+		}
+		if hooks.started != nil {
+			if e = hooks.started(cmd.Process.Pid); e != nil {
+				_ = stdin.Close()
+				terminateRuntimeCommand(cmd)
+				_ = cmd.Wait()
+				return nil, e
+			}
+		}
+		// Write from a goroutine so a large prompt cannot deadlock against
+		// the child filling its output pipes; Wait closes the pipe on exit.
+		// Only a short or failed write of a nonempty prompt is an error:
+		// Wait also closes the pipe, so a Close error alone means nothing.
+		stdinErr := make(chan error, 1)
+		if input == "" {
+			_ = stdin.Close()
+			stdinErr <- nil
+		} else {
+			go func() {
+				_, err := io.WriteString(stdin, input)
+				_ = stdin.Close()
+				stdinErr <- err
+			}()
+		}
+		e = cmd.Wait()
+		// Always drain the writer. A runtime that exited cleanly without
+		// taking its whole prompt was not delivered the wake.
+		if writeErr := <-stdinErr; e == nil && writeErr != nil {
+			e = fmt.Errorf("runtime exited before receiving its full prompt: %w", writeErr)
+		}
 		if out.Len() > 64<<10 {
 			return nil, fmt.Errorf("runtime control output exceeds bound")
 		}
 		var exit *exec.ExitError
 		if errors.As(e, &exit) {
-			e = &runtimeExitError{err: e, tail: runtimeExitTail(stderr, stdout)}
+			e = &runtimeExitError{err: e, tail: runtimeExitTail(stderr, stdout), stderr: sanitizeRuntimeOutput(stderr.String()), stdout: sanitizeRuntimeOutput(stdout.String())}
 		}
 		return out.Bytes(), e
 	}
@@ -284,7 +367,7 @@ func (a *App) launchBridgeRuntime(ctx context.Context, cfg config.Resolved, r ho
 		if e != nil {
 			return e
 		}
-		raw, e := run([]string{bin, "id", "generate", "exec"}, "", true)
+		raw, e := run([]string{bin, "id", "generate", "exec"}, "", true, runtimeLaunchHooks{})
 		if e != nil {
 			return e
 		}
@@ -304,7 +387,7 @@ func (a *App) launchBridgeRuntime(ctx context.Context, cfg config.Resolved, r ho
 		for _, arg := range []string{"--as", cfg.As, "--config-dir", cfg.ConfigDir, "--base-url", cfg.BaseURL, "runs", "ingest"} {
 			sub = append(sub, "--arg", arg)
 		}
-		if _, e = run(sub, "", false); e != nil {
+		if _, e = run(sub, "", false, runtimeLaunchHooks{}); e != nil {
 			return e
 		}
 		command := []string{bin, "run", "--execution-id", id, "--adapter", firstNonEmpty(r.Adapter, "generic")}
@@ -315,7 +398,7 @@ func (a *App) launchBridgeRuntime(ctx context.Context, cfg config.Resolved, r ho
 		command = append(command, "--prompt-stdin", "--prompt-delivery", "stdin", "--")
 		argv = append(command, argv...)
 	}
-	_, e := run(argv, prompt, false)
+	_, e := run(argv, prompt, false, hooks)
 	return e
 }
 

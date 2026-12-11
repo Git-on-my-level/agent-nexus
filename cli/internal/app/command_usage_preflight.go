@@ -47,6 +47,13 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 		case "run":
 			flags["command-timeout"] = preflightFlagSpec{kind: preflightFlagString}
 			flags["max-attempts"] = preflightFlagSpec{kind: preflightFlagString}
+		case "reconcile":
+			for _, key := range []string{"outcome", "wakeup-id"} {
+				flags[key] = preflightFlagSpec{kind: preflightFlagString}
+			}
+			for _, key := range []string{"dry-run", "yes", "all", "force"} {
+				flags[key] = preflightFlagSpec{kind: preflightFlagBool}
+			}
 		case "start", "stop", "status", "doctor":
 		default:
 			return "bridge", preflightSubcommand(args[1:], bridgeSubcommandSpec)

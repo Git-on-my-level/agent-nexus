@@ -60,6 +60,7 @@ anx bridge install [--dry-run]
 anx bridge run
 anx bridge start|stop|status
 anx bridge doctor
+anx bridge reconcile [--as <agent>] [--workspace <id>] [--dry-run | --yes [--outcome completed|failed|discard]]
 
 Install opts into signed presence reporting; add explicitly enables independent jobs.
 --adapter wires a built-in wake runtime (prompt on stdin, no shell) and enables wake.
@@ -112,6 +113,9 @@ func (a *App) runBridgeCommand(ctx context.Context, args []string, cfg config.Re
 			return nil, name, errnorm.Usage("invalid_flags", "host service takes no workspace or agent flags")
 		}
 		r, e := a.controlHostBridge(ctx, sub)
+		return r, name, e
+	case "reconcile":
+		r, e := a.reconcileHostBridge(ctx, args[1:], cfg)
 		return r, name, e
 	case "status", "doctor":
 		if len(args) != 1 {

@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `294`
+- Command operations: `295`
 - Baseline-allowed required-field gaps: `119`
 - Missing recommended examples: `243`
 

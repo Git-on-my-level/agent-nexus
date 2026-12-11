@@ -17,9 +17,11 @@ func inspectBridgeResumeCheck(dir string, w hostbridge.Workspace, agent hostbrid
 	live := statErr == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 &&
 		askBridgeLockState(filepath.Join(dir, "consumer.lock")) == answerBridgeRunning
 	inProgress, err := inspectResumeNamespace(dir, w, agent, live)
+	runtimeStuck := false
 	if err == nil && agent.Jobs["wake"] {
 		var runtimeProgress bool
 		runtimeProgress, err = inspectRuntimeReceipts(dir, live, false)
+		runtimeStuck = err != nil
 		inProgress = inProgress || runtimeProgress
 	}
 	// If the owner exited during inspection, executing records need reconciliation.
@@ -30,6 +32,12 @@ func inspectBridgeResumeCheck(dir string, w hostbridge.Workspace, agent hostbrid
 	if err != nil {
 		check["error"] = safeBridgeInspectionError(err)
 		check["repair"] = "reconcile retained command/runtime receipts against their external outcome"
+		if runtimeStuck || inProgress && agent.Jobs["wake"] {
+			// Name the exact command; preview first, then settle with --yes.
+			command := bridgeReconcileCommand(w, agent)
+			check["repair"] = "verify each wake's external outcome, preview with " + command + " --dry-run, then settle with " + command + " --yes --outcome <completed|failed|discard>"
+			check["reconcile_command"] = command + " --dry-run"
+		}
 	} else if inProgress {
 		check["status"] = "in_progress"
 	} else {
@@ -57,4 +65,9 @@ func safeBridgeInspectionError(err error) string {
 		}
 		return err.Error()
 	}
+}
+
+// bridgeReconcileCommand is the exact reconcile argv for one registration.
+func bridgeReconcileCommand(w hostbridge.Workspace, agent hostbridge.Agent) string {
+	return "anx bridge reconcile --as " + agent.Name + " --workspace " + w.ID
 }
