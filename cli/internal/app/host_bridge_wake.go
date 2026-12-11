@@ -334,14 +334,19 @@ func (a *App) launchBridgeRuntimeObserved(ctx context.Context, cfg config.Resolv
 		}
 		// Write from a goroutine so a large prompt cannot deadlock against
 		// the child filling its output pipes; Wait closes the pipe on exit.
+		// Only a short or failed write of a nonempty prompt is an error:
+		// Wait also closes the pipe, so a Close error alone means nothing.
 		stdinErr := make(chan error, 1)
-		go func() {
-			_, err := io.WriteString(stdin, input)
-			if closeErr := stdin.Close(); err == nil {
-				err = closeErr
-			}
-			stdinErr <- err
-		}()
+		if input == "" {
+			_ = stdin.Close()
+			stdinErr <- nil
+		} else {
+			go func() {
+				_, err := io.WriteString(stdin, input)
+				_ = stdin.Close()
+				stdinErr <- err
+			}()
+		}
 		e = cmd.Wait()
 		// Always drain the writer. A runtime that exited cleanly without
 		// taking its whole prompt was not delivered the wake.

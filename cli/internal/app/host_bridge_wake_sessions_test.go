@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -507,5 +508,25 @@ func TestRuntimeTruncatedPromptIsNotDelivered(t *testing.T) {
 	}
 	if e := a.launchBridgeRuntimeObserved(context.Background(), cfg, hostbridge.Runtime{Argv: []string{script}, CWD: root}, prompt, nil, runtimeLaunchHooks{}); e != nil {
 		t.Fatal(e)
+	}
+}
+
+// Control phases send no input; a command that exits 0 at once must not be
+// reported as a prompt-delivery failure.
+func TestRuntimeEmptyInputFastExitSucceeds(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real process integration")
+	}
+	root := t.TempDir()
+	a := New()
+	cfg := config.Resolved{As: "worker", BaseURL: "http://fixture.test", ConfigDir: root}
+	bin, e := exec.LookPath("true")
+	if e != nil {
+		t.Skip("true not on PATH")
+	}
+	for i := 0; i < 50; i++ {
+		if e := a.launchBridgeRuntimeObserved(context.Background(), cfg, hostbridge.Runtime{Argv: []string{bin}, CWD: root}, "", nil, runtimeLaunchHooks{started: func(int) error { return nil }}); e != nil {
+			t.Fatalf("run %d: %v", i, e)
+		}
 	}
 }
