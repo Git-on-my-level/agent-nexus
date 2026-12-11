@@ -121,6 +121,61 @@ const sourceEvidenceKey = "_anx_source_evidence_at"
 // publication inventory gives these identities the same treatment as source_refs.
 const sourceEvidenceRefsKey = "_anx_source_evidence_refs"
 
+// sourceEvidenceRefsSame (JSON true) records that the retained refs are
+// exactly the current source_refs. Storing a second copy doubled every large
+// row (a card with ~560 refs carried ~1 MB twice) and every trigger that
+// scans it. Publication reads source_refs.* and _anx_source_evidence_refs.*,
+// and a boolean contributes no reference atom, so the marker publishes and
+// references the same identities while the lists agree.
+const sourceEvidenceRefsSame = true
+
+// effectiveSourceEvidenceRefs returns the retained refs, resolving the marker.
+func effectiveSourceEvidenceRefs(m map[string]any) (any, bool) {
+	value, ok := m[sourceEvidenceRefsKey]
+	if marker, isBool := value.(bool); ok && isBool && marker == sourceEvidenceRefsSame {
+		return m["source_refs"], true
+	}
+	return value, ok
+}
+
+// setSourceEvidenceRefs stores refs relative to m's (final) source_refs.
+// When refs and m["source_refs"] represent the same source evidence set
+// (ignoring observed_at and list order), store the compact marker so polls
+// that only refresh observed_at do not re-duplicate large source_refs arrays.
+func setSourceEvidenceRefs(m map[string]any, refs any) {
+	if refs != nil && (jsonEqual(refs, m["source_refs"]) || sameSourceEvidenceSet(refs, m["source_refs"])) {
+		m[sourceEvidenceRefsKey] = sourceEvidenceRefsSame
+		return
+	}
+	m[sourceEvidenceRefsKey] = refs
+}
+
+// sameSourceEvidenceSet reports whether a and b are non-empty JSON arrays of
+// objects containing the exact same entries when observed_at and order are
+// ignored. Removals return false so unlinked source identities stay retained.
+func sameSourceEvidenceSet(a, b any) bool {
+	parse := func(raw any) ([]map[string]any, bool) {
+		if raw == nil {
+			return nil, false
+		}
+		data, err := json.Marshal(raw)
+		if err != nil {
+			return nil, false
+		}
+		var out []map[string]any
+		if err := json.Unmarshal(data, &out); err != nil {
+			return nil, false
+		}
+		return out, true
+	}
+	ea, okA := parse(a)
+	eb, okB := parse(b)
+	if !okA || !okB || len(ea) != len(eb) {
+		return false
+	}
+	return !sourceEvidenceChanged(eb, ea) && !sourceEvidenceChanged(ea, eb)
+}
+
 // sourceEvidenceChanged compares generic structured evidence in O(input) at
 // write time. Poll timestamps, order and removals alone are not progress.
 func sourceEvidenceChanged(before, after any) bool {

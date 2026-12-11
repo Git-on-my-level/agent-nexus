@@ -12,9 +12,9 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
-// StorageCompressionPhase2 enables migration 164 and all packing paths.
+// StorageCompressionPhase2 enables migration 174 and all packing paths.
 // Keep the decoders and SQLite function registration independent of it.
-const StorageCompressionPhase2 = false
+const StorageCompressionPhase2 = true
 
 const (
 	RowMagic      = "ANXZ1\x00"

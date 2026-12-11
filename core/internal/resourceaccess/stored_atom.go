@@ -33,7 +33,7 @@ func StoredAtomKeySQL(ref, external string) string {
 
 // StoredAtomBodySQL returns the original atom bytes. Inline rows are the
 // target text. External rows load the shared body. Legacy trigger definitions
-// can request the original SQL until migration 164 rewrites them.
+// can request the original SQL until migration 174 rewrites them.
 func StoredAtomBodySQL(ref, external string, decode bool) string {
 	return "CASE WHEN " + external + "=1 AND " + sentinelShapeSQL(ref) +
 		" THEN (SELECT " + storedBodyColumnSQL("body", "atom_key", decode) + " FROM resource_access_atom_bodies WHERE atom_key=unhex(substr(" + ref + "," + strconv.Itoa(len(AtomBodyPrefix)+1) +

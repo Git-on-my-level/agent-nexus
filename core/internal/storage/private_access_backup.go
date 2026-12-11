@@ -80,28 +80,27 @@ func verifyPrivateAccessBundle(ctx context.Context, check privateAccessBundleChe
 	if err := checkPrivateAccessBackupSidecars(strings.TrimSuffix(path, ".zst")); err != nil {
 		return proof, err
 	}
-	rawPath, cleanup, err := privateAccessBackupSQLite(ctx, path)
+	wantDigest := strings.ToLower(manifest["SQLITE_BACKUP_SHA256"])
+	// A cold bundle of the stopped workspace decodes to the live file itself.
+	// Prove that by streaming, then verify the live file with zero scratch.
+	cold, streamed, err := streamPrivateAccessBackupCold(ctx, check, path, NewLayout(root).DatabasePath, hashes[database], wantDigest)
 	if err != nil {
 		return proof, err
 	}
-	defer cleanup()
-	backupFile, err := os.Stat(rawPath)
-	if err != nil {
-		return proof, err
-	}
-	liveFile, err := os.Stat(NewLayout(root).DatabasePath)
-	if err != nil {
-		return proof, err
-	}
-	if os.SameFile(backupFile, liveFile) {
-		return proof, errors.New("backup payload is the live workspace database")
-	}
-	digest, err := privateAccessFileDigest(ctx, rawPath)
-	if err != nil {
-		return proof, err
-	}
-	if digest != strings.ToLower(manifest["SQLITE_BACKUP_SHA256"]) {
-		return proof, errors.New("backup SQLite payload checksum mismatch")
+	rawPath, digest := cold.path, wantDigest
+	if !streamed {
+		var cleanup func()
+		rawPath, cleanup, err = privateAccessBackupSQLite(ctx, path)
+		if err != nil {
+			return proof, err
+		}
+		defer cleanup()
+		if digest, err = privateAccessMaterializedDigest(ctx, root, rawPath); err != nil {
+			return proof, err
+		}
+		if digest != wantDigest {
+			return proof, errors.New("backup SQLite payload checksum mismatch")
+		}
 	}
 	if err := verifyPrivateAccessBackupSQLite(ctx, rawPath, manifest); err != nil {
 		return proof, err
@@ -111,15 +110,24 @@ func verifyPrivateAccessBundle(ctx context.Context, check privateAccessBundleChe
 			return proof, err
 		}
 	}
-	snapshot, err := verifyPrivateAccessBackupSnapshot(ctx, check.live, rawPath)
+	// The streamed payload is the live file, so its digest is the live
+	// snapshot digest; the materialized copy is compared with the live tx.
+	live := check.live
+	if streamed {
+		live = nil
+	}
+	snapshot, err := verifyPrivateAccessBackupSnapshot(ctx, live, rawPath)
 	if err != nil {
 		return proof, err
 	}
 	if err := checkPrivateAccessBackupSidecars(strings.TrimSuffix(path, ".zst")); err != nil {
 		return proof, err
 	}
-	after, err := privateAccessFileDigest(ctx, rawPath)
-	if err != nil || after != digest {
+	if streamed {
+		if err := cold.unchanged(); err != nil {
+			return proof, err
+		}
+	} else if after, err := privateAccessFileDigest(ctx, rawPath); err != nil || after != digest {
 		return proof, errors.New("backup SQLite payload changed during verification")
 	}
 	id := manifest["BACKUP_RUN_ID"]
@@ -130,6 +138,40 @@ func verifyPrivateAccessBundle(ctx context.Context, check privateAccessBundleChe
 		ID: id, SHA256: digest, ManifestSHA256: hashes["manifest.env"],
 		CreatedAt: when, SnapshotSHA256: snapshot, SourceRoot: manifest["SOURCE_WORKSPACE_ROOT"],
 	}, nil
+}
+
+// streamPrivateAccessBackupCold attempts the zero-scratch verification of a
+// zstd payload against the stopped live database. It needs the live write
+// transaction (which holds the writer and proves the snapshot is the live
+// state) and a live file without WAL or journal bytes.
+func streamPrivateAccessBackupCold(ctx context.Context, check privateAccessBundleCheck, path, livePath, wantCompressed, wantDecoded string) (privateAccessColdFile, bool, error) {
+	if check.live == nil || !strings.HasSuffix(path, ".zst") {
+		return privateAccessColdFile{}, false, nil
+	}
+	cold, ok, err := coldPrivateAccessLiveFile(livePath)
+	if err != nil || !ok {
+		return cold, false, err
+	}
+	same, err := streamComparePrivateAccessBackup(ctx, path, cold, wantCompressed, wantDecoded)
+	if err != nil || !same {
+		return cold, false, err
+	}
+	return cold, true, cold.unchanged()
+}
+
+func privateAccessMaterializedDigest(ctx context.Context, root, rawPath string) (string, error) {
+	backupFile, err := os.Stat(rawPath)
+	if err != nil {
+		return "", err
+	}
+	liveFile, err := os.Stat(NewLayout(root).DatabasePath)
+	if err != nil {
+		return "", err
+	}
+	if os.SameFile(backupFile, liveFile) {
+		return "", errors.New("backup payload is the live workspace database")
+	}
+	return privateAccessFileDigest(ctx, rawPath)
 }
 
 func canonicalPrivateAccessPath(path string) (string, error) {

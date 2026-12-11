@@ -15,12 +15,12 @@ batch of pages on databases already in incremental mode. v0.13.86 can open
 and write to a database in either mode after Phase 1 has run.
 
 **Phase 2** flips the build-time `StorageCompressionPhase2` switch. It applies
-migration 164 in every compression mode and enables packing and backfill
+migration 174 in every compression mode and enables packing and backfill
 with `ANX_STORAGE_COMPRESSION=on`. The default remains `read-only`.
-Phase 2 is forward-only relative to v0.13.86 as soon as migration 164 runs.
+Phase 2 is forward-only relative to v0.13.86 as soon as migration 174 runs.
 A rollback to Phase 1 can serve the migrated workspace and read packed
 values. The migration and packed data stay in place, so returning from there
-to v0.13.86 requires restoring a verified backup from before migration 164.
+to v0.13.86 requires restoring a verified backup from before migration 174.
 
 ## Formats and readers
 
@@ -81,7 +81,7 @@ renames the file over it. A hardlinked backup keeps the old inode.
 ## Phase 2 operations
 
 Verify a pre-upgrade backup and decoder-capable restore tooling before
-enabling Phase 2. Backups taken after migration 164 require a decoder-capable
+enabling Phase 2. Backups taken after migration 174 require a decoder-capable
 core.
 The OSS backup and restore scripts copy the SQLite and file bytes and
 verify physical bundle checksums. Both `anx-sqlite-compact` and
@@ -89,10 +89,23 @@ verify physical bundle checksums. Both `anx-sqlite-compact` and
 Any external tool that verifies a content address must hash bytes produced
 by the local blob decoder.
 
+A serving core refuses to apply migration 174 to an established workspace
+until a verified pre-phase2 recovery point is pinned. With core stopped, put
+the backup bundle at `<deployment_root>/recovery/pre-phase2` and run
+`anx-core storage-maintenance pin-recovery` (`--restored` accepts a bundle
+recorded for another directory when its content digest matches);
+`pin-status --json` reports the gate. When the bundle holds
+`workspace/state.sqlite.zst` and the stopped workspace has no WAL or journal
+bytes, verification streams the decoded payload against the live
+`state.sqlite` and checks the live file directly, writing nothing to scratch
+space. A payload that differs from the live bytes, such as an online backup,
+is decoded into `ANX_BACKUP_VERIFY_TMPDIR`, which needs the decoded size
+plus 8 GiB free.
+
 Build and run the offline command with core stopped. It acquires the
 serving lease and SQLite's exclusive lock. The workspace must already
-have completed migration 163. The command installs and records the verified
-migration 164 before backfill. Use `--blob-root` for a custom local store.
+have completed migration 173. The command installs and records the verified
+migration 174 before backfill. Use `--blob-root` for a custom local store.
 
 ```sh
 cd core
@@ -113,7 +126,7 @@ command. Blob progress is tied to the configured absolute root. Changing that
 root starts a new blob pass. Raw values written after a pass finished remain
 raw.
 
-`--status` reports `storage compression not installed` before migration 164.
+`--status` reports `storage compression not installed` before migration 174.
 Afterward, it reads the small progress table and checks a bounded primary-key
 window for remaining rows. A capped value is a lower bound. While online,
 look for `storage compression` log entries with class, rows visited,

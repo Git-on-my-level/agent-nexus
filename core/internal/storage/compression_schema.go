@@ -9,7 +9,7 @@ import (
 	"agent-nexus-core/internal/resourceaccess"
 )
 
-const compressionVersion = 164
+const compressionVersion = 174
 
 var storageCompressionMigration = migration{Version: compressionVersion, AfterApply: installStorageCompression, Verify: verifyStorageCompression}
 
@@ -30,8 +30,9 @@ const compressionStateDDL = `CREATE TABLE IF NOT EXISTS storage_compression_stat
 ) WITHOUT ROWID`
 
 func installStorageCompression(ctx context.Context, tx *sql.Tx) error {
-	// Schema-only migration. Keep each table's trigger creation order because
-	// multiple projection triggers can fire for the same statement.
+	if err := refuseDraftStorageCompression(ctx, tx); err != nil {
+		return err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT type,name,tbl_name,sql FROM sqlite_schema
 		WHERE sql IS NOT NULL AND (type='trigger' OR type='view') ORDER BY rowid`)
 	if err != nil {
@@ -74,6 +75,34 @@ func installStorageCompression(ctx context.Context, tx *sql.Tx) error {
 	}
 	_, err = tx.ExecContext(ctx, compressionStateDDL)
 	return err
+}
+
+// draftCompressionVersion is the number draft builds gave this migration.
+// Main never registered it, so only a draft copy records it.
+const draftCompressionVersion = 164
+
+// refuseDraftStorageCompression runs only while the ledger lacks 174. The
+// state table commits with the ledger row, so a state table next to the draft
+// ledger row is a workspace upgraded by a draft build whose triggers predate
+// 165-173 and whose recovery pin semantics differ. Replays that rewind the
+// ledger past 164 are ordinary upgrades and reinstall idempotently.
+func refuseDraftStorageCompression(ctx context.Context, tx *sql.Tx) error {
+	installed, err := sqliteTableExists(ctx, tx, "storage_compression_state")
+	if err != nil || !installed {
+		return err
+	}
+	ledger, err := activeMigrationLedger(ctx, tx)
+	if err != nil || ledger == "" {
+		return err
+	}
+	var draft bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+ledger+` WHERE version=?)`, draftCompressionVersion).Scan(&draft); err != nil {
+		return err
+	}
+	if draft {
+		return fmt.Errorf("workspace has storage_compression_state and draft migration %d but not migration %d: it was upgraded by a draft build; restore the pre-phase2 recovery bundle", draftCompressionVersion, compressionVersion)
+	}
+	return nil
 }
 
 // Build fresh schema with the reader helpers, and adapt already-materialized
