@@ -334,11 +334,20 @@ func (a *App) launchBridgeRuntimeObserved(ctx context.Context, cfg config.Resolv
 		}
 		// Write from a goroutine so a large prompt cannot deadlock against
 		// the child filling its output pipes; Wait closes the pipe on exit.
+		stdinErr := make(chan error, 1)
 		go func() {
-			_, _ = io.WriteString(stdin, input)
-			_ = stdin.Close()
+			_, err := io.WriteString(stdin, input)
+			if closeErr := stdin.Close(); err == nil {
+				err = closeErr
+			}
+			stdinErr <- err
 		}()
 		e = cmd.Wait()
+		// Always drain the writer. A runtime that exited cleanly without
+		// taking its whole prompt was not delivered the wake.
+		if writeErr := <-stdinErr; e == nil && writeErr != nil {
+			e = fmt.Errorf("runtime exited before receiving its full prompt: %w", writeErr)
+		}
 		if out.Len() > 64<<10 {
 			return nil, fmt.Errorf("runtime control output exceeds bound")
 		}

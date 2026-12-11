@@ -482,3 +482,30 @@ func TestBridgeRuntimeUnrecordedChildNeverGetsPrompt(t *testing.T) {
 		t.Fatalf("recorded=%v got %q", recorded, raw)
 	}
 }
+
+// A runtime that exits 0 without reading a prompt larger than the pipe
+// buffer was not delivered the wake, so the launch must fail.
+func TestRuntimeTruncatedPromptIsNotDelivered(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real process integration")
+	}
+	root := t.TempDir()
+	script := filepath.Join(root, "runtime")
+	if e := os.WriteFile(script, []byte("#!/bin/sh\nexit 0\n"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	a := New()
+	cfg := config.Resolved{As: "worker", BaseURL: "http://fixture.test", ConfigDir: root}
+	prompt := strings.Repeat("p", 256<<10)
+	err := a.launchBridgeRuntimeObserved(context.Background(), cfg, hostbridge.Runtime{Argv: []string{script}, CWD: root}, prompt, nil, runtimeLaunchHooks{started: func(int) error { return nil }})
+	if err == nil || !strings.Contains(err.Error(), "full prompt") {
+		t.Fatalf("truncated prompt reported as delivered: %v", err)
+	}
+	// A runtime that reads its whole large prompt still succeeds.
+	if e := os.WriteFile(script, []byte("#!/bin/sh\ncat >/dev/null\n"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e := a.launchBridgeRuntimeObserved(context.Background(), cfg, hostbridge.Runtime{Argv: []string{script}, CWD: root}, prompt, nil, runtimeLaunchHooks{}); e != nil {
+		t.Fatal(e)
+	}
+}
