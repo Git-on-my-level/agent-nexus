@@ -139,12 +139,41 @@ func effectiveSourceEvidenceRefs(m map[string]any) (any, bool) {
 }
 
 // setSourceEvidenceRefs stores refs relative to m's (final) source_refs.
+// When refs and m["source_refs"] represent the same source evidence set
+// (ignoring observed_at and list order), store the compact marker so polls
+// that only refresh observed_at do not re-duplicate large source_refs arrays.
 func setSourceEvidenceRefs(m map[string]any, refs any) {
-	if refs != nil && jsonEqual(refs, m["source_refs"]) {
+	if refs != nil && (jsonEqual(refs, m["source_refs"]) || sameSourceEvidenceSet(refs, m["source_refs"])) {
 		m[sourceEvidenceRefsKey] = sourceEvidenceRefsSame
 		return
 	}
 	m[sourceEvidenceRefsKey] = refs
+}
+
+// sameSourceEvidenceSet reports whether a and b are non-empty JSON arrays of
+// objects containing the exact same entries when observed_at and order are
+// ignored. Removals return false so unlinked source identities stay retained.
+func sameSourceEvidenceSet(a, b any) bool {
+	parse := func(raw any) ([]map[string]any, bool) {
+		if raw == nil {
+			return nil, false
+		}
+		data, err := json.Marshal(raw)
+		if err != nil {
+			return nil, false
+		}
+		var out []map[string]any
+		if err := json.Unmarshal(data, &out); err != nil {
+			return nil, false
+		}
+		return out, true
+	}
+	ea, okA := parse(a)
+	eb, okB := parse(b)
+	if !okA || !okB || len(ea) != len(eb) {
+		return false
+	}
+	return !sourceEvidenceChanged(eb, ea) && !sourceEvidenceChanged(ea, eb)
 }
 
 // sourceEvidenceChanged compares generic structured evidence in O(input) at

@@ -58,6 +58,7 @@ func PrePhase2RecoveryPath(root string) string {
 // RecoveryPinStatus is the stable pin-status --json document.
 type RecoveryPinStatus struct {
 	Phase2Enabled   bool   `json:"phase2_enabled"`
+	StreamingVerify bool   `json:"streaming_verify,omitempty"`
 	Required        bool   `json:"required"`
 	Pinned          bool   `json:"pinned"`
 	Exempt          bool   `json:"exempt"`
@@ -104,7 +105,7 @@ func ReadRecoveryPinStatus(ctx context.Context, root string) (RecoveryPinStatus,
 }
 
 func readRecoveryPinStatus(ctx context.Context, q queryRower, phase2 bool) (RecoveryPinStatus, error) {
-	status := RecoveryPinStatus{Phase2Enabled: phase2}
+	status := RecoveryPinStatus{Phase2Enabled: phase2, StreamingVerify: true}
 	ledger, err := activeMigrationLedger(ctx, q)
 	if err != nil {
 		return status, err

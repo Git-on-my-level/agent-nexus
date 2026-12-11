@@ -2,6 +2,7 @@ package primitives
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync/atomic"
 	"testing"
@@ -49,3 +50,81 @@ func TestPatchWorkDoesNotCommitAnAbandonedRequest(t *testing.T) {
 }
 
 type abandonedKey struct{}
+
+func TestPatchWorkObservedAtOnlyKeepsCompactSourceEvidenceMarker(t *testing.T) {
+	_, store, work := checkpointTestFixture(t)
+	ctx := context.Background()
+	cardID := workString(work["id"])
+	makeRefs := func(ts string) []any {
+		return []any{
+			map[string]any{"authority": "linear", "connection_id": "conn-1", "native_id": "id-1", "observed_at": ts},
+			map[string]any{"authority": "linear", "connection_id": "conn-1", "native_id": "id-2", "observed_at": ts},
+		}
+	}
+	if _, err := store.PatchWork(ctx, "checkpoint-owner", cardID, 1, map[string]any{"source_refs": makeRefs("2026-12-10T00:00:00Z")}); err != nil {
+		t.Fatalf("seed source_refs: %v", err)
+	}
+	// Polling that updates only observed_at must keep the compact boolean marker
+	// instead of expanding _anx_source_evidence_refs back into a duplicate array.
+	if _, err := store.PatchWork(ctx, "checkpoint-owner", cardID, 2, map[string]any{"source_refs": makeRefs("2026-12-11T00:00:00Z")}); err != nil {
+		t.Fatalf("observed_at patch: %v", err)
+	}
+	var raw string
+	if err := store.db.QueryRowContext(ctx, `SELECT metadata_json FROM work_metadata WHERE card_id=?`, cardID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal([]byte(raw), &meta); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := meta[sourceEvidenceRefsKey].(bool); !ok || !got {
+		t.Fatalf("expected compact %s=true after observed_at-only patch, got %#v", sourceEvidenceRefsKey, meta[sourceEvidenceRefsKey])
+	}
+	// Removing a source_ref must expand _anx_source_evidence_refs to retain both
+	// identities after unlink.
+	if _, err := store.PatchWork(ctx, "checkpoint-owner", cardID, 3, map[string]any{"source_refs": makeRefs("2026-12-11T01:00:00Z")[:1]}); err != nil {
+		t.Fatalf("remove ref patch: %v", err)
+	}
+	if err := store.db.QueryRowContext(ctx, `SELECT metadata_json FROM work_metadata WHERE card_id=?`, cardID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	meta = nil
+	if err := json.Unmarshal([]byte(raw), &meta); err != nil {
+		t.Fatal(err)
+	}
+	retained, ok := meta[sourceEvidenceRefsKey].([]any)
+	if !ok || len(retained) != 2 {
+		t.Fatalf("expected 2 retained refs after unlink, got %#v", meta[sourceEvidenceRefsKey])
+	}
+}
+
+func TestFoldWorkPreservesChildRetainedEvidenceWhenMarkerSet(t *testing.T) {
+	ctx := context.Background()
+	_, store, parent := checkpointTestFixture(t)
+	child, err := store.CreateWork(ctx, "checkpoint-owner", "", map[string]any{"title": "Child with marker"})
+	if err != nil {
+		t.Fatalf("create child: %v", err)
+	}
+	childID := workString(child["id"])
+	refs := []any{
+		map[string]any{"authority": "linear", "connection_id": "conn-1", "native_id": "child-1"},
+	}
+	if _, err := store.PatchWork(ctx, "checkpoint-owner", childID, 1, map[string]any{"source_refs": refs}); err != nil {
+		t.Fatalf("patch child refs: %v", err)
+	}
+	if _, err := store.FoldWork(ctx, "checkpoint-owner", workString(child["ref"]), workString(parent["ref"]), ""); err != nil {
+		t.Fatalf("fold child: %v", err)
+	}
+	var raw string
+	if err := store.db.QueryRowContext(ctx, `SELECT metadata_json FROM work_metadata WHERE card_id=?`, childID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var cm map[string]any
+	if err := json.Unmarshal([]byte(raw), &cm); err != nil {
+		t.Fatal(err)
+	}
+	retained, ok := cm[sourceEvidenceRefsKey].([]any)
+	if !ok || len(retained) != 1 {
+		t.Fatalf("expected folded child to retain 1 explicit ref, got %#v", cm[sourceEvidenceRefsKey])
+	}
+}

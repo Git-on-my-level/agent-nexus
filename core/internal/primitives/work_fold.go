@@ -182,8 +182,12 @@ func (s *Store) FoldWork(ctx context.Context, actor, id, into, after string) (ma
 		if err != nil {
 			return err
 		}
+		childRetained, childHadRetained := effectiveSourceEvidenceRefs(cm)
 		pm["source_refs"] = sources
 		cm["source_refs"] = []any{}
+		if childHadRetained {
+			setSourceEvidenceRefs(cm, childRetained)
+		}
 		if len(sources) > 0 {
 			pm[sourceEvidenceKey] = snapshot.ArchivedAt
 			setSourceEvidenceRefs(pm, sources)

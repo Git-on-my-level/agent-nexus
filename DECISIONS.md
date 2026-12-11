@@ -94,10 +94,11 @@ Local blob replacement uses the SQLite writer lock shared with collection.
 Phase 1 ships the SQL functions and Go readers, caps the migration ledger at
 163, and writes raw values even when configured with `on`. Phase 1 can roll
 back directly to v0.13.86 for workspaces that have only used those releases.
-Phase 2 flips the packing switch and installs migration 164, whose triggers
+Phase 2 flips the packing switch and installs migration 174 (gated by a verified
+`pre-phase2` recovery pin for established workspaces), whose triggers
 call the functions shipped in Phase 1. Explicit `on` then enables packed
 writes and backfill. Phase 2 is forward-only relative to v0.13.86, including
-in `read-only` mode. Phase 1 can serve a workspace after migration 164. A
+in `read-only` mode. Phase 1 can serve a workspace after migration 174. A
 return to v0.13.86 then requires a backup from before that migration.
 
 New workspace databases start in incremental auto-vacuum mode. The WAL
