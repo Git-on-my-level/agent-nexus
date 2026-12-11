@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -429,5 +430,55 @@ func TestBridgeWakeRecordsRuntimeProcess(t *testing.T) {
 	found, _ := stuckRuntimeReceipts(h.dir)
 	if len(found) != 0 {
 		t.Fatalf("receipt left stuck %+v", found)
+	}
+}
+
+// When the started receipt cannot be persisted, the runtime is killed before
+// it receives its prompt and the launch returns the recording error.
+func TestBridgeRuntimeUnrecordedChildNeverGetsPrompt(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real process integration")
+	}
+	root := t.TempDir()
+	got := filepath.Join(root, "got")
+	script := filepath.Join(root, "runtime")
+	// Without the prompt the child blocks on stdin until it is killed; a
+	// delivered prompt would be copied to got, followed by a marker.
+	body := "#!/bin/sh\ncat > " + integrations.ShellQuote(got) + "\necho done >> " + integrations.ShellQuote(got) + "\nsleep 30\n"
+	if e := os.WriteFile(script, []byte(body), 0700); e != nil {
+		t.Fatal(e)
+	}
+	a := New()
+	cfg := config.Resolved{As: "worker", BaseURL: "http://fixture.test", ConfigDir: root}
+	recordErr := fmt.Errorf("disk full")
+	var pid int
+	start := time.Now()
+	err := a.launchBridgeRuntimeObserved(context.Background(), cfg, hostbridge.Runtime{Argv: []string{script}, CWD: root}, "SECRET-PROMPT", nil, runtimeLaunchHooks{started: func(p int) error {
+		pid = p
+		return recordErr
+	}})
+	if !errors.Is(err, recordErr) {
+		t.Fatalf("err %v", err)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatal("child was not terminated")
+	}
+	if pid == 0 || bridgeProcessAlive(pid) || bridgeProcessGroupAlive(bridgeRuntimeGroup(pid)) {
+		t.Fatalf("runtime %d still alive", pid)
+	}
+	if raw, e := os.ReadFile(got); e == nil && strings.Contains(string(raw), "SECRET-PROMPT") {
+		t.Fatalf("unrecorded child received the prompt: %q", raw)
+	}
+
+	// A successful record delivers the prompt as before.
+	if e := os.WriteFile(script, []byte("#!/bin/sh\ncat > "+integrations.ShellQuote(got)+"\n"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	recorded := false
+	if e := a.launchBridgeRuntimeObserved(context.Background(), cfg, hostbridge.Runtime{Argv: []string{script}, CWD: root}, "SECRET-PROMPT", nil, runtimeLaunchHooks{started: func(int) error { recorded = true; return nil }}); e != nil {
+		t.Fatal(e)
+	}
+	if raw, _ := os.ReadFile(got); !recorded || string(raw) != "SECRET-PROMPT" {
+		t.Fatalf("recorded=%v got %q", recorded, raw)
 	}
 }

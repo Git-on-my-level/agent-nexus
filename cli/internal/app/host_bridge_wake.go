@@ -39,11 +39,12 @@ type runtimeWakeReceipt struct {
 }
 
 // runtimeLaunchHooks observe one runtime launch: observe receives a copy of
-// the runtime's stdout and must accept every write; started is called with
-// the runtime child's PID once it is running, before the bridge waits on it.
+// the runtime's stdout and must accept every write. started is called with
+// the runtime child's PID right after it starts and before it receives any
+// input; if it fails, the child's process group is killed unprompted.
 type runtimeLaunchHooks struct {
 	observe io.Writer
-	started func(pid int)
+	started func(pid int) error
 }
 
 func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir string, r hostbridge.Runtime, item map[string]any, workers chan struct{}, timeout time.Duration) error {
@@ -172,11 +173,15 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 		if e = integrations.PrivateWrite(path, integrations.JSON(receipt)); e != nil {
 			return e
 		}
-		// Record the runtime child as soon as it runs so reconcile can tell
-		// a live wake from a crashed bridge. A failed write never stops it.
-		started := func(pid int) {
+		// Record the runtime child durably before it gets its prompt, so
+		// reconcile never mistakes a running wake for a crashed one. If the
+		// record cannot be written the child is killed unprompted.
+		started := func(pid int) error {
 			receipt.RuntimePID, receipt.RuntimePGID = pid, bridgeRuntimeGroup(pid)
-			_ = integrations.PrivateWrite(path, integrations.JSON(receipt))
+			if err := integrations.PrivateWrite(path, integrations.JSON(receipt)); err != nil {
+				return fmt.Errorf("record runtime process: %w", err)
+			}
+			return nil
 		}
 		runCtx, done := context.WithTimeout(ctx, timeout)
 		if turn != nil {
@@ -296,7 +301,13 @@ func (a *App) launchBridgeRuntimeObserved(ctx context.Context, cfg config.Resolv
 		configureAnswerCommand(cmd)
 		cmd.Dir = r.CWD
 		cmd.Env = integrations.GitEnvironment(env)
-		cmd.Stdin = strings.NewReader(input)
+		// The prompt goes through a pipe written only after started has
+		// recorded the child. A bridge that dies first closes the pipe, so
+		// an unrecorded child never receives its prompt.
+		stdin, e := cmd.StdinPipe()
+		if e != nil {
+			return nil, e
+		}
 		// Keep a bounded tail of what the runtime printed so a failed wake
 		// can say why (an expired sign-in, an untrusted directory).
 		stderr, stdout := newRuntimeOutputTail(), newRuntimeOutputTail()
@@ -310,13 +321,24 @@ func (a *App) launchBridgeRuntimeObserved(ctx context.Context, cfg config.Resolv
 		default:
 			cmd.Stdout = stdout
 		}
-		e := cmd.Start()
-		if e == nil {
-			if hooks.started != nil {
-				hooks.started(cmd.Process.Pid)
-			}
-			e = cmd.Wait()
+		if e = cmd.Start(); e != nil {
+			return nil, e
 		}
+		if hooks.started != nil {
+			if e = hooks.started(cmd.Process.Pid); e != nil {
+				_ = stdin.Close()
+				terminateRuntimeCommand(cmd)
+				_ = cmd.Wait()
+				return nil, e
+			}
+		}
+		// Write from a goroutine so a large prompt cannot deadlock against
+		// the child filling its output pipes; Wait closes the pipe on exit.
+		go func() {
+			_, _ = io.WriteString(stdin, input)
+			_ = stdin.Close()
+		}()
+		e = cmd.Wait()
 		if out.Len() > 64<<10 {
 			return nil, fmt.Errorf("runtime control output exceeds bound")
 		}

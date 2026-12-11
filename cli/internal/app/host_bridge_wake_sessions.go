@@ -319,7 +319,7 @@ type wakeTurn struct {
 	store, adapter      string
 	key                 wakeSessionEntry
 	resume              *wakeSessionEntry
-	started             func(pid int)
+	started             func(pid int) error
 }
 
 func (a *App) freshWakePrompt(ctx context.Context, cfg config.Resolved, item map[string]any, plain string) (string, string) {

@@ -37,3 +37,10 @@ func bridgeProcessAlive(pid int) bool {
 func bridgeRuntimeGroup(pid int) int { return 0 }
 
 func bridgeProcessGroupAlive(pgid int) bool { return false }
+
+// terminateRuntimeCommand kills a started runtime process.
+func terminateRuntimeCommand(cmd *exec.Cmd) {
+	if cmd.Process != nil {
+		_ = cmd.Process.Kill()
+	}
+}
