@@ -91,6 +91,9 @@ commands:
   "bridge.doctor":
     classification: unsupported_shell_shaped
     reason: "host service and execution registration stay on the local CLI"
+  "bridge.reconcile":
+    classification: unsupported_shell_shaped
+    reason: "host service and execution registration stay on the local CLI"
   "bridge.install":
     classification: unsupported_shell_shaped
     reason: "host service and execution registration stay on the local CLI"

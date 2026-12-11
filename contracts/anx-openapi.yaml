@@ -160,6 +160,22 @@ x-anx-local-commands:
     x-anx-examples:
       - title: Operate the opt-in host bridge.
         command: anx bridge doctor
+  - x-anx-command-id: bridge.reconcile
+    x-anx-cli-path: bridge reconcile
+    x-anx-why: Inspects and settles wake runtime receipts left executing or uncertain after an interrupted run, so a registration can become ready again.
+    x-anx-input-mode: none
+    x-anx-streaming: {mode: none}
+    x-anx-output-envelope: CLI envelope v2.
+    x-anx-error-codes: [invalid_args, invalid_flags, receipt_unreadable]
+    x-anx-concepts: [hosts, integrations]
+    x-anx-stability: beta
+    x-anx-surface: utility
+    x-anx-agent-notes: Local only. Previews without --yes. --outcome completed or failed reports the verified outcome on the wake's next delivery; discard (default) fences it locally. Refuses a wake whose process is still running and never re-runs one.
+    x-anx-examples:
+      - title: Preview stuck wake receipts for one agent.
+        command: anx bridge reconcile --as worker --dry-run
+      - title: Settle a verified failed wake.
+        command: anx bridge reconcile --as worker --workspace example --yes --outcome failed
   - x-anx-command-id: hook
     x-anx-cli-path: hook
     summary: Run an explicitly enabled bounded harness hook.

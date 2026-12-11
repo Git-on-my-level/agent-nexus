@@ -284,6 +284,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `host bridge wake complete` (local-helper): Complete a claimed wake for this host.
 - `host bridge wake fail` (local-helper): Record a failed claimed wake for this host.
 - `runs ingest` (local-helper): Ingest an agentctl callback or execution envelope.
+- `bridge reconcile` (local-helper): Inspect and settle wake runtime receipts left executing or uncertain after an interrupted run.
 - `ask withdraw` (local-helper): Withdraw your own open ask and record why.
 - `import scan` (local-helper): Scan a folder or zip archive into a normalized inventory with text cache, repo-root hints, and cluster hints.
 - `import dedupe` (local-helper): Create exact and probable duplicate reports from a scan inventory with conservative skip recommendations.
@@ -601,6 +602,7 @@ anx bridge install [--dry-run]
 anx bridge run
 anx bridge start|stop|status
 anx bridge doctor
+anx bridge reconcile [--as <agent>] [--workspace <id>] [--dry-run | --yes [--outcome completed|failed|discard]]
 
 Install opts into signed presence reporting; add explicitly enables independent jobs.
 --adapter wires a built-in wake runtime (prompt on stdin, no shell) and enables wake.
@@ -905,6 +907,7 @@ anx bridge install [--dry-run]
 anx bridge run
 anx bridge start|stop|status
 anx bridge doctor
+anx bridge reconcile [--as <agent>] [--workspace <id>] [--dry-run | --yes [--outcome completed|failed|discard]]
 
 Install opts into signed presence reporting; add explicitly enables independent jobs.
 --adapter wires a built-in wake runtime (prompt on stdin, no shell) and enables wake.
@@ -9920,6 +9923,37 @@ Local Help: runs ingest
 Global flags:
   Global flags can appear before or after the command path.
   Examples: anx runs ingest ... ; anx --json runs ingest ... ; anx runs ingest ... --json (last two: JSON envelope on stdout)
+  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
+```
+
+## `bridge reconcile`
+
+Inspect and settle wake runtime receipts left executing or uncertain after an interrupted run.
+
+```text
+Local Help: bridge reconcile
+
+- Kind: `local helper`
+- Side effect class: `local_operational_write`
+- Summary: Inspect and settle wake runtime receipts left executing or uncertain after an interrupted run.
+- Composition: Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews. --yes applies --outcome (default discard): completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. A receipt whose wake is still running (live namespace owner or live recorded PID) is refused. Verify the external outcome first; reconcile never re-runs a wake.
+- JSON body: `dry_run`, `outcome`, `receipts`, `reconciled`, `refused`
+- Examples:
+  - `anx bridge reconcile --as worker --dry-run`
+  - `anx bridge reconcile --as worker --workspace example --yes --outcome failed`
+
+Flags:
+  --as <agent>                 Only receipts of this registered agent.
+  --workspace <id|alias>       Only receipts of this workspace ID or configured alias.
+  --wakeup-id <id>             Only the receipt for this wake.
+  --dry-run                    Preview only; never mutates (the default without --yes).
+  --yes                        Apply --outcome to every listed, settleable receipt.
+  --outcome <completed|failed|discard> Verified outcome to record (default discard).
+
+
+Global flags:
+  Global flags can appear before or after the command path.
+  Examples: anx bridge reconcile ... ; anx --json bridge reconcile ... ; anx bridge reconcile ... --json (last two: JSON envelope on stdout)
   Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>
 ```
 

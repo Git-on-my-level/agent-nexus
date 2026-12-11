@@ -18,3 +18,6 @@ func lockAskBridgeReady(path string) (func(), error) {
 }
 
 func configureAnswerCommand(cmd *exec.Cmd) {}
+
+// Without a portable liveness probe, any recorded PID is treated as running.
+func bridgeProcessAlive(pid int) bool { return pid > 0 }

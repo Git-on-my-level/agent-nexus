@@ -53,7 +53,7 @@ func bridgeAgentSummaries(r hostbridge.Registry, running bool, state *localBridg
 			case !fresh:
 				row["reason"] = "status_stale: the service has not reported recently; run anx bridge doctor"
 			case !ready:
-				row["reason"] = "job_not_ready: run anx bridge doctor"
+				row["reason"] = "job_not_ready: run anx bridge doctor; settle stuck wake receipts with anx bridge reconcile --as " + agent.Name + " --workspace " + w.ID + " --dry-run"
 			}
 			out = append(out, row)
 		}

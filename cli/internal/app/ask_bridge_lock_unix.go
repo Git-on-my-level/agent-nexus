@@ -73,3 +73,13 @@ func configureAnswerCommand(cmd *exec.Cmd) {
 		return err
 	}
 }
+
+// bridgeProcessAlive reports whether pid names a live process. EPERM still
+// means the process exists; only ESRCH proves it is gone.
+func bridgeProcessAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}

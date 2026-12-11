@@ -202,7 +202,7 @@ func commandSideEffectClass(command string) string {
 	}
 	if parts[0] == "bridge" && len(parts) > 1 {
 		switch parts[1] {
-		case "install", "add", "remove", "stop":
+		case "install", "add", "remove", "stop", "reconcile":
 			return "local_operational_write"
 		case "start", "run":
 			return "external_side_effect"

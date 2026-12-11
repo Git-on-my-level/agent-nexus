@@ -189,6 +189,40 @@ Namespace checks include sanitized errors without command values or filenames.
 Executing answer/runtime records report `in_progress` while their namespace's
 consumer lock is held; ownerless execution and uncertain/paused records still
 require reconciliation. Migration retains its stricter safety checks.
+
+### Reconciling stuck wake receipts
+
+A wake interrupted mid-run (crash, reboot, `bridge stop`) leaves its runtime
+receipt `executing` or `uncertain`; status then reports `job_not_ready` and
+doctor's `resume_namespace` check names the exact repair command:
+
+```sh
+anx bridge reconcile --as worker --workspace <workspace-id> --dry-run
+anx bridge reconcile --as worker --workspace <workspace-id> --yes --outcome failed
+```
+
+Without `--yes` the command only lists each stuck receipt (workspace, agent,
+`wakeup_id`, state, age). Verify the external outcome first, then settle with
+`--outcome completed` (the bridge reports the wake complete on its next
+delivery), `failed` (reported as `runtime_failed`) or `discard` (the default: a
+local fence that is never re-run or reported; core's claim expires on its own).
+The original receipt is archived under `runtime-receipts/reconciled/`. A receipt
+whose namespace owner is live or whose recorded bridge PID still runs is refused.
+`--as`, `--workspace` (ID or alias) and `--wakeup-id` narrow the selection.
+
+### Per-thread runtime sessions
+
+For unmodified `claude` and `codex` presets, inbox-thread wakes keep one runtime
+session per `(workspace, agent, inbox thread)` in owner-only
+`~/.config/anx/bridge/wake-sessions.json` (newest 200 kept, atomic writes). The
+first turn inlines the full thread: Claude is pinned with `--session-id <uuid>`;
+Codex runs with `--json` so its `thread_id` can be recorded. Later wakes on the
+same thread resume (`claude -p --resume <id>`, `codex exec --skip-git-repo-check
+--json resume <id> -`) with only the entries after the last one the session saw.
+If the runtime reports the session unknown or expired, the entry is cleared and
+the wake runs once more as a fresh turn with full context. Handoff wakes, wakes
+without an inbox thread and custom `--runtime` argv are unchanged. The file is a
+cache; deleting it only costs one full-context turn per thread.
 Service log lines carry RFC3339 UTC timestamps. Normal SSE reconnect deadlines
 are quiet; real stream/job errors remain logged.
 

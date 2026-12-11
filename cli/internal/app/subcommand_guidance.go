@@ -23,7 +23,7 @@ var apiSubcommandSpec = subcommandSpec{
 
 var bridgeSubcommandSpec = subcommandSpec{
 	command:  "bridge",
-	valid:    []string{"install", "add", "remove", "start", "stop", "status", "doctor", "run"},
+	valid:    []string{"install", "add", "remove", "start", "stop", "status", "doctor", "reconcile", "run"},
 	examples: []string{"anx bridge install", "anx bridge start", "anx bridge status", "anx bridge doctor"},
 }
 
