@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -30,6 +31,8 @@ type wakeSessionHarness struct {
 	home    string
 	log     string
 	expire  string
+	active  string
+	fails   atomic.Int32
 	entries atomic.Int32
 	wakes   int
 }
@@ -51,11 +54,15 @@ func newWakeSessionHarness(t *testing.T, adapter string) (*wakeSessionHarness, h
 	h.entries.Store(1)
 	h.log = filepath.Join(h.root, "invocations")
 	h.expire = filepath.Join(h.root, "expire")
+	h.active = filepath.Join(h.root, "active")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/artifacts/"):
 			fmt.Fprint(w, `{"subject_ref":"card:work","trigger":{"text":"wake"}}`)
 		case r.URL.Path == "/agent-wakeups/claim", r.URL.Path == "/agent-wakeups/complete":
+			fmt.Fprint(w, `{}`)
+		case r.URL.Path == "/agent-wakeups/fail":
+			h.fails.Add(1)
 			fmt.Fprint(w, `{}`)
 		case r.URL.Path == "/inbox/threads/thr-1":
 			n := int(h.entries.Load())
@@ -79,15 +86,22 @@ func newWakeSessionHarness(t *testing.T, adapter string) (*wakeSessionHarness, h
 	}
 	h.cfg = config.Resolved{BaseURL: server.URL, As: "worker", ActorID: "actor", ConfigDir: h.root, AccessToken: "fixture", Timeout: time.Second, Sources: map[string]string{"base_url": "fixture"}}
 	script := filepath.Join(h.root, adapter)
+	// Startup error for an unknown session, and (with the active marker) a
+	// resumed agent that worked, then failed mentioning "thread not found".
 	resumed := `case " $* " in *" --resume "*) resumed=1;; esac`
+	missing := `echo 'Error: No conversation found with session ID: x' >&2`
+	active := `echo 'Looked it up: thread not found in the tracker'; echo 'thread not found' >&2`
 	fresh := ""
 	if adapter == "codex" {
 		resumed = `case " $* " in *" resume "*) resumed=1;; esac`
+		missing = `echo 'Error: thread not found: x' >&2`
+		active = `printf '{"type":"turn.started"}\n{"type":"item.completed","item":{"type":"command_execution"}}\n{"type":"error","message":"thread not found"}\n'; echo 'thread not found' >&2`
 		fresh = `[ -n "$resumed" ] || printf '{"type":"thread.started","thread_id":"thread-%s"}\n{"type":"turn.completed"}\n' "$$"`
 	}
 	body := "#!/bin/sh\nresumed=\n" + resumed + "\n" +
 		"{ printf 'ARGV %s\\n' \"$*\"; cat; printf '\\n=====\\n'; } >> " + integrations.ShellQuote(h.log) + "\n" +
-		"if [ -n \"$resumed\" ] && [ -e " + integrations.ShellQuote(h.expire) + " ]; then echo 'Error: No conversation found with session ID' >&2; exit 1; fi\n" +
+		"if [ -n \"$resumed\" ] && [ -e " + integrations.ShellQuote(h.active) + " ]; then " + active + "; exit 1; fi\n" +
+		"if [ -n \"$resumed\" ] && [ -e " + integrations.ShellQuote(h.expire) + " ]; then " + missing + "; exit 1; fi\n" +
 		fresh + "\nexit 0\n"
 	if e = os.WriteFile(script, []byte(body), 0700); e != nil {
 		t.Fatal(e)
@@ -277,7 +291,143 @@ func TestWakeSessionStorePrunesAndCaptures(t *testing.T) {
 			t.Errorf("capture %q = %q want %q", tc.out, got, tc.want)
 		}
 	}
-	if !wakeSessionMissing(&runtimeExitError{err: fmt.Errorf("exit 1"), tail: "Error: No conversation found with session ID: x"}) || wakeSessionMissing(&runtimeExitError{err: fmt.Errorf("exit 1"), tail: "rate limited"}) || wakeSessionMissing(fmt.Errorf("exec: not found")) {
-		t.Fatal("missing-session classification")
+	exit := func(stderr, stdout string) error {
+		return &runtimeExitError{err: fmt.Errorf("exit 1"), tail: stderr, stderr: stderr, stdout: stdout}
+	}
+	scan := func(out string) *codexResumeScan {
+		c := &codexResumeScan{}
+		_, _ = c.Write([]byte(out))
+		return c
+	}
+	for _, tc := range []struct {
+		name, adapter string
+		err           error
+		codex         *codexResumeScan
+		want          bool
+	}{
+		{"claude startup", "claude", exit("Error: No conversation found with session ID: x", ""), nil, true},
+		{"claude generic phrase", "claude", exit("thread not found", ""), nil, false},
+		{"claude agent output", "claude", exit("No conversation found with session ID: x", "I did some work"), nil, false},
+		{"claude other failure", "claude", exit("rate limited", ""), nil, false},
+		{"not an exit", "claude", fmt.Errorf("exec: not found"), nil, false},
+		{"codex stderr startup", "codex", exit("Error: thread not found: x", ""), scan(""), true},
+		{"codex error event", "codex", exit("", ""), scan(`{"type":"error","message":"no rollout found for thread id x"}` + "\n"), true},
+		{"codex after turn", "codex", exit("thread not found", ""), scan(`{"type":"turn.started"}` + "\n"), false},
+		{"codex after item", "codex", exit("thread not found", ""), scan(`{"type":"item.started","item":{}}` + "\n" + `{"type":"error","message":"thread not found"}` + "\n"), false},
+		{"codex unrelated", "codex", exit("network down", ""), scan(""), false},
+	} {
+		if got := wakeSessionMissing(tc.adapter, tc.err, tc.codex); got != tc.want {
+			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A resumed turn that did work and then failed mentioning "thread not found"
+// is reported as failed; it is never rerun as a fresh turn.
+func TestBridgeWakeSessionNoRerunAfterAgentActivity(t *testing.T) {
+	for _, adapter := range []string{"claude", "codex"} {
+		t.Run(adapter, func(t *testing.T) {
+			h, runtime := newWakeSessionHarness(t, adapter)
+			h.wake(runtime)
+			id := h.session().SessionID
+			if e := os.WriteFile(h.active, nil, 0600); e != nil {
+				t.Fatal(e)
+			}
+			h.entries.Store(2)
+			calls := h.wake(runtime)
+			if len(calls) != 1 || !strings.Contains(calls[0], id) {
+				t.Fatalf("resume reran: %q", calls)
+			}
+			if h.fails.Load() != 1 {
+				t.Fatalf("failed resume not reported: %d", h.fails.Load())
+			}
+			if s := h.session(); s.SessionID != id {
+				t.Fatalf("session replaced %+v", s)
+			}
+		})
+	}
+}
+
+// Sessions rotate to a fresh full-context turn after wakeSessionMaxResumes
+// resumes or wakeSessionMaxAge.
+func TestBridgeWakeSessionRotation(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		entry wakeSessionEntry
+		want  bool
+	}{
+		{wakeSessionEntry{CreatedAt: now.Add(-time.Hour), ResumeCount: wakeSessionMaxResumes - 1}, false},
+		{wakeSessionEntry{CreatedAt: now.Add(-time.Hour), ResumeCount: wakeSessionMaxResumes}, true},
+		{wakeSessionEntry{CreatedAt: now.Add(-wakeSessionMaxAge + time.Minute)}, false},
+		{wakeSessionEntry{CreatedAt: now.Add(-wakeSessionMaxAge)}, true},
+		{wakeSessionEntry{}, true},
+	} {
+		if got := wakeSessionExpired(tc.entry, now); got != tc.want {
+			t.Errorf("%+v: got %v", tc.entry, got)
+		}
+	}
+	if wakeSessionMaxResumes != 12 || wakeSessionMaxAge != 24*time.Hour {
+		t.Fatal("rotation caps changed; update cli/docs/host-bridge.md")
+	}
+
+	h, runtime := newWakeSessionHarness(t, "claude")
+	clock := now
+	h.a.now = func() time.Time { return clock }
+	h.wake(runtime)
+	first := h.session()
+	if first.ResumeCount != 0 || !first.CreatedAt.Equal(now) {
+		t.Fatalf("first %+v", first)
+	}
+	for i := 1; i <= wakeSessionMaxResumes; i++ {
+		calls := h.wake(runtime)
+		if len(calls) != 1 || argvField(t, calls[0], "--resume") != first.SessionID {
+			t.Fatalf("resume %d: %q", i, calls)
+		}
+		if s := h.session(); s.ResumeCount != i || !s.CreatedAt.Equal(now) {
+			t.Fatalf("resume %d stored %+v", i, s)
+		}
+	}
+	calls := h.wake(runtime)
+	if len(calls) != 1 || strings.Contains(calls[0], "--resume") || !strings.Contains(calls[0], "first question about the launch") {
+		t.Fatalf("count rotation %q", calls)
+	}
+	second := h.session()
+	if second.SessionID == first.SessionID || second.ResumeCount != 0 {
+		t.Fatalf("after count rotation %+v", second)
+	}
+	clock = now.Add(wakeSessionMaxAge + time.Minute)
+	calls = h.wake(runtime)
+	if len(calls) != 1 || strings.Contains(calls[0], "--resume") || h.session().SessionID == second.SessionID {
+		t.Fatalf("age rotation %q", calls)
+	}
+}
+
+// The executing receipt names the runtime child and its process group while
+// it runs; both are cleared once the outcome is recorded.
+func TestBridgeWakeRecordsRuntimeProcess(t *testing.T) {
+	h, runtime := newWakeSessionHarness(t, "claude")
+	snapshot := filepath.Join(h.root, "snapshot")
+	script := filepath.Join(h.root, "snap")
+	body := "#!/bin/sh\ncat >/dev/null\nprintf '%s' \"$$\" > " + integrations.ShellQuote(snapshot+".pid") + "\ncat " + integrations.ShellQuote(h.dir) + "/runtime-receipts/*.json > " + integrations.ShellQuote(snapshot) + "\n"
+	if e := os.WriteFile(script, []byte(body), 0700); e != nil {
+		t.Fatal(e)
+	}
+	runtime.Argv = []string{script}
+	item := map[string]any{"wakeup_id": "wake-snap", "target_actor_id": "actor", "delivery_status": "requested", "trigger_text": "ping"}
+	if e := h.a.deliverRuntimeWake(context.Background(), h.cfg, h.dir, runtime, item, nil, 10*time.Second); e != nil {
+		t.Fatal(e)
+	}
+	raw, e := os.ReadFile(snapshot)
+	pidText, _ := os.ReadFile(snapshot + ".pid")
+	var seen runtimeWakeReceipt
+	if e != nil || json.Unmarshal(raw, &seen) != nil || seen.State != "executing" || fmt.Sprint(seen.RuntimePID) != string(pidText) {
+		t.Fatalf("snapshot %s pid %s %v", raw, pidText, e)
+	}
+	if seen.RuntimePGID != bridgeRuntimeGroup(seen.RuntimePID) {
+		t.Fatalf("pgid %+v", seen)
+	}
+	found, _ := stuckRuntimeReceipts(h.dir)
+	if len(found) != 0 {
+		t.Fatalf("receipt left stuck %+v", found)
 	}
 }

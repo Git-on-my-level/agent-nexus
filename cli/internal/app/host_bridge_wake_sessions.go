@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -28,18 +27,23 @@ const (
 	wakeSessionFileName = "wake-sessions.json"
 	wakeSessionLimit    = 200
 	wakeSessionScanMax  = 64 << 10
+	// A resumed session carries its whole transcript into every turn, so
+	// its token cost grows with each resume. Rotate to a fresh full-context
+	// turn after wakeSessionMaxResumes resumes or wakeSessionMaxAge.
+	wakeSessionMaxResumes = 12
+	wakeSessionMaxAge     = 24 * time.Hour
 )
 
 // Session IDs reach argv, so only plain identifiers are accepted.
 var wakeSessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 
-// Output from a runtime that no longer knows a session. Such a resume fails
-// before the agent acts, so retrying as a fresh turn cannot double any work.
-var wakeSessionMissingMarkers = []string{
-	"no conversation found", "conversation not found", "no session found", "session not found",
-	"no saved session", "no rollout found", "thread not found", "session has expired", "session expired",
-	"unknown session", "invalid session id",
-}
+// Startup errors from a runtime that no longer knows a session. They are
+// matched only before any agent activity (see wakeSessionMissing), so a
+// fresh retry can never repeat work a resumed agent already did.
+var (
+	claudeSessionMissingMarkers = []string{"no conversation found with session id"}
+	codexSessionMissingMarkers  = []string{"no saved session", "no rollout found", "session not found", "thread not found", "conversation not found"}
+)
 
 type wakeSessionEntry struct {
 	WorkspaceID   string    `json:"workspace_id"`
@@ -51,6 +55,15 @@ type wakeSessionEntry struct {
 	// LastEventID is the newest thread entry the session has seen; the next
 	// resume prompt carries only entries after it.
 	LastEventID string `json:"last_event_id,omitempty"`
+	// CreatedAt is the session's first turn; ResumeCount counts resumes.
+	CreatedAt   time.Time `json:"created_at"`
+	ResumeCount int       `json:"resume_count"`
+}
+
+// wakeSessionExpired reports a session due for rotation to a fresh turn.
+// An entry without a creation time is treated as expired.
+func wakeSessionExpired(s wakeSessionEntry, now time.Time) bool {
+	return s.ResumeCount >= wakeSessionMaxResumes || s.CreatedAt.IsZero() || now.Sub(s.CreatedAt) >= wakeSessionMaxAge
 }
 
 type wakeSessionFile struct {
@@ -172,15 +185,29 @@ func newWakeSessionUUID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
 
-// wakeSessionMissing reports a resume the runtime rejected because it does
-// not know the session.
-func wakeSessionMissing(err error) bool {
+// wakeSessionMissing reports a resume the runtime rejected at startup
+// because it does not know the session. Any sign the agent ran (Claude
+// stdout, Codex turn/item events) means no retry, whatever it printed.
+func wakeSessionMissing(adapter string, err error, activity *codexResumeScan) bool {
 	var out *runtimeExitError
 	if !errors.As(err, &out) {
 		return false
 	}
-	text := strings.ToLower(out.tail)
-	for _, marker := range wakeSessionMissingMarkers {
+	switch adapter {
+	case "claude":
+		return strings.TrimSpace(out.stdout) == "" && containsAny(out.stderr, claudeSessionMissingMarkers)
+	case "codex":
+		if activity == nil || activity.active {
+			return false
+		}
+		return activity.sessionError || containsAny(out.stderr, codexSessionMissingMarkers)
+	}
+	return false
+}
+
+func containsAny(text string, markers []string) bool {
+	text = strings.ToLower(text)
+	for _, marker := range markers {
 		if strings.Contains(text, marker) {
 			return true
 		}
@@ -188,58 +215,98 @@ func wakeSessionMissing(err error) bool {
 	return false
 }
 
-// wakeSessionCapture scans a Codex JSON event stream for its thread id. It
-// keeps a bounded line buffer and never fails the runtime's write.
-type wakeSessionCapture struct {
-	buf   []byte
-	id    string
-	stop  bool
-	lines int
+// codexResumeScan watches a resumed Codex JSON event stream for agent
+// activity (a started turn or any item) and for a startup error event that
+// names a missing session. It never fails the runtime's write.
+type codexResumeScan struct {
+	lines                      wakeLineScanner
+	active, sessionError, done bool
 }
 
-func (c *wakeSessionCapture) Write(p []byte) (int, error) {
-	if c.stop {
-		return len(p), nil
-	}
-	c.buf = append(c.buf, p...)
-	for !c.stop {
-		i := bytes.IndexByte(c.buf, '\n')
-		if i < 0 {
-			break
-		}
-		line := c.buf[:i]
-		c.buf = c.buf[i+1:]
-		c.scan(line)
-	}
-	if len(c.buf) > wakeSessionScanMax {
-		c.stop, c.buf = true, nil
+func (c *codexResumeScan) Write(p []byte) (int, error) {
+	if !c.done {
+		c.lines.feed(p, c.scan)
 	}
 	return len(p), nil
 }
 
-func (c *wakeSessionCapture) scan(line []byte) {
-	if c.lines++; c.lines > 256 {
-		c.stop = true
-		return
-	}
+func (c *codexResumeScan) scan(line []byte) bool {
 	var event map[string]any
 	if json.Unmarshal(bytes.TrimSpace(line), &event) != nil {
+		return false
+	}
+	kind := firstNonEmpty(anyString(event["type"]), anyString(asMap(event["msg"])["type"]))
+	switch {
+	case kind == "turn.started" || strings.HasPrefix(kind, "item.") || kind == "task_started" || kind == "agent_message":
+		c.active, c.done = true, true
+		return true
+	case kind == "error" || kind == "turn.failed":
+		text := firstNonEmpty(anyString(event["message"]), anyString(asMap(event["error"])["message"]), anyString(asMap(event["msg"])["message"]))
+		c.sessionError = c.sessionError || containsAny(text, codexSessionMissingMarkers)
+	}
+	return false
+}
+
+// wakeLineScanner splits a bounded stream into lines; fn returns true to stop.
+type wakeLineScanner struct {
+	buf   []byte
+	lines int
+	stop  bool
+}
+
+func (l *wakeLineScanner) feed(p []byte, fn func([]byte) bool) {
+	if l.stop {
 		return
+	}
+	l.buf = append(l.buf, p...)
+	for !l.stop {
+		i := bytes.IndexByte(l.buf, '\n')
+		if i < 0 {
+			break
+		}
+		line := l.buf[:i]
+		l.buf = l.buf[i+1:]
+		if l.lines++; l.lines > 256 || fn(line) {
+			l.stop, l.buf = true, nil
+		}
+	}
+	if len(l.buf) > wakeSessionScanMax {
+		l.stop, l.buf = true, nil
+	}
+}
+
+// wakeSessionCapture scans a Codex JSON event stream for its thread id. It
+// keeps a bounded line buffer and never fails the runtime's write.
+type wakeSessionCapture struct {
+	lines wakeLineScanner
+	id    string
+}
+
+func (c *wakeSessionCapture) Write(p []byte) (int, error) {
+	c.lines.feed(p, c.scan)
+	return len(p), nil
+}
+
+func (c *wakeSessionCapture) scan(line []byte) bool {
+	var event map[string]any
+	if json.Unmarshal(bytes.TrimSpace(line), &event) != nil {
+		return false
 	}
 	for _, scope := range []map[string]any{event, asMap(event["msg"])} {
 		for _, field := range []string{"thread_id", "session_id"} {
 			if id := anyString(scope[field]); wakeSessionIDPattern.MatchString(id) {
-				c.id, c.stop, c.buf = id, true, nil
-				return
+				c.id = id
+				return true
 			}
 		}
 	}
+	return false
 }
 
 // SessionID returns the captured id; a trailing unterminated line counts.
 func (c *wakeSessionCapture) SessionID() string {
-	if c.id == "" && !c.stop && len(c.buf) > 0 {
-		c.scan(c.buf)
+	if c.id == "" && !c.lines.stop && len(c.lines.buf) > 0 {
+		c.scan(c.lines.buf)
 	}
 	return c.id
 }
@@ -252,6 +319,7 @@ type wakeTurn struct {
 	store, adapter      string
 	key                 wakeSessionEntry
 	resume              *wakeSessionEntry
+	started             func(pid int)
 }
 
 func (a *App) freshWakePrompt(ctx context.Context, cfg config.Resolved, item map[string]any, plain string) (string, string) {
@@ -272,7 +340,13 @@ func (a *App) prepareWakeTurn(ctx context.Context, cfg config.Resolved, workspac
 		if root, e := a.hostBridgeRoot(); e == nil {
 			t.store, t.adapter = filepath.Join(root, wakeSessionFileName), adapter
 			t.key = wakeSessionEntry{WorkspaceID: firstNonEmpty(workspaceID, cfg.BaseURL), ActorID: cfg.ActorID, InboxThreadID: thread}
-			if s, ok := lookupWakeSession(t.store, t.key); ok && s.Adapter == adapter {
+			s, ok := lookupWakeSession(t.store, t.key)
+			if ok && wakeSessionExpired(s, a.clockNow()) {
+				// Rotate: the next turn starts a fresh session with full context.
+				_ = updateWakeSessions(ctx, t.store, t.key, false)
+				ok = false
+			}
+			if ok && s.Adapter == adapter {
 				t.resume = &s
 				t.prompt, t.last = plain, s.LastEventID
 				if inline, last, err := a.buildWakeContext(ctx, cfg, item, s.LastEventID); err == nil && inline != "" {
@@ -291,17 +365,23 @@ func (a *App) prepareWakeTurn(ctx context.Context, cfg config.Resolved, workspac
 // full context; any other failure is returned unchanged.
 func (a *App) runWakeTurn(ctx context.Context, cfg config.Resolved, r hostbridge.Runtime, t *wakeTurn, packet map[string]any) error {
 	if t.store == "" {
-		return a.launchBridgeRuntimeObserved(ctx, cfg, r, t.prompt, packet, nil)
+		return a.launchBridgeRuntimeObserved(ctx, cfg, r, t.prompt, packet, runtimeLaunchHooks{started: t.started})
 	}
 	if t.resume != nil {
 		resumed := r
 		resumed.Argv = wakeSessionArgv(r.Argv, t.adapter, t.resume.SessionID, true)
-		err := a.launchBridgeRuntimeObserved(ctx, cfg, resumed, t.prompt, packet, nil)
+		hooks := runtimeLaunchHooks{started: t.started}
+		var activity *codexResumeScan
+		if t.adapter == "codex" {
+			activity = &codexResumeScan{}
+			hooks.observe = activity
+		}
+		err := a.launchBridgeRuntimeObserved(ctx, cfg, resumed, t.prompt, packet, hooks)
 		if err == nil {
 			a.saveWakeSession(ctx, t, t.resume.SessionID)
 			return nil
 		}
-		if ctx.Err() != nil || !wakeSessionMissing(err) {
+		if ctx.Err() != nil || !wakeSessionMissing(t.adapter, err, activity) {
 			return err
 		}
 		_ = updateWakeSessions(ctx, t.store, t.key, false)
@@ -321,11 +401,11 @@ func (a *App) runWakeTurn(ctx context.Context, cfg config.Resolved, r hostbridge
 		capture = &wakeSessionCapture{}
 	}
 	fresh.Argv = wakeSessionArgv(r.Argv, t.adapter, id, false)
-	var observe io.Writer
+	hooks := runtimeLaunchHooks{started: t.started}
 	if capture != nil {
-		observe = capture
+		hooks.observe = capture
 	}
-	if err := a.launchBridgeRuntimeObserved(ctx, cfg, fresh, t.prompt, packet, observe); err != nil {
+	if err := a.launchBridgeRuntimeObserved(ctx, cfg, fresh, t.prompt, packet, hooks); err != nil {
 		return err
 	}
 	if capture != nil {
@@ -339,8 +419,13 @@ func (a *App) runWakeTurn(ctx context.Context, cfg config.Resolved, r hostbridge
 
 // A failed cache write never fails a wake that already ran.
 func (a *App) saveWakeSession(ctx context.Context, t *wakeTurn, id string) {
+	now := a.clockNow().UTC()
 	entry := t.key
-	entry.SessionID, entry.Adapter, entry.UpdatedAt, entry.LastEventID = id, t.adapter, a.clockNow().UTC(), t.last
+	entry.SessionID, entry.Adapter, entry.UpdatedAt, entry.LastEventID = id, t.adapter, now, t.last
+	entry.CreatedAt, entry.ResumeCount = now, 0
+	if t.resume != nil && t.resume.SessionID == id {
+		entry.CreatedAt, entry.ResumeCount = t.resume.CreatedAt, t.resume.ResumeCount+1
+	}
 	if e := updateWakeSessions(ctx, t.store, entry, true); e != nil {
 		fmt.Fprintf(a.Stderr, "%s anx bridge: job=wake session cache not saved: %s\n", a.clockNow().UTC().Format(time.RFC3339), sanitizeRuntimeOutput(e.Error()))
 	}

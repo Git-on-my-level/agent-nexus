@@ -9936,7 +9936,7 @@ Local Help: bridge reconcile
 - Kind: `local helper`
 - Side effect class: `local_operational_write`
 - Summary: Inspect and settle wake runtime receipts left executing or uncertain after an interrupted run.
-- Composition: Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews. --yes applies --outcome (default discard): completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. A receipt whose wake is still running (live namespace owner or live recorded PID) is refused. Verify the external outcome first; reconcile never re-runs a wake.
+- Composition: Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews (no flags previews the whole host). --yes needs an explicit --outcome and a target (--as, --workspace or --wakeup-id) or --all: completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. An executing receipt is refused while its recorded runtime process (group) lives, or, when none was recorded, while its bridge process or namespace owner lives; --force settles it anyway once you have confirmed it is idle (PID reuse, a lost final receipt write). Verify the external outcome first; reconcile never re-runs a wake.
 - JSON body: `dry_run`, `outcome`, `receipts`, `reconciled`, `refused`
 - Examples:
   - `anx bridge reconcile --as worker --dry-run`
@@ -9947,8 +9947,10 @@ Flags:
   --workspace <id|alias>       Only receipts of this workspace ID or configured alias.
   --wakeup-id <id>             Only the receipt for this wake.
   --dry-run                    Preview only; never mutates (the default without --yes).
-  --yes                        Apply --outcome to every listed, settleable receipt.
-  --outcome <completed|failed|discard> Verified outcome to record (default discard).
+  --yes                        Apply --outcome to every listed, settleable receipt; needs a target filter or --all.
+  --outcome <completed|failed|discard> Verified outcome to record; required with --yes.
+  --all                        With --yes, apply to every stuck receipt on this host.
+  --force                      With --yes --outcome, settle receipts that still look running once confirmed idle.
 
 
 Global flags:

@@ -24,7 +24,7 @@ import (
 var bridgeReconcileOutcomes = map[string]string{"completed": "delivered", "failed": "failed", "discard": "acknowledged"}
 
 func bridgeReconcileUsage() string {
-	return "anx bridge reconcile [--as <agent>] [--workspace <id|alias>] [--wakeup-id <id>] [--dry-run] [--yes] [--outcome completed|failed|discard]"
+	return "anx bridge reconcile [--as <agent>] [--workspace <id|alias>] [--wakeup-id <id> | --all] [--dry-run | --yes --outcome completed|failed|discard [--force]]"
 }
 
 func init() {
@@ -32,23 +32,25 @@ func init() {
 		Path:        "bridge reconcile",
 		Summary:     "Inspect and settle wake runtime receipts left executing or uncertain after an interrupted run.",
 		JSONShape:   "`dry_run`, `outcome`, `receipts`, `reconciled`, `refused`",
-		Composition: "Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews. --yes applies --outcome (default discard): completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. A receipt whose wake is still running (live namespace owner or live recorded PID) is refused. Verify the external outcome first; reconcile never re-runs a wake.",
+		Composition: "Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews (no flags previews the whole host). --yes needs an explicit --outcome and a target (--as, --workspace or --wakeup-id) or --all: completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. An executing receipt is refused while its recorded runtime process (group) lives, or, when none was recorded, while its bridge process or namespace owner lives; --force settles it anyway once you have confirmed it is idle (PID reuse, a lost final receipt write). Verify the external outcome first; reconcile never re-runs a wake.",
 		Flags: []localHelperFlag{
 			{Name: "--as <agent>", Description: "Only receipts of this registered agent."},
 			{Name: "--workspace <id|alias>", Description: "Only receipts of this workspace ID or configured alias."},
 			{Name: "--wakeup-id <id>", Description: "Only the receipt for this wake."},
 			{Name: "--dry-run", Description: "Preview only; never mutates (the default without --yes)."},
-			{Name: "--yes", Description: "Apply --outcome to every listed, settleable receipt."},
-			{Name: "--outcome <completed|failed|discard>", Description: "Verified outcome to record (default discard)."},
+			{Name: "--yes", Description: "Apply --outcome to every listed, settleable receipt; needs a target filter or --all."},
+			{Name: "--outcome <completed|failed|discard>", Description: "Verified outcome to record; required with --yes."},
+			{Name: "--all", Description: "With --yes, apply to every stuck receipt on this host."},
+			{Name: "--force", Description: "With --yes --outcome, settle receipts that still look running once confirmed idle."},
 		},
 		Examples: []string{"anx bridge reconcile --as worker --dry-run", "anx bridge reconcile --as worker --workspace example --yes --outcome failed"},
 	})
 }
 
 type bridgeReconcileOptions struct {
-	dryRun, yes   bool
-	outcome, wake string
-	as, workspace string
+	dryRun, yes, all, force bool
+	outcome, wake           string
+	as, workspace           string
 }
 
 func parseBridgeReconcileOptions(args []string, cfg config.Resolved) (bridgeReconcileOptions, error) {
@@ -56,8 +58,10 @@ func parseBridgeReconcileOptions(args []string, cfg config.Resolved) (bridgeReco
 	fs := newSilentFlagSet("bridge reconcile")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "Preview only")
 	fs.BoolVar(&o.yes, "yes", false, "Apply the outcome")
-	fs.StringVar(&o.outcome, "outcome", "discard", "completed, failed or discard")
+	fs.StringVar(&o.outcome, "outcome", "", "completed, failed or discard")
 	fs.StringVar(&o.wake, "wakeup-id", "", "Only this wake")
+	fs.BoolVar(&o.all, "all", false, "Apply to every stuck receipt on this host")
+	fs.BoolVar(&o.force, "force", false, "Settle receipts that still look running")
 	if e := fs.Parse(args); e != nil {
 		return o, errnorm.Usage("invalid_flags", e.Error())
 	}
@@ -65,8 +69,25 @@ func parseBridgeReconcileOptions(args []string, cfg config.Resolved) (bridgeReco
 		return o, errnorm.Usage("invalid_args", "usage: "+bridgeReconcileUsage())
 	}
 	o.outcome = strings.ToLower(strings.TrimSpace(o.outcome))
-	if _, ok := bridgeReconcileOutcomes[o.outcome]; !ok {
+	o.wake = strings.TrimSpace(o.wake)
+	if _, ok := bridgeReconcileOutcomes[o.outcome]; o.outcome != "" && !ok {
 		return o, errnorm.Usage("invalid_flags", "--outcome must be completed, failed or discard")
+	}
+	targeted := o.as != "" || o.workspace != "" || o.wake != ""
+	if o.all && targeted {
+		return o, errnorm.Usage("invalid_flags", "--all cannot be combined with --as, --workspace or --wakeup-id")
+	}
+	if o.yes && o.outcome == "" {
+		return o, errnorm.Usage("invalid_flags", "--yes requires an explicit --outcome completed|failed|discard")
+	}
+	if o.yes && !targeted && !o.all {
+		return o, errnorm.Usage("invalid_flags", "--yes requires --as, --workspace or --wakeup-id, or --all for every stuck receipt on this host")
+	}
+	if o.force && !o.yes {
+		return o, errnorm.Usage("invalid_flags", "--force requires --yes --outcome completed|failed|discard")
+	}
+	if o.all && !o.yes {
+		return o, errnorm.Usage("invalid_flags", "--all applies only with --yes; a preview already lists every stuck receipt")
 	}
 	if o.as != "" && !agentNamePattern.MatchString(o.as) {
 		return o, errnorm.Usage("invalid_flags", "--as must name a registered agent")
@@ -74,7 +95,6 @@ func parseBridgeReconcileOptions(args []string, cfg config.Resolved) (bridgeReco
 	if o.dryRun && o.yes {
 		return o, errnorm.Usage("invalid_flags", "--dry-run and --yes are mutually exclusive")
 	}
-	o.wake = strings.TrimSpace(o.wake)
 	return o, nil
 }
 
@@ -128,13 +148,22 @@ func (a *App) reconcileHostBridge(ctx context.Context, args []string, cfg config
 					if s.receipt.PID > 0 {
 						row["pid"] = s.receipt.PID
 					}
-					if reason := runtimeReceiptBusy(s.receipt, live); reason != "" {
-						row["action"], row["refused"] = "refused", reason
-						refused++
-						rows = append(rows, row)
-						continue
+					if s.receipt.RuntimePID > 0 {
+						row["runtime_pid"] = s.receipt.RuntimePID
 					}
-					row["action"] = "would_" + o.outcome
+					if s.receipt.RuntimePGID > 0 {
+						row["runtime_pgid"] = s.receipt.RuntimePGID
+					}
+					if reason := runtimeReceiptBusy(s.receipt, live); reason != "" {
+						if !o.force {
+							row["action"], row["refused"] = "refused", reason
+							refused++
+							rows = append(rows, row)
+							continue
+						}
+						row["forced"] = reason
+					}
+					row["action"] = "would_" + firstNonEmpty(o.outcome, "settle")
 					if apply {
 						if err = settleRuntimeReceipt(s, o.outcome, now); err != nil {
 							return nil, err
@@ -149,6 +178,7 @@ func (a *App) reconcileHostBridge(ctx context.Context, args []string, cfg config
 	}
 	data := map[string]any{"dry_run": !apply, "outcome": o.outcome, "receipts": rows, "reconciled": reconciled, "refused": refused}
 	if !apply && len(rows) > refused {
+		outcome := firstNonEmpty(o.outcome, "<completed|failed|discard>")
 		next := []string{"anx", "bridge", "reconcile"}
 		if o.as != "" {
 			next = append(next, "--as", o.as)
@@ -159,7 +189,10 @@ func (a *App) reconcileHostBridge(ctx context.Context, args []string, cfg config
 		if o.wake != "" {
 			next = append(next, "--wakeup-id", o.wake)
 		}
-		data["next"] = strings.Join(append(next, "--yes", "--outcome", o.outcome), " ")
+		if o.as == "" && o.workspace == "" && o.wake == "" {
+			next = append(next, "--all")
+		}
+		data["next"] = strings.Join(append(next, "--yes", "--outcome", outcome), " ")
 	}
 	return &commandResult{Data: data}, nil
 }
@@ -211,22 +244,36 @@ func stuckRuntimeReceipts(namespace string) ([]stuckRuntimeReceipt, error) {
 	return out, nil
 }
 
-// runtimeReceiptBusy names why an executing receipt may still change. A
-// recorded PID decides: the wake runs while that bridge process lives, even
-// if a restarted service now owns the namespace. A legacy receipt without a
-// PID is busy while any namespace owner is live.
+const reconcileBusyRemedy = "; wait for it to finish or stop the service with anx bridge stop, or once you have confirmed it is idle rerun with --yes --outcome <completed|failed|discard> --force"
+
+// runtimeReceiptBusy names why an executing receipt may still change.
+//   - A recorded runtime child decides: the wake runs while that process
+//     group (or, without one, that PID) lives, even after the bridge that
+//     launched it crashed and restarted. When it is gone but the launching
+//     bridge still lives, the bridge may be writing the final receipt.
+//   - Without a recorded runtime (pre-start or legacy receipt) the wake may
+//     run while its bridge process or any namespace owner lives.
 func runtimeReceiptBusy(r runtimeWakeReceipt, live bool) string {
 	if r.State != "executing" {
 		return ""
 	}
-	if r.PID > 0 {
-		if bridgeProcessAlive(r.PID) {
-			return fmt.Sprintf("wake_running: process %d that started this wake is still running", r.PID)
+	if r.RuntimePID > 0 {
+		if r.RuntimePGID > 0 && bridgeProcessGroupAlive(r.RuntimePGID) {
+			return fmt.Sprintf("wake_running: runtime process group %d is still running", r.RuntimePGID) + reconcileBusyRemedy
+		}
+		if bridgeProcessAlive(r.RuntimePID) {
+			return fmt.Sprintf("wake_running: runtime process %d is still running", r.RuntimePID) + reconcileBusyRemedy
+		}
+		if r.PID > 0 && bridgeProcessAlive(r.PID) {
+			return fmt.Sprintf("wake_finishing: runtime exited but bridge process %d may still record its outcome", r.PID) + reconcileBusyRemedy
 		}
 		return ""
 	}
+	if r.PID > 0 && bridgeProcessAlive(r.PID) {
+		return fmt.Sprintf("wake_running: bridge process %d that started this wake is still running", r.PID) + reconcileBusyRemedy
+	}
 	if live {
-		return "wake_running: the bridge service still owns this namespace; wait for the run or stop the service with anx bridge stop"
+		return "wake_running: the bridge service still owns this namespace and no runtime process was recorded" + reconcileBusyRemedy
 	}
 	return ""
 }
@@ -243,7 +290,7 @@ func settleRuntimeReceipt(s stuckRuntimeReceipt, outcome string, now time.Time) 
 		return e
 	}
 	r := s.receipt
-	r.State, r.PID, r.Failure = bridgeReconcileOutcomes[outcome], 0, ""
+	r.State, r.PID, r.RuntimePID, r.RuntimePGID, r.Failure = bridgeReconcileOutcomes[outcome], 0, 0, 0, ""
 	if outcome == "failed" {
 		r.Failure = runtimeFailedCode
 	}

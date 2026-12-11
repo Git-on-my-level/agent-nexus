@@ -1176,9 +1176,10 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `hosts`, `integrations`
 - Error codes: `invalid_args`, `invalid_flags`, `receipt_unreadable`
 - Output: CLI envelope v2.
-- Agent notes: Local only. Previews without --yes. --outcome completed or failed reports the verified outcome on the wake's next delivery; discard (default) fences it locally. Refuses a wake whose process is still running and never re-runs one.
+- Agent notes: Local only. Previews without --yes. --yes needs an explicit --outcome and --as, --workspace, --wakeup-id or --all; completed or failed reports the verified outcome on the wake's next delivery, discard fences it locally. Refuses while the recorded runtime process group or bridge still runs unless --force after confirming it is idle; never re-runs a wake.
 - Examples:
   - Preview stuck wake receipts for one agent.: `anx bridge reconcile --as worker --dry-run`
+  - Discard every stuck wake receipt on this host.: `anx bridge reconcile --all --yes --outcome discard`
   - Settle a verified failed wake.: `anx bridge reconcile --as worker --workspace example --yes --outcome failed`
 
 ## `bridge.remove`

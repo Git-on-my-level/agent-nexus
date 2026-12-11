@@ -202,13 +202,21 @@ anx bridge reconcile --as worker --workspace <workspace-id> --yes --outcome fail
 ```
 
 Without `--yes` the command only lists each stuck receipt (workspace, agent,
-`wakeup_id`, state, age). Verify the external outcome first, then settle with
-`--outcome completed` (the bridge reports the wake complete on its next
-delivery), `failed` (reported as `runtime_failed`) or `discard` (the default: a
-local fence that is never re-run or reported; core's claim expires on its own).
-The original receipt is archived under `runtime-receipts/reconciled/`. A receipt
-whose namespace owner is live or whose recorded bridge PID still runs is refused.
-`--as`, `--workspace` (ID or alias) and `--wakeup-id` narrow the selection.
+`wakeup_id`, state, age); with no flags it previews the whole host. Verify the
+external outcome first, then settle with `--yes` and an explicit `--outcome`:
+`completed` (the bridge reports the wake complete on its next delivery),
+`failed` (reported as `runtime_failed`) or `discard` (a local fence that is never
+re-run or reported; core's claim expires on its own). `--yes` also needs a target
+(`--as`, `--workspace` ID or alias, `--wakeup-id`) or an explicit `--all`. The
+original receipt is archived under `runtime-receipts/reconciled/`.
+
+Executing receipts record the bridge PID and, once started, the runtime child's
+PID and Unix process group. Reconcile refuses while that runtime group (or PID)
+lives, even after the bridge that launched it crashed and restarted; without a
+recorded runtime it refuses while the launching bridge or a namespace owner
+lives. Each refusal names the remedy: `anx bridge stop`, or, once you have
+confirmed the wake is idle (PID reuse, a lost final receipt write), rerun with
+`--yes --outcome <...> --force`.
 
 ### Per-thread runtime sessions
 
@@ -219,8 +227,15 @@ first turn inlines the full thread: Claude is pinned with `--session-id <uuid>`;
 Codex runs with `--json` so its `thread_id` can be recorded. Later wakes on the
 same thread resume (`claude -p --resume <id>`, `codex exec --skip-git-repo-check
 --json resume <id> -`) with only the entries after the last one the session saw.
-If the runtime reports the session unknown or expired, the entry is cleared and
-the wake runs once more as a fresh turn with full context. Handoff wakes, wakes
+If a resume fails at startup because the runtime does not know the session
+(Claude: no stdout and its `No conversation found with session ID` error;
+Codex: a session-not-found error before any `turn.started` or `item.*` event),
+the entry is cleared and the wake runs once more as a fresh turn with full
+context. A resumed turn that showed any agent activity is never rerun, whatever
+it printed. A resumed session replays its whole transcript into every turn, so
+its token cost grows with each resume: after 12 resumes or 24 hours the entry
+rotates to a fresh full-context turn, trading one larger prompt for a bounded
+transcript. Handoff wakes, wakes
 without an inbox thread and custom `--runtime` argv are unchanged. The file is a
 cache; deleting it only costs one full-context turn per thread.
 Service log lines carry RFC3339 UTC timestamps. Normal SSE reconnect deadlines

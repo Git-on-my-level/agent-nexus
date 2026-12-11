@@ -123,7 +123,7 @@ func TestBridgeReconcileDryRunMutatesNothing(t *testing.T) {
 		if age, _ := row["age_seconds"].(float64); age < 3600 {
 			t.Fatalf("age %v", row)
 		}
-		if !strings.Contains(anyString(out["next"]), "anx bridge reconcile --yes --outcome") {
+		if !strings.Contains(anyString(out["next"]), "anx bridge reconcile --all --yes --outcome") {
 			t.Fatalf("next %v", out["next"])
 		}
 	}
@@ -174,7 +174,7 @@ func TestBridgeReconcileRestoresResumeNamespace(t *testing.T) {
 		t.Fatalf("archive %v %v", archived, e)
 	}
 	// Settled receipts are not listed again.
-	if out := f.run(0, "--yes"); len(asSlice(out["receipts"])) != 0 {
+	if out := f.run(0, "--dry-run"); len(asSlice(out["receipts"])) != 0 {
 		t.Fatalf("settled receipt relisted %v", out)
 	}
 }
@@ -183,7 +183,7 @@ func TestBridgeReconcileRefusesRunningWake(t *testing.T) {
 	f := newReconcileFixture(t)
 	running := f.receipt("ws-a/worker", "wake-running", runtimeWakeReceipt{State: "executing", PID: os.Getpid()})
 	stuck := f.receipt("ws-a/helper", "wake-stuck", runtimeWakeReceipt{State: "executing"})
-	out := f.run(0, "--workspace", "ws-a", "--yes")
+	out := f.run(0, "--workspace", "ws-a", "--yes", "--outcome", "discard")
 	if out["reconciled"] != float64(1) || out["refused"] != float64(1) {
 		t.Fatalf("result %v", out)
 	}
@@ -207,7 +207,7 @@ func TestBridgeReconcileRefusesRunningWake(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer unlock()
-	if out = f.run(0, "--workspace", "ws-b", "--yes"); out["refused"] != float64(1) || out["reconciled"] != float64(0) {
+	if out = f.run(0, "--workspace", "ws-b", "--yes", "--outcome", "discard"); out["refused"] != float64(1) || out["reconciled"] != float64(0) {
 		t.Fatalf("live owner %v", out)
 	}
 	if r := readReceipt(t, path); r.State != "executing" {
@@ -256,7 +256,7 @@ func TestBridgeReconcileFiltersByAgentAndWorkspace(t *testing.T) {
 		}
 	}
 	// Applying a filtered reconcile leaves other registrations untouched.
-	f.run(0, "--as", "worker", "--workspace", "ws-b", "--yes")
+	f.run(0, "--as", "worker", "--workspace", "ws-b", "--yes", "--outcome", "discard")
 	if left := wakes(f.run(0, "--dry-run")); left != "wake-a-worker,wake-a-helper" && left != "wake-a-helper,wake-a-worker" {
 		t.Fatalf("remaining %q", left)
 	}
@@ -264,7 +264,13 @@ func TestBridgeReconcileFiltersByAgentAndWorkspace(t *testing.T) {
 
 func TestBridgeReconcileUsageErrors(t *testing.T) {
 	f := newReconcileFixture(t)
-	for _, args := range [][]string{{"--outcome", "maybe"}, {"--dry-run", "--yes"}, {"extra"}, {"--bogus"}} {
+	for _, args := range [][]string{
+		{"--outcome", "maybe"}, {"--dry-run", "--yes"}, {"extra"}, {"--bogus"},
+		// --yes never defaults the outcome or the target.
+		{"--as", "worker", "--yes"}, {"--yes", "--outcome", "discard"},
+		{"--all", "--as", "worker", "--yes", "--outcome", "discard"}, {"--all"},
+		{"--force"}, {"--as", "worker", "--force", "--outcome", "discard"},
+	} {
 		f.out.Reset()
 		if code := f.app.Run(append([]string{"--json", "bridge", "reconcile"}, args...)); code != 2 {
 			t.Errorf("%v exit=%d: %s", args, code, f.read())
@@ -272,8 +278,8 @@ func TestBridgeReconcileUsageErrors(t *testing.T) {
 	}
 }
 
-// A restarted service owns the namespace, but the bridge process recorded on
-// the receipt is gone, so the stale wake can be settled without stopping it.
+// A restarted service owns the namespace, but the recorded runtime and the
+// bridge that launched it are gone, so the stale wake can be settled.
 func TestBridgeReconcileSettlesDeadPIDUnderLiveService(t *testing.T) {
 	f := newReconcileFixture(t)
 	done := exec.Command("true")
@@ -285,14 +291,19 @@ func TestBridgeReconcileSettlesDeadPIDUnderLiveService(t *testing.T) {
 		t.Skip("finished pid reused")
 	}
 	dir := f.dirs["ws-a/worker"]
-	path := f.receipt("ws-a/worker", "wake-crashed", runtimeWakeReceipt{State: "executing", PID: dead})
+	// Without a recorded runtime, a live namespace owner still refuses.
+	legacy := f.receipt("ws-a/worker", "wake-prestart", runtimeWakeReceipt{State: "executing", PID: dead})
+	path := f.receipt("ws-a/worker", "wake-crashed", runtimeWakeReceipt{State: "executing", PID: dead, RuntimePID: dead, RuntimePGID: dead})
 	unlock, e := lockAskBridge(filepath.Join(dir, "consumer.lock"))
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer unlock()
-	if out := f.run(0, "--as", "worker", "--workspace", "ws-a", "--yes", "--outcome", "failed"); out["reconciled"] != float64(1) || out["refused"] != float64(0) {
+	if out := f.run(0, "--as", "worker", "--workspace", "ws-a", "--yes", "--outcome", "failed"); out["reconciled"] != float64(1) || out["refused"] != float64(1) {
 		t.Fatalf("result %v", out)
+	}
+	if r := readReceipt(t, legacy); r.State != "executing" {
+		t.Fatalf("pre-start receipt settled under a live owner %+v", r)
 	}
 	if r := readReceipt(t, path); r.State != "failed" || r.Failure != runtimeFailedCode {
 		t.Fatalf("receipt %+v", r)
@@ -315,5 +326,48 @@ func TestBridgeWakeInterruptionRecordsUncertainReceipt(t *testing.T) {
 	found, e := stuckRuntimeReceipts(h.dir)
 	if e != nil || len(found) != 1 || found[0].receipt.State != "uncertain" || found[0].receipt.PID != 0 || found[0].receipt.Wake != "wake-slow" {
 		t.Fatalf("receipts %+v %v", found, e)
+	}
+}
+
+// A live runtime process group refuses even after its bridge died; --force
+// settles it once the operator has confirmed it is idle.
+func TestBridgeReconcileChecksRuntimeProcessGroup(t *testing.T) {
+	f := newReconcileFixture(t)
+	child := exec.CommandContext(context.Background(), "sleep", "30")
+	configureAnswerCommand(child)
+	if e := child.Start(); e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() })
+	done := exec.Command("true")
+	if e := done.Run(); e != nil || bridgeProcessAlive(done.Process.Pid) {
+		t.Skip("no dead bridge pid: ", e)
+	}
+	pid := child.Process.Pid
+	path := f.receipt("ws-a/worker", "wake-live-runtime", runtimeWakeReceipt{State: "executing", PID: done.Process.Pid, RuntimePID: pid, RuntimePGID: bridgeRuntimeGroup(pid)})
+	out := f.run(0, "--wakeup-id", "wake-live-runtime", "--yes", "--outcome", "failed")
+	row := asMap(asSlice(out["receipts"])[0])
+	reason := anyString(row["refused"])
+	if out["refused"] != float64(1) || !strings.HasPrefix(reason, "wake_running: runtime process") || !strings.Contains(reason, "anx bridge stop") || !strings.Contains(reason, "--force") || row["runtime_pid"] != float64(pid) {
+		t.Fatalf("live runtime %v", out)
+	}
+	if r := readReceipt(t, path); r.State != "executing" {
+		t.Fatalf("live runtime receipt changed %+v", r)
+	}
+	out = f.run(0, "--wakeup-id", "wake-live-runtime", "--yes", "--outcome", "failed", "--force")
+	if out["reconciled"] != float64(1) || !strings.HasPrefix(anyString(asMap(asSlice(out["receipts"])[0])["forced"]), "wake_running") {
+		t.Fatalf("forced %v", out)
+	}
+	if r := readReceipt(t, path); r.State != "failed" || r.RuntimePID != 0 || r.RuntimePGID != 0 {
+		t.Fatalf("forced receipt %+v", r)
+	}
+}
+
+func TestBridgeReconcileBusyMessagesNameRemedies(t *testing.T) {
+	for _, r := range []runtimeWakeReceipt{{State: "executing", PID: os.Getpid()}, {State: "executing"}} {
+		reason := runtimeReceiptBusy(r, true)
+		if !strings.Contains(reason, "anx bridge stop") || !strings.Contains(reason, "--yes --outcome <completed|failed|discard> --force") {
+			t.Fatalf("reason %q", reason)
+		}
 	}
 }

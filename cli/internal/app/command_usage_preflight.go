@@ -51,7 +51,7 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 			for _, key := range []string{"outcome", "wakeup-id"} {
 				flags[key] = preflightFlagSpec{kind: preflightFlagString}
 			}
-			for _, key := range []string{"dry-run", "yes"} {
+			for _, key := range []string{"dry-run", "yes", "all", "force"} {
 				flags[key] = preflightFlagSpec{kind: preflightFlagBool}
 			}
 		case "start", "stop", "status", "doctor":

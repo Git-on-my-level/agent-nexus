@@ -1124,6 +1124,10 @@ var CommandRegistry = []CommandSpec{
 				Command: "anx bridge reconcile --as worker --dry-run",
 			},
 			{
+				Title:   "Discard every stuck wake receipt on this host.",
+				Command: "anx bridge reconcile --all --yes --outcome discard",
+			},
+			{
 				Title:   "Settle a verified failed wake.",
 				Command: "anx bridge reconcile --as worker --workspace example --yes --outcome failed",
 			},

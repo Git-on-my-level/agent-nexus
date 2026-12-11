@@ -5159,11 +5159,15 @@
       ],
       "stability": "beta",
       "surface": "utility",
-      "agent_notes": "Local only. Previews without --yes. --outcome completed or failed reports the verified outcome on the wake's next delivery; discard (default) fences it locally. Refuses a wake whose process is still running and never re-runs one.",
+      "agent_notes": "Local only. Previews without --yes. --yes needs an explicit --outcome and --as, --workspace, --wakeup-id or --all; completed or failed reports the verified outcome on the wake's next delivery, discard fences it locally. Refuses while the recorded runtime process group or bridge still runs unless --force after confirming it is idle; never re-runs a wake.",
       "examples": [
         {
           "title": "Preview stuck wake receipts for one agent.",
           "command": "anx bridge reconcile --as worker --dry-run"
+        },
+        {
+          "title": "Discard every stuck wake receipt on this host.",
+          "command": "anx bridge reconcile --all --yes --outcome discard"
         },
         {
           "title": "Settle a verified failed wake.",

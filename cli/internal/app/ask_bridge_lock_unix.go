@@ -83,3 +83,16 @@ func bridgeProcessAlive(pid int) bool {
 	err := syscall.Kill(pid, 0)
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
+
+// Wake runtimes start in their own process group (configureAnswerCommand),
+// so the group id is the child's PID.
+func bridgeRuntimeGroup(pid int) int { return pid }
+
+// bridgeProcessGroupAlive reports whether any process in group pgid lives.
+func bridgeProcessGroupAlive(pgid int) bool {
+	if pgid <= 0 {
+		return false
+	}
+	err := syscall.Kill(-pgid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
