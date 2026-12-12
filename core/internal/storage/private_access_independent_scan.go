@@ -305,6 +305,9 @@ func (cursor privateAccessCursor) scanTable(ctx context.Context, tx *sql.Tx, tab
 		return cursor.save(ctx, tx, end, nil)
 	}
 	for _, input := range table.inputs {
+		if privateAccessScanSkipsInput(table.name, input) {
+			continue
+		}
 		if err := scanPrivateAccessInput(ctx, tx, table.name, input, page); err != nil {
 			return err
 		}
@@ -346,14 +349,7 @@ func scanPrivateAccessInput(ctx context.Context, tx *sql.Tx, table string, input
 	}
 	// Compile one matcher per page. Only rows with old or new matches need
 	// the write program and a possible fixed-point update.
-	const key = "v.source_id"
-	source := "SELECT DISTINCT CAST(" + input.expression("page") + " AS TEXT) source_id FROM " + table +
-		" page WHERE " + where + input.typeGuard("page") + privateAccessScanContributorGuard(table, input)
-	query := `WITH page_ids(source_id) AS MATERIALIZED (` + source + `)
-SELECT source_id FROM page_ids v WHERE source_id IS NOT NULL AND (
-EXISTS(SELECT 1 FROM ra_private_matches WHERE source_kind='` + input.kind + `' AND source_id=` + key + `)
-OR EXISTS(SELECT 1 FROM (` + privateAccessScanMatchQuery(input.kind, key) + `)))`
-	ids, err := privateAccessScanStrings(ctx, tx, query, args...)
+	ids, err := privateAccessScanStrings(ctx, tx, privateAccessScanInputQuery(table, input, where), args...)
 	if err != nil {
 		return fmt.Errorf("find private access matches in %s: %w", table, err)
 	}
@@ -363,6 +359,17 @@ OR EXISTS(SELECT 1 FROM (` + privateAccessScanMatchQuery(input.kind, key) + `)))
 		}
 	}
 	return nil
+}
+
+func privateAccessScanInputQuery(table string, input privateAccessMatchInput, where string) string {
+	const key = "v.source_id"
+	source := "SELECT DISTINCT CAST(" + input.expression("page") + " AS TEXT) source_id FROM " + table +
+		" page WHERE " + where + input.typeGuard("page") + privateAccessScanFirstRevisionGuard(table, input) +
+		privateAccessScanContributorGuard(table, input)
+	return `WITH page_ids(source_id) AS MATERIALIZED (` + source + `)
+SELECT source_id FROM page_ids v WHERE source_id IS NOT NULL AND (
+EXISTS(SELECT 1 FROM ra_private_matches WHERE source_kind='` + input.kind + `' AND source_id=` + key + `)
+OR EXISTS(SELECT 1 FROM (` + privateAccessScanMatchQuery(input.kind, key) + `)))`
 }
 
 func privateAccessScanStrings(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]string, error) {
