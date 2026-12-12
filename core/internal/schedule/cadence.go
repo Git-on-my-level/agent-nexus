@@ -255,17 +255,20 @@ func parseCronField(field string, minValue int, maxValue int, mapSevenToZero boo
 			rangeEnd = value
 		}
 
-		for number := rangeStart; number <= rangeEnd; number += step {
-			if number < minValue || number > maxValue {
-				return cronField{}, fmt.Errorf("value %d outside allowed range %d-%d", number, minValue, maxValue)
-			}
+		if rangeStart < minValue || rangeEnd > maxValue {
+			return cronField{}, fmt.Errorf("token %q outside allowed range %d-%d", token, minValue, maxValue)
+		}
 
+		for number := rangeStart; ; number += step {
 			normalized := number
 			if mapSevenToZero && normalized == 7 {
 				normalized = 0
 			}
 
 			result.allowed[normalized] = struct{}{}
+			if step > rangeEnd-number {
+				break
+			}
 		}
 	}
 

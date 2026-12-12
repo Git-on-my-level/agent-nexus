@@ -26,10 +26,6 @@ func ReadEvent(reader *bufio.Reader) (Event, error) {
 		line, err := reader.ReadString('\n')
 		if err != nil {
 			if err == io.EOF {
-				if hasAnyField {
-					event.Data = strings.Join(dataLines, "\n")
-					return event, nil
-				}
 				return Event{}, io.EOF
 			}
 			return Event{}, fmt.Errorf("read sse line: %w", err)
