@@ -10,15 +10,13 @@
     draftProblem,
     promoteErrorCopy,
     promotedCopy,
-    rulingRequest,
   } from "$lib/promoteRuling.js";
   import {
     applyRestoredPromoteDraft,
-    clearConfirmedPromoteDraft,
     loadPromoteDraft,
-    nextPromoteKey,
     promoteSnapshot,
     savePromoteDraft,
+    startPromoteSubmission,
   } from "$lib/promoteRulingDraft.js";
   import InlineAlert from "$lib/components/InlineAlert.svelte";
   import Callout from "$lib/components/page/Callout.svelte";
@@ -118,27 +116,25 @@
       return;
     }
     const scope = get(localWorkScope);
-    const epoch = localWorkEpoch(scope);
-    const { key, bodyKey } = nextPromoteKey(draft, pendingKey, pendingBody);
-    pendingKey = key;
-    pendingBody = bodyKey;
-    const submitted = promoteSnapshot(draft, {
-      idempotencyKey: key,
-      bodyKey,
-    });
-    saving = true;
     failure = "";
+    // Freeze the wire body and key before the first await; later edits to
+    // the bound inputs become a fresh draft and never touch this request.
+    const { submission, done } = startPromoteSubmission({
+      scope,
+      epoch: localWorkEpoch(scope),
+      draft,
+      pendingKey,
+      pendingBody,
+      send: (body) => client.createStandingRuling(body),
+      alive: () => alive,
+    });
+    pendingKey = submission.key;
+    pendingBody = submission.bodyKey;
+    saving = true;
     try {
-      await savePromoteDraft(scope, draft.askRef, submitted, epoch, {
-        required: true,
-      });
-      if (!alive) return;
-      const result = await client.createStandingRuling(
-        rulingRequest(draft, key),
-      );
-      await clearConfirmedPromoteDraft(scope, draft.askRef, submitted, epoch);
-      if (!alive) return;
-      saved = promotedCopy(result?.ruling, draft);
+      const { result, aborted } = await done;
+      if (aborted || !alive) return;
+      saved = promotedCopy(result?.ruling, submission.draft);
     } catch (error) {
       if (!alive) return;
       failure = promoteErrorCopy(error);

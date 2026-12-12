@@ -4,6 +4,12 @@
   import HostTag from "$lib/components/page/HostTag.svelte";
   import { parseAgentIdentity } from "$lib/agentIdentity.js";
   import {
+    decisionNote,
+    draftExcerpt,
+    isDraftDetached,
+    setDraftDetached,
+  } from "$lib/decisionDraftNote.svelte.js";
+  import {
     echoesSubject,
     initials,
     isOpenProposal,
@@ -98,6 +104,12 @@
   const refHref = $derived(
     links.subject ? (ref) => links.subject(ref, workspaceKey) : null,
   );
+  // A reply draft on this thread rides along with a pick as its note; say so
+  // before the click, and let the reader send the choice alone instead.
+  const draftText = $derived(String(store.drafts[rowKey] ?? "").trim());
+  const draftDetached = $derived(isDraftDetached(rowKey, entry.id));
+  const excerpt = $derived(draftExcerpt(draftText));
+  const note = () => decisionNote(rowKey, entry.id, store.drafts[rowKey]);
   let expanded = $state(false);
   let ownOptions = $state(null);
   // Only the open proposal drives the jump chip and number-key guard.
@@ -115,7 +127,7 @@
       entry,
       index,
       options[index],
-      store.drafts[rowKey] ?? "",
+      note(),
     );
   }
 
@@ -141,7 +153,7 @@
       entry,
       handoff.index,
       handoff,
-      store.drafts[rowKey] ?? "",
+      note(),
       { handoffActorId: id, handoffName: name },
     );
   }
@@ -292,6 +304,39 @@
           </button>
         {/each}
       </div>
+    {/if}
+    {#if open && options.length && draftText}
+      <p
+        class="decision-draft"
+        class:is-detached={draftDetached}
+        data-decision-draft={draftDetached ? "detached" : "attached"}
+      >
+        <Icon name={draftDetached ? "reply" : "comment"} />
+        {#if draftDetached}
+          <span class="decision-draft-text"
+            >Your draft stays in the reply box</span
+          >
+          <button
+            type="button"
+            class="decision-draft-action"
+            onclick={() => setDraftDetached(rowKey, entry.id, false)}
+            data-decision-draft-attach>Attach</button
+          >
+        {:else}
+          <span class="decision-draft-text"
+            ><b>Includes your draft</b><span class="sep">·</span><q
+              data-decision-draft-excerpt>{excerpt}</q
+            ></span
+          >
+          <button
+            type="button"
+            class="decision-draft-action"
+            onclick={() => setDraftDetached(rowKey, entry.id, true)}
+            aria-label="Detach your draft and send the choice alone"
+            data-decision-draft-detach>Detach</button
+          >
+        {/if}
+      </p>
     {/if}
     {#if handoffOpen}
       <HandoffPicker
