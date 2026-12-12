@@ -223,6 +223,18 @@ func TestHostBridgeRoutesOrdinaryWakeAgainstCore(t *testing.T) {
 		t.Fatal(string(raw), e)
 	}
 	waitFor("no durable completion", func() bool {
+		shards, _ := filepath.Glob(filepath.Join(h.homeDir, ".config", "anx", "answer-resumes", "*", "runtime-terminal", "*"))
+		for _, p := range shards {
+			raw, _ := os.ReadFile(p)
+			var set map[string]bool
+			if json.Unmarshal(raw, &set) == nil {
+				for _, ok := range set {
+					if ok {
+						return true
+					}
+				}
+			}
+		}
 		files, _ := filepath.Glob(filepath.Join(h.homeDir, ".config", "anx", "answer-resumes", "*", "runtime-receipts", "*.json"))
 		for _, p := range files {
 			raw, _ := os.ReadFile(p)
