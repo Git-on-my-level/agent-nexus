@@ -25,7 +25,7 @@ func TestHostBridgeFencesEveryExecutedResumeRoot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	a := newTestApp(t)
-	if e = a.consumeHostWakes(ctx, config.Resolved{}, hostbridge.Agent{RegistryDirs: []string{first, second}}, nil); e == nil {
+	if e = a.serveHostWakes(ctx, config.Resolved{}, hostbridge.Workspace{}, hostbridge.Agent{RegistryDirs: []string{first, second}}, nil, nil); e == nil {
 		t.Fatal("host overlapped legacy on second root")
 	}
 	// Failure must release all partial acquisitions, regardless of path order.
@@ -117,4 +117,23 @@ func TestHostBridgeDoctorDistinguishesLiveAndStaleExecution(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCheck(false, "")
+}
+
+func TestRollbackConsumerChecksLegacyRuntimeUncertainty(t *testing.T) {
+	w := hostbridge.Workspace{BaseURL: "http://fixture.test"}
+	dir := filepath.Join(t.TempDir(), hostbridge.Namespace(w.BaseURL, "actor"))
+	agent := hostbridge.Agent{ActorID: "actor", Jobs: map[string]bool{"answers": true}, RegistryDirs: []string{dir}}
+	path := filepath.Join(dir, "runtime-receipts", "legacy.json")
+	for _, state := range []string{"executing", "uncertain"} {
+		if err := integrations.PrivateWrite(path, integrations.JSON(runtimeWakeReceipt{Wake: "legacy", Instance: "old", State: state})); err != nil {
+			t.Fatal(err)
+		}
+		err := newTestApp(t).serveHostWakes(context.Background(), config.Resolved{}, w, agent, nil, nil)
+		if err == nil || !strings.Contains(err.Error(), "runtime outcome uncertain") {
+			t.Fatalf("rollback admitted %s: %v", state, err)
+		}
+		if askBridgeLockState(filepath.Join(dir, "consumer.lock")) != answerBridgeAbsent {
+			t.Fatal("rollback retained failed admission")
+		}
+	}
 }

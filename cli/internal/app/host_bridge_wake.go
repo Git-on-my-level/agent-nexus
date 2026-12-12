@@ -101,7 +101,7 @@ func (a *App) deliverFencedRuntimeWake(ctx context.Context, cfg config.Resolved,
 			writeCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 			defer cancel()
 		}
-		if err := admission.check(writeCtx, dir); err != nil {
+		if err := admission.checkBeforeWrite(writeCtx, dir, path, prior); err != nil {
 			return err
 		}
 		unlock, err := lockRuntimeReceipt(writeCtx, path, prior)

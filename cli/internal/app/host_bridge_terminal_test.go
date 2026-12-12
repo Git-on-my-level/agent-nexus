@@ -295,3 +295,46 @@ func TestRuntimeAdmissionRetainsNewAcknowledgement(t *testing.T) {
 		t.Fatal("missing receipt history treated as a new namespace")
 	}
 }
+
+func TestRuntimeAdmissionFinishesAcrossConcurrentSettlement(t *testing.T) {
+	h, r := newWakeSessionHarness(t, "claude")
+	release, err := lockResumeRoots([]string{h.dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx := context.Background()
+	other := filepath.Join(h.dir, "runtime-receipts", "other.json")
+	handoff := runtimeWakeReceipt{Wake: "handoff-other", Instance: "old", State: "uncertain"}
+	if err = integrations.PrivateWrite(other, integrations.JSON(handoff)); err != nil {
+		t.Fatal(err)
+	}
+	handoff.State = "acknowledged"
+	settled := filepath.Join(h.dir, "settlement.tmp")
+	if err = integrations.PrivateWrite(settled, integrations.JSON(handoff)); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate the atomic publication made by a concurrent reconcile, after
+	// this runtime has received its prompt but before it reports completion.
+	script := filepath.Join(h.root, "settle")
+	body := "#!/bin/sh\ncat >/dev/null\nmv " + integrations.ShellQuote(settled) + " " + integrations.ShellQuote(other) + "\n"
+	if err = os.WriteFile(script, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	r.Argv = []string{script}
+	a := make(runtimeAdmission)
+	if err = a.check(ctx, h.dir); err != nil {
+		t.Fatal(err)
+	}
+	item := map[string]any{"wakeup_id": "ordinary", "target_actor_id": "actor", "delivery_status": "requested", "trigger_text": "ping"}
+	if err = h.a.deliverFencedRuntimeWake(ctx, h.cfg, h.dir, r, item, nil, 10*time.Second, a); err != nil {
+		t.Fatal(err)
+	}
+	if readReceipt(t, other).State != "acknowledged" {
+		t.Fatal("concurrent publication did not run")
+	}
+	path := filepath.Join(h.dir, "runtime-receipts", integrations.Digest(h.cfg.BaseURL+"\x00"+h.cfg.ActorID+"\x00ordinary")+".json")
+	if got := readReceipt(t, path); got.State != "acknowledged" {
+		t.Fatalf("lost runtime outcome: %+v", got)
+	}
+}

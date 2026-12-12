@@ -29,19 +29,6 @@ var errWakeStreamOpen = errors.New("wake stream open failed")
 func (a *App) consumeAskWakes(ctx context.Context, cfg config.Resolved, dir string, maxAttempts int, timeout time.Duration) error {
 	return a.consumeRegisteredWakes(ctx, cfg, []string{dir}, maxAttempts, timeout, true, nil, nil, nil)
 }
-func (a *App) consumeHostWakes(ctx context.Context, cfg config.Resolved, agent hostbridge.Agent, executors chan struct{}) error {
-	if len(agent.RegistryDirs) == 0 {
-		return fmt.Errorf("missing registered namespace")
-	}
-	// Both the host service and rollback executors use this namespace fence.
-	// A second consumer must never execute the same retained command concurrently.
-	unlock, err := lockResumeRoots(agent.RegistryDirs)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	return a.consumeFencedWakes(ctx, cfg, agent, executors, nil)
-}
 func (a *App) consumeFencedWakes(ctx context.Context, cfg config.Resolved, agent hostbridge.Agent, executors chan struct{}, admission runtimeAdmission) error {
 	runtime := agent.Runtime
 	if !agent.Jobs["wake"] {

@@ -502,8 +502,11 @@ func (a *App) serveHostWakes(ctx context.Context, cfg config.Resolved, w hostbri
 		return err
 	}
 	defer unlock()
+	// The rollback consumer has no health publisher and never runs a
+	// runtime, but it must respect uncertainty in the preserved namespace.
+	rollback := health == nil
 	var admission runtimeAdmission
-	if agent.Jobs["wake"] {
+	if agent.Jobs["wake"] || rollback {
 		admission = make(runtimeAdmission)
 	}
 	for {
@@ -515,8 +518,10 @@ func (a *App) serveHostWakes(ctx context.Context, cfg config.Resolved, w hostbri
 				return err
 			}
 		}
-		health.set(w, agent, "answers", agent.Jobs["answers"])
-		health.set(w, agent, "wake", agent.Jobs["wake"])
+		if !rollback {
+			health.set(w, agent, "answers", agent.Jobs["answers"])
+			health.set(w, agent, "wake", agent.Jobs["wake"])
+		}
 		err = a.consumeFencedWakes(ctx, cfg, agent, executors, admission)
 		if admission == nil {
 			return bridgeWakeResult(err)

@@ -129,15 +129,20 @@ func walkRuntimeReceipts(namespace string, visit func(string, runtimeWakeReceipt
 }
 
 func inspectRuntimeReceipts(dir string, live, dispatch bool) (bool, error) {
-	return inspectRuntimeReceiptsContext(context.Background(), dir, live, dispatch)
+	return inspectRuntimeReceiptsContext(context.Background(), dir, live, dispatch, "", runtimeWakeReceipt{})
 }
-func inspectRuntimeReceiptsContext(ctx context.Context, dir string, live, dispatch bool) (bool, error) {
+func inspectRuntimeReceiptsContext(ctx context.Context, dir string, live, dispatch bool, ownPath string, prior runtimeWakeReceipt) (bool, error) {
 	inProgress := false
-	err := walkRuntimeReceipts(dir, func(_ string, r runtimeWakeReceipt) error {
+	err := walkRuntimeReceipts(dir, func(path string, r runtimeWakeReceipt) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if r.State != "executing" && r.State != "uncertain" {
+			return nil
+		}
+		// Another wake can be reconciled while our child is running. Only
+		// this exact in-flight publication can finish across that rescan.
+		if path == ownPath && r.State == "executing" && r == prior {
 			return nil
 		}
 		if dispatch && strings.HasPrefix(r.Wake, "handoff-") {
@@ -160,6 +165,10 @@ type runtimeAdmission map[string]receiptStamp
 type receiptStamp struct{ lock, receipts os.FileInfo }
 
 func (a runtimeAdmission) check(ctx context.Context, dir string) error {
+	return a.checkBeforeWrite(ctx, dir, "", runtimeWakeReceipt{})
+}
+
+func (a runtimeAdmission) checkBeforeWrite(ctx context.Context, dir, ownPath string, prior runtimeWakeReceipt) error {
 	if a == nil {
 		return nil
 	}
@@ -193,7 +202,7 @@ func (a runtimeAdmission) check(ctx context.Context, dir string) error {
 	if ok && info.ModTime().Equal(prev.receipts.ModTime()) {
 		return nil
 	}
-	if _, err = inspectRuntimeReceiptsContext(ctx, dir, false, true); err != nil {
+	if _, err = inspectRuntimeReceiptsContext(ctx, dir, false, true, ownPath, prior); err != nil {
 		return err
 	}
 	after, err := os.Lstat(root)

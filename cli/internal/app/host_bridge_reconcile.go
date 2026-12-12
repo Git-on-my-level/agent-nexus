@@ -31,7 +31,7 @@ func init() {
 		Path:        "bridge reconcile",
 		Summary:     "Inspect and settle wake runtime receipts left executing or uncertain after an interrupted run.",
 		JSONShape:   "`dry_run`, `outcome`, `receipts`, `reconciled`, `refused`",
-		Composition: "Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews (no flags previews the whole host). --yes needs an explicit --outcome and a target (--as, --workspace or --wakeup-id) or --all: completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. An executing receipt is refused while its recorded runtime process (group) lives, or, when none was recorded, while its bridge process or namespace owner lives; --force settles it anyway once you have confirmed it is idle (PID reuse, a lost final receipt write). Verify the external outcome first; reconcile never re-runs a wake.",
+		Composition: "Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews (no flags previews the whole host). --yes needs an explicit --outcome and a target (--as, --workspace or --wakeup-id) or --all: completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. An executing receipt is refused while its recorded runtime process (group) lives, or, when none was recorded, while its bridge process or namespace owner lives. Stop the consumer with anx bridge stop before settling an executing handoff or using --force after confirming the wake is idle (PID reuse, a lost final receipt write). Verify the external outcome first; reconcile never re-runs a wake.",
 		Flags: []localHelperFlag{
 			{Name: "--as <agent>", Description: "Only receipts of this registered agent."},
 			{Name: "--workspace <id|alias>", Description: "Only receipts of this workspace ID or configured alias."},
@@ -40,7 +40,7 @@ func init() {
 			{Name: "--yes", Description: "Apply --outcome to every listed, settleable receipt; needs a target filter or --all."},
 			{Name: "--outcome <completed|failed|discard>", Description: "Verified outcome to record; required with --yes."},
 			{Name: "--all", Description: "With --yes, apply to every stuck receipt on this host."},
-			{Name: "--force", Description: "With --yes --outcome, settle receipts that still look running once confirmed idle."},
+			{Name: "--force", Description: "With --yes --outcome, stop the consumer first and confirm the wake is idle before overriding a busy check."},
 		},
 		Examples: []string{"anx bridge reconcile --as worker --dry-run", "anx bridge reconcile --as worker --workspace example --yes --outcome failed"},
 	})
@@ -236,7 +236,7 @@ func stuckRuntimeReceipts(namespace string) ([]stuckRuntimeReceipt, error) {
 	return out, nil
 }
 
-const reconcileBusyRemedy = "; wait for it to finish or stop the service with anx bridge stop, or once you have confirmed it is idle rerun with --yes --outcome <completed|failed|discard> --force"
+const reconcileBusyRemedy = "; wait for it to finish or stop the service with anx bridge stop, then confirm the wake is idle before rerunning with --yes --outcome <completed|failed|discard> --force"
 
 // runtimeReceiptBusy names why an executing receipt may still change.
 //   - A recorded runtime child decides: the wake runs while that process
