@@ -13,6 +13,9 @@ import (
 
 // initializeCompactAccessMetadata installs only empty reader capability metadata.
 func (w *Workspace) initializeCompactAccessMetadata(ctx context.Context) error {
+	if retired, err := w.privateAccessLegacyRetired(ctx); err != nil || retired {
+		return err
+	}
 	tx, err := w.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -47,6 +50,9 @@ func (w *Workspace) initializeCompactAccessMetadata(ctx context.Context) error {
 // InitializeCompactAccessShadow installs transactional mirrors without copying
 // history or selecting compact reads. Mirrors survive a paused worker.
 func (w *Workspace) InitializeCompactAccessShadow(ctx context.Context) (err error) {
+	if retired, err := w.privateAccessLegacyRetired(ctx); err != nil || retired {
+		return err
+	}
 	ctx, finish := loopstats.Start(ctx, "compact_migration")
 	defer finish()
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
@@ -114,6 +120,9 @@ func (w *Workspace) InitializeCompactAccessShadow(ctx context.Context) (err erro
 // signed SQLite rowids, including zero/negative imported keys. Triggers cover
 // concurrent writes and key reuse behind the cursor.
 func (w *Workspace) MaintainCompactAccessBatch(ctx context.Context) (bool, error) {
+	if retired, err := w.privateAccessLegacyRetired(ctx); err != nil || retired {
+		return retired, err
+	}
 	ctx, finish := loopstats.Start(ctx, "compact_migration")
 	defer finish()
 	return w.compactAccessBatch.run(ctx, 200, w.maintainCompactAccessChunk)

@@ -70,6 +70,13 @@ func SetPrivateAccessIndexMode(ctx context.Context, db *sql.DB, mode string) (Pr
 		if err != nil {
 			return err
 		}
+		var retired bool
+		if err := tx.QueryRowContext(ctx, "SELECT "+resourceaccess.PrivateLegacyRetiredSQL).Scan(&retired); err != nil {
+			return err
+		}
+		if retired && mode != "on" {
+			return fmt.Errorf("%w: the legacy access ledger is retired; only mode on can serve this workspace", ErrPrivateAccessIndexNotReady)
+		}
 		switch mode {
 		case "compare":
 			if !current.Ready.Roots || !current.Ready.Closure {

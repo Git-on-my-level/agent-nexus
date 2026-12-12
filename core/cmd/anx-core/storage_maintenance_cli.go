@@ -24,11 +24,15 @@ func runStorageMaintenanceCLI(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 1 && args[0] == "access-index" && args[1] == "verify-parity" {
 		return runAccessIndexParityCLI(args[2:], stdout, stderr)
 	}
+	if len(args) > 1 && args[0] == "access-index" && (args[1] == "prepare" || args[1] == "plan" || args[1] == "drop") {
+		return runAccessIndexRetirementCLI(args[1], args[2:], stdout, stderr)
+	}
 	usage := func() {
 		fmt.Fprintln(stderr, "Usage:")
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance access-index status [--workspace <root>]")
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance access-index set-mode <off|compare|on> [--workspace <root>]")
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance access-index verify-parity --scratch-dir <dir> [--workspace <root>]")
+		accessIndexRetirementUsage(stderr)
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance audit-migrations [--workspace <root>]")
 		recoveryPinUsage(stderr)
 		fmt.Fprintln(stderr, "The workspace defaults to ANX_WORKSPACE_ROOT or .anx-workspace.")
@@ -58,6 +62,9 @@ func runStorageMaintenanceCLI(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = usage
 	root := flags.String("workspace", envString("ANX_WORKSPACE_ROOT", defaultWorkspaceRoot), "initialized workspace root containing state.sqlite")
+	// Output is always JSON; --json is accepted for scripts that ask for it
+	// (the hosted Release B cutover runs status --json).
+	flags.Bool("json", true, "print JSON (the only output format)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -98,10 +105,23 @@ func runAccessIndexMaintenance(ctx context.Context, root, mode string, stdout io
 	if err != nil {
 		return err
 	}
+	// Status and set-mode stay O(1): the full-ledger parity diff and the
+	// classified plan belong to access-index plan and drop. set-mode has
+	// already committed, so this read only reports the state it left.
+	retirement, err := storage.ReadPrivateAccessRetirementStatus(ctx, db, root)
+	if err != nil {
+		return err
+	}
+	// Retired and LegacyRetired repeat the retirement fields at the top
+	// level, where the hosted cutover script reads them.
 	return json.NewEncoder(stdout).Encode(struct {
 		auth.PrivateAccessIndexState
-		CompareNote string `json:"compare_note"`
-	}{state, "Compare counters are in-process only. See the serving core's logs or GET /auth/access/index."})
+		Retired       bool                                  `json:"retired"`
+		LegacyRetired bool                                  `json:"legacy_retired"`
+		CompareNote   string                                `json:"compare_note"`
+		Retirement    storage.PrivateAccessRetirementStatus `json:"retirement"`
+	}{state, retirement.Retired, retirement.LegacyRetired,
+		"Compare counters are in-process only. See the serving core's logs or GET /auth/access/index.", retirement})
 }
 
 // runMigrationAuditCLI runs the row-level migration audits that boot skips.

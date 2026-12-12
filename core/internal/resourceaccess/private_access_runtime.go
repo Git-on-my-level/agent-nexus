@@ -33,9 +33,18 @@ type PrivateReadProof struct {
 
 // PrivateReadProofSQL proves the reader state. Its two columns scan into
 // PrivateReadProof. Every reader derives settled from this one statement.
+//
+// A pending scan always unsettles the reader, also after the legacy ledger is
+// retired (journal 177): a stage-0 rebuild clears the closure it would read,
+// and a new owner label queues a re-match of older referencing sources. A
+// retired workspace has no legacy reader to fall back to, so its unsettled
+// readers fail closed (ErrPrivateAccessSettling) until the scan drains.
 const PrivateReadProofSQL = `SELECT c.mode,c.mode='on' AND COALESCE(i.enabled,0)
-AND NOT EXISTS(SELECT 1 FROM main.ra_private_pending_scan)
+AND ` + PrivateScanSettledSQL + `
 FROM main.ra_private_control c LEFT JOIN main.ra_private_independent i ON i.singleton=1 WHERE c.singleton=1`
+
+// PrivateScanSettledSQL is the scan half of settled: no scan is pending.
+const PrivateScanSettledSQL = `NOT EXISTS(SELECT 1 FROM main.ra_private_pending_scan)`
 
 type privateAccessReadKey struct{}
 
@@ -113,3 +122,9 @@ func PrivateAccessComparisonStatus() PrivateAccessCompareStatus {
 	}
 	return status
 }
+
+// PrivateLegacyRetiredSQL reports whether the legacy resource_access_* ledger
+// has been dropped (journal 177): the retirement journal exists and the edge
+// ledger is gone. It reads only sqlite_schema, so it prepares on every schema.
+const PrivateLegacyRetiredSQL = `EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='ra_private_retirement')
+AND NOT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='resource_access_edges')`

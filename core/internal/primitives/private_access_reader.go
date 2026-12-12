@@ -45,7 +45,11 @@ func readPrivateProof(ctx context.Context, db queryRower) (privateReadProof, err
 	if errors.Is(err, sql.ErrNoRows) {
 		return privateReadProof{}, nil
 	}
-	return proof, err
+	if err != nil {
+		return proof, err
+	}
+	// A retired workspace has no legacy reader for the unsettled shape.
+	return proof, resourceaccess.RequirePrivateReadable(ctx, db, proof.mode, proof.settled)
 }
 
 // settledPrivateProbe reports a settled reader before a dynamic probe would

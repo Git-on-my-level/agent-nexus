@@ -66,3 +66,61 @@ func TestVerifyPrivateAccessParityUsesAttachedScratch(t *testing.T) {
 		t.Fatalf("mismatch not reported: %+v", result)
 	}
 }
+
+// verify-parity reads the live database from one pinned snapshot: a live
+// commit during the scan (one that changes both the legacy owners and the
+// projected closure) never surfaces as a mismatch or a failed run, and the
+// snapshot proof (data_version) holds.
+func TestVerifyPrivateAccessParityPinsLiveSnapshot(t *testing.T) {
+	ctx := context.Background()
+	ws := independentTestWorkspace(t)
+	prepareIndependent(t, ws)
+	var before, after int64
+	owners := `SELECT count(*) FROM resource_access_admission_owners WHERE ledger=2`
+	privateAccessParityAfterScan = func() {
+		scopeMust(t, ws.DB().QueryRow(owners).Scan(&before))
+		independentExec(t, ws.DB(), `INSERT INTO events(id,handle,type,ts,actor_id,thread_id,refs_json,payload_json)
+VALUES('parity-race','parity-race','custom','2026-01-03T00:00:00Z','owner',(SELECT id FROM threads WHERE json_extract(body_json,'$.pm_actor_id')<>'' LIMIT 1),'[]','{}')`)
+		scopeMust(t, ws.DB().QueryRow(owners).Scan(&after))
+	}
+	defer func() { privateAccessParityAfterScan = nil }()
+	result, err := VerifyPrivateAccessParity(ctx, ws.Layout().RootDir, t.TempDir(), 0)
+	if err != nil || !result.Matches {
+		t.Fatalf("concurrent write: %+v %v", result, err)
+	}
+	if after == before {
+		t.Fatal("the concurrent write did not change the legacy owners; the test proves nothing")
+	}
+	if result.LegacyOwners != before {
+		t.Fatalf("comparison read %d legacy owners, want the pinned %d (live now %d)", result.LegacyOwners, before, after)
+	}
+	privateAccessParityAfterScan = nil
+	drainPrivateAccess(t, ws, ws.MaintainPrivateAccessBatch)
+	if result, err := VerifyPrivateAccessParity(ctx, ws.Layout().RootDir, t.TempDir(), 0); err != nil || !result.Matches || result.LegacyOwners != after {
+		t.Fatalf("stationary rerun: %+v %v", result, err)
+	}
+
+	// A routine WAL checkpoint (the serving watchdog's PASSIVE or TRUNCATE)
+	// during the run cannot move the pinned snapshot or fail the run; a
+	// TRUNCATE simply cannot pass the reader until the run ends.
+	for _, mode := range []string{"PASSIVE", "TRUNCATE"} {
+		independentExec(t, ws.DB(), `INSERT INTO events(id,handle,type,ts,actor_id,refs_json,payload_json)
+VALUES(?,?,'custom','2026-01-04T00:00:00Z','owner','[]','{}')`, "parity-wal-"+mode, "parity-wal-"+mode)
+		drainPrivateAccess(t, ws, ws.MaintainPrivateAccessBatch)
+		privateAccessParityAfterScan = func() {
+			if _, err := ws.DB().Exec(`PRAGMA wal_checkpoint(` + mode + `)`); err != nil {
+				t.Error(err)
+			}
+		}
+		result, err := VerifyPrivateAccessParity(ctx, ws.Layout().RootDir, t.TempDir(), 0)
+		privateAccessParityAfterScan = nil
+		if err != nil || !result.Matches {
+			t.Fatalf("checkpoint %s during verify-parity: %+v %v", mode, result, err)
+		}
+	}
+	// The run released its snapshot: a TRUNCATE checkpoint now empties the WAL.
+	independentExec(t, ws.DB(), `PRAGMA wal_checkpoint(TRUNCATE)`)
+	if info, err := os.Stat(ws.Layout().DatabasePath + "-wal"); err == nil && info.Size() != 0 {
+		t.Fatalf("WAL still %d bytes after the run; the parity snapshot leaked", info.Size())
+	}
+}

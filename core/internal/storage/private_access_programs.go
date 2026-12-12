@@ -55,6 +55,7 @@ func privateAccessMatcherProgramSet(ctx context.Context, tx *sql.Tx) (privateAcc
 		set.list = append(set.list, table.triggers()...)
 	}
 	set.list = append(set.list, privateAccessSeriesMatcherTriggers()...)
+	set.list = append(set.list, privateAccessIndependentHistoryTriggers()...)
 	set.list = append(set.list, privateAccessMatcherRootTriggers()...)
 	set.list = append(set.list, privateAccessIndependentQueuePrograms()...)
 	present := map[string]bool{}

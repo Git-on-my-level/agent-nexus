@@ -134,6 +134,10 @@ func initializeWorkspace(ctx context.Context, workspaceRoot string, requireRecov
 			return nil, err
 		}
 	}
+	if err := requesttiming.StartupStep(ctx, "access_retirement", func() error { return requireServablePrivateAccessRetirement(ctx, db) }); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if err := requesttiming.StartupStep(ctx, "migrations", func() error { return applyWorkspaceMigrations(ctx, db) }); err != nil {
 		_ = db.Close()
 		return nil, err

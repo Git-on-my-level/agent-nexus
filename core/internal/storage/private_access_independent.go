@@ -167,7 +167,7 @@ const privateAccessMatcherObjects = `(type IN ('trigger','view') AND (
 	OR name GLOB 'ra_private_independent_*' OR name GLOB 'ra_private_revision_parent_*'
 	OR name GLOB 'ra_private_republish_*' OR name GLOB 'ra_private_refresh_*'
 	OR name GLOB 'ra_private_pruned_artifact_*' OR name GLOB 'ra_private_receipt_visibility_*'
-	OR name GLOB 'access_epoch_pm_records_*'))
+	OR name GLOB 'ra_private_history_*' OR name GLOB 'access_epoch_pm_records_*'))
 OR (type='table' AND name='ra_private_match_candidates')
 OR (type='index' AND name IN ('ra_private_matches_source','ra_private_identity_key'))`
 

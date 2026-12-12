@@ -1,6 +1,8 @@
 package primitives
 
 import (
+	"agent-nexus-core/internal/resourceaccess"
+
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -32,7 +34,7 @@ func (s *Store) settledReceiptDenials(ctx context.Context, threadID, keys string
   FROM json_each(?1) wanted JOIN agent_wakeup_snapshot_positions p ON p.wakeup_id=wanted.value WHERE `+hidden+`),'[]'),
   (SELECT version FROM resource_access_epoch WHERE singleton=1)
   WHERE EXISTS(SELECT 1 FROM main.ra_private_control c JOIN main.ra_private_independent i ON i.singleton=1
-   WHERE c.singleton=1 AND c.mode='on' AND i.enabled=1) AND NOT EXISTS(SELECT 1 FROM main.ra_private_pending_scan)`, keys, threadID).Scan(&data, &epoch)
+   WHERE c.singleton=1 AND c.mode='on' AND i.enabled=1) AND `+resourceaccess.PrivateScanSettledSQL, keys, threadID).Scan(&data, &epoch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, false, nil
 	}

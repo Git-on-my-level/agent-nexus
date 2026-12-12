@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -32,6 +34,9 @@ type privateAccessSmokeFixture struct {
 	privateCard           string
 	pass                  string
 	clones                map[string]*privateAccessSmokeClone
+	// dropped runs the settled pass on copies whose legacy ledger has been
+	// retired by the journal-177 drop, not merely guarded.
+	dropped bool
 }
 
 var privateAccessSmokeActors = []string{"owner", "stranger"}
@@ -154,8 +159,57 @@ func smokeJSON(value any) string {
 }
 
 func TestPrivateAccessPostDropConsumerSmokeMatrix(t *testing.T) {
+	runPrivateAccessSmokeMatrix(t, false)
+}
+
+// The same matrix against workspaces whose legacy ledger was actually
+// dropped: every resource_access_* table except the epoch and atom bodies is
+// gone, so any remaining dependency fails rather than being merely denied.
+func TestPrivateAccessPostDropConsumerSmokeMatrixOnDroppedWorkspace(t *testing.T) {
+	runPrivateAccessSmokeMatrix(t, true)
+}
+
+// droppedCopy restores the fixture into a new workspace, retires its legacy
+// ledger and returns it for the settled pass.
+func (f *privateAccessSmokeFixture) droppedCopy(name string) *storage.Workspace {
+	f.t.Helper()
+	ctx := context.Background()
+	root := f.ws.Layout().DatabasePath + "-dropped-" + name
+	f.must(os.MkdirAll(root, 0o755))
+	f.exec(`VACUUM INTO ?`, filepath.Join(root, "state.sqlite"))
+	content := storage.NewLayout(root).ArtifactContentDir
+	f.must(os.MkdirAll(filepath.Dir(content), 0o755))
+	f.must(os.CopyFS(content, os.DirFS(f.ws.Layout().ArtifactContentDir)))
+	ws, err := storage.InitializeWorkspace(ctx, root)
+	f.must(err)
+	f.t.Cleanup(func() { ws.Close() })
+	privateAccessDrain(f.t, ws)
+	_, err = ws.DB().Exec(`UPDATE ra_private_control SET mode='on'`)
+	f.must(err)
+	f.retire(ws)
+	return ws
+}
+
+func (f *privateAccessSmokeFixture) retire(ws *storage.Workspace) {
+	f.t.Helper()
+	result, err := storage.RetirePrivateAccessLegacyForTest(context.Background(), ws)
+	f.must(err)
+	if !result.Complete {
+		f.t.Fatalf("retirement incomplete: %+v", result)
+	}
+	var legacy int
+	f.must(ws.DB().QueryRow(`SELECT count(*) FROM sqlite_schema WHERE type='table' AND name GLOB 'resource_access_*'
+AND name NOT IN ('resource_access_epoch','resource_access_atom_bodies')`).Scan(&legacy))
+	if legacy != 0 {
+		f.t.Fatalf("%d legacy tables survived the drop", legacy)
+	}
+	requireSmokeSettled(f, ws)
+}
+
+func runPrivateAccessSmokeMatrix(t *testing.T, dropped bool) {
 	legacyaccessguard.Install()
 	f := newPrivateAccessSmokeFixture(t)
+	f.dropped = dropped
 	f.prepareSmokeClones()
 	cases := append(privateAccessSmokeCases(), privateAccessSmokeWriteCases()...)
 	if len(cases) != 14 {
@@ -196,6 +250,11 @@ func TestPrivateAccessPostDropConsumerSmokeMatrix(t *testing.T) {
 	// The reader switch is the only change between the two passes.
 	if f.epoch() != goldenEpoch+1 {
 		t.Fatalf("data changed between golden and settled passes: epoch %d -> %d", goldenEpoch, f.epoch())
+	}
+	if dropped {
+		ws := f.droppedCopy("matrix")
+		f.ws, f.store = ws, NewTestStore(ws.DB(), ws.Layout().ArtifactContentDir)
+		goldenEpoch = f.epoch() - 1
 	}
 	var settled bool
 	f.must(f.ws.DB().QueryRow(`SELECT mode='on' AND (SELECT enabled FROM ra_private_independent) AND NOT EXISTS(SELECT 1 FROM ra_private_pending_scan) FROM ra_private_control`).Scan(&settled))

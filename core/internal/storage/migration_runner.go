@@ -33,12 +33,7 @@ func applyMigrationToLedger(ctx context.Context, db *sql.DB, m migration, ledger
 				return false, err
 			}
 			if recorded {
-				if m.Verify != nil {
-					if err := m.Verify(ctx, tx); err != nil {
-						return false, err
-					}
-				}
-				return true, nil
+				return true, verifyRecordedMigration(ctx, tx, m)
 			}
 			done := true
 			if m.ApplyChunk != nil {
@@ -96,6 +91,26 @@ func applyMigrationToLedger(ctx context.Context, db *sql.DB, m migration, ledger
 			}
 		}
 	}
+}
+
+// legacyAccessLedgerMigrations verify postconditions of the legacy
+// resource_access_* ledger. Journal 177 retires that ledger, so a retired
+// workspace no longer holds what they check.
+var legacyAccessLedgerMigrations = map[int]bool{116: true, 117: true, 150: true, 156: true, admissionLedger1Version: true}
+
+// verifyRecordedMigration checks a recorded migration's postcondition unless
+// it describes the retired legacy ledger.
+func verifyRecordedMigration(ctx context.Context, tx *sql.Tx, m migration) error {
+	if m.Verify == nil {
+		return nil
+	}
+	if legacyAccessLedgerMigrations[m.Version] {
+		phase, err := readPrivateAccessRetirementPhase(ctx, tx)
+		if err != nil || phase != "" {
+			return err
+		}
+	}
+	return m.Verify(ctx, tx)
 }
 
 // A recorded 116 is usable only with all required admission tables, including
