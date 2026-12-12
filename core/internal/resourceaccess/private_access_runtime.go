@@ -44,8 +44,7 @@ FROM main.ra_private_control c LEFT JOIN main.ra_private_independent i ON i.sing
 
 // PrivateScanSettledSQL is the scan half of settled: no scan is pending, or
 // the legacy ledger is retired and the projection is the only reader left.
-const PrivateScanSettledSQL = `(NOT EXISTS(SELECT 1 FROM main.ra_private_pending_scan)
- OR NOT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='resource_access_edges'))`
+const PrivateScanSettledSQL = `(NOT EXISTS(SELECT 1 FROM main.ra_private_pending_scan) OR (` + PrivateLegacyRetiredSQL + `))`
 
 type privateAccessReadKey struct{}
 
@@ -125,7 +124,7 @@ func PrivateAccessComparisonStatus() PrivateAccessCompareStatus {
 }
 
 // PrivateLegacyRetiredSQL reports whether the legacy resource_access_* ledger
-// has been dropped (journal 177) under an enabled independent writer.
-const PrivateLegacyRetiredSQL = `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='ra_private_independent')
-AND NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='resource_access_edges')
-AND COALESCE((SELECT enabled FROM ra_private_independent WHERE singleton=1),0)=1`
+// has been dropped (journal 177): the retirement journal exists and the edge
+// ledger is gone. It reads only sqlite_schema, so it prepares on every schema.
+const PrivateLegacyRetiredSQL = `EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='ra_private_retirement')
+AND NOT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='resource_access_edges')`

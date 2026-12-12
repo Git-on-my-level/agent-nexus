@@ -91,7 +91,9 @@ FROM ra_private_control c LEFT JOIN ra_private_independent i ON i.singleton=1 WH
 	if status.Phase != "" {
 		return status, nil
 	}
-	block := func(format string, args ...any) { status.BlockedBy = append(status.BlockedBy, fmt.Sprintf(format, args...)) }
+	block := func(format string, args ...any) {
+		status.BlockedBy = append(status.BlockedBy, fmt.Sprintf(format, args...))
+	}
 	switch {
 	case status.JournalVersion != privateAccessIndependentVersion:
 		block("journal version is %d; run access-index prepare to move to the independent writer (%d)", status.JournalVersion, privateAccessIndependentVersion)
@@ -318,4 +320,29 @@ LEFT JOIN ra_private_independent i ON i.singleton=1 WHERE c.singleton=1`).Scan(&
 func (w *Workspace) privateAccessLegacyRetired(ctx context.Context) (bool, error) {
 	phase, err := readPrivateAccessRetirementPhase(ctx, w.db)
 	return phase != "", err
+}
+
+// PrivateAccessBackupVerifyTmpEnv names the scratch volume for decoding a
+// bundle when the zero-scratch streaming check cannot run (a live WAL, or an
+// uncompressed bundle). It needs the decoded size plus an 8 GiB floor.
+const PrivateAccessBackupVerifyTmpEnv = privateAccessBackupTempEnv
+
+// PreparePrivateAccessIndependentAt runs access-index prepare against a
+// workspace root from host maintenance. It is one write transaction and is
+// safe while core serves.
+func PreparePrivateAccessIndependentAt(ctx context.Context, root string) error {
+	db, err := OpenMaintenanceDatabase(root, true)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := preparePrivateAccessIndependentTx(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

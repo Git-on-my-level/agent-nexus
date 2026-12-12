@@ -21,7 +21,7 @@ func settledPrivateWrite(ctx context.Context, tx *accessTx) bool {
 	// only one left, even while a scan is pending: its closure is maintained
 	// synchronously, and the legacy tombstone path no longer has tables.
 	var retired bool
-	err = tx.QueryRowContext(ctx, resourceaccess.PrivateLegacyRetiredSQL).Scan(&retired)
+	err = tx.QueryRowContext(ctx, "SELECT "+resourceaccess.PrivateLegacyRetiredSQL).Scan(&retired)
 	return err == nil && retired
 }
 

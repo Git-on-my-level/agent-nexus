@@ -24,11 +24,15 @@ func runStorageMaintenanceCLI(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 1 && args[0] == "access-index" && args[1] == "verify-parity" {
 		return runAccessIndexParityCLI(args[2:], stdout, stderr)
 	}
+	if len(args) > 1 && args[0] == "access-index" && (args[1] == "prepare" || args[1] == "plan" || args[1] == "drop") {
+		return runAccessIndexRetirementCLI(args[1], args[2:], stdout, stderr)
+	}
 	usage := func() {
 		fmt.Fprintln(stderr, "Usage:")
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance access-index status [--workspace <root>]")
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance access-index set-mode <off|compare|on> [--workspace <root>]")
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance access-index verify-parity --scratch-dir <dir> [--workspace <root>]")
+		accessIndexRetirementUsage(stderr)
 		fmt.Fprintln(stderr, "  anx-core storage-maintenance audit-migrations [--workspace <root>]")
 		recoveryPinUsage(stderr)
 		fmt.Fprintln(stderr, "The workspace defaults to ANX_WORKSPACE_ROOT or .anx-workspace.")
@@ -98,10 +102,17 @@ func runAccessIndexMaintenance(ctx context.Context, root, mode string, stdout io
 	if err != nil {
 		return err
 	}
+	db.Close()
+	retirement, err := storage.PlanPrivateAccessDrop(ctx, root, storage.PrivateAccessDropBundlePath(root), false)
+	if err != nil {
+		return err
+	}
+	retirement.Plan = nil
 	return json.NewEncoder(stdout).Encode(struct {
 		auth.PrivateAccessIndexState
-		CompareNote string `json:"compare_note"`
-	}{state, "Compare counters are in-process only. See the serving core's logs or GET /auth/access/index."})
+		CompareNote string                                `json:"compare_note"`
+		Retirement  storage.PrivateAccessRetirementStatus `json:"retirement"`
+	}{state, "Compare counters are in-process only. See the serving core's logs or GET /auth/access/index.", retirement})
 }
 
 // runMigrationAuditCLI runs the row-level migration audits that boot skips.

@@ -51,6 +51,9 @@ func (f *privateAccessSmokeFixture) clone(name string, mutate privateAccessSmoke
 		f.must(err)
 		if pass == smokeSettledPass {
 			requireSmokeSettled(f, ws)
+			if f.dropped {
+				f.retire(ws)
+			}
 		}
 		s := NewTestStore(ws.DB(), ws.Layout().ArtifactContentDir)
 		if mutate != nil {
