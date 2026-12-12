@@ -407,15 +407,29 @@ func appendHandleSuffix(base, suffix string) string {
 // EXISTS/LIMIT 1 stops at the first hit; the kind+ref index serves the collation.
 const TombstoneHandleReservationSQL = `SELECT EXISTS(SELECT 1 FROM resource_access_tombstones WHERE kind=? AND ref=? COLLATE NOCASE LIMIT 1)`
 
-// settledTombstoneHandleReservationSQL reads the projection's tombstones; the
-// kind and NOCASE ref index serves the same seek.
-const settledTombstoneHandleReservationSQL = `SELECT EXISTS(SELECT 1 FROM ra_private_provenance_tombstones WHERE kind=? AND ref=? COLLATE NOCASE LIMIT 1)`
+// independentTombstoneHandleReservationSQL reads the projection's tombstones
+// once the independent writer is installed: prepare requires the provenance
+// copy to be complete and settled purges write it directly, so it holds every
+// tombstone in any mode. The kind and NOCASE ref index serves the same seek.
+const independentTombstoneHandleReservationSQL = `SELECT EXISTS(SELECT 1 FROM ra_private_provenance_tombstones WHERE kind=? AND ref=? COLLATE NOCASE LIMIT 1)`
 
-func tombstoneHandleReservationSQL(ctx context.Context, q queryRower) string {
-	if proof, err := readPrivateProof(CanonicalMaintenanceContext(ctx), q); err == nil && proof.settled {
-		return settledTombstoneHandleReservationSQL
+// aliasHandleReservationSQL also reports, from the schema alone, whether the
+// independent writer is installed, so choosing the tombstone relation adds no
+// statement to an allocation.
+const aliasHandleReservationSQL = `SELECT EXISTS(SELECT 1 FROM resource_handle_aliases WHERE resource_type = ? AND alias_handle = ? LIMIT 1),
+EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='ra_private_independent_scan_epoch')`
+
+// reservedHandle runs the shared alias and tombstone reservation checks.
+func reservedHandle(ctx context.Context, q queryRower, typ, candidate string) (bool, error) {
+	var alias, independent bool
+	if err := q.QueryRowContext(ctx, aliasHandleReservationSQL, typ, candidate).Scan(&alias, &independent); err != nil || alias {
+		return alias, err
 	}
-	return TombstoneHandleReservationSQL
+	tombstones := TombstoneHandleReservationSQL
+	if independent {
+		tombstones = independentTombstoneHandleReservationSQL
+	}
+	return probeExists(ctx, q, tombstones, typ, candidate)
 }
 
 func handleCandidateAvailable(ctx context.Context, q queryRower, table, typ, candidate string) (bool, error) {
@@ -425,8 +439,6 @@ func handleCandidateAvailable(ctx context.Context, q queryRower, table, typ, can
 	}{
 		{`SELECT EXISTS(SELECT 1 FROM ` + table + ` WHERE handle = ? AND handle IS NOT NULL AND trim(handle) <> '' LIMIT 1)`, []any{candidate}},
 		{`SELECT EXISTS(SELECT 1 FROM ` + table + ` WHERE id = ? LIMIT 1)`, []any{candidate}},
-		{`SELECT EXISTS(SELECT 1 FROM resource_handle_aliases WHERE resource_type = ? AND alias_handle = ? LIMIT 1)`, []any{typ, candidate}},
-		{tombstoneHandleReservationSQL(ctx, q), []any{typ, candidate}},
 	}
 	for _, check := range checks {
 		taken, err := probeExists(ctx, q, check.query, check.args...)
@@ -437,7 +449,8 @@ func handleCandidateAvailable(ctx context.Context, q queryRower, table, typ, can
 			return false, nil
 		}
 	}
-	return true, nil
+	taken, err := reservedHandle(ctx, q, typ, candidate)
+	return !taken && err == nil, err
 }
 
 func probeExists(ctx context.Context, q queryRower, query string, args ...any) (bool, error) {
