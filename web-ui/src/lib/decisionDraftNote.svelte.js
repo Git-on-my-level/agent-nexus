@@ -19,7 +19,10 @@ export function draftExcerpt(draft, max = DRAFT_EXCERPT_MAX) {
     .trim();
   const chars = [...flat];
   if (chars.length <= max) return flat;
-  return `${chars.slice(0, max - 1).join("").trimEnd()}…`;
+  return `${chars
+    .slice(0, max - 1)
+    .join("")
+    .trimEnd()}…`;
 }
 
 export function isDraftDetached(rowKey, proposalId) {

@@ -122,13 +122,7 @@
 
   function choose(index) {
     if (!open) return;
-    void actions.pick(
-      rowKey,
-      entry,
-      index,
-      options[index],
-      note(),
-    );
+    void actions.pick(rowKey, entry, index, options[index], note());
   }
 
   /** Arrow keys walk the options, as a radiogroup promises. */
@@ -148,14 +142,10 @@
 
   function handOff(id, name) {
     if (!handoff) return;
-    void actions.pick(
-      rowKey,
-      entry,
-      handoff.index,
-      handoff,
-      note(),
-      { handoffActorId: id, handoffName: name },
-    );
+    void actions.pick(rowKey, entry, handoff.index, handoff, note(), {
+      handoffActorId: id,
+      handoffName: name,
+    });
   }
 </script>
 

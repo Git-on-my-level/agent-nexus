@@ -161,7 +161,11 @@ export async function clearConfirmedPromoteDraft(
  * @param {string} [pendingKey]
  * @param {string} [pendingBody]
  */
-export function freezePromoteSubmission(draft, pendingKey = "", pendingBody = "") {
+export function freezePromoteSubmission(
+  draft,
+  pendingKey = "",
+  pendingBody = "",
+) {
   const copy = Object.freeze({
     askRef: String(draft?.askRef ?? ""),
     question: String(draft?.question ?? ""),

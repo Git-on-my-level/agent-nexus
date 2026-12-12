@@ -66,7 +66,11 @@ describe("turn grammar", () => {
     const w = waitState(
       {
         owner_agent: claude,
-        delivery: { state: "running", started_at: iso(2) },
+        delivery: {
+          state: "running",
+          started_at: iso(2),
+          wake_status: "claimed",
+        },
       },
       NOW,
     );
@@ -74,12 +78,16 @@ describe("turn grammar", () => {
     expect(w.head).toBe("claude is working");
   });
 
-  it("falls back to the owner's active run when delivery is unknown", () => {
+  it("never claims an unattributed active run is working on this thread", () => {
     const w = waitState(
       { owner_agent: { ...claude, active_run: { started_at: iso(1) } } },
       NOW,
     );
-    expect(w.dot).toBe("is-live");
+    expect(w).toMatchObject({
+      dot: "is-ring",
+      row: "busy elsewhere",
+      elsewhere: true,
+    });
   });
 
   it("marks queued work behind an offline bridge as danger", () => {
