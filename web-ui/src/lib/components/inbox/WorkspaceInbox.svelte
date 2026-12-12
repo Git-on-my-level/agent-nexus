@@ -134,6 +134,11 @@
       { label: "Settings", href: href("/more"), icon: "settings" },
     ],
     subject: (ref) => href(`/r/${encodeURIComponent(ref)}`),
+    // A verified run on a waiting thread's wake: the agent's page, that run.
+    run: ({ agentId, runId }) =>
+      href(
+        `/agents/${encodeURIComponent(agentId)}?run=${encodeURIComponent(runId)}#runs`,
+      ),
     thread: (row) => href(`/inbox/${encodeURIComponent(row?.thread_id ?? "")}`),
     promoteRuling: (entry) =>
       href(

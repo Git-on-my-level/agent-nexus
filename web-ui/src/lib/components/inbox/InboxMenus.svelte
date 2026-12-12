@@ -274,7 +274,7 @@
         class="menu-item"
         type="button"
         role="menuitem"
-        onclick={() => act(() => (store.modal = "shortcuts"))}
+        onclick={() => act(() => (ui.shortcuts = true))}
       >
         <Icon name="keyboard" /><span class="menu-item-text"
           >Keyboard shortcuts</span

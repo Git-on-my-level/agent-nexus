@@ -213,7 +213,7 @@ describe("inbox shortcuts", () => {
     expect(SHORTCUT_SHEET.map(([k]) => k)).toEqual(
       expect.arrayContaining([
         "J / K",
-        "1 / 2 / 3",
+        "1 – 9",
         "R",
         "E",
         "S",

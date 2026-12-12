@@ -1,0 +1,328 @@
+/* Threaded Inbox: lifecycle receipts, the destination beside Send, the
+   reroute guard, the docked composer beside an open drawer, loading
+   skeletons, the `?` shortcuts popover and keyboard-triage focus.
+   Scoped under .nx; colour tokens come from app.css (Light and Dark). */
+
+/* ---------- Waiting lifecycle receipt ---------- */
+.nx .receipt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 22px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--dur-2),
+    border-color var(--dur-2),
+    color var(--dur-2);
+}
+.nx .receipt-pill .dot {
+  margin: 0;
+}
+/* Working is good news: an accent hint, never alarm. */
+.nx .receipt-pill.tone-ok {
+  color: var(--text-primary);
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+/* Only states that need a person carry tone. */
+.nx .receipt-pill.tone-warn {
+  color: var(--status-warn);
+  background: var(--status-warn-bg);
+}
+.nx .receipt-pill.tone-danger {
+  color: var(--status-danger);
+  border-color: var(--status-danger-border);
+  background: var(--status-danger-bg);
+}
+.nx .receipt-pill.is-compact {
+  height: 18px;
+  padding: 0 var(--space-6);
+  font-size: 11px;
+  vertical-align: 1px;
+}
+.nx .thread-row-meta .receipt-pill.is-compact:not(.tone-warn, .tone-danger) {
+  border-color: transparent;
+}
+.nx .receipt-observed {
+  font-variant-numeric: tabular-nums;
+}
+.nx .thread-status .receipt-run {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--accent-text);
+  text-decoration: none;
+}
+.nx .thread-status .receipt-run:hover {
+  text-decoration: underline;
+}
+.nx .thread-status .receipt-run .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+/* ---------- Destination beside Send ---------- */
+.nx .composer-dest {
+  position: absolute;
+  right: calc(var(--send-w) + var(--space-12));
+  bottom: var(--space-6);
+  max-width: calc(100% - var(--send-w) - 220px);
+  height: 32px;
+  display: none;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+.nx .composer.is-open .composer-dest {
+  display: inline-flex;
+  animation: anx-fade-in var(--dur-2) both;
+}
+.nx .composer-dest .icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-tertiary);
+  transform: rotate(90deg);
+}
+.nx .composer-dest .dest-actor {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+}
+.nx .composer-dest .dest-workspace,
+.nx .composer-dest .dest-host {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx .composer-dest .sep {
+  color: var(--text-tertiary);
+}
+/* With the destination in the foot, the hint gives way first. */
+.nx .composer.is-open .composer-foot {
+  padding-right: calc(var(--send-w) + var(--space-16) + 30%);
+}
+.nx.is-mobile .composer-dest {
+  max-width: calc(100% - var(--send-w) - 120px);
+}
+.nx.is-mobile .composer.is-open .composer-foot {
+  padding-right: var(--space-6);
+}
+
+/* ---------- Reroute guard ---------- */
+.nx .composer-reroute {
+  flex-wrap: wrap;
+  background: var(--accent-bg);
+  color: var(--text-primary);
+}
+.nx .composer-reroute > .icon {
+  color: var(--accent);
+}
+.nx .composer-reroute p {
+  flex: 1 1 220px;
+}
+
+/* ---------- Composer beside an open context drawer (desktop) ---------- */
+.nx .composer-dock {
+  transition: padding-right var(--dur-4) var(--ease-out);
+}
+.nx.is-drawer-open:not(.is-mobile) .composer-dock {
+  padding-right: max(
+    var(--reader-pad),
+    min(calc(400px + var(--space-12)), calc(100% - 360px))
+  );
+}
+
+/* ---------- Loading skeletons ---------- */
+.nx .skeleton-row {
+  display: grid;
+  align-content: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-12) 0 var(--space-24);
+  background: none;
+  animation: none;
+}
+.nx .skeleton-row i,
+.nx .reader-skeleton i {
+  display: block;
+  height: 9px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(
+    90deg,
+    var(--bg-sunken),
+    var(--bg-hover),
+    var(--bg-sunken)
+  );
+  background-size: 200% 100%;
+  animation: nx-shimmer 1.6s linear infinite;
+}
+.nx .skeleton-row i:first-child {
+  width: var(--sk-subject, 70%);
+  height: 10px;
+}
+.nx .skeleton-row i:last-child {
+  width: var(--sk-meta, 40%);
+  opacity: 0.7;
+}
+/* Fast reads never flash: placeholders fade in after a short wait. */
+.nx .skeleton-row,
+.nx .reader-skeleton {
+  animation: anx-fade-in var(--dur-3) 180ms both;
+}
+.nx .reader-skeleton {
+  display: grid;
+  gap: var(--space-10);
+  width: min(360px, 100%);
+}
+.nx .reader-skeleton.is-thread {
+  width: 100%;
+  gap: var(--space-24);
+  padding: var(--space-12) 0;
+}
+.nx .reader-skeleton .skeleton-line.is-title {
+  height: 14px;
+  width: 70%;
+}
+.nx .reader-skeleton .skeleton-line.is-short {
+  width: 45%;
+}
+.nx .reader-skeleton .skeleton-line.is-meta {
+  width: 30%;
+  height: 8px;
+  opacity: 0.7;
+}
+.nx .skeleton-message {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--space-12);
+}
+.nx .skeleton-message > div {
+  display: grid;
+  gap: var(--space-8);
+}
+.nx .reader-skeleton i.skeleton-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx .skeleton-row i,
+  .nx .reader-skeleton i {
+    animation: none;
+  }
+}
+
+/* ---------- `?` shortcuts popover ---------- */
+.nx .shortcuts-pop {
+  position: absolute;
+  right: var(--space-16);
+  bottom: max(var(--space-16), calc(var(--dock-h, 0px) + var(--space-8)));
+  z-index: var(--z-popover);
+  width: min(340px, calc(100% - var(--space-32)));
+  max-height: min(520px, calc(100% - var(--space-32)));
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-menu);
+  color: var(--text-primary);
+}
+.nx .shortcuts-pop:focus-visible {
+  outline: none;
+}
+.nx .shortcuts-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-8) var(--space-8) var(--space-6) var(--space-14);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.nx .shortcuts-pop-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.nx .shortcuts-pop-head h2 .icon {
+  color: var(--text-tertiary);
+}
+.nx .shortcuts-pop-body {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-10) var(--space-14) var(--space-14);
+}
+.nx .shortcuts-group h3 {
+  margin-bottom: var(--space-4);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.nx .shortcuts-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: 28px;
+  font-size: var(--text-sm);
+}
+.nx .shortcuts-item dt {
+  display: inline-flex;
+  gap: var(--space-4);
+  order: 2;
+}
+.nx .shortcuts-item dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.nx .shortcuts-item kbd {
+  min-width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--border-default);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: var(--weight-medium) 11px/1 var(--font-mono, monospace);
+}
+.nx.is-mobile .shortcuts-toggle {
+  display: none;
+}
+
+/* ---------- Keyboard triage focus and micro-transitions ---------- */
+.nx .thread-row {
+  transition: background-color var(--dur-2);
+}
+.nx .thread-row-main:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: -2px;
+}
+.nx .thread-row.is-selected .thread-row-main:focus-visible {
+  outline-color: var(--accent);
+}
+.nx .thread-status {
+  row-gap: var(--space-4);
+}
+.nx .composer-notice,
+.nx .composer-handoff {
+  animation: anx-fade-in var(--dur-2) both;
+}

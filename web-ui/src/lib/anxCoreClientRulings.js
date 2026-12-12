@@ -10,6 +10,11 @@ export const rulingCommands = (q, b, pb, pathParams) => [
     "rulings.create",
     (payload) => ({ options: b(payload) }),
   ],
+  [
+    "listStandingRulings",
+    "rulings.list",
+    (filters) => ({ options: q(filters) }),
+  ],
   ["getAskPolicy", "asks.policy.show"],
   [
     "listAskPolicyVersions",

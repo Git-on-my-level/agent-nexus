@@ -5,6 +5,7 @@
   import "./inbox-extras.css";
   import "./inbox-picker.css";
   import "./inbox-decision.css";
+  import "./inbox-polish.css";
   import { onMount, tick } from "svelte";
   import { goto } from "$app/navigation";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -19,7 +20,7 @@
   import PromoteRulingModal from "./PromoteRulingModal.svelte";
   import InboxMenus from "./InboxMenus.svelte";
   import InboxRail from "./InboxRail.svelte";
-  import ShortcutsModal from "./ShortcutsModal.svelte";
+  import ShortcutsPopover from "./ShortcutsPopover.svelte";
   import ThreadList from "./ThreadList.svelte";
   import ThreadReader from "./ThreadReader.svelte";
   import { setInboxContext } from "./inboxContext.js";
@@ -47,6 +48,8 @@
     promote: null,
     /** decision id -> true once promoted in this session. */
     promoted: {},
+    /** The `?` cheat sheet; non-modal, so triage keys keep working. */
+    shortcuts: false,
   });
 
   function openMenu(kind, anchor, data = {}) {
@@ -189,6 +192,7 @@
     switch (shortcut.action) {
       case "escape":
         if (ui.menu) return closeMenu(true);
+        if (ui.shortcuts) return void (ui.shortcuts = false);
         if (store.modal) return;
         if (store.drawer) return void (store.drawer = false);
         if (store.railOpen) return void (store.railOpen = false);
@@ -204,7 +208,7 @@
         return;
       case "shortcuts":
         event.preventDefault();
-        store.modal = "shortcuts";
+        ui.shortcuts = !ui.shortcuts;
         return;
       case "search":
         event.preventDefault();
@@ -219,12 +223,22 @@
         return;
       case "move": {
         event.preventDefault();
-        const key = store.move(shortcut.index);
-        void tick().then(() =>
-          document
-            .querySelector(`.nx [data-thread-key="${CSS.escape(key)}"]`)
-            ?.scrollIntoView({ block: "nearest" }),
+        // Focus follows the selection when it was already in the list, so
+        // the ring never stays on a row that is no longer the open one.
+        const inList = Boolean(
+          document.activeElement?.closest?.(".nx .thread-list-rows"),
         );
+        const key = store.move(shortcut.index);
+        void tick().then(() => {
+          const el = document.querySelector(
+            `.nx [data-thread-key="${CSS.escape(key)}"]`,
+          );
+          el?.scrollIntoView({ block: "nearest" });
+          if (inList)
+            el?.querySelector(".thread-row-main")?.focus({
+              preventScroll: true,
+            });
+        });
         return;
       }
       case "resolve":
@@ -275,6 +289,9 @@
   class:is-mobile={ui.mobile}
   class:is-reading={ui.mobile && store.reading && Boolean(store.selectedRow)}
   class:is-rail-open={ui.mobile && store.railOpen}
+  class:is-drawer-open={!ui.mobile &&
+    store.drawer &&
+    Boolean(store.detail?.context)}
   data-inbox-takeover
   data-component="InboxShell"
 >
@@ -321,12 +338,11 @@
     <ComposeModal onClose={() => (store.modal = "")} />
   {:else if store.modal === "fork"}
     <ForkModal onClose={() => (store.modal = "")} />
-  {:else if store.modal === "shortcuts"}
-    <ShortcutsModal onClose={() => (store.modal = "")} />
   {:else if store.modal === "promote" && ui.promote}
     <PromoteRulingModal
       rowKey={ui.promote.rowKey}
       draft={ui.promote.draft}
+      requester={ui.promote.requester ?? ""}
       onClose={() => {
         store.modal = "";
         ui.promote = null;
@@ -339,6 +355,10 @@
   {/if}
 
   <InboxMenus />
+
+  {#if ui.shortcuts}
+    <ShortcutsPopover onClose={() => (ui.shortcuts = false)} />
+  {/if}
 
   <div
     class="toast"

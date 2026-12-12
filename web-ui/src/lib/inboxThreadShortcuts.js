@@ -6,19 +6,48 @@
  * index for number keys) or null. The shell performs it.
  */
 
-export const SHORTCUT_SHEET = [
-  ["J / K", "Next and previous thread"],
-  ["1 / 2 / 3", "Pick a proposal option"],
-  ["R", "Reply"],
-  ["Mod / Enter", "Send"],
-  ["E", "Resolve"],
-  ["S", "Snooze"],
-  ["C", "New thread"],
-  ["W", "Open Watch"],
-  ["/", "Search"],
-  ["?", "Show this list"],
-  ["Esc", "Close or go back"],
-];
+export const SHORTCUT_GROUPS = Object.freeze([
+  {
+    title: "Move",
+    items: [
+      ["J / K", "Next and previous thread"],
+      ["/", "Search"],
+      ["Esc", "Close or go back"],
+    ],
+  },
+  {
+    title: "Decide",
+    items: [
+      ["1 – 9", "Pick a proposal option"],
+      ["E", "Resolve"],
+      ["S", "Snooze"],
+    ],
+  },
+  {
+    title: "Write",
+    items: [
+      ["R", "Reply"],
+      ["Mod / Enter", "Send"],
+      ["C", "New thread"],
+    ],
+  },
+  {
+    title: "Go",
+    items: [
+      ["W", "Open Watch"],
+      ["?", "Show or hide this list"],
+    ],
+  },
+]);
+
+/** Every documented shortcut as `[combo, what]`, in sheet order. */
+export const SHORTCUT_SHEET = SHORTCUT_GROUPS.flatMap((group) => group.items);
+
+/** The keys to draw for one combo (`Mod` becomes ⌘ or Ctrl). */
+export function shortcutKeys(combo, mod = "Ctrl") {
+  if (combo === "/" || combo === "1 – 9") return [combo];
+  return combo.split(" / ").map((k) => (k === "Mod" ? mod : k));
+}
 
 /**
  * @param {{ key: string, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean, shiftKey?: boolean, target?: any }} event
