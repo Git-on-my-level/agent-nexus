@@ -184,7 +184,7 @@ func installResourceAccessSourceEdgesBatched(ctx context.Context, tx *sql.Tx, so
 				return err
 			}
 			if hasManifest {
-				columnSQL = cardUpdateAccessColumnSQL
+				columnSQL = resourceaccess.EventAccessColumnSQL
 				updateColumns = append(updateColumns, "card_update_manifest")
 			}
 		}

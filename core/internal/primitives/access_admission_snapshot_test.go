@@ -16,7 +16,7 @@ import (
 // The production path no longer uses it; this copy is the differential oracle
 // that every candidate admission result must match exactly.
 func legacyCandidateValueCheckSQL(scope AccessScope) string {
-	return `WITH RECURSIVE ` + admissionLedgerCTE(scope) + ` SELECT CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT (` + candidateCleanAtomSQL(scope, "j.value") + `)) END`
+	return `WITH RECURSIVE ` + admissionLedgerCTE(scope, dynamicPrivateRead) + ` SELECT CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT (` + candidateCleanAtomSQL(scope, "j.value") + `)) END`
 }
 
 // legacyCandidateDenied mirrors the value encoding of requireAccessibleValues

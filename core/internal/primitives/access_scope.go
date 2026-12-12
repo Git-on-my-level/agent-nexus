@@ -43,8 +43,8 @@ func WithAccessScope(ctx context.Context, scope AccessScope) context.Context {
 			return scopeRead(privateAccessReadContext(c, db), q), args
 		}
 		policy.TransactionRead = policy.ReadOnDB
-		policy.PrivateAccessOffRead = func(c context.Context, q string) string {
-			return scopeRead(withReleasedAccessReader(c), q)
+		policy.PrivateAccessRead = func(c context.Context, q string, proof resourceaccess.PrivateReadProof) string {
+			return provenPrivateRead(c, q, proof, scopeRead)
 		}
 	}
 	return resourceaccess.WithPolicy(ctx, policy)
@@ -89,7 +89,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	// Queries explicitly consuming internal denial relations keep the complete
 	// policy. Ordinary candidate shadows only need the settled ownership branch.
 	shape := dynamicPrivateRead
-	if private && snapshot != nil && snapshot.candidates && snapshot.privateRead.settled && snapshot.livePrivateRead() {
+	if private && snapshot != nil && snapshot.candidates && snapshot.privateShape() == settledPrivateRead {
 		shape = settledPrivateRead
 		for token := range needed {
 			if strings.HasPrefix(token, "_anx_") {
@@ -116,7 +116,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 		}
 		canonical := "NOT EXISTS (SELECT 1 FROM _anx_denied WHERE kind=" + kind + " AND id=" + id + ")"
 		if snapshot != nil && snapshot.candidates {
-			canonical = candidateVisibleSQL(scope, kind, id, snapshot)
+			canonical = candidateVisibleSQL(scope, shape, kind, id, snapshot)
 		} else {
 			pointPredicates[canonical] = "anx_point_snapshot_denied((SELECT token FROM _anx_point_snapshot)," + kind + ",CAST(" + id + " AS BLOB))=0"
 		}
@@ -363,11 +363,11 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			// the workspace denial closure. Streams with unreconstructable
 			// provenance stay hidden whenever any root is denied to the reader,
 			// exactly as the canonical EXISTS(_anx_denied) guard decides.
-			privateSeries = candidateVisibleSQL(scope, "'series'", "json_array(_row.series,_row.labels)", snapshot) + " AND CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS (SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels) END"
+			privateSeries = candidateVisibleSQL(scope, shape, "'series'", "json_array(_row.series,_row.labels)", snapshot) + " AND CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS (SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels) END"
 		}
 		if private {
 			shadowSeries := shape.privateAccessVisible(scope, "'series'", "json_array(_row.series,_row.labels)") +
-				" AND (NOT (" + shape.privateAccessSeriesUnknownActive(scope) + ") OR NOT EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=_row.series AND u.labels=_row.labels))"
+				" AND (NOT (" + shape.privateAccessSeriesUnknownActive(scope) + ") OR NOT EXISTS(SELECT 1 FROM " + shape.seriesUnknownTable() + " u WHERE u.series=_row.series AND u.labels=_row.labels))"
 			privateSeries = shape.choosePrivateAccess("'series'", privateSeries, shadowSeries)
 		}
 		for _, table := range []string{"series_labels", "series_points", "series_daily", "series_live_daily"} {
@@ -391,7 +391,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 			graph = ", _anx_candidate_public_guard(valid) AS MATERIALIZED (SELECT CASE WHEN " + candidateProofGuardSQL(snapshot) + " THEN anx_candidate_lookup_public(" + fmt.Sprint(snapshot.pointToken) + ") END)" + graph
 		}
 		if !needsCanonical {
-			prefix := admissionLedgerCTE(scope)
+			prefix := admissionLedgerCTE(scope, shape)
 			if private {
 				prefix = privateAccessSettingsCTE + ", " + prefix
 			}
@@ -419,7 +419,7 @@ func accessReaderCTEs(scope AccessScope, query string, snapshot *denialSnapshot,
 	if snapshot == nil {
 		deniedGraph = ownershipClosure("_anx_denied", roots, false)
 		if strings.Contains(graph, "_anx_admission_ledger") {
-			deniedGraph = admissionLedgerCTE(scope) + ", " + deniedGraph
+			deniedGraph = admissionLedgerCTE(scope, dynamicPrivateRead) + ", " + deniedGraph
 		}
 	}
 	if snapshot != nil {
@@ -522,6 +522,9 @@ func scopedReadSnapshotQuery(ctx context.Context, query string, snapshot *denial
 		return query, false
 	}
 	q := briefIndexHint.ReplaceAllString(strings.TrimSpace(query), "")
+	if privateAccessReader(ctx) && snapshot.privateShape() == settledPrivateRead {
+		q = settledPrivateRelationsSQL(q)
+	}
 	// Scoped relation shadows have no named physical indexes. The optimizer
 	// still pushes candidate keys into the indexed canonical relations.
 	for _, index := range []string{"idx_work_metadata_project", "idx_work_source_url", "idx_work_evidence_lookup", "idx_work_evidence_public_lookup", "idx_cards_handle_unique", "sqlite_autoindex_cards_1", "idx_work_tracking_owner_digest", "idx_work_tracking_digest", "idx_work_tracking_reminders", "idx_work_tracking_default", "idx_work_tracking_needs_owner"} {
@@ -697,6 +700,9 @@ func CanonicalMaintenanceContext(ctx context.Context) context.Context {
 // Preserve the authorization of orphaned evidence before deleting ownership or
 // ref edges. Purge is irreversible; retained identities contain no content.
 func preservePurgedAccess(ctx context.Context, tx *accessTx, kind, id string) error {
+	if settledPrivateWrite(ctx, tx) {
+		return preserveSettledPurgedAccess(ctx, tx, kind, id)
+	}
 	maintenance := CanonicalMaintenanceContext(ctx)
 	graph := privateOwnershipGraph() + ", " + ownershipClosure("_anx_desc", "SELECT ?,?", false)
 	graph += ", _anx_orphans AS (SELECT p.* FROM _anx_private p JOIN _anx_desc d ON d.kind=p.kind AND d.id=p.id), " + ownershipRefs("_anx_orphan_refs", "_anx_orphans")

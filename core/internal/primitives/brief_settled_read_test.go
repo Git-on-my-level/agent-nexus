@@ -76,6 +76,12 @@ func TestSettledBriefPolicyParity(t *testing.T) {
 		}
 	}
 	drain()
+	// Settled needs the independent writer: prepare it from compare mode.
+	exec("UPDATE ra_private_control SET mode='compare'")
+	if err := ws.PreparePrivateAccessIndependent(ctx); err != nil {
+		t.Fatal(err)
+	}
+	drain()
 	exec("UPDATE ra_private_control SET mode='on'")
 	now := time.Now().UTC()
 	check := func(actor, kind string, summary, settled, hidden bool) {
@@ -129,9 +135,9 @@ func TestSettledBriefPolicyParity(t *testing.T) {
 		}
 	}
 	check("reader", "human", false, true, false)
-	exec("UPDATE ra_private_migration SET phase=2")
+	exec("UPDATE ra_private_independent SET enabled=0")
 	check("reader", "human", false, false, false)
-	exec("UPDATE ra_private_migration SET phase=3")
+	exec("UPDATE ra_private_independent SET enabled=1")
 	setOwner("owner")
 	drain()
 	for _, kind := range []string{"human", "agent"} {
