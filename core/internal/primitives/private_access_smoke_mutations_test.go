@@ -112,6 +112,12 @@ func (f *privateAccessSmokeFixture) prepareSmokeClones() {
 			requireSmokeSettled(f, ws)
 		}
 		f.guardSettled(ws, pass, "purge", func() error { return s.PurgeDocument(owner, f.privateDoc) })
+		// A board references its cards: its purge must keep them private.
+		boardID := f.privateBoard["id"].(string)
+		_, err = s.TrashBoard(owner, "owner", boardID, "smoke")
+		f.must(err)
+		privateAccessDrain(f.t, ws)
+		f.guardSettled(ws, pass, "board purge", func() error { return s.PurgeBoard(owner, boardID) })
 	})
 	f.clone("series", func(ctx context.Context, f *privateAccessSmokeFixture, ws *storage.Workspace, _ *Store, _ string) {
 		exec := func(q string, args ...any) {

@@ -18,17 +18,27 @@ func settledPrivateWrite(ctx context.Context, tx *accessTx) bool {
 }
 
 // preserveSettledPurgedAccess proves the protected descendants of a purged
-// resource by walking ref_edges from it at purge time: every source that
-// references a descendant is itself a descendant. Each descendant the
-// projection holds as private keeps its owner and its identity spellings as
+// resource by walking ref_edges from it at purge time, in both directions
+// (an event references its thread; a board references its cards), and the
+// projection's own reference matches (prose and payload mentions), through
+// vertices the projection holds as private to an owner of the purged
+// resource. Each descendant keeps its owners and identity spellings as
 // tombstones, so its evidence stays hidden after the ownership edges go.
-// The walk is bounded by the purged subtree and every step is an index seek
-// on the ref_edges target.
+// The walk is bounded by that private subtree; each step is an index seek.
 func preserveSettledPurgedAccess(ctx context.Context, tx *accessTx, kind, id string) error {
-	const descendants = `WITH RECURSIVE _anx_desc(kind,id) AS (
+	const descendants = `WITH RECURSIVE _anx_owners(owner) AS MATERIALIZED (
+ SELECT owner FROM main.ra_private_closure WHERE kind=?1 AND id=?2),
+_anx_desc(kind,id) AS (
  SELECT ?1,?2
  UNION SELECT e.source_type,e.source_id FROM _anx_desc d
-  JOIN main.ref_edges e INDEXED BY idx_ref_edges_access_target ON e.target_type=d.kind AND e.target_id=d.id COLLATE NOCASE),
+  JOIN main.ref_edges e INDEXED BY idx_ref_edges_access_target ON e.target_type=d.kind AND e.target_id=d.id COLLATE NOCASE
+  WHERE EXISTS(SELECT 1 FROM main.ra_private_closure c WHERE c.kind=e.source_type AND c.id=e.source_id AND c.owner IN _anx_owners)
+ UNION SELECT e.target_type,e.target_id FROM _anx_desc d
+  JOIN main.ref_edges e ON e.source_type=d.kind AND e.source_id=d.id
+  WHERE EXISTS(SELECT 1 FROM main.ra_private_closure c WHERE c.kind=e.target_type AND c.id=e.target_id AND c.owner IN _anx_owners)
+ UNION SELECT m.source_kind,m.source_id FROM _anx_desc d
+  JOIN main.ra_private_matches m ON m.target_kind=d.kind AND m.target_id=d.id
+  WHERE EXISTS(SELECT 1 FROM main.ra_private_closure c WHERE c.kind=m.source_kind AND c.id=m.source_id AND c.owner IN _anx_owners)),
 _anx_orphans(kind,id,owner) AS MATERIALIZED (
  SELECT DISTINCT c.kind,c.id,c.owner FROM _anx_desc d JOIN main.ra_private_closure c ON c.kind=d.kind AND c.id=d.id),
 _anx_orphan_refs(kind,id,ref) AS MATERIALIZED (

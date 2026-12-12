@@ -305,6 +305,34 @@ Recovery after the drop requires a compatible backup and write replay or a
 verified rebuild of the legacy index. Preserve the retained history
 throughout that transition.
 
+### Independent writer (journal 176)
+
+`PreparePrivateAccessIndependent` moves a drained compare-mode workspace from
+the Release A feed to the independent writer and sets the journal to 176. The
+matcher pages `WITHOUT ROWID` sources by their single-column primary key (a
+composite key fails closed), reads events through the card-update manifest,
+and stores a fingerprint of its generated DDL with the scan cursor's input
+name. A fingerprint mismatch or unknown input rebuilds every matcher program
+and restarts the conservative scan in one transaction. A reader is settled
+only when the mode is on, the writer is enabled and no scan is pending;
+starting a scan advances the access epoch. Settled readers, purge (which walks
+`ref_edges` from the purged resource to find protected descendants) and
+handle reservation read only `ra_private_*` relations.
+
+Before preparing, check parity without copying the live database:
+
+```sh
+anx-core storage-maintenance access-index verify-parity \
+  --scratch-dir /mnt/scratch --workspace "$ANX_WORKSPACE_ROOT"
+```
+
+The scratch directory (also `ANX_PARITY_SCRATCH_DIR`) is required. The command
+creates one SQLite file there, attaches the live database read-only, builds
+the projection (closure, spellings, matches, identities and retained history
+atoms) in the scratch file, sends SQLite temporary files to the same
+directory, and compares it with the legacy owners. It exits 3 on a mismatch
+and removes the scratch file when it finishes.
+
 ## Running the offline oracle
 
 From `core/`, run the opt-in test on a stationary, checkpointed SQLite copy.

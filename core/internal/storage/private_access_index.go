@@ -59,7 +59,7 @@ CREATE TABLE ra_private_change_log(
 `
 
 func installPrivateAccessIndex(ctx context.Context, tx *sql.Tx) error {
-	if _, err := tx.ExecContext(ctx, privateAccessIndependentSchema+privateAccessIdentitySchema); err != nil {
+	if _, err := tx.ExecContext(ctx, privateAccessIndependentSchema+privateAccessIdentitySchema+privateAccessTombstoneRefIndex); err != nil {
 		return err
 	}
 	exists, err := sqliteTableExists(ctx, tx, "ra_private_control")
