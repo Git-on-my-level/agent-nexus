@@ -72,6 +72,14 @@
   --ws-6: #c25a4a;
   --ws-7: #6f8a35;
   --ws-8: #8a7a66;
+  --host-1: var(--ws-1);
+  --host-2: var(--ws-2);
+  --host-3: var(--ws-3);
+  --host-4: var(--ws-4);
+  --host-5: var(--ws-5);
+  --host-6: var(--ws-6);
+  --host-7: var(--ws-7);
+  --host-8: var(--ws-8);
 
   --shadow-xs:
     0 1px 2px rgba(43, 38, 28, 0.07), 0 0 0 0.5px rgba(43, 38, 28, 0.05);
@@ -161,6 +169,14 @@
   --ws-6: #e08672;
   --ws-7: #9db366;
   --ws-8: #b3a48f;
+  --host-1: var(--ws-1);
+  --host-2: var(--ws-2);
+  --host-3: var(--ws-3);
+  --host-4: var(--ws-4);
+  --host-5: var(--ws-5);
+  --host-6: var(--ws-6);
+  --host-7: var(--ws-7);
+  --host-8: var(--ws-8);
 
   --shadow-xs:
     0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(240, 232, 220, 0.07);
@@ -1959,4 +1975,39 @@ body:has([data-inbox-takeover]) .shell-bottom-nav {
   padding: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* Avatar identity tints: workspace hues at low strength, never status
+   colours (warn/danger read as alerts on a face). */
+.avatar-tint-1 {
+  background: color-mix(in srgb, var(--ws-1) 16%, transparent);
+  color: color-mix(in srgb, var(--ws-1) 70%, var(--text-primary));
+}
+.avatar-tint-2 {
+  background: color-mix(in srgb, var(--ws-2) 16%, transparent);
+  color: color-mix(in srgb, var(--ws-2) 70%, var(--text-primary));
+}
+.avatar-tint-3 {
+  background: color-mix(in srgb, var(--ws-3) 16%, transparent);
+  color: color-mix(in srgb, var(--ws-3) 70%, var(--text-primary));
+}
+.avatar-tint-4 {
+  background: color-mix(in srgb, var(--ws-4) 16%, transparent);
+  color: color-mix(in srgb, var(--ws-4) 70%, var(--text-primary));
+}
+.avatar-tint-5 {
+  background: color-mix(in srgb, var(--ws-5) 16%, transparent);
+  color: color-mix(in srgb, var(--ws-5) 70%, var(--text-primary));
+}
+.avatar-tint-6 {
+  background: color-mix(in srgb, var(--ws-6) 16%, transparent);
+  color: color-mix(in srgb, var(--ws-6) 70%, var(--text-primary));
+}
+.avatar-tint-7 {
+  background: color-mix(in srgb, var(--ws-7) 16%, transparent);
+  color: color-mix(in srgb, var(--ws-7) 70%, var(--text-primary));
+}
+.avatar-tint-8 {
+  background: color-mix(in srgb, var(--ws-8) 16%, transparent);
+  color: color-mix(in srgb, var(--ws-8) 70%, var(--text-primary));
 }

@@ -22,7 +22,7 @@
   import DocTitleEditor from "$lib/components/docs/DocTitleEditor.svelte";
   import Callout from "$lib/components/page/Callout.svelte";
   import EmptyState from "$lib/components/page/EmptyState.svelte";
-  import Icon from "$lib/components/ui/Icon.svelte";
+  import Skeleton from "$lib/components/state/Skeleton.svelte";
   import {
     actorRegistry,
     lookupActorDisplayName,
@@ -435,10 +435,10 @@
 
 {#if loading}
   {@render bareCrumb()}
-  <p class="doc-loading" role="status">
-    <Icon name="run" class="animate-spin" />
-    Loading...
-  </p>
+  <div class="doc-loading" role="status" aria-busy="true">
+    <span class="sr-only">Loading document</span>
+    <Skeleton rows={6} />
+  </div>
 {:else if loadError}
   {@render bareCrumb()}
   <!-- Core errors carry raw ids and urls: wrap them instead of clipping. -->
@@ -670,13 +670,8 @@
     color: var(--text-secondary);
   }
   .doc-loading {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-8);
-    margin-top: var(--space-32);
-    font-size: var(--text-sm);
-    color: var(--text-tertiary);
+    max-width: 72ch;
+    margin-top: var(--space-24);
   }
   /* Reading column at the Inbox measure; the outline joins as a quiet
      aside from xl up (the same breakpoint the old outline used). */

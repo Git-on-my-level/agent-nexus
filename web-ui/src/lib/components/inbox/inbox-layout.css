@@ -118,6 +118,9 @@
 .nx .thread-list-empty .btn {
   margin-top: var(--space-10);
 }
+.nx .thread-list-error {
+  padding: var(--space-12) var(--space-8);
+}
 
 .nx .thread-row {
   --row-tint: transparent;

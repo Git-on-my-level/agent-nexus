@@ -27,7 +27,7 @@ describe("avatarModel", () => {
     const a = paletteForSeed("actor-123", "fallback");
     const b = paletteForSeed("actor-123", "other");
     expect(a).toEqual(b);
-    expect(a.bg).toMatch(/^bg-/);
+    expect(a.bg).toMatch(/^avatar-tint-[1-8]$/);
   });
 
   it("hashSeed is stable", () => {

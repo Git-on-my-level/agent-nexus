@@ -1,6 +1,7 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { parseAgentIdentity } from "$lib/agentIdentity.js";
+  import HostGlyph from "$lib/components/page/HostGlyph.svelte";
+  import { ambiguousNames, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { mailboxLabel, relTime, rowMeta } from "$lib/inboxThreadModel.js";
   import { waitReceipt } from "$lib/inboxWaitReceipt.js";
   import { onDestroy } from "svelte";
@@ -8,8 +9,12 @@
 
   const WARM_DELAY_MS = 80;
 
-  /** @type {{ row: any, now: number }} */
-  let { row, now } = $props();
+  /**
+   * `ambiguous` is the lower-cased agent names that repeat in each workspace,
+   * computed once by the list; standalone rows fall back to their own.
+   * @type {{ row: any, now: number, ambiguous?: Map<string, Set<string>> | null }}
+   */
+  let { row, now, ambiguous = null } = $props();
 
   const { store, actions, openMenu, ui } = inboxContext();
 
@@ -28,6 +33,17 @@
   // The host lives in the reader and the tooltip; the row has no room for it.
   const who = $derived(
     parseAgentIdentity(row.owner_agent ?? row.last_actor ?? {}),
+  );
+  // A name on two machines gets its machine's glyph; the text stays short.
+  const clash = $derived(
+    Boolean(who.host) &&
+      (
+        ambiguous?.get(row.workspaceKey) ??
+        ambiguousNames(store.agentsFor(row.workspaceKey))
+      ).has(who.name.toLowerCase()),
+  );
+  const ownerHostDisplay = $derived(
+    (row.owner_agent ?? row.last_actor)?.host_display ?? "",
   );
   const showWs = $derived(store.workspaces.length > 1 && store.scope === "all");
   const quick = $derived(
@@ -99,9 +115,13 @@
       >{relTime(row.last_activity_at, now)}</time
     >
     <span class="thread-row-meta">
-      <span translate="no" title={who.full}>{who.name}</span>{#if receipt}<span
-          class="sep">·</span
-        ><span
+      <span class="thread-row-owner" translate="no" title={who.full}
+        >{#if clash}<HostGlyph
+            host={who.host}
+            display={ownerHostDisplay}
+            size="xs"
+          />{/if}{who.name}</span
+      >{#if receipt}<span class="sep">·</span><span
           class="receipt-pill is-compact {receipt.tone
             ? `tone-${receipt.tone}`
             : ''}"

@@ -234,7 +234,7 @@ test("badges pending access on the account trigger and the Access item", async (
         actor_id: "actor-fleet",
         username: "fleet.build-runner",
         grant: "auth-admin",
-        reason: "approve enrollments while you are asleep",
+        reason: "approve enrollments while you are away",
         status: "pending",
         created_at: new Date(Date.now() - 90_000).toISOString(),
         request_event_ref: "event:evt_1",

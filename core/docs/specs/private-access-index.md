@@ -333,6 +333,94 @@ atoms) in the scratch file, sends SQLite temporary files to the same
 directory, and compares it with the legacy owners. It exits 3 on a mismatch
 and removes the scratch file when it finishes.
 
+The run reads the live database from one pinned snapshot: prepare, scan and
+comparison share a single transaction. A live commit during the run cannot
+reach one side of the comparison only, and a WAL checkpoint cannot fail the
+run. Serving core keeps writing. Its checkpoints cannot pass the snapshot until
+the run ends, so the WAL grows by the writes made in the meantime. Inside the
+transaction, `data_version` is read before the scan and after the comparison,
+which proves that the snapshot held. If it ever moves, the run discards the
+result and exits 4; rerun it. Resumed scan pages use a plain key range (`k>?`), so SQLite seeks
+the rowid or primary key instead of rescanning each input per batch.
+
+### Legacy retirement (journal 177)
+
+The drop retires every `resource_access_*` table except
+`resource_access_epoch` and `resource_access_atom_bodies`. It runs on the
+workspace host:
+
+```sh
+anx-core storage-maintenance access-index prepare --workspace "$ANX_WORKSPACE_ROOT"
+anx-core storage-maintenance access-index set-mode on --workspace "$ANX_WORKSPACE_ROOT"
+anx-core storage-maintenance access-index plan --workspace "$ANX_WORKSPACE_ROOT"
+# stop core, take a cold backup bundle into <workspace>/recovery/pre-drop
+anx-core storage-maintenance access-index plan --verify-bundle --workspace "$ANX_WORKSPACE_ROOT"
+anx-core storage-maintenance access-index drop --workspace "$ANX_WORKSPACE_ROOT"
+```
+
+`plan` exits 3 while anything blocks the drop. `drop` checks the same
+prerequisites before it changes anything: journal 176 with the independent
+writer enabled, provenance complete, no pending scan, mode `on` and settled,
+an exact match between the independent closure and the legacy owners, the
+pre-phase2 recovery pin evidence with its `recovery/pre-phase2` directory,
+and the pre-drop bundle (`--bundle`, default `recovery/pre-drop`) verified
+against the live write transaction. A cold `.zst` bundle of the stopped
+workspace with no WAL is verified by streaming it against the live file
+with no scratch space. Otherwise the payload is decoded into
+`--verify-tmpdir` (or `ANX_BACKUP_VERIFY_TMPDIR`), which needs the decoded
+size plus 8 GiB.
+
+The fence transaction classifies every table, index, view and trigger that
+is, sits on, or names a retired table as `retire` or `replace`, and aborts
+before changing anything if one is unclassified. It drops legacy triggers and
+views and installs these replacements, none of which names a retired table:
+
+- `brief_loop_event_{insert,update,delete}` keep only the `brief_dirty`
+  queue; `brief_loop_card_delete` is retired.
+- `admission_work_lifecycle_<table>_*` become `work_lifecycle_<table>_*`,
+  and the owner triggers move to `ra_private_closure`. Stored positions are
+  recomputed from the independent closure in the same transaction.
+- `receipt_access_wakeup_insert` probes `ra_private_spellings` by atom key,
+  `ref_edges` and `ra_private_identities`.
+  `receipt_access_cross_wakeup_match` fires on wakeup-to-wakeup
+  `ra_private_matches`. Changes to `ra_private_closure`,
+  `ra_private_spellings` and `ra_private_provenance_tombstones` bump
+  `receipt_access_epoch` in place of the legacy edge, identity, external-edge
+  and tombstone triggers.
+- `access_epoch_{actors,hosts,secrets,standing_rulings}_*` are reinstalled
+  unchanged.
+
+The fence then asserts that each replacement exists and that no trigger or
+view names a retired table, records the tables to drain and moves the journal
+to 177. Older builds refuse journal 177.
+
+The drain deletes from each table in transactions sized to take 250-500 ms
+(512 to 50,000 rows), then drops the emptied table in the same commit. When
+the WAL passes 128 MiB the drain truncates it with `wal_checkpoint(TRUNCATE)`
+and runs a bounded `incremental_vacuum`, so a workspace in incremental
+auto-vacuum mode shrinks on disk as it drains, without a full `VACUUM`. A
+workspace in `auto_vacuum=NONE` keeps the freed pages; `drop` reports
+`incremental_reclaim_unavailable`. After the tables, a key-range GC deletes
+atom bodies that no card-update manifest node or retained provenance atom
+names. A final reclaim frees the remaining pages and the drop records
+`complete` only after it verifies that no retired object remains. An
+interrupted drop is finished by running it again. Core refuses to start
+until it is complete.
+
+A retired workspace serves only the settled independent reader, and
+`set-mode` refuses `off` and `compare`. A pending scan still unsettles
+readers. Examples are a queued re-match after a newly reached vertex (such as a
+thread gaining `pm_actor_id`) and a stage-0 rebuild that clears the closure.
+There is no legacy fallback, so unsettled reads fail closed with
+`ErrPrivateAccessSettling`, a retryable error. Purges are refused the same
+way until core's background scan drains. `access-index status` and `set-mode`
+read only singleton rows and `sqlite_schema` (`parity_checked:false`); the
+full owner-versus-closure diff runs only in `plan` and `drop`. They accept
+`--json` and report top-level `retired` and `legacy_retired` booleans, which
+the hosted cutover script reads.
+Recover from a bad drop by restoring
+the pre-drop bundle.
+
 ## Running the offline oracle
 
 From `core/`, run the opt-in test on a stationary, checkpointed SQLite copy.

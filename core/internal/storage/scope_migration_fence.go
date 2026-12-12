@@ -164,8 +164,8 @@ func applyAuthorityMigrations(ctx context.Context, db *sql.DB) error {
 	// chunks. Every chunk commits independently; only a complete migration may
 	// record its version and new ledger digest in the same transaction.
 	for _, m := range migrations {
-		if applied[m.Version] && m.Verify != nil {
-			if err := m.Verify(ctx, tx); err != nil {
+		if applied[m.Version] {
+			if err := verifyRecordedMigration(ctx, tx, m); err != nil {
 				return fmt.Errorf("recorded scope migration %d: %w", m.Version, err)
 			}
 		}

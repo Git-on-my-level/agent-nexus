@@ -25,6 +25,7 @@ import {
   decisionOptions,
   isCoreAction,
 } from "./inboxDecisionModel.js";
+import { compactHostLabels } from "./agentIdentity.js";
 import { delay, newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
 import { autoRetryMaxAgeMs } from "./replayPolicy.js";
 
@@ -191,7 +192,10 @@ export function createInboxActions(store) {
       }
       const copy = job.copy
         ? { text: job.copy.done, tone: "" }
-        : deliveredCopy(store.recipientFor(key) ?? detail?.thread?.owner_agent);
+        : deliveredCopy(
+            store.recipientFor(key) ?? detail?.thread?.owner_agent,
+            compactHostLabels(store.agentsFor?.(splitRowKey(key).workspaceKey)),
+          );
       store.banner = bannerFor("sent", {
         key,
         proposalId: job.proposalId,

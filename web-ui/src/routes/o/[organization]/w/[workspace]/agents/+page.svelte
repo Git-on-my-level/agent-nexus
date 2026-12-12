@@ -16,7 +16,11 @@
     rosterSummary,
     taskPath,
   } from "$lib/agentPresence.js";
-  import { ambiguousNames, parseAgentIdentity } from "$lib/agentIdentity.js";
+  import {
+    ambiguousNames,
+    compactHostLabels,
+    parseAgentIdentity,
+  } from "$lib/agentIdentity.js";
   import {
     agentRoster,
     refreshAgentRoster,
@@ -35,6 +39,7 @@
   import Section from "$lib/components/page/Section.svelte";
   import Fold from "$lib/components/page/Fold.svelte";
   import HostTag from "$lib/components/page/HostTag.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
   import EmptyState from "$lib/components/page/EmptyState.svelte";
   import WorkspacePageShell from "$lib/components/layout/WorkspacePageShell.svelte";
   import ConnectAgent from "$lib/components/access/ConnectAgent.svelte";
@@ -74,6 +79,10 @@
   );
   let agents = $derived(roster?.agents ?? []);
   let listed = $derived(listedAgents(agents));
+  let peers = $derived(compactHostLabels(listed.map(hostIdentity)));
+  let machineAgent = $derived(
+    machine ? listed.find((a) => a.host_id === machine) : null,
+  );
   let summary = $derived(rosterSummary(agents));
   let activeTotal = $derived(
     summary.waiting_on_human + summary.working + summary.idle,
@@ -237,6 +246,7 @@
     {workspaceHref}
     {showHost}
     strongHost={strongHost(agent)}
+    {peers}
     selected={agent.handle === selectedHandle}
     onselect={() => (selectedHandle = agent.handle)}
   />
@@ -250,8 +260,11 @@
           {#if group.host}<HostTag
               host={group.host}
               display={group.agents[0]?.host_display ?? ""}
+              {peers}
               strong
-            />{:else}<span class="text-xs text-tertiary">No machine</span>{/if}
+            />{:else}<span class="text-xs text-tertiary"
+              >Not tied to a machine</span
+            >{/if}
           <span class="pg-section-count">{group.agents.length}</span>
         </div>
         <div class="pg-list">
@@ -374,16 +387,23 @@
         >
       </div>
       {#if machine}
-        <button
-          class="pg-tag is-strong"
-          type="button"
-          data-agents-machine-filter
-          onclick={() => (machine = "")}
-          ><span class="pg-tag-text"
-            >Machine: {listed.find((a) => a.host_id === machine)?.host_slug ||
-              machine}</span
-          >×</button
-        >
+        <span class="agents-machine-filter" data-agents-machine-filter>
+          {#if machineAgent?.host_slug}<HostTag
+              host={machineAgent.host_slug}
+              display={machineAgent.host_display ?? ""}
+              {peers}
+              strong
+            />{:else}<span class="pg-tag is-strong"
+              ><span class="pg-tag-text">{machine}</span></span
+            >{/if}
+          <button
+            class="agents-machine-clear"
+            type="button"
+            aria-label="Clear machine filter"
+            title="Clear machine filter"
+            onclick={() => (machine = "")}><Icon name="x" /></button
+          >
+        </span>
       {/if}
     </div>
 
@@ -475,6 +495,28 @@
 </WorkspacePageShell>
 
 <style>
+  .agents-machine-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .agents-machine-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--radius-xs);
+    color: var(--text-tertiary);
+  }
+  .agents-machine-clear:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+  .agents-machine-clear :global(svg.icon) {
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+  }
   /* One bordered field holding the input and its key hint side by side,
      so the hint never paints over typed text. */
   .agents-search {

@@ -138,6 +138,9 @@ func installDocumentAccessHistory(ctx context.Context, tx *sql.Tx) error {
 // per-revision edges into their document's set in one short transaction.
 // Each committed chunk preserves authorization; the cursor makes it resumable.
 func (w *Workspace) MaintainDocumentAccessHistoryBatch(ctx context.Context) (bool, error) {
+	if retired, err := w.privateAccessLegacyRetired(ctx); err != nil || retired {
+		return retired, err
+	}
 	ctx, finish := loopstats.Start(ctx, "document_history")
 	defer finish()
 	return w.maintainDocumentAccessHistoryChunk(ctx, 1000, documentHistoryChunkBudget)

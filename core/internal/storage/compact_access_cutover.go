@@ -56,6 +56,9 @@ func installStableAccessEdges(ctx context.Context, tx *sql.Tx) error {
 }
 
 func (w *Workspace) MaintainStableAccessBatch(ctx context.Context) (bool, error) {
+	if retired, err := w.privateAccessLegacyRetired(ctx); err != nil || retired {
+		return retired, err
+	}
 	ctx, finish := loopstats.Start(ctx, "compact_migration")
 	defer finish()
 	return w.compactAccessBatch.run(ctx, 200, func(ctx context.Context, limit int) (bool, error) {
@@ -350,6 +353,9 @@ func enableCompactAccessLease(ctx context.Context, db *sql.DB, lease *scopeProce
 // legacy reader to force: writing force_legacy=1 would fail the recorded 150
 // postcondition on the next open. The switch is therefore a no-op after 150.
 func (w *Workspace) SetCompactAccessLegacyReads(ctx context.Context, force bool) error {
+	if retired, err := w.privateAccessLegacyRetired(ctx); err != nil || retired {
+		return err
+	}
 	tx, err := w.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

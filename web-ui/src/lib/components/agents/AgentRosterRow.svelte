@@ -21,7 +21,7 @@
    *
    * `showHost` is false inside a machine group, where the tag would repeat
    * the group heading; `strongHost` raises the tag when another visible
-   * agent shares this name.
+   * agent shares this name; `peers` keeps host labels distinct on the page.
    */
   let {
     agent,
@@ -31,6 +31,7 @@
     selected = false,
     showHost = true,
     strongHost = false,
+    peers = null,
     onselect = () => {},
   } = $props();
 
@@ -95,7 +96,8 @@
   <span class="pg-row-tags">
     {#if showHost && identity.host}<HostTag
         host={identity.host}
-        display={identity.hostLabel}
+        display={agent.host_display ?? ""}
+        {peers}
         strong={strongHost}
       />{/if}
     {#if showHandle}<span class="pg-tag" data-agent-handle

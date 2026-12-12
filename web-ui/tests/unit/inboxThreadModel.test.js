@@ -402,10 +402,10 @@ describe("list helpers", () => {
   });
 
   it("round-trips composite row keys", () => {
-    const key = rowKey("acme/omi", "thread_1");
-    expect(key).toBe("acme/omi|thread_1");
+    const key = rowKey("acme/ops", "thread_1");
+    expect(key).toBe("acme/ops|thread_1");
     expect(splitRowKey(key)).toEqual({
-      workspaceKey: "acme/omi",
+      workspaceKey: "acme/ops",
       threadId: "thread_1",
     });
     expect(splitRowKey("bare")).toEqual({ workspaceKey: "", threadId: "bare" });
@@ -452,7 +452,7 @@ describe("recipients and mentions", () => {
       dot: "is-off",
       label: "bridge offline",
     });
-    expect(initials("David Zhang")).toBe("DZ");
+    expect(initials("Alex Morgan")).toBe("AM");
   });
 
   it("finds the @token at the caret", () => {
@@ -661,13 +661,22 @@ describe("agentChoiceLabel", () => {
   const codex = { id: "actor:codex", display: "codex", host: "box-b" };
 
   it("adds the host when the name matches the current recipient", () => {
-    expect(agentChoiceLabel(there, here)).toBe("claude (box-b)");
+    expect(agentChoiceLabel(there, here)).toBe("claude on box-b");
   });
 
   it("adds the host when another roster agent shares the name", () => {
     expect(agentChoiceLabel(there, codex, [here, there, codex])).toBe(
-      "claude (box-b)",
+      "claude on box-b",
     );
+  });
+
+  it("uses the compact host label for a long slug", () => {
+    const station = {
+      id: "actor:claude-s",
+      display: "claude",
+      host: "alex-dev-workstation",
+    };
+    expect(agentChoiceLabel(station, here)).toBe("claude on dev-workstation");
   });
 
   it("keeps a unique name bare", () => {

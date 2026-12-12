@@ -1,6 +1,10 @@
 package primitives
 
-import "context"
+import (
+	"context"
+
+	"agent-nexus-core/internal/resourceaccess"
+)
 
 func (s *Store) hiddenWorkPage(ctx context.Context, after string, limit int, visible func(string, string) bool) ([]string, string, bool, error) {
 	scope, scoped := accessScopeFrom(ctx)
@@ -9,10 +13,20 @@ func (s *Store) hiddenWorkPage(ctx context.Context, after string, limit int, vis
 	}
 	refs := []string{}
 	more := false
+	// After retirement the compact control row is gone with the ledger; the
+	// independent projection keeps every lifecycle position current.
+	ledger := admissionLedgerSQL
+	var retired bool
+	if err := s.db.QueryRowContext(CanonicalMaintenanceContext(ctx), "SELECT "+resourceaccess.PrivateLegacyRetiredSQL).Scan(&retired); err != nil {
+		return nil, "", false, err
+	}
+	if retired {
+		ledger = "2"
+	}
 	for pass := 0; pass < maxWorkAccessFilterPasses; pass++ {
-		source := `SELECT id FROM work_lifecycle_positions WHERE ledger=(` + admissionLedgerSQL + `) AND id>?`
+		source := `SELECT id FROM work_lifecycle_positions WHERE ledger=(` + ledger + `) AND id>?`
 		args := []any{after}
-		source += ` AND availability=0 UNION ALL SELECT id FROM work_lifecycle_positions WHERE ledger=(` + admissionLedgerSQL + `) AND availability=1 AND owner=? AND id>?`
+		source += ` AND availability=0 UNION ALL SELECT id FROM work_lifecycle_positions WHERE ledger=(` + ledger + `) AND availability=1 AND owner=? AND id>?`
 		args = append(args, scope.ActorID, after)
 		args = append(args, limit+1)
 		rows, err := s.db.QueryContext(ctx, `SELECT c.id,COALESCE(c.handle,'') FROM (`+source+`) p CROSS JOIN cards c ON c.id=p.id ORDER BY p.id LIMIT ?`, args...)
