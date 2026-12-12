@@ -229,6 +229,13 @@ test("promote an answered ask to a standing ruling in place", async ({
   });
   // Registered after the mock so it wins for /rulings.
   await page.route("**/rulings", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ rulings: [] }),
+      });
+      return;
+    }
     rulings.push(route.request().postDataJSON());
     await route.fulfill({
       status: 201,
