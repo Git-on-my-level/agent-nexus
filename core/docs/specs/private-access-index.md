@@ -415,7 +415,9 @@ There is no legacy fallback, so unsettled reads fail closed with
 `ErrPrivateAccessSettling`, a retryable error. Purges are refused the same
 way until core's background scan drains. `access-index status` and `set-mode`
 read only singleton rows and `sqlite_schema` (`parity_checked:false`); the
-full owner-versus-closure diff runs only in `plan` and `drop`.
+full owner-versus-closure diff runs only in `plan` and `drop`. They accept
+`--json` and report top-level `retired` and `legacy_retired` booleans, which
+the hosted cutover script reads.
 Recover from a bad drop by restoring
 the pre-drop bundle.
 

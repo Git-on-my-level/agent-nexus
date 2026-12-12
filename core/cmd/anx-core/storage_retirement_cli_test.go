@@ -95,7 +95,13 @@ func TestStorageMaintenanceAccessIndexRetirementCommands(t *testing.T) {
 	if err := ws.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if out := run(0, "status"); !strings.Contains(out, `"retired":true`) || !strings.Contains(out, `"retirement_phase":"complete"`) || !strings.Contains(out, `"legacy_retired":true`) {
+	// The hosted cutover reads top-level booleans from status --json.
+	var top struct {
+		Retired       *bool `json:"retired"`
+		LegacyRetired *bool `json:"legacy_retired"`
+	}
+	if out := run(0, "status", "--json"); json.Unmarshal([]byte(out), &top) != nil || top.Retired == nil || !*top.Retired ||
+		top.LegacyRetired == nil || !*top.LegacyRetired || !strings.Contains(out, `"retirement_phase":"complete"`) {
 		t.Fatalf("retired status: %s", out)
 	}
 	if out := run(1, "set-mode", "off"); !strings.Contains(out, "retired") {

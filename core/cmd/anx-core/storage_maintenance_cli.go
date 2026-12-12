@@ -62,6 +62,9 @@ func runStorageMaintenanceCLI(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = usage
 	root := flags.String("workspace", envString("ANX_WORKSPACE_ROOT", defaultWorkspaceRoot), "initialized workspace root containing state.sqlite")
+	// Output is always JSON; --json is accepted for scripts that ask for it
+	// (the hosted Release B cutover runs status --json).
+	flags.Bool("json", true, "print JSON (the only output format)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -109,11 +112,16 @@ func runAccessIndexMaintenance(ctx context.Context, root, mode string, stdout io
 	if err != nil {
 		return err
 	}
+	// Retired and LegacyRetired repeat the retirement fields at the top
+	// level, where the hosted cutover script reads them.
 	return json.NewEncoder(stdout).Encode(struct {
 		auth.PrivateAccessIndexState
-		CompareNote string                                `json:"compare_note"`
-		Retirement  storage.PrivateAccessRetirementStatus `json:"retirement"`
-	}{state, "Compare counters are in-process only. See the serving core's logs or GET /auth/access/index.", retirement})
+		Retired       bool                                  `json:"retired"`
+		LegacyRetired bool                                  `json:"legacy_retired"`
+		CompareNote   string                                `json:"compare_note"`
+		Retirement    storage.PrivateAccessRetirementStatus `json:"retirement"`
+	}{state, retirement.Retired, retirement.LegacyRetired,
+		"Compare counters are in-process only. See the serving core's logs or GET /auth/access/index.", retirement})
 }
 
 // runMigrationAuditCLI runs the row-level migration audits that boot skips.
