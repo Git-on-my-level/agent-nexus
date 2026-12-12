@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -64,5 +65,25 @@ func TestVerifyPrivateAccessParityUsesAttachedScratch(t *testing.T) {
 	}
 	if result.Matches || result.Missing != 1 || len(result.Examples) != 1 || !strings.Contains(result.Examples[0], "parity-ghost") {
 		t.Fatalf("mismatch not reported: %+v", result)
+	}
+}
+
+// A live commit during the scan must not surface as a parity mismatch.
+func TestVerifyPrivateAccessParityRejectsConcurrentWrites(t *testing.T) {
+	ctx := context.Background()
+	ws := independentTestWorkspace(t)
+	prepareIndependent(t, ws)
+	privateAccessParityAfterScan = func() {
+		independentExec(t, ws.DB(), `INSERT INTO events(id,handle,type,ts,actor_id,refs_json,payload_json)
+VALUES('parity-race','parity-race','custom','2026-01-03T00:00:00Z','owner','[]',json_object('note','event:typed'))`)
+	}
+	defer func() { privateAccessParityAfterScan = nil }()
+	if _, err := VerifyPrivateAccessParity(ctx, ws.Layout().RootDir, t.TempDir(), 0); !errors.Is(err, ErrPrivateAccessParityMoved) {
+		t.Fatalf("concurrent write: %v", err)
+	}
+	privateAccessParityAfterScan = nil
+	drainPrivateAccess(t, ws, ws.MaintainPrivateAccessBatch)
+	if result, err := VerifyPrivateAccessParity(ctx, ws.Layout().RootDir, t.TempDir(), 0); err != nil || !result.Matches {
+		t.Fatalf("stationary rerun: %+v %v", result, err)
 	}
 }

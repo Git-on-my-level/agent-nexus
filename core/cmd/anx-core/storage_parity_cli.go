@@ -38,6 +38,9 @@ func runAccessIndexParityCLI(args []string, stdout, stderr io.Writer) int {
 	result, err := storage.VerifyPrivateAccessParity(ctx, *root, *scratch, *batch)
 	if err != nil {
 		fmt.Fprintf(stderr, "access-index verify-parity: %v\n", err)
+		if errors.Is(err, storage.ErrPrivateAccessParityMoved) {
+			return 4 // retryable: live writes raced the comparison
+		}
 		return 1
 	}
 	if err := json.NewEncoder(stdout).Encode(result); err != nil {

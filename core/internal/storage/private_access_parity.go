@@ -101,6 +101,11 @@ func VerifyPrivateAccessParity(ctx context.Context, root, scratchDir string, bat
 	if _, err := db.ExecContext(ctx, `ATTACH DATABASE ? AS live`, liveURI); err != nil {
 		return result, fmt.Errorf("attach live database read-only: %w", err)
 	}
+	// Pin the connection so data_version observes every other writer.
+	stationary, err := readLiveStationaryMark(ctx, db, live)
+	if err != nil {
+		return result, err
+	}
 	if err := preparePrivateAccessParityScratch(ctx, db); err != nil {
 		return result, err
 	}
@@ -116,8 +121,14 @@ func VerifyPrivateAccessParity(ctx context.Context, root, scratchDir string, bat
 			return result, err
 		}
 	}
+	if privateAccessParityAfterScan != nil {
+		privateAccessParityAfterScan()
+	}
 	if err := comparePrivateAccessParity(ctx, db, &result); err != nil {
 		return result, err
+	}
+	if err := requireLiveStationary(ctx, db, live, stationary); err != nil {
+		return PrivateAccessParity{}, err
 	}
 	if info, err := os.Stat(scratch); err == nil {
 		result.ScratchBytes = info.Size()
@@ -131,6 +142,13 @@ func preparePrivateAccessParityScratch(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	defer tx.Rollback()
+	var legacy bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM live.sqlite_schema WHERE type='table' AND name='resource_access_admission_owners')`).Scan(&legacy); err != nil {
+		return err
+	}
+	if !legacy {
+		return errors.New("verify-parity: the legacy access ledger is already retired; there is nothing to compare")
+	}
 	var provenance bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM live.ra_private_migration WHERE phase=?)`, len(privateAccessProvenancePages)).Scan(&provenance); err != nil || !provenance {
 		if err == nil {

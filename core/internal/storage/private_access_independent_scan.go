@@ -289,9 +289,9 @@ WHERE (target_kind,target_id)=(?1,?2) AND (source_kind,source_id) IN (
 // key of a WITHOUT ROWID table such as card_update_manifest_nodes.
 func (cursor privateAccessCursor) scanTable(ctx context.Context, tx *sql.Tx, table *privateAccessMatchTable, limit int) error {
 	key := cursor.programs.pages[table.name]
+	query, args := privateAccessPageEndQuery(table.name, key, cursor.first, limit)
 	var end any
-	if err := tx.QueryRowContext(ctx, `SELECT max(k) FROM (SELECT `+key+` k FROM `+table.name+
-		` WHERE (?1 IS NULL OR `+key+`>?1) ORDER BY `+key+` LIMIT ?2)`, cursor.first, limit).Scan(&end); err != nil {
+	if err := tx.QueryRowContext(ctx, query, args...).Scan(&end); err != nil {
 		return err
 	}
 	if end == nil {
@@ -310,6 +310,19 @@ func (cursor privateAccessCursor) scanTable(ctx context.Context, tx *sql.Tx, tab
 		}
 	}
 	return cursor.save(ctx, tx, end, nil)
+}
+
+// privateAccessPageEndQuery finds the last key of the next page. The first
+// page and resumed pages use separate statements: an `(?1 IS NULL OR k>?1)`
+// predicate cannot use the key as a range constraint, so SQLite would scan
+// the input from its start on every batch (O(N^2) over a full pass). The
+// resumed statement is a plain `k>?1` range seek on the rowid or primary key.
+func privateAccessPageEndQuery(table, key string, after any, limit int) (string, []any) {
+	if after == nil {
+		return `SELECT max(k) FROM (SELECT ` + key + ` k FROM ` + table + ` ORDER BY ` + key + ` LIMIT ?1)`, []any{limit}
+	}
+	return `SELECT max(k) FROM (SELECT ` + key + ` k FROM ` + table + ` WHERE ` + key + `>?1 ORDER BY ` + key + ` LIMIT ?2)`,
+		[]any{after, limit}
 }
 
 // privateAccessPage bounds one page as page.key>?lo AND page.key<=?hi.
