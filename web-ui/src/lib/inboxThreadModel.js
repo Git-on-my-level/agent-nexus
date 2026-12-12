@@ -154,13 +154,46 @@ export function wakeFailureText(reason) {
   return WAKE_FAILURES[code] || code || "delivery failed";
 }
 
+/** Delivery states core reports for a waiting thread (`inboxDelivery`). */
+const DELIVERY_STATES = new Set([
+  "running",
+  "stalled",
+  "idle",
+  "failed",
+  "queued",
+  "offline",
+  "delivered",
+]);
+
+/**
+ * Whether core will re-wake this owner. Core states `retryable` on stalled,
+ * idle and failed; a revoked owner is never retryable. A running wake the UI
+ * downgraded to stalled locally (past `stale_at`) carries no flag, so it
+ * stays retryable unless the owner is revoked.
+ */
+function canRetry(delivery, owner, { local = false } = {}) {
+  if (text(owner?.lifecycle) === "revoked") return false;
+  if (typeof delivery.retryable === "boolean") return delivery.retryable;
+  return local;
+}
+
+/** Why there is no Retry / Nudge, in plain words for the header. */
+function noRetryCopy(owner, name) {
+  return text(owner?.lifecycle) === "revoked"
+    ? `${name}'s access was revoked — reroute to another agent`
+    : "Can't wake again from here — reroute to another agent";
+}
+
 /**
  * Whose move it is while a thread waits on an agent. `retry` names the
- * same-owner reroute action ("Retry" or "Nudge") when core marks the wake
- * retryable; `waking` is a requested wake not yet claimed by an online owner.
- * A running wake past its `stale_at` reads as stalled locally, so a dead
- * bridge shows without a refetch.
- * @returns {{ dot: string, row: string, head: string, tone: string, since: number, retry?: string, waking?: boolean, saved?: boolean, retryHint?: string, reason?: string, code?: string, host?: string, failedAt?: string }}
+ * same-owner reroute action ("Retry" or "Nudge") only when core marks the
+ * wake retryable; otherwise `noRetry` says why not. `waking` is a requested
+ * wake not yet claimed by an online owner. A running wake past its
+ * `stale_at` reads as stalled locally, so a dead bridge shows without a
+ * refetch. "Working" is claimed only for a run attributed to this thread's
+ * wake (claimed, with a `stale_at`); any other live run is "busy elsewhere".
+ * A state the UI cannot read is "Status unavailable", never "Delivered".
+ * @returns {{ dot: string, row: string, head: string, tone: string, since: number, retry?: string, noRetry?: string, waking?: boolean, elsewhere?: boolean, unavailable?: boolean, saved?: boolean, retryHint?: string, reason?: string, code?: string, host?: string, failedAt?: string }}
  */
 export function waitState(thread, now = Date.now()) {
   const owner = thread?.owner_agent;
@@ -168,11 +201,18 @@ export function waitState(thread, now = Date.now()) {
   const name = agentLabel(owner);
   const host = text(delivery.target_host || owner?.host);
   let state = text(delivery.state);
+  const wake = text(delivery.wake_status);
   const started = ms(delivery.started_at || owner?.active_run?.started_at);
   const staleAt = ms(delivery.stale_at);
-  if (state === "running" && Number.isFinite(staleAt) && now > staleAt)
+  let local = false;
+  if (state === "running" && Number.isFinite(staleAt) && now > staleAt) {
     state = "stalled";
-  if (state === "running" || (!state && owner?.active_run)) {
+    local = true;
+  }
+  const live = state === "running" || (!state && owner?.active_run);
+  // Core sets `stale_at` only for a run it attributes to this thread's wake.
+  const attributed = wake === "claimed" || Number.isFinite(staleAt);
+  if (live && attributed) {
     const since = Number.isFinite(started) ? started : now;
     return {
       dot: "is-live",
@@ -182,26 +222,41 @@ export function waitState(thread, now = Date.now()) {
       since,
     };
   }
-  if (state === "stalled")
-    return {
-      dot: "is-danger",
-      row: "no result from host",
-      head: `No result from ${host || name}`,
-      tone: "danger",
-      since: 0,
-      retry: "Retry",
-    };
-  if (state === "idle")
+  if (live) {
+    // The owner is running, but not on this thread's wake: say so plainly.
+    const queued = wake === "requested" || wake === "pending";
     return {
       dot: "is-ring",
-      row: "finished without replying",
-      head: `${name} finished without replying`,
-      tone: "warn",
+      row: queued ? "busy elsewhere · queued" : "busy elsewhere",
+      head: `${name} is busy elsewhere`,
+      tone: "",
       since: 0,
-      retry: "Nudge",
+      elsewhere: true,
+      ...(wake === "completed"
+        ? { reason: "Its last wake here finished without a reply." }
+        : queued
+          ? { reason: "Your message is queued for its next run." }
+          : {}),
     };
-  if (state === "failed") return failedWait(delivery, name, host);
-  if (delivery.wake_status === "requested" && owner?.wake_state === "online")
+  }
+  if (state === "stalled" || state === "idle") {
+    const stalled = state === "stalled";
+    const retry = canRetry(delivery, owner, { local });
+    return {
+      dot: stalled ? "is-danger" : "is-ring",
+      row: stalled ? "no result from host" : "finished without replying",
+      head: stalled
+        ? `No result from ${host || name}`
+        : `${name} finished without replying`,
+      tone: stalled ? "danger" : "warn",
+      since: 0,
+      ...(retry
+        ? { retry: stalled ? "Retry" : "Nudge" }
+        : { noRetry: noRetryCopy(owner, name) }),
+    };
+  }
+  if (state === "failed") return failedWait(delivery, owner, name, host);
+  if (wake === "requested" && owner?.wake_state === "online")
     return {
       dot: "is-live",
       row: "waking",
@@ -238,12 +293,23 @@ export function waitState(thread, now = Date.now()) {
       tone: "",
       since: 0,
     };
+  if (state === "delivered" || (!state && owner?.wake_state === "online"))
+    return {
+      dot: "is-ring",
+      row: "delivered",
+      head: `Delivered to ${name}`,
+      tone: "",
+      since: 0,
+    };
+  // Unknown state, or nothing core or the roster can vouch for.
   return {
     dot: "is-ring",
-    row: "delivered",
-    head: `Delivered to ${name}`,
+    row: "status unavailable",
+    head: "Status unavailable",
     tone: "",
     since: 0,
+    unavailable: true,
+    ...(DELIVERY_STATES.has(state) ? {} : { reason: text(delivery.reason) }),
   };
 }
 
@@ -252,7 +318,7 @@ export function waitState(thread, now = Date.now()) {
  * agent did not pick it up. `retry` re-wakes the same owner and never
  * re-posts the message, which `retryHint` says.
  */
-function failedWait(delivery, name, host) {
+function failedWait(delivery, owner, name, host) {
   const code = text(delivery.failure_reason);
   const on = host ? ` on ${shortHost(host)}` : "";
   const auth = code === "runtime_auth_failed";
@@ -270,7 +336,7 @@ function failedWait(delivery, name, host) {
     reason: code ? wakeFailureText(code) : "",
     failedAt: text(delivery.failed_at || delivery.finished_at),
     retryHint: `Wakes ${name}${on} again. Doesn't re-post your message.`,
-    ...(delivery.retryable ? { retry: "Retry wake" } : {}),
+    ...(canRetry(delivery, owner) ? { retry: "Retry wake" } : {}),
   };
 }
 

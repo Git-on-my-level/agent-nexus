@@ -111,9 +111,19 @@
       {/if}
       {#if wait}
         {#if due}<span class="sep">·</span>{/if}
-        <span class="crumb-state"
-          ><i class="dot {wait.dot}"></i>{wait.head}</span
+        <span
+          class="crumb-state"
+          data-wait-state={wait.unavailable
+            ? "unavailable"
+            : wait.elsewhere
+              ? "elsewhere"
+              : undefined}><i class="dot {wait.dot}"></i>{wait.head}</span
         >
+        {#if wait.reason && (wait.elsewhere || wait.unavailable)}
+          <span class="sep">·</span><span class="crumb-note" data-wait-reason
+            >{wait.reason}</span
+          >
+        {/if}
         {#if wait.retry}
           <button
             class="text-btn"
@@ -122,6 +132,10 @@
             title={wait.retryHint}
             onclick={() => void actions.retryDelivery(row.key)}
             >{wait.retry}</button
+          >
+        {:else if wait.noRetry}
+          <span class="sep">·</span><span class="crumb-note" data-wait-no-retry
+            >{wait.noRetry}</span
           >
         {/if}
       {:else if row.mailbox === "snoozed" && row.snoozed_until}

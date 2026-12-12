@@ -11,6 +11,7 @@
   import { theme } from "$lib/stores/theme.svelte.js";
   import { inboxShortcut } from "$lib/inboxThreadShortcuts.js";
   import { openProposal } from "$lib/inboxThreadModel.js";
+  import { decisionNote } from "$lib/decisionDraftNote.svelte.js";
   import { decisionOptions } from "$lib/inboxDecisionModel.js";
   import ComposeModal from "./ComposeModal.svelte";
   import ContextDrawer from "./ContextDrawer.svelte";
@@ -247,12 +248,13 @@
       case "pick": {
         event.preventDefault();
         const options = decisionOptions(proposal);
+        // Same note as a click: the draft unless the reader detached it.
         void store.actions.pick(
           row.key,
           proposal,
           shortcut.index,
           options[shortcut.index],
-          store.drafts[row.key] ?? "",
+          decisionNote(row.key, proposal.id, store.drafts[row.key]),
         );
         return;
       }

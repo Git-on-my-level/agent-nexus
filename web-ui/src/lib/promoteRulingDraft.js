@@ -150,3 +150,87 @@ export async function clearConfirmedPromoteDraft(
     return false;
   }
 }
+
+/**
+ * Freeze one ruling-promotion submit. The complete wire body and its
+ * idempotency key are fixed here, synchronously, from a private copy of the
+ * draft, so a later edit to the bound form can never change what is
+ * journaled, sent, retried or cleared under this key.
+ *
+ * @param {import("$lib/promoteRuling.js").PromoteDraft} draft
+ * @param {string} [pendingKey]
+ * @param {string} [pendingBody]
+ */
+export function freezePromoteSubmission(
+  draft,
+  pendingKey = "",
+  pendingBody = "",
+) {
+  const copy = Object.freeze({
+    askRef: String(draft?.askRef ?? ""),
+    question: String(draft?.question ?? ""),
+    kind: draft?.kind,
+    answer: String(draft?.answer ?? ""),
+  });
+  const { key, bodyKey } = nextPromoteKey(copy, pendingKey, pendingBody);
+  const wire = JSON.stringify(rulingRequest(copy, key));
+  const record = Object.freeze(
+    promoteSnapshot(copy, { idempotencyKey: key, bodyKey }),
+  );
+  return Object.freeze({
+    askRef: copy.askRef,
+    draft: copy,
+    key,
+    bodyKey,
+    wire,
+    record,
+  });
+}
+
+/**
+ * Persist, send and confirm one frozen submit. Everything the caller can
+ * observe (journal record, outbound body, confirmation cleanup) derives from
+ * `freezePromoteSubmission`, which runs before the first `await`.
+ * `submission` is available synchronously so the caller can adopt its key
+ * before any await. An edit made while this runs stays a separate keyless
+ * draft: `checkpoint` saves it with the old key only if the body matches.
+ *
+ * @param {{
+ *   scope: string,
+ *   epoch?: number,
+ *   draft: import("$lib/promoteRuling.js").PromoteDraft,
+ *   pendingKey?: string,
+ *   pendingBody?: string,
+ *   send: (body: any) => Promise<any>,
+ *   alive?: () => boolean,
+ *   persist?: typeof savePromoteDraft,
+ *   clear?: typeof clearConfirmedPromoteDraft,
+ * }} options
+ */
+export function startPromoteSubmission({
+  scope,
+  epoch = localWorkEpoch(scope),
+  draft,
+  pendingKey = "",
+  pendingBody = "",
+  send,
+  alive = () => true,
+  persist = savePromoteDraft,
+  clear = clearConfirmedPromoteDraft,
+}) {
+  const submission = freezePromoteSubmission(draft, pendingKey, pendingBody);
+  // Called synchronously: the journal write lands before this returns.
+  const saved = persist(scope, submission.askRef, submission.record, epoch, {
+    required: true,
+  });
+  const done = (async () => {
+    await saved;
+    if (!alive()) return { submission, result: undefined, aborted: true };
+    // A fresh parse per attempt: the transport gets its own object, and the
+    // bytes are exactly the frozen wire body.
+    const result = await send(JSON.parse(submission.wire));
+    await clear(scope, submission.askRef, submission.record, epoch);
+    return { submission, result, aborted: false };
+  })();
+  return { submission, done };
+}
