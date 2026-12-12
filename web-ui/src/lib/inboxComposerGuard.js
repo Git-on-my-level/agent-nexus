@@ -116,15 +116,10 @@ export function destinationSummary(recipient, { workspace = "" } = {}) {
   if (who.name) parts.push({ kind: "actor", text: who.name });
   if (who.hostLabel) parts.push({ kind: "host", text: who.hostLabel });
   const label = parts.map((p) => p.text).join(" · ");
-  const where = [
-    who.hostLabel ? `on ${who.hostLabel}` : "",
-    text(workspace) ? `in ${text(workspace)}` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const ws = text(workspace);
   return {
     parts,
     label,
-    title: `Sends to ${who.full || who.name}${where ? ` ${where}` : ""}`,
+    title: `Sends to ${who.full || who.name}${ws ? ` in ${ws}` : ""}`,
   };
 }

@@ -79,7 +79,10 @@
   const seen = { owner: recalled.owner, recipient: recalled.recipient };
   let reroute = $state(null);
   $effect(() => {
-    const owner = row.owner_agent ?? null;
+    // The committed owner, from the same store read as `to`, so both move
+    // together. A reroute in flight is a transition patch on the row; its
+    // confirmation lands while that patch is still present (`userInitiated`).
+    const owner = store.rowByKey(key)?.owner_agent ?? row.owner_agent ?? null;
     const current = to;
     untrack(() => {
       const ownerId = owner?.id ?? "";

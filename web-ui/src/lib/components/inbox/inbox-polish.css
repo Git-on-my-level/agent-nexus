@@ -326,3 +326,20 @@
 .nx .composer-handoff {
   animation: anx-fade-in var(--dur-2) both;
 }
+
+/* Decision options: a clear ring for keyboard pickers (1–9 after a jump),
+   and a soft settle on hover in both themes. */
+.nx .decision-option {
+  transition:
+    background-color var(--dur-2),
+    box-shadow var(--dur-2);
+}
+.nx .decision-option:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.nx .decision-options {
+  scroll-margin-bottom: var(--space-40);
+}
