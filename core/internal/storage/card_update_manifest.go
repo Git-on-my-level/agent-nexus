@@ -72,7 +72,7 @@ func installCardUpdateManifest(ctx context.Context, tx *sql.Tx) error {
 func installCardUpdateEventAccess(ctx context.Context, tx *sql.Tx) error {
 	source := resourceaccess.EventOwnershipSource
 	columns := source.Columns
-	insert := accessSourceInsertWithColumn(source, columns, cardUpdateAccessColumnSQL)
+	insert := accessSourceInsertWithColumn(source, columns, resourceaccess.EventAccessColumnSQL)
 	const clear = "DELETE FROM resource_access_edges WHERE source_kind='event' AND source_id=OLD.id;"
 	for _, statement := range []string{
 		`DROP TRIGGER IF EXISTS access_events_insert`,
@@ -86,17 +86,4 @@ func installCardUpdateEventAccess(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
-}
-
-// The manifest fits the exact atom graph even when the event is a legacy row
-// without a root. Repeat the selection when the triggers are rebuilt.
-func cardUpdateAccessColumnSQL(prefix, column string) string {
-	switch column {
-	case "refs_json":
-		return resourceaccess.CardUpdateManifestRefsSQL(prefix)
-	case "payload_json":
-		return "CASE WHEN " + prefix + "card_update_manifest IS NOT NULL THEN json_array(" + prefix +
-			"card_update_manifest) ELSE " + resourceaccess.ManifestColumnSQL(prefix, column) + " END"
-	}
-	return resourceaccess.ManifestColumnSQL(prefix, column)
 }

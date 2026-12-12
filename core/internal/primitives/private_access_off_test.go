@@ -52,7 +52,8 @@ VALUES('private-id','private project','now','owner','{"pm_actor_id":"owner"}')`)
 				}
 				var walk []testsql.ReadQuery
 				for _, read := range counter.Reads() {
-					if read.SQL != "SELECT mode FROM main.ra_private_control WHERE singleton=1" {
+					// The reader proof (formerly a bare mode read) is not a walk.
+					if read.SQL != "SELECT mode FROM main.ra_private_control WHERE singleton=1" && read.SQL != resourceaccess.PrivateReadProofSQL {
 						walk = append(walk, read)
 					}
 				}
@@ -94,11 +95,11 @@ VALUES('mode-race','before-switch','custom','2026-01-01T00:00:00Z','owner')`)
 
 	reader := WithAccessScope(WithPrivateAccessIndex(ctx), AccessScope{ActorID: "reader"})
 	policy, _ := resourceaccess.PolicyFrom(reader)
-	released := policy.PrivateAccessOffRead
+	released := policy.PrivateAccessRead
 	var selected bool
 	var switchErr error
-	policy.PrivateAccessOffRead = func(c context.Context, query string) string {
-		selected = true
+	policy.PrivateAccessRead = func(c context.Context, query string, proof resourceaccess.PrivateReadProof) string {
+		selected = proof.Mode == "off"
 		switchCtx, cancel := context.WithTimeout(c, 5*time.Second)
 		defer cancel()
 		// The connector has read the mode but has yet to execute the SELECT.
@@ -107,7 +108,7 @@ VALUES('mode-race','before-switch','custom','2026-01-01T00:00:00Z','owner')`)
 UPDATE events SET handle='after-switch' WHERE id='mode-race';
 INSERT INTO ra_private_closure VALUES('event','mode-race',0,'owner');
 UPDATE ra_private_control SET mode='on' WHERE singleton=1`)
-		return released(c, query)
+		return released(c, query, proof)
 	}
 	db := resourceaccess.NewDB(ws.DB())
 	const query = `SELECT handle FROM events WHERE id='mode-race'`

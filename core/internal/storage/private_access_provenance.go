@@ -84,7 +84,8 @@ func initializePrivateAccessIndexAtVersion(ctx context.Context, db *sql.DB, rele
 		if err := tx.QueryRowContext(ctx, `SELECT version FROM ra_private_migration`).Scan(&version); err != nil {
 			return err
 		}
-		if version != privateAccessPreviewVersion && version != releaseVersion {
+		if version != privateAccessPreviewVersion && version != releaseVersion &&
+			!(version == privateAccessIndependentVersion && releaseVersion == privateAccessReleaseAVersion) {
 			return fmt.Errorf("unsupported private access journal version %d; open this workspace with an Agent Nexus build that supports that journal version", version)
 		}
 		if err := installPrivateAccessIndex(ctx, tx); err != nil {

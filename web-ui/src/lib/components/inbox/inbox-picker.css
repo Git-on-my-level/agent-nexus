@@ -262,6 +262,9 @@
 .nx .thread-status .sep {
   color: var(--text-tertiary);
 }
+.nx .thread-status .crumb-note {
+  color: var(--text-tertiary);
+}
 @media (max-width: 1279px) {
   .nx .thread-actions .tool-btn-label {
     display: none;

@@ -3,6 +3,9 @@ package primitives
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
+	"errors"
+	"regexp"
 	"strings"
 
 	"agent-nexus-core/internal/resourceaccess"
@@ -33,7 +36,128 @@ func (s *denialSnapshot) livePrivateRead() bool {
 	return ok && live == s
 }
 
+// readPrivateProof proves the reader state with the one shared definition of
+// settled: the switch is on, the independent writer owns the projection and no
+// scan is pending. Only then may a reader consult the projection alone.
+func readPrivateProof(ctx context.Context, db queryRower) (privateReadProof, error) {
+	var proof privateReadProof
+	err := db.QueryRowContext(ctx, resourceaccess.PrivateReadProofSQL).Scan(&proof.mode, &proof.settled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return privateReadProof{}, nil
+	}
+	return proof, err
+}
+
+// settledPrivateProbe reports a settled reader before a dynamic probe would
+// name the legacy ledger. A settled pooled read is replaced by the proven SQL,
+// so the probe's shortcut is never needed there.
+func settledPrivateProbe(ctx context.Context, db queryRower) bool {
+	if !privateAccessReader(ctx) {
+		return false
+	}
+	proof, err := readPrivateProof(ctx, db)
+	return err == nil && proof.settled
+}
+
+func (proof privateReadProof) shape() privateReadShape {
+	if proof.settled {
+		return settledPrivateRead
+	}
+	return dynamicPrivateRead
+}
+
+// privateShape is the shape a snapshot's statements may use: a pinned proof
+// that is still live, or a proof made in the consuming statement's snapshot.
+func (s *denialSnapshot) privateShape() privateReadShape {
+	if s != nil && s.privateRead.settled && (s.statementProof || s.livePrivateRead()) {
+		return settledPrivateRead
+	}
+	return dynamicPrivateRead
+}
+
+// provenPrivateRead is the SQL a pooled read runs once the storage connector
+// has proven the reader state in the same snapshot. An empty result keeps the
+// dynamic statement, which decides the state inside SQL.
+func provenPrivateRead(c context.Context, query string, proof resourceaccess.PrivateReadProof, released func(context.Context, string) string) string {
+	switch {
+	case proof.Mode == "off":
+		if released == nil {
+			return ""
+		}
+		return released(withReleasedAccessReader(c), query)
+	case proof.Settled:
+		snapshot := &denialSnapshot{candidates: true, statementProof: true,
+			privateRead: privateReadProof{mode: proof.Mode, settled: true}}
+		return scopeReadWithSnapshot(c, query, snapshot)
+	}
+	return ""
+}
+
 type privateReadShape uint8
+
+// A settled statement reads the independent writer's own copies of the
+// derived relations a consumer names. They keep the legacy columns and key
+// spellings (including the tombstone origin), so routing is unchanged.
+var settledPrivateRelations = []struct {
+	legacy  *regexp.Regexp
+	private string
+}{
+	{regexp.MustCompile(`\bresource_access_identities\b`), "ra_private_identities"},
+	{regexp.MustCompile(`\bidx_access_identity_key\b`), "ra_private_identity_key"},
+	{regexp.MustCompile(`\bresource_access_tombstones\b`), "ra_private_provenance_tombstones"},
+	{regexp.MustCompile(`\bidx_resource_access_tombstones_kind_ref\b`), "ra_private_tombstone_ref"},
+	{regexp.MustCompile(`\bresource_access_series_unknown\b`), "ra_private_series_unknown"},
+}
+
+// deferredPrivateVisible lets a statement built before its proof is known
+// carry both decisions. A settled statement keeps only the projection branch
+// so its text never names a legacy relation; others keep the dynamic branch.
+func deferredPrivateVisible(scope AccessScope, kind, id, dynamic string) string {
+	return deferredPrivateRead(privateAccessOwnerVisible(scope, kind, id), dynamic)
+}
+
+func deferredPrivateRead(settled, dynamic string) string {
+	return deferredPrivateStatement("("+settled+")", "("+dynamic+")")
+}
+
+// The settled text is encoded so no value inside it can close the comment.
+func deferredPrivateStatement(settled, dynamic string) string {
+	return "/*anx-private-settled:" + base64.RawURLEncoding.EncodeToString([]byte(settled)) + "*/" + dynamic + "/*anx-private-end*/"
+}
+
+var deferredPrivateSegment = regexp.MustCompile(`(?s)/\*anx-private-settled:([A-Za-z0-9_-]*)\*/.*?/\*anx-private-end\*/`)
+
+func settledDeferredSQL(query string) string {
+	return deferredPrivateSegment.ReplaceAllStringFunc(query, func(segment string) string {
+		encoded := deferredPrivateSegment.FindStringSubmatch(segment)[1]
+		settled, err := base64.RawURLEncoding.DecodeString(encoded)
+		if err != nil {
+			return "_anx_invalid_deferred_read"
+		}
+		return string(settled)
+	})
+}
+
+func settledPrivateRelationsSQL(query string) string {
+	if strings.Contains(query, "/*anx-private-settled:") {
+		query = settledDeferredSQL(query)
+	}
+	for _, relation := range settledPrivateRelations {
+		if strings.Contains(query, "resource_access_") || strings.Contains(query, "idx_") {
+			query = relation.legacy.ReplaceAllLiteralString(query, relation.private)
+		}
+	}
+	return query
+}
+
+// seriesUnknownTable holds streams whose compacted history lost contributors.
+// The independent writer keeps its own copy; the legacy set is retired.
+func (shape privateReadShape) seriesUnknownTable() string {
+	if shape == settledPrivateRead {
+		return "main.ra_private_series_unknown"
+	}
+	return "main.resource_access_series_unknown"
+}
 
 const (
 	dynamicPrivateRead privateReadShape = iota
@@ -212,24 +336,28 @@ func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessS
 	const atomInput = "(SELECT atoms FROM _anx_private_input)"
 	cte := "_anx_private_input(atoms) AS (VALUES(?))"
 	proof := pinnedPrivateRead(ctx, q, scope)
+	if _, inTx := q.(*sql.Tx); proof.mode == "" && (candidate || inTx) {
+		// An unpinned selector proves the reader in this read transaction with
+		// the one shared definition, so a settled check never compiles the
+		// legacy admission candidate CTE.
+		var err error
+		if proof, err = readPrivateProof(ctx, q); err != nil {
+			return false, err
+		}
+	}
 	if proof.settled {
 		var allowed bool
 		err := q.QueryRowContext(ctx, "WITH "+cte+" SELECT "+settledPrivateRead.privateAccessCleanAtoms(scope, atomInput), atoms).Scan(&allowed)
 		return allowed, err
 	}
 	mode := proof.mode
-	if _, inTx := q.(*sql.Tx); mode == "" && (candidate || inTx) {
-		if err := q.QueryRowContext(ctx, resourceaccess.PrivateAccessModeSQL).Scan(&mode); err != nil {
-			return false, err
-		}
-	}
 	var legacy string
 	if candidate {
 		if mode == "off" {
 			denied, err := candidateValuesDenied(ctx, q, scope, atoms)
 			return !denied, err
 		}
-		cte += ", " + privateAccessSettingsCTE + ", " + admissionLedgerCTE(scope)
+		cte += ", " + privateAccessSettingsCTE + ", " + admissionLedgerCTE(scope, dynamicPrivateRead)
 		legacy = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS(SELECT 1 FROM json_each(" +
 			atomInput + ") j WHERE NOT (" + candidateCleanAtomSQL(scope, "j.value") + ")) END"
 	} else {
@@ -266,7 +394,7 @@ WHERE j.value=d.ref COLLATE NOCASE OR (` + resourceaccess.TextReferenceCandidate
 func (shape privateReadShape) privateAccessSeriesDefinition(scope AccessScope) string {
 	const prefix = `substr(json_array(def.name),1,length(json_array(def.name))-1)||','`
 	const seriesRange = `p.kind='series' AND p.id>=` + prefix + `||'"' AND p.id<` + prefix + `||'#'`
-	unknown := shape.privateAccessSeriesUnknownActive(scope) + ` AND EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name)`
+	unknown := shape.privateAccessSeriesUnknownActive(scope) + ` AND EXISTS(SELECT 1 FROM ` + shape.seriesUnknownTable() + ` u WHERE u.series=def.name)`
 	denied := `EXISTS(SELECT 1 FROM main.ra_private_closure p WHERE ` + seriesRange +
 		` AND (` + candidateRootConstraintSQL(scope, "p") + `))`
 	if shape == settledPrivateRead {

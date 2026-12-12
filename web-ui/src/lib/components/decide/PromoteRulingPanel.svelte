@@ -1,38 +1,39 @@
 <script>
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
   import { localWorkScope } from "$lib/localWorkScope.js";
-  import { localWorkEpoch } from "$lib/localWorkStore.js";
   import {
     ANSWER_MAX,
     answeredAskId,
     draftFromEvent,
     draftProblem,
-    promoteErrorCopy,
-    promotedCopy,
-    rulingRequest,
   } from "$lib/promoteRuling.js";
   import {
     applyRestoredPromoteDraft,
-    clearConfirmedPromoteDraft,
     loadPromoteDraft,
-    nextPromoteKey,
-    promoteSnapshot,
-    savePromoteDraft,
   } from "$lib/promoteRulingDraft.js";
+  import {
+    checkpointPromoteDraft,
+    loadSupersededRuling,
+    submitPromoteRuling,
+  } from "$lib/promoteRulingSubmit.js";
+  import PromoteRulingPreview from "./PromoteRulingPreview.svelte";
   import InlineAlert from "$lib/components/InlineAlert.svelte";
   import Callout from "$lib/components/page/Callout.svelte";
+  import Skeleton from "$lib/components/state/Skeleton.svelte";
 
   /**
    * `/decide/preferences?promote=<event_id>`: make an answered ask a
    * standing ruling. The event is the answer (its ask and chosen text fill
    * the form) or the ask itself (the answer is typed here). Saves with
-   * `POST /rulings`.
+   * `POST /rulings` through the shared immutable submit
+   * (`promoteRulingSubmit.js`).
    *
    * @type {{
    *   eventId: string,
    *   answer?: string,
-   *   client: { getEvent: (id: string) => Promise<any>, createStandingRuling: (body: any) => Promise<any> },
+   *   client: { getEvent: (id: string) => Promise<any>, createStandingRuling: (body: any) => Promise<any>, listStandingRulings?: (filters: any) => Promise<any> },
+   *   workspaceLabel?: string,
    *   inboxHref?: string,
    *   readOnly?: boolean,
    *   onDismiss: () => void,
@@ -42,6 +43,7 @@
     eventId,
     answer = "",
     client,
+    workspaceLabel = "",
     inboxHref = "",
     readOnly = false,
     onDismiss,
@@ -54,6 +56,11 @@
   let saving = $state(false);
   let failure = $state("");
   let saved = $state("");
+  /** Which standing ruling this replaces (`loadSupersededRuling`). */
+  let check = $state({ status: "loading" });
+  const checks = { ticket: 0 };
+  let requester = $state("");
+  let requesterId = $state("");
   let alive = true;
   let loadTicket = 0;
   const problem = $derived(draft ? draftProblem(draft) : "");
@@ -64,12 +71,10 @@
 
   function checkpoint() {
     if (!draft) return;
-    const scope = get(localWorkScope);
-    const snap = promoteSnapshot(draft, {
-      idempotencyKey: pendingKey,
-      bodyKey: pendingBody,
+    void checkpointPromoteDraft(get(localWorkScope), draft, {
+      pendingKey,
+      pendingBody,
     });
-    void savePromoteDraft(scope, draft.askRef, snap, localWorkEpoch(scope));
   }
 
   async function load(id) {
@@ -99,6 +104,14 @@
       draft = restored.draft;
       pendingKey = restored.idempotencyKey;
       pendingBody = restored.bodyKey;
+      // Core keys a `not_a_decision` ruling by the ask's requester.
+      // A response event's own actor is the human who answered, never the
+      // requester: use the ask, or leave it unknown.
+      const source = answeredAskId(event) ? ask : event;
+      requesterId = String(
+        source?.payload?.requester_actor_id || source?.actor_id || "",
+      );
+      requester = requesterId.replace(/^actor:/, "");
       loadState = "ready";
     } catch (error) {
       if (!alive || ticket !== loadTicket) return;
@@ -110,41 +123,49 @@
     if (eventId) void load(eventId);
   });
 
+  // Core replaces a ruling with the same title, kind and requester, so the
+  // answer depends on the kind chosen: check again whenever it changes.
+  $effect(() => {
+    if (!draft) return;
+    // Only kind and question decide the match; typing the answer never
+    // re-reads the list.
+    const probe = { question: draft.question, kind: draft.kind };
+    const asker = requesterId;
+    untrack(() => {
+      const ticket = ++checks.ticket;
+      check = { status: "loading" };
+      void loadSupersededRuling(client, probe, { requesterId: asker }).then(
+        (result) => {
+          if (alive && ticket === checks.ticket) check = result;
+        },
+      );
+    });
+  });
+
   async function submit(event) {
     event.preventDefault();
     if (!draft || saving || readOnly) return;
-    if (problem) {
-      failure = problem;
+    // Freezes the wire body and key before the first await.
+    const started = submitPromoteRuling({
+      scope: get(localWorkScope),
+      draft,
+      pendingKey,
+      pendingBody,
+      send: (body) => client.createStandingRuling(body),
+      alive: () => alive,
+    });
+    if (started.problem) {
+      failure = started.problem;
       return;
     }
-    const scope = get(localWorkScope);
-    const epoch = localWorkEpoch(scope);
-    const { key, bodyKey } = nextPromoteKey(draft, pendingKey, pendingBody);
-    pendingKey = key;
-    pendingBody = bodyKey;
-    const submitted = promoteSnapshot(draft, {
-      idempotencyKey: key,
-      bodyKey,
-    });
-    saving = true;
     failure = "";
-    try {
-      await savePromoteDraft(scope, draft.askRef, submitted, epoch, {
-        required: true,
-      });
-      if (!alive) return;
-      const result = await client.createStandingRuling(
-        rulingRequest(draft, key),
-      );
-      await clearConfirmedPromoteDraft(scope, draft.askRef, submitted, epoch);
-      if (!alive) return;
-      saved = promotedCopy(result?.ruling, draft);
-    } catch (error) {
-      if (!alive) return;
-      failure = promoteErrorCopy(error);
-    } finally {
-      saving = false;
-    }
+    pendingKey = started.key;
+    pendingBody = started.bodyKey;
+    saving = true;
+    const outcome = await started.outcome;
+    saving = false;
+    if (outcome.status === "saved") saved = outcome.message;
+    else if (outcome.status === "failed") failure = outcome.message;
   }
 </script>
 
@@ -173,7 +194,10 @@
       {/snippet}
     </Callout>
   {:else if loadState === "loading"}
-    <p class="m-0 text-meta text-tertiary" aria-busy="true">Loading the ask…</p>
+    <div class="space-y-2" aria-busy="true" data-promote-loading>
+      <span class="sr-only">Loading the ask…</span>
+      <Skeleton rows={3} />
+    </div>
   {:else if loadState === "missing"}
     <InlineAlert variant="warn"
       >This ask can’t be found, or you can no longer see it.</InlineAlert
@@ -198,6 +222,12 @@
           >{draft.question || "this question"}</span
         >
       </p>
+      <PromoteRulingPreview
+        {draft}
+        workspace={workspaceLabel}
+        {requester}
+        {check}
+      />
       <fieldset class="m-0 space-y-2 border-0 p-0">
         <legend class="mb-1 text-micro font-medium text-secondary"
           >The ruling</legend

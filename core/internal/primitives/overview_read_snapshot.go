@@ -43,17 +43,19 @@ func (s *Store) BeginOverviewRead(ctx context.Context) (context.Context, func(),
 		scope, _ := accessScopeFrom(ctx)
 		var proof privateReadProof
 		if privateAccessReader(ctx) && !s.db.InWriteTransaction(ctx) {
-			var pending, ready bool
-			err := db.QueryRowContext(ctx, "WITH "+privateAccessSettingsCTE+" SELECT mode,pending,seeded AND EXISTS(SELECT 1 FROM main.ra_private_migration WHERE phase=3) FROM _anx_private_settings").Scan(&proof.mode, &pending, &ready)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			var err error
+			if proof, err = readPrivateProof(ctx, db); err != nil {
 				return ctx, err
 			}
-			proof.settled = proof.mode == "on" && ready && !pending
 		}
 		inventory, _ := ctx.Value(inventoryAdmissionKey{}).(bool)
 		if inventory && !s.db.InWriteTransaction(ctx) {
 			snapshot := &denialSnapshot{privateRead: proof, inventory: true, epochTable: "resource_access_epoch"}
-			query := `WITH ` + admissionLedgerCTE(scope) + ` SELECT COALESCE((SELECT version FROM main.resource_access_epoch WHERE singleton=1),-1),total_changes(),CASE WHEN active=0 THEN '[]' ELSE COALESCE((SELECT json_group_array(json_array(kind,id)) FROM (SELECT DISTINCT r.kind,r.id FROM main.resource_access_admission_owners r WHERE r.ledger=(SELECT ledger FROM _anx_admission_ledger) AND (` + candidateRootConstraintSQL(scope, "r") + `))),'[]') END FROM _anx_admission_ledger WHERE ledger<>-2`
+			owners := `main.resource_access_admission_owners r WHERE r.ledger=(SELECT ledger FROM _anx_admission_ledger) AND`
+			if proof.settled {
+				owners = `main.ra_private_closure r WHERE`
+			}
+			query := `WITH ` + admissionLedgerCTE(scope, proof.shape()) + ` SELECT COALESCE((SELECT version FROM main.resource_access_epoch WHERE singleton=1),-1),total_changes(),CASE WHEN active=0 THEN '[]' ELSE COALESCE((SELECT json_group_array(json_array(kind,id)) FROM (SELECT DISTINCT r.kind,r.id FROM ` + owners + ` (` + candidateRootConstraintSQL(scope, "r") + `))),'[]') END FROM _anx_admission_ledger WHERE ledger<>-2`
 			if err := db.QueryRowContext(ctx, query).Scan(&snapshot.epoch, &snapshot.candidateChanges, &snapshot.rows); err != nil {
 				return ctx, err
 			}
@@ -76,7 +78,7 @@ func (s *Store) BeginOverviewRead(ctx context.Context) (context.Context, func(),
 			seek, _ := ctx.Value(seekAdmissionKey{}).(bool)
 			snapshot := &denialSnapshot{privateRead: proof, inventory: inventory, candidateSeek: seek, candidates: true, candidateIndex: make(map[denialTarget]bool)}
 			var active bool
-			if err := db.QueryRowContext(ctx, `WITH `+admissionLedgerCTE(scope)+` SELECT COALESCE((SELECT version FROM main.resource_access_epoch WHERE singleton=1),-1),total_changes(),active FROM _anx_admission_ledger`).Scan(&snapshot.epoch, &snapshot.candidateChanges, &active); err != nil {
+			if err := db.QueryRowContext(ctx, `WITH `+admissionLedgerCTE(scope, proof.shape())+` SELECT COALESCE((SELECT version FROM main.resource_access_epoch WHERE singleton=1),-1),total_changes(),active FROM _anx_admission_ledger`).Scan(&snapshot.epoch, &snapshot.candidateChanges, &active); err != nil {
 				return ctx, err
 			}
 			snapshot.candidateAllPublic = !active

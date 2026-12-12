@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,9 +14,35 @@ import (
 	"agent-nexus-core/internal/storage"
 )
 
+// Reuse a checkpointed migration image. Each test still opens a private
+// workspace through the production driver, including under -race.
+var workspaceImage = sync.OnceValues(func() ([]byte, error) {
+	root, err := os.MkdirTemp("", "commandcenter-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(root)
+	w, err := storage.InitializeWorkspace(context.Background(), root)
+	if err != nil {
+		return nil, err
+	}
+	if err = w.Close(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(w.Layout().DatabasePath)
+})
+
 func fixture(t *testing.T) *cc.Store {
 	t.Helper()
-	w, e := storage.InitializeWorkspace(context.Background(), t.TempDir())
+	image, err := workspaceImage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err = os.WriteFile(storage.NewLayout(root).DatabasePath, image, 0600); err != nil {
+		t.Fatal(err)
+	}
+	w, e := storage.InitializeWorkspace(context.Background(), root)
 	if e != nil {
 		t.Fatal(e)
 	}

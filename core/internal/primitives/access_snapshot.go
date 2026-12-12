@@ -18,6 +18,7 @@ type candidateTextTarget struct{ mode, value string }
 
 type denialSnapshot struct {
 	privateRead        privateReadProof
+	statementProof     bool // privateRead was proven in the consuming statement's snapshot
 	candidates         bool
 	candidateChanges   int64
 	candidateAllPublic bool
@@ -162,6 +163,9 @@ type denialRequestState struct {
 	snapshot          *denialSnapshot
 	candidatePrepared bool
 	candidateMode     bool
+	// settledProbe caches the first settled proof of the request. It only
+	// skips the legacy shortcut probe; each statement still proves its read.
+	settledProbe bool
 }
 type denialRequestKey struct{}
 
@@ -296,12 +300,15 @@ func withRequestAccessPolicy(ctx context.Context, scope AccessScope, epochTable 
 	state := &denialRequestState{candidateMode: candidates}
 	ctx = context.WithValue(ctx, denialRequestKey{}, state)
 	p, _ := resourceaccess.PolicyFrom(ctx)
-	if p.PrivateAccessOffRead != nil {
-		p.PrivateAccessOffRead = nil
+	if p.PrivateAccessRead != nil {
+		var released func(context.Context, string) string
 		if candidates && epochTable == "resource_access_epoch" {
-			p.PrivateAccessOffRead = func(c context.Context, q string) string {
-				return scopeReadWithSnapshot(withReleasedAccessReader(c), q, &denialSnapshot{candidates: true})
+			released = func(c context.Context, q string) string {
+				return scopeReadWithSnapshot(c, q, &denialSnapshot{candidates: true})
 			}
+		}
+		p.PrivateAccessRead = func(c context.Context, q string, proof resourceaccess.PrivateReadProof) string {
+			return provenPrivateRead(c, q, proof, released)
 		}
 	}
 	p.ReadOnDB = func(c context.Context, db resourceaccess.QueryRower, query string, args []any) (string, []any) {
@@ -328,10 +335,13 @@ func withRequestAccessPolicy(ctx context.Context, scope AccessScope, epochTable 
 				return scoped, args
 			}
 			state.Lock()
-			if !state.candidatePrepared {
+			if !state.candidatePrepared && !state.settledProbe {
+				state.settledProbe = settledPrivateProbe(c, db)
+			}
+			if !state.candidatePrepared && !state.settledProbe {
 				var epoch int64
 				var active bool
-				if db.QueryRowContext(c, `WITH `+admissionLedgerCTE(scope)+` SELECT COALESCE((SELECT version FROM main.resource_access_epoch WHERE singleton=1),-1),active FROM _anx_admission_ledger`).Scan(&epoch, &active) == nil && !active && epoch >= 0 {
+				if db.QueryRowContext(c, `WITH `+admissionLedgerCTE(scope, dynamicPrivateRead)+` SELECT COALESCE((SELECT version FROM main.resource_access_epoch WHERE singleton=1),-1),active FROM _anx_admission_ledger`).Scan(&epoch, &active) == nil && !active && epoch >= 0 {
 					// Root absence proves the complete closure is empty without
 					// building it. Retain this proof for legacy visit validation.
 					state.snapshot = &denialSnapshot{epoch: epoch, epochTable: epochTable, rows: "[]"}

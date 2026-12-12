@@ -6,6 +6,7 @@
  * to be on screen later.
  */
 import { createInboxThreadsClient } from "$lib/api/inboxThreads.js";
+import { forgetOwners } from "$lib/inboxComposerGuard.js";
 import { buildCoreWorkspaceRoutingHeadersFromSlugs } from "$lib/coreWorkspaceHeadersShared";
 import {
   InboxThreadsStore,
@@ -124,4 +125,5 @@ export function watchWorkspaceInbox(store, coreClient) {
 export function resetWorkspaceInboxes() {
   for (const store of stores.values()) store.dispose();
   stores.clear();
+  forgetOwners();
 }

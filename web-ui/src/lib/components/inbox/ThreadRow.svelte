@@ -3,6 +3,7 @@
   import HostGlyph from "$lib/components/page/HostGlyph.svelte";
   import { ambiguousNames, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { mailboxLabel, relTime, rowMeta } from "$lib/inboxThreadModel.js";
+  import { waitReceipt } from "$lib/inboxWaitReceipt.js";
   import { onDestroy } from "svelte";
   import { inboxContext } from "./inboxContext.js";
 
@@ -19,6 +20,10 @@
     ghost
       ? { text: `moved to ${mailboxLabel(row.ghostOf)}`, tone: "", dot: "" }
       : rowMeta(row, now),
+  );
+  // Waiting rows read as a calm lifecycle receipt with the exact time seen.
+  const receipt = $derived(
+    !ghost && row.mailbox === "waiting" ? waitReceipt(row, now) : null,
   );
   const ws = $derived(store.workspace(row.workspaceKey));
   // The host lives in the reader and the tooltip; the row has no room for it.
@@ -111,7 +116,13 @@
             display={ownerHostDisplay}
             size="xs"
           />{/if}{who.name}</span
-      >{#if meta.text}<span class="sep">·</span><span
+      >{#if receipt}<span class="sep">·</span><span
+          class="receipt-pill is-compact {receipt.tone
+            ? `tone-${receipt.tone}`
+            : ''}"
+          data-receipt={receipt.kind}
+          title={receipt.title}>{receipt.label}</span
+        >{:else if meta.text}<span class="sep">·</span><span
           class={meta.tone ? `tone-${meta.tone}` : ""}>{meta.text}</span
         >{/if}
     </span>

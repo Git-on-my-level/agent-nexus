@@ -337,6 +337,7 @@
         eventId={promoteId}
         answer={$page.url.searchParams.get("answer") ?? ""}
         client={coreClient}
+        workspaceLabel={$page.data?.workspace?.label ?? ""}
         inboxHref={href("/inbox")}
         {readOnly}
         onDismiss={closePromote}

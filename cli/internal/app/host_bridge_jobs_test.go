@@ -189,7 +189,7 @@ func TestHostBridgeDisabledWakeDoesNotExecuteRetainedRuntime(t *testing.T) {
 	}
 	cfg := config.Resolved{BaseURL: server.URL, As: "worker", ActorID: "actor", ConfigDir: root, AccessToken: "fixture", Timeout: time.Second, Sources: map[string]string{"base_url": "fixture"}}
 	agent := hostbridge.Agent{Jobs: map[string]bool{"answers": true, "wake": false}, RegistryDirs: []string{dir}, Policy: hostbridge.Policy{MaxAttempts: 5, Timeout: time.Second}, Runtime: &hostbridge.Runtime{Argv: []string{"/must-not-execute"}, CWD: root}}
-	_ = a.consumeHostWakes(context.Background(), cfg, agent, nil)
+	_ = a.serveHostWakes(context.Background(), cfg, hostbridge.Workspace{BaseURL: server.URL}, agent, &bridgeHealth{ready: map[string]bool{}}, nil)
 	if unexpected.Load() != 0 {
 		t.Fatal("disabled runtime fetched packet or claimed wake", unexpected.Load())
 	}

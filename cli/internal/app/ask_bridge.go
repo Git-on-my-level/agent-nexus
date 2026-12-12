@@ -27,24 +27,14 @@ import (
 var errWakeStreamOpen = errors.New("wake stream open failed")
 
 func (a *App) consumeAskWakes(ctx context.Context, cfg config.Resolved, dir string, maxAttempts int, timeout time.Duration) error {
-	return a.consumeRegisteredWakes(ctx, cfg, []string{dir}, maxAttempts, timeout, true, nil, nil)
+	return a.consumeRegisteredWakes(ctx, cfg, []string{dir}, maxAttempts, timeout, true, nil, nil, nil)
 }
-func (a *App) consumeHostWakes(ctx context.Context, cfg config.Resolved, agent hostbridge.Agent, executors chan struct{}) error {
-	if len(agent.RegistryDirs) == 0 {
-		return fmt.Errorf("missing registered namespace")
-	}
-	// Both the host service and rollback executors use this namespace fence.
-	// A second consumer must never execute the same retained command concurrently.
-	unlock, err := lockResumeRoots(agent.RegistryDirs)
-	if err != nil {
-		return err
-	}
-	defer unlock()
+func (a *App) consumeFencedWakes(ctx context.Context, cfg config.Resolved, agent hostbridge.Agent, executors chan struct{}, admission runtimeAdmission) error {
 	runtime := agent.Runtime
 	if !agent.Jobs["wake"] {
 		runtime = nil
 	}
-	return a.consumeRegisteredWakes(ctx, cfg, agent.RegistryDirs, agent.Policy.MaxAttempts, agent.Policy.Timeout, agent.Jobs["answers"], runtime, executors)
+	return a.consumeRegisteredWakes(ctx, cfg, agent.RegistryDirs, agent.Policy.MaxAttempts, agent.Policy.Timeout, agent.Jobs["answers"], runtime, executors, admission)
 }
 func resumePaths(dirs []string) ([]string, error) {
 	paths := []string{}
@@ -64,7 +54,7 @@ func resumePaths(dirs []string) ([]string, error) {
 	}
 	return paths, nil
 }
-func (a *App) consumeRegisteredWakes(ctx context.Context, cfg config.Resolved, dirs []string, maxAttempts int, timeout time.Duration, answers bool, runtime *hostbridge.Runtime, executors chan struct{}) error {
+func (a *App) consumeRegisteredWakes(ctx context.Context, cfg config.Resolved, dirs []string, maxAttempts int, timeout time.Duration, answers bool, runtime *hostbridge.Runtime, executors chan struct{}, admission runtimeAdmission) error {
 	if len(dirs) == 0 {
 		return fmt.Errorf("missing registered namespace")
 	}
@@ -116,7 +106,17 @@ func (a *App) consumeRegisteredWakes(ctx context.Context, cfg config.Resolved, d
 		cursorName = "cursor-handoffs-v1"
 	}
 	cursorPath := filepath.Join(dir, cursorName)
-	cursor, _ := os.ReadFile(cursorPath)
+	quarantine := cursorPath + ".quarantine"
+	blocked, err := integrations.PrivateRead(quarantine)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	retries := 0
+reopen:
+	cursor, err := os.ReadFile(cursorPath)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	streamCtx, stopStream := context.WithTimeout(ctx, 30*time.Second)
 	defer stopStream()
 	resp, err := client.OpenStream(streamCtx, httpclient.RawRequest{Method: http.MethodGet, Path: streamPath, Headers: map[string]string{"Accept": "text/event-stream", "Last-Event-ID": strings.TrimSpace(string(cursor))}})
@@ -131,22 +131,60 @@ func (a *App) consumeRegisteredWakes(ctx context.Context, cfg config.Resolved, d
 	nextCursor := ""
 	for ctx.Err() == nil {
 		if nextCursor != "" {
-			if err = os.WriteFile(cursorPath, []byte(nextCursor), 0600); err != nil {
+			if err = integrations.PrivateWrite(cursorPath, []byte(nextCursor)); err != nil {
 				return err
 			}
 		}
 		ev, err := streaming.ReadEvent(reader)
+		if err != nil && len(blocked) > 0 {
+			return errors.New("wake notification quarantined: resync ended before replay")
+		}
 		if err != nil {
+			// Only normal stream expiry can reuse admission. In particular,
+			// deadlines from delivery must release the fence and recheck disk.
+			if admission != nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+				return nil
+			}
 			return err
+		}
+		if len(blocked) > 0 {
+			if ev.ID == "" {
+				continue
+			}
+			if ev.Type != "notification_receipt" || integrations.Digest(ev.ID) != string(blocked) {
+				return errors.New("wake notification quarantined: resync did not replay blocked event")
+			}
+		}
+		var data map[string]any
+		if ev.Type == "notification_receipt" {
+			if json.Unmarshal([]byte(ev.Data), &data) != nil || data == nil {
+				if ev.ID == "" {
+					continue
+				}
+				blocked = []byte(integrations.Digest(ev.ID))
+				fmt.Fprintf(a.Stderr, "anx bridge: notification decode failed event_hash=%.12s\n", blocked)
+				if err = integrations.PrivateWrite(quarantine, blocked); err != nil {
+					return err
+				}
+				if retries >= 2 {
+					return errors.New("wake notification quarantined after repeated decode failure; cursor retained")
+				}
+				retries++
+				resp.Body.Close()
+				stopStream()
+				goto reopen
+			}
+			if len(blocked) > 0 {
+				if err = os.Remove(quarantine); err != nil {
+					return err
+				}
+				blocked = nil
+			}
 		}
 		if ev.ID != "" {
 			nextCursor = ev.ID
 		}
 		if ev.Type != "notification_receipt" {
-			continue
-		}
-		var data map[string]any
-		if json.Unmarshal([]byte(ev.Data), &data) != nil {
 			continue
 		}
 		receipt := asMap(data["receipt"])
@@ -160,7 +198,10 @@ func (a *App) consumeRegisteredWakes(ctx context.Context, cfg config.Resolved, d
 		instance := "answer-" + host.ID + "-" + filepath.Base(dir)
 		if !strings.HasPrefix(anyString(receipt["wakeup_id"]), "ask-delivery-") {
 			if runtime != nil {
-				if err = a.deliverRuntimeWake(ctx, cfg, dir, *runtime, receipt, executors, timeout); err != nil {
+				if err = admission.check(ctx, dir); err != nil {
+					return err
+				}
+				if err = a.deliverFencedRuntimeWake(ctx, cfg, dir, *runtime, receipt, executors, timeout, admission); err != nil {
 					return err
 				}
 			}

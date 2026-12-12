@@ -52,8 +52,8 @@ type wakeSessionEntry struct {
 	SessionID     string    `json:"session_id"`
 	Adapter       string    `json:"adapter"`
 	UpdatedAt     time.Time `json:"updated_at"`
-	// LastEventID is the newest thread entry the session has seen; the next
-	// resume prompt carries only entries after it.
+	// LastEventID covers the contiguous context shown to this session.
+	// Later entries can repeat when a prompt omitted intervening updates.
 	LastEventID string `json:"last_event_id,omitempty"`
 	// CreatedAt is the session's first turn; ResumeCount counts resumes.
 	CreatedAt   time.Time `json:"created_at"`

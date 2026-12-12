@@ -256,20 +256,7 @@ func (a *App) runHostSupervisor(ctx context.Context, requestCfg config.Resolved)
 			return e
 		}
 		if job == "answers" || job == "wake" {
-			for _, dir := range agent.RegistryDirs {
-				if e = checkResumeNamespace(dir, w, agent); e == nil && agent.Jobs["wake"] {
-					e = checkRuntimeReceipts(dir)
-				}
-				if e != nil {
-					health.set(w, agent, job, false)
-					return e
-				}
-			}
-			health.set(w, agent, "answers", agent.Jobs["answers"])
-			health.set(w, agent, "wake", agent.Jobs["wake"])
-			// Multiple preserved roots share a single dispatcher's cursor. Duplicates
-			// are checked before admission; acknowledged outcomes never execute again.
-			e = bridgeWakeResult(child.consumeHostWakes(ctx, cfg, agent, executors))
+			e = child.serveHostWakes(ctx, cfg, w, agent, health, executors)
 			if e != nil {
 				health.set(w, agent, "answers", false)
 				health.set(w, agent, "wake", false)
@@ -501,4 +488,55 @@ func validateBridgeRuntime(r *hostbridge.Runtime) error {
 		}
 	}
 	return nil
+}
+
+// Retain the same consumer locks through normal SSE reconnects. All live and
+// rollback dispatchers use these locks. Never retain a successful receipt
+// check across a release, error, registry change or process restart.
+func (a *App) serveHostWakes(ctx context.Context, cfg config.Resolved, w hostbridge.Workspace, agent hostbridge.Agent, health *bridgeHealth, executors chan struct{}) error {
+	if len(agent.RegistryDirs) == 0 {
+		return fmt.Errorf("missing registered namespace")
+	}
+	unlock, err := lockResumeRoots(agent.RegistryDirs)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	// The rollback consumer has no health publisher and never runs a
+	// runtime, but it must respect uncertainty in the preserved namespace.
+	rollback := health == nil
+	var admission runtimeAdmission
+	if agent.Jobs["wake"] || rollback {
+		admission = make(runtimeAdmission)
+	}
+	for {
+		for _, dir := range agent.RegistryDirs {
+			if err = checkResumeNamespace(dir, w, agent); err != nil {
+				return err
+			}
+			if err = admission.check(ctx, dir); err != nil {
+				return err
+			}
+		}
+		if !rollback {
+			health.set(w, agent, "answers", agent.Jobs["answers"])
+			health.set(w, agent, "wake", agent.Jobs["wake"])
+		}
+		err = a.consumeFencedWakes(ctx, cfg, agent, executors, admission)
+		if admission == nil {
+			return bridgeWakeResult(err)
+		}
+		if err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(3 * time.Second):
+		}
+		cfg, err = a.validateBridgeAgent(ctx, w, agent)
+		if err != nil {
+			return err
+		}
+	}
 }

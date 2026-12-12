@@ -193,7 +193,7 @@ func privateShadowReadReplacer(scope AccessScope) *strings.Replacer {
 		candidateRootConstraintSQL(scope, "r") + `)`
 
 	return strings.NewReplacer(
-		admissionLedgerCTE(scope), `_anx_admission_ledger(ledger,active) AS MATERIALIZED (SELECT 2,`+active+`)`,
+		admissionLedgerCTE(scope, dynamicPrivateRead), `_anx_admission_ledger(ledger,active) AS MATERIALIZED (SELECT 2,`+active+`)`,
 		ownershipClosure("_anx_denied", deniedRootSQL(scope), false), denied,
 		ownershipRefs("_anx_resource_refs", "_anx_denied"), `_anx_resource_refs(kind,id,ref) AS MATERIALIZED (
 SELECT s.kind,s.id,s.ref FROM shadow.ra_private_selector_spellings s JOIN _anx_denied d ON d.kind=s.kind AND d.id=s.id WHERE s.is_ref=1)`,

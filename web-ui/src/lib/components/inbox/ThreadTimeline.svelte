@@ -80,13 +80,24 @@
 
   /** Open the inline ruling form; the href stays as the no-JS fallback. */
   function promote(event, entry) {
-    const draft = draftFromTimeline(
-      entry,
-      proposals.get(entry.proposal_event_id),
-    );
+    const proposal = proposals.get(entry.proposal_event_id);
+    const draft = draftFromTimeline(entry, proposal);
     if (!draft || event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();
-    ui.promote = { rowKey: row.key, decisionId: entry.id, draft };
+    const requester = proposal?.actor
+      ? parseAgentIdentity(proposal.actor).name
+      : "";
+    // Core keys a `not_a_decision` ruling by the ask's requester actor.
+    const requesterId = String(
+      proposal?.requester_actor_id || proposal?.actor?.id || "",
+    );
+    ui.promote = {
+      rowKey: row.key,
+      decisionId: entry.id,
+      draft,
+      requester,
+      requesterId,
+    };
     store.modal = "promote";
   }
 

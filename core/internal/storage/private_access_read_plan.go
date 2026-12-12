@@ -9,25 +9,28 @@ import (
 )
 
 // Pooled scoped reads hold a deferred snapshot through the result cursor.
-// An independent mode probe could choose legacy SQL after a cutover raced it.
-func (c *scopeConnection) privateAccessReadSnapshot(ctx context.Context, conn driver.QueryerContext) (driver.Tx, bool, error) {
+// An independent proof could choose another reader after a cutover raced it.
+func (c *scopeConnection) privateAccessReadSnapshot(ctx context.Context, conn driver.QueryerContext) (driver.Tx, resourceaccess.PrivateReadProof, error) {
+	var proof resourceaccess.PrivateReadProof
 	snapshot, err := c.BeginTx(ctx, driver.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, false, err
+		return nil, proof, err
 	}
-	rows, err := conn.QueryContext(ctx, resourceaccess.PrivateAccessModeSQL, nil)
+	rows, err := conn.QueryContext(ctx, resourceaccess.PrivateReadProofSQL, nil)
 	if err != nil {
-		return snapshot, false, err
+		return snapshot, proof, err
 	}
-	var mode [1]driver.Value
-	err = rows.Next(mode[:])
+	var values [2]driver.Value
+	err = rows.Next(values[:])
 	if closeErr := rows.Close(); closeErr != nil {
 		c.invalidate()
 		err = errors.Join(err, closeErr)
 	}
-	return snapshot, mode[0] == "off", err
+	proof.Mode, _ = values[0].(string)
+	settled, _ := values[1].(int64)
+	proof.Settled = settled == 1
+	return snapshot, proof, err
 }
-
 func (c *scopeConnection) finishPrivateAccessRead(snapshot driver.Tx, err error) error {
 	if snapshot != nil {
 		if rollbackErr := snapshot.Rollback(); rollbackErr != nil {

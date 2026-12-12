@@ -24,11 +24,12 @@ type Policy struct {
 	TransactionRead func(context.Context, QueryRower, string, []any) (string, []any)
 	Read            func(string) string
 	ReadOnDB        func(context.Context, QueryRower, string, []any) (string, []any)
-	// PrivateAccessOffRead rewrites the same statement and bindings for the
-	// released reader. The storage connector may use it after proving mode
-	// off inside the consuming read snapshot.
-	PrivateAccessOffRead func(context.Context, string) string
-	Check                func(context.Context, QueryRower, any) error
+	// PrivateAccessRead rewrites the same statement and bindings for the
+	// reader a proof selects: the released reader when mode is off and the
+	// projection alone when settled. The storage connector proves the state
+	// inside the consuming read snapshot. An empty result keeps the statement.
+	PrivateAccessRead func(context.Context, string, PrivateReadProof) string
+	Check             func(context.Context, QueryRower, any) error
 }
 type policyKey struct{}
 

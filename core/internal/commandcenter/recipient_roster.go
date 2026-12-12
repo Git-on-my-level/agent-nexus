@@ -50,6 +50,9 @@ func (s *Store) recipientRoster(ctx context.Context, now time.Time, limit int, q
 	}
 	limit = min(limit, 100)
 	q = normalizeRecipientQuery(q)
+	if sqlSource, ok := s.liveSource(); ok {
+		return s.liveRoster(ctx, sqlSource, now, q, limit)
+	}
 	ids, err := source.ListRecipientsMatching(ctx, now, limit, q)
 	if err != nil {
 		return nil, 0, err
@@ -84,27 +87,17 @@ func (s SQLIdentities) ListRecipients(ctx context.Context, now time.Time, limit 
 // ListRecipientsMatching is ListRecipients narrowed to a lowercased search
 // text; an empty q matches every eligible recipient.
 func (s SQLIdentities) ListRecipientsMatching(ctx context.Context, now time.Time, limit int, q string) ([]Identity, error) {
-	onlineExpr := `(anx_timestamp_key(CASE WHEN h.id IS NULL THEN json_extract(a.metadata_json,'$.wake_registration.bridge_expires_at')
- WHEN COALESCE(h.revoked_at,'')='' AND hx.name IS NULL AND bj.enabled=1 AND bj.ready=1 THEN bp.expires_at END)
- BETWEEN anx_timestamp_key(?2) AND anx_timestamp_key(?3)) IS TRUE`
-	if wakeWebhooksEnabled() {
-		onlineExpr = `(` + onlineExpr + ` OR ` + webhookOnlineSQL + `)`
+	query, args := liveQuery(now, q, limit, true, false)
+	var signals []liveSignal
+	_, err := s.readAgents(ctx, query, args, &signals)
+	if err != nil {
+		return nil, err
 	}
-	rank := onlineExpr + ` DESC,
- max(anx_timestamp_key(CASE WHEN h.id IS NULL THEN json_extract(a.metadata_json,'$.wake_registration.bridge_checked_in_at')
- WHEN COALESCE(h.revoked_at,'')='' AND hx.name IS NULL AND bj.actor_id IS NOT NULL THEN bp.last_seen_at END),
- anx_timestamp_key((SELECT observed_at FROM agent_presence p WHERE p.agent_id=a.id)),
- anx_timestamp_key((SELECT r.last_observed_at FROM runs r WHERE r.agent_id=a.id ORDER BY anx_timestamp_key(r.last_observed_at) DESC,r.id DESC LIMIT 1)),
- anx_timestamp_key((SELECT e.ts FROM events e WHERE e.actor_id=a.actor_id ORDER BY anx_timestamp_key(e.ts) DESC,e.id DESC LIMIT 1)),
- anx_timestamp_key((SELECT MAX(t.created_at) FROM auth_access_tokens t WHERE t.agent_id=a.id))) DESC,a.username`
-	// ?1 is the search text; it stays bound (and unused) when q is empty so
-	// the rank's ?2/?3 and the trailing LIMIT keep their positions.
-	filter := recipientEligible
-	if q != "" {
-		filter += recipientMatch
+	ids := make([]Identity, len(signals))
+	for i := range signals {
+		ids[i] = signals[i].identity
 	}
-	args := []any{q, now.Add(time.Nanosecond).UTC().Format(time.RFC3339Nano), now.Add(BridgeFreshness).UTC().Format(time.RFC3339Nano)}
-	return s.listAgentsWhere(ctx, filter, args, rank, limit)
+	return ids, nil
 }
 
 // CountRecipients counts eligible recipients matching a lowercased search
