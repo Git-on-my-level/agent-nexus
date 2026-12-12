@@ -64,6 +64,47 @@ func TestServingUpgradeFrom173AppliesPhase2AndClaimsPin(t *testing.T) {
 	scopeMust(t, ws.Close())
 }
 
+// Reproduces upgrading a pre-Phase-2 Release A workspace whose installed
+// ra_private_history_revision_delete and ra_private_history_card_prune triggers
+// still read raw content_refs_json (the exact schema created by v0.13.103
+// anx-core binaries with EnablePrivateAccessReleaseA enabled).
+func TestServingUpgradeFrom173RewritesReleaseAHistoryTriggers(t *testing.T) {
+	ctx := context.Background()
+	setPhase2Gate(t, true)
+	root := establishedPinWorkspace(t)
+	execPinDB(t, root,
+		`DROP TRIGGER IF EXISTS ra_private_history_revision_delete`,
+		`DROP TRIGGER IF EXISTS ra_private_history_card_prune`,
+		`CREATE TRIGGER ra_private_history_revision_delete BEFORE DELETE ON document_revisions WHEN 1 BEGIN
+			INSERT INTO ra_private_provenance_atoms
+			SELECT e.source_kind,e.source_id,e.target_ref,CAST(e.target_ref AS BLOB)
+			FROM json_each(anx_resource_json_refs(CAST((SELECT a.content_refs_json FROM artifacts a WHERE a.id=OLD.artifact_id) AS BLOB))) j
+			CROSS JOIN resource_access_edges e WHERE e.source_kind='document_history' AND e.source_id=OLD.document_id ON CONFLICT DO NOTHING;
+		END`,
+		`CREATE TRIGGER ra_private_history_card_prune BEFORE UPDATE OF content_refs_json ON artifacts
+			WHEN OLD.content_refs_json IS NOT NULL AND NEW.content_refs_json IS NOT NULL
+			AND instr(OLD.content_refs_json,'$anx-ref-text$')>0 AND instr(NEW.content_refs_json,'$anx-ref-text$')=0
+		BEGIN
+			INSERT INTO ra_private_provenance_atoms
+			SELECT e.source_kind,e.source_id,e.target_ref,CAST(e.target_ref AS BLOB)
+			FROM json_each(anx_resource_json_refs(CAST(OLD.content_refs_json AS BLOB))) j
+			CROSS JOIN resource_access_edges e WHERE e.source_kind='artifact' AND e.source_id=OLD.id ON CONFLICT DO NOTHING;
+		END`,
+	)
+	writePinBundle(t, root, root, PrePhase2RecoveryPath(root))
+	if _, err := pinRecovery(t, root, false); err != nil {
+		t.Fatalf("pin pre-phase2 Release A workspace: %v", err)
+	}
+	ws, err := InitializeServingWorkspace(ctx, root)
+	if err != nil {
+		t.Fatalf("upgrade Release A workspace to Phase 2: %v", err)
+	}
+	scopeMust(t, ws.Close())
+	if !ledgerHas(t, root, compressionVersion) {
+		t.Fatalf("migration %d not recorded", compressionVersion)
+	}
+}
+
 // A failed 174 leaves the claim committed, so the next start after a repair
 // is not refused as stale or unpinned.
 func TestServingUpgradeClaimSurvivesFailedPhase2Migration(t *testing.T) {
