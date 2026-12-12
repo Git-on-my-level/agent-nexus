@@ -297,6 +297,13 @@ test("/decide/preferences?promote= prefills from the answer and saves", async ({
   });
   const rulings = [];
   await page.route("**/rulings", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ rulings: [] }),
+      });
+      return;
+    }
     rulings.push(route.request().postDataJSON());
     await route.fulfill({
       status: 201,
