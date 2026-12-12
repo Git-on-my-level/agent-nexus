@@ -18,7 +18,7 @@ var trendsHumanReaderSQL = `SELECT EXISTS(SELECT 1 FROM main.agents r WHERE r.ac
 // (active, ledger) from admissionLedgerCTE, so an agent is admitted only when
 // no root is denied to it (the selected PM sees every conditional root).
 func trendsAdmissionSQL(scope AccessScope) (string, []any) {
-	return `WITH ` + admissionLedgerCTE(scope) + ` SELECT active,ledger FROM _anx_admission_ledger`, nil
+	return `WITH ` + admissionLedgerCTE(scope, dynamicPrivateRead) + ` SELECT active,ledger FROM _anx_admission_ledger`, nil
 }
 
 // trendsAdmit admits every active human, and otherwise an agent with no denied
@@ -35,7 +35,7 @@ func trendsAdmit(ctx context.Context, db resourceaccess.QueryRower, scope Access
 	}
 	q, args := trendsAdmissionSQL(scope)
 	if privateAccessReader(ctx) {
-		q = "WITH " + privateAccessSettingsCTE + ", " + admissionLedgerCTE(scope) + " SELECT " +
+		q = "WITH " + privateAccessSettingsCTE + ", " + admissionLedgerCTE(scope, dynamicPrivateRead) + " SELECT " +
 			dynamicPrivateRead.choosePrivateAccess("'trends'", "active", dynamicPrivateRead.privateAccessDuringScan(privateAccessActive(scope), "active")) + ",CASE WHEN " + privateAccessOn +
 			" AND " + privateAccessReady + " THEN 2 ELSE ledger END FROM _anx_admission_ledger"
 	}

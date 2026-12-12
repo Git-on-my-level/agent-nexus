@@ -64,7 +64,7 @@ func compareAdmissionSpellings(t *testing.T, ctx context.Context, db admissionQu
 	}
 	want := read(scopeRead(WithAccessScope(ctx, scope), `SELECT ref,CAST(typed AS TEXT) FROM _anx_denied_atoms`))
 	roots := `SELECT kind,id FROM main.resource_access_admission_roots r WHERE ` + candidateRootConstraintSQL(scope, "r")
-	got := read(`WITH RECURSIVE ` + admissionLedgerCTE(scope) + `, _d(kind,id) AS (` + roots + ` UNION SELECT e.child_kind,e.child_id FROM _d d JOIN main.resource_access_admission_graph e ON e.parent_kind=d.kind AND e.parent_id=d.id WHERE e.ledger=0 OR e.ledger=(SELECT ledger FROM _anx_admission_ledger) UNION SELECT 'document',id FROM _d WHERE kind='document_history') SELECT s.ref,CAST(s.is_ref AS TEXT) FROM _d d JOIN main.resource_access_admission_spellings s ON s.kind=d.kind AND s.id=d.id`)
+	got := read(`WITH RECURSIVE ` + admissionLedgerCTE(scope, dynamicPrivateRead) + `, _d(kind,id) AS (` + roots + ` UNION SELECT e.child_kind,e.child_id FROM _d d JOIN main.resource_access_admission_graph e ON e.parent_kind=d.kind AND e.parent_id=d.id WHERE e.ledger=0 OR e.ledger=(SELECT ledger FROM _anx_admission_ledger) UNION SELECT 'document',id FROM _d WHERE kind='document_history') SELECT s.ref,CAST(s.is_ref AS TEXT) FROM _d d JOIN main.resource_access_admission_spellings s ON s.kind=d.kind AND s.id=d.id`)
 	if !reflect.DeepEqual(got, want) {
 		for ref := range want {
 			if !got[ref] {
@@ -201,7 +201,7 @@ type admissionQueryer interface {
 func compareAdmissionGraph(t *testing.T, ctx context.Context, db admissionQueryer, scope AccessScope) {
 	t.Helper()
 	old := ownershipClosure("_anx_denied", deniedRootSQL(scope), false)
-	graph := admissionLedgerCTE(scope) + ", " + old + `, _indexed(kind,id) AS (SELECT kind,id FROM main.resource_access_admission_roots r WHERE ` + candidateRootConstraintSQL(scope, "r") + `), _reachable(kind,id) AS (SELECT r.kind,r.id FROM main.resource_access_admission_owners r WHERE r.ledger=(SELECT ledger FROM _anx_admission_ledger) AND (` + candidateRootConstraintSQL(scope, "r") + `)), _old_only AS (SELECT kind,CAST(id AS TEXT) id FROM _anx_denied EXCEPT SELECT kind,id FROM _reachable), _new_only AS (SELECT kind,id FROM _reachable EXCEPT SELECT kind,CAST(id AS TEXT) FROM _anx_denied) SELECT 'missing',kind,id FROM _old_only UNION ALL SELECT 'extra',kind,id FROM _new_only UNION ALL SELECT 'root-counts','','' WHERE (SELECT active FROM _anx_admission_ledger)<>EXISTS(` + deniedRootSQL(scope) + `) LIMIT 20`
+	graph := admissionLedgerCTE(scope, dynamicPrivateRead) + ", " + old + `, _indexed(kind,id) AS (SELECT kind,id FROM main.resource_access_admission_roots r WHERE ` + candidateRootConstraintSQL(scope, "r") + `), _reachable(kind,id) AS (SELECT r.kind,r.id FROM main.resource_access_admission_owners r WHERE r.ledger=(SELECT ledger FROM _anx_admission_ledger) AND (` + candidateRootConstraintSQL(scope, "r") + `)), _old_only AS (SELECT kind,CAST(id AS TEXT) id FROM _anx_denied EXCEPT SELECT kind,id FROM _reachable), _new_only AS (SELECT kind,id FROM _reachable EXCEPT SELECT kind,CAST(id AS TEXT) FROM _anx_denied) SELECT 'missing',kind,id FROM _old_only UNION ALL SELECT 'extra',kind,id FROM _new_only UNION ALL SELECT 'root-counts','','' WHERE (SELECT active FROM _anx_admission_ledger)<>EXISTS(` + deniedRootSQL(scope) + `) LIMIT 20`
 	rows, err := db.QueryContext(ctx, `WITH RECURSIVE `+graph)
 	if err != nil {
 		t.Fatal(err)

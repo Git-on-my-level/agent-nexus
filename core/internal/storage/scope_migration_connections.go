@@ -229,18 +229,18 @@ func (c *scopeConnection) ExecContext(ctx context.Context, query string, args []
 func (c *scopeConnection) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	if conn, ok := c.Conn.(driver.QueryerContext); ok {
 		var snapshot driver.Tx
-		if released := resourceaccess.PrivateAccessOffRead(ctx); released != nil {
-			var off bool
+		if read := resourceaccess.PrivateAccessRead(ctx); read != nil {
+			var proof resourceaccess.PrivateReadProof
 			var err error
-			snapshot, off, err = c.privateAccessReadSnapshot(ctx, conn)
+			snapshot, proof, err = c.privateAccessReadSnapshot(ctx, conn)
 			if err != nil {
 				if ctx.Err() != nil {
 					c.invalidate()
 				}
 				return nil, c.finishPrivateAccessRead(snapshot, err)
 			}
-			if off {
-				query = released()
+			if proven := read(proof); proven != "" {
+				query = proven
 			}
 		}
 		rows, err := conn.QueryContext(ctx, query, args)

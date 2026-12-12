@@ -23,25 +23,39 @@ func PrivateAccessReleaseAEnabled() bool { return privateAccessReleaseA }
 
 const PrivateAccessModeSQL = `SELECT mode FROM main.ra_private_control WHERE singleton=1`
 
-type privateAccessOffReadKey struct{}
+// PrivateReadProof is the reader state proven in one read snapshot. Settled
+// means the switch is on, the independent writer owns the projection and no
+// scan is pending, so the projection alone decides.
+type PrivateReadProof struct {
+	Mode    string
+	Settled bool
+}
+
+// PrivateReadProofSQL proves the reader state. Its two columns scan into
+// PrivateReadProof. Every reader derives settled from this one statement.
+const PrivateReadProofSQL = `SELECT c.mode,c.mode='on' AND COALESCE(i.enabled,0)
+AND NOT EXISTS(SELECT 1 FROM main.ra_private_pending_scan)
+FROM main.ra_private_control c LEFT JOIN main.ra_private_independent i ON i.singleton=1 WHERE c.singleton=1`
+
+type privateAccessReadKey struct{}
 
 func planRead(ctx context.Context, q QueryRower, query string, args []any) (context.Context, string, []any) {
 	scoped, bound := readOnDB(ctx, q, query, args)
 	if _, pooled := q.(*sql.DB); !pooled || len(args) != len(bound) || scoped == strings.TrimSpace(query) {
 		return ctx, scoped, bound
 	}
-	if p, ok := PolicyFrom(ctx); ok && p.PrivateAccessOffRead != nil {
-		off := func() string { return p.PrivateAccessOffRead(ctx, query) }
-		return context.WithValue(ctx, privateAccessOffReadKey{}, off), scoped, bound
+	if p, ok := PolicyFrom(ctx); ok && p.PrivateAccessRead != nil {
+		read := func(proof PrivateReadProof) string { return p.PrivateAccessRead(ctx, query, proof) }
+		return context.WithValue(ctx, privateAccessReadKey{}, read), scoped, bound
 	}
 	return ctx, scoped, bound
 }
 
-// PrivateAccessOffRead returns the optional released SQL for a pooled read.
-// Storage must probe the mode and consume this SQL in the same snapshot.
-func PrivateAccessOffRead(ctx context.Context) func() string {
-	off, _ := ctx.Value(privateAccessOffReadKey{}).(func() string)
-	return off
+// PrivateAccessRead returns the optional proof-selected SQL for a pooled
+// read. Storage must prove the state and consume this SQL in one snapshot.
+func PrivateAccessRead(ctx context.Context) func(PrivateReadProof) string {
+	read, _ := ctx.Value(privateAccessReadKey{}).(func(PrivateReadProof) string)
+	return read
 }
 
 type PrivateAccessCompareStatus struct {

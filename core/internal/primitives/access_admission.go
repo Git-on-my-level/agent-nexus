@@ -15,7 +15,12 @@ import (
 	"modernc.org/sqlite"
 )
 
-func admissionLedgerCTE(scope AccessScope) string {
+// admissionLedgerCTE names the ledger and whether any root restricts this
+// reader. A settled reader takes both from the private projection alone.
+func admissionLedgerCTE(scope AccessScope, shape privateReadShape) string {
+	if shape == settledPrivateRead {
+		return `_anx_admission_ledger(ledger,active) AS MATERIALIZED (SELECT 2,(` + privateAccessActive(scope) + `))`
+	}
 	actor := `'` + strings.ReplaceAll(scope.ActorID, `'`, `''`) + `'`
 	active := `EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE unconditional=1 LIMIT 1)` +
 		` OR EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE unconditional=0 AND owner<` + actor + ` LIMIT 1) OR EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE unconditional=0 AND owner>` + actor + ` LIMIT 1)`
@@ -27,7 +32,11 @@ const admissionLedgerSQL = `CASE WHEN ` + resourceaccess.CompactReaderSQL + ` TH
 
 // Candidate admission seeks the persisted root set, then current root owners.
 // A guarded request-local proof retains the unchanged warm membership budget.
-func candidateVisibleSQL(scope AccessScope, kind, id string, proofs ...*denialSnapshot) string {
+// A settled reader seeks the private closure's owner key instead.
+func candidateVisibleSQL(scope AccessScope, shape privateReadShape, kind, id string, proofs ...*denialSnapshot) string {
+	if shape == settledPrivateRead {
+		return privateAccessOwnerVisible(scope, kind, id)
+	}
 	base := ` FROM main.resource_access_admission_owners r WHERE r.ledger=(SELECT ledger FROM _anx_admission_ledger) AND r.kind=` + kind + ` AND r.id=CAST(` + id + ` AS TEXT)`
 	actor := `'` + strings.ReplaceAll(scope.ActorID, `'`, `''`) + `'`
 	denied := `EXISTS(SELECT 1` + base + ` AND r.unconditional=1 LIMIT 1)` +
@@ -198,8 +207,8 @@ func candidateProofTarget(args []driver.Value) (*denialSnapshot, denialTarget, b
 }
 
 func candidateCleanAtomSQL(scope AccessScope, atom string, proofs ...*denialSnapshot) string {
-	exact := `EXISTS(SELECT 1 FROM main.resource_access_admission_spellings k WHERE k.atom=unhex(` + resourceaccess.AtomKeySQL(atom) + `) AND NOT (` + candidateVisibleSQL(scope, "k.kind", "k.id", proofs...) + `))`
-	prose := `EXISTS(WITH RECURSIVE _anx_probes(probe) AS (SELECT value FROM json_each(` + resourceaccess.ProseStartsSQL(atom) + `) UNION ALL SELECT ` + resourceaccess.ProseNextSQL(atom, "p.probe") + ` FROM _anx_probes p CROSS JOIN main.resource_access_admission_prose_prefixes n ON n.atom=unhex(json_extract(p.probe,'$.prefix'))) SELECT 1 FROM _anx_probes p CROSS JOIN json_each(p.probe,'$.keys') b CROSS JOIN main.resource_access_admission_spellings k ON k.prose_atom=unhex(b.value) AND k.is_ref=1 WHERE CASE WHEN ` + resourceaccess.TextReferenceMatchSQL(atom, "k.ref") + ` THEN NOT (` + candidateVisibleSQL(scope, "k.kind", "k.id", proofs...) + `) ELSE 0 END)`
+	exact := `EXISTS(SELECT 1 FROM main.resource_access_admission_spellings k WHERE k.atom=unhex(` + resourceaccess.AtomKeySQL(atom) + `) AND NOT (` + candidateVisibleSQL(scope, dynamicPrivateRead, "k.kind", "k.id", proofs...) + `))`
+	prose := `EXISTS(WITH RECURSIVE _anx_probes(probe) AS (SELECT value FROM json_each(` + resourceaccess.ProseStartsSQL(atom) + `) UNION ALL SELECT ` + resourceaccess.ProseNextSQL(atom, "p.probe") + ` FROM _anx_probes p CROSS JOIN main.resource_access_admission_prose_prefixes n ON n.atom=unhex(json_extract(p.probe,'$.prefix'))) SELECT 1 FROM _anx_probes p CROSS JOIN json_each(p.probe,'$.keys') b CROSS JOIN main.resource_access_admission_spellings k ON k.prose_atom=unhex(b.value) AND k.is_ref=1 WHERE CASE WHEN ` + resourceaccess.TextReferenceMatchSQL(atom, "k.ref") + ` THEN NOT (` + candidateVisibleSQL(scope, dynamicPrivateRead, "k.kind", "k.id", proofs...) + `) ELSE 0 END)`
 	return candidateTextProofSQL(`NOT (`+exact+` OR `+prose+`)`, "atom", atom, proofs...)
 }
 
@@ -207,7 +216,7 @@ func candidateCleanAtomSQL(scope AccessScope, atom string, proofs ...*denialSnap
 // match bare IDs case-insensitively. Do not turn a private raw ID such as
 // "card:public" into authority over the public card's navigational endpoint.
 func candidateCleanRefSQL(scope AccessScope, value string, proofs ...*denialSnapshot) string {
-	return candidateTextProofSQL(`NOT EXISTS(SELECT 1 FROM main.resource_access_admission_spellings k WHERE k.ref=`+value+` AND k.is_ref=1 AND NOT (`+candidateVisibleSQL(scope, "k.kind", "k.id", proofs...)+`))`, "ref", value, proofs...)
+	return candidateTextProofSQL(`NOT EXISTS(SELECT 1 FROM main.resource_access_admission_spellings k WHERE k.ref=`+value+` AND k.is_ref=1 AND NOT (`+candidateVisibleSQL(scope, dynamicPrivateRead, "k.kind", "k.id", proofs...)+`))`, "ref", value, proofs...)
 }
 
 // candidateValuesDenied reports whether any atom in atomsJSON is denied to scope.
@@ -371,8 +380,8 @@ func candidateWalkLevel(ctx context.Context, q candidateRows, statement, exactAr
 // inactive-ledger rule as the legacy statement, and visibility is unchanged.
 func candidateWalkSQL(scope AccessScope) string {
 	active := `COALESCE((SELECT active FROM _anx_admission_ledger)=0,0)=0`
-	visible := candidateVisibleSQL(scope, "k.kind", "k.id")
-	return `WITH RECURSIVE ` + admissionLedgerCTE(scope) + `
+	visible := candidateVisibleSQL(scope, dynamicPrivateRead, "k.kind", "k.id")
+	return `WITH RECURSIVE ` + admissionLedgerCTE(scope, dynamicPrivateRead) + `
 SELECT 'x' AS tag,'' AS a,'' AS b WHERE ` + active + ` AND EXISTS(SELECT 1 FROM json_each(?) e JOIN main.resource_access_admission_spellings k ON k.atom=unhex(e.value) WHERE NOT (` + visible + `))
 UNION ALL SELECT 'p',hex(k.prose_atom),hex(k.ref) FROM json_each(?) e JOIN main.resource_access_admission_spellings k ON k.prose_atom=unhex(e.value) WHERE k.is_ref=1 AND ` + active + ` AND NOT (` + visible + `)
 UNION ALL SELECT 'f',hex(n.atom),'' FROM main.resource_access_admission_prose_prefixes n WHERE ` + active + ` AND n.atom IN (SELECT unhex(e.value) FROM json_each(?) e)`

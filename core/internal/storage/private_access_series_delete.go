@@ -11,14 +11,14 @@ import (
 // adapter-delete transaction, after deleting live labels and before deleting
 // the series definitions. History may outlive the canonical label rows.
 func DeleteAdapterAccessHistory(ctx context.Context, tx *resourceaccess.Tx, adapter string) error {
-	var legacy, independent bool
+	var legacy, private, independent bool
 	if err := tx.QueryRowContext(ctx, `SELECT
 EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='resource_access_series_refs'),
-EXISTS(SELECT 1 FROM sqlite_schema WHERE type='view' AND name='ra_private_refresh_closure')`).
-		Scan(&legacy, &independent); err != nil {
+EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='ra_private_series_unknown')`).
+		Scan(&legacy, &private); err != nil {
 		return err
 	}
-	if !legacy && !independent {
+	if !legacy && !private {
 		return errors.New("series access history schema is missing")
 	}
 	if legacy {
@@ -27,8 +27,15 @@ WHERE series IN (SELECT name FROM series_definitions WHERE adapter=?)`, adapter)
 			return err
 		}
 	}
-	if !independent {
+	if !private {
 		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ra_private_series_unknown
+WHERE series IN (SELECT name FROM series_definitions WHERE adapter=?)`, adapter); err != nil {
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT enabled FROM ra_private_independent WHERE singleton=1`).Scan(&independent); err != nil || !independent {
+		return err
 	}
 	// The source key is json_array(series, labels). Include every label for
 	// this series with a primary-key range, including labels removed earlier.

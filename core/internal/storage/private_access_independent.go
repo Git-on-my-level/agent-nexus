@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS ra_private_independent(
 	matcher_fingerprint TEXT
 );
 INSERT INTO ra_private_independent(singleton) VALUES(1) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS ra_private_series_unknown(
+	series TEXT NOT NULL,labels TEXT NOT NULL,PRIMARY KEY(series,labels)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS ra_private_retired_targets(
 	kind TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(kind,id)
 ) WITHOUT ROWID;
@@ -63,6 +66,12 @@ FROM ra_private_control c CROSS JOIN ra_private_independent i CROSS JOIN ra_priv
 		return errors.New("finish the Release A scan and provenance copy, then use compare mode to prepare the independent writer")
 	}
 	if err := removePrivateAccessFeed(ctx, tx); err != nil {
+		return err
+	}
+	// Streams whose compacted history lost contributors stay uncertain until
+	// their adapter's data is deleted. The set only ever shrinks.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO ra_private_series_unknown
+SELECT series,labels FROM resource_access_series_unknown WHERE true ON CONFLICT DO NOTHING`); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `

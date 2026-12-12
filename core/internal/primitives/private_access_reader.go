@@ -3,6 +3,7 @@ package primitives
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 
 	"agent-nexus-core/internal/resourceaccess"
@@ -33,7 +34,62 @@ func (s *denialSnapshot) livePrivateRead() bool {
 	return ok && live == s
 }
 
+// readPrivateProof proves the reader state with the one shared definition of
+// settled: the switch is on, the independent writer owns the projection and no
+// scan is pending. Only then may a reader consult the projection alone.
+func readPrivateProof(ctx context.Context, db queryRower) (privateReadProof, error) {
+	var proof privateReadProof
+	err := db.QueryRowContext(ctx, resourceaccess.PrivateReadProofSQL).Scan(&proof.mode, &proof.settled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return privateReadProof{}, nil
+	}
+	return proof, err
+}
+
+func (proof privateReadProof) shape() privateReadShape {
+	if proof.settled {
+		return settledPrivateRead
+	}
+	return dynamicPrivateRead
+}
+
+// privateShape is the shape a snapshot's statements may use: a pinned proof
+// that is still live, or a proof made in the consuming statement's snapshot.
+func (s *denialSnapshot) privateShape() privateReadShape {
+	if s != nil && s.privateRead.settled && (s.statementProof || s.livePrivateRead()) {
+		return settledPrivateRead
+	}
+	return dynamicPrivateRead
+}
+
+// provenPrivateRead is the SQL a pooled read runs once the storage connector
+// has proven the reader state in the same snapshot. An empty result keeps the
+// dynamic statement, which decides the state inside SQL.
+func provenPrivateRead(c context.Context, query string, proof resourceaccess.PrivateReadProof, released func(context.Context, string) string) string {
+	switch {
+	case proof.Mode == "off":
+		if released == nil {
+			return ""
+		}
+		return released(withReleasedAccessReader(c), query)
+	case proof.Settled:
+		snapshot := &denialSnapshot{candidates: true, statementProof: true,
+			privateRead: privateReadProof{mode: proof.Mode, settled: true}}
+		return scopeReadWithSnapshot(c, query, snapshot)
+	}
+	return ""
+}
+
 type privateReadShape uint8
+
+// seriesUnknownTable holds streams whose compacted history lost contributors.
+// The independent writer keeps its own copy; the legacy set is retired.
+func (shape privateReadShape) seriesUnknownTable() string {
+	if shape == settledPrivateRead {
+		return "main.ra_private_series_unknown"
+	}
+	return "main.resource_access_series_unknown"
+}
 
 const (
 	dynamicPrivateRead privateReadShape = iota
@@ -229,7 +285,7 @@ func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessS
 			denied, err := candidateValuesDenied(ctx, q, scope, atoms)
 			return !denied, err
 		}
-		cte += ", " + privateAccessSettingsCTE + ", " + admissionLedgerCTE(scope)
+		cte += ", " + privateAccessSettingsCTE + ", " + admissionLedgerCTE(scope, dynamicPrivateRead)
 		legacy = "CASE WHEN (SELECT active FROM _anx_admission_ledger)=0 THEN 1 ELSE NOT EXISTS(SELECT 1 FROM json_each(" +
 			atomInput + ") j WHERE NOT (" + candidateCleanAtomSQL(scope, "j.value") + ")) END"
 	} else {
@@ -266,7 +322,7 @@ WHERE j.value=d.ref COLLATE NOCASE OR (` + resourceaccess.TextReferenceCandidate
 func (shape privateReadShape) privateAccessSeriesDefinition(scope AccessScope) string {
 	const prefix = `substr(json_array(def.name),1,length(json_array(def.name))-1)||','`
 	const seriesRange = `p.kind='series' AND p.id>=` + prefix + `||'"' AND p.id<` + prefix + `||'#'`
-	unknown := shape.privateAccessSeriesUnknownActive(scope) + ` AND EXISTS(SELECT 1 FROM main.resource_access_series_unknown u WHERE u.series=def.name)`
+	unknown := shape.privateAccessSeriesUnknownActive(scope) + ` AND EXISTS(SELECT 1 FROM ` + shape.seriesUnknownTable() + ` u WHERE u.series=def.name)`
 	denied := `EXISTS(SELECT 1 FROM main.ra_private_closure p WHERE ` + seriesRange +
 		` AND (` + candidateRootConstraintSQL(scope, "p") + `))`
 	if shape == settledPrivateRead {
