@@ -163,6 +163,9 @@ type denialRequestState struct {
 	snapshot          *denialSnapshot
 	candidatePrepared bool
 	candidateMode     bool
+	// settledProbe caches the first settled proof of the request. It only
+	// skips the legacy shortcut probe; each statement still proves its read.
+	settledProbe bool
 }
 type denialRequestKey struct{}
 
@@ -332,7 +335,10 @@ func withRequestAccessPolicy(ctx context.Context, scope AccessScope, epochTable 
 				return scoped, args
 			}
 			state.Lock()
-			if !state.candidatePrepared && !settledPrivateProbe(c, db) {
+			if !state.candidatePrepared && !state.settledProbe {
+				state.settledProbe = settledPrivateProbe(c, db)
+			}
+			if !state.candidatePrepared && !state.settledProbe {
 				var epoch int64
 				var active bool
 				if db.QueryRowContext(c, `WITH `+admissionLedgerCTE(scope, dynamicPrivateRead)+` SELECT COALESCE((SELECT version FROM main.resource_access_epoch WHERE singleton=1),-1),active FROM _anx_admission_ledger`).Scan(&epoch, &active) == nil && !active && epoch >= 0 {
