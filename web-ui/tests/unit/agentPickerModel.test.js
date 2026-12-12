@@ -20,12 +20,12 @@ const agent = (id, name, host, wake_state, extra = {}) => ({
 const roster = [
   agent("a1", "a1", "dev-laptop", "offline"),
   agent("a2", "a2", "dev-laptop", "offline"),
-  agent("cl1", "claude", "omi-control-01", "online"),
+  agent("cl1", "claude", "build-node-01", "online"),
   agent("cl2", "claude", "dev-laptop", "answer_only"),
-  agent("he", "hermes", "omi-control-01", "online", {
+  agent("he", "hermes", "build-node-01", "online", {
     last_signal_at: "2026-12-08T10:00:00Z",
   }),
-  agent("ck", "ck-omi-audit", "omi-control-01", "online", {
+  agent("ck", "ck-sec-audit", "build-node-01", "online", {
     active_run: { started_at: "2026-12-08T09:00:00Z" },
   }),
 ];
@@ -70,7 +70,7 @@ describe("pickerGroups", () => {
     const rows = pickerGroups(roster).visible;
     expect(rows.find((r) => r.id === "cl1")).toMatchObject({
       name: "claude",
-      host: "omi-control-01",
+      host: "build-node-01",
       strong: true,
     });
     expect(rows.find((r) => r.id === "he").strong).toBe(true);
@@ -86,7 +86,7 @@ describe("pickerGroups", () => {
 
 describe("filter and mentions", () => {
   it("matches name, host and short host", () => {
-    expect(matchesAgent(roster[2], "omi-con")).toBe(true);
+    expect(matchesAgent(roster[2], "build-no")).toBe(true);
     expect(matchesAgent(roster[2], "@cla")).toBe(true);
     expect(matchesAgent(roster[2], "zzz")).toBe(false);
   });
@@ -192,17 +192,17 @@ describe("machine clusters and the Checks in later fold", () => {
     expect(typed.groups.find((g) => g.id === "later").rows).toHaveLength(8);
   });
 
-  it("matches the compact host label, so `air` and `studio` filter", () => {
+  it("matches the compact host label, so `air` and `workstation` filter", () => {
     const fleet = [
-      agent("m1", "claude", "davids-macbook-air", "online"),
-      agent("m2", "claude", "davidmacsudiom1s-mac-studio", "online"),
-      agent("m3", "codex", "omi-control-01", "online"),
+      agent("m1", "claude", "alex-notebook-air", "online"),
+      agent("m2", "claude", "alex-dev-workstation", "online"),
+      agent("m3", "codex", "build-node-01", "online"),
     ];
     const ids = (q) => pickerGroups(fleet, { q }).visible.map((r) => r.id);
     expect(ids("air")).toEqual(["m1"]);
-    expect(ids("studio")).toEqual(["m2"]);
+    expect(ids("workstation")).toEqual(["m2"]);
     const { peers } = pickerGroups(fleet);
-    expect(peers.get("davids-macbook-air")).toBe("macbook-air");
-    expect(peers.get("davidmacsudiom1s-mac-studio")).toBe("mac-studio");
+    expect(peers.get("alex-notebook-air")).toBe("notebook-air");
+    expect(peers.get("alex-dev-workstation")).toBe("dev-workstation");
   });
 });

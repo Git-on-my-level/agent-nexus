@@ -4,7 +4,7 @@
    * in `title`. Tones: neutral (default), `ok`, `warn`, `danger`; `strong`
    * raises neutral text to secondary contrast. `tail` keeps a long
    * `a-b-c` label's last `-token` whole and cuts the head instead, so
-   * `macbook-pro` and `macbook-air` never both read `macbook-…`.
+   * `notebook-pro` and `notebook-air` never both read `notebook-…`.
    * @type {{ text: string, tone?: string, strong?: boolean, title?: string, tail?: boolean, onclick?: (event: MouseEvent) => void, pressed?: boolean, children?: import("svelte").Snippet }}
    */
   let {

@@ -26,6 +26,7 @@
    *   onRetry?: () => void,
    *   showHost?: boolean,
    *   subject?: string,
+   *   peers?: Map<string, string> | null,
    * }}
    */
   let {
@@ -40,6 +41,8 @@
     onRetry,
     showHost = true,
     subject = "",
+    /** Host labels from `compactHostLabels`, so bylines stay distinct. */
+    peers = null,
   } = $props();
 
   const human = $derived(entry.actor?.kind === "human");
@@ -77,7 +80,7 @@
       >
       <span class="byline-who" translate="no" title={who.full}>{name}</span>
       {#if showHost && who.host}<span class="byline-host"
-          ><HostTag host={who.host} display={who.hostLabel} /></span
+          ><HostTag host={who.host} display={who.hostLabel} {peers} /></span
         >{/if}
     {/if}
     {#if what}<span class="byline-what">{what}</span>{/if}

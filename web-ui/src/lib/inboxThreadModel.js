@@ -93,7 +93,7 @@ export function presenceOf(agent) {
 }
 
 /**
- * The full display (`claude on omi-control-01`). Kept for back-compat with
+ * The full display (`claude on build-node-01`). Kept for back-compat with
  * legacy @mention matching and search; visual surfaces use `agentLabel`.
  */
 export function agentName(agent) {
@@ -341,7 +341,7 @@ function failedWait(delivery, owner, name, host) {
   };
 }
 
-/** An agent's compact host label (`mac-studio`), or "". */
+/** An agent's compact host label (`dev-workstation`), or "". */
 export function agentHostLabel(agent, peers = null) {
   const { host } = parseAgentIdentity(agent ?? {});
   return host
@@ -360,7 +360,7 @@ export function nameClashes(agent, current = null, agents = []) {
 /**
  * Label for choosing `agent` over `current`: the bare name, plus the compact
  * host when the name alone would not tell them apart (`claude on
- * mac-studio`).
+ * dev-workstation`).
  */
 export function agentChoiceLabel(
   agent,
@@ -624,7 +624,7 @@ function mentions(body, token) {
 
 /**
  * Agent ids @mentioned in text, excluding `exceptId`. Matches the inserted
- * handle (`@claude`, or `@claude.omi-control-01` when the name repeats
+ * handle (`@claude`, or `@claude.build-node-01` when the name repeats
  * across hosts), the server handle, or the legacy `@full display`.
  */
 export function mentionedAgentIds(body, agents, exceptId = "") {

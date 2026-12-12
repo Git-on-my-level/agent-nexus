@@ -138,6 +138,9 @@
       const first = root?.querySelector(".picker-row");
       if (!first) return;
       event.preventDefault();
+      // The enclosing menu also steps focus on ArrowDown; stop it here so one
+      // press lands on the first row, not the second.
+      event.stopPropagation();
       first.focus();
     }
   }

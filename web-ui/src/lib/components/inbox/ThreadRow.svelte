@@ -9,8 +9,12 @@
 
   const WARM_DELAY_MS = 80;
 
-  /** @type {{ row: any, now: number }} */
-  let { row, now } = $props();
+  /**
+   * `ambiguous` is the lower-cased agent names that repeat in each workspace,
+   * computed once by the list; standalone rows fall back to their own.
+   * @type {{ row: any, now: number, ambiguous?: Map<string, Set<string>> | null }}
+   */
+  let { row, now, ambiguous = null } = $props();
 
   const { store, actions, openMenu, ui } = inboxContext();
 
@@ -33,9 +37,10 @@
   // A name on two machines gets its machine's glyph; the text stays short.
   const clash = $derived(
     Boolean(who.host) &&
-      ambiguousNames(store.agentsFor(row.workspaceKey)).has(
-        who.name.toLowerCase(),
-      ),
+      (
+        ambiguous?.get(row.workspaceKey) ??
+        ambiguousNames(store.agentsFor(row.workspaceKey))
+      ).has(who.name.toLowerCase()),
   );
   const ownerHostDisplay = $derived(
     (row.owner_agent ?? row.last_actor)?.host_display ?? "",

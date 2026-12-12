@@ -6,7 +6,7 @@
 
   /**
    * A machine, as a quiet tag: a device glyph tinted with the host's own hue,
-   * then the compact label (`macbook-pro`, never `davids-macbook-…`). The
+   * then the compact label (`notebook-pro`, never `alex-notebook-…`). The
    * full slug is in the tooltip. `peers` (from `compactHostLabels`) keeps
    * labels distinct when several hosts share a surface. `dot` adds a state
    * dot (bridge state on the Agents page); `count` trails the label.

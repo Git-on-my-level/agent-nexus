@@ -66,7 +66,7 @@ export function rankAgents(agents, { pinnedId = "", ownerId = "" } = {}) {
 
 /**
  * Whether `agent` matches the filter text: a substring of its name, host,
- * short or compact host label (`air`, `studio`) or handle.
+ * short or compact host label (`air`, `workstation`) or handle.
  * @param {any} agent
  * @param {string} q
  * @param {Map<string, string> | null} [peers] labels from `compactHostLabels`

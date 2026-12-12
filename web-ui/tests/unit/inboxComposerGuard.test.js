@@ -98,10 +98,10 @@ describe("ownerChangeDecision", () => {
 
 describe("destination beside Send", () => {
   it("names workspace, actor and host, in that order", () => {
-    const d = destinationSummary(claude, { workspace: "omi" });
+    const d = destinationSummary(claude, { workspace: "ops" });
     expect(d.parts.map((p) => p.kind)).toEqual(["workspace", "actor", "host"]);
-    expect(d.label).toBe("omi · claude · box-a");
-    expect(d.title).toBe("Sends to claude on box-a in omi");
+    expect(d.label).toBe("ops · claude · box-a");
+    expect(d.title).toBe("Sends to claude on box-a in ops");
   });
 
   it("drops the workspace when only one is shown", () => {
@@ -120,15 +120,15 @@ describe("destination beside Send", () => {
   });
 
   it("uses the compact host label, with the full host in the title", () => {
-    const d = destinationSummary({ ...claude, host: "davids-macbook-pro" });
-    expect(d.label).toBe("claude · macbook-pro");
-    expect(d.title).toBe("Sends to claude on davids-macbook-pro");
+    const d = destinationSummary({ ...claude, host: "alex-notebook-pro" });
+    expect(d.label).toBe("claude · notebook-pro");
+    expect(d.title).toBe("Sends to claude on alex-notebook-pro");
   });
 
   it("keeps a host alias when one is set", () => {
     const d = destinationSummary({
       ...claude,
-      host: "davids-macbook-pro",
+      host: "alex-notebook-pro",
       host_display: "Studio",
     });
     expect(d.parts.at(-1)).toEqual({ kind: "host", text: "Studio" });
@@ -136,20 +136,20 @@ describe("destination beside Send", () => {
 
   it("grows compact guard hosts apart until they differ", () => {
     const copy = rerouteGuardCopy(
-      { ...claude, host: "alices-macbook-pro" },
-      { ...claude, id: "x", host: "bobs-macbook-pro" },
+      { ...claude, host: "alices-notebook-pro" },
+      { ...claude, id: "x", host: "bobs-notebook-pro" },
     );
-    expect(copy.keep).toBe("Keep claude (alices-macbook-pro)");
-    expect(copy.switchTo).toBe("Switch to claude (bobs-macbook-pro)");
+    expect(copy.keep).toBe("Keep claude (alices-notebook-pro)");
+    expect(copy.switchTo).toBe("Switch to claude (bobs-notebook-pro)");
   });
 
   it("shortens long guard hosts that already differ", () => {
     const copy = rerouteGuardCopy(
-      { ...claude, host: "davids-macbook-pro" },
-      { ...claude, id: "x", host: "davids-mac-studio" },
+      { ...claude, host: "alex-notebook-pro" },
+      { ...claude, id: "x", host: "alex-desktop-tower" },
     );
-    expect(copy.keep).toBe("Keep claude (macbook-pro)");
-    expect(copy.switchTo).toBe("Switch to claude (mac-studio)");
+    expect(copy.keep).toBe("Keep claude (notebook-pro)");
+    expect(copy.switchTo).toBe("Switch to claude (desktop-tower)");
   });
 });
 

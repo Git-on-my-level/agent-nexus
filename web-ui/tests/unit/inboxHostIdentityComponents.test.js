@@ -8,6 +8,7 @@ import ThreadComposer from "../../src/lib/components/inbox/ThreadComposer.svelte
 import ThreadReader from "../../src/lib/components/inbox/ThreadReader.svelte";
 import ThreadRow from "../../src/lib/components/inbox/ThreadRow.svelte";
 import ThreadList from "../../src/lib/components/inbox/ThreadList.svelte";
+import AgentPickerInMenu from "./fixtures/AgentPickerInMenu.svelte";
 import { WS, inboxHarness } from "./inboxHarness.js";
 
 afterEach(() => {
@@ -26,10 +27,10 @@ const agent = (id, name, host, wake_state = "online", extra = {}) => ({
 
 describe("HostTag", () => {
   it("shows the compact label, a tinted device glyph and the full slug", () => {
-    const view = render(HostTag, { props: { host: "davids-macbook-pro" } });
+    const view = render(HostTag, { props: { host: "alex-notebook-pro" } });
     const tag = view.container.querySelector(".pg-tag");
-    expect(tag.textContent.trim()).toBe("macbook-pro");
-    expect(tag.getAttribute("title")).toBe("davids-macbook-pro");
+    expect(tag.textContent.trim()).toBe("notebook-pro");
+    expect(tag.getAttribute("title")).toBe("alex-notebook-pro");
     const glyph = tag.querySelector(".host-glyph");
     expect(glyph.getAttribute("data-host-kind")).toBe("laptop");
     expect(glyph.getAttribute("aria-hidden")).toBe("true");
@@ -48,22 +49,24 @@ describe("HostTag", () => {
   });
 
   it("keeps a long label's last token whole so truncation cuts the head", () => {
-    const peers = new Map([["alice-macbook-pro", "alice-macbook-pro"]]);
+    const peers = new Map([["alice-notebook-pro", "alice-notebook-pro"]]);
     const view = render(HostTag, {
-      props: { host: "alice-macbook-pro", peers },
+      props: { host: "alice-notebook-pro", peers },
     });
     // At 80px the head ellipsizes (min-width: 0) and the tail never shrinks
     // (flex: none), so "…-pro" stays readable.
     const tag = view.container.querySelector(".pg-tag");
     tag.style.maxWidth = "80px";
-    expect(tag.querySelector(".pg-tag-head").textContent).toBe("alice-macbook");
+    expect(tag.querySelector(".pg-tag-head").textContent).toBe(
+      "alice-notebook",
+    );
     expect(tag.querySelector(".pg-tag-tail").textContent).toBe("-pro");
     expect(tag.querySelector(".pg-tag-text.is-split")).not.toBeNull();
   });
 
   it("orders dot, glyph, then text", () => {
     const view = render(HostTag, {
-      props: { host: "omi-control-01", dot: "accent", count: 2 },
+      props: { host: "build-node-01", dot: "accent", count: 2 },
     });
     const kids = [...view.container.querySelector(".pg-tag").children];
     expect(kids.map((k) => k.className.split(" ")[0])).toEqual([
@@ -86,10 +89,10 @@ describe("AgentPicker", () => {
   }
 
   const fleet = [
-    agent("c1", "claude", "davids-macbook-air"),
-    agent("c2", "claude", "davidmacsudiom1s-mac-studio"),
+    agent("c1", "claude", "alex-notebook-air"),
+    agent("c2", "claude", "alex-dev-workstation"),
     ...Array.from({ length: 7 }, (_, i) =>
-      agent(`l${i}`, `later${i}`, "omi-control-01", "answer_only"),
+      agent(`l${i}`, `later${i}`, "build-node-01", "answer_only"),
     ),
   ];
 
@@ -113,13 +116,13 @@ describe("AgentPicker", () => {
         .map((t) => t.textContent.trim())
         .slice(0, 2)
         .sort(),
-    ).toEqual(["mac-studio", "macbook-air"]);
+    ).toEqual(["dev-workstation", "notebook-air"]);
     const filter = view.getByRole("searchbox", { name: "Filter agents" });
-    await fireEvent.input(filter, { target: { value: "studio" } });
+    await fireEvent.input(filter, { target: { value: "workstation" } });
     const names = [...view.container.querySelectorAll(".picker-row")].map((r) =>
       r.querySelector(".picker-host").textContent.trim(),
     );
-    expect(names).toEqual(["mac-studio"]);
+    expect(names).toEqual(["dev-workstation"]);
   });
 
   it("moves focus from the filter to the first row on ArrowDown", async () => {
@@ -131,6 +134,21 @@ describe("AgentPicker", () => {
     expect(document.activeElement).toBe(
       view.container.querySelector(".picker-row"),
     );
+  });
+
+  it("lands on the first row, not the second, inside a menu", async () => {
+    const h = inboxHarness({ agents: fleet });
+    const view = render(AgentPickerInMenu, {
+      props: { agents: fleet, onPick: vi.fn() },
+      context: h.context,
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    const filter = view.getByRole("searchbox", { name: "Filter agents" });
+    filter.focus();
+    await fireEvent.keyDown(filter, { key: "ArrowDown" });
+    const rows = view.container.querySelectorAll(".picker-row");
+    expect(rows.length).toBeGreaterThan(1);
+    expect(document.activeElement).toBe(rows[0]);
   });
 
   it("says what to search when the server capped the roster", () => {
@@ -231,8 +249,8 @@ describe("ThreadRow owner glyph", () => {
 
   it("marks an owner whose name repeats on another machine", () => {
     const view = row([
-      agent("c1", "claude", "davids-macbook-air"),
-      agent("c2", "claude", "omi-control-01"),
+      agent("c1", "claude", "alex-notebook-air"),
+      agent("c2", "claude", "build-node-01"),
     ]);
     const glyph = view.container.querySelector(".thread-row-owner .host-glyph");
     expect(glyph?.getAttribute("data-host-kind")).toBe("laptop");
@@ -249,7 +267,7 @@ describe("ThreadRow owner glyph", () => {
 });
 
 describe("ThreadList error", () => {
-  it("uses the shared error presentation with a Retry", async () => {
+  it("uses the shared error presentation with a Try again", async () => {
     const h = inboxHarness();
     h.store.error = "Core is unreachable.";
     h.store.refresh = vi.fn(async () => {});
@@ -260,7 +278,7 @@ describe("ThreadList error", () => {
     const alert = view.getByRole("alert");
     expect(alert.textContent).toMatch(/Threads didn’t load/);
     expect(alert.querySelector("br")).toBeNull();
-    await fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    await fireEvent.click(view.getByRole("button", { name: "Try again" }));
     expect(h.store.refresh).toHaveBeenCalled();
   });
 });

@@ -10,6 +10,7 @@
   import ThreadRow from "./ThreadRow.svelte";
   import InboxZero from "./InboxZero.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
+  import { ambiguousNames } from "$lib/agentIdentity.js";
 
   /** @type {{ now: number, searchInput?: HTMLInputElement | null }} */
   let { now, searchInput = $bindable(null) } = $props();
@@ -17,6 +18,15 @@
   const { store, openMenu, ui } = inboxContext();
 
   const rows = $derived(store.visibleRows);
+  // Repeated agent names, once per workspace on screen rather than per row.
+  const ambiguous = $derived(
+    new Map(
+      [...new Set(rows.map((r) => r.workspaceKey))].map((key) => [
+        key,
+        ambiguousNames(store.agentsFor(key)),
+      ]),
+    ),
+  );
   const scopeLabel = $derived(
     store.workspaces.length < 2
       ? ""
@@ -186,11 +196,12 @@
           message={store.error}
           onretry={() => void store.refresh()}
           retrying={store.loading}
+          retryLabel="Try again"
         />
       </div>
     {:else if view === "rows"}
       {#each rows as row (row.key)}
-        <ThreadRow {row} {now} />
+        <ThreadRow {row} {now} {ambiguous} />
       {/each}
     {:else if view === "no-match"}
       <div class="thread-list-empty">

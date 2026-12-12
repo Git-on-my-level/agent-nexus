@@ -1,7 +1,7 @@
 /**
  * One identity model for agents everywhere in the UI.
  *
- * Agents usually carry a display name like `claude on omi-control-01` *and*
+ * Agents usually carry a display name like `claude on build-node-01` *and*
  * a separate host, so a surface that prints both prints the host twice.
  * `parseAgentIdentity` splits the display once: `name` is what a row shows,
  * `host` stays available as a quiet tag, and `full` keeps the long form for
@@ -138,7 +138,7 @@ function tailLabel(short, extra = 0) {
 /**
  * A host label that fits a dense row: the alias when one is set, else the
  * short host whole when it fits, else its distinctive tail
- * (`davids-macbook-pro` → `macbook-pro`). The full slug belongs in the
+ * (`alex-notebook-pro` → `notebook-pro`). The full slug belongs in the
  * tooltip. Use `compactHostLabels` when several hosts share a surface.
  *
  * @param {unknown} host
@@ -163,7 +163,8 @@ function hostEntry(item) {
 /**
  * Compact labels for every host in `items` (host slugs, host records, picker
  * rows or agents), keyed by slug. Two hosts that would read the same grow
- * leftwards one token at a time until they differ or use the whole slug.
+ * leftwards one token at a time until they differ or use the whole slug;
+ * hosts sharing an alias get their slug label appended (`Build box (node-a)`).
  *
  * @param {Iterable<any>} items
  * @returns {Map<string, string>}
@@ -199,6 +200,22 @@ export function compactHostLabels(items) {
       }
     }
     if (!grew) break;
+  }
+  // Aliases never grow, so two hosts sharing one (both "Build box") would
+  // still read the same: suffix each aliased one with its own slug label.
+  const byLabel = new Map();
+  for (const [slug, l] of out) {
+    const k = l.toLowerCase();
+    byLabel.set(k, [...(byLabel.get(k) ?? []), slug]);
+  }
+  for (const slugs of byLabel.values()) {
+    const aliased = slugs.filter((slug) =>
+      aliasOf(slug, entries.get(slug).display),
+    );
+    if (slugs.length < 2 || !aliased.length) continue;
+    const plain = compactHostLabels(slugs);
+    for (const slug of aliased)
+      out.set(slug, `${out.get(slug)} (${plain.get(slug)})`);
   }
   return out;
 }
