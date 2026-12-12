@@ -193,7 +193,7 @@ var recentMigrations = append([]migration{
 			(COALESCE(json_extract(metadata_json,'$.auth_admin'),0)=1 OR COALESCE(json_array_length(metadata_json,'$.grants'),0)>0)`,
 	}},
 	{Version: admissionLedger1Version, AfterApply: prepareAdmissionLedger1Retirement, Verify: verifyAdmissionLedger1Retired},
-}, append([]migration{accessRequestsMigration, askPolicyMigration, pmLeftoversMigration, inboxThreadsMigration, cardUpdateManifestMigration, wakeWebhookDeliveriesMigration, inboxWaitingDispositionMigration, cardHumanDecisionsMigration}, append(compressionMigrations(), evidenceIdentitySlotsMigration)...)...)
+}, append([]migration{accessRequestsMigration, askPolicyMigration, pmLeftoversMigration, inboxThreadsMigration, cardUpdateManifestMigration, wakeWebhookDeliveriesMigration, inboxWaitingDispositionMigration, cardHumanDecisionsMigration}, append(compressionMigrations(), evidenceIdentitySlotsMigration, observationSlotsMigration)...)...)
 
 // Phase 2 storage compression is 174: it rewrites every trigger and view
 // installed by 165-173, so it runs after them. Drafts numbered it 164.
