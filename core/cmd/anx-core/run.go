@@ -582,7 +582,7 @@ func run() (result error) {
 	defer signal.Stop(shutdown)
 
 	serverErr := make(chan error, 1)
-	maintenanceCtx, maintenanceCancel := context.WithCancel(context.Background())
+	maintenanceCtx, maintenanceCancel := context.WithCancel(primitives.WithServingPrivateAccessIndex(context.Background()))
 	defer maintenanceCancel()
 	// Do not allow background writers or HTTP admission to compete with install.
 	endDeps()

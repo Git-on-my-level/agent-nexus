@@ -1,6 +1,7 @@
 package server
 
 import (
+	"agent-nexus-core/internal/resourceaccess"
 	"context"
 	"database/sql"
 	"errors"
@@ -12,6 +13,11 @@ import (
 // Read failures may wrap canonical text, resource identities or driver values.
 // Log only diagnostic classes and numeric database codes, never Error() text.
 func writeReadInternalError(w http.ResponseWriter, r *http.Request, err error, publicMessage string) {
+	if resourceaccess.IsPrivateAccessSettling(err) {
+		// The settling refusal carries no submitted value; reuse its 503.
+		writeInternalError(w, r, err, publicMessage)
+		return
+	}
 	diagnostic := readFaultDiagnostic(serverFaultClass(err))
 	logErr := error(diagnostic)
 	if errors.Is(err, context.Canceled) {

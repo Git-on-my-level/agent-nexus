@@ -48,6 +48,10 @@ func readPrivateProof(ctx context.Context, db queryRower) (privateReadProof, err
 	if err != nil {
 		return proof, err
 	}
+	// A re-match this writer alone queued leaves it settled for its own reads.
+	if !proof.settled && proof.mode == "on" && resourceaccess.PrivateOwnPassSettled(ctx, db) {
+		proof.settled = true
+	}
 	// A retired workspace has no legacy reader for the unsettled shape.
 	return proof, resourceaccess.RequirePrivateReadable(ctx, db, proof.mode, proof.settled)
 }
@@ -173,6 +177,16 @@ const (
 // stream page continues to check the mode in the consuming SQL snapshot.
 func WithPrivateAccessIndex(ctx context.Context) context.Context {
 	return context.WithValue(ctx, privateAccessReaderKey{}, true)
+}
+
+// WithServingPrivateAccessIndex applies the serving process's reader switch:
+// the one wiring HTTP requests and background loops share, so a loop never
+// compiles the legacy reader that a retired workspace no longer has.
+func WithServingPrivateAccessIndex(ctx context.Context) context.Context {
+	if resourceaccess.PrivateAccessReleaseAEnabled() {
+		return WithPrivateAccessIndex(ctx)
+	}
+	return ctx
 }
 
 func privateAccessReader(ctx context.Context) bool {
@@ -350,9 +364,7 @@ func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessS
 		}
 	}
 	if proof.settled {
-		var allowed bool
-		err := q.QueryRowContext(ctx, "WITH "+cte+" SELECT "+settledPrivateRead.privateAccessCleanAtoms(scope, atomInput), atoms).Scan(&allowed)
-		return allowed, err
+		return settledValuesAllowed(ctx, q, scope, atoms)
 	}
 	mode := proof.mode
 	var legacy string

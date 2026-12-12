@@ -67,7 +67,7 @@ func noteServerFaultLogged(w http.ResponseWriter) {
 // writeInternalError logs the cause once and returns a generic 500. The client
 // message stays the public text; the error chain is server-side only.
 func writeInternalError(w http.ResponseWriter, r *http.Request, err error, publicMessage string) {
-	if errors.Is(err, resourceaccess.ErrPrivateAccessSettling) {
+	if resourceaccess.IsPrivateAccessSettling(err) {
 		// A retired workspace refuses unsettled private-access reads and
 		// purges (fail closed) until its background scan drains.
 		const message = "the private access index is settling after a change; wait and retry the request"

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"agent-nexus-core/internal/resourceaccess"
 	"context"
 	"errors"
 	"fmt"
@@ -65,6 +66,12 @@ func (c *WorkTrackingClock) Step(ctx context.Context, now time.Time) error {
 	var failures []error
 	for _, notice := range append(reminders, digests...) {
 		valid, err := c.Store.ValidateTrackingNotice(ctx, notice)
+		if resourceaccess.IsPrivateAccessSettling(err) {
+			// A retired workspace refuses scoped reads until the re-match pass
+			// this tick's own writes queued drains. The notice stays pending
+			// and unacknowledged, so the next tick delivers it.
+			continue
+		}
 		if err != nil {
 			failures = append(failures, err)
 			continue

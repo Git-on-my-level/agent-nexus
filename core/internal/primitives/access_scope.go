@@ -40,6 +40,9 @@ func WithAccessScope(ctx context.Context, scope AccessScope) context.Context {
 	}
 	if privateAccessReader(ctx) {
 		policy.ReadOnDB = func(c context.Context, db resourceaccess.QueryRower, q string, args []any) (string, []any) {
+			if scoped, bound, ok := privateTransactionRead(c, db, q, args); ok {
+				return scoped, bound
+			}
 			return scopeRead(privateAccessReadContext(c, db), q), args
 		}
 		policy.TransactionRead = policy.ReadOnDB
@@ -627,6 +630,19 @@ func requireAccessibleValues(ctx context.Context, q queryRower, values any) erro
 			return ErrNotFound
 		}
 		return nil
+	}
+	if mutation {
+		// A settled projection decides a mutation's values in the write
+		// transaction's own snapshot; a retired unsettled one fails closed.
+		if proof, ok, err := privateTransactionProof(ctx, q); err != nil {
+			return err
+		} else if ok && proof.settled {
+			allowed, err := settledValuesAllowed(ctx, q, scope, atoms)
+			if err == nil && !allowed {
+				return ErrNotFound
+			}
+			return err
+		}
 	}
 	// This check uses the mutation's own transaction snapshot. Without denied
 	// roots there can be no denied descendants; skip constructing the expensive

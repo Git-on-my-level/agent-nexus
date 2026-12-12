@@ -34,6 +34,12 @@ func withResponseMutationReads(ctx context.Context) (context.Context, func()) {
 	state := &responseMutationProof{}
 	ctx = context.WithValue(ctx, responseMutationReadKey{}, state)
 	policy.TransactionRead = func(ctx context.Context, q resourceaccess.QueryRower, query string, args []any) (string, []any) {
+		// A settled projection is read in this transaction's own current
+		// snapshot on every statement, so no pinned denial evidence can go
+		// stale across the transaction's writes; retired unsettled fails closed.
+		if scoped, bound, ok := privateTransactionRead(ctx, q, query, args); ok {
+			return scoped, bound
+		}
 		if scoped, bound, ok := responseMutationRead(ctx, q, query, args); ok {
 			return scoped, bound
 		}
