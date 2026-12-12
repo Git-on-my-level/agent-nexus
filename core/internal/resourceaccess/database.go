@@ -281,7 +281,8 @@ func (d *DB) BeginTx(ctx context.Context, o *sql.TxOptions) (*Tx, error) {
 	if e != nil {
 		return nil, e
 	}
-	return &Tx{raw: tx, afterWrite: d.afterWrite}, nil
+	notePrivateTransactionBegin(ctx, tx)
+	return &Tx{raw: tx, afterWrite: d.afterWrite, ctx: ctx}, nil
 }
 func (t *Tx) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
 	if p, ok := PolicyFrom(ctx); ok && p.TransactionRead != nil {
@@ -332,7 +333,12 @@ func (t *Tx) ExecContext(ctx context.Context, q string, args ...any) (sql.Result
 }
 func (t *Tx) Commit() error {
 	if t.savepoint == "" {
-		return t.raw.Commit()
+		witness := finishPrivateTransaction(t.ctx, t.raw, true)
+		err := t.raw.Commit()
+		if err == nil {
+			publishPrivateOwnPass(t.ctx, witness)
+		}
+		return err
 	}
 	if t.closed {
 		return sql.ErrTxDone
@@ -343,6 +349,7 @@ func (t *Tx) Commit() error {
 }
 func (t *Tx) Rollback() error {
 	if t.savepoint == "" {
+		finishPrivateTransaction(t.ctx, t.raw, false)
 		return t.raw.Rollback()
 	}
 	if t.closed {

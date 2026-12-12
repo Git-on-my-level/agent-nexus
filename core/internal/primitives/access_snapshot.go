@@ -312,6 +312,11 @@ func withRequestAccessPolicy(ctx context.Context, scope AccessScope, epochTable 
 		}
 	}
 	p.ReadOnDB = func(c context.Context, db resourceaccess.QueryRower, query string, args []any) (string, []any) {
+		if epochTable == "resource_access_epoch" {
+			if scoped, bound, ok := privateTransactionRead(c, db, query, args); ok {
+				return scoped, bound
+			}
+		}
 		c = privateAccessReadContext(c, db)
 		if pin, ok := c.Value(pinnedDenialKey{}).(pinnedDenial); ok && (!candidates || pin.snapshot.inventory) && !pin.snapshot.candidates && pin.db == db && pin.scope == scope && epochTable == "resource_access_epoch" && resourceaccess.AnonymousSQLParameters(query) {
 			scoped, needsBinding := scopedReadSnapshotQuery(c, query, pin.snapshot, true)

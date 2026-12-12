@@ -3,6 +3,7 @@ package resourceaccess
 import (
 	"context"
 	"errors"
+	"strings"
 )
 
 // ErrPrivateAccessSettling reports a read refused on a retired workspace
@@ -25,7 +26,15 @@ func RequirePrivateReadable(ctx context.Context, q QueryRower, mode string, sett
 		return err
 	}
 	if retired {
+		NotePrivateAccessSettling(ctx)
 		return ErrPrivateAccessSettling
 	}
 	return nil
+}
+
+// IsPrivateAccessSettling reports a settling refusal, including one raised
+// inside SQLite by a transaction read that failed closed: the driver carries
+// only the function's message text across the statement boundary.
+func IsPrivateAccessSettling(err error) bool {
+	return err != nil && (errors.Is(err, ErrPrivateAccessSettling) || strings.Contains(err.Error(), ErrPrivateAccessSettling.Error()))
 }

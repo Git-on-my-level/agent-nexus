@@ -40,6 +40,11 @@ type maintenanceLoops struct {
 }
 
 func (m maintenanceLoops) start(maintenanceCtx context.Context, launch func(func())) error {
+	// Background readers scope their own principals (tracking notices,
+	// escalation reads, lease wakes). They must select the same private reader
+	// as HTTP requests: on a retired workspace the legacy reader's relations
+	// no longer exist.
+	maintenanceCtx = primitives.WithServingPrivateAccessIndex(maintenanceCtx)
 	launch(func() { m.workspace.RunCompactAccessRetiredMaintenance(maintenanceCtx) })
 
 	launch(func() {

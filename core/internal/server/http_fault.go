@@ -64,16 +64,22 @@ func noteServerFaultLogged(w http.ResponseWriter) {
 	}
 }
 
+// writeSettlingBusy logs a retired settling refusal and returns a retryable
+// 503 busy response with Retry-After.
+func writeSettlingBusy(w http.ResponseWriter, r *http.Request, err error) {
+	// A retired workspace refuses unsettled private-access reads and
+	// purges (fail closed) until its background scan drains.
+	const message = "the private access index is settling after a change; wait and retry the request"
+	emitServerFault(w, r, http.StatusServiceUnavailable, err, message)
+	w.Header().Set("Retry-After", "1")
+	writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": errorPayload("busy", message)})
+}
+
 // writeInternalError logs the cause once and returns a generic 500. The client
 // message stays the public text; the error chain is server-side only.
 func writeInternalError(w http.ResponseWriter, r *http.Request, err error, publicMessage string) {
-	if errors.Is(err, resourceaccess.ErrPrivateAccessSettling) {
-		// A retired workspace refuses unsettled private-access reads and
-		// purges (fail closed) until its background scan drains.
-		const message = "the private access index is settling after a change; wait and retry the request"
-		emitServerFault(w, r, http.StatusServiceUnavailable, err, message)
-		w.Header().Set("Retry-After", "1")
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": errorPayload("busy", message)})
+	if resourceaccess.IsPrivateAccessSettling(err) {
+		writeSettlingBusy(w, r, err)
 		return
 	}
 	emitServerFault(w, r, http.StatusInternalServerError, err, publicMessage)

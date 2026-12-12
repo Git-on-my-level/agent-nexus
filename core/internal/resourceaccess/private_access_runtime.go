@@ -128,3 +128,11 @@ func PrivateAccessComparisonStatus() PrivateAccessCompareStatus {
 // ledger is gone. It reads only sqlite_schema, so it prepares on every schema.
 const PrivateLegacyRetiredSQL = `EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='ra_private_retirement')
 AND NOT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='resource_access_edges')`
+
+// SetPrivateAccessReleaseAForTest switches the process-wide release flag for
+// a test and returns the restore function. It is not a serving path.
+func SetPrivateAccessReleaseAForTest(enabled bool) (restore func()) {
+	previous := privateAccessReleaseA
+	privateAccessReleaseA = enabled
+	return func() { privateAccessReleaseA = previous }
+}

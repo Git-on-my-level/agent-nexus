@@ -17,10 +17,9 @@ func attachResourceAccessScope(r *http.Request, opts handlerOptions) {
 		scope.ActorID = principal.ActorID
 		scope.AuthAdmin = isAuthAdminPrincipal(principal)
 	}
-	parent := r.Context()
-	if resourceaccess.PrivateAccessReleaseAEnabled() {
-		parent = primitives.WithPrivateAccessIndex(parent)
-	}
+	// The request's own-write record lets it read back rows its write just
+	// committed while the re-match pass that write queued is draining.
+	parent := resourceaccess.WithPrivateOwnWrites(primitives.WithServingPrivateAccessIndex(r.Context()))
 	ctx := primitives.WithAccessScope(parent, scope)
 	if (r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/stream/")) || (r.Method == http.MethodPost && (r.URL.Path == "/refs/resolve" || r.URL.Path == "/inbox/responses" || strings.HasPrefix(r.URL.Path, "/inbox/") && strings.HasSuffix(r.URL.Path, "/respond"))) {
 		ctx = primitives.WithRequestAccessScope(parent, scope)

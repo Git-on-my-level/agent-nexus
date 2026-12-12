@@ -65,7 +65,7 @@ func handleDocumentLifecycle(w http.ResponseWriter, r *http.Request, opts handle
 		if errors.Is(err, primitives.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "not_found", "document not found")
 		} else {
-			writeError(w, http.StatusInternalServerError, "internal_error", "failed to load document")
+			writeInternalError(w, r, err, "failed to load document")
 		}
 		return
 	}
@@ -121,7 +121,7 @@ func handleDocumentLifecycle(w http.ResponseWriter, r *http.Request, opts handle
 		case errors.Is(err, primitives.ErrInvalidDocumentRequest):
 			writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		default:
-			writeError(w, http.StatusInternalServerError, "internal_error", "failed to "+action+" document")
+			writeInternalError(w, r, err, "failed to "+action+" document")
 		}
 		return
 	}
@@ -162,7 +162,7 @@ func handlePurgeDocument(w http.ResponseWriter, r *http.Request, opts handlerOpt
 			writeError(w, http.StatusConflict, "not_trashed", "document is not currently trashed")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to permanently delete document")
+		writeInternalError(w, r, err, "failed to permanently delete document")
 		return
 	}
 
