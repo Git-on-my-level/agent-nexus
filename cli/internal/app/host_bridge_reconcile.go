@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -172,7 +171,7 @@ func (a *App) reconcileHostBridge(ctx context.Context, args []string, cfg config
 					}
 					row["action"] = "would_" + firstNonEmpty(o.outcome, "settle")
 					if apply {
-						if err = settleRuntimeReceipt(s, o.outcome, now); err != nil {
+						if err = settleRuntimeReceipt(ctx, s, o.outcome, now); err != nil {
 							return nil, err
 						}
 						row["action"], row["new_state"] = o.outcome, bridgeReconcileOutcomes[o.outcome]
@@ -213,49 +212,27 @@ type stuckRuntimeReceipt struct {
 // stuckRuntimeReceipts lists receipts a crashed or interrupted wake left
 // executing or uncertain, plus failures pending reporting, oldest first.
 func stuckRuntimeReceipts(namespace string) ([]stuckRuntimeReceipt, error) {
-	dir := filepath.Join(namespace, "runtime-receipts")
-	files, e := os.ReadDir(dir)
-	if os.IsNotExist(e) {
-		return nil, nil
-	}
-	if e != nil {
-		return nil, e
-	}
-	active := 0
-	out := []stuckRuntimeReceipt{}
-	for _, f := range files {
-		if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") {
-			continue
-		}
-		path := filepath.Join(dir, f.Name())
-		raw, e := integrations.PrivateRead(path)
-		if os.IsNotExist(e) {
-			continue
-		}
-		if e != nil {
-			return nil, e
-		}
-		var r runtimeWakeReceipt
-		if e = json.Unmarshal(raw, &r); e != nil {
-			return nil, e
-		}
-		if r.State == "acknowledged" {
-			continue
-		}
-		active++
-		if active > 10000 {
-			return nil, fmt.Errorf("runtime receipt capacity exceeded")
-		}
+	var out []stuckRuntimeReceipt
+	err := walkRuntimeReceipts(namespace, func(path string, r runtimeWakeReceipt) error {
 		if r.State != "executing" && r.State != "uncertain" && r.State != "failed" {
-			continue
+			return nil
 		}
-		info, e := f.Info()
-		if e != nil {
-			return nil, e
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
 		}
 		out = append(out, stuckRuntimeReceipt{path: path, modified: info.ModTime(), receipt: r})
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].modified.Before(out[j].modified) })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].modified.Equal(out[j].modified) {
+			return out[i].path < out[j].path
+		}
+		return out[i].modified.Before(out[j].modified)
+	})
 	return out, nil
 }
 
@@ -295,7 +272,23 @@ func runtimeReceiptBusy(r runtimeWakeReceipt, live bool) string {
 
 // settleRuntimeReceipt archives the original receipt, then atomically
 // replaces it with the settled state.
-func settleRuntimeReceipt(s stuckRuntimeReceipt, outcome string, now time.Time) error {
+func settleRuntimeReceipt(ctx context.Context, s stuckRuntimeReceipt, outcome string, now time.Time) error {
+	// Legacy dispatchers can still finish a live command or convert an
+	// executing handoff to uncertain. In those cases --force cannot replace
+	// the common consumer fence with the newer receipt lock.
+	if s.receipt.State == "executing" && (strings.HasPrefix(s.receipt.Wake, "handoff-") || runtimeReceiptBusy(s.receipt, true) != "") {
+		dir := filepath.Dir(filepath.Dir(s.path))
+		release, err := lockResumeRoots([]string{dir})
+		if err != nil {
+			return fmt.Errorf("stop the namespace consumer with anx bridge stop before settling this execution: %w", err)
+		}
+		defer release()
+	}
+	unlock, err := lockRuntimeReceipt(ctx, s.path, s.receipt)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	archive := filepath.Join(filepath.Dir(s.path), "reconciled")
 	if e := os.MkdirAll(archive, 0700); e != nil {
 		return e

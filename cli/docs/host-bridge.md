@@ -183,6 +183,20 @@ An earlier runtime claim without a durable local outcome becomes an inspectable
 `uncertain` receipt. An addressed handoff with an uncertain outcome is skipped
 without replay, so unrelated wakes on the shared stream can still run. An
 uncertain legacy runtime wake still pauses dispatch.
+
+The bridge keeps the original JSON files, including acknowledgements. It checks
+the full history in batches of 256 names when it takes the consumer locks.
+Normal stream reconnects reuse that check only while the same dispatcher owns
+all those locks. A delivery error, change of owner or restart requires a new
+scan. Doctor, reconciliation and update checks always inspect disk. Large
+histories can make these operations and initial startup slower.
+
+Stop older dispatchers and finish any older `bridge reconcile` before changing
+versions. Older reconcilers ignore the receipt write lock. If a pre-release
+build already compacted receipts, keep the shards and restore the complete
+pre-compaction namespace from backup before enabling dispatch. A missing shard
+cannot prove that a wake is new.
+
 Doctor also inventories extra/unowned consumers, singleton ownership, migration
 phase, enrollment, namespace safety, runtime uncertainty, and Git writer bindings.
 Namespace checks include sanitized errors without command values or filenames.
@@ -216,7 +230,9 @@ lives, even after the bridge that launched it crashed and restarted; without a
 recorded runtime it refuses while the launching bridge or a namespace owner
 lives. Each refusal names the remedy: `anx bridge stop`, or, once you have
 confirmed the wake is idle (PID reuse, a lost final receipt write), rerun with
-`--yes --outcome <...> --force`.
+`--yes --outcome <...> --force`. Stop the consumer first when forcing a live
+execution or settling an executing handoff. These transitions require its
+namespace lock even with `--force`.
 
 ### Per-thread runtime sessions
 

@@ -48,6 +48,10 @@ type runtimeLaunchHooks struct {
 }
 
 func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir string, r hostbridge.Runtime, item map[string]any, workers chan struct{}, timeout time.Duration) error {
+	return a.deliverFencedRuntimeWake(ctx, cfg, dir, r, item, workers, timeout, nil)
+}
+
+func (a *App) deliverFencedRuntimeWake(ctx context.Context, cfg config.Resolved, dir string, r hostbridge.Runtime, item map[string]any, workers chan struct{}, timeout time.Duration, admission runtimeAdmission) error {
 	wake := anyString(item["wakeup_id"])
 	if wake == "" {
 		return fmt.Errorf("missing wake identity")
@@ -64,18 +68,16 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 	}
 	path := filepath.Join(dir, "runtime-receipts", integrations.Digest(cfg.BaseURL+"\x00"+cfg.ActorID+"\x00"+wake)+".json")
 	receipt := runtimeWakeReceipt{Instance: instance, Wake: wake}
-	raw, e := integrations.PrivateRead(path)
+	prior, e := readRuntimeReceipt(path)
 	if e == nil {
-		if e = json.Unmarshal(raw, &receipt); e != nil {
-			return e
-		}
+		receipt = prior
 		if receipt.Wake != wake || receipt.Instance == "" {
 			return integrations.ErrIdentityChanged
 		}
 	} else if !os.IsNotExist(e) {
 		return e
-	} else if done, err := runtimeAcknowledged(dir, wake); err != nil || done {
-		return err
+	} else if e = checkReceiptLayout(dir); e != nil {
+		return e
 	} else if addressed {
 		if status == "claimed" {
 			// A different host (or lost state) cannot establish whether the
@@ -89,7 +91,29 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 		receipt.Instance += "-" + hex.EncodeToString(token)
 	}
 	if receipt.State == "acknowledged" {
-		return compactRuntimeReceipts(dir, map[string]string{path: wake})
+		return nil
+	}
+	save := func() error {
+		writeCtx := ctx
+		if receipt.State == "uncertain" && ctx.Err() != nil {
+			// Preserve an interrupted run even on supervisor shutdown.
+			var cancel context.CancelFunc
+			writeCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+			defer cancel()
+		}
+		if err := admission.check(writeCtx, dir); err != nil {
+			return err
+		}
+		unlock, err := lockRuntimeReceipt(writeCtx, path, prior)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		if err = integrations.PrivateWrite(path, integrations.JSON(receipt)); err != nil {
+			return err
+		}
+		prior = receipt
+		return admission.recordWrite(dir)
 	}
 	if receipt.State == "executing" || receipt.State == "uncertain" {
 		if addressed {
@@ -97,7 +121,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 			// claim for reconciliation and let the stream advance past it.
 			if receipt.State == "executing" {
 				receipt.State = "uncertain"
-				return integrations.PrivateWrite(path, integrations.JSON(receipt))
+				return save()
 			}
 			return nil
 		}
@@ -110,7 +134,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 		}
 		receipt.Instance = anyString(item["bridge_instance_id"])
 		receipt.State = "uncertain"
-		if e = integrations.PrivateWrite(path, integrations.JSON(receipt)); e != nil {
+		if e = save(); e != nil {
 			return e
 		}
 		return fmt.Errorf("retained wake claim belongs to an earlier consumer; reconcile before enabling runtime")
@@ -129,7 +153,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 			return e
 		}
 		receipt.State = "prepared"
-		if e = integrations.PrivateWrite(path, integrations.JSON(receipt)); e != nil {
+		if e = save(); e != nil {
 			return e
 		}
 	}
@@ -176,7 +200,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 			}
 		}
 		receipt.State, receipt.PID = "executing", os.Getpid()
-		if e = integrations.PrivateWrite(path, integrations.JSON(receipt)); e != nil {
+		if e = save(); e != nil {
 			return e
 		}
 		// Record the runtime child durably before it gets its prompt, so
@@ -184,7 +208,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 		// record cannot be written the child is killed unprompted.
 		started := func(pid int) error {
 			receipt.RuntimePID, receipt.RuntimePGID = pid, bridgeRuntimeGroup(pid)
-			if err := integrations.PrivateWrite(path, integrations.JSON(receipt)); err != nil {
+			if err := save(); err != nil {
 				return fmt.Errorf("record runtime process: %w", err)
 			}
 			return nil
@@ -202,7 +226,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 			// The run was stopped with an unknown outcome. Record that (best
 			// effort) so bridge reconcile can settle it while the service runs.
 			receipt.State, receipt.PID, receipt.RuntimePID, receipt.RuntimePGID = "uncertain", 0, 0, 0
-			_ = integrations.PrivateWrite(path, integrations.JSON(receipt))
+			_ = save()
 			return fmt.Errorf("runtime execution interrupted; reconcile retained receipt")
 		}
 		if ctx.Err() != nil {
@@ -215,7 +239,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 		} else {
 			receipt.State = "delivered"
 		}
-		if e = integrations.PrivateWrite(path, integrations.JSON(receipt)); e != nil {
+		if e = save(); e != nil {
 			return e
 		}
 	}
@@ -228,10 +252,7 @@ func (a *App) deliverRuntimeWake(ctx context.Context, cfg config.Resolved, dir s
 		return e
 	}
 	receipt.State = "acknowledged"
-	if e = integrations.PrivateWrite(path, integrations.JSON(receipt)); e != nil {
-		return e
-	}
-	return compactRuntimeReceipts(dir, map[string]string{path: wake})
+	return save()
 }
 func wakeSubjectRef(item map[string]any) string {
 	fallback := ""
@@ -421,68 +442,3 @@ func (b *bridgeControlOutput) Write(p []byte) (int, error) {
 
 func (b *bridgeControlOutput) Len() int      { return b.buffer.Len() }
 func (b *bridgeControlOutput) Bytes() []byte { return b.buffer.Bytes() }
-
-// Uncertain addressed callbacks are fenced individually during delivery.
-// Legacy runtime receipts still stop dispatch, and doctor reports uncertainty.
-func checkRuntimeReceipts(dir string) error {
-	_, err := inspectRuntimeReceipts(dir, false, true)
-	return err
-}
-
-func inspectRuntimeReceipts(dir string, live, dispatch bool) (inProgress bool, err error) {
-	dir = filepath.Join(dir, "runtime-receipts")
-	files, e := os.ReadDir(dir)
-	if os.IsNotExist(e) {
-		return inProgress, nil
-	}
-	if e != nil {
-		return false, e
-	}
-	active := 0
-	done := map[string]string{}
-	for _, f := range files {
-		if !strings.HasSuffix(f.Name(), ".json") {
-			continue
-		}
-		path := filepath.Join(dir, f.Name())
-		raw, e := integrations.PrivateRead(path)
-		if os.IsNotExist(e) {
-			continue
-		}
-		if e != nil {
-			return false, e
-		}
-		var r runtimeWakeReceipt
-		if e = json.Unmarshal(raw, &r); e != nil {
-			return false, e
-		}
-		if r.State == "acknowledged" {
-			if dispatch {
-				done[path] = r.Wake
-			}
-			continue
-		}
-		active++
-		if active > 10000 {
-			return false, fmt.Errorf("runtime receipt capacity exceeded")
-		}
-		// Uncertain wakes remain fenced individually by deliverRuntimeWake.
-		if dispatch && (r.State == "uncertain" || (strings.HasPrefix(r.Wake, "handoff-") && r.State == "executing")) {
-			continue
-		}
-		switch r.State {
-		case "prepared", "delivered", "failed":
-		case "executing":
-			if live {
-				inProgress = true
-				continue
-			}
-			return false, fmt.Errorf("runtime outcome uncertain; reconcile retained runtime receipt")
-		case "uncertain":
-			return false, fmt.Errorf("runtime outcome uncertain; reconcile retained runtime receipt")
-		default:
-			return false, fmt.Errorf("unrecognized runtime receipt state")
-		}
-	}
-	return inProgress, compactRuntimeReceipts(filepath.Dir(dir), done)
-}
