@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
   import { localWorkScope } from "$lib/localWorkScope.js";
   import {
@@ -56,9 +56,11 @@
   let saving = $state(false);
   let failure = $state("");
   let saved = $state("");
-  /** The ruling this replaces; `undefined` until checked. */
-  let existing = $state(undefined);
+  /** Which standing ruling this replaces (`loadSupersededRuling`). */
+  let check = $state({ status: "loading" });
+  const checks = { ticket: 0 };
   let requester = $state("");
+  let requesterId = $state("");
   let alive = true;
   let loadTicket = 0;
   const problem = $derived(draft ? draftProblem(draft) : "");
@@ -80,7 +82,6 @@
     loadState = "loading";
     pendingKey = "";
     pendingBody = "";
-    existing = undefined;
     try {
       const { event } = (await client.getEvent(id)) ?? {};
       const askId = answeredAskId(event);
@@ -103,13 +104,15 @@
       draft = restored.draft;
       pendingKey = restored.idempotencyKey;
       pendingBody = restored.bodyKey;
-      requester = String(
-        (ask ?? event)?.actor_display || (ask ?? event)?.actor_id || "",
-      ).replace(/^actor:/, "");
+      // Core keys a `not_a_decision` ruling by the ask's requester.
+      // A response event's own actor is the human who answered, never the
+      // requester: use the ask, or leave it unknown.
+      const source = answeredAskId(event) ? ask : event;
+      requesterId = String(
+        source?.payload?.requester_actor_id || source?.actor_id || "",
+      );
+      requester = requesterId.replace(/^actor:/, "");
       loadState = "ready";
-      void loadSupersededRuling(client, restored.draft).then((found) => {
-        if (alive && ticket === loadTicket) existing = found;
-      });
     } catch (error) {
       if (!alive || ticket !== loadTicket) return;
       loadState = error?.status === 404 ? "missing" : "failed";
@@ -118,6 +121,25 @@
 
   $effect(() => {
     if (eventId) void load(eventId);
+  });
+
+  // Core replaces a ruling with the same title, kind and requester, so the
+  // answer depends on the kind chosen: check again whenever it changes.
+  $effect(() => {
+    if (!draft) return;
+    // Only kind and question decide the match; typing the answer never
+    // re-reads the list.
+    const probe = { question: draft.question, kind: draft.kind };
+    const asker = requesterId;
+    untrack(() => {
+      const ticket = ++checks.ticket;
+      check = { status: "loading" };
+      void loadSupersededRuling(client, probe, { requesterId: asker }).then(
+        (result) => {
+          if (alive && ticket === checks.ticket) check = result;
+        },
+      );
+    });
   });
 
   async function submit(event) {
@@ -204,7 +226,7 @@
         {draft}
         workspace={workspaceLabel}
         {requester}
-        {existing}
+        {check}
       />
       <fieldset class="m-0 space-y-2 border-0 p-0">
         <legend class="mb-1 text-micro font-medium text-secondary"

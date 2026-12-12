@@ -23,6 +23,7 @@
   } from "$lib/inboxComposerGuard.js";
   import { inboxContext } from "./inboxContext.js";
   import RecipientNotice from "./RecipientNotice.svelte";
+  import { overrideId, pinnedOverride } from "$lib/inboxRecipientFallback.js";
 
   /**
    * Docked reply box: one row at rest, grows on focus or with a draft. `To:`
@@ -73,7 +74,7 @@
   // owner change from elsewhere while a draft is in the box pins `To:` to
   // the previous recipient and asks. The draft is never touched.
   const recalled = untrack(() =>
-    recallOwner(key, row.owner_agent?.id ?? "", to),
+    recallOwner(store, key, row.owner_agent?.id ?? "", to),
   );
   // Bookkeeping only (read inside untrack), so a plain object, not state.
   const seen = { owner: recalled.owner, recipient: recalled.recipient };
@@ -90,24 +91,26 @@
         ackedOwnerId: seen.owner,
         ownerId,
         draft,
-        overrideId: store.toOverride[key] ?? "",
+        overrideId: overrideId(store.toOverride[key]),
         userInitiated:
           store.transitions[key]?.patch?.owner_agent?.id === ownerId,
         previousRecipientId: seen.recipient?.id ?? "",
       });
       if (decision === "guard" && seen.recipient) {
         const from = seen.recipient;
-        store.toOverride = { ...store.toOverride, [key]: from.id };
+        // Pin the whole descriptor, not just an id: a roster page that does
+        // not list `from` must never let the reply fall through to the owner.
+        store.toOverride = { ...store.toOverride, [key]: pinnedOverride(from) };
         reroute = { from, to: owner, copy: rerouteGuardCopy(from, owner) };
       } else if (decision === "ack" && reroute) reroute = null;
       if (decision !== "none") seen.owner = ownerId;
       if (decision !== "guard") seen.recipient = current;
-      rememberOwner(key, seen.owner, seen.recipient);
+      rememberOwner(store, key, seen.owner, seen.recipient);
     });
   });
   // An explicit `To:` choice settles the question.
   $effect(() => {
-    const override = store.toOverride[key] ?? "";
+    const override = overrideId(store.toOverride[key]);
     untrack(() => {
       if (reroute && override !== reroute.from.id) reroute = null;
     });

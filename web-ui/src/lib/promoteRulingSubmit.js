@@ -115,25 +115,37 @@ export function checkpointPromoteDraft(
 }
 
 const text = (v) => String(v ?? "").trim();
-const norm = (v) => text(v).toLowerCase().replace(/\s+/g, " ");
+const bareActor = (v) => text(v).replace(/^actor:/, "");
+/** Core's `title_key`: the ask title, trimmed and lower-cased. */
+const titleKey = (v) => text(v).toLowerCase();
+
+/** `GET /rulings` returns at most this many rulings per page. */
+export const RULINGS_PAGE_LIMIT = 200;
 
 /**
- * The active standing ruling this draft would replace: the newest active
- * ruling for the same ask, or for the same question title.
- * @param {any[]} rulings `GET /rulings` page
+ * The active standing ruling Core would revoke when this draft is saved, or
+ * null. Core replaces only a ruling with the same title key, the same kind
+ * and the same requester (`requester` is empty for `answer`, the asking
+ * actor for `not_a_decision`), so a `not_a_decision` promotion never
+ * supersedes an `answer` ruling and vice versa.
+ *
+ * @param {any[]} rulings `GET /rulings` rows
  * @param {import("$lib/promoteRuling.js").PromoteDraft} draft
+ * @param {{ requesterId?: string }} [ctx] the asking actor (`not_a_decision`)
  */
-export function supersededRuling(rulings, draft) {
-  const q = norm(draft?.question);
-  const ask = text(draft?.askRef);
+export function supersededRuling(rulings, draft, { requesterId = "" } = {}) {
+  const key = titleKey(draft?.question);
+  const kind = draft?.kind;
+  if (!key || !kind) return null;
+  const requester = kind === "not_a_decision" ? bareActor(requesterId) : "";
   const matches = (Array.isArray(rulings) ? rulings : []).filter(
     (r) =>
       r &&
       r.active !== false &&
       !r.revoked_at &&
-      r.kind !== "operating" &&
-      ((ask && text(r.source_ask_ref) === ask) ||
-        (q && norm(r.question || r.match?.title) === q)),
+      r.kind === kind &&
+      titleKey(r.question) === key &&
+      bareActor(r.requester) === requester,
   );
   if (!matches.length) return null;
   return matches.reduce((a, b) =>
@@ -185,17 +197,51 @@ export function promotePreview(
 }
 
 /**
- * Read the first page of standing rulings and find the one this draft
- * replaces. `null` when none does; `undefined` when it cannot be checked
- * (no list method, or the read failed), so the preview never claims
- * "nothing to replace" without having looked.
+ * @typedef {{ status: "loading" }
+ *   | { status: "found", ruling: any }
+ *   | { status: "none" }
+ *   | { status: "partial" }
+ *   | { status: "unavailable" }} SupersedeCheck
  */
-export async function loadSupersededRuling(client, draft) {
-  if (typeof client?.listStandingRulings !== "function") return undefined;
+
+const MAX_RULING_PAGES = 10;
+
+/**
+ * Look for the standing ruling this draft replaces, following
+ * `next_cursor`. Never claims "none" without having seen every candidate:
+ * - "unavailable": no list method, a failed read, or a `not_a_decision`
+ *   draft whose requester is unknown (Core keys it by requester);
+ * - "partial": a full page (the API cap) with no cursor to continue, or
+ *   the page budget ran out, and no match among what was read.
+ * @returns {Promise<SupersedeCheck>}
+ */
+export async function loadSupersededRuling(
+  client,
+  draft,
+  { requesterId = "", signal } = {},
+) {
+  if (typeof client?.listStandingRulings !== "function")
+    return { status: "unavailable" };
+  if (draft?.kind === "not_a_decision" && !bareActor(requesterId))
+    return { status: "unavailable" };
   try {
-    const page = await client.listStandingRulings({});
-    return supersededRuling(page?.rulings, draft);
+    let after = "";
+    for (let page = 0; page < MAX_RULING_PAGES; page++) {
+      const result = await client.listStandingRulings({
+        ...(after ? { after } : {}),
+        ...(signal ? { signal } : {}),
+      });
+      const rows = Array.isArray(result?.rulings) ? result.rulings : [];
+      const ruling = supersededRuling(rows, draft, { requesterId });
+      if (ruling) return { status: "found", ruling };
+      after = text(result?.next_cursor);
+      if (!after)
+        return rows.length >= RULINGS_PAGE_LIMIT
+          ? { status: "partial" }
+          : { status: "none" };
+    }
+    return { status: "partial" };
   } catch {
-    return undefined;
+    return { status: "unavailable" };
   }
 }

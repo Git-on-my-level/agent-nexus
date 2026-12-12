@@ -6,26 +6,33 @@
    * modal and the Decide panel: exact scope, what the rule automates in
    * plain words, and which standing ruling it replaces (if any).
    *
-   * `existing` is the ruling it supersedes, `null` when none does, or
-   * `undefined` while that is still being checked or could not be read.
+   * `check` is the supersede lookup (`loadSupersededRuling`): `loading`,
+   * `found` (with the ruling it replaces), `none`, `partial` (a capped page
+   * without a match) or `unavailable`. Only `none` claims nothing is
+   * replaced; the others say so plainly, so the line never hangs.
    *
    * @type {{
    *   draft: import("$lib/promoteRuling.js").PromoteDraft,
    *   workspace?: string,
    *   requester?: string,
-   *   existing?: any,
+   *   check?: import("$lib/promoteRulingSubmit.js").SupersedeCheck,
    * }}
    */
   let {
     draft,
     workspace = "",
     requester = "",
-    existing = undefined,
+    check = { status: "unavailable" },
   } = $props();
 
   const preview = $derived(
-    promotePreview(draft, { workspace, requester, existing: existing ?? null }),
+    promotePreview(draft, {
+      workspace,
+      requester,
+      existing: check?.status === "found" ? check.ruling : null,
+    }),
   );
+  const status = $derived(check?.status ?? "unavailable");
 </script>
 
 <section
@@ -49,18 +56,19 @@
   <p
     class="promote-preview-supersedes"
     class:is-replacing={Boolean(preview.supersedes)}
-    data-promote-supersedes={existing === undefined
-      ? "unknown"
-      : preview.supersedes
-        ? "replaces"
-        : "none"}
+    data-promote-supersedes={status}
+    aria-busy={status === "loading" ? "true" : undefined}
   >
-    {#if preview.supersedes}
+    {#if status === "found" && preview.supersedes}
       {preview.supersedes.text}
-    {:else if existing === null}
+    {:else if status === "none"}
       No standing ruling covers this question yet.
-    {:else}
+    {:else if status === "loading"}
       Checking for an existing standing ruling…
+    {:else if status === "partial"}
+      Couldn’t check every standing ruling, so an older one may be replaced.
+    {:else}
+      Couldn’t check existing standing rulings.
     {/if}
   </p>
 </section>

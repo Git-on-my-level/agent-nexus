@@ -216,6 +216,13 @@ export function createInboxThreadsClient(options = {}) {
     createStandingRuling(body, { signal } = {}) {
       return post("/rulings", body, signal);
     },
+    /**
+     * Active standing rulings, newest first (`GET /rulings`, one page of at
+     * most 200). `after` continues from a previous page's `next_cursor`.
+     */
+    listStandingRulings({ signal, after } = {}) {
+      return request("GET", "/rulings", { query: { after }, signal });
+    },
     getSettings({ signal } = {}) {
       return request("GET", "/inbox/settings", { signal });
     },

@@ -58,18 +58,15 @@ function kindOf(wait, thread) {
   return "delivered";
 }
 
-/** The newest instant core reported for this delivery, as an ISO string. */
+/**
+ * The newest instant core reported for this delivery itself, as an ISO
+ * string: when the wake started or finished. A bridge check-in or the
+ * reader's own reply is not an observation of the delivery, so neither is
+ * ever shown as "seen".
+ */
 function observedIso(thread) {
   const delivery = thread?.delivery ?? {};
-  const owner = thread?.owner_agent ?? {};
-  const candidates = [
-    delivery.failed_at,
-    delivery.finished_at,
-    delivery.started_at,
-    owner.active_run?.started_at,
-    owner.last_signal_at,
-    thread?.last_activity_at,
-  ]
+  const candidates = [delivery.finished_at, delivery.started_at]
     .map((iso) => ({ iso: text(iso), t: ms(iso) }))
     .filter((c) => Number.isFinite(c.t));
   if (!candidates.length) return "";

@@ -92,7 +92,7 @@ export function fallbackHints(entries, context) {
 /**
  * @param {{
  *   owner: any,
- *   override?: string,
+ *   override?: string | { id: string, pinned?: boolean },
  *   agents?: any[],
  *   defaultRecipientId?: string,
  *   hints?: { cardActors?: string[], hosts?: string[] },
@@ -100,6 +100,44 @@ export function fallbackHints(entries, context) {
  * }} input
  * @returns {{ recipient: any, replaced: any, reason: "" | "system" | "inactive", notice: string, none: boolean }}
  */
+/** A `toOverride` value that pins a full recipient descriptor. */
+export function isPinnedOverride(value) {
+  return Boolean(
+    value && typeof value === "object" && value.pinned && bare(value.id),
+  );
+}
+
+/** The actor id a `toOverride` value names (a plain id or a pinned descriptor). */
+export function overrideId(value) {
+  return value && typeof value === "object" ? text(value.id) : text(value);
+}
+
+/**
+ * Pin `recipient` as an explicit destination: a frozen plain copy of the
+ * fields resolution and display read, so a later roster page can never
+ * swap it for someone else.
+ */
+export function pinnedOverride(recipient) {
+  if (!recipient || !bare(recipient.id)) return "";
+  const pick = (k) => (recipient[k] === undefined ? {} : { [k]: recipient[k] });
+  return Object.freeze({
+    ...[
+      "id",
+      "display",
+      "handle",
+      "host",
+      "host_display",
+      "actor_kind",
+      "kind",
+      "lifecycle",
+      "wake_state",
+      "wake_transport",
+      "last_signal_at",
+    ].reduce((acc, k) => ({ ...acc, ...pick(k) }), {}),
+    pinned: true,
+  });
+}
+
 export function resolveRecipient({
   owner,
   override = "",
@@ -118,10 +156,26 @@ export function resolveRecipient({
     none: false,
   });
 
-  if (bare(override)) {
-    const picked = byId(override);
+  // A pinned descriptor (the composer's reroute guard) is an explicit
+  // destination: it resolves to that recipient even when the roster page
+  // does not list it, and never falls through to the owner. If it can no
+  // longer take replies, Send stays off until the reader picks someone.
+  if (isPinnedOverride(override)) {
+    const pinned = byId(override.id) ?? override;
+    if (ownerUsable(pinned, now)) return keep(pinned);
+    return {
+      recipient: null,
+      replaced: pinned,
+      reason: "pinned",
+      notice: `${parseAgentIdentity(pinned).name} can’t take replies now · choose who gets this`,
+      none: true,
+    };
+  }
+  if (bare(overrideId(override))) {
+    const picked = byId(overrideId(override));
     if (picked) return keep(picked);
-    if (owner && bare(owner.id) === bare(override)) return keep(owner);
+    if (owner && bare(owner.id) === bare(overrideId(override)))
+      return keep(owner);
   }
   if (ownerUsable(owner, now)) return keep(byId(owner.id) ?? owner);
 
@@ -143,7 +197,7 @@ export function resolveRecipient({
     fromCard ?? sameHost ?? fallbackDefault ?? online[0] ?? active[0] ?? null;
 
   const hasOwner = Boolean(owner && bare(owner.id));
-  /** @type {"" | "system" | "inactive"} */
+  /** @type {"" | "system" | "inactive" | "pinned"} */
   const reason = !hasOwner ? "" : isSystemActor(owner) ? "system" : "inactive";
   const name = recipient ? parseAgentIdentity(recipient).name : "";
   let notice = "No active agents available to receive replies";

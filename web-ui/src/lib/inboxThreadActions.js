@@ -271,9 +271,15 @@ export function createInboxActions(store) {
     if (!body) return Promise.resolve(null);
     const { workspaceKey, threadId } = splitRowKey(key);
     const to = store.recipientFor(key);
+    // No resolvable destination (a pinned recipient that can no longer take
+    // replies, or no active agent): never let core default it to the owner.
+    if (!to?.id) {
+      store.showToast("Choose who gets this reply first.");
+      return Promise.resolve(null);
+    }
     const payload = {
       body,
-      to_actor_id: to?.id ?? "",
+      to_actor_id: to.id,
       mention_actor_ids: mentionedAgentIds(
         body,
         store.agentsFor(workspaceKey),

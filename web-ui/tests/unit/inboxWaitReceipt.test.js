@@ -111,6 +111,39 @@ describe("waitReceipt", () => {
   });
 });
 
+describe("observed time is the delivery's own", () => {
+  it("never shows a bridge check-in or the reader's reply as seen", () => {
+    const r = waitReceipt(
+      {
+        ...waiting(
+          { state: "delivered" },
+          {
+            last_signal_at: "2026-12-09T11:59:00Z",
+            active_run: { id: "run-x", started_at: "2026-12-09T11:59:30Z" },
+          },
+        ),
+        last_activity_at: "2026-12-09T11:59:59Z",
+      },
+      NOW,
+    );
+    expect(r.observedAt).toBe("");
+    expect(r.title).toContain("not observed yet");
+  });
+
+  it("uses the newest of the wake's started_at and finished_at", () => {
+    const r = waitReceipt(
+      waiting({
+        state: "idle",
+        retryable: true,
+        started_at: "2026-12-09T11:40:00Z",
+        finished_at: "2026-12-09T11:45:00Z",
+      }),
+      NOW,
+    );
+    expect(r.observedAt).toBe("2026-12-09T11:45:00Z");
+  });
+});
+
 describe("activeRunLink", () => {
   it("links only a run verified on this thread's wake", () => {
     const verified = waiting({
@@ -211,7 +244,10 @@ describe("receipt in the reader and the list", () => {
   });
 
   it("a waiting row carries the compact receipt", () => {
-    const { h, row } = shown({ state: "delivered" });
+    const { h, row } = shown({
+      state: "delivered",
+      finished_at: "2026-12-09T11:55:00Z",
+    });
     const view = render(ThreadRow, {
       props: { row, now: NOW },
       context: h.context,

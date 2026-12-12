@@ -15,9 +15,12 @@ import { parseAgentIdentity } from "$lib/agentIdentity.js";
  * `destinationSummary` is the compact "workspace · actor · host" label pinned
  * beside Send, so the destination is in view while typing.
  *
- * Pure apart from a small per-tab memory of the last acknowledged owner per
- * thread (`rememberOwner`/`recallOwner`), so reopening a thread whose owner
- * changed while it was closed still guards a waiting draft.
+ * Pure apart from a small in-memory record of the last acknowledged owner
+ * per thread (`rememberOwner`/`recallOwner`), so reopening a thread whose
+ * owner changed while it was closed still guards a waiting draft. The record
+ * belongs to one Inbox store (one reader) and one store epoch: a principal
+ * switch gets a new store, a cleared reader bumps the epoch, and sign-out
+ * calls `forgetOwners`, so it never outlives the reader who made it.
  */
 
 const text = (v) => String(v ?? "").trim();
@@ -54,38 +57,56 @@ export function ownerChangeDecision({
 }
 
 const MEMORY_LIMIT = 200;
-const memory = new Map();
+/** store -> Map(rowKey -> { epoch, owner, recipient }) */
+let memory = new WeakMap();
 
-/**
- * Remember the owner the composer acknowledged for a thread, and who the
- * reply was going to then.
- */
-export function rememberOwner(rowKey, ownerId, recipient = null) {
-  const key = text(rowKey);
-  if (!key) return;
-  memory.delete(key);
-  memory.set(key, { owner: text(ownerId), recipient: recipient ?? null });
-  while (memory.size > MEMORY_LIMIT) memory.delete(memory.keys().next().value);
+function bucket(store, create = false) {
+  if (!store || typeof store !== "object") return null;
+  let map = memory.get(store);
+  if (!map && create) {
+    map = new Map();
+    memory.set(store, map);
+  }
+  return map ?? null;
 }
 
 /**
- * What this tab last acknowledged for a thread, or the fallbacks.
+ * Remember the owner the composer acknowledged for a thread in `store`, and
+ * who the reply was going to then.
+ */
+export function rememberOwner(store, rowKey, ownerId, recipient = null) {
+  const key = text(rowKey);
+  const map = key ? bucket(store, true) : null;
+  if (!map) return;
+  map.delete(key);
+  map.set(key, {
+    epoch: store.epoch ?? 0,
+    owner: text(ownerId),
+    recipient: recipient ?? null,
+  });
+  while (map.size > MEMORY_LIMIT) map.delete(map.keys().next().value);
+}
+
+/**
+ * What `store` last acknowledged for a thread in its current epoch, or the
+ * fallbacks.
  * @returns {{ owner: string, recipient: any }}
  */
 export function recallOwner(
+  store,
   rowKey,
   fallbackOwner = "",
   fallbackRecipient = null,
 ) {
-  const saved = memory.get(text(rowKey));
-  return saved
+  const saved = bucket(store)?.get(text(rowKey));
+  return saved && saved.epoch === (store.epoch ?? 0)
     ? { owner: saved.owner, recipient: saved.recipient ?? fallbackRecipient }
     : { owner: text(fallbackOwner), recipient: fallbackRecipient };
 }
 
-/** Forget every remembered owner (sign-out, principal switch, tests). */
+/** Forget every remembered owner (sign-out or a principal switch). */
 export function forgetOwners() {
-  memory.clear();
+  memory = new WeakMap();
 }
 
 /** Copy for the reroute guard banner. */

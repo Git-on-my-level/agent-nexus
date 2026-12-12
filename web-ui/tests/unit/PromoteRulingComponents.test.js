@@ -86,6 +86,7 @@ describe("Promote to standing ruling from the Inbox", () => {
         kind: "answer",
       },
       requester: "claude",
+      requesterId: "actor:claude",
     });
   });
 

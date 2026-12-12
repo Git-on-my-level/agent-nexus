@@ -87,7 +87,17 @@
     const requester = proposal?.actor
       ? parseAgentIdentity(proposal.actor).name
       : "";
-    ui.promote = { rowKey: row.key, decisionId: entry.id, draft, requester };
+    // Core keys a `not_a_decision` ruling by the ask's requester actor.
+    const requesterId = String(
+      proposal?.requester_actor_id || proposal?.actor?.id || "",
+    );
+    ui.promote = {
+      rowKey: row.key,
+      decisionId: entry.id,
+      draft,
+      requester,
+      requesterId,
+    };
     store.modal = "promote";
   }
 

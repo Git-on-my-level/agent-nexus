@@ -343,6 +343,7 @@
       rowKey={ui.promote.rowKey}
       draft={ui.promote.draft}
       requester={ui.promote.requester ?? ""}
+      requesterId={ui.promote.requesterId ?? ""}
       onClose={() => {
         store.modal = "";
         ui.promote = null;

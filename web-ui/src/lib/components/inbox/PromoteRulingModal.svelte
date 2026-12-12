@@ -27,11 +27,19 @@
    *   rowKey: string,
    *   draft: import("$lib/promoteRuling.js").PromoteDraft,
    *   requester?: string,
+   *   requesterId?: string,
    *   onClose: () => void,
    *   onSaved?: (ruling: any) => void,
    * }}
    */
-  let { rowKey, draft: initial, requester = "", onClose, onSaved } = $props();
+  let {
+    rowKey,
+    draft: initial,
+    requester = "",
+    requesterId = "",
+    onClose,
+    onSaved,
+  } = $props();
 
   const { store } = inboxContext();
 
@@ -42,8 +50,9 @@
   let dirty = false;
   let saving = $state(false);
   let failure = $state("");
-  /** The ruling this replaces; `undefined` until checked. */
-  let existing = $state(undefined);
+  /** Which standing ruling this replaces (`loadSupersededRuling`). */
+  let check = $state({ status: "loading" });
+  const checks = { ticket: 0 };
   let alive = true;
   const problem = $derived(draftProblem(draft));
   const length = $derived([...String(draft.answer ?? "")].length);
@@ -77,14 +86,27 @@
       pendingKey = restored.idempotencyKey;
       pendingBody = restored.bodyKey;
     });
-    void loadSupersededRuling(store.clientFor?.(rowKey), draft).then(
-      (found) => {
-        if (alive) existing = found;
-      },
-    );
     return () => {
       alive = false;
     };
+  });
+
+  // Core replaces a ruling with the same title, kind and requester, so the
+  // answer depends on the kind chosen: check again whenever it changes.
+  $effect(() => {
+    // Only kind and question decide the match; typing the answer never
+    // re-reads the list.
+    const probe = { question: draft.question, kind: draft.kind };
+    const asker = requesterId;
+    untrack(() => {
+      const ticket = ++checks.ticket;
+      check = { status: "loading" };
+      void loadSupersededRuling(store.clientFor?.(rowKey), probe, {
+        requesterId: asker,
+      }).then((result) => {
+        if (alive && ticket === checks.ticket) check = result;
+      });
+    });
   });
 
   async function submit(event) {
@@ -141,7 +163,7 @@
       {draft}
       workspace={workspaceLabel}
       {requester}
-      {existing}
+      {check}
     />
     <fieldset class="promote-kinds">
       <legend>The ruling</legend>
