@@ -61,6 +61,7 @@ func (c *scopeConnection) requirePrivateReadable(ctx context.Context, conn drive
 		return err
 	}
 	if retired, _ := values[0].(int64); retired == 1 {
+		resourceaccess.NotePrivateAccessSettling(ctx)
 		return resourceaccess.ErrPrivateAccessSettling
 	}
 	return nil

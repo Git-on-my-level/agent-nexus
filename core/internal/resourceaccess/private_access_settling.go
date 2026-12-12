@@ -26,6 +26,7 @@ func RequirePrivateReadable(ctx context.Context, q QueryRower, mode string, sett
 		return err
 	}
 	if retired {
+		NotePrivateAccessSettling(ctx)
 		return ErrPrivateAccessSettling
 	}
 	return nil

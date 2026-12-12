@@ -73,14 +73,44 @@ func PrivateTransactionBeganSettled(tx *sql.Tx) bool {
 
 type privateOwnWritesKey struct{}
 type privateOwnWrites struct {
-	mu      sync.Mutex
-	witness string
+	mu       sync.Mutex
+	witness  string
+	settling bool
 }
 
 // WithPrivateOwnWrites starts one request's record of its own committed
 // private writes. Never attach it to a context shared across requests.
 func WithPrivateOwnWrites(ctx context.Context) context.Context {
 	return context.WithValue(ctx, privateOwnWritesKey{}, &privateOwnWrites{})
+}
+
+// NotePrivateAccessSettling records that this request observed a retired
+// settling refusal, so any handler falling back to a generic 500 still answers
+// 503 busy with Retry-After instead of an unrecoverable server error.
+func NotePrivateAccessSettling(ctx context.Context) {
+	if ctx == nil {
+		return
+	}
+	if own, ok := ctx.Value(privateOwnWritesKey{}).(*privateOwnWrites); ok {
+		own.mu.Lock()
+		own.settling = true
+		own.mu.Unlock()
+	}
+}
+
+// PrivateAccessSettlingNoted reports whether this request observed a retired
+// settling refusal.
+func PrivateAccessSettlingNoted(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	own, ok := ctx.Value(privateOwnWritesKey{}).(*privateOwnWrites)
+	if !ok {
+		return false
+	}
+	own.mu.Lock()
+	defer own.mu.Unlock()
+	return own.settling
 }
 
 // PrivateOwnPassWitness is the witness this request's last write published,
@@ -103,13 +133,15 @@ const PrivateOwnScanSQL = `SELECT c.mode='on' AND COALESCE(i.enabled,0)
 AND NOT EXISTS(SELECT 1 FROM main.ra_private_pending_scan WHERE phase<2)
 FROM main.ra_private_control c LEFT JOIN main.ra_private_independent i ON i.singleton=1 WHERE c.singleton=1`
 
-// PrivateOwnPassWitnessSQL fingerprints every counter another writer, the
-// scan worker or a mode change advances: the pass generation, the writer
-// revision, the authorization epoch and the pending change log. It is NULL
-// unless the switch is on, the writer enabled and no rebuild is pending.
+// PrivateOwnPassWitnessSQL fingerprints every counter another writer or a mode
+// change advances: the pass generation, the independent-writer revision, the
+// authorization epoch and whether a pass is pending. It excludes
+// ra_private_change_log stage/count so the background drain worker advancing
+// stages for this request's own pass does not break the request's post-commit
+// readback; any foreign private write increments i.revision, and any rebuild
+// sets phase<2 (returning NULL).
 const PrivateOwnPassWitnessSQL = `SELECT json_array(c.generation,i.revision,
 (SELECT version FROM main.resource_access_epoch WHERE singleton=1),
-(SELECT count(*) FROM main.ra_private_change_log),(SELECT total(stage) FROM main.ra_private_change_log),
 (SELECT count(*) FROM main.ra_private_pending_scan))
 FROM main.ra_private_control c JOIN main.ra_private_independent i ON i.singleton=1
 WHERE c.singleton=1 AND c.mode='on' AND i.enabled

@@ -175,6 +175,29 @@ func (f *retiredAccessFixture) do(who lockoutPrincipalSeed, method, path string,
 	return out.Code, decoded
 }
 
+func (f *retiredAccessFixture) expectSettlingBusy(who lockoutPrincipalSeed, method, path string, body any) {
+	f.t.Helper()
+	var reader *bytes.Reader
+	if body == nil {
+		reader = bytes.NewReader(nil)
+	} else {
+		raw, err := json.Marshal(body)
+		f.must(err)
+		reader = bytes.NewReader(raw)
+	}
+	request := httptest.NewRequest(method, path, reader)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+who.AccessToken)
+	out := httptest.NewRecorder()
+	f.handler.ServeHTTP(out, request)
+	var decoded map[string]any
+	_ = json.Unmarshal(out.Body.Bytes(), &decoded)
+	errObj := retiredNested(decoded, "error")
+	if out.Code != http.StatusServiceUnavailable || anyString(errObj["code"]) != "busy" || out.Header().Get("Retry-After") == "" {
+		f.t.Fatalf("%s %s as %s during settling returned %d (Retry-After=%q): %s", method, path, who.ActorID, out.Code, out.Header().Get("Retry-After"), out.Body.String())
+	}
+}
+
 func (f *retiredAccessFixture) expect(who lockoutPrincipalSeed, method, path string, body any, want ...int) map[string]any {
 	f.t.Helper()
 	code, out := f.do(who, method, path, body)
@@ -269,7 +292,13 @@ func TestRetiredPrivateAccessWritesAndClocks(t *testing.T) {
 	f.expect(f.owner, "GET", "/docs/"+docID, nil, 200)
 	f.expect(f.owner, "GET", "/docs/"+f.privateDoc, nil, 200)
 	f.write(f.owner, "POST", "/docs/"+docID+"/trash", map[string]any{"reason": "retired cleanup"}, 200)
-	f.write(f.owner, "POST", "/docs/"+docID+"/purge", map[string]any{}, 200, 403)
+	// While a foreign re-match pass is pending, purge and event writes on a
+	// retired workspace must return 503 busy (Retry-After), never 500.
+	f.expect(f.owner, "POST", "/events", retiredNote(f.privateThread, []string{privateThreadRef}, "queue settling pass"), 201)
+	f.expectSettlingBusy(f.owner, "POST", "/docs/"+docID+"/purge", map[string]any{})
+	f.expectSettlingBusy(f.agent, "POST", "/events", retiredNote(f.publicThread, []string{"thread:" + f.publicThread}, "during settling"))
+	retiredAccessDrain(t, f.ws)
+	f.write(f.owner, "POST", "/docs/"+docID+"/purge", map[string]any{}, 200)
 
 	// Asks: an agent asks the owner on a public card; the owner answers
 	// through the response-mutation transaction; the intruder cannot.
@@ -283,11 +312,47 @@ func TestRetiredPrivateAccessWritesAndClocks(t *testing.T) {
 	if !ok {
 		t.Fatalf("ask produced no inbox item: %v", posted)
 	}
+	composed := f.write(f.owner, "POST", "/inbox/threads", map[string]any{
+		"subject":     "Retired inbox thread",
+		"body":        "Checking inbox compose and detail on a retired workspace.",
+		"to_actor_id": f.agent.ActorID,
+		"subject_ref": "card:" + f.publicCard,
+	}, 201)
+	inboxThreadID := anyString(retiredNested(composed, "thread")["thread_id"])
+	if inboxThreadID == "" {
+		t.Fatalf("compose inbox thread returned no thread id: %v", composed)
+	}
 	f.expect(f.owner, "GET", "/inbox/threads", nil, 200)
-	f.expect(f.owner, "GET", "/inbox/threads/"+f.publicThread, nil, 200, 404)
+	f.expect(f.owner, "GET", "/inbox/threads/"+inboxThreadID, nil, 200)
 	f.expect(f.intruder, "GET", "/inbox/threads/"+f.privateThread, nil, 404)
 	f.expect(f.intruder, "POST", "/inbox/"+item.ID+"/respond", map[string]any{"response_text": "Not mine", "outcome": "answered", "notify_mode": "none"}, 403, 404)
 	f.write(f.owner, "POST", "/inbox/"+item.ID+"/respond", map[string]any{"response_text": "Proceed", "outcome": "answered", "notify_mode": "none"}, 201)
+
+	// Concurrent background drain worker: private writes + immediate readbacks
+	// succeed while RunPrivateAccessMaintenance drains passes concurrently.
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		f.ws.RunPrivateAccessMaintenance(workerCtx, func(error) {})
+	}()
+	for i := 0; i < 3; i++ {
+		code, _ := f.do(f.owner, "POST", "/events", retiredNote(f.privateThread, []string{privateThreadRef}, "concurrent drain note"))
+		if code != 201 && code != 503 {
+			stopWorker()
+			<-workerDone
+			t.Fatalf("concurrent drain POST /events returned %d, want 201 or 503", code)
+		}
+		code, _ = f.do(f.owner, "POST", "/work", map[string]any{"title": "Concurrent private work", "under": f.privateCardRef})
+		if code != 201 && code != 503 {
+			stopWorker()
+			<-workerDone
+			t.Fatalf("concurrent drain POST /work returned %d, want 201 or 503", code)
+		}
+	}
+	stopWorker()
+	<-workerDone
+	retiredAccessDrain(t, f.ws)
 
 	// Agent wakeups and notifications read the receipt projections.
 	f.expect(f.agent, "GET", "/agent-notifications", nil, 200)

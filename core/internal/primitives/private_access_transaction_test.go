@@ -118,9 +118,20 @@ func TestRetiredWriteTransactionReadsSettledProjection(t *testing.T) {
 		}
 		if actor == "owner" {
 			// The same request reads its committed write back while its own
-			// pass drains; another request fails closed until it drains.
+			// pass drains, including after the drain worker advances change-log
+			// stages; another request fails closed until the pass finishes.
 			if _, err := s.GetThread(c, privateThread); err != nil {
 				t.Fatalf("own readback after commit: %v", err)
+			}
+			done, err := ws.MaintainPrivateAccessBatch(ctx)
+			if err != nil {
+				t.Fatalf("advance private access drain slice: %v", err)
+			}
+			if done {
+				t.Fatalf("expected multi-stage drain to stay pending after first slice")
+			}
+			if _, err := s.GetThread(c, privateThread); err != nil {
+				t.Fatalf("own readback after worker advanced change-log stage: %v", err)
 			}
 			other := WithAccessScope(WithPrivateAccessIndex(ctx), AccessScope{ActorID: "owner"})
 			if _, err := s.GetThread(other, privateThread); !resourceaccess.IsPrivateAccessSettling(err) {

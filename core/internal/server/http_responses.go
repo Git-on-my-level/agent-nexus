@@ -9,9 +9,17 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"agent-nexus-core/internal/resourceaccess"
 )
 
 func writeError(w http.ResponseWriter, status int, code string, message string) {
+	if status == http.StatusInternalServerError && code == "internal_error" {
+		if fault := faultFrom(w); fault != nil && fault.r != nil && resourceaccess.PrivateAccessSettlingNoted(fault.r.Context()) {
+			writeSettlingBusy(w, fault.r, resourceaccess.ErrPrivateAccessSettling)
+			return
+		}
+	}
 	if status >= 500 {
 		emitServerFault(w, nil, status, nil, message)
 	}
