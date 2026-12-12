@@ -1,6 +1,7 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { parseAgentIdentity } from "$lib/agentIdentity.js";
+  import HostGlyph from "$lib/components/page/HostGlyph.svelte";
+  import { ambiguousNames, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { mailboxLabel, relTime, rowMeta } from "$lib/inboxThreadModel.js";
   import { onDestroy } from "svelte";
   import { inboxContext } from "./inboxContext.js";
@@ -23,6 +24,16 @@
   // The host lives in the reader and the tooltip; the row has no room for it.
   const who = $derived(
     parseAgentIdentity(row.owner_agent ?? row.last_actor ?? {}),
+  );
+  // A name on two machines gets its machine's glyph; the text stays short.
+  const clash = $derived(
+    Boolean(who.host) &&
+      ambiguousNames(store.agentsFor(row.workspaceKey)).has(
+        who.name.toLowerCase(),
+      ),
+  );
+  const ownerHostDisplay = $derived(
+    (row.owner_agent ?? row.last_actor)?.host_display ?? "",
   );
   const showWs = $derived(store.workspaces.length > 1 && store.scope === "all");
   const quick = $derived(
@@ -94,7 +105,12 @@
       >{relTime(row.last_activity_at, now)}</time
     >
     <span class="thread-row-meta">
-      <span translate="no" title={who.full}>{who.name}</span
+      <span class="thread-row-owner" translate="no" title={who.full}
+        >{#if clash}<HostGlyph
+            host={who.host}
+            display={ownerHostDisplay}
+            size="xs"
+          />{/if}{who.name}</span
       >{#if meta.text}<span class="sep">·</span><span
           class={meta.tone ? `tone-${meta.tone}` : ""}>{meta.text}</span
         >{/if}

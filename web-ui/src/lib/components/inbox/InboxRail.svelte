@@ -4,7 +4,11 @@
   import AppRail from "$lib/components/layout/AppRail.svelte";
   import WorkspaceSwitcher from "$lib/components/layout/WorkspaceSwitcher.svelte";
   import AgentsNavCount from "$lib/components/agents/AgentsNavCount.svelte";
-  import { MAILBOX_META, MAILBOX_ORDER } from "$lib/inboxThreadModel.js";
+  import {
+    MAILBOX_META,
+    MAILBOX_ORDER,
+    workspaceStateLabel,
+  } from "$lib/inboxThreadModel.js";
   import { inboxContext } from "./inboxContext.js";
 
   /**
@@ -62,7 +66,7 @@
   );
 
   const wsCount = (key) => store.countFor("inbox", key);
-  const asleep = (key) => store.perWorkspace[key]?.source === "cached";
+  const wsState = (key) => workspaceStateLabel(store.perWorkspace[key]);
 </script>
 
 <svelte:window
@@ -156,15 +160,17 @@
             class:is-active={store.scope === ws.key}
             type="button"
             aria-pressed={store.scope === ws.key}
-            title={asleep(ws.key)
-              ? `${ws.label} is asleep; showing last known threads`
+            title={wsState(ws.key).label
+              ? `${ws.label} · ${wsState(ws.key).title || wsState(ws.key).label}`
               : ws.label}
             onclick={() => pickScope(ws.key)}
           >
             <i class="ws-dot" style="background: var(--ws-{ws.hue})"></i>
             <span class="rail-item-label" translate="no">{ws.label}</span>
             <span class="rail-count">
-              {#if asleep(ws.key)}<span class="rail-asleep">asleep</span>{/if}
+              {#if wsState(ws.key).label}<span class="rail-ws-state"
+                  >{wsState(ws.key).label}</span
+                >{/if}
               {wsCount(ws.key) || ""}
             </span>
           </button>

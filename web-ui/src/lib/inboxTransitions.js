@@ -1,6 +1,11 @@
 // One lane per reader and thread. A lost response retains the journal record
 // and blocks later intents until the original request has a definite outcome.
-import { agentName, rowKey, splitRowKey } from "./inboxThreadModel.js";
+import {
+  agentHostLabel,
+  agentName,
+  rowKey,
+  splitRowKey,
+} from "./inboxThreadModel.js";
 import { newRequestKey, sendWithRetry } from "./inboxThreadSend.js";
 import { autoRetryMaxAgeMs } from "./replayPolicy.js";
 
@@ -71,7 +76,7 @@ export function createInboxTransitions(store) {
             turn: "waiting_on_agent",
           },
           pending: "Handing off…",
-          done: `Handed to ${agentName(agent)}${agent.host ? ` on ${agent.host}` : ""}. Reply or pick and it goes straight there.`,
+          done: `Handed to ${agentName(agent)}${agent.host ? ` on ${agentHostLabel(agent)}` : ""}. Reply or pick and it goes straight there.`,
           inverse: from?.id ? () => reroute(from.id, key) : null,
         };
       }

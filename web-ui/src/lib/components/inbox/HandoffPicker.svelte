@@ -1,7 +1,8 @@
 <script>
   import { onMount, tick } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { parseAgentIdentity, shortHost } from "$lib/agentIdentity.js";
+  import HostTag from "$lib/components/page/HostTag.svelte";
+  import { compactHostLabels, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { presenceOf } from "$lib/inboxThreadModel.js";
   import { isActiveAgent } from "$lib/inboxRecipientFallback.js";
 
@@ -40,6 +41,7 @@
       )
       .map(({ a }) => a),
   );
+  const peers = $derived(compactHostLabels(choices));
   let picked = $state("");
   const selected = $derived(
     choices.find((a) => a.id === picked) ??
@@ -98,7 +100,12 @@
           <i class="dot {presenceOf(a).dot}" aria-hidden="true"></i>
           <span class="handoff-choice-name" translate="no">{who.name}</span>
           {#if who.host}<span class="handoff-choice-host"
-              >{shortHost(who.host, a.host_display)}</span
+              ><HostTag
+                host={who.host}
+                display={a.host_display}
+                {peers}
+                strong
+              /></span
             >{/if}
           <span class="handoff-choice-state">{presenceOf(a).label}</span>
         </label>

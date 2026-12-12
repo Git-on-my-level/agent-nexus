@@ -12,11 +12,25 @@
   /** @type {{ now: number, composerInput?: HTMLTextAreaElement | null }} */
   let { now, composerInput = $bindable(null) } = $props();
 
-  const { store, ui } = inboxContext();
+  const { store, ui, links } = inboxContext();
 
   const row = $derived(store.selectedRow);
   const detail = $derived(store.detail);
   const proposal = $derived(openProposal(detail?.entries));
+  // A cached (slow, starting) workspace: say why the thread takes a while.
+  const slowWorkspace = $derived(
+    Boolean(row) &&
+      !detail &&
+      !store.detailError &&
+      (store.detailRetrying ||
+        store.perWorkspace[row.workspaceKey]?.source === "cached"),
+  );
+  const waitCopy = $derived(
+    slowWorkspace
+      ? (links?.workspaceWaitCopy?.(row.workspaceKey) ??
+          "This workspace is slow to answer. Still trying…")
+      : "",
+  );
   const showZero = $derived(
     !ui.mobile &&
       store.loaded &&
@@ -119,6 +133,9 @@
             >
           </p>
         {:else}
+          {#if waitCopy}<p class="reader-note reader-wait" role="status">
+              {waitCopy}
+            </p>{/if}
           <p class="reader-note" aria-busy="true">Loading the conversation…</p>
         {/if}
       </div>

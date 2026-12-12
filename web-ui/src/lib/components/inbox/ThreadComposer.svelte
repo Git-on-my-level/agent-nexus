@@ -4,11 +4,17 @@
   import { durableDraft } from "$lib/actions/durableDraft.js";
   import { replyDraftTarget } from "$lib/inboxThreadSend.js";
   import HostTag from "$lib/components/page/HostTag.svelte";
-  import { mentionHandle, parseAgentIdentity } from "$lib/agentIdentity.js";
+  import {
+    compactHostLabels,
+    mentionHandle,
+    parseAgentIdentity,
+  } from "$lib/agentIdentity.js";
   import { mentionMatches } from "$lib/agentPickerModel.js";
   import {
     agentChoiceLabel,
+    agentHostLabel,
     mentionQuery,
+    nameClashes,
     presenceOf,
     repeatsLastReply,
     stampTime,
@@ -47,6 +53,20 @@
       void store.ensureAllAgents(row.workspaceKey);
   });
   const agents = $derived(store.agentsFor(row.workspaceKey));
+  // Warm the picker roster once the composer is idle, so opening `To` or
+  // typing `@` never waits on the first page of agents.
+  $effect(() => {
+    const workspaceKey = row.workspaceKey;
+    if (!workspaceKey) return;
+    const warm = () => void store.ensureAllAgents(workspaceKey);
+    if (typeof requestIdleCallback === "function") {
+      const handle = requestIdleCallback(warm);
+      return () => cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(warm, 300);
+    return () => clearTimeout(timer);
+  });
+  const peers = $derived(compactHostLabels(to ? [...agents, to] : agents));
   const alt = $derived(
     offline || checkIn
       ? agents.find((a) => a.wake_state === "online" && a.id !== to?.id)
@@ -61,11 +81,14 @@
     store.toOverride = next;
   }
   // Same name on another host (`claude` here and there): say which one.
-  const altLabel = $derived(alt ? agentChoiceLabel(alt, to, agents) : "");
+  const altLabel = $derived(
+    alt ? agentChoiceLabel(alt, to, agents, peers) : "",
+  );
+  const altClash = $derived(Boolean(alt) && nameClashes(alt, to, agents));
+  const altWho = $derived(parseAgentIdentity(alt ?? {}));
+  const whoHost = $derived(agentHostLabel(to, peers));
   const whoLabel = $derived(
-    alt && altLabel !== parseAgentIdentity(alt).name && who.hostLabel
-      ? `${who.name} on ${who.hostLabel}`
-      : who.name,
+    altClash && whoHost ? `${who.name} on ${whoHost}` : who.name,
   );
   const wakeFailed = $derived(row.delivery?.state === "failed");
   const placeholder = $derived(
@@ -240,17 +263,24 @@
           <div class="composer-handoff" role="status">
             <Icon name="alert" />
             <p>
-              <b translate="no">{who.name}</b>’s bridge{who.host
-                ? ` on ${who.hostLabel}`
+              <b translate="no">{who.name}</b>’s bridge{whoHost
+                ? ` on ${whoHost}`
                 : ""} is offline. Replies queue until it reconnects.
             </p>
             {#if alt}
               <button
-                class="btn btn-sm"
+                class="btn btn-sm composer-choice"
                 type="button"
+                aria-label="Hand off to {altLabel}"
                 onclick={() => void actions.reroute(alt.id, key)}
               >
-                <Icon name="handoff" />Hand off to {altLabel}
+                <Icon name="handoff" />Hand off to {altWho.name}
+                {#if altClash && altWho.host}<HostTag
+                    host={altWho.host}
+                    display={alt.host_display}
+                    {peers}
+                    strong
+                  />{/if}
               </button>
             {/if}
           </div>
@@ -258,8 +288,8 @@
           <div class="composer-notice" role="status">
             <Icon name="clock" />
             <p>
-              <b translate="no">{whoLabel}</b> has no live wake target — replies
-              wait until its next check-in.{hasProposal
+              <b translate="no">{whoLabel}</b> can’t be woken right now. It will
+              see your reply at its next check-in.{hasProposal
                 ? " Pick a choice above to resolve, or switch To: to an online agent."
                 : alt
                   ? " Switch To: to an online agent for a faster answer."
@@ -267,11 +297,18 @@
             </p>
             {#if alt}
               <button
-                class="btn btn-sm"
+                class="btn btn-sm composer-choice"
                 type="button"
+                aria-label="Switch to {altLabel}"
                 onclick={() => switchTo(alt.id)}
               >
-                Switch to {altLabel}
+                Switch to {altWho.name}
+                {#if altClash && altWho.host}<HostTag
+                    host={altWho.host}
+                    display={alt.host_display}
+                    {peers}
+                    strong
+                  />{/if}
               </button>
             {/if}
           </div>
@@ -311,7 +348,11 @@
             <i class="dot {presence.dot}"></i>
             <span class="composer-to-name" translate="no">{who.name}</span>
             {#if who.host}<span class="host"
-                ><HostTag host={who.host} display={who.hostLabel} /></span
+                ><HostTag
+                  host={who.host}
+                  display={to?.host_display}
+                  {peers}
+                /></span
               >{/if}
             <Icon name="chevD" />
           </button>

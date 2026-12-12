@@ -10,7 +10,7 @@
     observeHostBridge,
     summarizeBridgeFleet,
   } from "$lib/hostBridgeStatus.js";
-  import { shortHost } from "$lib/agentIdentity.js";
+  import { compactHostLabels, shortHost } from "$lib/agentIdentity.js";
   import { agentCountsByHost } from "$lib/agentPresence.js";
   import CopyButton from "$lib/components/CopyButton.svelte";
   import Callout from "$lib/components/page/Callout.svelte";
@@ -48,6 +48,7 @@
       : { total: 0, live: 0 },
   );
   let counts = $derived(agentCountsByHost(agents));
+  let peers = $derived(compactHostLabels(hosts));
   const DOT = { live: "accent", stale: "warn", revoked: "danger" };
   let chips = $derived(
     hosts
@@ -189,6 +190,7 @@
           <HostTag
             host={chip.host.slug}
             display={chip.host.display_name}
+            {peers}
             dot={chip.dot}
             count={chip.count > 0 ? chip.count : null}
             strong

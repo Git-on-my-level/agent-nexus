@@ -825,7 +825,9 @@ for (const viewport of AUDIT_VIEWPORTS) {
       const api = await installDocsApi(page);
       api.hold.getDocument = deferred();
       await page.goto(`${DOCS_PATH}/doc-plain-notes`);
-      await expect(page.getByText("Loading...")).toBeVisible();
+      await expect(
+        page.locator(".doc-loading[aria-busy='true']"),
+      ).toBeVisible();
       await expectCleanLayout(page, "detail loading");
       api.hold.getDocument.resolve();
       api.hold = {};

@@ -66,14 +66,14 @@ describe("pickerGroups", () => {
     expect(m.groups[0].rows.map((r) => r.id)).toEqual(["a1"]);
   });
 
-  it("marks same-name rows so their hosts render at full contrast", () => {
+  it("renders every picker host tag at full contrast", () => {
     const rows = pickerGroups(roster).visible;
     expect(rows.find((r) => r.id === "cl1")).toMatchObject({
       name: "claude",
       host: "omi-control-01",
       strong: true,
     });
-    expect(rows.find((r) => r.id === "he").strong).toBe(false);
+    expect(rows.find((r) => r.id === "he").strong).toBe(true);
   });
 
   it("shows the filter box only for a long roster", () => {
@@ -103,15 +103,11 @@ describe("filter and mentions", () => {
 
   it("is honest when the server capped the roster", () => {
     expect(truncationNote(42)).toBe("");
-    expect(truncationNote(100)).toBe(
-      "Showing the first 100 agents · type to narrow",
-    );
+    expect(truncationNote(100)).toBe("Type to narrow · first 100 agents shown");
   });
 
   it("states the exact total when the server sends one", () => {
-    expect(truncationNote(100, 825)).toBe(
-      "Showing 100 of 825 · type to search",
-    );
+    expect(truncationNote(100, 825)).toBe("Type to search all 825 agents");
     expect(truncationNote(42, 42)).toBe("");
     expect(truncationNote(100, 100)).toBe("");
   });
@@ -147,5 +143,66 @@ describe("filter and mentions", () => {
     });
     expect(matchesAgent(renamed, "build-box")).toBe(true);
     expect(pickerGroups([renamed]).visible[0].hostLabel).toBe("build-box");
+  });
+});
+
+describe("machine clusters and the Checks in later fold", () => {
+  const at = (minute) => `2026-12-08T10:${String(minute).padStart(2, "0")}:00Z`;
+  // Ranked by most recent signal: s1 (box-a), s2 (box-b), s3 (box-a), s4 (box-b).
+  const online = [
+    agent("s1", "alpha", "box-a", "online", { last_signal_at: at(59) }),
+    agent("s2", "beta", "box-b", "online", { last_signal_at: at(58) }),
+    agent("s3", "gamma", "box-a", "online", { last_signal_at: at(57) }),
+    agent("s4", "delta", "box-b", "online", { last_signal_at: at(56) }),
+  ];
+
+  it("keeps one machine's agents together in first-seen machine order", () => {
+    const { groups, visible } = pickerGroups(online);
+    const ids = groups.find((g) => g.id === "online").rows.map((r) => r.id);
+    expect(ids).toEqual(["s1", "s3", "s2", "s4"]);
+    // Enter picks visible[0], so visible is exactly the rendered order.
+    expect(visible.map((r) => r.id)).toEqual(ids);
+  });
+
+  it("counts every group header and folds Checks in later after five", () => {
+    const later = Array.from({ length: 8 }, (_, i) =>
+      agent(`l${i}`, `later${i}`, "box-c", "answer_only", {
+        last_signal_at: at(50 - i),
+      }),
+    );
+    const model = pickerGroups([...online, ...later]);
+    const group = model.groups.find((g) => g.id === "later");
+    expect(group).toMatchObject({
+      count: 8,
+      more: 3,
+      label: "Checks in later",
+    });
+    expect(group.rows).toHaveLength(5);
+    expect(model.groups.find((g) => g.id === "online").count).toBe(4);
+    expect(model.visible.map((r) => r.id)).not.toContain("l5");
+
+    const open = pickerGroups([...online, ...later], { showLater: true });
+    expect(open.groups.find((g) => g.id === "later")).toMatchObject({
+      more: 0,
+    });
+    expect(open.visible.map((r) => r.id)).toContain("l7");
+
+    // Typing a filter opens the fold.
+    const typed = pickerGroups([...online, ...later], { q: "later" });
+    expect(typed.groups.find((g) => g.id === "later").rows).toHaveLength(8);
+  });
+
+  it("matches the compact host label, so `air` and `studio` filter", () => {
+    const fleet = [
+      agent("m1", "claude", "davids-macbook-air", "online"),
+      agent("m2", "claude", "davidmacsudiom1s-mac-studio", "online"),
+      agent("m3", "codex", "omi-control-01", "online"),
+    ];
+    const ids = (q) => pickerGroups(fleet, { q }).visible.map((r) => r.id);
+    expect(ids("air")).toEqual(["m1"]);
+    expect(ids("studio")).toEqual(["m2"]);
+    const { peers } = pickerGroups(fleet);
+    expect(peers.get("davids-macbook-air")).toBe("macbook-air");
+    expect(peers.get("davidmacsudiom1s-mac-studio")).toBe("mac-studio");
   });
 });

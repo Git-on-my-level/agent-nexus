@@ -11,6 +11,8 @@
  * copy still see the whole value.
  */
 
+import { hashSeed } from "./avatarModel.js";
+
 /** @param {unknown} v */
 const text = (v) => String(v ?? "").trim();
 
@@ -46,6 +48,161 @@ export function shortHost(host, hostDisplay = "") {
   return out || slug;
 }
 
+/**
+ * Generic device words only: a host's kind is a guess from its own name, so
+ * no user or fleet names belong in these lists.
+ */
+const LAPTOP_WORDS = new Set([
+  "macbook",
+  "mbp",
+  "mba",
+  "air",
+  "laptop",
+  "notebook",
+  "book",
+  "thinkpad",
+  "xps",
+  "surface",
+  "framework",
+]);
+const DESKTOP_WORDS = new Set([
+  "studio",
+  "mini",
+  "imac",
+  "desktop",
+  "tower",
+  "workstation",
+  "pc",
+  "nuc",
+]);
+
+/** @typedef {"laptop" | "desktop" | "server"} HostKind */
+
+/**
+ * What kind of machine a host looks like, for its glyph. Anything that is
+ * not plainly a laptop or desktop (VMs, CI runners, control boxes, unknown)
+ * reads as a server.
+ *
+ * @param {unknown} host
+ * @param {unknown} [display]
+ * @returns {HostKind}
+ */
+export function hostKind(host, display = "") {
+  const tokens = (text(display) || text(host))
+    .toLowerCase()
+    .split(/[-_.\s]+/)
+    .filter(Boolean);
+  if (tokens.some((t) => LAPTOP_WORDS.has(t))) return "laptop";
+  if (tokens.some((t) => DESKTOP_WORDS.has(t))) return "desktop";
+  return "server";
+}
+
+/**
+ * A stable 1..8 tint for a host, so one machine keeps one colour on every
+ * surface (`--host-N`).
+ *
+ * @param {unknown} host
+ */
+export function hostHue(host) {
+  return (hashSeed(String(host || "").toLowerCase()) % 8) + 1;
+}
+
+/** Longest compact label before it is cut to its trailing tokens. */
+export const COMPACT_HOST_MAX = 14;
+
+/** A host's own alias, when it says something the slug does not. */
+function aliasOf(host, display) {
+  const alias = text(display);
+  const lower = alias.toLowerCase();
+  if (!alias || lower === text(host).toLowerCase()) return "";
+  return lower === shortHost(host).toLowerCase() ? "" : alias;
+}
+
+/**
+ * The trailing `-` tokens of a short host: at least two when it has two,
+ * growing leftwards while it fits, plus `extra` more to break a tie.
+ */
+function tailLabel(short, extra = 0) {
+  if (short.length <= COMPACT_HOST_MAX) return short;
+  const tokens = short.split("-");
+  if (tokens.length < 2) return short;
+  let n = 2;
+  while (
+    n < tokens.length &&
+    tokens.slice(-(n + 1)).join("-").length <= COMPACT_HOST_MAX
+  )
+    n++;
+  return tokens.slice(-Math.min(tokens.length, n + extra)).join("-");
+}
+
+/**
+ * A host label that fits a dense row: the alias when one is set, else the
+ * short host whole when it fits, else its distinctive tail
+ * (`davids-macbook-pro` → `macbook-pro`). The full slug belongs in the
+ * tooltip. Use `compactHostLabels` when several hosts share a surface.
+ *
+ * @param {unknown} host
+ * @param {unknown} [display]
+ */
+export function compactHost(host, display = "") {
+  return aliasOf(host, display) || tailLabel(shortHost(host));
+}
+
+/** `{ host, display }` for a host string, host record, picker row or agent. */
+function hostEntry(item) {
+  if (typeof item === "string") return { host: text(item), display: "" };
+  if (item?.agent) return hostEntry(item.agent);
+  if (item && "slug" in item)
+    return { host: text(item.slug), display: text(item.display_name) };
+  return {
+    host: parseAgentIdentity(item ?? {}).host,
+    display: text(item?.host_display),
+  };
+}
+
+/**
+ * Compact labels for every host in `items` (host slugs, host records, picker
+ * rows or agents), keyed by slug. Two hosts that would read the same grow
+ * leftwards one token at a time until they differ or use the whole slug.
+ *
+ * @param {Iterable<any>} items
+ * @returns {Map<string, string>}
+ */
+export function compactHostLabels(items) {
+  /** @type {Map<string, { display: string, extra: number }>} */
+  const entries = new Map();
+  for (const item of items ?? []) {
+    const { host, display } = hostEntry(item);
+    if (host && !entries.has(host)) entries.set(host, { display, extra: 0 });
+  }
+  const label = (slug, e) =>
+    aliasOf(slug, e.display) || tailLabel(shortHost(slug), e.extra);
+  const out = new Map();
+  for (let pass = 0; pass < 16; pass++) {
+    const byLabel = new Map();
+    for (const [slug, e] of entries) {
+      const l = label(slug, e);
+      out.set(slug, l);
+      const k = l.toLowerCase();
+      byLabel.set(k, [...(byLabel.get(k) ?? []), slug]);
+    }
+    let grew = false;
+    for (const slugs of byLabel.values()) {
+      if (slugs.length < 2) continue;
+      for (const slug of slugs) {
+        const e = entries.get(slug);
+        if (aliasOf(slug, e.display)) continue;
+        const before = label(slug, e);
+        e.extra++;
+        if (label(slug, e) !== before) grew = true;
+        else e.extra--;
+      }
+    }
+    if (!grew) break;
+  }
+  return out;
+}
+
 function isAgentLike(agent) {
   const kind = text(agent?.kind || agent?.actor_kind).toLowerCase();
   if (kind === "human" || kind === "system") return false;
@@ -54,7 +211,7 @@ function isAgentLike(agent) {
 
 /**
  * @param {any} agent an inbox recipient, roster summary or actor payload
- * @returns {{ id: string, name: string, host: string, hostLabel: string, full: string, handle: string }}
+ * @returns {{ id: string, name: string, host: string, hostLabel: string, hostKind: HostKind, hostHue: number, full: string, handle: string }}
  */
 export function parseAgentIdentity(agent) {
   const id = text(agent?.id || agent?.actor_id);
@@ -96,6 +253,8 @@ export function parseAgentIdentity(agent) {
     name,
     host,
     hostLabel,
+    hostKind: hostKind(host, agent?.host_display),
+    hostHue: hostHue(host),
     full: host ? `${name} on ${host}` : name,
     handle,
   };

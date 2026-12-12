@@ -4,6 +4,7 @@
   import { inboxContext } from "./inboxContext.js";
   import ThreadRow from "./ThreadRow.svelte";
   import InboxZero from "./InboxZero.svelte";
+  import StateError from "$lib/components/state/StateError.svelte";
 
   /** @type {{ now: number, searchInput?: HTMLInputElement | null }} */
   let { now, searchInput = $bindable(null) } = $props();
@@ -155,13 +156,13 @@
           aria-hidden="true"
         ></div>{/each}
     {:else if store.error && !rows.length}
-      <div class="thread-list-empty" role="alert">
-        {store.error}<br />
-        <button
-          class="btn btn-sm"
-          type="button"
-          onclick={() => void store.refresh()}>Try again</button
-        >
+      <div class="thread-list-error">
+        <StateError
+          title="Threads didn’t load"
+          message={store.error}
+          onretry={() => void store.refresh()}
+          retrying={store.loading}
+        />
       </div>
     {:else if rows.length}
       {#each rows as row (row.key)}

@@ -632,7 +632,7 @@
   color: var(--text-secondary);
 }
 
-/* Workspace notices in the hosted unified inbox (asleep, unreachable). */
+/* Workspace notices in the unified inbox (cached, unreachable). */
 .nx .ws-banners {
   display: flex;
   flex-direction: column;
@@ -658,7 +658,7 @@
 .nx .ws-banner b {
   font-weight: var(--weight-semibold);
 }
-.nx .rail-asleep {
+.nx .rail-ws-state {
   color: var(--text-tertiary);
   font-size: var(--text-xs);
 }

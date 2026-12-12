@@ -4,7 +4,11 @@
  * honest truncation note. No I/O and no DOM.
  */
 
-import { ambiguousNames, parseAgentIdentity } from "./agentIdentity.js";
+import {
+  compactHost,
+  compactHostLabels,
+  parseAgentIdentity,
+} from "./agentIdentity.js";
 
 /** A filter box appears once the roster is longer than this. */
 export const PICKER_FILTER_MIN = 8;
@@ -12,6 +16,8 @@ export const PICKER_FILTER_MIN = 8;
 export const ROSTER_CAP = 100;
 /** The @ menu stays short; typing narrows it. */
 export const MENTION_LIMIT = 8;
+/** "Checks in later" shows this many rows before a `Show N more` fold. */
+export const LATER_PREVIEW = 5;
 /** Pause after typing before searching the whole roster on the server. */
 export const PICKER_SEARCH_DEBOUNCE_MS = 200;
 
@@ -60,33 +66,59 @@ export function rankAgents(agents, { pinnedId = "", ownerId = "" } = {}) {
 
 /**
  * Whether `agent` matches the filter text: a substring of its name, host,
- * short host label or handle.
+ * short or compact host label (`air`, `studio`) or handle.
  * @param {any} agent
  * @param {string} q
+ * @param {Map<string, string> | null} [peers] labels from `compactHostLabels`
  */
-export function matchesAgent(agent, q) {
+export function matchesAgent(agent, q, peers = null) {
   const needle = text(q).toLowerCase().replace(/^@/, "");
   if (!needle) return true;
   const id = parseAgentIdentity(agent);
-  return [id.name, id.host, id.hostLabel, id.handle, id.full].some((v) =>
-    v.toLowerCase().includes(needle),
+  const compact = id.host
+    ? (peers?.get(id.host) ?? compactHost(id.host, agent?.host_display))
+    : "";
+  return [id.name, id.host, id.hostLabel, compact, id.handle, id.full].some(
+    (v) => v.toLowerCase().includes(needle),
   );
 }
 
 /**
- * @typedef {{ agent: any, id: string, name: string, host: string, hostLabel: string, full: string, bucket: string, strong: boolean }} PickerRow
- * @typedef {{ id: "lead" | "online" | "later" | "offline", label: string, rows: PickerRow[], collapsed: boolean }} PickerGroup
+ * Rows of one machine together, machines in the order they first appear
+ * and rows in their ranked order within a machine. Stable, so the rank
+ * still decides which machine comes first.
+ * @template {{ host: string }} T
+ * @param {T[]} rows
+ * @returns {T[]}
+ */
+export function clusterByHost(rows) {
+  const byHost = new Map();
+  for (const row of rows) {
+    const list = byHost.get(row.host) ?? [];
+    list.push(row);
+    byHost.set(row.host, list);
+  }
+  return [...byHost.values()].flat();
+}
+
+/**
+ * @typedef {{ agent: any, id: string, name: string, host: string, hostLabel: string, hostDisplay: string, full: string, bucket: string, strong: boolean }} PickerRow
+ * @typedef {{ id: "lead" | "online" | "later" | "offline", label: string, rows: PickerRow[], count: number, more: number, collapsed: boolean }} PickerGroup
  */
 
 /**
  * The picker's groups. The current recipient and the owner lead without a
- * header; Online and "Checks in later" are open; Offline is one collapsed
- * row unless `showOffline` is set or a filter is typed. Same-name rows get
- * `strong` host tags so they can be told apart.
+ * header; Online is open; "Checks in later" shows `LATER_PREVIEW` rows and
+ * folds the rest behind `Show N more` unless `showLater` is set; Offline is
+ * one collapsed row unless `showOffline` is set. Typing a filter opens
+ * both. Inside each group one machine's rows sit together. `rows` is what
+ * renders, `count` the group's full size and `more` how many are folded;
+ * `visible` is the rendered order, so Enter picks `visible[0]`. Every row's
+ * host tag is strong, and `peers` holds labels that tell hosts apart.
  *
  * @param {any[]} agents
- * @param {{ q?: string, pinnedId?: string, ownerId?: string, showOffline?: boolean, total?: number | null }} [opts]
- * @returns {{ groups: PickerGroup[], visible: PickerRow[], total: number, offlineCount: number, showFilter: boolean, truncated: string }}
+ * @param {{ q?: string, pinnedId?: string, ownerId?: string, showOffline?: boolean, showLater?: boolean, total?: number | null }} [opts]
+ * @returns {{ groups: PickerGroup[], visible: PickerRow[], total: number, offlineCount: number, showFilter: boolean, truncated: string, peers: Map<string, string> }}
  */
 export function pickerGroups(
   agents,
@@ -95,14 +127,15 @@ export function pickerGroups(
     pinnedId = "",
     ownerId = "",
     showOffline = false,
+    showLater = false,
     total = null,
   } = {},
 ) {
   const all = agents ?? [];
-  const ambiguous = ambiguousNames(all);
+  const peers = compactHostLabels(all);
   const filtering = Boolean(text(q));
   const ranked = rankAgents(all, { pinnedId, ownerId }).filter((a) =>
-    matchesAgent(a, q),
+    matchesAgent(a, q, peers),
   );
   /** @type {(a: any) => PickerRow} */
   const toRow = (a) => {
@@ -113,9 +146,10 @@ export function pickerGroups(
       name: id.name,
       host: id.host,
       hostLabel: id.hostLabel,
+      hostDisplay: text(a?.host_display),
       full: id.full,
       bucket: presenceBucket(a),
-      strong: ambiguous.has(id.name.toLowerCase()),
+      strong: true,
     };
   };
   const lead = [];
@@ -125,24 +159,34 @@ export function pickerGroups(
     if (a.id === pinnedId || (ownerId && a.id === ownerId)) lead.push(row);
     else buckets[row.bucket].push(row);
   }
-  const offlineOpen = showOffline || filtering;
+  /** @returns {PickerGroup} */
+  const group = (id, label, rows, { collapsed = false, preview = 0 } = {}) => {
+    const clustered = clusterByHost(rows);
+    const shown = preview ? clustered.slice(0, preview) : clustered;
+    return {
+      id,
+      label,
+      rows: shown,
+      count: rows.length,
+      more: rows.length - shown.length,
+      collapsed,
+    };
+  };
+  const laterOpen = showLater || filtering;
   /** @type {PickerGroup[]} */
   const groups = [
-    { id: "lead", label: "", rows: lead, collapsed: false },
-    { id: "online", label: "Online", rows: buckets.online, collapsed: false },
-    {
-      id: "later",
-      label: "Checks in later",
-      rows: buckets.answer_only,
-      collapsed: false,
-    },
-    {
-      id: "offline",
-      label: "Offline",
-      rows: buckets.offline,
-      collapsed: !offlineOpen,
-    },
-  ].filter((g) => g.rows.length);
+    group("lead", "", lead),
+    group("online", "Online", buckets.online),
+    group("later", "Checks in later", buckets.answer_only, {
+      preview:
+        !laterOpen && buckets.answer_only.length > LATER_PREVIEW
+          ? LATER_PREVIEW
+          : 0,
+    }),
+    group("offline", "Offline", buckets.offline, {
+      collapsed: !(showOffline || filtering),
+    }),
+  ].filter((g) => g.count);
   const visible = groups.flatMap((g) => (g.collapsed ? [] : g.rows));
   return {
     groups,
@@ -151,23 +195,22 @@ export function pickerGroups(
     offlineCount: buckets.offline.length,
     showFilter: all.length > PICKER_FILTER_MIN,
     truncated: truncationNote(all.length, total),
+    peers,
   };
 }
 
 /**
  * Honest footer when the roster is cut off by the server's cap. With the
- * server's exact `agents_total` it says "N of M"; an older server sends no
- * total, so it says "first N" rather than inventing one.
+ * server's exact `agents_total` it names the whole roster; an older server
+ * sends no total, so it says "first N" rather than inventing one.
  * @param {number} count
  * @param {number | null} [total]
  */
 export function truncationNote(count, total = null) {
   if (Number.isInteger(total))
-    return Number(total) > count
-      ? `Showing ${count} of ${total} · type to search`
-      : "";
+    return Number(total) > count ? `Type to search all ${total} agents` : "";
   return count >= ROSTER_CAP
-    ? `Showing the first ${count} agents · type to narrow`
+    ? `Type to narrow · first ${count} agents shown`
     : "";
 }
 

@@ -653,13 +653,22 @@ describe("agentChoiceLabel", () => {
   const codex = { id: "actor:codex", display: "codex", host: "box-b" };
 
   it("adds the host when the name matches the current recipient", () => {
-    expect(agentChoiceLabel(there, here)).toBe("claude (box-b)");
+    expect(agentChoiceLabel(there, here)).toBe("claude on box-b");
   });
 
   it("adds the host when another roster agent shares the name", () => {
     expect(agentChoiceLabel(there, codex, [here, there, codex])).toBe(
-      "claude (box-b)",
+      "claude on box-b",
     );
+  });
+
+  it("uses the compact host label for a long slug", () => {
+    const studio = {
+      id: "actor:claude-s",
+      display: "claude",
+      host: "davidmacsudiom1s-mac-studio",
+    };
+    expect(agentChoiceLabel(studio, here)).toBe("claude on mac-studio");
   });
 
   it("keeps a unique name bare", () => {

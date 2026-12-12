@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   agentLabel,
   ambiguousNames,
+  hostHue,
   mentionHandle,
   parseAgentIdentity,
   shortHost,
@@ -20,6 +21,8 @@ describe("parseAgentIdentity", () => {
       name: "claude",
       host: "omi-control-01",
       hostLabel: "omi-control-01",
+      hostKind: "server",
+      hostHue: hostHue("omi-control-01"),
       full: "claude on omi-control-01",
       handle: "claude.omi-control-01",
     });

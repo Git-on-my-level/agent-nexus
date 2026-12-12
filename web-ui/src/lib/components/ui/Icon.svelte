@@ -71,6 +71,12 @@
     persona:
       '<circle cx="8" cy="5.6" r="2.6"/><path d="M2.9 13.4c.5-2.5 2.6-4 5.1-4s4.6 1.5 5.1 4"/><path d="M12 2.5l1.5 1.5L12 5.5"/>',
     brand: '<circle cx="6" cy="8" r="3.6"/><circle cx="10" cy="8" r="3.6"/>',
+    laptop:
+      '<path d="M3.75 4.25h8.5a.75.75 0 0 1 .75.75v5.5H3V5a.75.75 0 0 1 .75-.75z"/><path d="M1.75 12.25h12.5"/>',
+    desktop:
+      '<rect x="2.75" y="3" width="10.5" height="7.5" rx="1"/><path d="M6 13.25h4M8 10.5v2.75"/>',
+    server:
+      '<rect x="2.75" y="3" width="10.5" height="4.25" rx="1"/><rect x="2.75" y="8.75" width="10.5" height="4.25" rx="1"/><path d="M5 5.12h.01M5 10.88h.01"/>',
   };
 
   /**

@@ -7,9 +7,9 @@
 }
 
 .nx .menu.is-picker {
-  width: 320px;
+  width: 340px;
   min-width: 280px;
-  max-width: min(360px, calc(100vw - 16px));
+  max-width: min(380px, calc(100vw - 16px));
   max-height: min(60vh, 440px);
   display: flex;
   flex-direction: column;
@@ -68,18 +68,24 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-4);
+  padding: var(--space-6) var(--space-4) var(--space-4);
+  scroll-padding-top: var(--space-6);
   overscroll-behavior: contain;
+}
+/* The pinned recipient/owner stand apart from the groups below them. */
+.nx .picker-lead-sep {
+  margin: var(--space-4) var(--space-6);
 }
 .nx .picker-group {
   padding: var(--space-8) var(--space-10) var(--space-2);
   font-size: var(--text-xs);
   color: var(--text-tertiary);
 }
+/* dot · name · trailing note · machine (right-aligned) · check */
 .nx .menu-item.picker-row,
 .nx .menu-item.picker-fold {
   display: grid;
-  grid-template-columns: 14px minmax(0, auto) auto minmax(0, 1fr);
+  grid-template-columns: 14px minmax(0, 1fr) auto auto 14px;
   align-items: center;
   column-gap: var(--space-8);
   min-height: 32px;
@@ -115,6 +121,15 @@
   min-width: 0;
   font-size: var(--text-xs);
   color: var(--text-tertiary);
+}
+.nx .picker-host {
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.nx .picker-check {
+  display: inline-flex;
+  justify-content: center;
 }
 .nx .picker-working {
   color: var(--status-ok);
@@ -202,7 +217,7 @@
   min-width: 0;
 }
 .nx .composer-to .pg-tag {
-  max-width: 12ch;
+  max-width: 15ch;
 }
 @media (max-width: 719px) {
   .nx .composer-to .host {
@@ -294,4 +309,21 @@
 .nx .byline-host {
   display: inline-flex;
   min-width: 0;
+}
+
+/* Switch to / Hand off to: the name, then the host tag when names clash. */
+.nx .composer-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.nx .composer-choice .pg-tag {
+  max-width: 15ch;
+}
+
+/* Thread row: a device glyph before an owner whose name repeats. */
+.nx .thread-row-owner .host-glyph {
+  margin-right: var(--space-4);
+  vertical-align: -2px;
 }
