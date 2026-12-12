@@ -10,6 +10,7 @@ import {
   RULINGS_PAGE_LIMIT,
   loadSupersededRuling,
   promotePreview,
+  rulingMatchKey,
   submitPromoteRuling,
   supersededRuling,
 } from "../../src/lib/promoteRulingSubmit.js";
@@ -228,6 +229,128 @@ describe("superseded ruling (Core's replacement key)", () => {
         draft(),
       ),
     ).toBeNull();
+  });
+});
+
+describe("GET /rulings wire rows (OperatingRuling.JSON)", () => {
+  // Exactly what handleOperatingRulingPage serves: top-level kind
+  // "operating", the standing key under `match` (title = Core's title_key),
+  // `answer` = body, status/active/revoked_at.
+  const wire = (over = {}) => ({
+    id: "R-20261201-001",
+    ref: "ruling:R-20261201-001",
+    kind: "operating",
+    question: "Merge the calibration?",
+    answer: "Wait a day",
+    created_by: "human:alex",
+    created_at: "2026-12-01T00:00:00Z",
+    uses: 3,
+    ruling_id: "R-20261201-001",
+    scope: "workspace",
+    topic: "general",
+    body: "Wait a day",
+    source_quote: "event:ask-0",
+    aliases: null,
+    relations: null,
+    status: "active",
+    active: true,
+    content_digest: "R-20261201-001@0011223344556677",
+    match: {
+      kind: "answer",
+      title: "merge the calibration?",
+      requester: "",
+    },
+    source: "event:ask-0",
+    decided_by: "alex",
+    decided_at: "2026-12-01T00:00:00Z",
+    ...over,
+  });
+  const page = (rows) => ({
+    rulings: rows,
+    source_revision: 7,
+  });
+
+  it("matches a real answer row by match.kind / match.title", async () => {
+    const row = wire();
+    expect(rulingMatchKey(row)).toEqual({
+      kind: "answer",
+      titleKey: "merge the calibration?",
+      requester: "",
+    });
+    expect(supersededRuling([row], draft())).toBe(row);
+    const client = {
+      listStandingRulings: vi.fn(async () => page([row])),
+    };
+    expect(await loadSupersededRuling(client, draft())).toEqual({
+      status: "found",
+      ruling: row,
+    });
+    expect(promotePreview(draft(), { existing: row }).supersedes.text).toBe(
+      "Replaces the standing ruling that answers “Wait a day”.",
+    );
+  });
+
+  it("matches a real not_a_decision row by requester (bare actor id)", () => {
+    const row = wire({
+      answer: "File this as a tell.",
+      body: "File this as a tell.",
+      match: {
+        kind: "not_a_decision",
+        title: "merge the calibration?",
+        requester: "claude",
+      },
+    });
+    const fyi = { ...draft(), kind: "not_a_decision" };
+    expect(supersededRuling([row], fyi, { requesterId: "actor:claude" })).toBe(
+      row,
+    );
+    expect(
+      supersededRuling([row], fyi, { requesterId: "actor:codex" }),
+    ).toBeNull();
+    expect(supersededRuling([row], draft())).toBeNull();
+    expect(promotePreview(fyi, { existing: row }).supersedes.text).toBe(
+      "Replaces the standing ruling that files this as an FYI.",
+    );
+  });
+
+  it("an answer row is not superseded by a not_a_decision promotion", () => {
+    expect(
+      supersededRuling(
+        [wire()],
+        { ...draft(), kind: "not_a_decision" },
+        { requesterId: "actor:claude" },
+      ),
+    ).toBeNull();
+  });
+
+  it("skips operating rulings without match, and inactive or revoked rows", () => {
+    const operating = wire();
+    delete operating.match;
+    expect(rulingMatchKey(operating)).toBeNull();
+    expect(supersededRuling([operating], draft())).toBeNull();
+    for (const over of [
+      { status: "superseded", active: false },
+      { status: "revoked", active: false, revoked_at: "2026-12-02T00:00:00Z" },
+      { status: "proposed", active: false },
+    ])
+      expect(supersededRuling([wire(over)], draft())).toBeNull();
+  });
+
+  it("the Inbox modal shows the replaced ruling from a real wire page", async () => {
+    const h = inboxHarness();
+    h.client.listStandingRulings = vi.fn(async () => page([wire()]));
+    const key = h.show({ thread_id: "t5", subject: "S", mailbox: "done" });
+    const view = render(PromoteRulingModal, {
+      props: { rowKey: key, draft: draft(), onClose: vi.fn() },
+      context: h.context,
+    });
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("[data-promote-supersedes]").dataset
+          .promoteSupersedes,
+      ).toBe("found"),
+    );
+    expect(view.container.textContent).toContain("Wait a day");
   });
 });
 

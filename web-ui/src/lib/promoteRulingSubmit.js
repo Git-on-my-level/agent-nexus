@@ -138,19 +138,56 @@ export function supersededRuling(rulings, draft, { requesterId = "" } = {}) {
   const kind = draft?.kind;
   if (!key || !kind) return null;
   const requester = kind === "not_a_decision" ? bareActor(requesterId) : "";
-  const matches = (Array.isArray(rulings) ? rulings : []).filter(
-    (r) =>
-      r &&
-      r.active !== false &&
-      !r.revoked_at &&
-      r.kind === kind &&
-      titleKey(r.question) === key &&
-      bareActor(r.requester) === requester,
-  );
+  const matches = (Array.isArray(rulings) ? rulings : []).filter((r) => {
+    if (!isLiveRuling(r)) return false;
+    const m = rulingMatchKey(r);
+    return (
+      m !== null &&
+      m.kind === kind &&
+      m.titleKey === key &&
+      m.requester === requester
+    );
+  });
   if (!matches.length) return null;
   return matches.reduce((a, b) =>
     Date.parse(b.created_at ?? "") > Date.parse(a.created_at ?? "") ? b : a,
   );
+}
+
+/**
+ * The replacement key of one `GET /rulings` row, or null for a row that is
+ * not a standing ruling (an operating ruling without `match`).
+ *
+ * `GET /rulings` serves `OperatingRuling.JSON()`: every row has top-level
+ * `kind: "operating"`, and a standing ruling carries its key under `match`
+ * (`match.kind`, `match.title` = Core's `title_key`, `match.requester`).
+ * A flat row (`kind: "answer" | "not_a_decision"`, `question`,
+ * `requester`, the `StandingRuling` shape) is still read for older cores.
+ * @returns {{ kind: string, titleKey: string, requester: string } | null}
+ */
+export function rulingMatchKey(r) {
+  if (!r || typeof r !== "object") return null;
+  if (r.match && typeof r.match === "object") {
+    const kind = text(r.match.kind);
+    const key = titleKey(r.match.title);
+    return kind && key
+      ? { kind, titleKey: key, requester: bareActor(r.match.requester) }
+      : null;
+  }
+  if (r.kind === "answer" || r.kind === "not_a_decision")
+    return {
+      kind: r.kind,
+      titleKey: titleKey(r.question),
+      requester: bareActor(r.requester),
+    };
+  return null;
+}
+
+/** Active and not revoked, per the wire's `status`, `active` and `revoked_at`. */
+function isLiveRuling(r) {
+  if (!r || r.active === false || text(r.revoked_at)) return false;
+  const status = text(r.status);
+  return !status || status === "active";
 }
 
 const quote = (v, max = 140) => {
@@ -188,7 +225,7 @@ export function promotePreview(
     ? {
         ref: text(existing.ref || existing.id),
         text:
-          existing.kind === "not_a_decision"
+          rulingMatchKey(existing)?.kind === "not_a_decision"
             ? "Replaces the standing ruling that files this as an FYI."
             : `Replaces the standing ruling that answers “${quote(existing.answer, 80)}”.`,
       }
