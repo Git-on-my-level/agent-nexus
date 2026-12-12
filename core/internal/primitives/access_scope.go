@@ -700,7 +700,9 @@ func CanonicalMaintenanceContext(ctx context.Context) context.Context {
 // Preserve the authorization of orphaned evidence before deleting ownership or
 // ref edges. Purge is irreversible; retained identities contain no content.
 func preservePurgedAccess(ctx context.Context, tx *accessTx, kind, id string) error {
-	if settledPrivateWrite(ctx, tx) {
+	if settled, err := settledPrivateWrite(ctx, tx); err != nil {
+		return err
+	} else if settled {
 		return preserveSettledPurgedAccess(ctx, tx, kind, id)
 	}
 	maintenance := CanonicalMaintenanceContext(ctx)

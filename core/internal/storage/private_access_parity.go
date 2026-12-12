@@ -101,16 +101,28 @@ func VerifyPrivateAccessParity(ctx context.Context, root, scratchDir string, bat
 	if _, err := db.ExecContext(ctx, `ATTACH DATABASE ? AS live`, liveURI); err != nil {
 		return result, fmt.Errorf("attach live database read-only: %w", err)
 	}
-	// Pin the connection so data_version observes every other writer.
-	stationary, err := readLiveStationaryMark(ctx, db, live)
+	// One transaction spans prepare, scan and comparison, so the attached
+	// live database is read from a single snapshot: a concurrent commit can
+	// never land on one side of the comparison only, and no live write or
+	// checkpoint can make the run fail. Scratch runs with journal_mode=OFF,
+	// so the run commits (ROLLBACK is undefined there) and the file is
+	// removed afterwards. The serving core keeps writing; its checkpoints
+	// cannot pass this snapshot until the run ends, so the WAL may grow by
+	// the writes made meanwhile.
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return result, err
 	}
-	if err := preparePrivateAccessParityScratch(ctx, db); err != nil {
+	defer tx.Rollback()
+	if err := preparePrivateAccessParityScratch(ctx, tx); err != nil {
+		return result, err
+	}
+	stationary, err := readLiveStationaryMark(ctx, tx)
+	if err != nil {
 		return result, err
 	}
 	for {
-		done, err := parityScanBatch(ctx, db, batch)
+		done, err := parityScanBatch(ctx, tx, batch)
 		if err != nil {
 			return result, err
 		}
@@ -124,11 +136,16 @@ func VerifyPrivateAccessParity(ctx context.Context, root, scratchDir string, bat
 	if privateAccessParityAfterScan != nil {
 		privateAccessParityAfterScan()
 	}
-	if err := comparePrivateAccessParity(ctx, db, &result); err != nil {
+	if err := comparePrivateAccessParity(ctx, tx, &result); err != nil {
 		return result, err
 	}
-	if err := requireLiveStationary(ctx, db, live, stationary); err != nil {
+	// The snapshot proof: data_version cannot change inside one read
+	// transaction. A change means the snapshot was not held.
+	if err := requireLiveStationary(ctx, tx, stationary); err != nil {
 		return PrivateAccessParity{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return result, err
 	}
 	if info, err := os.Stat(scratch); err == nil {
 		result.ScratchBytes = info.Size()
@@ -136,12 +153,7 @@ func VerifyPrivateAccessParity(ctx context.Context, root, scratchDir string, bat
 	return result, nil
 }
 
-func preparePrivateAccessParityScratch(ctx context.Context, db *sql.DB) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+func preparePrivateAccessParityScratch(ctx context.Context, tx *sql.Tx) error {
 	var legacy bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM live.sqlite_schema WHERE type='table' AND name='resource_access_admission_owners')`).Scan(&legacy); err != nil {
 		return err
@@ -260,27 +272,20 @@ AND name NOT IN ('ra_private_matches_source','ra_private_identity_key') ORDER BY
 	if err := rebuildPrivateAccessIdentities(ctx, tx); err != nil {
 		return fmt.Errorf("verify-parity identities: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE ra_private_independent SET enabled=1,matcher_fingerprint=? WHERE singleton=1;
-INSERT INTO ra_private_pending_scan(singleton,phase) VALUES(1,0);`, programs.fingerprint); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = tx.ExecContext(ctx, `UPDATE ra_private_independent SET enabled=1,matcher_fingerprint=? WHERE singleton=1;
+INSERT INTO ra_private_pending_scan(singleton,phase) VALUES(1,0);`, programs.fingerprint)
+	return err
 }
 
-func parityScanBatch(ctx context.Context, db *sql.DB, batch int) (bool, error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, err
-	}
-	defer tx.Rollback()
+func parityScanBatch(ctx context.Context, tx *sql.Tx, batch int) (bool, error) {
 	done, err := scanPrivateAccessIndependent(ctx, tx, batch)
 	if err != nil {
 		return false, fmt.Errorf("verify-parity scan: %w", err)
 	}
-	return done, tx.Commit()
+	return done, nil
 }
 
-func comparePrivateAccessParity(ctx context.Context, db *sql.DB, result *PrivateAccessParity) error {
+func comparePrivateAccessParity(ctx context.Context, db *sql.Tx, result *PrivateAccessParity) error {
 	const legacy = `SELECT kind,id,unconditional,CAST(owner AS TEXT) owner FROM live.resource_access_admission_owners WHERE ledger=2`
 	const projected = `SELECT kind,id,unconditional,CAST(owner AS TEXT) owner FROM main.ra_private_closure`
 	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM (`+legacy+`)),(SELECT count(*) FROM (`+projected+`)),

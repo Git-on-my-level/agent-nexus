@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode"
 
+	"agent-nexus-core/internal/resourceaccess"
+
 	"github.com/google/uuid"
 )
 
@@ -65,6 +67,15 @@ func noteServerFaultLogged(w http.ResponseWriter) {
 // writeInternalError logs the cause once and returns a generic 500. The client
 // message stays the public text; the error chain is server-side only.
 func writeInternalError(w http.ResponseWriter, r *http.Request, err error, publicMessage string) {
+	if errors.Is(err, resourceaccess.ErrPrivateAccessSettling) {
+		// A retired workspace refuses unsettled private-access reads and
+		// purges (fail closed) until its background scan drains.
+		const message = "the private access index is settling after a change; wait and retry the request"
+		emitServerFault(w, r, http.StatusServiceUnavailable, err, message)
+		w.Header().Set("Retry-After", "1")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": errorPayload("busy", message)})
+		return
+	}
 	emitServerFault(w, r, http.StatusInternalServerError, err, publicMessage)
 	writeJSON(w, http.StatusInternalServerError, map[string]any{
 		"error": errorPayload("internal_error", publicMessage),

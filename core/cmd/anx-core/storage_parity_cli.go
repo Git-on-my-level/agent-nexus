@@ -39,7 +39,7 @@ func runAccessIndexParityCLI(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "access-index verify-parity: %v\n", err)
 		if errors.Is(err, storage.ErrPrivateAccessParityMoved) {
-			return 4 // retryable: live writes raced the comparison
+			return 4 // retryable: the pinned live snapshot did not hold
 		}
 		return 1
 	}

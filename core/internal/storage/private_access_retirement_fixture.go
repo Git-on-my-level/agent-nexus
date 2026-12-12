@@ -12,7 +12,7 @@ func RetirePrivateAccessLegacyForTest(ctx context.Context, w *Workspace) (Privat
 		return PrivateAccessDropResult{}, err
 	}
 	defer tx.Rollback()
-	status, err := readPrivateAccessRetirementPrerequisites(ctx, tx, w.layout.RootDir)
+	status, err := readPrivateAccessRetirementPrerequisites(ctx, tx, w.layout.RootDir, true)
 	if err != nil {
 		return PrivateAccessDropResult{}, err
 	}

@@ -102,12 +102,13 @@ func runAccessIndexMaintenance(ctx context.Context, root, mode string, stdout io
 	if err != nil {
 		return err
 	}
-	db.Close()
-	retirement, err := storage.PlanPrivateAccessDrop(ctx, root, storage.PrivateAccessDropBundlePath(root), false)
+	// Status and set-mode stay O(1): the full-ledger parity diff and the
+	// classified plan belong to access-index plan and drop. set-mode has
+	// already committed, so this read only reports the state it left.
+	retirement, err := storage.ReadPrivateAccessRetirementStatus(ctx, db, root)
 	if err != nil {
 		return err
 	}
-	retirement.Plan = nil
 	return json.NewEncoder(stdout).Encode(struct {
 		auth.PrivateAccessIndexState
 		CompareNote string                                `json:"compare_note"`

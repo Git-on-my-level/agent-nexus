@@ -13,6 +13,7 @@ import (
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/blob"
 	"agent-nexus-core/internal/primitives"
+	"agent-nexus-core/internal/resourceaccess"
 
 	"github.com/google/uuid"
 )
@@ -253,5 +254,19 @@ func TestOutcomeUnknownLogsSanitizedChain(t *testing.T) {
 		if strings.Contains(logged, "super-secret-token") || strings.Contains(logged, "Bearer") || strings.Contains(logged, "omi-lanes") {
 			t.Fatalf("log leaked request material: %s", logged)
 		}
+	}
+}
+
+// A retired workspace refuses unsettled private-access reads fail closed; the
+// client sees a retryable busy 503, not an internal error.
+func TestWriteInternalErrorMapsPrivateAccessSettling(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/events", nil)
+	writeInternalError(rec, req, fmt.Errorf("list events: %w", resourceaccess.ErrPrivateAccessSettling), "failed to list events")
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "1" {
+		t.Fatalf("status=%d retry-after=%q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `"code":"busy"`) || !strings.Contains(body, "settling") {
+		t.Fatalf("body = %s", body)
 	}
 }

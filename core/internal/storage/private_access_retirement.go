@@ -24,7 +24,7 @@ var privateAccessRetainedLegacy = []string{"resource_access_atom_bodies", "resou
 const privateAccessRetirementJournal = `
 CREATE TABLE IF NOT EXISTS ra_private_retirement(
 	singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-	phase TEXT NOT NULL CHECK(phase IN ('fenced','draining','atoms','reclaim','complete')),
+	phase TEXT NOT NULL CHECK(phase IN ('draining','atoms','reclaim','complete')),
 	database_before INTEGER NOT NULL,
 	backup_id TEXT NOT NULL,
 	backup_sha256 TEXT NOT NULL,
@@ -200,7 +200,7 @@ func startPrivateAccessDropTx(ctx context.Context, tx *sql.Tx, proof PrivateAcce
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO ra_private_retirement
 (singleton,phase,database_before,backup_id,backup_sha256,backup_manifest_sha256,snapshot_sha256)
-VALUES(1,'fenced',?,?,?,?,?)`, databaseBytes, proof.ID, proof.SHA256, proof.ManifestSHA256, proof.SnapshotSHA256); err != nil {
+VALUES(1,'draining',?,?,?,?,?)`, databaseBytes, proof.ID, proof.SHA256, proof.ManifestSHA256, proof.SnapshotSHA256); err != nil {
 		return nil, err
 	}
 	// Triggers first: a view or table cannot be dropped while a trigger
@@ -252,7 +252,6 @@ VALUES(1,'fenced',?,?,?,?,?)`, databaseBytes, proof.ID, proof.SHA256, proof.Mani
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE ra_private_migration SET version=?;
-UPDATE ra_private_retirement SET phase='draining' WHERE singleton=1;
 UPDATE resource_access_epoch SET version=version+1 WHERE singleton=1;`, privateAccessRetirementVersion); err != nil {
 		return nil, err
 	}

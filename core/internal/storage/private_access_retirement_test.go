@@ -2,8 +2,8 @@ package storage
 
 import (
 	"context"
-	"strings"
 	"testing"
+	"time"
 )
 
 // retirementTestWorkspace is a settled independent workspace.
@@ -62,5 +62,36 @@ func TestPrivateAccessRetirementFenceClassifiesEveryObject(t *testing.T) {
 	if names != "resource_access_atom_bodies,resource_access_epoch" && names != "resource_access_epoch,resource_access_atom_bodies" {
 		t.Fatalf("remaining legacy tables: %s", names)
 	}
-	_ = strings.TrimSpace
+}
+
+// The admission ledger-1 worker thins tables the drop retires. On a retired
+// (or draining) workspace it must report done rather than loop on dropped
+// relations, even if its state table survives or is recreated.
+func TestAdmissionLedger1MaintenanceStopsOnRetiredWorkspace(t *testing.T) {
+	ctx := context.Background()
+	ws := retirementTestWorkspace(t)
+	fenceRetirement(t, ws)
+	for _, stage := range []string{"draining", "complete"} {
+		if stage == "complete" {
+			result, err := continuePrivateAccessRetirement(ctx, ws.DB(), ws.Layout().DatabasePath, defaultPrivateAccessDrain)
+			if err != nil || !result.Complete {
+				t.Fatalf("drop: %+v %v", result, err)
+			}
+		}
+		independentExec(t, ws.DB(), `DROP TABLE IF EXISTS `+admissionLedger1State+`;
+CREATE TABLE `+admissionLedger1State+`(phase INTEGER NOT NULL,k1,k2,k3,k4,k5,k6,k7,k8);
+INSERT INTO `+admissionLedger1State+`(phase) VALUES(0);
+DROP TABLE IF EXISTS resource_access_admission_links;`)
+		done, err := maintainAdmissionLedger1Batch(ctx, ws.DB())
+		if err != nil || !done {
+			t.Fatalf("%s: batch = %v, %v; want done", stage, done, err)
+		}
+		jobCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		start := time.Now()
+		RunAdmissionLedger1Maintenance(jobCtx, ws.DB(), func() { t.Errorf("%s: worker reported a failed batch", stage) })
+		cancel()
+		if elapsed := time.Since(start); elapsed > 3*time.Second {
+			t.Fatalf("%s: worker kept looping for %s", stage, elapsed)
+		}
+	}
 }

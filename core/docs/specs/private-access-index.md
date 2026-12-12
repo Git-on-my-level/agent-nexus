@@ -333,12 +333,14 @@ atoms) in the scratch file, sends SQLite temporary files to the same
 directory, and compares it with the legacy owners. It exits 3 on a mismatch
 and removes the scratch file when it finishes.
 
-The comparison reads the live database across many scratch transactions.
-It records SQLite's `data_version` and the database and WAL sizes and
-modification times before the scan and checks them after the comparison. Any
-live commit in between discards the result and exits 4 (retryable) rather
-than reporting a false mismatch; rerun when writes are quiet or with core
-stopped. Resumed scan pages use a plain key range (`k>?`), so SQLite seeks
+The run reads the live database from one pinned snapshot: prepare, scan and
+comparison share a single transaction. A live commit during the run cannot
+reach one side of the comparison only, and a WAL checkpoint cannot fail the
+run. Serving core keeps writing. Its checkpoints cannot pass the snapshot until
+the run ends, so the WAL grows by the writes made in the meantime. Inside the
+transaction, `data_version` is read before the scan and after the comparison,
+which proves that the snapshot held. If it ever moves, the run discards the
+result and exits 4; rerun it. Resumed scan pages use a plain key range (`k>?`), so SQLite seeks
 the rowid or primary key instead of rescanning each input per batch.
 
 ### Legacy retirement (journal 177)
@@ -406,11 +408,15 @@ interrupted drop is finished by running it again. Core refuses to start
 until it is complete.
 
 A retired workspace serves only the settled independent reader, and
-`set-mode` refuses `off` and `compare`. Without a legacy fallback, a pending
-scan no longer unsettles readers. The synchronous writer keeps the closure
-and direct matches current. A queued pass re-matches older sources against
-spellings that a newly reached vertex introduces, so until it drains such a
-source follows its stored matches. Recover from a bad drop by restoring
+`set-mode` refuses `off` and `compare`. A pending scan still unsettles
+readers. Examples are a queued re-match after a newly reached vertex (such as a
+thread gaining `pm_actor_id`) and a stage-0 rebuild that clears the closure.
+There is no legacy fallback, so unsettled reads fail closed with
+`ErrPrivateAccessSettling`, a retryable error. Purges are refused the same
+way until core's background scan drains. `access-index status` and `set-mode`
+read only singleton rows and `sqlite_schema` (`parity_checked:false`); the
+full owner-versus-closure diff runs only in `plan` and `drop`.
+Recover from a bad drop by restoring
 the pre-drop bundle.
 
 ## Running the offline oracle

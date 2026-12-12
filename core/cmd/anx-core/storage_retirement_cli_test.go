@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"agent-nexus-core/internal/storage"
+	"agent-nexus-core/internal/testutil/legacyaccessguard"
 )
 
 func TestStorageMaintenanceAccessIndexRetirementCommands(t *testing.T) {
+	legacyaccessguard.Install()
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "workspace")
 	ws, err := storage.InitializeWorkspace(ctx, root)
@@ -50,13 +52,29 @@ func TestStorageMaintenanceAccessIndexRetirementCommands(t *testing.T) {
 	run(0, "set-mode", "compare")
 	run(0, "prepare")
 	drain(ws.MaintainPrivateAccessBatch)
+	// status and set-mode stay O(1) on a large workspace: they never read
+	// the legacy ledger (the full parity diff belongs to plan and drop).
+	guard := legacyaccessguard.Enable(filepath.Join(root, "state.sqlite"))
 	run(0, "set-mode", "on")
-	out := run(3, "plan")
+	out := run(0, "status")
+	if denied := guard.Stop(); len(denied) != 0 {
+		t.Fatalf("status/set-mode read the legacy ledger: %v", denied)
+	}
+	var fast struct {
+		Retirement storage.PrivateAccessRetirementStatus `json:"retirement"`
+	}
+	if err := json.Unmarshal([]byte(out), &fast); err != nil {
+		t.Fatalf("status %s: %v", out, err)
+	}
+	if fast.Retirement.ParityChecked || fast.Retirement.Plan != nil || !fast.Retirement.Settled || fast.Retirement.LegacyRetired {
+		t.Fatalf("fast status = %+v", fast.Retirement)
+	}
+	out = run(3, "plan")
 	var plan storage.PrivateAccessRetirementStatus
 	if err := json.Unmarshal([]byte(out), &plan); err != nil {
 		t.Fatalf("plan %s: %v", out, err)
 	}
-	if !plan.Settled || len(plan.Plan) == 0 || len(plan.BlockedBy) != 1 || !strings.Contains(plan.BlockedBy[0], "pre-phase2 recovery pin") {
+	if !plan.Settled || !plan.ParityChecked || len(plan.Plan) == 0 || len(plan.BlockedBy) != 1 || !strings.Contains(plan.BlockedBy[0], "pre-phase2 recovery pin") {
 		t.Fatalf("plan = %+v", plan)
 	}
 	if err := ws.Close(); err != nil {
@@ -77,7 +95,7 @@ func TestStorageMaintenanceAccessIndexRetirementCommands(t *testing.T) {
 	if err := ws.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if out := run(0, "status"); !strings.Contains(out, `"retired":true`) || !strings.Contains(out, `"retirement_phase":"complete"`) {
+	if out := run(0, "status"); !strings.Contains(out, `"retired":true`) || !strings.Contains(out, `"retirement_phase":"complete"`) || !strings.Contains(out, `"legacy_retired":true`) {
 		t.Fatalf("retired status: %s", out)
 	}
 	if out := run(1, "set-mode", "off"); !strings.Contains(out, "retired") {

@@ -9,20 +9,28 @@ import (
 )
 
 // settledPrivateWrite reports whether the independent projection alone may
-// decide private ownership inside this write transaction.
-func settledPrivateWrite(ctx context.Context, tx *accessTx) bool {
+// decide private ownership inside this write transaction. A pending scan
+// (a queued re-match, or a stage-0 rebuild that has cleared the closure)
+// unsettles it, also once the legacy ledger is retired: a purge is
+// irreversible and must not miss a protected descendant the pass has yet
+// to reach. A retired workspace has no legacy path, so it refuses the purge
+// with ErrPrivateAccessSettling (retryable) until the scan drains.
+func settledPrivateWrite(ctx context.Context, tx *accessTx) (bool, error) {
 	var mode string
 	var settled bool
-	err := tx.QueryRowContext(ctx, resourceaccess.PrivateReadProofSQL).Scan(&mode, &settled)
-	if err == nil && settled {
-		return true
+	// A workspace without the projection (or its control row) keeps the
+	// legacy path; only the retired probe below can refuse.
+	if err := tx.QueryRowContext(ctx, resourceaccess.PrivateReadProofSQL).Scan(&mode, &settled); err == nil && settled {
+		return true, nil
 	}
-	// After the legacy ledger is retired the independent projection is the
-	// only one left, even while a scan is pending: its closure is maintained
-	// synchronously, and the legacy tombstone path no longer has tables.
 	var retired bool
-	err = tx.QueryRowContext(ctx, "SELECT "+resourceaccess.PrivateLegacyRetiredSQL).Scan(&retired)
-	return err == nil && retired
+	if err := tx.QueryRowContext(ctx, "SELECT "+resourceaccess.PrivateLegacyRetiredSQL).Scan(&retired); err != nil {
+		return false, err
+	}
+	if retired {
+		return false, resourceaccess.ErrPrivateAccessSettling
+	}
+	return false, nil
 }
 
 // preserveSettledPurgedAccess proves the protected descendants of a purged

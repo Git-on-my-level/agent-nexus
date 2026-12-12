@@ -32,6 +32,12 @@ var admissionLedger1Tables = []admissionLedger1Table{
 func maintainAdmissionLedger1Batch(ctx context.Context, db *sql.DB) (bool, error) {
 	ctx, finish := loopstats.Start(ctx, "admission_ledger1_retirement")
 	defer finish()
+	// The journal-177 drop retires the ledger this job thins (and its state
+	// table with it); from the first retirement phase there is nothing left
+	// to drain, matching the compact and stable access maintainers.
+	if phase, err := readPrivateAccessRetirementPhase(ctx, db); err != nil || phase != "" {
+		return err == nil, err
+	}
 	active, err := sqliteTableExists(ctx, db, admissionLedger1State)
 	if err != nil || !active {
 		return !active, err

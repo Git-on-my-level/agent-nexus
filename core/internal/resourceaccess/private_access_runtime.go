@@ -34,17 +34,17 @@ type PrivateReadProof struct {
 // PrivateReadProofSQL proves the reader state. Its two columns scan into
 // PrivateReadProof. Every reader derives settled from this one statement.
 //
-// Once the legacy ledger is retired (journal 177) there is no other reader to
-// fall back to, so a pending scan no longer unsettles the reader: the
-// synchronous writer keeps closure and direct matches current, and the scan
-// only re-matches older sources against newly reached spellings.
+// A pending scan always unsettles the reader, also after the legacy ledger is
+// retired (journal 177): a stage-0 rebuild clears the closure it would read,
+// and a new owner label queues a re-match of older referencing sources. A
+// retired workspace has no legacy reader to fall back to, so its unsettled
+// readers fail closed (ErrPrivateAccessSettling) until the scan drains.
 const PrivateReadProofSQL = `SELECT c.mode,c.mode='on' AND COALESCE(i.enabled,0)
 AND ` + PrivateScanSettledSQL + `
 FROM main.ra_private_control c LEFT JOIN main.ra_private_independent i ON i.singleton=1 WHERE c.singleton=1`
 
-// PrivateScanSettledSQL is the scan half of settled: no scan is pending, or
-// the legacy ledger is retired and the projection is the only reader left.
-const PrivateScanSettledSQL = `(NOT EXISTS(SELECT 1 FROM main.ra_private_pending_scan) OR (` + PrivateLegacyRetiredSQL + `))`
+// PrivateScanSettledSQL is the scan half of settled: no scan is pending.
+const PrivateScanSettledSQL = `NOT EXISTS(SELECT 1 FROM main.ra_private_pending_scan)`
 
 type privateAccessReadKey struct{}
 

@@ -23,21 +23,27 @@ func PrivateAccessDropBundlePath(root string) string {
 // PrivateAccessRetirementStatus is the stable access-index plan/status
 // document for the legacy ledger retirement.
 type PrivateAccessRetirementStatus struct {
-	JournalVersion     int      `json:"journal_version"`
-	Mode               string   `json:"mode"`
-	IndependentEnabled bool     `json:"independent_enabled"`
-	ScanPending        bool     `json:"scan_pending"`
-	Settled            bool     `json:"settled"`
-	ProvenanceComplete bool     `json:"provenance_complete"`
-	ParityMissing      int64    `json:"parity_missing"`
-	ParityExtra        int64    `json:"parity_extra"`
-	RecoveryPinned     bool     `json:"recovery_pinned"`
-	RecoveryPath       string   `json:"recovery_path"`
-	BundlePath         string   `json:"bundle_path"`
-	BundleVerified     bool     `json:"bundle_verified"`
-	Phase              string   `json:"retirement_phase,omitempty"`
-	Retired            bool     `json:"retired"`
-	BlockedBy          []string `json:"blocked_by,omitempty"`
+	JournalVersion     int    `json:"journal_version"`
+	Mode               string `json:"mode"`
+	IndependentEnabled bool   `json:"independent_enabled"`
+	ScanPending        bool   `json:"scan_pending"`
+	Settled            bool   `json:"settled"`
+	ProvenanceComplete bool   `json:"provenance_complete"`
+	// ParityChecked reports whether the full owner-vs-closure diff ran
+	// (plan and drop). status skips it: it scans the whole legacy ledger.
+	ParityChecked  bool   `json:"parity_checked"`
+	ParityMissing  int64  `json:"parity_missing"`
+	ParityExtra    int64  `json:"parity_extra"`
+	RecoveryPinned bool   `json:"recovery_pinned"`
+	RecoveryPath   string `json:"recovery_path"`
+	BundlePath     string `json:"bundle_path"`
+	BundleVerified bool   `json:"bundle_verified"`
+	Phase          string `json:"retirement_phase,omitempty"`
+	Retired        bool   `json:"retired"`
+	// LegacyRetired reports that the legacy edge ledger is physically gone
+	// (also true while a resumable drop is still draining other tables).
+	LegacyRetired bool     `json:"legacy_retired"`
+	BlockedBy     []string `json:"blocked_by,omitempty"`
 	// Plan lists every matched object with its classification.
 	Plan []PrivateAccessDropPlanEntry `json:"plan,omitempty"`
 }
@@ -53,8 +59,10 @@ type PrivateAccessDropPlanEntry struct {
 
 // readPrivateAccessRetirementPrerequisites checks everything drop needs
 // except the bundle, inside the caller's transaction. A complete or partly
-// run retirement reports its phase and no blockers.
-func readPrivateAccessRetirementPrerequisites(ctx context.Context, tx *sql.Tx, root string) (PrivateAccessRetirementStatus, error) {
+// run retirement reports its phase and no blockers. Only parity scans the
+// legacy ledger (O(ledger)); without it every probe is a singleton read or
+// a sqlite_schema lookup.
+func readPrivateAccessRetirementPrerequisites(ctx context.Context, tx *sql.Tx, root string, parity bool) (PrivateAccessRetirementStatus, error) {
 	status := PrivateAccessRetirementStatus{RecoveryPath: PrePhase2RecoveryPath(root)}
 	present, err := sqliteTableExists(ctx, tx, "ra_private_migration")
 	if err != nil {
@@ -73,6 +81,9 @@ func readPrivateAccessRetirementPrerequisites(ctx context.Context, tx *sql.Tx, r
 		return status, err
 	}
 	status.Retired = status.Phase == "complete"
+	if err := tx.QueryRowContext(ctx, "SELECT "+resourceaccess.PrivateLegacyRetiredSQL).Scan(&status.LegacyRetired); err != nil {
+		return status, err
+	}
 	if err := tx.QueryRowContext(ctx, `SELECT c.mode,COALESCE(i.enabled,0),EXISTS(SELECT 1 FROM ra_private_pending_scan)
 FROM ra_private_control c LEFT JOIN ra_private_independent i ON i.singleton=1 WHERE c.singleton=1`).
 		Scan(&status.Mode, &status.IndependentEnabled, &status.ScanPending); err != nil {
@@ -114,11 +125,15 @@ FROM ra_private_control c LEFT JOIN ra_private_independent i ON i.singleton=1 WH
 	if !status.RecoveryPinned {
 		block("no pre-phase2 recovery pin evidence at %s (run pin-recovery first)", status.RecoveryPath)
 	}
+	if !parity {
+		return status, nil
+	}
 	legacy, err := sqliteTableExists(ctx, tx, "resource_access_admission_owners")
 	if err != nil {
 		return status, err
 	}
 	if legacy && status.IndependentEnabled {
+		status.ParityChecked = true
 		const live = `SELECT kind,id,unconditional,CAST(owner AS TEXT) FROM resource_access_admission_owners WHERE ledger=2`
 		const projected = `SELECT kind,id,unconditional,CAST(owner AS TEXT) FROM ra_private_closure`
 		if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM (`+live+` EXCEPT `+projected+`)),(SELECT count(*) FROM (`+projected+` EXCEPT `+live+`))`).
@@ -152,7 +167,7 @@ func PlanPrivateAccessDrop(ctx context.Context, root, bundle string, verifyBundl
 		return PrivateAccessRetirementStatus{}, err
 	}
 	defer tx.Rollback()
-	status, err := readPrivateAccessRetirementPrerequisites(ctx, tx, root)
+	status, err := readPrivateAccessRetirementPrerequisites(ctx, tx, root, true)
 	if err != nil {
 		return status, err
 	}
@@ -170,6 +185,25 @@ func PlanPrivateAccessDrop(ctx context.Context, root, bundle string, verifyBundl
 		}
 	}
 	return status, nil
+}
+
+// ReadPrivateAccessRetirementStatus is the fast status document for
+// access-index status and set-mode: singleton rows, sqlite_schema and the
+// recovery pin only. It never runs the full-ledger parity diff or the
+// classified plan; those belong to plan and drop.
+func ReadPrivateAccessRetirementStatus(ctx context.Context, db *sql.DB, root string) (PrivateAccessRetirementStatus, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return PrivateAccessRetirementStatus{}, err
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return PrivateAccessRetirementStatus{}, err
+	}
+	defer tx.Rollback()
+	status, err := readPrivateAccessRetirementPrerequisites(ctx, tx, root, false)
+	status.BundlePath = PrivateAccessDropBundlePath(root)
+	return status, err
 }
 
 func planPrivateAccessDropObjects(ctx context.Context, tx *sql.Tx, status *PrivateAccessRetirementStatus) error {
@@ -253,7 +287,7 @@ func beginPrivateAccessDrop(ctx context.Context, db *sql.DB, root, bundle, path 
 		return err
 	}
 	defer tx.Rollback()
-	status, err := readPrivateAccessRetirementPrerequisites(ctx, tx, root)
+	status, err := readPrivateAccessRetirementPrerequisites(ctx, tx, root, true)
 	if err != nil {
 		return err
 	}
