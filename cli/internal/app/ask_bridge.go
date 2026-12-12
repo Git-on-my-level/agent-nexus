@@ -116,7 +116,17 @@ func (a *App) consumeRegisteredWakes(ctx context.Context, cfg config.Resolved, d
 		cursorName = "cursor-handoffs-v1"
 	}
 	cursorPath := filepath.Join(dir, cursorName)
-	cursor, _ := os.ReadFile(cursorPath)
+	quarantine := cursorPath + ".quarantine"
+	blocked, err := integrations.PrivateRead(quarantine)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	retries := 0
+reopen:
+	cursor, err := os.ReadFile(cursorPath)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	streamCtx, stopStream := context.WithTimeout(ctx, 30*time.Second)
 	defer stopStream()
 	resp, err := client.OpenStream(streamCtx, httpclient.RawRequest{Method: http.MethodGet, Path: streamPath, Headers: map[string]string{"Accept": "text/event-stream", "Last-Event-ID": strings.TrimSpace(string(cursor))}})
@@ -131,22 +141,55 @@ func (a *App) consumeRegisteredWakes(ctx context.Context, cfg config.Resolved, d
 	nextCursor := ""
 	for ctx.Err() == nil {
 		if nextCursor != "" {
-			if err = os.WriteFile(cursorPath, []byte(nextCursor), 0600); err != nil {
+			if err = integrations.PrivateWrite(cursorPath, []byte(nextCursor)); err != nil {
 				return err
 			}
 		}
 		ev, err := streaming.ReadEvent(reader)
+		if err != nil && len(blocked) > 0 {
+			return errors.New("wake notification quarantined: resync ended before replay")
+		}
 		if err != nil {
 			return err
+		}
+		if len(blocked) > 0 {
+			if ev.ID == "" {
+				continue
+			}
+			if ev.Type != "notification_receipt" || integrations.Digest(ev.ID) != string(blocked) {
+				return errors.New("wake notification quarantined: resync did not replay blocked event")
+			}
+		}
+		var data map[string]any
+		if ev.Type == "notification_receipt" {
+			if json.Unmarshal([]byte(ev.Data), &data) != nil || data == nil {
+				if ev.ID == "" {
+					continue
+				}
+				blocked = []byte(integrations.Digest(ev.ID))
+				fmt.Fprintf(a.Stderr, "anx bridge: notification decode failed event_hash=%.12s\n", blocked)
+				if err = integrations.PrivateWrite(quarantine, blocked); err != nil {
+					return err
+				}
+				if retries >= 2 {
+					return errors.New("wake notification quarantined after repeated decode failure; cursor retained")
+				}
+				retries++
+				resp.Body.Close()
+				stopStream()
+				goto reopen
+			}
+			if len(blocked) > 0 {
+				if err = os.Remove(quarantine); err != nil {
+					return err
+				}
+				blocked = nil
+			}
 		}
 		if ev.ID != "" {
 			nextCursor = ev.ID
 		}
 		if ev.Type != "notification_receipt" {
-			continue
-		}
-		var data map[string]any
-		if json.Unmarshal([]byte(ev.Data), &data) != nil {
 			continue
 		}
 		receipt := asMap(data["receipt"])

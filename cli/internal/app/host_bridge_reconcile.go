@@ -121,6 +121,7 @@ func (a *App) reconcileHostBridge(ctx context.Context, args []string, cfg config
 	now := a.clockNow()
 	rows := []map[string]any{}
 	reconciled, refused := 0, 0
+	pending := 0
 	for _, w := range reg.Workspaces {
 		if o.workspace != "" && o.workspace != w.ID && strings.TrimRight(aliases[o.workspace], "/") != w.BaseURL {
 			continue
@@ -154,6 +155,12 @@ func (a *App) reconcileHostBridge(ctx context.Context, args []string, cfg config
 					if s.receipt.RuntimePGID > 0 {
 						row["runtime_pgid"] = s.receipt.RuntimePGID
 					}
+					if s.receipt.State == "failed" {
+						pending++
+						row["action"] = "pending_failure_report"
+						rows = append(rows, row)
+						continue
+					}
 					if reason := runtimeReceiptBusy(s.receipt, live); reason != "" {
 						if !o.force {
 							row["action"], row["refused"] = "refused", reason
@@ -177,7 +184,7 @@ func (a *App) reconcileHostBridge(ctx context.Context, args []string, cfg config
 		}
 	}
 	data := map[string]any{"dry_run": !apply, "outcome": o.outcome, "receipts": rows, "reconciled": reconciled, "refused": refused}
-	if !apply && len(rows) > refused {
+	if !apply && len(rows) > refused+pending {
 		outcome := firstNonEmpty(o.outcome, "<completed|failed|discard>")
 		next := []string{"anx", "bridge", "reconcile"}
 		if o.as != "" {
@@ -204,7 +211,7 @@ type stuckRuntimeReceipt struct {
 }
 
 // stuckRuntimeReceipts lists receipts a crashed or interrupted wake left
-// executing or uncertain, oldest first. Settled receipts are not returned.
+// executing or uncertain, plus failures pending reporting, oldest first.
 func stuckRuntimeReceipts(namespace string) ([]stuckRuntimeReceipt, error) {
 	dir := filepath.Join(namespace, "runtime-receipts")
 	files, e := os.ReadDir(dir)
@@ -214,9 +221,7 @@ func stuckRuntimeReceipts(namespace string) ([]stuckRuntimeReceipt, error) {
 	if e != nil {
 		return nil, e
 	}
-	if len(files) > 10000 {
-		return nil, fmt.Errorf("runtime receipt capacity exceeded")
-	}
+	active := 0
 	out := []stuckRuntimeReceipt{}
 	for _, f := range files {
 		if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") {
@@ -224,6 +229,9 @@ func stuckRuntimeReceipts(namespace string) ([]stuckRuntimeReceipt, error) {
 		}
 		path := filepath.Join(dir, f.Name())
 		raw, e := integrations.PrivateRead(path)
+		if os.IsNotExist(e) {
+			continue
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -231,7 +239,14 @@ func stuckRuntimeReceipts(namespace string) ([]stuckRuntimeReceipt, error) {
 		if e = json.Unmarshal(raw, &r); e != nil {
 			return nil, e
 		}
-		if r.State != "executing" && r.State != "uncertain" {
+		if r.State == "acknowledged" {
+			continue
+		}
+		active++
+		if active > 10000 {
+			return nil, fmt.Errorf("runtime receipt capacity exceeded")
+		}
+		if r.State != "executing" && r.State != "uncertain" && r.State != "failed" {
 			continue
 		}
 		info, e := f.Info()

@@ -237,7 +237,15 @@ func (s *Server) handleToolsCall(ctx context.Context, req request) ([]byte, erro
 	result, err := s.executor.CallTool(ctx, ToolCallRequest{Tool: tool, Arguments: params.Arguments})
 	if err != nil {
 		code, dataCode := executorErrorCode(err)
-		return marshalResponse(response{JSONRPC: jsonRPCVersion, ID: req.ID, Error: rpcError(code, dataCode, err.Error(), map[string]any{"tool": params.Name, "command_id": tool.Metadata.CommandID})})
+		data := map[string]any{"tool": params.Name, "command_id": tool.Metadata.CommandID}
+		var rejection ToolError
+		if errors.As(err, &rejection) && rejection.Retryable != nil {
+			data["retryable"] = *rejection.Retryable
+			if rejection.WorkspaceCode != "" {
+				data["workspace_code"] = rejection.WorkspaceCode
+			}
+		}
+		return marshalResponse(response{JSONRPC: jsonRPCVersion, ID: req.ID, Error: rpcError(code, dataCode, err.Error(), data)})
 	}
 	if result.CommandID == "" {
 		result.CommandID = tool.Metadata.CommandID
@@ -310,9 +318,11 @@ func executorErrorCode(err error) (int, string) {
 }
 
 type ToolError struct {
-	Code        string
-	Message     string
-	JSONRPCCode int
+	WorkspaceCode string
+	Retryable     *bool
+	Code          string
+	Message       string
+	JSONRPCCode   int
 }
 
 func (e ToolError) Error() string {

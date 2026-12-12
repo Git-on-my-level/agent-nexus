@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -24,5 +26,29 @@ func TestInboxDeliveryRuntimeFailuresNeedHuman(t *testing.T) {
 		if out["state"] != "failed" || out["reason"] != want.reason || out["retryable"] != want.retryable || out["failure_reason"] != code {
 			t.Fatalf("%s: %#v", code, out)
 		}
+	}
+}
+
+type unavailableWakes struct{ inboxThreadStore }
+
+func (unavailableWakes) InboxThreadWakes(context.Context, []string) (map[string]primitives.AgentWakeup, error) {
+	return nil, errors.New("read failed")
+}
+
+func TestInboxDeliverySharedOwner(t *testing.T) {
+	st := primitives.InboxThreadState{ThreadID: "a", Mailbox: "waiting", OwnerAgentActorID: "agent"}
+	c := inboxSummaryContext{now: time.Now(), roster: inboxRoster{byActor: map[string]inboxAgent{"agent": {WakeState: "online", ActiveRun: map[string]any{"id": "other", "thread_id": "b"}}}}, wakes: map[string]primitives.AgentWakeup{
+		"a": {TargetActorID: "agent", WakeupID: "one", Status: "completed"},
+		"b": {TargetActorID: "agent", WakeupID: "two", Status: "claimed", ClaimedAt: time.Now().Format(time.RFC3339Nano)},
+	}}
+	for id, want := range map[string]string{"a": "idle", "b": "running", "c": "delivered"} {
+		st.ThreadID = id
+		if d := c.delivery(st).(map[string]any); d["state"] != want || d["run_id"] != "" {
+			t.Fatalf("%s: %v", id, d)
+		}
+	}
+	c.wakes, c.wakeErr = loadInboxThreadWakes(context.Background(), unavailableWakes{}, []primitives.InboxThreadState{st})
+	if d := c.delivery(st).(map[string]any); d["state"] != "queued" || d["reason"] != "Wake status unavailable" {
+		t.Fatal(d)
 	}
 }

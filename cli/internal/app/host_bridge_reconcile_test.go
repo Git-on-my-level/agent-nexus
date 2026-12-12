@@ -152,7 +152,8 @@ func TestBridgeReconcileRestoresResumeNamespace(t *testing.T) {
 	if checkRuntimeReceipts(dir) == nil {
 		t.Fatal("dispatch not fenced before reconcile")
 	}
-	for outcome, state := range map[string]string{"completed": "delivered", "failed": "failed", "discard": "acknowledged"} {
+	for _, outcome := range []string{"failed", "completed", "discard"} {
+		state := map[string]string{"completed": "delivered", "failed": "failed", "discard": "acknowledged"}[outcome]
 		f.receipt("ws-a/worker", "wake-stuck", runtimeWakeReceipt{State: "uncertain"})
 		out := f.run(0, "--as", "worker", "--workspace", "ws-a", "--yes", "--outcome", outcome)
 		if out["dry_run"] != false || out["reconciled"] != float64(1) || out["next"] != nil {
@@ -161,6 +162,12 @@ func TestBridgeReconcileRestoresResumeNamespace(t *testing.T) {
 		r := readReceipt(t, path)
 		if r.State != state || r.Wake != "wake-stuck" || r.PID != 0 || (outcome == "failed") != (r.Failure == runtimeFailedCode) {
 			t.Fatalf("%s receipt %+v", outcome, r)
+		}
+		if outcome == "failed" {
+			rows := asSlice(f.run(0, "--dry-run")["receipts"])
+			if len(rows) != 1 || asMap(rows[0])["action"] != "pending_failure_report" {
+				t.Fatalf("pending failure: %v", rows)
+			}
 		}
 		if check = inspectBridgeResumeCheck(dir, w, agent); check["ok"] != true || check["status"] != "ready" {
 			t.Fatalf("%s check %v", outcome, check)
