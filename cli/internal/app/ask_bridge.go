@@ -27,24 +27,14 @@ import (
 var errWakeStreamOpen = errors.New("wake stream open failed")
 
 func (a *App) consumeAskWakes(ctx context.Context, cfg config.Resolved, dir string, maxAttempts int, timeout time.Duration) error {
-	return a.consumeRegisteredWakes(ctx, cfg, []string{dir}, maxAttempts, timeout, true, nil, nil)
+	return a.consumeRegisteredWakes(ctx, cfg, []string{dir}, maxAttempts, timeout, true, nil, nil, nil)
 }
-func (a *App) consumeHostWakes(ctx context.Context, cfg config.Resolved, agent hostbridge.Agent, executors chan struct{}) error {
-	if len(agent.RegistryDirs) == 0 {
-		return fmt.Errorf("missing registered namespace")
-	}
-	// Both the host service and rollback executors use this namespace fence.
-	// A second consumer must never execute the same retained command concurrently.
-	unlock, err := lockResumeRoots(agent.RegistryDirs)
-	if err != nil {
-		return err
-	}
-	defer unlock()
+func (a *App) consumeFencedWakes(ctx context.Context, cfg config.Resolved, agent hostbridge.Agent, executors chan struct{}, admission runtimeAdmission) error {
 	runtime := agent.Runtime
 	if !agent.Jobs["wake"] {
 		runtime = nil
 	}
-	return a.consumeRegisteredWakes(ctx, cfg, agent.RegistryDirs, agent.Policy.MaxAttempts, agent.Policy.Timeout, agent.Jobs["answers"], runtime, executors)
+	return a.consumeRegisteredWakes(ctx, cfg, agent.RegistryDirs, agent.Policy.MaxAttempts, agent.Policy.Timeout, agent.Jobs["answers"], runtime, executors, admission)
 }
 func resumePaths(dirs []string) ([]string, error) {
 	paths := []string{}
@@ -64,7 +54,7 @@ func resumePaths(dirs []string) ([]string, error) {
 	}
 	return paths, nil
 }
-func (a *App) consumeRegisteredWakes(ctx context.Context, cfg config.Resolved, dirs []string, maxAttempts int, timeout time.Duration, answers bool, runtime *hostbridge.Runtime, executors chan struct{}) error {
+func (a *App) consumeRegisteredWakes(ctx context.Context, cfg config.Resolved, dirs []string, maxAttempts int, timeout time.Duration, answers bool, runtime *hostbridge.Runtime, executors chan struct{}, admission runtimeAdmission) error {
 	if len(dirs) == 0 {
 		return fmt.Errorf("missing registered namespace")
 	}
@@ -150,6 +140,11 @@ reopen:
 			return errors.New("wake notification quarantined: resync ended before replay")
 		}
 		if err != nil {
+			// Only normal stream expiry can reuse admission. In particular,
+			// deadlines from delivery must release the fence and recheck disk.
+			if admission != nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+				return nil
+			}
 			return err
 		}
 		if len(blocked) > 0 {
@@ -203,7 +198,10 @@ reopen:
 		instance := "answer-" + host.ID + "-" + filepath.Base(dir)
 		if !strings.HasPrefix(anyString(receipt["wakeup_id"]), "ask-delivery-") {
 			if runtime != nil {
-				if err = a.deliverRuntimeWake(ctx, cfg, dir, *runtime, receipt, executors, timeout); err != nil {
+				if err = admission.check(ctx, dir); err != nil {
+					return err
+				}
+				if err = a.deliverFencedRuntimeWake(ctx, cfg, dir, *runtime, receipt, executors, timeout, admission); err != nil {
 					return err
 				}
 			}

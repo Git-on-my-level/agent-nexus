@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -32,7 +31,7 @@ func init() {
 		Path:        "bridge reconcile",
 		Summary:     "Inspect and settle wake runtime receipts left executing or uncertain after an interrupted run.",
 		JSONShape:   "`dry_run`, `outcome`, `receipts`, `reconciled`, `refused`",
-		Composition: "Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews (no flags previews the whole host). --yes needs an explicit --outcome and a target (--as, --workspace or --wakeup-id) or --all: completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. An executing receipt is refused while its recorded runtime process (group) lives, or, when none was recorded, while its bridge process or namespace owner lives; --force settles it anyway once you have confirmed it is idle (PID reuse, a lost final receipt write). Verify the external outcome first; reconcile never re-runs a wake.",
+		Composition: "Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews (no flags previews the whole host). --yes needs an explicit --outcome and a target (--as, --workspace or --wakeup-id) or --all: completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. An executing receipt is refused while its recorded runtime process (group) lives, or, when none was recorded, while its bridge process or namespace owner lives. Stop the consumer with anx bridge stop before settling an executing handoff or using --force after confirming the wake is idle (PID reuse, a lost final receipt write). Verify the external outcome first; reconcile never re-runs a wake.",
 		Flags: []localHelperFlag{
 			{Name: "--as <agent>", Description: "Only receipts of this registered agent."},
 			{Name: "--workspace <id|alias>", Description: "Only receipts of this workspace ID or configured alias."},
@@ -41,7 +40,7 @@ func init() {
 			{Name: "--yes", Description: "Apply --outcome to every listed, settleable receipt; needs a target filter or --all."},
 			{Name: "--outcome <completed|failed|discard>", Description: "Verified outcome to record; required with --yes."},
 			{Name: "--all", Description: "With --yes, apply to every stuck receipt on this host."},
-			{Name: "--force", Description: "With --yes --outcome, settle receipts that still look running once confirmed idle."},
+			{Name: "--force", Description: "With --yes --outcome, stop the consumer first and confirm the wake is idle before overriding a busy check."},
 		},
 		Examples: []string{"anx bridge reconcile --as worker --dry-run", "anx bridge reconcile --as worker --workspace example --yes --outcome failed"},
 	})
@@ -172,7 +171,7 @@ func (a *App) reconcileHostBridge(ctx context.Context, args []string, cfg config
 					}
 					row["action"] = "would_" + firstNonEmpty(o.outcome, "settle")
 					if apply {
-						if err = settleRuntimeReceipt(s, o.outcome, now); err != nil {
+						if err = settleRuntimeReceipt(ctx, s, o.outcome, now); err != nil {
 							return nil, err
 						}
 						row["action"], row["new_state"] = o.outcome, bridgeReconcileOutcomes[o.outcome]
@@ -213,53 +212,31 @@ type stuckRuntimeReceipt struct {
 // stuckRuntimeReceipts lists receipts a crashed or interrupted wake left
 // executing or uncertain, plus failures pending reporting, oldest first.
 func stuckRuntimeReceipts(namespace string) ([]stuckRuntimeReceipt, error) {
-	dir := filepath.Join(namespace, "runtime-receipts")
-	files, e := os.ReadDir(dir)
-	if os.IsNotExist(e) {
-		return nil, nil
-	}
-	if e != nil {
-		return nil, e
-	}
-	active := 0
-	out := []stuckRuntimeReceipt{}
-	for _, f := range files {
-		if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") {
-			continue
-		}
-		path := filepath.Join(dir, f.Name())
-		raw, e := integrations.PrivateRead(path)
-		if os.IsNotExist(e) {
-			continue
-		}
-		if e != nil {
-			return nil, e
-		}
-		var r runtimeWakeReceipt
-		if e = json.Unmarshal(raw, &r); e != nil {
-			return nil, e
-		}
-		if r.State == "acknowledged" {
-			continue
-		}
-		active++
-		if active > 10000 {
-			return nil, fmt.Errorf("runtime receipt capacity exceeded")
-		}
+	var out []stuckRuntimeReceipt
+	err := walkRuntimeReceipts(namespace, func(path string, r runtimeWakeReceipt) error {
 		if r.State != "executing" && r.State != "uncertain" && r.State != "failed" {
-			continue
+			return nil
 		}
-		info, e := f.Info()
-		if e != nil {
-			return nil, e
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
 		}
 		out = append(out, stuckRuntimeReceipt{path: path, modified: info.ModTime(), receipt: r})
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].modified.Before(out[j].modified) })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].modified.Equal(out[j].modified) {
+			return out[i].path < out[j].path
+		}
+		return out[i].modified.Before(out[j].modified)
+	})
 	return out, nil
 }
 
-const reconcileBusyRemedy = "; wait for it to finish or stop the service with anx bridge stop, or once you have confirmed it is idle rerun with --yes --outcome <completed|failed|discard> --force"
+const reconcileBusyRemedy = "; wait for it to finish or stop the service with anx bridge stop, then confirm the wake is idle before rerunning with --yes --outcome <completed|failed|discard> --force"
 
 // runtimeReceiptBusy names why an executing receipt may still change.
 //   - A recorded runtime child decides: the wake runs while that process
@@ -295,7 +272,23 @@ func runtimeReceiptBusy(r runtimeWakeReceipt, live bool) string {
 
 // settleRuntimeReceipt archives the original receipt, then atomically
 // replaces it with the settled state.
-func settleRuntimeReceipt(s stuckRuntimeReceipt, outcome string, now time.Time) error {
+func settleRuntimeReceipt(ctx context.Context, s stuckRuntimeReceipt, outcome string, now time.Time) error {
+	// Legacy dispatchers can still finish a live command or convert an
+	// executing handoff to uncertain. In those cases --force cannot replace
+	// the common consumer fence with the newer receipt lock.
+	if s.receipt.State == "executing" && (strings.HasPrefix(s.receipt.Wake, "handoff-") || runtimeReceiptBusy(s.receipt, true) != "") {
+		dir := filepath.Dir(filepath.Dir(s.path))
+		release, err := lockResumeRoots([]string{dir})
+		if err != nil {
+			return fmt.Errorf("stop the namespace consumer with anx bridge stop before settling this execution: %w", err)
+		}
+		defer release()
+	}
+	unlock, err := lockRuntimeReceipt(ctx, s.path, s.receipt)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	archive := filepath.Join(filepath.Dir(s.path), "reconciled")
 	if e := os.MkdirAll(archive, 0700); e != nil {
 		return e

@@ -9936,7 +9936,7 @@ Local Help: bridge reconcile
 - Kind: `local helper`
 - Side effect class: `local_operational_write`
 - Summary: Inspect and settle wake runtime receipts left executing or uncertain after an interrupted run.
-- Composition: Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews (no flags previews the whole host). --yes needs an explicit --outcome and a target (--as, --workspace or --wakeup-id) or --all: completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. An executing receipt is refused while its recorded runtime process (group) lives, or, when none was recorded, while its bridge process or namespace owner lives; --force settles it anyway once you have confirmed it is idle (PID reuse, a lost final receipt write). Verify the external outcome first; reconcile never re-runs a wake.
+- Composition: Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews (no flags previews the whole host). --yes needs an explicit --outcome and a target (--as, --workspace or --wakeup-id) or --all: completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. An executing receipt is refused while its recorded runtime process (group) lives, or, when none was recorded, while its bridge process or namespace owner lives. Stop the consumer with anx bridge stop before settling an executing handoff or using --force after confirming the wake is idle (PID reuse, a lost final receipt write). Verify the external outcome first; reconcile never re-runs a wake.
 - JSON body: `dry_run`, `outcome`, `receipts`, `reconciled`, `refused`
 - Examples:
   - `anx bridge reconcile --as worker --dry-run`
@@ -9950,7 +9950,7 @@ Flags:
   --yes                        Apply --outcome to every listed, settleable receipt; needs a target filter or --all.
   --outcome <completed|failed|discard> Verified outcome to record; required with --yes.
   --all                        With --yes, apply to every stuck receipt on this host.
-  --force                      With --yes --outcome, settle receipts that still look running once confirmed idle.
+  --force                      With --yes --outcome, stop the consumer first and confirm the wake is idle before overriding a busy check.
 
 
 Global flags:
