@@ -55,6 +55,9 @@ func installAuthAuditAccessCleanup(ctx context.Context, tx *sql.Tx) error {
 // filter/auth_audit_events edges. The cursor and deleted rows commit together,
 // so an interrupted run resumes without skipping or redoing committed work.
 func (w *Workspace) MaintainAuthAuditAccessBatch(ctx context.Context) (bool, error) {
+	if retired, err := w.privateAccessLegacyRetired(ctx); err != nil || retired {
+		return retired, err
+	}
 	ctx, finish := loopstats.Start(ctx, "auth_audit_access")
 	defer finish()
 	return w.maintainAuthAuditAccessChunk(ctx, authAuditAccessBatchSize)

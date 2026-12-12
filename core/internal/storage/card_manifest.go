@@ -129,6 +129,9 @@ func artifactManifestPruneCondition(hasCardRevisions, hasDocumentRevisions bool)
 // whose manifest another rule changed (or whose content cannot be verified)
 // keeps its bytes without blocking the job.
 func (w *Workspace) MaintainCardManifestBatch(ctx context.Context) (bool, error) {
+	if retired, err := w.privateAccessLegacyRetired(ctx); err != nil || retired {
+		return retired, err
+	}
 	ctx, finish := loopstats.Start(ctx, "card_manifest")
 	defer finish()
 	return w.maintainCardManifestChunk(ctx, cardManifestBatch, cardManifestChunkBudget)

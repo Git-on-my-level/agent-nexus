@@ -14,7 +14,15 @@ func settledPrivateWrite(ctx context.Context, tx *accessTx) bool {
 	var mode string
 	var settled bool
 	err := tx.QueryRowContext(ctx, resourceaccess.PrivateReadProofSQL).Scan(&mode, &settled)
-	return err == nil && settled
+	if err == nil && settled {
+		return true
+	}
+	// After the legacy ledger is retired the independent projection is the
+	// only one left, even while a scan is pending: its closure is maintained
+	// synchronously, and the legacy tombstone path no longer has tables.
+	var retired bool
+	err = tx.QueryRowContext(ctx, resourceaccess.PrivateLegacyRetiredSQL).Scan(&retired)
+	return err == nil && retired
 }
 
 // preserveSettledPurgedAccess proves the protected descendants of a purged

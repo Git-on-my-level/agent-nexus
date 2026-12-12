@@ -26,15 +26,11 @@ func installBriefLoopFacts(ctx context.Context, tx *sql.Tx) error {
 			}
 		}
 	}
-	subject := func(prefix string) string {
-		return `substr(json_extract(` + prefix + `.payload_json,'$.subject_ref'),6)`
-	}
+	subject := briefLoopSubject
 	insertEdge := func(prefix string) string {
 		return `INSERT INTO resource_access_edges(source_kind,source_id,target_ref) SELECT 'brief_loop','loop-facts/'||` + subject(prefix) + `,'event:'||` + prefix + `.id WHERE ` + prefix + `.type='run_recorded' AND substr(json_extract(` + prefix + `.payload_json,'$.subject_ref'),1,5)='card:' ON CONFLICT DO NOTHING;`
 	}
-	dirty := func(prefix string) string {
-		return `INSERT INTO brief_dirty(card_id) SELECT ` + subject(prefix) + ` WHERE ` + prefix + `.type='run_recorded' AND substr(json_extract(` + prefix + `.payload_json,'$.subject_ref'),1,5)='card:' ON CONFLICT DO NOTHING;`
-	}
+	dirty := briefLoopDirty
 	clear := `DELETE FROM resource_access_edges WHERE source_kind='brief_loop' AND source_id='loop-facts/'||` + subject("OLD") + ` AND target_ref='event:'||OLD.id;`
 	for _, query := range []string{
 		`CREATE VIEW IF NOT EXISTS brief_loop_facts AS SELECT card_id,loop_facts_json facts_json,loop_valid_from valid_from,loop_valid_until valid_until FROM brief_initiatives WHERE loop_facts_json IS NOT NULL`,
@@ -51,6 +47,24 @@ func installBriefLoopFacts(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+func briefLoopSubject(prefix string) string {
+	return `substr(json_extract(` + prefix + `.payload_json,'$.subject_ref'),6)`
+}
+
+func briefLoopDirty(prefix string) string {
+	return `INSERT INTO brief_dirty(card_id) SELECT ` + briefLoopSubject(prefix) + ` WHERE ` + prefix + `.type='run_recorded' AND substr(json_extract(` + prefix + `.payload_json,'$.subject_ref'),1,5)='card:' ON CONFLICT DO NOTHING;`
+}
+
+// briefLoopIndependentTriggers keep only the brief_dirty queue once the
+// legacy ledger edge for the synthetic loop-facts vertex is retired.
+func briefLoopIndependentTriggers() map[string]string {
+	return map[string]string{
+		"brief_loop_event_insert": `CREATE TRIGGER brief_loop_event_insert AFTER INSERT ON events BEGIN ` + briefLoopDirty("NEW") + ` END`,
+		"brief_loop_event_update": `CREATE TRIGGER brief_loop_event_update AFTER UPDATE OF payload_json,refs_json,type,ts,archived_at,trashed_at ON events BEGIN ` + briefLoopDirty("OLD") + briefLoopDirty("NEW") + ` END`,
+		"brief_loop_event_delete": `CREATE TRIGGER brief_loop_event_delete AFTER DELETE ON events BEGIN ` + briefLoopDirty("OLD") + ` END`,
+	}
 }
 
 // Derived facts written before the incumbent rule must not serve candidate bests.

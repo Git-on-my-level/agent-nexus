@@ -1177,10 +1177,10 @@ func applyMigrations(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 		for _, m := range migrations {
-			if !appliedVersions[m.Version] || m.Verify == nil {
+			if !appliedVersions[m.Version] {
 				continue
 			}
-			if err := m.Verify(ctx, tx); err != nil {
+			if err := verifyRecordedMigration(ctx, tx, m); err != nil {
 				tx.Rollback()
 				return fmt.Errorf("recorded migration %d: %w", m.Version, err)
 			}

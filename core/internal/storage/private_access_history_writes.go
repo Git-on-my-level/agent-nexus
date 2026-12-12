@@ -23,10 +23,12 @@ func privateAccessSeriesAtoms(row, state string) string {
 }
 
 // Replace only Release A's own triggers when upgrading an early build.
+// The independent writer installs its own captures with its matcher programs.
 func upgradePrivateAccessHistoryTriggers(ctx context.Context, tx *sql.Tx) error {
 	var upgraded bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema
-WHERE name='ra_private_history_series_points_delete' AND instr(sql,?)>0)`, privateAccessRetainHistory).Scan(&upgraded); err != nil || upgraded {
+WHERE name='ra_private_history_series_points_delete' AND instr(sql,?)>0)
+OR EXISTS(SELECT 1 FROM ra_private_independent WHERE enabled=1)`, privateAccessRetainHistory).Scan(&upgraded); err != nil || upgraded {
 		return err
 	}
 	for _, trigger := range privateAccessHistoryTriggers() {
@@ -45,6 +47,28 @@ WHERE name='ra_private_history_series_points_delete' AND instr(sql,?)>0)`, priva
 // Capture outgoing contributors before losing their canonical values. The
 // released writer still determines the lifetime of the aggregate edge.
 func privateAccessHistoryTriggers() []string {
+	return privateAccessHistoryPrograms(retainPrivateAccessAtoms)
+}
+
+// privateAccessIndependentHistoryTriggers capture the same contributors from
+// the outgoing row itself rather than from the legacy edge ledger, so they
+// keep working once resource_access_edges is retired. Every extracted atom is
+// retained: an atom the legacy ledger never stored can only add a match.
+func privateAccessIndependentHistoryTriggers() []string {
+	// Series contributors are already retained by the independent series
+	// matcher (ra_private_match_series_*), so only revisions and pruned
+	// card manifests need a capture here.
+	var triggers []string
+	for _, trigger := range privateAccessHistoryPrograms(retainPrivateAccessAtomsIndependent) {
+		if !strings.HasPrefix(strings.Fields(trigger)[2], "ra_private_history_series_") {
+			triggers = append(triggers, trigger)
+		}
+	}
+	return triggers
+}
+
+func privateAccessHistoryPrograms(retain func(kind, id, atoms string) string) []string {
+	retainPrivateAccessAtoms := retain
 	var triggers []string
 	for _, series := range privateAccessSeriesSources {
 		capture := retainPrivateAccessAtoms("series", `json_array(OLD.series,OLD.labels)`, privateAccessSeriesAtoms("OLD", series.state))
@@ -97,4 +121,10 @@ FROM json_each(` + atoms + `) j CROSS JOIN resource_access_edges e
 WHERE e.source_kind='` + kind + `' AND e.source_id=` + id + `
 AND e.target_ref IN (j.value,` + resourceaccess.LongAtomSentinelSQL("j.value") + `)
 AND (e.ref_external=1 OR e.target_ref=j.value) ON CONFLICT DO NOTHING;`
+}
+
+func retainPrivateAccessAtomsIndependent(kind, id, atoms string) string {
+	return `INSERT INTO ra_private_provenance_atoms
+SELECT '` + kind + `',` + id + `,` + resourceaccess.LongAtomSentinelSQL("j.value") + `,CAST(j.value AS BLOB)
+FROM json_each(` + atoms + `) j WHERE j.value<>'' ON CONFLICT DO NOTHING;`
 }
