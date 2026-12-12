@@ -24,6 +24,43 @@ func privateAccessReplaceScanMatches(kind string) string {
 	return privateAccessReplaceMatchesWithQuery(kind, "?1", "1", privateAccessScanMatchQuery(kind, "CAST(?1 AS TEXT)"))
 }
 
+// privateAccessScanRevisionParents names revision tables whose parent key
+// repeats on every revision. The scan matcher for a parent-keyed input reads
+// all of the parent's revisions, so paging by rowid and matching the parent on
+// every page re-ran it once per page: a document with 4,503 revisions re-read
+// its whole history (and its artifacts' content refs) about 90 times per pass.
+// The scan emits each parent once, on its first revision. Triggers still
+// rebuild a parent on every revision write.
+var privateAccessScanRevisionParents = map[string][2]string{
+	"document_revisions": {"document_id", "idx_document_revisions_document_id_revision_number"},
+	"card_revisions":     {"card_id", "idx_card_revisions_card_id_revision_number"},
+}
+
+func privateAccessScanDedupsParent(table string, input privateAccessMatchInput) bool {
+	parent, ok := privateAccessScanRevisionParents[table]
+	return ok && input.key == parent[0] && input.sourceType == ""
+}
+
+// privateAccessScanFirstRevisionGuard keeps one row per parent: a covering
+// index seek for the parent's lowest revision number.
+func privateAccessScanFirstRevisionGuard(table string, input privateAccessMatchInput) string {
+	if !privateAccessScanDedupsParent(table, input) {
+		return ""
+	}
+	parent := privateAccessScanRevisionParents[table]
+	return " AND page.revision_number=(SELECT min(first.revision_number) FROM " + table + " first INDEXED BY " +
+		parent[1] + " WHERE first." + parent[0] + "=page." + parent[0] + ")"
+}
+
+// privateAccessScanSkipsInput drops the artifact half of document history
+// from the scan. Its key is the document of a revision that names the
+// artifact, so the document_revisions input of the same pass reaches that
+// document, and the history matcher reads every revision's artifact. The
+// artifacts trigger still rebuilds the history on an artifact write.
+func privateAccessScanSkipsInput(table string, input privateAccessMatchInput) bool {
+	return table == "artifacts" && input.key == "artifact_documents"
+}
+
 // A table that contributes only a structural edge for this input can rule
 // out unrelated rows before loading the child's canonical fields or history.
 // Each kind's own table still covers its canonical fields in the same pass.
@@ -36,7 +73,14 @@ func privateAccessScanContributorGuard(table string, input privateAccessMatchInp
 	var parents []string
 	for _, edge := range resourceaccess.StructuralOwnershipEdges {
 		if edge[1] == input.kind && edge[2] == table && edge[4] == input.key {
-			parents = append(parents, "EXISTS(SELECT 1 FROM ra_private_closure WHERE kind='"+edge[0]+"' AND id=CAST(page."+edge[3]+" AS TEXT))")
+			parent := "EXISTS(SELECT 1 FROM ra_private_closure WHERE kind='" + edge[0] + "' AND id=CAST(page." + edge[3] + " AS TEXT))"
+			if privateAccessScanDedupsParent(table, input) {
+				// Only the first revision is emitted, so any revision of
+				// the parent must admit it.
+				parent = "EXISTS(SELECT 1 FROM " + table + " sibling CROSS JOIN ra_private_closure c ON c.kind='" + edge[0] +
+					"' AND c.id=CAST(sibling." + edge[3] + " AS TEXT) WHERE sibling." + input.key + "=page." + input.key + ")"
+			}
+			parents = append(parents, parent)
 		}
 	}
 	switch input.kind {
