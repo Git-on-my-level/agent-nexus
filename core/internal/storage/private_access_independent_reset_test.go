@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"agent-nexus-core/internal/resourceaccess"
 )
 
 func independentEpoch(t *testing.T, ws *Workspace) int64 {
@@ -17,8 +19,10 @@ func independentEpoch(t *testing.T, ws *Workspace) int64 {
 
 func independentSettled(t *testing.T, ws *Workspace) bool {
 	t.Helper()
+	// The one shared definition readers prove before using the projection.
+	var mode string
 	var settled bool
-	if err := ws.DB().QueryRow(privateAccessIndependentSettledSQL).Scan(&settled); err != nil {
+	if err := ws.DB().QueryRow(resourceaccess.PrivateReadProofSQL).Scan(&mode, &settled); err != nil {
 		t.Fatal(err)
 	}
 	return settled

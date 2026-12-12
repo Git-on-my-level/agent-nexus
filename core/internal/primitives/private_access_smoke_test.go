@@ -3,6 +3,7 @@ package primitives
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -157,8 +158,8 @@ func TestPrivateAccessPostDropConsumerSmokeMatrix(t *testing.T) {
 	f := newPrivateAccessSmokeFixture(t)
 	f.prepareSmokeClones()
 	cases := append(privateAccessSmokeCases(), privateAccessSmokeWriteCases()...)
-	if len(cases) != 13 {
-		t.Fatalf("smoke matrix has %d cases, want 13", len(cases))
+	if len(cases) != 14 {
+		t.Fatalf("smoke matrix has %d cases, want 14", len(cases))
 	}
 	run := func() map[string]string {
 		results := map[string]string{}
@@ -182,6 +183,14 @@ func TestPrivateAccessPostDropConsumerSmokeMatrix(t *testing.T) {
 	golden := run()
 	if f.epoch() != goldenEpoch {
 		t.Fatalf("golden reads changed the access epoch: %d -> %d", goldenEpoch, f.epoch())
+	}
+	for actor, want := range map[string]string{
+		"owner":    `["thread allowed","card allowed","thread allowed"]`,
+		"stranger": `["thread denied","card denied","thread allowed"]`,
+	} {
+		if got := golden["S1 unpinned selector values as "+actor]; got != want {
+			t.Fatalf("selector golden for %s = %s, want %s", actor, got, want)
+		}
 	}
 	f.exec(`UPDATE ra_private_control SET mode='on'`)
 	// The reader switch is the only change between the two passes.
@@ -250,6 +259,22 @@ func privateAccessSmokeCases() []privateAccessSmokeCase {
 				rows, err := f.rows(ctx, `SELECT id FROM events WHERE id LIKE 'smoke-%' ORDER BY id`)
 				return []any{decisions, rows}, err
 			})
+		}},
+		{"S1", "unpinned selector values", func(ctx context.Context, f *privateAccessSmokeFixture) (any, error) {
+			// HTTP selectors are checked before any read snapshot is pinned;
+			// the check proves the reader inside its own read transaction.
+			if _, pinned := ctx.Value(pinnedDenialKey{}).(pinnedDenial); pinned {
+				return nil, fmt.Errorf("selector context is pinned")
+			}
+			var out []any
+			for _, value := range []string{"thread:" + f.privateThread, "card:" + f.privateCard, "thread:" + f.publicThread} {
+				err := f.store.CheckResourceValues(ctx, map[string]any{"thread_id": value})
+				if err != nil && !errors.Is(err, ErrNotFound) {
+					return nil, err
+				}
+				out = append(out, value[:strings.Index(value, ":")]+" "+map[bool]string{true: "allowed", false: "denied"}[err == nil])
+			}
+			return out, nil
 		}},
 		{"S1", "admission", func(ctx context.Context, f *privateAccessSmokeFixture) (any, error) {
 			var decisions []bool

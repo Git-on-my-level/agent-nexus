@@ -116,8 +116,8 @@ func TestPrivateAccessIndependentMatchesLegacy(t *testing.T) {
 		t.Fatalf("journal version %d, %v", version, err)
 	}
 	independentExec(t, ws.DB(), `UPDATE ra_private_control SET mode='on'`)
-	if err := ws.DB().QueryRow(privateAccessIndependentSettledSQL).Scan(&settled); err != nil || !settled {
-		t.Fatalf("drained independent writer is not settled: %v", err)
+	if settled = independentSettled(t, ws); !settled {
+		t.Fatal("drained independent writer is not settled")
 	}
 	for _, id := range []string{"in-thread", "typed", "prose", "chain", "manifest"} {
 		if !slices.Contains(independentRows(t, ws.DB(), independentClosureSQL), "event|"+id+"|owner|0") {

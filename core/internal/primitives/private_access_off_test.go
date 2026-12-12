@@ -52,7 +52,8 @@ VALUES('private-id','private project','now','owner','{"pm_actor_id":"owner"}')`)
 				}
 				var walk []testsql.ReadQuery
 				for _, read := range counter.Reads() {
-					if read.SQL != "SELECT mode FROM main.ra_private_control WHERE singleton=1" {
+					// The reader proof (formerly a bare mode read) is not a walk.
+					if read.SQL != "SELECT mode FROM main.ra_private_control WHERE singleton=1" && read.SQL != resourceaccess.PrivateReadProofSQL {
 						walk = append(walk, read)
 					}
 				}

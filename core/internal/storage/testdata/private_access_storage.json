@@ -347,7 +347,7 @@
     "../primitives/private_access_purge.go:settledPrivateWrite": "56051b7985652cd4284c7da27f026020a836a933932b4fd483c33d50efa7d8ee",
     "../primitives/private_access_reader.go:*Store:beginPrivateAccessRead": "7968923b8f79c798cc1dfa48f99ea6310df26a82516e8a2a95cb3172a89d3a60",
     "../primitives/private_access_reader.go:privateAccessReadContext": "ca51e85efc839c65783fcce75f1304eb3a86b53fc7eff5c7e5201fd9eb1e168b",
-    "../primitives/private_access_reader.go:privateAccessValuesAllowed": "dc497916bc296cadedf154b8cc6a9328e6161d374a516484b294b1a48b28249c",
+    "../primitives/private_access_reader.go:privateAccessValuesAllowed": "7a210238223c8422239472f4afe9b31effcb105b3379329168dd667422dd43cd",
     "../primitives/private_access_reader.go:readPrivateProof": "37c8334fd64bce3c2aaf9c788352164600558b866805fe6450c288352e6719a0",
     "../primitives/private_access_reader.go:settledPrivateProbe": "a0d6a863bd71345c65733ed3e8339cefad8fdf24a084442cde8fe7cbe77eb3ad",
     "../primitives/quota.go:*Store:GetMaintenanceWorkspaceUsageSummary": "1db55617376d9569044457730da5a4b2dae61b02af56372825c6549fea8866cd",

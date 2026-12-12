@@ -2,6 +2,7 @@ package primitives
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -177,6 +178,41 @@ func (f *privateAccessSmokeFixture) seriesCounts(ctx context.Context, s *Store) 
 	return out, nil
 }
 
+// smokeHandleReservation checks candidate handles through the shared
+// reservation. The golden pass hides the installed-writer marker inside a
+// rolled-back transaction, so it takes the legacy tombstone branch exactly as
+// a workspace before prepare does; the settled pass takes the projection
+// branch under the legacy-read guard.
+func (f *privateAccessSmokeFixture) smokeHandleReservation(ws *storage.Workspace, candidates []string) ([]bool, error) {
+	ctx := context.Background()
+	tx, err := ws.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if f.pass == smokeGoldenPass {
+		if _, err := tx.ExecContext(ctx, `DROP TRIGGER ra_private_independent_scan_epoch`); err != nil {
+			return nil, err
+		}
+	}
+	var independent bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='ra_private_independent_scan_epoch')`).Scan(&independent); err != nil {
+		return nil, err
+	}
+	if independent != (f.pass == smokeSettledPass) {
+		return nil, fmt.Errorf("%s pass would take the wrong tombstone branch", f.pass)
+	}
+	var out []bool
+	for _, candidate := range candidates {
+		free, err := handleCandidateAvailable(ctx, tx, "documents", "document", candidate)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, free)
+	}
+	return out, nil
+}
+
 func smokeStoreRows(ctx context.Context, s *Store, query string, args ...any) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -204,19 +240,25 @@ func privateAccessSmokeWriteCases() []privateAccessSmokeCase {
 			if err := f.ws.DB().QueryRow(`SELECT handle FROM documents WHERE id=?`, f.privateDoc).Scan(&handle); err != nil {
 				return nil, err
 			}
-			available, err := handleCandidateAvailable(ctx, s.db, "documents", "document", handle)
+			reserved, err := f.smokeHandleReservation(ws, []string{handle, "smoke-free-handle"})
 			if err != nil {
 				return nil, err
 			}
+			// Golden reads the legacy tombstone ledger; settled reads the
+			// projection copy under the guard. Each copy records its own trash
+			// event, so event ids are normalized.
+			relation := "ra_private_provenance_tombstones"
+			if f.pass == smokeGoldenPass {
+				relation = "resource_access_tombstones"
+			}
 			tombstones, err := smokeStoreRows(context.Background(), NewTestStore(ws.DB(), ""),
-				// Each copy records its own trash event, so event ids differ.
 				`SELECT CASE WHEN kind='event' THEN 'event '||(ref=id)||' '||owner
-				 ELSE kind||' '||id||' '||ref||' '||owner END FROM ra_private_provenance_tombstones ORDER BY 1`)
+				 ELSE kind||' '||id||' '||ref||' '||owner END FROM `+relation+` ORDER BY 1`)
 			if err != nil {
 				return nil, err
 			}
 			events, err := smokeStoreRows(ctx, s, `SELECT id FROM events WHERE id LIKE 'smoke-%' ORDER BY id`)
-			return []any{available, tombstones, events}, err
+			return []any{reserved, tombstones, events}, err
 		}},
 		{"S4", "live series, adapter deletion and optional PM", func(ctx context.Context, f *privateAccessSmokeFixture) (any, error) {
 			return f.seriesCounts(ctx, f.cloneStore("series"))

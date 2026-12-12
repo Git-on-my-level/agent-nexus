@@ -336,17 +336,21 @@ func privateAccessValuesAllowed(ctx context.Context, q queryRower, scope AccessS
 	const atomInput = "(SELECT atoms FROM _anx_private_input)"
 	cte := "_anx_private_input(atoms) AS (VALUES(?))"
 	proof := pinnedPrivateRead(ctx, q, scope)
+	if _, inTx := q.(*sql.Tx); proof.mode == "" && (candidate || inTx) {
+		// An unpinned selector proves the reader in this read transaction with
+		// the one shared definition, so a settled check never compiles the
+		// legacy admission candidate CTE.
+		var err error
+		if proof, err = readPrivateProof(ctx, q); err != nil {
+			return false, err
+		}
+	}
 	if proof.settled {
 		var allowed bool
 		err := q.QueryRowContext(ctx, "WITH "+cte+" SELECT "+settledPrivateRead.privateAccessCleanAtoms(scope, atomInput), atoms).Scan(&allowed)
 		return allowed, err
 	}
 	mode := proof.mode
-	if _, inTx := q.(*sql.Tx); mode == "" && (candidate || inTx) {
-		if err := q.QueryRowContext(ctx, resourceaccess.PrivateAccessModeSQL).Scan(&mode); err != nil {
-			return false, err
-		}
-	}
 	var legacy string
 	if candidate {
 		if mode == "off" {

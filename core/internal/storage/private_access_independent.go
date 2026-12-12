@@ -198,8 +198,3 @@ END`,
 	}
 	return append(programs, privateAccessIdentityChangeTriggers()...)
 }
-
-// privateAccessIndependentSettled reports whether readers may use the
-// projection alone: mode on, the independent writer enabled and no scan.
-const privateAccessIndependentSettledSQL = `SELECT c.mode='on' AND i.enabled AND NOT EXISTS(SELECT 1 FROM ra_private_pending_scan)
-FROM ra_private_control c CROSS JOIN ra_private_independent i WHERE c.singleton=1 AND i.singleton=1`
