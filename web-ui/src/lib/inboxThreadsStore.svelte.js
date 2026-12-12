@@ -17,6 +17,7 @@ import {
   splitRowKey,
 } from "./inboxThreadModel.js";
 import { createDetailPrefetcher } from "./inboxDetailPrefetch.js";
+import { createDetailRetry } from "./inboxDetailRetry.js";
 import { createInboxListCache, listQueryKey } from "./inboxListCache.js";
 import { InboxPickerRoster } from "./inboxPickerRoster.svelte.js";
 import { createInboxActions } from "./inboxThreadActions.js";
@@ -50,6 +51,8 @@ export class InboxThreadsStore {
   details = $state({});
   detailError = $state("");
   detailLoading = $state(false);
+  /** A cached workspace's thread read failed transiently; retrying. */
+  detailRetrying = $state(false);
 
   /** A row kept in place after it left the mailbox, so nothing jumps. */
   ghost = $state(null);
@@ -98,6 +101,7 @@ export class InboxThreadsStore {
   #detailAbort = null;
   #listSeq = 0;
   #roster = new InboxPickerRoster(this);
+  #retry = createDetailRetry({ onRetrying: (v) => (this.detailRetrying = v) });
   #detailGeneration = new Map();
   #denials = new Map();
   #writes = 0;
@@ -388,6 +392,8 @@ export class InboxThreadsStore {
     this.#detailAbort?.abort();
     const abort = new AbortController();
     this.#detailAbort = abort;
+    const stale = () =>
+      abort.signal.aborted || generation !== this.#detailGeneration.get(key);
     if (!quiet) {
       this.detailLoading = !this.details[key];
       this.detailError = "";
@@ -397,21 +403,17 @@ export class InboxThreadsStore {
       const get = () => client.get(threadId, { signal: abort.signal });
       const warming = this.#prefetch.claim(key);
       const detail = await (warming ? warming.catch(get) : get());
-      if (
-        abort.signal.aborted ||
-        generation !== this.#detailGeneration.get(key)
-      )
-        return;
+      if (stale()) return;
       this.applyDetail(key, detail);
       this.#prefetch.mark(key);
+      this.#retry.succeeded(key);
       this.detailError = "";
       return detail;
     } catch (error) {
-      if (
-        abort.signal.aborted ||
-        generation !== this.#detailGeneration.get(key)
-      )
-        return;
+      if (stale()) return;
+      const { source } = this.perWorkspace[splitRowKey(key).workspaceKey] ?? {};
+      const run = () => this.selectedKey === key && this.loadDetail(key);
+      if (this.#retry.failed(key, error, { source, run })) return;
       this.deny(key, error);
       if (!quiet || !this.details[key])
         this.detailError = error?.message || "This thread could not be loaded.";
@@ -468,6 +470,7 @@ export class InboxThreadsStore {
     this.#listSeq++;
     this.#listAbort?.abort();
     this.#detailAbort?.abort();
+    this.#retry.stop();
     this.loading = this.detailLoading = this.loaded = false;
     this.selectedKey = "";
     this.reading = false;
@@ -651,6 +654,7 @@ export class InboxThreadsStore {
   }
 
   select(key, { push = true, confirmed = false } = {}) {
+    this.#retry.keepOnly(key);
     if (!key) {
       this.#detailAbort?.abort();
       this.selectedKey = "";
@@ -701,18 +705,13 @@ export class InboxThreadsStore {
 
   next() {
     const key = nextRowKey(this.visibleRows, this.selectedKey, this.mailbox);
-    this.ghost = null;
-    this.banner = null;
-    if (key) this.select(key);
-    else this.select("");
+    this.ghost = this.banner = null;
+    this.select(key || "");
   }
 
   resetView() {
-    this.ghost = null;
-    this.banner = null;
-    this.zeroNote = null;
-    this.drawer = false;
-    this.railOpen = false;
+    this.ghost = this.banner = this.zeroNote = null;
+    this.drawer = this.railOpen = false;
   }
 
   setMailbox(mailbox, { autoSelect = false } = {}) {

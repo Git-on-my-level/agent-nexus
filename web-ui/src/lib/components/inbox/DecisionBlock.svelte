@@ -52,6 +52,7 @@
    *   optionsEl?: HTMLElement | null,
    *   showHost?: boolean,
    *   subject?: string,
+   *   peers?: Map<string, string> | null,
    * }}
    */
   let {
@@ -66,6 +67,8 @@
     showHost = true,
     /** The thread's subject; a title that only repeats it is not drawn. */
     subject = "",
+    /** Host labels from `compactHostLabels`, so bylines stay distinct. */
+    peers = null,
   } = $props();
 
   const who = $derived(parseAgentIdentity(entry.actor ?? {}));
@@ -156,7 +159,7 @@
     >
     <span class="byline-who" translate="no" title={who.full}>{who.name}</span>
     {#if showHost && who.host}<span class="byline-host"
-        ><HostTag host={who.host} display={who.hostLabel} /></span
+        ><HostTag host={who.host} display={who.hostLabel} {peers} /></span
       >{/if}
     <span class="byline-what">{verb}</span>
     <time datetime={entry.created_at}>{stampTime(entry.created_at, now)}</time>

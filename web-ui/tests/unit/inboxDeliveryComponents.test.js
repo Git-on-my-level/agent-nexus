@@ -79,7 +79,7 @@ describe("DeliveryNotice", () => {
 
     // Same name on another host: the hand-off says which one.
     await fireEvent.click(
-      view.getByRole("button", { name: "Hand to claude (box-b)" }),
+      view.getByRole("button", { name: "Hand to claude on box-b" }),
     );
     expect(h.actions.reroute).toHaveBeenCalledWith(claudeB.id, row.key);
 
@@ -203,11 +203,12 @@ describe("ThreadComposer", () => {
       context: h.context,
     });
     expect(
-      view.getByRole("button", { name: "Switch to claude (box-b)" }),
+      view.getByRole("button", { name: "Switch to claude on box-b" }),
     ).toBeTruthy();
     expect(view.container.textContent).toMatch(
-      /claude on box-a\s*has no live wake target/,
+      /claude on box-a\s*can’t be woken right now\. It will\s+see your reply at its next check-in\./,
     );
+    expect(view.container.textContent).not.toMatch(/no live wake target/);
     expect(view.queryByRole("button", { name: "Switch to claude" })).toBeNull();
   });
 });

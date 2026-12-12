@@ -103,6 +103,7 @@
       };
     },
     watch: href("/watch"),
+    access: href("/access"),
     nav: [
       { label: "Watch", href: href("/watch"), icon: "eye", tour: "watch" },
       {

@@ -7,6 +7,7 @@
 
 import {
   ambiguousNames,
+  compactHost,
   parseAgentIdentity,
   shortHost,
 } from "./agentIdentity.js";
@@ -92,7 +93,7 @@ export function presenceOf(agent) {
 }
 
 /**
- * The full display (`claude on omi-control-01`). Kept for back-compat with
+ * The full display (`claude on build-node-01`). Kept for back-compat with
  * legacy @mention matching and search; visual surfaces use `agentLabel`.
  */
 export function agentName(agent) {
@@ -340,16 +341,38 @@ function failedWait(delivery, owner, name, host) {
   };
 }
 
-/**
- * Button label for choosing `agent` over `current`: the bare name, plus the
- * host when the name alone would not tell them apart (`claude (box-b)`).
- */
-export function agentChoiceLabel(agent, current = null, agents = []) {
-  const id = parseAgentIdentity(agent ?? {});
+/** An agent's compact host label (`dev-workstation`), or "". */
+export function agentHostLabel(agent, peers = null) {
+  const { host } = parseAgentIdentity(agent ?? {});
+  return host
+    ? (peers?.get(host) ?? compactHost(host, agent?.host_display))
+    : "";
+}
+
+/** Whether choosing `agent` needs its host to tell it from another one. */
+export function nameClashes(agent, current = null, agents = []) {
+  const { name } = parseAgentIdentity(agent ?? {});
   const same = (a) =>
-    a && a.id !== agent?.id && parseAgentIdentity(a).name === id.name;
-  const clash = same(current) || (agents ?? []).some(same);
-  return clash && id.hostLabel ? `${id.name} (${id.hostLabel})` : id.name;
+    a && a.id !== agent?.id && parseAgentIdentity(a).name === name;
+  return same(current) || (agents ?? []).some(same);
+}
+
+/**
+ * Label for choosing `agent` over `current`: the bare name, plus the compact
+ * host when the name alone would not tell them apart (`claude on
+ * dev-workstation`).
+ */
+export function agentChoiceLabel(
+  agent,
+  current = null,
+  agents = [],
+  peers = null,
+) {
+  const { name } = parseAgentIdentity(agent ?? {});
+  const host = agentHostLabel(agent, peers);
+  return nameClashes(agent, current, agents) && host
+    ? `${name} on ${host}`
+    : name;
 }
 
 /** The single highest-priority cue for an Inbox row, or null. */
@@ -601,7 +624,7 @@ function mentions(body, token) {
 
 /**
  * Agent ids @mentioned in text, excluding `exceptId`. Matches the inserted
- * handle (`@claude`, or `@claude.omi-control-01` when the name repeats
+ * handle (`@claude`, or `@claude.build-node-01` when the name repeats
  * across hosts), the server handle, or the legacy `@full display`.
  */
 export function mentionedAgentIds(body, agents, exceptId = "") {
@@ -690,10 +713,9 @@ export function echoesSubject(heading, subject) {
 }
 
 /** In-place confirmation after a reply or pick lands. */
-export function deliveredCopy(agent) {
-  const id = parseAgentIdentity(agent ?? {});
-  const name = id.name;
-  const host = id.hostLabel;
+export function deliveredCopy(agent, peers = null) {
+  const name = parseAgentIdentity(agent ?? {}).name;
+  const host = agentHostLabel(agent, peers);
   const on = host ? ` on ${host}` : "";
   if (agent?.wake_state === "offline")
     return {
@@ -706,6 +728,23 @@ export function deliveredCopy(agent) {
       tone: "",
     };
   return { text: `Sent to ${name}${on}. Moved to Waiting.`, tone: "" };
+}
+
+/**
+ * A workspace's state word and tooltip for the rail, as its source reports
+ * them (`state_label`, `state_title`). A cached read with no word of its own
+ * reads as plain "cached"; a live one has none.
+ *
+ * @param {any} info the workspace's `perWorkspace` entry
+ * @returns {{ label: string, title: string }}
+ */
+export function workspaceStateLabel(info) {
+  const label = text(info?.state_label);
+  const title = text(info?.state_title);
+  if (label) return { label, title };
+  if (info?.source === "cached")
+    return { label: "cached", title: title || "Showing last known threads" };
+  return { label: "", title: "" };
 }
 
 /** Next row after `currentKey` that still belongs in `mailbox`, wrapping once. */

@@ -614,7 +614,7 @@ export function startWorkspaceSessionMaintenance({ intervalMs = 60_000 } = {}) {
 }
 
 // Cross-tab notifications carry no credentials. Server cookie scoping remains
-// authoritative even if a tab is asleep or misses a notification.
+// authoritative even if a tab is suspended or misses a notification.
 let sessionEpoch = 0;
 export const getSessionEpoch = () => sessionEpoch;
 let accountChannel;

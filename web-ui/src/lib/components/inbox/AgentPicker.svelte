@@ -8,13 +8,16 @@
     pickerGroups,
     searchNote,
   } from "$lib/agentPickerModel.js";
-  import { ambiguousNames, parseAgentIdentity } from "$lib/agentIdentity.js";
+  import { compactHostLabels, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { PRESENCE, presenceOf } from "$lib/inboxThreadModel.js";
+  import { inboxContext } from "./inboxContext.js";
 
   /**
    * The compact agent picker: one 32px row per agent (dot · short name ·
-   * quiet host tag), online first, offline folded into one row, a filter
-   * once the roster is long, and an honest note when the server capped it.
+   * trailing note · right-aligned host tag), online first with one machine's
+   * agents together, a long "Checks in later" folded after five, offline
+   * folded into one row, a filter once the roster is long, and an honest
+   * note when the server capped it.
    * Past the cap (`truncated`), typing also searches the whole roster on the
    * server through `search` after a short pause.
    *
@@ -79,6 +82,8 @@
     };
   });
   let showOffline = $state(false);
+  let showLater = $state(false);
+  const accessHref = inboxContext()?.links?.access ?? "";
   let filterEl = $state(null);
   let root = $state(null);
 
@@ -88,6 +93,7 @@
       pinnedId: selectedId,
       ownerId,
       showOffline,
+      showLater,
       total: hits ? null : total,
     }),
   );
@@ -104,19 +110,19 @@
   );
   const mentionRows = $derived.by(() => {
     if (mode !== "mention") return [];
-    const ambiguous = ambiguousNames(agents);
     return ids
       .map((id) => agents.find((a) => a.id === id))
       .filter(Boolean)
-      .map((a) => {
-        const id = parseAgentIdentity(a);
-        return {
-          agent: a,
-          ...id,
-          strong: ambiguous.has(id.name.toLowerCase()),
-        };
-      });
+      .map((a) => ({
+        agent: a,
+        ...parseAgentIdentity(a),
+        hostDisplay: String(a?.host_display ?? ""),
+        strong: true,
+      }));
   });
+  const mentionPeers = $derived(
+    mode === "mention" ? compactHostLabels(agents) : null,
+  );
 
   function title(row) {
     const p = presenceOf(row.agent).label;
@@ -128,6 +134,14 @@
       event.preventDefault();
       const first = model.visible[0];
       if (first) onPick(first.id);
+    } else if (event.key === "ArrowDown") {
+      const first = root?.querySelector(".picker-row");
+      if (!first) return;
+      event.preventDefault();
+      // The enclosing menu also steps focus on ArrowDown; stop it here so one
+      // press lands on the first row, not the second.
+      event.stopPropagation();
+      first.focus();
     }
   }
 
@@ -143,7 +157,7 @@
   });
 </script>
 
-{#snippet agentRow(row, checked, active, mention)}
+{#snippet agentRow(row, checked, active, mention, peers)}
   <button
     class="menu-item picker-row"
     class:is-active={active}
@@ -157,18 +171,23 @@
   >
     <i class="dot {presenceOf(row.agent).dot}" aria-hidden="true"></i>
     <span class="picker-name" translate="no">{row.name}</span>
-    {#if row.host}<HostTag
-        host={row.host}
-        display={row.hostLabel}
-        strong={row.strong}
-      />{/if}
     <span class="picker-trail">
       {#if row.agent?.active_run}<span class="picker-working">working</span
         >{:else if !row.host && presenceOf(row.agent) === PRESENCE.online_webhook}<span
           class="picker-transport">webhook</span
         >{/if}
-      {#if checked}<Icon name="check" class="is-check" />{/if}
     </span>
+    <span class="picker-host"
+      >{#if row.host}<HostTag
+          host={row.host}
+          display={row.hostDisplay}
+          {peers}
+          strong
+        />{/if}</span
+    >
+    <span class="picker-check"
+      >{#if checked}<Icon name="check" class="is-check" />{/if}</span
+    >
   </button>
 {/snippet}
 
@@ -177,7 +196,7 @@
     <div class="menu-label">Loop someone in</div>
     <div class="picker-body">
       {#each mentionRows as row, i (row.id)}
-        {@render agentRow(row, false, i === activeIndex, true)}
+        {@render agentRow(row, false, i === activeIndex, true, mentionPeers)}
       {/each}
     </div>
   {:else}
@@ -200,7 +219,7 @@
       {/if}
     </div>
     <div class="picker-body">
-      {#each model.groups as group (group.id)}
+      {#each model.groups as group, gi (group.id)}
         {#if group.id === "offline" && group.collapsed}
           <div class="menu-sep"></div>
           <button
@@ -210,25 +229,49 @@
             onclick={() => (showOffline = true)}
           >
             <i class="dot is-off" aria-hidden="true"></i>
-            <span class="picker-name">Offline · {group.rows.length}</span>
+            <span class="picker-name">Offline · {group.count}</span>
             <Icon name="chevR" />
           </button>
         {:else}
           {#if group.label}<div class="picker-group">
-              {group.label}{#if group.id === "offline"}
-                · {group.rows.length}{/if}
+              {group.label} · {group.count}
             </div>{/if}
           {#each group.rows as row (row.id)}
-            {@render agentRow(row, row.id === selectedId, false, false)}
+            {@render agentRow(
+              row,
+              row.id === selectedId,
+              false,
+              false,
+              model.peers,
+            )}
           {/each}
+          {#if group.more}
+            <button
+              class="menu-item picker-fold picker-more"
+              type="button"
+              aria-expanded="false"
+              onclick={() => (showLater = true)}
+            >
+              <span aria-hidden="true"></span>
+              <span class="picker-name">Show {group.more} more</span>
+              <Icon name="chevR" />
+            </button>
+          {/if}
+          {#if group.id === "lead" && model.groups.length > gi + 1}
+            <div class="menu-sep picker-lead-sep"></div>
+          {/if}
         {/if}
       {:else}
         <p class="picker-empty">
-          {searching && !hits
-            ? "Searching…"
-            : q
-              ? `No agent matches “${q}”.`
-              : "No agents yet."}
+          {#if searching && !hits}
+            Searching…
+          {:else if q}
+            {`No agent matches “${q}”.`}
+          {:else}
+            {"No agents yet."}
+            {#if accessHref}<a href={accessHref}>Connect one in Access.</a
+              >{:else}Connect one in Access.{/if}
+          {/if}
         </p>
       {/each}
     </div>

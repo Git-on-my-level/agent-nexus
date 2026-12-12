@@ -1,6 +1,10 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { parseAgentIdentity, shortHost } from "$lib/agentIdentity.js";
+  import {
+    compactHostLabels,
+    parseAgentIdentity,
+    shortHost,
+  } from "$lib/agentIdentity.js";
   import {
     agentLabel,
     lastHumanMessage,
@@ -50,6 +54,14 @@
       entries
         .filter((e) => e.actor && e.actor.kind !== "human")
         .map((e) => e.actor.id),
+    ),
+  );
+  // One label set for every byline, so two hosts never read the same.
+  const peers = $derived(
+    compactHostLabels(
+      entries
+        .map((e) => e.actor)
+        .filter((a) => a && a.kind !== "human" && a.kind !== "system"),
     ),
   );
   const showHost = (actor) =>
@@ -126,6 +138,7 @@
         {...slugs}
         what={sameTurn(entry, shown[i + 1]) ? proposalVerb(shown[i + 1]) : ""}
         showHost={showHost(entry.actor)}
+        {peers}
         subject={entry.id && entry.id === firstMessageId
           ? (detail?.thread?.subject ?? row.subject ?? "")
           : ""}
@@ -141,6 +154,7 @@
         {...slugs}
         continued={i > 0 && sameTurn(shown[i - 1], entry)}
         showHost={showHost(entry.actor)}
+        {peers}
         subject={detail?.thread?.subject ?? row.subject ?? ""}
         decision={decisions.get(entry.id) ?? null}
         bind:optionsEl

@@ -2,7 +2,7 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import { durableDraft } from "$lib/actions/durableDraft.js";
   import HostTag from "$lib/components/page/HostTag.svelte";
-  import { parseAgentIdentity } from "$lib/agentIdentity.js";
+  import { compactHostLabels, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { presenceOf } from "$lib/inboxThreadModel.js";
   import InboxModal from "./InboxModal.svelte";
   import { inboxContext } from "./inboxContext.js";
@@ -41,6 +41,7 @@
   );
   const wsLabel = $derived(store.workspace(workspaceKey)?.label ?? "");
   const chosen = $derived(agents.find((a) => a.id === toActorId) ?? null);
+  const peers = $derived(compactHostLabels(agents));
   const chosenId = $derived(chosen ? parseAgentIdentity(chosen) : null);
   const fallbackName = $derived(
     parseAgentIdentity(agents.find((a) => a.id === fallback) ?? {}).name,
@@ -178,7 +179,8 @@
             <span class="picker-name" translate="no">{chosenId.name}</span>
             {#if chosenId.host}<HostTag
                 host={chosenId.host}
-                display={chosenId.hostLabel}
+                display={chosen.host_display}
+                {peers}
               />{/if}
           {:else}
             <span class="placeholder"

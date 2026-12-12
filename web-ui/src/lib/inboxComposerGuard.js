@@ -1,4 +1,8 @@
-import { parseAgentIdentity } from "$lib/agentIdentity.js";
+import {
+  compactHost,
+  compactHostLabels,
+  parseAgentIdentity,
+} from "$lib/agentIdentity.js";
 
 /**
  * Who a reply goes to must never change behind the reader's back.
@@ -113,9 +117,13 @@ export function forgetOwners() {
 export function rerouteGuardCopy(from, to) {
   const old = parseAgentIdentity(from ?? {});
   const next = parseAgentIdentity(to ?? {});
-  const clash = old.name === next.name && old.hostLabel !== next.hostLabel;
-  const label = (id) =>
-    clash && id.hostLabel ? `${id.name} (${id.hostLabel})` : id.name;
+  const clash = old.name === next.name && old.host !== next.host;
+  // Compact host labels, grown apart so the two hosts never read the same.
+  const hosts = compactHostLabels([from ?? {}, to ?? {}]);
+  const label = (id) => {
+    const host = hosts.get(id.host) || id.hostLabel;
+    return clash && host ? `${id.name} (${host})` : id.name;
+  };
   return {
     text: `Thread owner changed to ${label(next)}. Your draft still goes to ${label(old)}.`,
     keep: `Keep ${label(old)}`,
@@ -135,7 +143,11 @@ export function destinationSummary(recipient, { workspace = "" } = {}) {
   const parts = [];
   if (text(workspace)) parts.push({ kind: "workspace", text: text(workspace) });
   if (who.name) parts.push({ kind: "actor", text: who.name });
-  if (who.hostLabel) parts.push({ kind: "host", text: who.hostLabel });
+  if (who.host)
+    parts.push({
+      kind: "host",
+      text: compactHost(who.host, recipient?.host_display) || who.hostLabel,
+    });
   const label = parts.map((p) => p.text).join(" · ");
   const ws = text(workspace);
   return {

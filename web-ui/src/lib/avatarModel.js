@@ -3,13 +3,15 @@
  * OSS-safe — lives in $lib; hosted/ may import this module.
  */
 
-const AVATAR_PALETTE = [
-  { bg: "bg-accent-soft", fg: "text-accent-text" },
-  { bg: "bg-ok-soft", fg: "text-ok-text" },
-  { bg: "bg-warn-soft", fg: "text-warn-text" },
-  { bg: "bg-danger-soft", fg: "text-danger-text" },
-  { bg: "bg-panel-hover", fg: "text-fg" },
-];
+/**
+ * Eight neutral identity tints (`.avatar-tint-N` in app.css), built from the
+ * workspace hues. Status colours (warn, danger) never tint a face: a red
+ * avatar reads as an alert.
+ */
+const AVATAR_PALETTE = Array.from({ length: 8 }, (_, i) => ({
+  bg: `avatar-tint-${i + 1}`,
+  fg: "",
+}));
 
 /** @param {unknown} input */
 export function hashSeed(input) {

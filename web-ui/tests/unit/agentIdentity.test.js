@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   agentLabel,
   ambiguousNames,
+  hostHue,
   mentionHandle,
   parseAgentIdentity,
   shortHost,
@@ -12,16 +13,18 @@ describe("parseAgentIdentity", () => {
     expect(
       parseAgentIdentity({
         id: "actor:c1",
-        display: "claude on omi-control-01",
-        host: "omi-control-01",
+        display: "claude on build-node-01",
+        host: "build-node-01",
       }),
     ).toEqual({
       id: "actor:c1",
       name: "claude",
-      host: "omi-control-01",
-      hostLabel: "omi-control-01",
-      full: "claude on omi-control-01",
-      handle: "claude.omi-control-01",
+      host: "build-node-01",
+      hostLabel: "build-node-01",
+      hostKind: "server",
+      hostHue: hostHue("build-node-01"),
+      full: "claude on build-node-01",
+      handle: "claude.build-node-01",
     });
     // A display that merely ends in "on <something else>" keeps its words.
     expect(
@@ -40,8 +43,8 @@ describe("parseAgentIdentity", () => {
   });
 
   it("splits a byline whose payload lost its host", () => {
-    const id = parseAgentIdentity({ display: "hermes on omi-control-01" });
-    expect([id.name, id.host]).toEqual(["hermes", "omi-control-01"]);
+    const id = parseAgentIdentity({ display: "hermes on build-node-01" });
+    expect([id.name, id.host]).toEqual(["hermes", "build-node-01"]);
   });
 
   it("never splits a person's or the system's name", () => {
@@ -82,7 +85,7 @@ describe("shortHost", () => {
     expect(shortHost("box.local")).toBe("box");
     expect(shortHost("build.tail1234.ts.net")).toBe("build");
     expect(shortHost("api.example.com")).toBe("api");
-    expect(shortHost("omi-control-01")).toBe("omi-control-01");
+    expect(shortHost("build-node-01")).toBe("build-node-01");
     expect(shortHost("")).toBe("");
   });
 
