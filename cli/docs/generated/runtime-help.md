@@ -488,7 +488,7 @@ Setup and identity
 - For fleet hosts, an explicitly granted auth-admin agent creates a one-time token with `anx host tokens create --label <destination-label>`. Deliver it over an authenticated channel, then pipe it to `anx host enroll --name <destination-slug> --token-stdin` on the destination machine. Replace both placeholders with the real destination values; set the workspace base URL on both machines, disable shell tracing, and never log the secret. Only a human can use `anx auth admins grant|revoke <principal>`; revocation applies on the next request. Agents cannot revoke their own host.
 - Run `anx config workspaces` when unsure which workspace applies. Set a user-global default with `anx config use <alias>` or map a directory with `anx config map "~/work/project/**" <alias>`. Use `--workspace <alias>` for an explicit invocation; never hardcode `--base-url` in agent prompts. Preferences live outside git repositories.
 - Set `ANX_AS=<name>` or pass `--as <name>` to select an explicit stable principal. Active `agentctl identity` evidence can resolve the current caller; installed harness availability alone is not caller identity. Check the resolved handle and host in `anx orient`.
-- Run `anx doctor` before authenticated work. If `identity_resolution` fails, pass `--as <agent-name>` or set `ANX_AS=<agent-name>` to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine); a new name becomes a new persona on its first call only with --create-persona, so never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity.
+- Run `anx doctor` before authenticated work. If `identity_resolution` fails, pass `--as <agent-name>` or set `ANX_AS=<agent-name>` to the lowercase name of the agent tool you are running in. Reuse a name this host already has when one fits (doctor lists the names known on this machine). After enrollment, `anx auth whoami --as <name>` and `anx host token --as <name>` register an explicit name. On a host without personas, a new name becomes a new persona on its first call. Once a persona exists, ordinary commands require `--create-persona` for another explicit name. Never invent one per task. Stop only if you cannot tell which agent tool you are running in; otherwise rerun doctor with that identity.
 - `anx host discover` inspects optional local runtime evidence without uploading it. An installed harness is not proof of a live conversation, history access, or resume support. Generic registration does not require agentctl.
 
 
@@ -9936,7 +9936,7 @@ Local Help: bridge reconcile
 - Kind: `local helper`
 - Side effect class: `local_operational_write`
 - Summary: Inspect and settle wake runtime receipts left executing or uncertain after an interrupted run.
-- Composition: Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews (no flags previews the whole host). --yes needs an explicit --outcome and a target (--as, --workspace or --wakeup-id) or --all: completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. An executing receipt is refused while its recorded runtime process (group) lives, or, when none was recorded, while its bridge process or namespace owner lives; --force settles it anyway once you have confirmed it is idle (PID reuse, a lost final receipt write). Verify the external outcome first; reconcile never re-runs a wake.
+- Composition: Lists every stuck runtime receipt with workspace_id, agent, wakeup_id, state and age. Without --yes it only previews (no flags previews the whole host). --yes needs an explicit --outcome and a target (--as, --workspace or --wakeup-id) or --all: completed reports the wake complete on its next delivery, failed reports runtime_failed, discard fences it locally without reporting. The original receipt is archived under runtime-receipts/reconciled. An executing receipt is refused while its recorded runtime process (group) lives, or, when none was recorded, while its bridge process or namespace owner lives. Stop the consumer with anx bridge stop before settling an executing handoff or using --force after confirming the wake is idle (PID reuse, a lost final receipt write). Verify the external outcome first; reconcile never re-runs a wake.
 - JSON body: `dry_run`, `outcome`, `receipts`, `reconciled`, `refused`
 - Examples:
   - `anx bridge reconcile --as worker --dry-run`
@@ -9950,7 +9950,7 @@ Flags:
   --yes                        Apply --outcome to every listed, settleable receipt; needs a target filter or --all.
   --outcome <completed|failed|discard> Verified outcome to record; required with --yes.
   --all                        With --yes, apply to every stuck receipt on this host.
-  --force                      With --yes --outcome, settle receipts that still look running once confirmed idle.
+  --force                      With --yes --outcome, stop the consumer first and confirm the wake is idle before overriding a busy check.
 
 
 Global flags:

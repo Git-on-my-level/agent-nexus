@@ -10,7 +10,6 @@
   "core/internal/primitives/watch_trends.go": 908,
   "core/internal/server/stream_handlers.go": 959,
   "core/internal/storage/migrations.go": 1238,
-  "mcp/executor/executor.go": 892,
   "web-ui/scripts/game-dev-studio-seed-data.mjs": 1016,
   "web-ui/scripts/qa-capture.mjs": 926,
   "web-ui/scripts/qa-visual.mjs": 2215,

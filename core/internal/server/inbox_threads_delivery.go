@@ -1,5 +1,5 @@
 // Inbox delivery projection: what the owner agent of a waiting thread is
-// doing right now, from the roster's live run and the thread's latest wake.
+// doing right now, from the thread's latest wake. Actor-wide activity has no thread identity.
 
 package server
 
@@ -23,10 +23,10 @@ type inboxThreadWakeStore interface {
 
 // loadInboxThreadWakes reads the latest owner wake for the page's waiting
 // threads in one query; a store without wakes yields none.
-func loadInboxThreadWakes(ctx context.Context, store inboxThreadStore, threads []primitives.InboxThreadState) map[string]primitives.AgentWakeup {
+func loadInboxThreadWakes(ctx context.Context, store inboxThreadStore, threads []primitives.InboxThreadState) (map[string]primitives.AgentWakeup, error) {
 	wakes, ok := store.(inboxThreadWakeStore)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	ids := []string{}
 	for _, st := range threads {
@@ -35,13 +35,9 @@ func loadInboxThreadWakes(ctx context.Context, store inboxThreadStore, threads [
 		}
 	}
 	if len(ids) == 0 {
-		return nil
+		return nil, nil
 	}
-	out, err := wakes.InboxThreadWakes(ctx, ids)
-	if err != nil {
-		return nil
-	}
-	return out
+	return wakes.InboxThreadWakes(ctx, ids)
 }
 
 func inboxDelivery(st primitives.InboxThreadState, roster inboxRoster, wake *primitives.AgentWakeup, now time.Time) any {
@@ -78,9 +74,6 @@ func inboxDelivery(st primitives.InboxThreadState, roster inboxRoster, wake *pri
 			return retry("failed", reason, inboxTime(wake.FailedAt))
 		}
 		return retry("failed", firstNonEmptyString(wake.FailureReason, "Delivery failed"), inboxTime(wake.FailedAt))
-	case ok && agent.ActiveRun != nil:
-		out["state"], out["run_id"], out["started_at"] = "running", agent.ActiveRun["id"], agent.ActiveRun["started_at"]
-		return out
 	case status == primitives.AgentWakeupStatusClaimed:
 		claimed, err := time.Parse(time.RFC3339Nano, wake.ClaimedAt)
 		if err != nil {

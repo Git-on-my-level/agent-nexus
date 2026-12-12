@@ -275,6 +275,7 @@ type inboxSummaryContext struct {
 	parents      map[string]string
 	subjects     map[string]primitives.InboxSubjectCard
 	moot         map[string]primitives.PossiblyMoot
+	wakeErr      error
 	wakes        map[string]primitives.AgentWakeup
 	now          time.Time
 }
@@ -306,7 +307,7 @@ func newInboxSummaryContext(ctx context.Context, opts handlerOptions, store inbo
 		c.subjects = m
 	}
 	c.moot = inboxThreadDecisionMoot(ctx, opts, threads)
-	c.wakes = loadInboxThreadWakes(ctx, store, threads)
+	c.wakes, c.wakeErr = loadInboxThreadWakes(ctx, store, threads)
 	return c
 }
 
@@ -368,7 +369,12 @@ func (c inboxSummaryContext) delivery(st primitives.InboxThreadState) any {
 	if w, ok := c.wakes[st.ThreadID]; ok {
 		wake = &w
 	}
-	return inboxDelivery(st, c.roster, wake, c.now)
+	delivery := inboxDelivery(st, c.roster, wake, c.now)
+	if c.wakeErr != nil && delivery != nil {
+		out := delivery.(map[string]any)
+		out["state"], out["reason"] = "queued", "Wake status unavailable"
+	}
+	return delivery
 }
 
 // inboxTimelineEntries turns timeline rows into typed entries. Proposal status
