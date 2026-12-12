@@ -34,6 +34,21 @@ func CardUpdateManifestRefsSQL(prefix string) string {
 		")='" + CardUpdateManifestSetPrefix + "' THEN NULL ELSE " + prefix + "refs_json END"
 }
 
+// EventAccessColumnSQL selects an event column's authority. The card update
+// manifest fits the exact atom graph even when the event is a legacy row
+// without a root. Every writer of event edges, including the private matcher,
+// must use this selection so a raw column cannot disagree with its manifest.
+func EventAccessColumnSQL(prefix, column string) string {
+	switch column {
+	case "refs_json":
+		return CardUpdateManifestRefsSQL(prefix)
+	case "payload_json":
+		return "CASE WHEN " + prefix + "card_update_manifest IS NOT NULL THEN json_array(" + prefix +
+			"card_update_manifest) ELSE " + ManifestColumnSQL(prefix, column) + " END"
+	}
+	return ManifestColumnSQL(prefix, column)
+}
+
 var EventOwnershipSource = OwnershipSource{Table: "events", Kind: "event", ID: "id", Columns: []string{"refs_json", "payload_json", "trash_reason"}}
 
 var OwnershipSources = []OwnershipSource{

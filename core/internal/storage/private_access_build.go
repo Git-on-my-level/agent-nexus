@@ -28,6 +28,17 @@ func (w *Workspace) maintainPrivateAccessScan(ctx context.Context, limit int) (b
 		return false, err
 	}
 	defer cleanup()
+	var independent bool
+	if err := tx.QueryRowContext(ctx, `SELECT enabled FROM ra_private_independent WHERE singleton=1`).Scan(&independent); err != nil {
+		return false, err
+	}
+	if independent {
+		done, err := scanPrivateAccessIndependent(ctx, tx, limit)
+		if err != nil {
+			return false, fmt.Errorf("independent private access scan: %w", err)
+		}
+		return done, tx.Commit()
+	}
 	var phase int
 	var cursor [4]any
 	err = tx.QueryRowContext(ctx, `SELECT phase,last_kind,last_id,last_unconditional,last_owner FROM ra_private_pending_scan`).

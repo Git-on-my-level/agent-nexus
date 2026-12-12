@@ -12,6 +12,16 @@ const privateAccessRetainHistory = `(EXISTS(SELECT 1 FROM ra_private_roots)
 OR EXISTS(SELECT 1 FROM ra_private_closure)
 OR NOT EXISTS(SELECT 1 FROM ra_private_migration WHERE phase=3))`
 
+var privateAccessSeriesSources = []struct{ table, state string }{
+	{"series_points", "state"},
+	{"series_daily", "last_state"},
+	{"series_live_daily", "last_state"},
+}
+
+func privateAccessSeriesAtoms(row, state string) string {
+	return resourceaccess.ReferenceSQLAtoms("json_array(json("+row+".labels),"+row+"."+state+")", true)
+}
+
 // Replace only Release A's own triggers when upgrading an early build.
 func upgradePrivateAccessHistoryTriggers(ctx context.Context, tx *sql.Tx) error {
 	var upgraded bool
@@ -36,13 +46,8 @@ WHERE name='ra_private_history_series_points_delete' AND instr(sql,?)>0)`, priva
 // released writer still determines the lifetime of the aggregate edge.
 func privateAccessHistoryTriggers() []string {
 	var triggers []string
-	for _, series := range []struct{ table, state string }{
-		{"series_points", "state"},
-		{"series_daily", "last_state"},
-		{"series_live_daily", "last_state"},
-	} {
-		value := `json_array(json(OLD.labels),OLD.` + series.state + `)`
-		capture := retainPrivateAccessAtoms("series", `json_array(OLD.series,OLD.labels)`, resourceaccess.ReferenceSQLAtoms(value, true))
+	for _, series := range privateAccessSeriesSources {
+		capture := retainPrivateAccessAtoms("series", `json_array(OLD.series,OLD.labels)`, privateAccessSeriesAtoms("OLD", series.state))
 		for _, change := range []struct{ op, guard string }{
 			{"DELETE", ""},
 			{"UPDATE OF series,labels," + series.state,
