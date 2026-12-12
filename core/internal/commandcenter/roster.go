@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,24 +47,30 @@ func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args 
 		suffix = " LIMIT ?"
 		args = append(args, limit)
 	}
-	rows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, `SELECT a.id,a.username,a.actor_id,a.metadata_json,
+	return s.readAgents(ctx, agentSelect+" FROM agents a"+agentJoins+agentWhere+filter+" ORDER BY "+order+suffix, args, nil)
+}
+
+const agentSelect = `SELECT a.id,a.username,a.actor_id,a.metadata_json,
 		COALESCE(x.display_name,a.username),COALESCE(a.revoked_at,''),
 		COALESCE(ha.name,''),COALESCE(ha.identity_kind,''),
 		COALESCE(h.id,''),COALESCE(h.slug,''),COALESCE(h.display_name,''),
 		CASE WHEN bj.actor_id IS NOT NULL THEN COALESCE(bp.last_seen_at,'') ELSE '' END,CASE WHEN bj.enabled=1 AND bj.ready=1 THEN COALESCE(bp.expires_at,'') ELSE '' END,
 		COALESCE(h.revoked_at,''),CASE WHEN hx.name IS NULL THEN 0 ELSE 1 END,
 		COALESCE(ha.archived_at,''),COALESCE(ha.archived_reason,''),
-		COALESCE((SELECT MAX(t.created_at) FROM auth_access_tokens t WHERE t.agent_id=a.id),''),
-		`+webhookOnlineSQL+`
-		FROM agents a
+		COALESCE((SELECT MAX(t.created_at) FROM auth_access_tokens t WHERE t.agent_id=a.id),'') AS used,
+		` + webhookOnlineSQL + ` AS hook`
+const agentJoins = `
 		LEFT JOIN actors x ON x.id=a.actor_id
 		LEFT JOIN host_agents ha ON ha.agent_id=a.id
 		LEFT JOIN hosts h ON h.id=ha.host_id
         LEFT JOIN host_bridge_presence bp ON bp.host_id=h.id
         LEFT JOIN host_bridge_jobs bj ON bj.host_id=h.id AND bj.actor_id=a.actor_id AND bj.kind='wake'
 		LEFT JOIN host_exclusions hx ON hx.host_id=ha.host_id AND hx.name=ha.name
-		WHERE COALESCE(json_extract(a.metadata_json,'$.principal_kind'),'agent')='agent'`+filter+`
-		ORDER BY `+order+suffix, args...)
+		`
+const agentWhere = ` WHERE COALESCE(json_extract(a.metadata_json,'$.principal_kind'),'agent')='agent'`
+
+func (s SQLIdentities) readAgents(ctx context.Context, query string, args []any, live *[]liveSignal) ([]Identity, error) {
+	rows, e := resourceaccess.NewDB(s.DB).QueryContext(ctx, query, args...)
 	if e != nil {
 		return nil, e
 	}
@@ -73,9 +80,14 @@ func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args 
 		var v Identity
 		var meta, hostRevoked string
 		var excluded int
-		if e = rows.Scan(&v.AgentID, &v.Handle, &v.ActorID, &meta, &v.DisplayName, &v.RevokedAt,
+		dest := []any{&v.AgentID, &v.Handle, &v.ActorID, &meta, &v.DisplayName, &v.RevokedAt,
 			&v.Name, &v.Kind, &v.HostID, &v.HostSlug, &v.HostDisplay, &v.BridgeCheckedInAt, &v.BridgeExpiresAt,
-			&hostRevoked, &excluded, &v.ArchivedAt, &v.ArchivedReason, &v.LastUsedAt, &v.WebhookOnline); e != nil {
+			&hostRevoked, &excluded, &v.ArchivedAt, &v.ArchivedReason, &v.LastUsedAt, &v.WebhookOnline}
+		var signal liveSignal
+		if live != nil {
+			dest = append(dest, &signal.card, &signal.note, &signal.presence, &signal.run, &signal.event, &signal.seen, &signal.expires, &signal.total, &signal.active)
+		}
+		if e = rows.Scan(dest...); e != nil {
 			return nil, e
 		}
 		if !wakeWebhooksEnabled() {
@@ -97,7 +109,12 @@ func (s SQLIdentities) listAgentsWhere(ctx context.Context, filter string, args 
 			v.Kind = "standalone"
 			v.Name = v.Handle
 		}
-		out = append(out, v)
+		if live != nil {
+			signal.identity = v
+			*live = append(*live, signal)
+		} else {
+			out = append(out, v)
+		}
 	}
 	return out, rows.Err()
 }
@@ -259,6 +276,13 @@ func (s *Store) RosterForActors(ctx context.Context, actorIDs []string, limit in
 	if len(actorIDs) > limit {
 		actorIDs = actorIDs[:limit]
 	}
+	if source, ok := s.liveSource(); ok {
+		keys := slices.Clone(actorIDs)
+		slices.Sort(keys)
+		raw, _ := json.Marshal(slices.Compact(keys))
+		rows, _, err := s.liveRoster(ctx, source, now, string(raw), 0)
+		return rows, err
+	}
 	identities, e := byActor.ListAgentsByActor(ctx, actorIDs)
 	if e != nil {
 		return nil, e
@@ -287,9 +311,23 @@ func (s *Store) rosterMode(ctx context.Context, now time.Time, limit int, collec
 	return s.enrichRoster(ctx, now, identities, limit, collection, partial, false)
 }
 
+func identitySummary(v Identity, now time.Time) Summary {
+	row := Summary{ID: v.AgentID, Ref: "actor:" + v.ActorID, ActorID: v.ActorID, HostID: stringPtr(v.HostID), HostSlug: stringPtr(v.HostSlug), Name: v.Name, Handle: v.Handle, DisplayName: v.DisplayName, IdentityKind: v.Kind, State: "stale", RevokedAt: stringPtr(v.RevokedAt), BridgeOnline: bridgeOnline(v.BridgeExpiresAt, now), WebhookOnline: v.WebhookOnline}
+	row.WakeTransport = WakeTransport(row.BridgeOnline, row.WebhookOnline)
+	row.LastSignalAt = stringPtr(v.BridgeCheckedInAt)
+	if v.HostDisplay != v.HostSlug {
+		row.HostDisplay = stringPtr(v.HostDisplay)
+	}
+	row.LastUsedAt, row.ArchivedAt, row.ArchivedReason = stringPtr(v.LastUsedAt), stringPtr(v.ArchivedAt), stringPtr(v.ArchivedReason)
+	return row
+}
+
 // enrichRoster adds presence, run and event liveness to identities; liveOnly
 // skips the ask and card enrichment that only the roster state needs.
 func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Identity, limit int, collection, partial, liveOnly bool) ([]Summary, bool, error) {
+	if len(identities) == 0 {
+		return []Summary{}, partial, nil
+	}
 	var e error
 	ids, actors := []string{}, []string{}
 	for _, v := range identities {
@@ -301,13 +339,7 @@ func (s *Store) enrichRoster(ctx context.Context, now time.Time, identities []Id
 	out := make([]Summary, len(identities))
 	index := map[string]int{}
 	for i, v := range identities {
-		out[i] = Summary{ID: v.AgentID, Ref: "actor:" + v.ActorID, ActorID: v.ActorID, HostID: stringPtr(v.HostID), HostSlug: stringPtr(v.HostSlug), Name: v.Name, Handle: v.Handle, DisplayName: v.DisplayName, IdentityKind: v.Kind, State: "stale", RevokedAt: stringPtr(v.RevokedAt), BridgeOnline: bridgeOnline(v.BridgeExpiresAt, now), WebhookOnline: v.WebhookOnline}
-		out[i].WakeTransport = WakeTransport(out[i].BridgeOnline, out[i].WebhookOnline)
-		out[i].LastSignalAt = stringPtr(v.BridgeCheckedInAt)
-		if v.HostDisplay != v.HostSlug {
-			out[i].HostDisplay = stringPtr(v.HostDisplay)
-		}
-		out[i].LastUsedAt, out[i].ArchivedAt, out[i].ArchivedReason = stringPtr(v.LastUsedAt), stringPtr(v.ArchivedAt), stringPtr(v.ArchivedReason)
+		out[i] = identitySummary(v, now)
 		index[v.AgentID] = i
 	}
 	presenceQuery := `SELECT agent_id,current_card_ref,note,observed_at FROM agent_presence WHERE agent_id IN (SELECT value FROM json_each(?))`

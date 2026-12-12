@@ -79,8 +79,9 @@ type IdentitySource interface {
 	ListAgents(context.Context) ([]Identity, error)
 }
 type Store struct {
-	DB         *sql.DB
-	Identities IdentitySource
+	rosterCache rosterCache
+	DB          *sql.DB
+	Identities  IdentitySource
 }
 
 func NewStore(db *sql.DB, identities IdentitySource) *Store {
@@ -227,6 +228,7 @@ func (s *Store) UpsertRun(ctx context.Context, in Run) (Run, bool, bool, error) 
 		if e = tx.Commit(); e != nil {
 			return Run{}, false, false, e
 		}
+		s.rosterCache.invalidate()
 		return in, true, false, nil
 	}
 	if e != nil {
@@ -315,6 +317,9 @@ func (s *Store) UpsertRun(ctx context.Context, in Run) (Run, bool, bool, error) 
 	}
 	if e = tx.Commit(); e != nil {
 		return Run{}, false, false, e
+	}
+	if !replayed {
+		s.rosterCache.invalidate()
 	}
 	return merged, false, replayed, nil
 }
@@ -435,6 +440,7 @@ func (s *Store) PatchPresence(ctx context.Context, agentID string, p PresencePat
 	if e = tx.Commit(); e != nil {
 		return Presence{}, e
 	}
+	s.rosterCache.invalidate()
 	return Presence{agentID, ptr(card), ptr(note), at}, nil
 }
 
