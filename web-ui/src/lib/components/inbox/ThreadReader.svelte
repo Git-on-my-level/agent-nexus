@@ -3,6 +3,11 @@
   import { tick } from "svelte";
   import { LONG_SUBJECT, openProposal } from "$lib/inboxThreadModel.js";
   import { decisionOptions } from "$lib/inboxDecisionModel.js";
+  import {
+    pinnedScrollTop,
+    scrollPaddingFor,
+    timelineClearance,
+  } from "$lib/inboxComposerLayout.js";
   import InboxZero from "./InboxZero.svelte";
   import ThreadComposer from "./ThreadComposer.svelte";
   import ThreadHeader from "./ThreadHeader.svelte";
@@ -27,6 +32,39 @@
   );
 
   let scroller = $state(null);
+  // The composer is docked under the timeline and changes height as notices
+  // come and go. The timeline reserves room for the jump chip and its fade so
+  // the last message and the decision's options never sit under either.
+  const awaitingPick = $derived(
+    Boolean(proposal) && store.picks[proposal?.id] === undefined,
+  );
+  const chip = $derived(awaitingPick && row?.mailbox !== "done");
+  const clearance = $derived(timelineClearance({ chip }));
+  const scrollPad = $derived(scrollPaddingFor({ chip }));
+
+  // A reader at the bottom stays at the bottom when the dock grows.
+  $effect(() => {
+    const root = scroller;
+    if (!root || typeof ResizeObserver !== "function") return;
+    let last = root.clientHeight;
+    const sizer = new ResizeObserver(() => {
+      const next = pinnedScrollTop(
+        {
+          scrollTop: root.scrollTop,
+          scrollHeight: root.scrollHeight,
+          clientHeight: root.clientHeight,
+        },
+        last,
+      );
+      last = root.clientHeight;
+      if (next === null) return;
+      if (typeof root.scrollTo === "function")
+        root.scrollTo({ top: next, behavior: "instant" });
+      else root.scrollTop = next;
+    });
+    sizer.observe(root);
+    return () => sizer.disconnect();
+  });
   let optionsEl = $state(null);
   const opened = { key: "" };
 
@@ -88,13 +126,24 @@
             <kbd>j</kbd> <kbd>k</kbd> to move · <kbd>?</kbd> for shortcuts
           </p>
         {:else}
-          <p class="inbox-zero-sub">Loading threads…</p>
+          <div class="reader-skeleton" aria-busy="true" data-reader-loading>
+            <span class="sr-only">Loading threads…</span>
+            <i class="skeleton-line is-title" aria-hidden="true"></i>
+            <i class="skeleton-line" aria-hidden="true"></i>
+            <i class="skeleton-line is-short" aria-hidden="true"></i>
+          </div>
         {/if}
       </div>
     </div>
   {:else}
     <ThreadHeader {row} {now} />
-    <div class="thread-scroll" bind:this={scroller}>
+    <div
+      class="thread-scroll"
+      bind:this={scroller}
+      style:padding-bottom="{clearance}px"
+      style:scroll-padding-bottom="{scrollPad}px"
+      data-clearance={clearance}
+    >
       <div class="reading-col">
         <ThreadHeader {row} {now} variant="mobile" />
         <h1
@@ -119,15 +168,30 @@
             >
           </p>
         {:else}
-          <p class="reader-note" aria-busy="true">Loading the conversation…</p>
+          <div
+            class="reader-skeleton is-thread"
+            aria-busy="true"
+            data-reader-loading
+          >
+            <span class="sr-only">Loading the conversation…</span>
+            {#each [0, 1] as i (i)}
+              <div class="skeleton-message" aria-hidden="true">
+                <i class="skeleton-avatar"></i>
+                <div>
+                  <i class="skeleton-line is-meta"></i>
+                  <i class="skeleton-line"></i>
+                  <i class="skeleton-line is-short"></i>
+                </div>
+              </div>
+            {/each}
+          </div>
         {/if}
       </div>
     </div>
     {#key row.key}
       <ThreadComposer
         {row}
-        hasProposal={Boolean(proposal) &&
-          store.picks[proposal?.id] === undefined}
+        hasProposal={awaitingPick}
         decisionVisible={ui.decisionVisible}
         onJump={jumpToDecision}
         bind:input={composerInput}

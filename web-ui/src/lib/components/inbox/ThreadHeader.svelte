@@ -8,6 +8,7 @@
   } from "$lib/inboxThreadModel.js";
   import { rowKey } from "$lib/inboxThreadModel.js";
   import { subjectCrumb } from "$lib/inboxDecisionModel.js";
+  import { waitReceipt } from "$lib/inboxWaitReceipt.js";
   import { inboxContext } from "./inboxContext.js";
 
   /**
@@ -18,7 +19,7 @@
    */
   let { row, now, variant = "desktop" } = $props();
 
-  const { store, actions, openMenu, links } = inboxContext();
+  const { store, actions, openMenu, links, ui } = inboxContext();
 
   const pending = $derived(store.transitions[row.key]);
   const ws = $derived(store.workspace(row.workspaceKey));
@@ -27,6 +28,16 @@
     row.mailbox === "done" ? null : deadlineCue(row.decide_by, now),
   );
   const wait = $derived(row.mailbox === "waiting" ? waitState(row, now) : null);
+  const receipt = $derived(wait ? waitReceipt(row, now) : null);
+  // A verified run on this thread's wake links to the agent's run detail.
+  const runHref = $derived.by(() => {
+    const run = receipt?.run;
+    if (!run) return "";
+    if (links.run) return links.run(run, row.workspaceKey);
+    return links.subject
+      ? links.subject(`run:${run.runId}`, row.workspaceKey)
+      : "";
+  });
   const hasContext = $derived(Boolean(store.detail?.context));
   // The initiative crumb reads even when the detail has no context yet.
   const crumb = $derived(
@@ -112,13 +123,40 @@
       {#if wait}
         {#if due}<span class="sep">·</span>{/if}
         <span
+          class="receipt-pill"
+          class:tone-ok={receipt.tone === "ok"}
+          class:tone-warn={receipt.tone === "warn"}
+          class:tone-danger={receipt.tone === "danger"}
+          data-receipt={receipt.kind}
+          title={receipt.title}
+          ><i class="dot {wait.dot}" aria-hidden="true"
+          ></i>{receipt.label}</span
+        >
+        <span
           class="crumb-state"
           data-wait-state={wait.unavailable
             ? "unavailable"
             : wait.elsewhere
               ? "elsewhere"
-              : undefined}><i class="dot {wait.dot}"></i>{wait.head}</span
+              : undefined}>{wait.head}</span
         >
+        {#if receipt.observedAt}
+          <span class="sep">·</span><time
+            class="crumb-note receipt-observed"
+            datetime={receipt.observedAt}
+            title="Last observed {receipt.observed}"
+            >seen {stampTime(receipt.observedAt, now)}</time
+          >
+        {/if}
+        {#if runHref}
+          <a
+            class="text-btn receipt-run"
+            href={runHref}
+            data-action="open-run"
+            title="Open this run on the agent’s page"
+            ><Icon name="run" />View run</a
+          >
+        {/if}
         {#if wait.reason && (wait.elsewhere || wait.unavailable)}
           <span class="sep">·</span><span class="crumb-note" data-wait-reason
             >{wait.reason}</span
@@ -218,6 +256,17 @@
             <Icon name="check" /><span class="tool-btn-label">Resolve</span>
           </button>
         {/if}
+        <button
+          class="tool-btn is-icon shortcuts-toggle"
+          type="button"
+          aria-label="Keyboard shortcuts"
+          aria-expanded={Boolean(ui?.shortcuts)}
+          title="Keyboard shortcuts (?)"
+          data-shortcuts-toggle
+          onclick={() => ui && (ui.shortcuts = !ui.shortcuts)}
+        >
+          <Icon name="keyboard" />
+        </button>
         <button
           class="tool-btn is-icon"
           type="button"

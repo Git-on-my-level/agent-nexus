@@ -1,6 +1,11 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import { MAILBOX_META, filtersOn } from "$lib/inboxThreadModel.js";
+  import {
+    SKELETON_ROWS,
+    listViewState,
+    showListCount,
+  } from "$lib/inboxListView.js";
   import { inboxContext } from "./inboxContext.js";
   import ThreadRow from "./ThreadRow.svelte";
   import InboxZero from "./InboxZero.svelte";
@@ -20,6 +25,18 @@
   );
   const count = $derived(
     store.mailbox === "done" ? 0 : store.countFor(store.mailbox),
+  );
+  const view = $derived(
+    listViewState({
+      loaded: store.loaded,
+      loading: store.loading,
+      error: store.error,
+      rowCount: rows.length,
+      hasFilters: store.hasFilters,
+    }),
+  );
+  const countShown = $derived(
+    showListCount({ loaded: store.loaded, loading: store.loading, count }),
   );
   const banners = $derived(
     store.workspaces
@@ -66,8 +83,8 @@
     <div class="thread-list-title">
       <h2>{MAILBOX_META[store.mailbox].label}</h2>
       <span class="thread-list-scope">
-        {scopeLabel}{#if scopeLabel && count}<span class="sep">·</span
-          >{/if}{#if count}<span class="tnum">{count}</span>{/if}
+        {scopeLabel}{#if scopeLabel && countShown}<span class="sep">·</span
+          >{/if}{#if countShown}<span class="tnum">{count}</span>{/if}
       </span>
     </div>
     <button
@@ -149,12 +166,19 @@
     aria-label="Thread list"
     aria-busy={store.loading}
   >
-    {#if store.loading && !rows.length}
-      {#each [0, 1, 2, 3, 4] as i (i)}<div
+    {#if view === "skeleton"}
+      <span class="sr-only">Loading threads…</span>
+      {#each SKELETON_ROWS as shape, i (i)}
+        <div
           class="skeleton-row"
           aria-hidden="true"
-        ></div>{/each}
-    {:else if store.error && !rows.length}
+          style:--sk-subject="{shape.subject}%"
+          style:--sk-meta="{shape.meta}%"
+        >
+          <i></i><i></i>
+        </div>
+      {/each}
+    {:else if view === "error"}
       <div class="thread-list-empty" role="alert">
         {store.error}<br />
         <button
@@ -163,11 +187,11 @@
           onclick={() => void store.refresh()}>Try again</button
         >
       </div>
-    {:else if rows.length}
+    {:else if view === "rows"}
       {#each rows as row (row.key)}
         <ThreadRow {row} {now} />
       {/each}
-    {:else if store.hasFilters}
+    {:else if view === "no-match"}
       <div class="thread-list-empty">
         No threads match{store.q ? ` “${store.q}”` : " these filters"}.<br />
         <button class="btn btn-sm" type="button" onclick={clearAll}

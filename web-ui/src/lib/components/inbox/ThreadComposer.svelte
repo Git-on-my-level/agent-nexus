@@ -1,5 +1,5 @@
 <script>
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { durableDraft } from "$lib/actions/durableDraft.js";
   import { replyDraftTarget } from "$lib/inboxThreadSend.js";
@@ -14,8 +14,16 @@
     stampTime,
   } from "$lib/inboxThreadModel.js";
   import { formatShortcut } from "$lib/keyboardHints.js";
+  import {
+    destinationSummary,
+    ownerChangeDecision,
+    recallOwner,
+    rememberOwner,
+    rerouteGuardCopy,
+  } from "$lib/inboxComposerGuard.js";
   import { inboxContext } from "./inboxContext.js";
   import RecipientNotice from "./RecipientNotice.svelte";
+  import { overrideId, pinnedOverride } from "$lib/inboxRecipientFallback.js";
 
   /**
    * Docked reply box: one row at rest, grows on focus or with a draft. `To:`
@@ -52,6 +60,74 @@
       ? agents.find((a) => a.wake_state === "online" && a.id !== to?.id)
       : null,
   );
+
+  // The destination stays in view beside Send while typing: workspace (when
+  // several are shown), the recipient and its host.
+  const showWs = $derived(store.workspaces.length > 1);
+  const dest = $derived(
+    destinationSummary(to, {
+      workspace: showWs ? (store.workspace(row.workspaceKey)?.label ?? "") : "",
+    }),
+  );
+
+  // Never switch who gets a half-written reply behind the reader's back: an
+  // owner change from elsewhere while a draft is in the box pins `To:` to
+  // the previous recipient and asks. The draft is never touched.
+  const recalled = untrack(() =>
+    recallOwner(store, key, row.owner_agent?.id ?? "", to),
+  );
+  // Bookkeeping only (read inside untrack), so a plain object, not state.
+  const seen = { owner: recalled.owner, recipient: recalled.recipient };
+  let reroute = $state(null);
+  $effect(() => {
+    // The committed owner, from the same store read as `to`, so both move
+    // together. A reroute in flight is a transition patch on the row; its
+    // confirmation lands while that patch is still present (`userInitiated`).
+    const owner = store.rowByKey(key)?.owner_agent ?? row.owner_agent ?? null;
+    const current = to;
+    untrack(() => {
+      const ownerId = owner?.id ?? "";
+      const decision = ownerChangeDecision({
+        ackedOwnerId: seen.owner,
+        ownerId,
+        draft,
+        overrideId: overrideId(store.toOverride[key]),
+        userInitiated:
+          store.transitions[key]?.patch?.owner_agent?.id === ownerId,
+        previousRecipientId: seen.recipient?.id ?? "",
+      });
+      if (decision === "guard" && seen.recipient) {
+        const from = seen.recipient;
+        // Pin the whole descriptor, not just an id: a roster page that does
+        // not list `from` must never let the reply fall through to the owner.
+        store.toOverride = { ...store.toOverride, [key]: pinnedOverride(from) };
+        reroute = { from, to: owner, copy: rerouteGuardCopy(from, owner) };
+      } else if (decision === "ack" && reroute) reroute = null;
+      if (decision !== "none") seen.owner = ownerId;
+      if (decision !== "guard") seen.recipient = current;
+      rememberOwner(store, key, seen.owner, seen.recipient);
+    });
+  });
+  // An explicit `To:` choice settles the question.
+  $effect(() => {
+    const override = overrideId(store.toOverride[key]);
+    untrack(() => {
+      if (reroute && override !== reroute.from.id) reroute = null;
+    });
+  });
+
+  function keepPrevious() {
+    reroute = null;
+    input?.focus();
+  }
+
+  function switchToOwner() {
+    const next = { ...store.toOverride };
+    delete next[key];
+    store.toOverride = next;
+    reroute = null;
+    input?.focus();
+  }
 
   /** Point the composer at another agent; the draft stays where it is. */
   function switchTo(id) {
@@ -235,6 +311,28 @@
     {/if}
     <div class="reading-col">
       <div class="composer" class:is-open={open} bind:this={box}>
+        {#if reroute}
+          <div
+            class="composer-notice composer-reroute"
+            role="alert"
+            data-reroute-guard
+          >
+            <Icon name="handoff" />
+            <p>{reroute.copy.text}</p>
+            <button
+              class="btn btn-sm"
+              type="button"
+              data-action="keep-recipient"
+              onclick={keepPrevious}>{reroute.copy.keep}</button
+            >
+            <button
+              class="btn btn-sm"
+              type="button"
+              data-action="switch-recipient"
+              onclick={switchToOwner}>{reroute.copy.switchTo}</button
+            >
+          </div>
+        {/if}
         <RecipientNotice rowKey={key} workspaceKey={row.workspaceKey} />
         {#if offline}
           <div class="composer-handoff" role="status">
@@ -341,6 +439,15 @@
             ><kbd>{sendKeys}</kbd> sends and moves this thread to Waiting</span
           >
         </div>
+        {#if dest.label}
+          <span class="composer-dest" title={dest.title} data-composer-dest>
+            <Icon name="send" />
+            {#each dest.parts as part, i (part.kind)}
+              {#if i}<span class="sep" aria-hidden="true">·</span>{/if}
+              <span class="dest-{part.kind}" translate="no">{part.text}</span>
+            {/each}
+          </span>
+        {/if}
         <button
           class="btn btn-primary composer-send"
           type="button"

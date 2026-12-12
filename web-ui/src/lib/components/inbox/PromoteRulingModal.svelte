@@ -2,37 +2,44 @@
   import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
   import Icon from "$lib/components/ui/Icon.svelte";
+  import PromoteRulingPreview from "$lib/components/decide/PromoteRulingPreview.svelte";
   import { canUseLocalWorkScope, localWorkScope } from "$lib/localWorkScope.js";
-  import { localWorkEpoch } from "$lib/localWorkStore.js";
-  import {
-    ANSWER_MAX,
-    draftProblem,
-    promoteErrorCopy,
-    promotedCopy,
-  } from "$lib/promoteRuling.js";
+  import { ANSWER_MAX, draftProblem } from "$lib/promoteRuling.js";
   import {
     applyRestoredPromoteDraft,
     loadPromoteDraft,
-    promoteSnapshot,
-    savePromoteDraft,
-    startPromoteSubmission,
   } from "$lib/promoteRulingDraft.js";
+  import {
+    checkpointPromoteDraft,
+    loadSupersededRuling,
+    submitPromoteRuling,
+  } from "$lib/promoteRulingSubmit.js";
   import InboxModal from "./InboxModal.svelte";
   import { inboxContext } from "./inboxContext.js";
 
   /**
    * Make an answered ask a standing ruling, in place: later asks with the
    * same title get the same answer (or, for "not a decision", are filed as
-   * an FYI). Saves with `POST /rulings` on the thread's workspace.
+   * an FYI). Saves with `POST /rulings` on the thread's workspace through
+   * the shared immutable submit (`promoteRulingSubmit.js`).
    *
    * @type {{
    *   rowKey: string,
    *   draft: import("$lib/promoteRuling.js").PromoteDraft,
+   *   requester?: string,
+   *   requesterId?: string,
    *   onClose: () => void,
    *   onSaved?: (ruling: any) => void,
    * }}
    */
-  let { rowKey, draft: initial, onClose, onSaved } = $props();
+  let {
+    rowKey,
+    draft: initial,
+    requester = "",
+    requesterId = "",
+    onClose,
+    onSaved,
+  } = $props();
 
   const { store } = inboxContext();
 
@@ -43,9 +50,16 @@
   let dirty = false;
   let saving = $state(false);
   let failure = $state("");
+  /** Which standing ruling this replaces (`loadSupersededRuling`). */
+  let check = $state({ status: "loading" });
+  const checks = { ticket: 0 };
   let alive = true;
   const problem = $derived(draftProblem(draft));
   const length = $derived([...String(draft.answer ?? "")].length);
+  const workspaceLabel = $derived.by(() => {
+    const wsKey = store.rowByKey?.(rowKey)?.workspaceKey;
+    return wsKey ? (store.workspace?.(wsKey)?.label ?? "") : "";
+  });
 
   function workScope() {
     const wsKey = store.rowByKey?.(rowKey)?.workspaceKey;
@@ -56,12 +70,10 @@
 
   function checkpoint() {
     dirty = true;
-    const scope = workScope();
-    const snap = promoteSnapshot(draft, {
-      idempotencyKey: pendingKey,
-      bodyKey: pendingBody,
+    void checkpointPromoteDraft(workScope(), draft, {
+      pendingKey,
+      pendingBody,
     });
-    void savePromoteDraft(scope, draft.askRef, snap, localWorkEpoch(scope));
   }
 
   onMount(() => {
@@ -79,46 +91,55 @@
     };
   });
 
+  // Core replaces a ruling with the same title, kind and requester, so the
+  // answer depends on the kind chosen: check again whenever it changes.
+  $effect(() => {
+    // Only kind and question decide the match; typing the answer never
+    // re-reads the list.
+    const probe = { question: draft.question, kind: draft.kind };
+    const asker = requesterId;
+    untrack(() => {
+      const ticket = ++checks.ticket;
+      check = { status: "loading" };
+      void loadSupersededRuling(store.clientFor?.(rowKey), probe, {
+        requesterId: asker,
+      }).then((result) => {
+        if (alive && ticket === checks.ticket) check = result;
+      });
+    });
+  });
+
   async function submit(event) {
     event?.preventDefault();
     if (saving) return;
-    if (problem) {
-      failure = problem;
-      return;
-    }
     const client = store.clientFor(rowKey);
-    if (!client?.createStandingRuling) {
-      failure = "This workspace can’t save rulings from here.";
-      return;
-    }
-    const scope = workScope();
-    failure = "";
-    // Freeze the wire body and key before the first await; later edits to
-    // the bound inputs become a fresh draft and never touch this request.
-    const { submission, done } = startPromoteSubmission({
-      scope,
-      epoch: localWorkEpoch(scope),
+    const send = client?.createStandingRuling
+      ? (body) => client.createStandingRuling(body)
+      : null;
+    // Freezes the wire body and key before the first await.
+    const started = submitPromoteRuling({
+      scope: workScope(),
       draft,
       pendingKey,
       pendingBody,
-      send: (body) => client.createStandingRuling(body),
+      send,
       alive: () => alive,
     });
-    pendingKey = submission.key;
-    pendingBody = submission.bodyKey;
-    saving = true;
-    try {
-      const { result, aborted } = await done;
-      if (aborted || !alive) return;
-      store.showToast(promotedCopy(result?.ruling, submission.draft));
-      onSaved?.(result?.ruling ?? null);
-      onClose();
-    } catch (error) {
-      if (!alive) return;
-      failure = promoteErrorCopy(error);
-    } finally {
-      saving = false;
+    if (started.problem) {
+      failure = started.problem;
+      return;
     }
+    failure = "";
+    pendingKey = started.key;
+    pendingBody = started.bodyKey;
+    saving = true;
+    const outcome = await started.outcome;
+    saving = false;
+    if (outcome.status === "saved") {
+      store.showToast(outcome.message);
+      onSaved?.(outcome.ruling);
+      onClose();
+    } else if (outcome.status === "failed") failure = outcome.message;
   }
 </script>
 
@@ -138,6 +159,12 @@
     <p class="promote-question">
       <span>When an agent asks</span>{draft.question || "this question"}
     </p>
+    <PromoteRulingPreview
+      {draft}
+      workspace={workspaceLabel}
+      {requester}
+      {check}
+    />
     <fieldset class="promote-kinds">
       <legend>The ruling</legend>
       <label class="promote-kind">
