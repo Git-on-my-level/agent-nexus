@@ -148,6 +148,9 @@ func reinstallPrivateAccessMatcher(ctx context.Context, tx *sql.Tx) error {
 	if err := programs.install(ctx, tx); err != nil {
 		return err
 	}
+	if err := rebuildPrivateAccessIdentities(ctx, tx); err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, `
 UPDATE ra_private_independent SET stage=0,input_name=NULL,cursor1=NULL,cursor2=NULL,
 revision=revision+1,scan_revision=revision+1,matcher_fingerprint=? WHERE singleton=1;
@@ -166,7 +169,7 @@ const privateAccessMatcherObjects = `(type IN ('trigger','view') AND (
 	OR name GLOB 'ra_private_pruned_artifact_*' OR name GLOB 'ra_private_receipt_visibility_*'
 	OR name GLOB 'access_epoch_pm_records_*'))
 OR (type='table' AND name='ra_private_match_candidates')
-OR (type='index' AND name='ra_private_matches_source')`
+OR (type='index' AND name IN ('ra_private_matches_source','ra_private_identity_key'))`
 
 const privateAccessIndependentQueue = `
 UPDATE ra_private_independent SET revision=revision+1,

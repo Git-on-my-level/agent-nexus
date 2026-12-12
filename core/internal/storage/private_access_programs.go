@@ -57,6 +57,21 @@ func privateAccessMatcherProgramSet(ctx context.Context, tx *sql.Tx) (privateAcc
 	set.list = append(set.list, privateAccessSeriesMatcherTriggers()...)
 	set.list = append(set.list, privateAccessMatcherRootTriggers()...)
 	set.list = append(set.list, privateAccessIndependentQueuePrograms()...)
+	present := map[string]bool{}
+	for _, table := range []string{"document_revisions", "documents", "card_revisions", "cards"} {
+		present[table] = true
+	}
+	for _, source := range privateAccessIdentitySources() {
+		exists, err := privateAccessSchemaHasTable(ctx, tx, source.table)
+		if err != nil {
+			return set, err
+		}
+		present[source.table] = exists
+		if !exists {
+			markers = append(markers, "-- absent identity "+source.table)
+		}
+	}
+	set.list = append(set.list, privateAccessIdentityPrograms(func(table string) bool { return present[table] })...)
 	if set.hasPM {
 		for _, op := range []string{"INSERT", "UPDATE", "DELETE"} {
 			set.list = append(set.list, `CREATE TRIGGER access_epoch_pm_records_`+strings.ToLower(op)+

@@ -522,6 +522,9 @@ func scopedReadSnapshotQuery(ctx context.Context, query string, snapshot *denial
 		return query, false
 	}
 	q := briefIndexHint.ReplaceAllString(strings.TrimSpace(query), "")
+	if privateAccessReader(ctx) && snapshot.privateShape() == settledPrivateRead {
+		q = settledPrivateRelationsSQL(q)
+	}
 	// Scoped relation shadows have no named physical indexes. The optimizer
 	// still pushes candidate keys into the indexed canonical relations.
 	for _, index := range []string{"idx_work_metadata_project", "idx_work_source_url", "idx_work_evidence_lookup", "idx_work_evidence_public_lookup", "idx_cards_handle_unique", "sqlite_autoindex_cards_1", "idx_work_tracking_owner_digest", "idx_work_tracking_digest", "idx_work_tracking_reminders", "idx_work_tracking_default", "idx_work_tracking_needs_owner"} {

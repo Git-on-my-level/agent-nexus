@@ -61,7 +61,7 @@ func (s *Store) readerHidesCards(ctx context.Context) (bool, error) {
 	query := `SELECT EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners WHERE ` + constraint + ` LIMIT 1)`
 	if privateAccessReader(ctx) {
 		legacy := "EXISTS(SELECT 1 FROM main.resource_access_admission_root_owners r WHERE " + candidateRootConstraintSQL(scope, "r") + ")"
-		query = "SELECT " + privateAccessInlineDecision(dynamicPrivateRead.choosePrivateAccess("'board_rollup'", legacy, "NOT ("+privateAccessReady+") OR "+privateAccessActive(scope)))
+		query = "SELECT " + deferredPrivateRead(privateAccessActive(scope), privateAccessInlineDecision(dynamicPrivateRead.choosePrivateAccess("'board_rollup'", legacy, "NOT ("+privateAccessReady+") OR "+privateAccessActive(scope))))
 		args = nil
 	}
 	var hides bool
@@ -84,7 +84,7 @@ func cardDenialSQL(ctx context.Context, idExpr string) (string, []any) {
 		scope, _ := accessScopeFrom(ctx)
 		canonical := base + " AND (" + candidateRootConstraintSQL(scope, "r") + "))"
 		next := "NOT (" + dynamicPrivateRead.privateAccessVisible(scope, "'card'", idExpr) + ")"
-		return privateAccessInlineDecision(dynamicPrivateRead.choosePrivateAccess("'card'", canonical, next)), nil
+		return deferredPrivateRead("NOT ("+privateAccessOwnerVisible(scope, "'card'", idExpr)+")", privateAccessInlineDecision(dynamicPrivateRead.choosePrivateAccess("'card'", canonical, next))), nil
 	}
 	return base + " AND " + constraint + ")", args
 }
@@ -102,7 +102,7 @@ func (s *Store) aggregateOneBoard(ctx context.Context, out map[string]boardSumma
 	// read only for the rows that can change risk or closed-done state.
 	query := `SELECT column_key, n FROM main.board_column_counts WHERE board_id = ?`
 	if _, scoped := accessScopeFrom(ctx); scoped && privateAccessReader(ctx) {
-		query += " AND " + privateAccessInlineDecision("NOT ("+privateAccessOn+") OR "+privateAccessReady+" OR COALESCE("+resourceaccess.CompactReaderSQL+",0)")
+		query += " AND " + deferredPrivateRead("1", privateAccessInlineDecision("NOT ("+privateAccessOn+") OR "+privateAccessReady+" OR COALESCE("+resourceaccess.CompactReaderSQL+",0)"))
 	}
 	rows, err := s.db.QueryContext(ctx, query, boardID)
 	if err != nil {
@@ -256,13 +256,14 @@ func (s *Store) subtractDeniedBoardCards(ctx context.Context, stat *boardSummary
 		scope, _ := accessScopeFrom(ctx)
 		denied := candidateRootConstraintSQL(scope, "r")
 		query = "WITH " + privateAccessSettingsCTE + `,
-			denied_cards(id) AS NOT MATERIALIZED (
+			denied_cards(id) AS NOT MATERIALIZED (` + deferredPrivateStatement(`
+				SELECT id FROM (`+privateAccessDeniedLabels(scope)+`) WHERE kind='card'`, `
 				SELECT r.id FROM main.resource_access_admission_owners r
-				WHERE NOT (` + privateAccessOn + `) AND r.ledger=(` + admissionLedgerSQL + `) AND r.kind='card' AND (` + denied + `)
+				WHERE NOT (`+privateAccessOn+`) AND r.ledger=(`+admissionLedgerSQL+`) AND r.kind='card' AND (`+denied+`)
 				UNION ALL
-				SELECT id FROM (` + privateAccessDeniedLabels(scope) + `) WHERE kind='card'
+				SELECT id FROM (`+privateAccessDeniedLabels(scope)+`) WHERE kind='card'
 				UNION ALL
-				SELECT id FROM (` + privateAccessPendingRows() + `) WHERE kind='card'
+				SELECT id FROM (`+privateAccessPendingRows()+`) WHERE kind='card'`) + `
 			)
 			SELECT v.column_key,COUNT(DISTINCT r.id) FROM denied_cards r
 			CROSS JOIN main.board_rollup_placed v ON v.id=r.id AND v.board_id=? GROUP BY v.column_key`

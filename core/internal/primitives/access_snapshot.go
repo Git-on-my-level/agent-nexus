@@ -332,7 +332,7 @@ func withRequestAccessPolicy(ctx context.Context, scope AccessScope, epochTable 
 				return scoped, args
 			}
 			state.Lock()
-			if !state.candidatePrepared {
+			if !state.candidatePrepared && !settledPrivateProbe(c, db) {
 				var epoch int64
 				var active bool
 				if db.QueryRowContext(c, `WITH `+admissionLedgerCTE(scope, dynamicPrivateRead)+` SELECT COALESCE((SELECT version FROM main.resource_access_epoch WHERE singleton=1),-1),active FROM _anx_admission_ledger`).Scan(&epoch, &active) == nil && !active && epoch >= 0 {

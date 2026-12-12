@@ -3,7 +3,9 @@ package primitives
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
+	"regexp"
 	"strings"
 
 	"agent-nexus-core/internal/resourceaccess"
@@ -46,6 +48,17 @@ func readPrivateProof(ctx context.Context, db queryRower) (privateReadProof, err
 	return proof, err
 }
 
+// settledPrivateProbe reports a settled reader before a dynamic probe would
+// name the legacy ledger. A settled pooled read is replaced by the proven SQL,
+// so the probe's shortcut is never needed there.
+func settledPrivateProbe(ctx context.Context, db queryRower) bool {
+	if !privateAccessReader(ctx) {
+		return false
+	}
+	proof, err := readPrivateProof(ctx, db)
+	return err == nil && proof.settled
+}
+
 func (proof privateReadProof) shape() privateReadShape {
 	if proof.settled {
 		return settledPrivateRead
@@ -81,6 +94,61 @@ func provenPrivateRead(c context.Context, query string, proof resourceaccess.Pri
 }
 
 type privateReadShape uint8
+
+// A settled statement reads the independent writer's own copies of the
+// derived relations a consumer names. They keep the legacy columns and key
+// spellings (including the tombstone origin), so routing is unchanged.
+var settledPrivateRelations = []struct {
+	legacy  *regexp.Regexp
+	private string
+}{
+	{regexp.MustCompile(`\bresource_access_identities\b`), "ra_private_identities"},
+	{regexp.MustCompile(`\bidx_access_identity_key\b`), "ra_private_identity_key"},
+	{regexp.MustCompile(`\bresource_access_tombstones\b`), "ra_private_provenance_tombstones"},
+	{regexp.MustCompile(`\bidx_resource_access_tombstones_kind_ref\b`), "ra_private_tombstone_ref"},
+	{regexp.MustCompile(`\bresource_access_series_unknown\b`), "ra_private_series_unknown"},
+}
+
+// deferredPrivateVisible lets a statement built before its proof is known
+// carry both decisions. A settled statement keeps only the projection branch
+// so its text never names a legacy relation; others keep the dynamic branch.
+func deferredPrivateVisible(scope AccessScope, kind, id, dynamic string) string {
+	return deferredPrivateRead(privateAccessOwnerVisible(scope, kind, id), dynamic)
+}
+
+func deferredPrivateRead(settled, dynamic string) string {
+	return deferredPrivateStatement("("+settled+")", "("+dynamic+")")
+}
+
+// The settled text is encoded so no value inside it can close the comment.
+func deferredPrivateStatement(settled, dynamic string) string {
+	return "/*anx-private-settled:" + base64.RawURLEncoding.EncodeToString([]byte(settled)) + "*/" + dynamic + "/*anx-private-end*/"
+}
+
+var deferredPrivateSegment = regexp.MustCompile(`(?s)/\*anx-private-settled:([A-Za-z0-9_-]*)\*/.*?/\*anx-private-end\*/`)
+
+func settledDeferredSQL(query string) string {
+	return deferredPrivateSegment.ReplaceAllStringFunc(query, func(segment string) string {
+		encoded := deferredPrivateSegment.FindStringSubmatch(segment)[1]
+		settled, err := base64.RawURLEncoding.DecodeString(encoded)
+		if err != nil {
+			return "_anx_invalid_deferred_read"
+		}
+		return string(settled)
+	})
+}
+
+func settledPrivateRelationsSQL(query string) string {
+	if strings.Contains(query, "/*anx-private-settled:") {
+		query = settledDeferredSQL(query)
+	}
+	for _, relation := range settledPrivateRelations {
+		if strings.Contains(query, "resource_access_") || strings.Contains(query, "idx_") {
+			query = relation.legacy.ReplaceAllLiteralString(query, relation.private)
+		}
+	}
+	return query
+}
 
 // seriesUnknownTable holds streams whose compacted history lost contributors.
 // The independent writer keeps its own copy; the legacy set is retired.

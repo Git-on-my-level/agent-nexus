@@ -333,15 +333,30 @@ func (s *Store) loadVisibleReceipts(ctx context.Context, threadID string, ids []
 		return nil, nil
 	}
 	keys, _ := json.Marshal(ids)
+	data, epoch, settled, err := s.settledReceiptDenials(ctx, threadID, string(keys))
+	if err != nil {
+		return nil, err
+	}
+	if !settled {
+		data, epoch, err = s.legacyReceiptDenials(ctx, threadID, string(keys))
+		if err != nil {
+			return nil, err
+		}
+	}
+	return s.readVisibleReceipts(ctx, threadID, ids, string(keys), data, epoch)
+}
+
+// legacyReceiptDenials evaluates wakeup leaves against the compiled graph.
+func (s *Store) legacyReceiptDenials(ctx context.Context, threadID, keys string) ([]byte, int64, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT p.wakeup_id,p.thread_id,p.trigger_event_id,
   COALESCE((SELECT json_group_array(lower(hex(c.target_key))) FROM resource_access_edges e JOIN resource_access_compact_edges c ON c.edge_id=e.rowid WHERE e.source_kind='wakeup' AND e.source_id=p.wakeup_id),'[]'),
   COALESCE((SELECT json_group_array(json_array(i.kind,i.resource_id)) FROM resource_access_edges e
    CROSS JOIN resource_access_mentions m ON m.edge_id=e.rowid
    JOIN resource_access_identities i ON i.identity_id=m.identity_id WHERE e.source_kind='wakeup' AND e.source_id=p.wakeup_id),'[]'),
   (SELECT version FROM resource_access_epoch WHERE singleton=1)
-  FROM json_each(?) wanted JOIN agent_wakeup_snapshot_positions p ON p.wakeup_id=wanted.value`, string(keys))
+  FROM json_each(?) wanted JOIN agent_wakeup_snapshot_positions p ON p.wakeup_id=wanted.value`, keys)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	type metadata struct {
 		id, thread, trigger string
@@ -355,26 +370,26 @@ func (s *Store) loadVisibleReceipts(ctx context.Context, threadID string, ids []
 		var atoms, mentions string
 		if err = rows.Scan(&m.id, &m.thread, &m.trigger, &atoms, &mentions, &epoch); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, 0, err
 		}
 		if err = json.Unmarshal([]byte(atoms), &m.atoms); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, 0, err
 		}
 		if err = json.Unmarshal([]byte(mentions), &m.mentions); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, 0, err
 		}
 		metas = append(metas, m)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	snap, err := s.receiptDenial(ctx)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	denied := [][2]string{}
 	for _, m := range metas {
@@ -390,6 +405,10 @@ func (s *Store) loadVisibleReceipts(ctx context.Context, threadID string, ids []
 		}
 	}
 	data, _ := json.Marshal(denied)
+	return data, epoch, nil
+}
+
+func (s *Store) readVisibleReceipts(ctx context.Context, threadID string, ids []string, keys string, data []byte, epoch int64) ([]AgentWakeup, error) {
 	readCtx := ctx
 	if scope, scoped := accessScopeFrom(ctx); scoped {
 		readCtx = WithRequestAccessScope(ctx, scope)
@@ -398,10 +417,10 @@ func (s *Store) loadVisibleReceipts(ctx context.Context, threadID string, ids []
 	}
 	// Scope shadows agent_wakeups and validates resource_access_epoch in this
 	// statement, falling back to the canonical graph on ANY intervening write.
-	rows, err = s.db.QueryContext(readCtx, `SELECT `+agentWakeupSelectList+` FROM json_each(?) wanted
+	rows, err := s.db.QueryContext(readCtx, `SELECT `+agentWakeupSelectList+` FROM json_each(?) wanted
   CROSS JOIN agent_wakeups ON agent_wakeups.wakeup_id=wanted.value
   WHERE agent_wakeups.thread_id=? AND NOT EXISTS (SELECT 1 FROM receipt_trigger_positions e
-   WHERE e.id=agent_wakeups.trigger_event_id AND COALESCE(e.trashed_at,'')<>'')`, string(keys), threadID)
+   WHERE e.id=agent_wakeups.trigger_event_id AND COALESCE(e.trashed_at,'')<>'')`, keys, threadID)
 	if err != nil {
 		return nil, err
 	}

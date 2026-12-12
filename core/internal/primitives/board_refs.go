@@ -80,7 +80,7 @@ func loadBoardCardRefPreview(ctx context.Context, q sqlRowsQuerier, boardIDs []s
 			WHERE source_type='board' AND source_id=? AND edge_type=? AND target_type='card'`
 		if scope, scoped := accessScopeFrom(ctx); scoped && privateAccessReader(ctx) {
 			next := dynamicPrivateRead.privateAccessVisible(scope, "'card'", "target_id")
-			query += " AND " + privateAccessInlineDecision("CASE WHEN "+privateAccessOn+" THEN ("+next+") ELSE 1 END")
+			query += " AND " + deferredPrivateVisible(scope, "'card'", "target_id", privateAccessInlineDecision("CASE WHEN "+privateAccessOn+" THEN ("+next+") ELSE 1 END"))
 		}
 		rows, err := q.QueryContext(ctx, query+` ORDER BY target_id LIMIT ?`, boardID, refEdgeTypeBoardCard, cap+1)
 		if err != nil {
