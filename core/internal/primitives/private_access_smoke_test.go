@@ -29,6 +29,8 @@ type privateAccessSmokeFixture struct {
 	publicThread          string
 	privateDoc, publicDoc string
 	privateCard           string
+	pass                  string
+	clones                map[string]*privateAccessSmokeClone
 }
 
 var privateAccessSmokeActors = []string{"owner", "stranger"}
@@ -153,16 +155,14 @@ func smokeJSON(value any) string {
 func TestPrivateAccessPostDropConsumerSmokeMatrix(t *testing.T) {
 	legacyaccessguard.Install()
 	f := newPrivateAccessSmokeFixture(t)
-	cases := privateAccessSmokeCases()
+	f.prepareSmokeClones()
+	cases := append(privateAccessSmokeCases(), privateAccessSmokeWriteCases()...)
 	if len(cases) != 13 {
 		t.Fatalf("smoke matrix has %d cases, want 13", len(cases))
 	}
 	run := func() map[string]string {
 		results := map[string]string{}
 		for _, c := range cases {
-			if c.read == nil {
-				continue
-			}
 			for _, actor := range privateAccessSmokeActors {
 				value, err := c.read(f.reader(actor), f)
 				key := c.group + " " + c.name + " as " + actor
@@ -178,6 +178,7 @@ func TestPrivateAccessPostDropConsumerSmokeMatrix(t *testing.T) {
 
 	f.exec(`UPDATE ra_private_control SET mode='off'`)
 	goldenEpoch := f.epoch()
+	f.pass = smokeGoldenPass
 	golden := run()
 	if f.epoch() != goldenEpoch {
 		t.Fatalf("golden reads changed the access epoch: %d -> %d", goldenEpoch, f.epoch())
@@ -193,6 +194,7 @@ func TestPrivateAccessPostDropConsumerSmokeMatrix(t *testing.T) {
 		t.Fatal("independent projection is not settled")
 	}
 	guard := legacyaccessguard.Enable(f.ws.Layout().DatabasePath)
+	f.pass = smokeSettledPass
 	independent := run()
 	denied := guard.Stop()
 	if len(denied) != 0 {
@@ -348,11 +350,5 @@ func privateAccessSmokeCases() []privateAccessSmokeCase {
 			}
 			return out, nil
 		}},
-		// S4: purge and handle reservation, live series and adapter deletion, optional PM.
-		{"S4", "purge and handle reservation", nil},
-		{"S4", "live series, adapter deletion and optional PM", nil},
-		// S5: backup verification and restore, pruned artifact manifests.
-		{"S5", "backup verification and restore", nil},
-		{"S5", "pruned artifact manifests", nil},
 	}
 }

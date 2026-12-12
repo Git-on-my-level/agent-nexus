@@ -22,9 +22,11 @@ EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='ra_private_serie
 		return errors.New("series access history schema is missing")
 	}
 	if legacy {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM resource_access_series_refs
+		for _, table := range []string{"resource_access_series_refs", "resource_access_series_unknown"} {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+`
 WHERE series IN (SELECT name FROM series_definitions WHERE adapter=?)`, adapter); err != nil {
-			return err
+				return err
+			}
 		}
 	}
 	if !private {

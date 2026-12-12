@@ -271,7 +271,7 @@ func allocateDocumentHandleTx(ctx context.Context, tx queryRower, requested, des
 		{DocumentHandleReservationSQL, []any{candidate}},
 		{DocumentIDReservationSQL, []any{candidate}},
 		{`SELECT EXISTS(SELECT 1 FROM resource_handle_aliases WHERE resource_type = ? AND alias_handle = ? LIMIT 1)`, []any{"document", candidate}},
-		{TombstoneHandleReservationSQL, []any{"document", candidate}},
+		{tombstoneHandleReservationSQL(ctx, tx), []any{"document", candidate}},
 	} {
 		taken, err := probeExists(ctx, tx, check.query, check.args...)
 		if err != nil {

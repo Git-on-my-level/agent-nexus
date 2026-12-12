@@ -7,8 +7,11 @@
 package legacyaccessguard
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -66,8 +69,40 @@ func Install() {
 
 // Guard records denied reads for one database while it is enabled.
 type Guard struct {
-	mu     sync.Mutex
-	denied []string
+	mu      sync.Mutex
+	denied  []string
+	writers map[string]bool
+}
+
+var writerCTE = regexp.MustCompile(`(?i)\b([a-z_][a-z0-9_]*)\s*(?:\([^()]*\))?\s+AS\s+(?:NOT\s+)?(?:MATERIALIZED\s+)?\(`)
+
+// ExemptWriterCTEs also exempts reads in the common table expressions of the
+// legacy writer's own triggers. SQLite names the innermost CTE, not the
+// trigger, as the scope of such a read; writes that fire the legacy writer
+// pre-drop are projections being maintained, not consumer decisions.
+func (g *Guard) ExemptWriterCTEs(ctx context.Context, db *sql.DB) error {
+	rows, err := db.QueryContext(ctx, `SELECT name,sql FROM sqlite_schema WHERE type='trigger'`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	names := map[string]bool{}
+	for rows.Next() {
+		var name, program string
+		if err := rows.Scan(&name, &program); err != nil {
+			return err
+		}
+		if !legacyWriter(name) {
+			continue
+		}
+		for _, match := range writerCTE.FindAllStringSubmatch(program, -1) {
+			names[match[1]] = true
+		}
+	}
+	g.mu.Lock()
+	g.writers = names
+	g.mu.Unlock()
+	return rows.Err()
 }
 
 // Enable starts denying legacy reads on every connection whose DSN names the
@@ -132,10 +167,11 @@ func authorize(tls *libc.TLS, arg uintptr, action int32, table, column, schema, 
 	if trigger != 0 {
 		inside = libc.GoString(trigger)
 	}
-	if legacyWriter(inside) {
+	guard.mu.Lock()
+	if legacyWriter(inside) || guard.writers[inside] {
+		guard.mu.Unlock()
 		return sqlite3.SQLITE_OK
 	}
-	guard.mu.Lock()
 	entry := name
 	if inside != "" {
 		entry += " (in " + inside + ")"
@@ -152,7 +188,7 @@ func legacyWriter(trigger string) bool {
 	if trigger == "" {
 		return false
 	}
-	for _, prefix := range []string{"access_", "resource_access_", "ra_private_sync_", "ra_private_graph_", "ra_private_queue_", "ra_private_provenance_"} {
+	for _, prefix := range []string{"access_", "admission_", "brief_loop_", "mention_", "receipt_access_", "resource_access_", "ra_private_sync_", "ra_private_graph_", "ra_private_queue_", "ra_private_provenance_", "ra_private_history_"} {
 		if strings.HasPrefix(trigger, prefix) {
 			return true
 		}

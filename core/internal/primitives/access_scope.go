@@ -700,6 +700,9 @@ func CanonicalMaintenanceContext(ctx context.Context) context.Context {
 // Preserve the authorization of orphaned evidence before deleting ownership or
 // ref edges. Purge is irreversible; retained identities contain no content.
 func preservePurgedAccess(ctx context.Context, tx *accessTx, kind, id string) error {
+	if settledPrivateWrite(ctx, tx) {
+		return preserveSettledPurgedAccess(ctx, tx, kind, id)
+	}
 	maintenance := CanonicalMaintenanceContext(ctx)
 	graph := privateOwnershipGraph() + ", " + ownershipClosure("_anx_desc", "SELECT ?,?", false)
 	graph += ", _anx_orphans AS (SELECT p.* FROM _anx_private p JOIN _anx_desc d ON d.kind=p.kind AND d.id=p.id), " + ownershipRefs("_anx_orphan_refs", "_anx_orphans")

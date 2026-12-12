@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS ra_private_identities(
 	PRIMARY KEY(origin,origin_id,kind,resource_id,ref)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS ra_private_identity_resource ON ra_private_identities(kind,resource_id);
-CREATE INDEX IF NOT EXISTS ra_private_tombstone_ref ON ra_private_provenance_tombstones(kind,ref);
+CREATE INDEX IF NOT EXISTS ra_private_tombstone_ref ON ra_private_provenance_tombstones(kind,ref COLLATE NOCASE);
 `
 
 // The expression index needs the atom-key function registered on every
