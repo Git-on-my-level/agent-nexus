@@ -68,8 +68,12 @@ func TestTearBridgeReconnect(t *testing.T) {
 func TestTearReceiptHistory(t *testing.T) {
 	f := newReconcileFixture(t)
 	dir := filepath.Join(f.dirs["ws-a/worker"], "runtime-receipts")
-	history := make(map[string]string, 10001)
-	for i := 0; i < 10001; i++ {
+	size := 10_001
+	if testing.Short() {
+		size = 3
+	}
+	history := make(map[string]string, size)
+	for i := 0; i < size; i++ {
 		path := filepath.Join(dir, fmt.Sprintf("%05d.json", i))
 		data := fmt.Sprintf(`{"state":"acknowledged","instance":"old","wake":"done-%d"}`, i)
 		history[path] = data

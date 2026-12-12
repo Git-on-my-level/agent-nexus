@@ -12,6 +12,9 @@ import (
 )
 
 func TestTearWorkspaceWrite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("opens the full workspace and interrupts a SQLite writer subprocess")
+	}
 	ctx := context.Background()
 	open := func(root string) (*storage.Workspace, *primitives.Store) {
 		t.Helper()
