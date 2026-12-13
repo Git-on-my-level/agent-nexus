@@ -812,7 +812,7 @@ for (const viewport of AUDIT_VIEWPORTS) {
       );
     });
 
-    test("new task: loading, no boards, filled form and save failure", async ({
+    test("new task: loading, filled form and save failure", async ({
       page,
     }) => {
       const api = await installTasksApi(page);
@@ -895,21 +895,13 @@ for (const viewport of AUDIT_VIEWPORTS) {
       await diagnostics.getByText("Technical details", { exact: true }).click();
       await expect(diagnostics).toContainText("Read permission expired");
       await expectCleanLayout(page, "new task failure details", bothEnds);
+    });
 
-      // Zero boards is not a dead end: the form stays, and Board is hidden
-      // because the operator is not choosing among boards.
-      api.fail = {};
-      api.boards = [];
-      for (const field of [
-        "Outcome",
-        "Context",
-        "Acceptance criteria",
-        "Accountable owner",
-        "Next actor",
-        "Next action",
-      ])
-        await page.getByLabel(field, { exact: true }).fill("");
-      await page.reload();
+    test("new task: form remains available with no boards", async ({
+      page,
+    }) => {
+      await installTasksApi(page, { boards: [] });
+      await page.goto(`${TASKS}/new`);
       await expect(page.getByLabel("Outcome")).toBeVisible(firstPaint);
       await expect(
         page.getByRole("combobox", { name: "Group", exact: true }),
