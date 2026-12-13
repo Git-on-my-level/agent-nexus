@@ -13,6 +13,7 @@ import (
 
 	"agent-nexus-core/internal/asklint"
 	"agent-nexus-core/internal/primitives"
+	"agent-nexus-core/internal/requesttiming"
 	"agent-nexus-core/internal/schema"
 )
 
@@ -39,6 +40,12 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	if req.Event == nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", "event is required")
 		return
+	}
+
+	if strings.TrimSpace(anyString(req.Event["type"])) == "message_posted" {
+		var finish func()
+		r, finish = timeMessageAppend(w, r, anyString(req.Event["thread_id"]), started)
+		defer finish()
 	}
 
 	actorID, ok := resolveWriteActorID(w, r, opts, req.ActorID)
@@ -164,6 +171,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	}
 
 	appendStarted := time.Now()
+	requesttiming.Mark(r.Context(), "event_prepared")
 	addServerTiming(w, "event_prepare", started)
 	var stored map[string]any
 	var atomicReplay *primitives.IdempotencyReplay

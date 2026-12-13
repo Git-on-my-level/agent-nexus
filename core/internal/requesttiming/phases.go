@@ -11,6 +11,7 @@ type Phases struct {
 	Durations map[string]time.Duration
 	Counts    map[string]int
 	Rows      map[string]int
+	Marks     map[string]time.Time
 }
 
 func Start(ctx context.Context) (context.Context, *Phases) {
@@ -32,5 +33,15 @@ func Phase(ctx context.Context, name string) func() {
 			p.Counts[name]++
 			start = time.Time{}
 		}
+	}
+}
+
+// Mark records an instant for comparing two boundaries on a timed request.
+func Mark(ctx context.Context, name string) {
+	if p, _ := ctx.Value(key{}).(*Phases); p != nil {
+		if p.Marks == nil {
+			p.Marks = make(map[string]time.Time)
+		}
+		p.Marks[name] = time.Now()
 	}
 }
