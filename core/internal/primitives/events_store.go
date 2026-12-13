@@ -18,6 +18,7 @@ import (
 
 	"agent-nexus-core/internal/commandcenter"
 	"agent-nexus-core/internal/handles"
+	"agent-nexus-core/internal/requesttiming"
 )
 
 type eventExec interface {
@@ -49,12 +50,17 @@ func (s *Store) appendEvent(ctx context.Context, actorID string, event map[strin
 		return nil, err
 	}
 	prepared.cardUpdate = provenance
+	endBegin := InboxPhase(ctx, "event_tx_begin")
 	tx, err := s.db.BeginTx(ctx, nil)
+	endBegin()
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err := s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{}); err != nil {
+	endQuota := InboxPhase(ctx, "event_quota")
+	err = s.checkWorkspaceWriteQuota(ctx, tx, 0, quotaWriteDelta{dbBytes: int64(len(prepared.PayloadJSON) + len(prepared.RefsJSON) + 512)}, blobLedgerWritePlan{})
+	endQuota()
+	if err != nil {
 		return nil, err
 	}
 	if prepared.Type == "run_recorded" {
@@ -104,11 +110,21 @@ func (s *Store) appendEvent(ctx context.Context, actorID string, event map[strin
 	if err := insertPreparedEvent(ctx, tx, prepared); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commitEventAppend(ctx, tx); err != nil {
 		return nil, err
 	}
 
 	return prepared.Body, nil
+}
+
+func commitEventAppend(ctx context.Context, tx *accessTx) error {
+	endCommit := InboxPhase(ctx, "event_commit")
+	err := tx.Commit()
+	endCommit()
+	if err == nil {
+		requesttiming.Mark(ctx, "event_committed")
+	}
+	return err
 }
 
 func overlayEventLifecycleFromSQLColumns(body map[string]any, archivedAt, archivedBy, trashedAt, trashedBy, trashReason sql.NullString) {
@@ -300,6 +316,7 @@ func prepareEventForInsert(actorID string, event map[string]any) (preparedEvent,
 }
 
 func insertPreparedEvent(ctx context.Context, exec *accessTx, prepared preparedEvent) error {
+	defer InboxPhase(ctx, "event_store")()
 	return insertEvent(ctx, exec, prepared, true)
 }
 
