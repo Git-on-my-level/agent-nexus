@@ -163,6 +163,7 @@ type denialRequestState struct {
 	snapshot          *denialSnapshot
 	candidatePrepared bool
 	candidateMode     bool
+	messageAppend     bool
 	// settledProbe caches the first settled proof of the request. It only
 	// skips the legacy shortcut probe; each statement still proves its read.
 	settledProbe bool
@@ -288,6 +289,22 @@ func rememberReadDenial(db *sql.DB, scope AccessScope, snapshot *denialSnapshot)
 // Never share the request state across independent stream ticks.
 func WithRequestAccessScope(ctx context.Context, scope AccessScope) context.Context {
 	return withRequestAccessPolicy(ctx, scope, "resource_access_epoch", true)
+}
+
+// WithMessageAppendReads selects indexed ownership checks for a message and
+// its replay. Transaction reads use the same per-statement admission against
+// the writer's current graph. No pre-write denial set is reused after insert.
+func WithMessageAppendReads(ctx context.Context) context.Context {
+	scope, ok := accessScopeFrom(ctx)
+	if !ok {
+		return ctx
+	}
+	ctx = WithRequestAccessScope(ctx, scope)
+	state := ctx.Value(denialRequestKey{}).(*denialRequestState)
+	state.messageAppend = true
+	policy, _ := resourceaccess.PolicyFrom(ctx)
+	policy.TransactionRead = policy.ReadOnDB
+	return resourceaccess.WithPolicy(ctx, policy)
 }
 
 // epochTable is an internal schema identifier, never caller input.

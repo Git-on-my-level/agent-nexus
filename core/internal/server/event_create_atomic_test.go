@@ -77,7 +77,7 @@ func TestEventCreateAtomicReplayRespectsRevokedAccess(t *testing.T) {
 	if _, err = store.PatchThread(ctx, "owner", thread, map[string]any{"pm_actor_id": "owner"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	owner := primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: "owner"})
+	owner := primitives.WithMessageAppendReads(primitives.WithAccessScope(ctx, primitives.AccessScope{ActorID: "owner"}))
 	event := map[string]any{"id": "private-comment", "type": "message_posted", "thread_id": thread, "refs": []string{fmt.Sprint(board["ref"])}, "payload": map[string]any{"text": "Private comment"}}
 	if _, _, err = store.AppendEventWithReplay(owner, "owner", "private-key", "body-hash", event, nil); err != nil {
 		t.Fatal(err)
