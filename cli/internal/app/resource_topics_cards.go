@@ -218,9 +218,10 @@ func (a *App) runCardsCommand(ctx context.Context, args []string, cfg config.Res
 	switch sub {
 	case "list":
 		fs := newSilentFlagSet("cards list")
-		var includeArchived, archivedOnly, includeTrashed, trashedOnly bool
+		var includeArchived, archivedOnly, includeTrashed, trashedOnly, compact bool
 		var boardFlag trackedString
 		var boardIDFlag trackedString
+		fs.BoolVar(&compact, "compact", false, "Return stored summary and basic card fields")
 		fs.Var(&boardFlag, "board", "Board ref, handle, or id; lists cards on one board")
 		fs.Var(&boardIDFlag, "board-id", "Board id; equivalent to --board for scripts")
 		fs.BoolVar(&includeArchived, "include-archived", false, "Include archived cards")
@@ -244,6 +245,9 @@ func (a *App) runCardsCommand(ctx context.Context, args []string, cfg config.Res
 			boardID = strings.TrimSpace(boardFlag.value)
 		}
 		if boardID != "" {
+			if compact {
+				return nil, "cards list", errnorm.Usage("invalid_flags", "`--compact` requires the workspace-wide card list")
+			}
 			if includeArchived || archivedOnly || includeTrashed || trashedOnly {
 				return nil, "cards list", errnorm.Usage("invalid_flags", "lifecycle filters are not supported with `anx cards list --board`; use global `anx cards list` for lifecycle filtering")
 			}
@@ -253,6 +257,9 @@ func (a *App) runCardsCommand(ctx context.Context, args []string, cfg config.Res
 		query := make([]queryParam, 0, 4)
 		if err := appendLifecycleStatesForHTTPList(&query, "", includeArchived, archivedOnly, includeTrashed, trashedOnly); err != nil {
 			return nil, "cards list", err
+		}
+		if compact {
+			query = withQueryValue(query, "view", "compact")
 		}
 		result, err := a.collectPagedCards(ctx, cfg, "cards list", "cards.list", nil, query)
 		return result, "cards list", err

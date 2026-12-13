@@ -3956,9 +3956,13 @@ paths:
       x-anx-concepts: [cards]
       x-anx-stability: beta
       parameters:
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}, description: Page size. With summary=1 this defaults to 50. Without summary=1, omit limit for the complete legacy inventory; a limit returns that many cards in immutable id order and a next_cursor.}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}, description: Page size. With summary=1 or view=compact this defaults to 50. With neither option, omit limit for the complete legacy inventory; a limit returns that many cards in immutable id order and a next_cursor.}
         - {name: cursor, in: query, schema: {type: string}, description: Opaque card page continuation. Follow next_cursor until it is empty. The cursor names only a card already returned on the previous page.}
         - {name: summary, in: query, schema: {type: integer, enum: [1]}, description: Opt in to computed work_summary and its summary alias; prose remains in summary_text. Default responses retain their legacy fields.}
+        - name: view
+          in: query
+          schema: {type: string, enum: [compact]}
+          description: Return only card refs, titles, stored prose summaries, columns, assignees, and archive timestamps in a paged inventory. Cannot be combined with summary=1.
         - name: state
           in: query
           required: false
@@ -3976,7 +3980,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CardsResponse'
+                anyOf:
+                  - $ref: '#/components/schemas/CardsResponse'
+                  - $ref: '#/components/schemas/CompactCardsResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
         '401':
           $ref: '#/components/responses/ErrorResponse'
     post:
@@ -15946,6 +15954,28 @@ components:
           type: array
           items: { $ref: '#/components/schemas/Card' }
       required: [cards]
+
+    CompactCardsResponse:
+      type: object
+      properties:
+        view: {type: string, enum: [compact]}
+        next_cursor: {type: string, description: Opaque id-ordered cursor. Empty at the end of the inventory.}
+        cards:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              ref: {$ref: '#/components/schemas/ResourceRef'}
+              title: {type: string}
+              summary: {type: string, description: Stored prose summary.}
+              column_key: {type: string}
+              assignee_refs:
+                type: array
+                items: {$ref: '#/components/schemas/TypedRef'}
+              archived_at: {type: string, format: date-time, description: Archive timestamp on the card when present.}
+            required: [ref, title, summary, column_key, assignee_refs]
+      required: [view, cards, next_cursor]
 
     BoardCardMutationResponse:
       type: object

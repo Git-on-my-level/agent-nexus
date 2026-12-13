@@ -86,7 +86,7 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 			r = r.WithContext(requesttiming.WithOp(r.Context(), routeOp(r.Method, pattern)))
 			started := time.Now()
 			w = &faultResponseWriter{ResponseWriter: w, r: r, started: started}
-			timed := r.Method == http.MethodGet && (r.URL.Path == "/overview" || r.URL.Path == "/inbox" || r.URL.Path == "/inbox/summary") ||
+			timed := r.Method == http.MethodGet && (r.URL.Path == "/overview" || r.URL.Path == "/inbox" || r.URL.Path == "/inbox/summary" || r.URL.Path == "/cards") ||
 				r.Method == http.MethodPost && r.URL.Path == "/events"
 			if timed {
 				w = &serverTimingWriter{ResponseWriter: w, started: started}
@@ -138,7 +138,8 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 
 			// Unpaged card lists still take one bulk denial batch. Limited card
 			// pages and board lists use the ordinary bounded snapshot.
-			unpagedCards := r.URL.Query().Get("summary") != "1" && r.URL.Query().Get("limit") == "" && (path == "/cards" || strings.HasPrefix(path, "/boards/") && strings.HasSuffix(path, "/cards"))
+			cardListWithView := path == "/cards" && r.URL.Query().Get("view") != ""
+			unpagedCards := !cardListWithView && r.URL.Query().Get("summary") != "1" && r.URL.Query().Get("limit") == "" && (path == "/cards" || strings.HasPrefix(path, "/boards/") && strings.HasSuffix(path, "/cards"))
 			if r.Method == http.MethodGet && unpagedCards {
 				r = r.WithContext(primitives.WithInventoryAdmission(r.Context()))
 			}
@@ -146,7 +147,11 @@ func NewHandler(schemaVersion string, options ...HandlerOption) http.Handler {
 			cardSummaryPage := r.URL.Query().Get("summary") == "1" && (path == "/cards" || strings.HasPrefix(path, "/boards/") && strings.HasSuffix(path, "/cards"))
 			readProjection = readProjection || r.Method == http.MethodGet && (path == "/work" || cardSummaryPage || path == "/cards" || path == "/boards" || strings.HasPrefix(path, "/boards/") && strings.HasSuffix(path, "/cards"))
 			if canonical, ok := opts.primitiveStore.(*primitives.Store); ok && readProjection {
+				stage := time.Now()
 				ctx, closeRead, err := canonical.BeginResourceRead(r.Context())
+				if path == "/cards" {
+					addServerTiming(w, "card_snapshot", stage)
+				}
 				if err != nil {
 					writeError(w, http.StatusServiceUnavailable, "unavailable", "resource data is unavailable")
 					return
