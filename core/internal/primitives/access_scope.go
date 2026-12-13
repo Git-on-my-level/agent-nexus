@@ -614,14 +614,15 @@ func requireAccessibleValues(ctx context.Context, q queryRower, values any) erro
 	}
 	state, requested := ctx.Value(denialRequestKey{}).(*denialRequestState)
 	candidates := requested && state.candidateMode
-	if !mutation && privateAccessReader(ctx) {
+	message := requested && state.messageAppend
+	if (!mutation || message) && privateAccessReader(ctx) {
 		allowed, err := privateAccessValuesAllowed(ctx, q, scope, atoms, candidates)
 		if err == nil && !allowed {
 			return ErrNotFound
 		}
 		return err
 	}
-	if !mutation && candidates {
+	if (!mutation || message) && candidates {
 		denied, err := candidateValuesDenied(ctx, q, scope, atoms)
 		if err != nil {
 			return err

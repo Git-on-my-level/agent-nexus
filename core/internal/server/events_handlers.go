@@ -33,7 +33,14 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		RequestKey string         `json:"request_key"`
 		Event      map[string]any `json:"event"`
 	}
-	if !decodeJSONBody(w, r, &req) {
+	if !decodeJSONBodySyntax(w, r, &req) {
+		return
+	}
+	message := strings.TrimSpace(anyString(req.Event["type"])) == "message_posted"
+	if message {
+		r = r.WithContext(primitives.WithMessageAppendReads(r.Context()))
+	}
+	if !authorizeResourceValues(w, r, &req) {
 		return
 	}
 
@@ -42,7 +49,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 		return
 	}
 
-	if strings.TrimSpace(anyString(req.Event["type"])) == "message_posted" {
+	if message {
 		var finish func()
 		r, finish = timeMessageAppend(w, r, anyString(req.Event["thread_id"]), started)
 		defer finish()
@@ -59,7 +66,7 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	if !hygiene.normalizeMapString(w, "event.summary", req.Event, "summary") {
 		return
 	}
-	if strings.TrimSpace(anyString(req.Event["type"])) == "message_posted" {
+	if message {
 		if payload, ok := req.Event["payload"].(map[string]any); ok {
 			if !hygiene.normalizeMapString(w, "event.payload.text", payload, "text") {
 				return
