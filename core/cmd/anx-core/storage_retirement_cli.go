@@ -16,7 +16,7 @@ import (
 func accessIndexRetirementUsage(w io.Writer) {
 	fmt.Fprintln(w, "  anx-core storage-maintenance access-index prepare [--workspace <root>]")
 	fmt.Fprintln(w, "  anx-core storage-maintenance access-index plan [--bundle <dir>] [--verify-bundle] [--verify-tmpdir <dir>] [--workspace <root>]")
-	fmt.Fprintln(w, "  anx-core storage-maintenance access-index drop [--bundle <dir>] [--verify-tmpdir <dir>] [--workspace <root>]")
+	fmt.Fprintln(w, "  anx-core storage-maintenance access-index drop [--defer-reclaim] [--direct-drop] [--fast-cold-bundle] [--bundle <dir>] [--verify-tmpdir <dir>] [--workspace <root>]")
 }
 
 // runAccessIndexRetirementCLI serves prepare, plan and drop. drop needs core
@@ -27,6 +27,12 @@ func runAccessIndexRetirementCLI(verb string, args []string, stdout, stderr io.W
 	root := flags.String("workspace", envString("ANX_WORKSPACE_ROOT", defaultWorkspaceRoot), "initialized workspace root containing state.sqlite")
 	var bundle, tmpdir *string
 	var verify *bool
+	var options storage.PrivateAccessDropOptions
+	if verb == "drop" {
+		flags.BoolVar(&options.DeferReclaim, "defer-reclaim", false, "leave free pages for online incremental vacuum")
+		flags.BoolVar(&options.DirectDrop, "direct-drop", false, "drop eligible legacy tables directly and checkpoint each one")
+		flags.BoolVar(&options.FastColdBundle, "fast-cold-bundle", false, "require a byte-identical cold zstd bundle instead of integrity and row scans")
+	}
 	if verb != "prepare" {
 		bundle = flags.String("bundle", "", "pre-drop backup bundle (default <workspace>/recovery/pre-drop)")
 		tmpdir = flags.String("verify-tmpdir", os.Getenv(storage.PrivateAccessBackupVerifyTmpEnv), "scratch volume for decoding the bundle when streaming verification cannot run (or "+storage.PrivateAccessBackupVerifyTmpEnv+")")
@@ -67,7 +73,7 @@ func runAccessIndexRetirementCLI(verb string, args []string, stdout, stderr io.W
 			code = 3
 		}
 	case "drop":
-		result, err = storage.RunPrivateAccessDrop(ctx, *root, *bundle)
+		result, err = storage.RunPrivateAccessDropWithOptions(ctx, *root, *bundle, options)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "access-index %s: %v\n", verb, err)

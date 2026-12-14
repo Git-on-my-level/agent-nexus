@@ -39,7 +39,8 @@ type privateAccessBundleCheck struct {
 	live *sql.Tx
 	// foreignSource accepts a bundle recorded for another workspace
 	// directory. Callers require live so the content digest still matches.
-	foreignSource bool
+	foreignSource  bool
+	fastColdBundle bool
 	// format checks the archived database before its snapshot is hashed.
 	format func(context.Context, string) error
 }
@@ -65,7 +66,7 @@ func verifyPrivateAccessBundle(ctx context.Context, check privateAccessBundleChe
 	if err != nil {
 		return proof, err
 	}
-	if manifest["SOURCE_WORKSPACE_ROOT"] != root && !check.foreignSource {
+	if manifest["SOURCE_WORKSPACE_ROOT"] != root && (!check.foreignSource || check.fastColdBundle) {
 		return proof, errors.New("backup belongs to a different workspace directory (use --restored after restoring this bundle)")
 	}
 	when, err := time.Parse(time.RFC3339Nano, manifest["CREATED_AT"])
@@ -80,6 +81,11 @@ func verifyPrivateAccessBundle(ctx context.Context, check privateAccessBundleChe
 	if err := checkPrivateAccessBackupSidecars(strings.TrimSuffix(path, ".zst")); err != nil {
 		return proof, err
 	}
+	if check.fastColdBundle {
+		if err := requireNoColdSidecars(strings.TrimSuffix(path, ".zst")); err != nil {
+			return proof, err
+		}
+	}
 	wantDigest := strings.ToLower(manifest["SQLITE_BACKUP_SHA256"])
 	// A cold bundle of the stopped workspace decodes to the live file itself.
 	// Prove that by streaming, then verify the live file with zero scratch.
@@ -89,6 +95,9 @@ func verifyPrivateAccessBundle(ctx context.Context, check privateAccessBundleChe
 	}
 	rawPath, digest := cold.path, wantDigest
 	if !streamed {
+		if check.fastColdBundle {
+			return proof, errors.New("--fast-cold-bundle requires a byte-identical cold .zst backup of the stopped workspace without pending WAL or journal bytes")
+		}
 		var cleanup func()
 		rawPath, cleanup, err = privateAccessBackupSQLite(ctx, path)
 		if err != nil {
@@ -102,7 +111,7 @@ func verifyPrivateAccessBundle(ctx context.Context, check privateAccessBundleChe
 			return proof, errors.New("backup SQLite payload checksum mismatch")
 		}
 	}
-	if err := verifyPrivateAccessBackupSQLite(ctx, rawPath, manifest); err != nil {
+	if err := verifyPrivateAccessBackupSQLite(ctx, rawPath, manifest, check.fastColdBundle); err != nil {
 		return proof, err
 	}
 	if check.format != nil {
@@ -116,9 +125,19 @@ func verifyPrivateAccessBundle(ctx context.Context, check privateAccessBundleChe
 	if streamed {
 		live = nil
 	}
-	snapshot, err := verifyPrivateAccessBackupSnapshot(ctx, live, rawPath)
-	if err != nil {
-		return proof, err
+	var snapshot string
+	if check.fastColdBundle {
+		// The retirement journal records the proof type. Recovery pins
+		// continue to require a logical snapshot digest.
+		snapshot = "cold-byte-identical:" + digest
+		if err := requireNoColdSidecars(strings.TrimSuffix(path, ".zst")); err != nil {
+			return proof, err
+		}
+	} else {
+		snapshot, err = verifyPrivateAccessBackupSnapshot(ctx, live, rawPath)
+		if err != nil {
+			return proof, err
+		}
 	}
 	if err := checkPrivateAccessBackupSidecars(strings.TrimSuffix(path, ".zst")); err != nil {
 		return proof, err
@@ -151,6 +170,11 @@ func streamPrivateAccessBackupCold(ctx context.Context, check privateAccessBundl
 	cold, ok, err := coldPrivateAccessLiveFile(livePath)
 	if err != nil || !ok {
 		return cold, false, err
+	}
+	if check.fastColdBundle {
+		if err := cold.unchanged(); err != nil {
+			return cold, false, err
+		}
 	}
 	same, err := streamComparePrivateAccessBackup(ctx, path, cold, wantCompressed, wantDecoded)
 	if err != nil || !same {
@@ -340,7 +364,7 @@ func openImmutablePrivateAccessDB(path string) (*sql.DB, error) {
 	return sql.Open("sqlite", uri.String())
 }
 
-func verifyPrivateAccessBackupSQLite(ctx context.Context, path string, record map[string]string) error {
+func verifyPrivateAccessBackupSQLite(ctx context.Context, path string, record map[string]string, fast bool) error {
 	if err := checkPrivateAccessBackupSidecars(path); err != nil {
 		return err
 	}
@@ -349,8 +373,10 @@ func verifyPrivateAccessBackupSQLite(ctx context.Context, path string, record ma
 		return err
 	}
 	defer db.Close()
-	if err := verifyBackupSQLiteCheck(ctx, db, "PRAGMA integrity_check"); err != nil {
-		return errors.New("backup SQLite integrity_check failed")
+	if !fast {
+		if err := verifyBackupSQLiteCheck(ctx, db, "PRAGMA integrity_check"); err != nil {
+			return errors.New("backup SQLite integrity_check failed")
+		}
 	}
 	for _, field := range []struct{ name, query string }{
 		{"SQLITE_SCHEMA_VERSION", "PRAGMA schema_version"},
@@ -390,4 +416,16 @@ func verifyBackupSQLiteCheck(ctx context.Context, db *sql.DB, pragma string) err
 		return errors.New("SQLite check reported corruption")
 	}
 	return rows.Err()
+}
+
+func requireNoColdSidecars(path string) error {
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		if _, err := os.Lstat(path + suffix); !errors.Is(err, os.ErrNotExist) {
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("--fast-cold-bundle requires a stopped database without a %s sidecar", suffix)
+		}
+	}
+	return nil
 }
