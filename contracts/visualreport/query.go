@@ -191,10 +191,14 @@ func ParseQuery(kind string, raw []byte) (Query, error) {
 	for _, key := range allowedFields {
 		allowed[key] = true
 	}
+	rejected := []string{}
 	for key, value := range fields {
 		if !allowed[key] || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return q, fmt.Errorf("unsupported or null query field")
+			rejected = append(rejected, key)
 		}
+	}
+	if len(rejected) > 0 {
+		return q, fmt.Errorf("unsupported or null query field%s", fieldNames(rejected))
 	}
 	// JSON numbers use the browser's IEEE-754 semantics. Integral decimal and
 	// exponent spellings are accepted; fractions and out-of-range values are not.

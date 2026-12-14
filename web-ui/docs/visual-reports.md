@@ -498,8 +498,10 @@ The validator in [`src/lib/visualReports.js`](../src/lib/visualReports.js) enfor
   backslashes
 - Tables: 12 columns and 200 rows; timelines: 100 milestones
 - Diagrams: 40 nodes and 80 edges; metrics: 200 points
-- At most 20 safe diagnostics; no unsupported keys or supplied payload text are
-  echoed in validation errors
+- At most 20 safe diagnostics; no supplied payload text is echoed in validation
+  errors. Go diagnostics (CLI and Core) name missing required fields, and name
+  unsupported keys only when they are short identifier-like names (at most 8,
+  the rest counted); the browser validator names no unsupported keys
 
 `parseVisualReport(content)` returns `{ recognized, report, errors }`. Ordinary
 documents have `recognized: false`; recognized invalid reports have

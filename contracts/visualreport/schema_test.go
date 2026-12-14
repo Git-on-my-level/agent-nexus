@@ -78,3 +78,46 @@ func TestSchemaShapesMatchValidator(t *testing.T) {
 		t.Fatalf("panel type enum: %#v", document["panels[]"].Enums)
 	}
 }
+
+func TestDiagnosticsNameFields(t *testing.T) {
+	example, _ := DescribePanel("chart")
+	panel := example.Example
+	option := panel["data"].(map[string]any)["option"].(map[string]any)
+	option["tooltip"] = map[string]any{}
+	option["bad key<script>"] = true
+	delete(option, "series")
+	errors := strings.Join(Validate(reportWithPanel(t, panel)).Errors, "\n")
+	if !strings.Contains(errors, "panels[0].data.option: required fields are missing: series") {
+		t.Errorf("missing field not named: %s", errors)
+	}
+	if !strings.Contains(errors, "panels[0].data.option: contains unsupported fields: tooltip (1 more not shown)") {
+		t.Errorf("unsupported fields not named safely: %s", errors)
+	}
+
+	source := map[string]any{"id": "s", "label": "Source", "observed_at": nil, "kind": "doc"}
+	raw := reportWithPanel(t, map[string]any{"id": "p", "project_id": "project-a", "type": "explanation", "title": "T", "author": "a", "provenance": "reported", "observed_at": nil, "freshness": "unknown", "source_ids": []any{}})
+	var root map[string]any
+	_ = json.Unmarshal(raw, &root)
+	root["sources"] = []any{source}
+	raw, _ = json.Marshal(root)
+	errors = strings.Join(Validate(raw).Errors, "\n")
+	for _, want := range []string{"sources[0]: required fields are missing: url", "panels[0]: required fields are missing: data"} {
+		if !strings.Contains(errors, want) {
+			t.Errorf("want %q in %s", want, errors)
+		}
+	}
+
+	if _, err := ParseQuery("live-asks", []byte(`{"limit":5,"status":"open","board":null}`)); err == nil || err.Error() != "unsupported or null query field: board, status" {
+		t.Fatalf("query error does not name fields: %v", err)
+	}
+}
+
+func TestFieldNamesBoundsUntrustedKeys(t *testing.T) {
+	keys := []string{strings.Repeat("a", 65), "z", "y", "x", "w", "v", "u", "t", "s", "r"}
+	if got := fieldNames(keys); got != ": r, s, t, u, v, w, x, y (2 more not shown)" {
+		t.Fatalf("fieldNames = %q", got)
+	}
+	if got := fieldNames([]string{"<b>"}); got != " (1 more not shown)" {
+		t.Fatalf("fieldNames = %q", got)
+	}
+}

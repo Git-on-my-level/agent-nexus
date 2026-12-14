@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -115,27 +116,53 @@ func object(value any, path string, shape Shape, add func(string, string)) (map[
 	for _, key := range shape.Optional {
 		allowed[key] = true
 	}
-	missing := false
+	missing := []string{}
 	for _, key := range shape.Required {
 		if _, exists := m[key]; !exists {
-			missing = true
-			break
+			missing = append(missing, key)
 		}
 	}
-	unsupported := false
+	unsupported := []string{}
 	for key := range m {
 		if !allowed[key] {
-			unsupported = true
-			break
+			unsupported = append(unsupported, key)
 		}
 	}
-	if missing {
-		add(path, "required fields are missing")
+	if len(missing) > 0 {
+		add(path, "required fields are missing: "+strings.Join(missing, ", "))
 	}
-	if unsupported {
-		add(path, "contains unsupported fields")
+	if len(unsupported) > 0 {
+		add(path, "contains unsupported fields"+fieldNames(unsupported))
 	}
 	return m, true
+}
+
+// fieldNamePattern bounds which unknown keys a diagnostic may repeat. Keys
+// come from untrusted input, so only short identifier-like names are echoed.
+var fieldNamePattern = regexp.MustCompile(`^[A-Za-z0-9_$.:-]{1,64}$`)
+
+const maxNamedFields = 8
+
+// fieldNames formats unknown keys as ": a, b", naming at most maxNamedFields
+// identifier-like keys in sorted order and counting the rest.
+func fieldNames(keys []string) string {
+	sort.Strings(keys)
+	named, hidden := []string{}, 0
+	for _, key := range keys {
+		if len(named) < maxNamedFields && fieldNamePattern.MatchString(key) {
+			named = append(named, key)
+		} else {
+			hidden++
+		}
+	}
+	out := ""
+	if len(named) > 0 {
+		out = ": " + strings.Join(named, ", ")
+	}
+	if hidden > 0 {
+		out += fmt.Sprintf(" (%d more not shown)", hidden)
+	}
+	return out
 }
 
 func strLen(s string) int { return len(utf16.Encode([]rune(s))) }
@@ -425,7 +452,11 @@ func (v *validator) report(r map[string]any) {
 			copy["data"] = query
 			item = copy
 		} else if !hasData {
-			v.add(p+".data", "required fields are missing")
+			missing := "data"
+			if IsLive(fmt.Sprint(item["type"])) {
+				missing = "data or query"
+			}
+			v.add(p, "required fields are missing: "+missing)
 		}
 		if id, ok := item["project_id"].(string); !ok || !projectIDs[id] {
 			v.add(p+".project_id", "references a missing project")
