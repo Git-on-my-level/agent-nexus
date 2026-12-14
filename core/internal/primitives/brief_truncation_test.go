@@ -31,6 +31,15 @@ func TestBriefOpenAsksUsesCurrentMailbox(t *testing.T) {
 		}
 	}
 	check(true)
+	actor := InboxMutation{ActorID: "human", ActorIsHuman: true}
+	if _, _, err := store.TransitionInboxThread(ctx, actor, id, InboxTransitionInput{Op: "snooze", Until: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	if _, _, err := store.TransitionInboxThread(ctx, actor, id, InboxTransitionInput{Op: "reopen"}); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
 	if _, err := answerDeliveryFixture(store, ask, "answered"); err != nil {
 		t.Fatal(err)
 	}

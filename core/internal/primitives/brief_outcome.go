@@ -177,21 +177,16 @@ func (b *briefBuild) returnedToYou() ([]map[string]any, error) {
 }
 
 // openAsks lists other requesters' visible proposals currently in the inbox,
-// oldest deadline first. The ask index supplies candidates in page order.
-// Two primary-key lookups check the live mailbox and proposal before LIMIT.
+// oldest deadline first. The upkeep index contains only current inbox asks,
+// so waiting, snoozed and completed threads cannot consume page work.
 func (b *briefBuild) openAsks() ([]map[string]any, bool, error) {
 	out := []map[string]any{}
 	if b.reader.human() {
 		return out, false, nil
 	}
 	id, prefixed := b.readerIDs()
-	rows, err := b.queryAsks(`a.state='open' AND a.kind IN ('ask','review')
+	rows, err := b.queryAsks(`a.inbox_open=1 AND a.state='open' AND a.kind IN ('ask','review')
 		AND a.requester NOT IN (?,?) AND a.recipient NOT IN (?,?)
-		AND EXISTS (
-			SELECT 1 FROM inbox_thread_entries en
-			CROSS JOIN inbox_thread_state s ON s.thread_id=en.thread_id
-			WHERE en.event_id=a.ask_id AND s.mailbox='inbox' AND s.open_proposal_event_id=a.ask_id
-		)
 		ORDER BY a.decide_by,a.created_at,a.ask_id LIMIT ?`, id, prefixed, id, prefixed, BriefSectionLimit+1)
 	if err != nil {
 		return nil, false, err
