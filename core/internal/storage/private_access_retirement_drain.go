@@ -16,6 +16,7 @@ import (
 // file system through incremental vacuum, so the database shrinks during the
 // drain without a full VACUUM (which needs a second copy of the database).
 type privateAccessDrainConfig struct {
+	PrivateAccessDropOptions
 	targetLow, targetHigh time.Duration
 	minBatch, maxBatch    int
 	walCap                int64
@@ -39,6 +40,7 @@ type PrivateAccessDropResult struct {
 	Complete           bool   `json:"complete"`
 	DatabaseBefore     int64  `json:"database_bytes_before"`
 	DatabaseAfter      int64  `json:"database_bytes_after"`
+	DeferredReclaim    bool   `json:"deferred_reclaim,omitempty"`
 	FreelistBytes      int64  `json:"freelist_bytes"`
 	RowsDeleted        int64  `json:"rows_deleted"`
 	AtomBodiesDeleted  int64  `json:"atom_bodies_deleted"`
@@ -61,7 +63,7 @@ type privateAccessDrainer struct {
 // continuePrivateAccessRetirement runs the drain, atom-body GC and reclaim
 // phases from wherever the journal says the previous run stopped.
 func continuePrivateAccessRetirement(ctx context.Context, db *sql.DB, path string, config privateAccessDrainConfig) (PrivateAccessDropResult, error) {
-	var result PrivateAccessDropResult
+	result := PrivateAccessDropResult{DeferredReclaim: config.DeferReclaim}
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return result, err
@@ -130,6 +132,7 @@ func (d *privateAccessDrainer) adapt(elapsed time.Duration, full bool) {
 }
 
 func (d *privateAccessDrainer) drainTables(ctx context.Context) error {
+	var fallback string
 	for {
 		tx, err := d.conn.BeginTx(ctx, nil)
 		if err != nil {
@@ -145,6 +148,36 @@ func (d *privateAccessDrainer) drainTables(ctx context.Context) error {
 			tx.Rollback()
 			return err
 		}
+		if err == nil && d.config.DirectDrop && table != fallback {
+			var eligible bool
+			eligible, err = canDirectDrop(ctx, tx, table)
+			if err == nil && eligible {
+				if _, dropErr := tx.ExecContext(ctx, "DROP TABLE IF EXISTS main."+quoteSQLiteIdent(table)); dropErr != nil {
+					// Retry in a fresh transaction only after a clean rollback.
+					if rollbackErr := tx.Rollback(); rollbackErr != nil {
+						return errors.Join(dropErr, rollbackErr)
+					}
+					if ctx.Err() != nil {
+						return ctx.Err()
+					}
+					fallback = table
+					continue
+				}
+				if err := finishPrivateAccessTable(ctx, tx, table, 0); err != nil {
+					tx.Rollback()
+					return err
+				}
+				if err := privateAccessCheckpoint(ctx, d.conn); err != nil {
+					return err
+				}
+				d.result.Checkpoints++
+				if err := d.committed(ctx); err != nil {
+					return err
+				}
+				continue
+			}
+			fallback = table
+		}
 		if err == nil {
 			err = d.drainStep(ctx, tx, table)
 		}
@@ -156,6 +189,23 @@ func (d *privateAccessDrainer) drainTables(ctx context.Context) error {
 			return err
 		}
 	}
+}
+
+// Even a still-pending legacy child prevents a direct drop. Never reorder
+// the journal or bypass the fence's classification of external references.
+func canDirectDrop(ctx context.Context, tx *sql.Tx, table string) (bool, error) {
+	if !privateAccessRetiredTable(table) {
+		return false, nil
+	}
+	exists, err := sqliteTableExists(ctx, tx, table)
+	if err != nil || !exists {
+		return false, err
+	}
+	var referenced bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM main.sqlite_schema AS s JOIN pragma_foreign_key_list(s.name, 'main') AS fk
+		WHERE s.type='table' AND s.name<>?1 AND fk."table"=?1 COLLATE NOCASE)`, table).Scan(&referenced)
+	return !referenced, err
 }
 
 // drainStep deletes one adaptive batch from the front of the table's key
@@ -205,6 +255,10 @@ func (d *privateAccessDrainer) drainStep(ctx context.Context, tx *sql.Tx, table 
 		}
 		d.adapt(time.Since(started), false)
 	}
+	return finishPrivateAccessTable(ctx, tx, table, deleted)
+}
+
+func finishPrivateAccessTable(ctx context.Context, tx *sql.Tx, table string, deleted int64) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE ra_private_retirement_steps SET rows_deleted=rows_deleted+?,finished_at=CURRENT_TIMESTAMP WHERE object_name=?`, deleted, table); err != nil {
 		return err
 	}
@@ -289,7 +343,7 @@ func (d *privateAccessDrainer) atomBodyStep(ctx context.Context, tx *sql.Tx, pre
 // reclaim returns every free page to the file system in bounded steps and
 // truncates the WAL, then records completion.
 func (d *privateAccessDrainer) reclaim(ctx context.Context) error {
-	for {
+	for !d.config.DeferReclaim {
 		stats, err := readIncrementalVacuumStats(ctx, d.conn)
 		if err != nil {
 			return err
@@ -353,6 +407,9 @@ func (d *privateAccessDrainer) checkpointAndVacuum(ctx context.Context, pages in
 		return err
 	}
 	d.result.Checkpoints++
+	if d.config.DeferReclaim {
+		return nil
+	}
 	stats, err := readIncrementalVacuumStats(ctx, d.conn)
 	if err != nil || stats.autoVacuum != 2 || stats.freelistCount == 0 {
 		return err

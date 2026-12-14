@@ -56,7 +56,7 @@ func TestStorageMaintenanceAccessIndexRetirementCommands(t *testing.T) {
 	// the legacy ledger (the full parity diff belongs to plan and drop).
 	guard := legacyaccessguard.Enable(filepath.Join(root, "state.sqlite"))
 	run(0, "set-mode", "on")
-	out := run(0, "status")
+	out := run(0, "status", "--json")
 	if denied := guard.Stop(); len(denied) != 0 {
 		t.Fatalf("status/set-mode read the legacy ledger: %v", denied)
 	}
@@ -65,6 +65,9 @@ func TestStorageMaintenanceAccessIndexRetirementCommands(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out), &fast); err != nil {
 		t.Fatalf("status %s: %v", out, err)
+	}
+	if !strings.Contains(out, `"retirement_phase":""`) {
+		t.Fatalf("missing initial phase: %s", out)
 	}
 	if fast.Retirement.ParityChecked || fast.Retirement.Plan != nil || !fast.Retirement.Settled || fast.Retirement.LegacyRetired {
 		t.Fatalf("fast status = %+v", fast.Retirement)
@@ -108,6 +111,9 @@ func TestStorageMaintenanceAccessIndexRetirementCommands(t *testing.T) {
 		t.Fatalf("set-mode off on a retired workspace: %s", out)
 	}
 	run(0, "drop")
+	if out := run(0, "drop", "--defer-reclaim", "--direct-drop", "--fast-cold-bundle"); !strings.Contains(out, `"deferred_reclaim":true`) {
+		t.Fatal(out)
+	}
 	if out := run(1, "verify-parity", "--scratch-dir", t.TempDir()); !strings.Contains(out, "already retired") {
 		t.Fatalf("verify-parity after retirement: %s", out)
 	}

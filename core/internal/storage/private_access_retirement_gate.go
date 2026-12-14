@@ -38,7 +38,7 @@ type PrivateAccessRetirementStatus struct {
 	RecoveryPath   string `json:"recovery_path"`
 	BundlePath     string `json:"bundle_path"`
 	BundleVerified bool   `json:"bundle_verified"`
-	Phase          string `json:"retirement_phase,omitempty"`
+	Phase          string `json:"retirement_phase"`
 	Retired        bool   `json:"retired"`
 	// LegacyRetired reports that the legacy edge ledger is physically gone
 	// (also true while a resumable drop is still draining other tables).
@@ -177,7 +177,7 @@ func PlanPrivateAccessDrop(ctx context.Context, root, bundle string, verifyBundl
 			status.BlockedBy = append(status.BlockedBy, err.Error())
 		}
 		if verifyBundle {
-			if _, err := verifyPrivateAccessDropBundle(ctx, tx, root, bundle); err != nil {
+			if _, err := verifyPrivateAccessDropBundle(ctx, tx, root, bundle, false); err != nil {
 				status.BlockedBy = append(status.BlockedBy, err.Error())
 			} else {
 				status.BundleVerified = true
@@ -232,14 +232,14 @@ func planPrivateAccessDropObjects(ctx context.Context, tx *sql.Tx, status *Priva
 	return nil
 }
 
-func verifyPrivateAccessDropBundle(ctx context.Context, tx *sql.Tx, root, bundle string) (PrivateAccessBackup, error) {
+func verifyPrivateAccessDropBundle(ctx context.Context, tx *sql.Tx, root, bundle string, fast bool) (PrivateAccessBackup, error) {
 	if strings.TrimSpace(bundle) == "" {
 		return PrivateAccessBackup{}, errors.New("no pre-drop bundle given")
 	}
 	if _, err := os.Stat(bundle); err != nil {
 		return PrivateAccessBackup{}, fmt.Errorf("pre-drop bundle: %w", err)
 	}
-	proof, err := verifyPrivateAccessBundle(ctx, privateAccessBundleCheck{root: root, bundle: bundle, now: time.Now(), live: tx})
+	proof, err := verifyPrivateAccessBundle(ctx, privateAccessBundleCheck{root: root, bundle: bundle, now: time.Now(), live: tx, fastColdBundle: fast})
 	if err != nil {
 		return proof, fmt.Errorf("verify pre-drop bundle: %w", err)
 	}
@@ -253,6 +253,18 @@ func verifyPrivateAccessDropBundle(ctx context.Context, tx *sql.Tx, root, bundle
 // interrupted drop is finished by running it again.
 func RunPrivateAccessDrop(ctx context.Context, root, bundle string) (PrivateAccessDropResult, error) {
 	return runPrivateAccessDrop(ctx, root, bundle, defaultPrivateAccessDrain)
+}
+
+// PrivateAccessDropOptions selects offline optimizations independently.
+type PrivateAccessDropOptions struct {
+	DeferReclaim, DirectDrop, FastColdBundle bool
+}
+
+// RunPrivateAccessDropWithOptions applies options to this run, including resumes.
+func RunPrivateAccessDropWithOptions(ctx context.Context, root, bundle string, options PrivateAccessDropOptions) (PrivateAccessDropResult, error) {
+	config := defaultPrivateAccessDrain
+	config.PrivateAccessDropOptions = options
+	return runPrivateAccessDrop(ctx, root, bundle, config)
 }
 
 func runPrivateAccessDrop(ctx context.Context, root, bundle string, config privateAccessDrainConfig) (PrivateAccessDropResult, error) {
@@ -275,13 +287,19 @@ func runPrivateAccessDrop(ctx context.Context, root, bundle string, config priva
 	if err != nil {
 		return result, err
 	}
-	if err := beginPrivateAccessDrop(ctx, db, root, bundle, path); err != nil {
+	if err := beginPrivateAccessDrop(ctx, db, root, bundle, path, config.FastColdBundle); err != nil {
 		return result, err
 	}
 	return continuePrivateAccessRetirement(ctx, db, path, config)
 }
 
-func beginPrivateAccessDrop(ctx context.Context, db *sql.DB, root, bundle, path string) error {
+func beginPrivateAccessDrop(ctx context.Context, db *sql.DB, root, bundle, path string, fast bool) error {
+	// BEGIN IMMEDIATE itself creates WAL/SHM. Capture pre-existing sidecars
+	// before the first connection opens, but allow journaled crash recovery.
+	var coldErr error
+	if fast {
+		coldErr = requireNoColdSidecars(path)
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -300,7 +318,10 @@ func beginPrivateAccessDrop(ctx context.Context, db *sql.DB, root, bundle, path 
 	if len(status.BlockedBy) != 0 {
 		return fmt.Errorf("legacy access retirement is blocked: %s", strings.Join(status.BlockedBy, "; "))
 	}
-	proof, err := verifyPrivateAccessDropBundle(ctx, tx, root, bundle)
+	if coldErr != nil {
+		return coldErr
+	}
+	proof, err := verifyPrivateAccessDropBundle(ctx, tx, root, bundle, fast)
 	if err != nil {
 		return err
 	}
