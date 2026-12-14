@@ -108,3 +108,36 @@ func TestReportPublishCreateConflictWithNonReportDocSuggestsReplace(t *testing.T
 		t.Fatalf("expected a clear conflict naming --doc ... --replace: error=%#v creates=%d revisions=%d", errBody, creates, revisions)
 	}
 }
+
+// A truncated preview that already holds the target must not trigger the
+// workspace-wide docs.list: the fallback is paid only on a miss.
+func TestReportPublishSkipsFullDocListWhenTruncatedPreviewHasTarget(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{"--doc", "doc:release-report"}, {}} {
+		var revisions int
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch {
+			case r.Method == http.MethodGet && r.URL.Path == "/topics/omi/workspace":
+				_, _ = w.Write([]byte(`{"topic":{"id":"tp_9","handle":"omi","ref":"topic:omi"},"documents":[{"id":"dc_9","ref":"document:release-report","handle":"release-report","title":"Release Report","state":"active"}],"resources_truncated":true}`))
+			case r.Method == http.MethodGet && r.URL.Path == "/docs/dc_9":
+				_, _ = w.Write([]byte(`{"document":{"id":"dc_9","ref":"document:release-report","handle":"release-report","title":"Release Report","head_revision_id":"rev_1"},"revision":{"revision_id":"rev_1","content_type":"text","content":` + mustJSONString(t, minimalVisualReport) + `}}`))
+			case r.Method == http.MethodPost && r.URL.Path == "/docs/dc_9/revisions":
+				revisions++
+				_, _ = w.Write([]byte(`{"document":{"id":"dc_9","head_revision_id":"rev_2"},"revision":{"revision_id":"rev_2"}}`))
+			case r.Method == http.MethodGet && r.URL.Path == "/docs/dc_9/revisions/rev_2":
+				_, _ = w.Write([]byte(`{"document_id":"dc_9","revision":{"revision_id":"rev_2","content_type":"text","content":` + mustJSONString(t, minimalVisualReport) + `}}`))
+			default:
+				t.Errorf("unexpected request %s %s (docs.list must not run on a preview hit)", r.Method, r.URL.String())
+				http.NotFound(w, r)
+			}
+		}))
+		home, file := writeReportFixture(t)
+		argv := append([]string{"--json", "--base-url", server.URL, "--as", "agent-report", "report", "publish", file, "--topic", "topic:omi"}, args...)
+		payload := assertEnvelopeOK(t, runCLIForTest(t, home, nil, nil, argv))
+		server.Close()
+		if asMap(payload["result"])["action"] != "revised" || revisions != 1 {
+			t.Fatalf("args %v: expected a revision from the preview hit, got %#v revisions=%d", args, payload["result"], revisions)
+		}
+	}
+}
