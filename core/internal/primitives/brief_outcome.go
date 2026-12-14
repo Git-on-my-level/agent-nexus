@@ -78,6 +78,11 @@ func (b *briefBuild) outcomeSections(result map[string]any) error {
 	return b.askPolicySections(result)
 }
 
+// briefAskThreadNotDoneSQL is true unless the ask's inbox thread is in the
+// done mailbox. An ask with no thread row (pre-thread data) still counts.
+const briefAskThreadNotDoneSQL = `NOT EXISTS(SELECT 1 FROM inbox_thread_entries ibx_en CROSS JOIN inbox_thread_state ibx_st ON ibx_st.thread_id=ibx_en.thread_id
+ WHERE ibx_en.event_id=a.ask_id AND ibx_st.mailbox='done')`
+
 // trimSection keeps limit rows of a limit+1 read and reports whether more existed.
 func trimSection[T any](rows []T, limit int) ([]T, bool) {
 	if len(rows) > limit {
@@ -181,13 +186,18 @@ func (b *briefBuild) returnedToYou() ([]map[string]any, error) {
 // upkeep reads it to find a stale or duplicated question it can retire; its
 // own asks are your_asks. One page through idx_brief_asks_upkeep_order, scoped
 // like every other ask read, so a withheld ask never appears.
+//
+// An ask whose inbox thread is resolved (mailbox done) is not waiting on the
+// human and is left out, so open_asks agrees with the Inbox: resolving keeps
+// the proposal answerable, but nobody is being asked it any more. Each row
+// adds two primary-key probes (inbox_thread_entries, inbox_thread_state).
 func (b *briefBuild) openAsks() ([]map[string]any, bool, error) {
 	out := []map[string]any{}
 	if b.reader.human() {
 		return out, false, nil
 	}
 	id, prefixed := b.readerIDs()
-	rows, err := b.queryAsks(`a.state='open' AND a.kind IN ('ask','review') AND a.requester NOT IN (?,?) AND a.recipient NOT IN (?,?) ORDER BY a.decide_by,a.created_at,a.ask_id LIMIT ?`, id, prefixed, id, prefixed, BriefSectionLimit+1)
+	rows, err := b.queryAsks(`a.state='open' AND a.kind IN ('ask','review') AND a.requester NOT IN (?,?) AND a.recipient NOT IN (?,?) AND `+briefAskThreadNotDoneSQL+` ORDER BY a.decide_by,a.created_at,a.ask_id LIMIT ?`, id, prefixed, id, prefixed, BriefSectionLimit+1)
 	if err != nil {
 		return nil, false, err
 	}
