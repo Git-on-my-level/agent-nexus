@@ -24,8 +24,12 @@ external truth.
    where judgment or context is needed; do not paste live numbers into the report.
 
 3. Read supported panel types, limits, and the minimal example with
-   `anx report schema`. Keep actual observations separate from illustrative
-   examples, and state the outcome and remaining qualification boundaries.
+   `anx report schema`; `anx report schema --type <panel-type>` prints one
+   type's required and optional fields, nested shapes (rows, items, nodes,
+   chart axes and series), enums, live query fields and a valid example panel.
+   Both are generated from the validator's own field tables. Keep actual
+   observations separate from illustrative examples, and state the outcome and
+   remaining qualification boundaries.
 4. Validate the file locally before previewing:
 
    ```sh

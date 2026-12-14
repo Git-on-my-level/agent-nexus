@@ -39,11 +39,10 @@ func SeriesRange(raw string) (time.Duration, error) {
 	return time.Duration(n) * unit, nil
 }
 func (v *validator) seriesBinding(panel map[string]any, path string, panelSources map[string]bool, reference func(any, string, map[string]bool)) {
-	supported := map[string]bool{"live-timeline": true, "chart": true, "metric": true, "metric-strip": true, "table": true, "metric-chart": true, "evidence-table": true}
-	if !supported[fmt.Sprint(panel["type"])] {
+	if !contains(seriesBindableTypes, fmt.Sprint(panel["type"])) {
 		v.add(path+".source", "only charts, metrics, metric-strips and tables bind series")
 	}
-	source, ok := object(panel["source"], path+".source", []string{"series"}, []string{"labels", "range", "agg"}, v.add)
+	source, ok := object(panel["source"], path+".source", seriesSourceShape, v.add)
 	if ok {
 		if name, ok := source["series"].(string); !ok || !seriesName.MatchString(name) {
 			v.add(path+".source.series", "must be a series name")
@@ -65,7 +64,7 @@ func (v *validator) seriesBinding(panel map[string]any, path string, panelSource
 			}
 		}
 		if raw, exists := source["agg"]; exists {
-			v.enum(raw, path+".source.agg", "last", "avg", "sum", "min", "max", "count")
+			v.enum(raw, path+".source.agg", seriesSourceShape.values("agg")...)
 		}
 		if raw, exists := source["labels"]; exists {
 			labels, ok := raw.(map[string]any)
@@ -89,7 +88,7 @@ func (v *validator) seriesBinding(panel map[string]any, path string, panelSource
 			v.add(path+".fallback", "live-timeline does not accept a static fallback")
 			return
 		}
-		f, ok := object(raw, path+".fallback", []string{"as_of", "data"}, nil, v.add)
+		f, ok := object(raw, path+".fallback", fallbackShape, v.add)
 		if ok {
 			v.timestamp(f["as_of"], path+".fallback.as_of", false)
 			snapshot := map[string]any{}
@@ -104,7 +103,7 @@ func (v *validator) seriesBinding(panel map[string]any, path string, panelSource
 	}
 }
 func (v *validator) metric(data any, path string) {
-	m, ok := object(data, path, []string{"value"}, []string{"unit"}, v.add)
+	m, ok := object(data, path, metricData, v.add)
 	if !ok {
 		return
 	}

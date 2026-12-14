@@ -441,6 +441,9 @@ func preflightKnownCommandShape(args []string) error {
 		case "render":
 			_, err := parseWorkCommand(args)
 			return err
+		case "schema":
+			_, err := parseReportSchemaArgs(args[2:])
+			return err
 		case "init":
 			_, err := parseReportInitArgs(args[2:])
 			return err

@@ -306,7 +306,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `report templates` (local-helper): List live report templates and their purpose.
 - `report init` (local-helper): Generate a report template wired to live workspace queries.
 - `report preview` (local-helper): Render a report to PNG and summarize each panel's source and freshness.
-- `report schema` (local-helper): Print the visual report types, limits, and minimal example.
+- `report schema` (local-helper): Print the visual report fields, panel data shapes, limits, and examples, generated from the validator.
 - `report validate` (local-helper): Validate a visual report file or stdin against the renderer's schema.
 - `report publish` (local-helper): Validate, publish, read back, and revalidate a visual report document.
 - `rulings test` (local-helper): Evaluate a matcher without filing or recording a use.
@@ -10515,18 +10515,23 @@ Global flags:
 
 ## `report schema`
 
-Print the visual report types, limits, and minimal example.
+Print the visual report fields, panel data shapes, limits, and examples, generated from the validator.
 
 ```text
 Local Help: report schema
 
 - Kind: `local helper`
 - Side effect class: `remote_coordination_write`
-- Summary: Print the visual report types, limits, and minimal example.
+- Summary: Print the visual report fields, panel data shapes, limits, and examples, generated from the validator.
 - Composition: Pure local helper; no credentials or network required.
-- JSON body: `kind`, `schema_version`, `panel_types`, `limits`, `example`
+- JSON body: `kind`, `schema_version`, `panel_types`, `document`, `panels`, `limits`, `layout`, `example`; with --type: `panel` (`type`, `live`, `series_bindable`, `shapes`, `query_fields`, `notes`, `example`)
 - Examples:
   - `anx report schema`
+  - `anx report schema --type chart`
+  - `anx report schema --type live-asks --json`
+
+Flags:
+  --type <panel-type>          Describe one panel type: its required and optional fields, nested shapes, enums, live query fields, and a valid example panel.
 
 
 Global flags:

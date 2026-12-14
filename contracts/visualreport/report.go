@@ -102,21 +102,21 @@ func (v *validator) add(path, message string) {
 	}
 }
 
-func object(value any, path string, required, optional []string, add func(string, string)) (map[string]any, bool) {
+func object(value any, path string, shape Shape, add func(string, string)) (map[string]any, bool) {
 	m, ok := value.(map[string]any)
 	if !ok {
 		add(path, "must be an object")
 		return nil, false
 	}
 	allowed := map[string]bool{}
-	for _, key := range required {
+	for _, key := range shape.Required {
 		allowed[key] = true
 	}
-	for _, key := range optional {
+	for _, key := range shape.Optional {
 		allowed[key] = true
 	}
 	missing := false
-	for _, key := range required {
+	for _, key := range shape.Required {
 		if _, exists := m[key]; !exists {
 			missing = true
 			break
@@ -336,7 +336,7 @@ func numeric(value any) (float64, bool) {
 }
 
 func (v *validator) report(r map[string]any) {
-	root, ok := object(r, "report", []string{"kind", "schema_version", "title", "summary", "generated_at", "projects", "sources", "panels"}, []string{"layout"}, v.add)
+	root, ok := object(r, "report", reportShape, v.add)
 	if !ok {
 		return
 	}
@@ -357,7 +357,7 @@ func (v *validator) report(r map[string]any) {
 	}
 	for i, raw := range projects {
 		p := fmt.Sprintf("projects[%d]", i)
-		item, ok := object(raw, p, []string{"id", "title", "summary", "outcome"}, nil, v.add)
+		item, ok := object(raw, p, projectShape, v.add)
 		if !ok {
 			continue
 		}
@@ -369,7 +369,7 @@ func (v *validator) report(r map[string]any) {
 	sourceIDs := v.unique(sources, "sources")
 	for i, raw := range sources {
 		p := fmt.Sprintf("sources[%d]", i)
-		item, ok := object(raw, p, []string{"id", "label", "url", "observed_at", "kind"}, nil, v.add)
+		item, ok := object(raw, p, sourceShape, v.add)
 		if !ok {
 			continue
 		}
@@ -405,12 +405,12 @@ func (v *validator) report(r map[string]any) {
 	}
 	for i, raw := range panels {
 		p := fmt.Sprintf("panels[%d]", i)
-		item, ok := object(raw, p, []string{"id", "project_id", "type", "title", "author", "provenance", "observed_at", "freshness", "source_ids"}, []string{"data", "query", "role", "appearance", "density", "source", "fallback", "authored_at", "review_by"}, v.add)
+		item, ok := object(raw, p, panelShape, v.add)
 		if !ok {
 			continue
 		}
 		if role, exists := item["role"]; exists {
-			v.enum(role, p+".role", "primary", "secondary", "context")
+			v.enum(role, p+".role", panelShape.values("role")...)
 		}
 		_, hasData := item["data"]
 		query, hasQuery := item["query"]
@@ -431,17 +431,17 @@ func (v *validator) report(r map[string]any) {
 			v.add(p+".project_id", "references a missing project")
 		}
 		if value, exists := item["appearance"]; exists {
-			v.enum(value, p+".appearance", "plain", "soft", "outlined")
+			v.enum(value, p+".appearance", panelShape.values("appearance")...)
 		}
 		if value, exists := item["density"]; exists {
-			v.enum(value, p+".density", "compact", "comfortable")
+			v.enum(value, p+".density", panelShape.values("density")...)
 		}
 		v.text(item["title"], p+".title", 200, false)
 		v.text(item["author"], p+".author", 200, false)
 		v.review(item, p, root["generated_at"])
 		v.enum(item["type"], p+".type", panelTypes...)
-		v.enum(item["provenance"], p+".provenance", "reported", "verified", "illustrative")
-		v.enum(item["freshness"], p+".freshness", "current", "stale", "unknown", "unavailable")
+		v.enum(item["provenance"], p+".provenance", panelShape.values("provenance")...)
+		v.enum(item["freshness"], p+".freshness", panelShape.values("freshness")...)
 		v.timestamp(item["observed_at"], p+".observed_at", true)
 		if item["observed_at"] == nil && (item["freshness"] == "current" || item["freshness"] == "stale") {
 			v.add(p+".freshness", "requires an observation timestamp")
@@ -486,23 +486,23 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 	case "chart":
 		v.chart(data, dp)
 	case "callout":
-		m, ok := object(data, dp, []string{"tone", "text"}, []string{"label"}, v.add)
+		m, ok := object(data, dp, calloutData, v.add)
 		if !ok {
 			return
 		}
-		v.enum(m["tone"], dp+".tone", "info", "success", "warning", "critical")
+		v.enum(m["tone"], dp+".tone", calloutData.values("tone")...)
 		v.text(m["text"], dp+".text", 12000, false)
 		if x, ok := m["label"]; ok {
 			v.text(x, dp+".label", 200, false)
 		}
 	case "metric-strip":
-		m, ok := object(data, dp, []string{"items"}, nil, v.add)
+		m, ok := object(data, dp, metricStripData, v.add)
 		if !ok {
 			return
 		}
 		for i, raw := range v.arr(m["items"], dp+".items", 6, 1) {
 			p := fmt.Sprintf("%s.items[%d]", dp, i)
-			it, ok := object(raw, p, []string{"label", "value", "detail"}, []string{"trend", "trend_label", "tone"}, v.add)
+			it, ok := object(raw, p, metricStripItem, v.add)
 			if !ok {
 				continue
 			}
@@ -510,7 +510,7 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 			v.text(it["value"], p+".value", 80, false)
 			v.text(it["detail"], p+".detail", 2000, true)
 			if x, ok := it["tone"]; ok {
-				v.enum(x, p+".tone", "neutral", "positive", "negative")
+				v.enum(x, p+".tone", metricStripItem.values("tone")...)
 			}
 			if x, ok := it["trend"]; ok {
 				v.arr(x, p+".trend", 50, 2)
@@ -529,22 +529,22 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 			}
 		}
 	case "comparison":
-		m, ok := object(data, dp, []string{"items"}, nil, v.add)
+		m, ok := object(data, dp, comparisonData, v.add)
 		if !ok {
 			return
 		}
 		for i, raw := range v.arr(m["items"], dp+".items", 4, 2) {
 			p := fmt.Sprintf("%s.items[%d]", dp, i)
-			it, ok := object(raw, p, []string{"title", "summary", "verdict", "attributes"}, nil, v.add)
+			it, ok := object(raw, p, comparisonItem, v.add)
 			if !ok {
 				continue
 			}
 			v.text(it["title"], p+".title", 200, false)
 			v.text(it["summary"], p+".summary", 2000, false)
-			v.enum(it["verdict"], p+".verdict", "recommended", "neutral", "caution")
+			v.enum(it["verdict"], p+".verdict", comparisonItem.values("verdict")...)
 			for j, a := range v.arr(it["attributes"], p+".attributes", 10, 1) {
 				q := fmt.Sprintf("%s.attributes[%d]", p, j)
-				at, ok := object(a, q, []string{"label", "value"}, nil, v.add)
+				at, ok := object(a, q, comparisonAttr, v.add)
 				if ok {
 					v.text(at["label"], q+".label", 200, false)
 					v.text(at["value"], q+".value", 2000, false)
@@ -552,12 +552,12 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 			}
 		}
 	case "explanation":
-		m, ok := object(data, dp, []string{"text"}, nil, v.add)
+		m, ok := object(data, dp, explanationData, v.add)
 		if ok {
 			v.text(m["text"], dp+".text", 12000, false)
 		}
 	case "evidence-table", "table":
-		m, ok := object(data, dp, []string{"columns", "rows"}, nil, v.add)
+		m, ok := object(data, dp, tableData, v.add)
 		if !ok {
 			return
 		}
@@ -567,7 +567,7 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 		}
 		for i, raw := range v.arr(m["rows"], dp+".rows", 200, 0) {
 			p := fmt.Sprintf("%s.rows[%d]", dp, i)
-			row, ok := object(raw, p, []string{"cells", "source_ids"}, nil, v.add)
+			row, ok := object(raw, p, tableRow, v.add)
 			if !ok {
 				continue
 			}
@@ -581,26 +581,26 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 			reference(row["source_ids"], p+".source_ids", panelSources)
 		}
 	case "milestone-timeline":
-		m, ok := object(data, dp, []string{"items"}, nil, v.add)
+		m, ok := object(data, dp, milestoneData, v.add)
 		if !ok {
 			return
 		}
 		for i, raw := range v.arr(m["items"], dp+".items", 100, 0) {
 			p := fmt.Sprintf("%s.items[%d]", dp, i)
-			it, ok := object(raw, p, []string{"label", "date", "status", "detail", "source_ids"}, nil, v.add)
+			it, ok := object(raw, p, milestoneItem, v.add)
 			if !ok {
 				continue
 			}
 			v.text(it["label"], p+".label", 200, false)
 			v.timestamp(it["date"], p+".date", true)
-			v.enum(it["status"], p+".status", "complete", "pending", "unknown")
+			v.enum(it["status"], p+".status", milestoneItem.values("status")...)
 			v.text(it["detail"], p+".detail", 2000, false)
 			reference(it["source_ids"], p+".source_ids", panelSources)
 		}
 	case "dependency-diagram":
 		v.dependency(data, dp)
 	case "metric-chart":
-		m, ok := object(data, dp, []string{"unit", "label", "points", "illustrative"}, nil, v.add)
+		m, ok := object(data, dp, metricChartData, v.add)
 		if !ok {
 			return
 		}
@@ -615,7 +615,7 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 		}
 		for i, raw := range v.arr(m["points"], dp+".points", 200, 0) {
 			p := fmt.Sprintf("%s.points[%d]", dp, i)
-			it, ok := object(raw, p, []string{"label", "value"}, nil, v.add)
+			it, ok := object(raw, p, metricChartPt, v.add)
 			if !ok {
 				continue
 			}
@@ -628,12 +628,12 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 			}
 		}
 	case "artifact-preview":
-		m, ok := object(data, dp, []string{"label", "media_type", "excerpt"}, []string{"url"}, v.add)
+		m, ok := object(data, dp, artifactData, v.add)
 		if !ok {
 			return
 		}
 		v.text(m["label"], dp+".label", 200, false)
-		v.enum(m["media_type"], dp+".media_type", "text/plain", "text/markdown", "application/json")
+		v.enum(m["media_type"], dp+".media_type", artifactData.values("media_type")...)
 		v.text(m["excerpt"], dp+".excerpt", 12000, false)
 		if x, ok := m["url"]; ok {
 			v.url(x, dp+".url")
@@ -642,7 +642,7 @@ func (v *validator) panelData(panel map[string]any, path string, panelSources ma
 }
 
 func (v *validator) dependency(raw any, path string) {
-	m, ok := object(raw, path, []string{"nodes", "edges"}, nil, v.add)
+	m, ok := object(raw, path, dependencyData, v.add)
 	if !ok {
 		return
 	}
@@ -650,16 +650,16 @@ func (v *validator) dependency(raw any, path string) {
 	ids := v.unique(nodes, path+".nodes")
 	for i, raw := range nodes {
 		p := fmt.Sprintf("%s.nodes[%d]", path, i)
-		n, ok := object(raw, p, []string{"id", "label", "status"}, nil, v.add)
+		n, ok := object(raw, p, dependencyNode, v.add)
 		if ok {
 			v.text(n["label"], p+".label", 200, false)
-			v.enum(n["status"], p+".status", "complete", "pending", "unknown")
+			v.enum(n["status"], p+".status", dependencyNode.values("status")...)
 		}
 	}
 	seen := map[string]bool{}
 	for i, raw := range v.arr(m["edges"], path+".edges", 80, 0) {
 		p := fmt.Sprintf("%s.edges[%d]", path, i)
-		e, ok := object(raw, p, []string{"from", "to", "label"}, nil, v.add)
+		e, ok := object(raw, p, dependencyEdge, v.add)
 		if !ok {
 			continue
 		}

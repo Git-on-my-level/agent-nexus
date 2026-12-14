@@ -22,6 +22,7 @@ var reportSubcommandSpec = subcommandSpec{
 	valid:   []string{"schema", "validate", "publish", "templates", "init", "preview"},
 	examples: []string{
 		"anx report schema",
+		"anx report schema --type evidence-table",
 		"anx report templates",
 		"anx report init --template workspace-overview > dashboard.json",
 		"anx report preview dashboard.json",
@@ -70,10 +71,11 @@ func init() {
 			},
 		},
 		localHelperTopic{
-			Path: "report schema", Summary: "Print the visual report types, limits, and minimal example.",
-			JSONShape:   "`kind`, `schema_version`, `panel_types`, `limits`, `example`",
+			Path: "report schema", Summary: "Print the visual report fields, panel data shapes, limits, and examples, generated from the validator.",
+			JSONShape:   "`kind`, `schema_version`, `panel_types`, `document`, `panels`, `limits`, `layout`, `example`; with --type: `panel` (`type`, `live`, `series_bindable`, `shapes`, `query_fields`, `notes`, `example`)",
 			Composition: "Pure local helper; no credentials or network required.",
-			Examples:    []string{"anx report schema"},
+			Examples:    []string{"anx report schema", "anx report schema --type chart", "anx report schema --type live-asks --json"},
+			Flags:       []localHelperFlag{{Name: "--type <panel-type>", Description: "Describe one panel type: its required and optional fields, nested shapes, enums, live query fields, and a valid example panel."}},
 		},
 		localHelperTopic{
 			Path: "report validate", Summary: "Validate a visual report file or stdin against the renderer's schema.",
@@ -98,47 +100,6 @@ func init() {
 	)
 }
 
-func reportSchema() map[string]any {
-	return map[string]any{
-		"kind":           visualreport.Kind,
-		"schema_version": visualreport.Version,
-		"panel_types":    visualreport.PanelTypes(),
-		"limits": map[string]any{
-			"bytes": 131072, "projects": 16, "sources": 64, "panels": 32, "title_chars": 200,
-			"text_chars": 12000, "cell_chars": 2000, "url_chars": 2048, "columns": 12,
-			"rows": 200, "milestones": 100, "nodes": 40, "edges": 80, "points": 200,
-			"chart_series": 12, "chart_total_points": 1200, "chart_nodes": 120, "chart_links": 240,
-			"chart_depth": 5, "chart_categories": 12, "chart_mark_lines": 6,
-			"chart_label_chars": 200, "chart_caption_chars": 2000, "chart_magnitude": 1000000000000,
-			"chart_min_nonzero_magnitude": 1e-100, "layout_nodes": 100, "layout_depth": 6,
-			"layout_children": 32, "layout_tabs": 8, "errors": 20,
-		},
-		// Layout is optional on purpose. The renderer places panels from the
-		// width it has and what each panel carries, so the default advice is
-		// to publish panels and let it compose them.
-		"layout": map[string]any{
-			"required": false,
-			"advice":   "Omit layout. Panels flow into a responsive grid: one column when there is not room for more, wide content (plan graphs, charts, tables) on its own row.",
-			"nodes":    []any{"panel", "stack", "grid", "section", "tabs", "disclosure"},
-			"overrides": map[string]any{
-				"grid.columns": "Optional maximum of 2, 3 or 4 columns. Never a requirement; fewer are used when panels would be too narrow.",
-				"span":         "Optional 1-4. In a grid with no columns, 2 or more means the full row.",
-			},
-		},
-		"example": map[string]any{
-			"kind": visualreport.Kind, "schema_version": visualreport.Version, "title": "Project evidence report",
-			"summary": "A report with an explicit evidence boundary.", "generated_at": "2026-10-03T06:38:37Z",
-			"projects": []any{map[string]any{"id": "project-a", "title": "Project A", "summary": "No operational evidence has been collected.", "outcome": "Qualification unknown"}},
-			"sources":  []any{},
-			"panels": []any{map[string]any{
-				"id": "asks", "project_id": "project-a", "type": "live-asks", "title": "Open asks",
-				"author": "unknown", "provenance": "reported", "observed_at": nil, "freshness": "unavailable", "source_ids": []any{},
-				"data": map[string]any{"limit": 8},
-			}},
-		},
-	}
-}
-
 func (a *App) runReportCommand(ctx context.Context, args []string, cfg config.Resolved) (string, *commandResult, error) {
 	if len(args) == 0 || isHelpToken(args[0]) {
 		text, _ := helpTopicText("report")
@@ -159,12 +120,8 @@ func (a *App) runReportCommand(ctx context.Context, args []string, cfg config.Re
 		result, err := a.runReportPreview(ctx, args[1:], cfg)
 		return "report preview", result, err
 	case "schema":
-		if len(args) != 1 {
-			return "report schema", nil, errnorm.Usage("invalid_args", "unexpected arguments for `anx report schema`")
-		}
-		data := reportSchema()
-		text := "Visual report schema v1. Use `anx report publish` to give humans a dashboard."
-		return "report schema", &commandResult{Text: text, Data: data}, nil
+		result, err := runReportSchema(args[1:])
+		return "report schema", result, err
 	case "validate":
 		result, err := a.runReportValidate(args[1:])
 		return "report validate", result, err
