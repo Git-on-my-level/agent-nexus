@@ -121,3 +121,36 @@ func TestFieldNamesBoundsUntrustedKeys(t *testing.T) {
 		t.Fatalf("fieldNames = %q", got)
 	}
 }
+
+// Ties the advertised layout node types to the ones the validator accepts.
+func TestLayoutNodeTypesMatchValidator(t *testing.T) {
+	accepts := func(typ string) bool {
+		v := validator{}
+		v.layout(map[string]any{"type": typ}, map[string]bool{})
+		for _, e := range v.errors {
+			if strings.Contains(e, "unsupported layout type") {
+				return false
+			}
+		}
+		return true
+	}
+	for _, typ := range LayoutNodeTypes() {
+		if !accepts(typ) {
+			t.Errorf("schema advertises layout type %q but the validator rejects it", typ)
+		}
+	}
+	if accepts("not-a-layout-type") {
+		t.Fatal("validator accepts an unknown layout type")
+	}
+}
+
+func TestLiveSchemaAlwaysListsQueryFields(t *testing.T) {
+	fleet, _ := DescribePanel("live-fleet-health")
+	raw, err := json.Marshal(fleet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"query_fields":{}`) {
+		t.Fatalf("live-fleet-health must emit an empty query_fields object: %s", raw)
+	}
+}

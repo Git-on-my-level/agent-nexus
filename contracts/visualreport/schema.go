@@ -207,7 +207,7 @@ type PanelSchema struct {
 	Live             bool                `json:"live"`
 	SeriesBindable   bool                `json:"series_bindable"`
 	Shapes           map[string]Shape    `json:"shapes,omitempty"`
-	QueryFields      map[string]string   `json:"query_fields,omitempty"`
+	QueryFields      map[string]string   `json:"query_fields"`
 	CollectionStates map[string][]string `json:"collection_states,omitempty"`
 	Notes            []string            `json:"notes,omitempty"`
 	Example          map[string]any      `json:"example"`
@@ -234,9 +234,9 @@ func DescribePanel(typ string) (PanelSchema, bool) {
 	if !contains(panelTypes, typ) {
 		return PanelSchema{}, false
 	}
-	schema := PanelSchema{Type: typ, Live: IsLive(typ), SeriesBindable: contains(seriesBindableTypes, typ), Example: panelExample(typ)}
+	// QueryFields is always an object: empty means the type accepts no query fields.
+	schema := PanelSchema{Type: typ, Live: IsLive(typ), SeriesBindable: contains(seriesBindableTypes, typ), QueryFields: map[string]string{}, Example: panelExample(typ)}
 	if fields, live := liveQueryFields[typ]; live {
-		schema.QueryFields = map[string]string{}
 		for _, field := range fields {
 			schema.QueryFields[field] = queryFieldNote(typ, field)
 		}
