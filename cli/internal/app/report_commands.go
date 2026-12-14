@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -331,7 +332,7 @@ func (a *App) runReportPublish(ctx context.Context, args []string, cfg config.Re
 		return nil, errnorm.Usage("invalid_request", "visual report title is required")
 	}
 
-	docs, topicID, err := a.listDocumentsForReportTopic(ctx, cfg, input.topic)
+	docs, topicID, moreDocs, err := a.listDocumentsForReportTopic(ctx, cfg, input.topic)
 	if err != nil {
 		return nil, err
 	}
@@ -339,6 +340,13 @@ func (a *App) runReportPublish(ctx context.Context, args []string, cfg config.Re
 	var targetRead *commandResult
 	if input.document != "" {
 		matches := findExplicitReportDocuments(docs, input.document)
+		if len(matches) == 0 && moreDocs != nil {
+			// The preview was truncated and missed it: pay for the full list only now.
+			if docs, err = moreDocs(); err != nil {
+				return nil, err
+			}
+			matches = findExplicitReportDocuments(docs, input.document)
+		}
 		if len(matches) == 0 {
 			return nil, errnorm.WithDetails(errnorm.Usage("document_not_in_topic", "the requested document was not found in the selected topic"), map[string]any{"topic": input.topic, "document": input.document})
 		}
@@ -356,16 +364,36 @@ func (a *App) runReportPublish(ctx context.Context, args []string, cfg config.Re
 			return nil, errnorm.WithDetails(errnorm.Usage("replace_required", "the selected document is not a visual report; pass `--replace` to replace it explicitly"), map[string]any{"document": input.document})
 		}
 	} else {
-		candidates := findAutomaticReportDocuments(docs, docTitle)
 		var reportTargets []map[string]any
-		for _, candidate := range candidates {
-			doc, read, readErr := a.readReportTarget(ctx, cfg, candidate)
-			if readErr != nil {
-				return nil, readErr
+		checked := map[string]bool{}
+		collect := func(docs []any) error {
+			for _, candidate := range findAutomaticReportDocuments(docs, docTitle) {
+				if id := reportDocumentID(candidate); checked[id] {
+					continue
+				} else {
+					checked[id] = true
+				}
+				doc, read, readErr := a.readReportTarget(ctx, cfg, candidate)
+				if readErr != nil {
+					return readErr
+				}
+				if isVisualReportDocument(read) {
+					target, targetRead = doc, read
+					reportTargets = append(reportTargets, doc)
+				}
 			}
-			if isVisualReportDocument(read) {
-				target, targetRead = doc, read
-				reportTargets = append(reportTargets, doc)
+			return nil
+		}
+		if err := collect(docs); err != nil {
+			return nil, err
+		}
+		if len(reportTargets) == 0 && moreDocs != nil {
+			// The preview was truncated and held no matching report: search the full list.
+			if docs, err = moreDocs(); err != nil {
+				return nil, err
+			}
+			if err := collect(docs); err != nil {
+				return nil, err
 			}
 		}
 		if len(reportTargets) > 1 {
@@ -396,7 +424,7 @@ func (a *App) runReportPublish(ctx context.Context, args []string, cfg config.Re
 		}
 		created, callErr := a.invokeTypedJSON(ctx, cfg, "report publish", "docs.create", nil, nil, body)
 		if callErr != nil {
-			return nil, callErr
+			return nil, reportCreateConflictError(callErr, docTitle, findAutomaticReportDocuments(docs, docTitle))
 		}
 		response := commandResultBody(created)
 		doc := extractNestedMap(response, "document")
@@ -482,29 +510,73 @@ func (a *App) runReportPublish(ctx context.Context, args []string, cfg config.Re
 	return result, nil
 }
 
-func (a *App) listDocumentsForReportTopic(ctx context.Context, cfg config.Resolved, topic string) ([]any, string, error) {
+// listDocumentsForReportTopic returns the topic workspace's document preview.
+// When that preview is truncated it also returns moreDocs, which lists every
+// document (one O(workspace) docs.list) and adds those whose refs name the
+// topic. Callers run it only after the preview misses, so the common publish
+// stays one bounded read.
+func (a *App) listDocumentsForReportTopic(ctx context.Context, cfg config.Resolved, topic string) ([]any, string, func() ([]any, error), error) {
 	topicID := strings.TrimPrefix(strings.TrimSpace(topic), "topic:")
 	if topicID == "" {
-		return nil, "", errnorm.Usage("invalid_request", "`--topic` must name an existing topic")
+		return nil, "", nil, errnorm.Usage("invalid_request", "`--topic` must name an existing topic")
 	}
 	workspaceResult, err := a.invokeTypedJSONWithIDResolution(ctx, cfg, "report publish", "topics.workspace", "topic_id", topicID, topicIDLookupSpec, nil, nil)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	workspace := commandResultBody(workspaceResult)
 	topicData := asMap(workspace["topic"])
 	topicID = firstNonEmpty(anyString(topicData["id"]), topicID)
-	return asSlice(workspace["documents"]), topicID, nil
+	docs := asSlice(workspace["documents"])
+	if !asBool(workspace["resources_truncated"]) {
+		return docs, topicID, nil, nil
+	}
+	// The topic workspace is a bounded preview: on a busy topic its ref edges
+	// (events included) crowd out documents, so list documents directly and keep
+	// the ones whose refs name this topic.
+	more := func() ([]any, error) {
+		query := []queryParam{}
+		addMultiQuery(&query, "state", []string{"active", "archived"})
+		listed, err := a.invokeTypedJSON(ctx, cfg, "report publish", "docs.list", nil, query, nil)
+		if err != nil {
+			return nil, err
+		}
+		topicRefs := map[string]bool{}
+		for _, value := range []string{topicID, anyString(topicData["handle"]), strings.TrimPrefix(anyString(topicData["ref"]), "topic:"), strings.TrimPrefix(strings.TrimSpace(topic), "topic:")} {
+			if value = strings.TrimSpace(value); value != "" {
+				topicRefs["topic:"+value] = true
+			}
+		}
+		seen := map[string]bool{}
+		for _, raw := range docs {
+			seen[reportDocumentID(asMap(raw))] = true
+		}
+		for _, raw := range asSlice(commandResultBody(listed)["documents"]) {
+			doc := asMap(raw)
+			if seen[reportDocumentID(doc)] {
+				continue
+			}
+			for _, ref := range asSlice(doc["refs"]) {
+				if topicRefs[strings.TrimSpace(anyString(ref))] {
+					docs = append(docs, doc)
+					seen[reportDocumentID(doc)] = true
+					break
+				}
+			}
+		}
+		return docs, nil
+	}
+	return docs, topicID, more, nil
 }
 
 func findExplicitReportDocuments(docs []any, key string) []map[string]any {
-	wanted := map[string]struct{}{strings.TrimSpace(key): {}}
-	if !strings.Contains(key, ":") {
-		wanted["doc:"+strings.TrimSpace(key)] = struct{}{}
-	} else if strings.HasPrefix(key, "doc:") {
-		wanted["document:"+strings.TrimPrefix(key, "doc:")] = struct{}{}
-	} else if strings.HasPrefix(key, "document:") {
-		wanted["doc:"+strings.TrimPrefix(key, "document:")] = struct{}{}
+	key = strings.TrimSpace(key)
+	wanted := map[string]struct{}{key: {}}
+	if bare := strings.TrimPrefix(strings.TrimPrefix(key, "document:"), "doc:"); !strings.Contains(bare, ":") {
+		// A handle, ref or id names the same document with or without its prefix.
+		for _, form := range []string{bare, "doc:" + bare, "document:" + bare} {
+			wanted[form] = struct{}{}
+		}
 	}
 	var matches []map[string]any
 	seen := map[string]bool{}
@@ -609,6 +681,23 @@ func archivedReportDocumentError(doc map[string]any) *errnorm.Error {
 	), map[string]any{"document_ref": ref})
 	err.Hint = fmt.Sprintf("Unarchive the document explicitly with `%s`, then rerun report publish.", command)
 	return err
+}
+
+// reportCreateConflictError explains a docs.create conflict: a document with the
+// derived identity exists but is not a visual report this publish may revise.
+func reportCreateConflictError(err error, title string, sameTitle []map[string]any) error {
+	var remote *errnorm.Error
+	if !errors.As(err, &remote) || remote.Code != "conflict" {
+		return err
+	}
+	ref := "<document-ref>"
+	if len(sameTitle) == 1 {
+		ref = reportDocumentRef(sameTitle[0])
+	}
+	command := "--doc " + ref + " --replace"
+	wrapped := errnorm.WithDetails(errnorm.Usage("report_document_conflict", fmt.Sprintf("a document for %q already exists and is not a visual report this publish can revise; to overwrite it, rerun with `%s`", title, command)), map[string]any{"title": title, "cause": remote.Message})
+	wrapped.Hint = fmt.Sprintf("Rerun report publish with `%s` to replace that document explicitly, or pass a different `--title`.", command)
+	return wrapped
 }
 
 func reportResponseRevisionID(body map[string]any) string {
