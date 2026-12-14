@@ -24,3 +24,12 @@ func ParseQuery(kind string, content []byte) (Query, error) {
 }
 
 func Warnings(content []byte) []string { return shared.Warnings(content) }
+
+type Shape = shared.Shape
+type PanelSchema = shared.PanelSchema
+
+func DescribePanel(typ string) (PanelSchema, bool) { return shared.DescribePanel(typ) }
+
+func DocumentShapes() map[string]Shape { return shared.DocumentShapes() }
+
+func LayoutNodeTypes() []string { return shared.LayoutNodeTypes() }

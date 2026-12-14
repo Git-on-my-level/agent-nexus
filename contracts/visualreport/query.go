@@ -176,36 +176,29 @@ func ParseQuery(kind string, raw []byte) (Query, error) {
 	if json.Unmarshal(raw, &fields) != nil || fields == nil {
 		return q, fmt.Errorf("data must be a query object")
 	}
-	allowed := map[string]bool{}
+	allowedFields, supported := liveQueryFields[kind]
+	if !supported {
+		return q, fmt.Errorf("unsupported live type")
+	}
 	switch kind {
 	case "live-collection":
 		q.Limit = 24
 		q.GroupBy = "project"
-		allowed = map[string]bool{"collection": true, "project_ref": true, "status": true, "group_by": true, "limit": true}
 	case "live-loops":
 		q.Limit = 24
-		allowed = map[string]bool{"board": true, "health": true, "limit": true}
-	case "live-loop":
-		allowed = map[string]bool{"card": true}
-	case "live-cards":
-		allowed = map[string]bool{"board_refs": true, "project_ref": true, "card_ref": true, "label": true, "role": true, "status": true, "limit": true, "sort": true}
-	case "live-initiatives":
-		allowed = map[string]bool{"board_refs": true, "project_ref": true, "card_ref": true, "limit": true, "sort": true}
-	case "live-asks":
-		allowed = map[string]bool{"limit": true, "include_answered": true, "answered_only": true, "answered_within_hours": true, "card_ref": true}
-	case "live-work-mix":
-		allowed = map[string]bool{"board_refs": true, "project_ref": true, "card_ref": true, "group_by": true}
-	case "live-activity":
-		allowed = map[string]bool{"limit": true, "min_impact": true, "subject_refs": true, "collection": true}
-	case "live-fleet-health":
-		allowed = map[string]bool{}
-	default:
-		return q, fmt.Errorf("unsupported live type")
 	}
+	allowed := map[string]bool{}
+	for _, key := range allowedFields {
+		allowed[key] = true
+	}
+	rejected := []string{}
 	for key, value := range fields {
 		if !allowed[key] || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return q, fmt.Errorf("unsupported or null query field")
+			rejected = append(rejected, key)
 		}
+	}
+	if len(rejected) > 0 {
+		return q, fmt.Errorf("unsupported or null query field%s", fieldNames(rejected))
 	}
 	// JSON numbers use the browser's IEEE-754 semantics. Integral decimal and
 	// exponent spellings are accepted; fractions and out-of-range values are not.
@@ -235,8 +228,7 @@ func ParseQuery(kind string, raw []byte) (Query, error) {
 		return q, fmt.Errorf("invalid query field type")
 	}
 	if kind == "live-collection" {
-		states := map[string][]string{"initiatives": {"waiting_on_you", "at_risk", "stalled", "on_track"}, "loops": {"failing", "stopped_reporting", "flat", "improving", "unknown"}, "agents": {"stuck", "offline", "idle", "working"}}
-		allowed, ok := states[q.Collection]
+		allowed, ok := queryCollections[q.Collection]
 		if !ok || q.Limit > 48 || (q.GroupBy != "project" && q.GroupBy != "none") {
 			return q, fmt.Errorf("invalid collection query")
 		}
@@ -255,7 +247,7 @@ func ParseQuery(kind string, raw []byte) (Query, error) {
 		}
 	}
 	if kind == "live-activity" {
-		if q.Collection != "" && q.Collection != "loops" && q.Collection != "initiatives" {
+		if q.Collection != "" && !contains(queryActivityKind, q.Collection) {
 			return q, fmt.Errorf("invalid activity collection")
 		}
 		if len(q.SubjectRefs) > 100 {
@@ -281,7 +273,7 @@ func ParseQuery(kind string, raw []byte) (Query, error) {
 		}
 		if _, ok := fields["health"]; ok {
 			for _, h := range strings.Split(q.Health, ",") {
-				if h != "healthy" && h != "stalled" && h != "failing" && h != "overdue" && h != "unknown" {
+				if !contains(queryLoopHealth, h) {
 					return q, fmt.Errorf("invalid loop health")
 				}
 			}
@@ -308,13 +300,13 @@ func ParseQuery(kind string, raw []byte) (Query, error) {
 			return q, fmt.Errorf("invalid card filter")
 		}
 	}
-	if q.MinImpact != "low" && q.MinImpact != "normal" && q.MinImpact != "high" {
+	if !contains(queryImpacts, q.MinImpact) {
 		return q, fmt.Errorf("min_impact must be high, normal, or low")
 	}
 	if q.AnsweredOnly {
 		q.IncludeAnswered = true
 	}
-	if q.Sort != "priority" && q.Sort != "updated" && q.Sort != "title" {
+	if !contains(querySorts, q.Sort) {
 		return q, fmt.Errorf("sort must be priority, updated, or title")
 	}
 	if kind != "live-collection" && q.GroupBy != "phase" && q.GroupBy != "board" {

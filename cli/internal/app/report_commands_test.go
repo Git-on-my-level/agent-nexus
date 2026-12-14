@@ -35,6 +35,33 @@ func TestReportSchemaAndValidateAreLocalCommands(t *testing.T) {
 		}
 	}
 
+	callout := asMap(asMap(asMap(asMap(result["panels"])["callout"])["shapes"])["data"])
+	if required, _ := asStringList(callout["required"]); strings.Join(required, ",") != "tone,text" {
+		t.Fatalf("full schema lacks per-type shapes: %#v", callout)
+	}
+	if asMap(asMap(result["document"])["panels[]"]) == nil || asMap(asMap(result["document"])["layout grid"]) == nil {
+		t.Fatalf("full schema lacks document and layout shapes: %#v", result["document"])
+	}
+
+	for _, tc := range []struct{ typ, path string }{
+		{"evidence-table", "data.rows[]"}, {"chart", "data.option.series[type=line]"}, {"chart", "data.option.xAxis[]"}, {"chart", "data.option.legend"},
+	} {
+		panel := asMap(asMap(assertEnvelopeOK(t, runCLIForTest(t, home, nil, nil, []string{"--json", "report", "schema", "--type", tc.typ}))["result"])["panel"])
+		if asMap(asMap(panel["shapes"])[tc.path]) == nil {
+			t.Fatalf("%s schema omits %s: %#v", tc.typ, tc.path, panel)
+		}
+		assertExampleValidates(t, panel["example"])
+	}
+	asks := asMap(asMap(assertEnvelopeOK(t, runCLIForTest(t, home, nil, nil, []string{"--json", "report", "schema", "--type=live-asks"}))["result"])["panel"])
+	if asMap(asks["query_fields"])["answered_within_hours"] == nil || asks["live"] != true {
+		t.Fatalf("live-asks schema omits query fields: %#v", asks)
+	}
+	assertExampleValidates(t, asks["example"])
+	unknown := assertEnvelopeError(t, runCLIForTest(t, home, nil, nil, []string{"--json", "report", "schema", "--type", "tooltip"}))
+	if !strings.Contains(anyStringValue(asMap(unknown["error"])["message"]), "live-asks") {
+		t.Fatalf("unknown type should list panel types: %#v", unknown)
+	}
+
 	valid := assertEnvelopeOK(t, runCLIForTest(t, home, nil, strings.NewReader(minimalVisualReport), []string{"--json", "report", "validate", "-"}))
 	if asMap(valid["result"])["valid"] != true {
 		t.Fatalf("expected valid report: %#v", valid)
@@ -44,6 +71,21 @@ func TestReportSchemaAndValidateAreLocalCommands(t *testing.T) {
 	details := asMap(asMap(invalid["error"])["details"])
 	if len(asSlice(details["errors"])) == 0 {
 		t.Fatalf("invalid report should return bounded diagnostics: %#v", invalid)
+	}
+}
+
+func assertExampleValidates(t *testing.T, example any) {
+	t.Helper()
+	panel := asMap(example)
+	panel["project_id"] = "project-a"
+	var report map[string]any
+	if err := json.Unmarshal([]byte(minimalVisualReport), &report); err != nil {
+		t.Fatal(err)
+	}
+	report["panels"] = []any{panel}
+	encoded, _ := json.Marshal(report)
+	if result := visualreport.Validate(encoded); !result.Valid {
+		t.Fatalf("schema example is invalid: %v", result.Errors)
 	}
 }
 

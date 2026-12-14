@@ -2,6 +2,7 @@ package visualreport
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -114,7 +115,26 @@ func validateWrite(content, previous []byte, now time.Time) Result {
 	return result
 }
 
+// statusWords are the words that mark text as a status claim. Matching is by
+// whole word (plurals included), so "statement", "estate", "restated" and
+// "multiphase" do not count. A camelCase boundary also separates words.
+var (
+	tableStatusWords   = wordPattern("status", "state", "phase")
+	calloutStatusWords = wordPattern("status", "state", "progress", "blocked")
+	camelBoundary      = regexp.MustCompile(`(\p{Ll})(\p{Lu})`)
+)
+
+func wordPattern(words ...string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:` + strings.Join(words, "|") + `)(?:e?s)?(?:$|[^\p{L}])`)
+}
+
+func mentions(pattern *regexp.Regexp, text string) bool {
+	return pattern.MatchString(camelBoundary.ReplaceAllString(text, "$1 $2"))
+}
+
 // Warnings nudge authors toward computed status without rejecting narrative.
+// They target hand-written status claims, so a verified panel that cites its
+// evidence is exempt: it is a sourced measurement, not an assertion.
 func Warnings(content []byte) []string {
 	result := Validate(content)
 	if !result.Valid {
@@ -127,6 +147,9 @@ func Warnings(content []byte) []string {
 		if IsLive(kind) || panel["source"] != nil {
 			continue
 		}
+		if panel["provenance"] == "verified" && len(slice(panel["source_ids"])) > 0 {
+			continue
+		}
 		alternative := ""
 		data, _ := panel["data"].(map[string]any)
 		switch kind {
@@ -134,14 +157,13 @@ func Warnings(content []byte) []string {
 			alternative = "live-timeline with an adapter-fed series, or live-initiatives for plan milestones"
 		case "evidence-table", "table":
 			for _, col := range slice(data["columns"]) {
-				text := strings.ToLower(fmt.Sprint(col))
-				if strings.Contains(text, "status") || strings.Contains(text, "state") || strings.Contains(text, "phase") {
+				if mentions(tableStatusWords, fmt.Sprint(col)) {
 					alternative = "live-cards"
 				}
 			}
 		case "callout":
-			text := strings.ToLower(fmt.Sprint(panel["title"]) + " " + fmt.Sprint(data["label"]) + " " + fmt.Sprint(data["text"]))
-			if strings.Contains(text, "status") || strings.Contains(text, "state") || strings.Contains(text, "progress") || strings.Contains(text, "blocked") || data["tone"] == "warning" || data["tone"] == "critical" || data["tone"] == "success" {
+			text := fmt.Sprint(panel["title"]) + " " + fmt.Sprint(data["label"]) + " " + fmt.Sprint(data["text"])
+			if mentions(calloutStatusWords, text) || data["tone"] == "warning" || data["tone"] == "critical" || data["tone"] == "success" {
 				alternative = "live-initiatives or live-asks"
 			}
 		}

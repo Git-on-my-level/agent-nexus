@@ -24,8 +24,12 @@ external truth.
    where judgment or context is needed; do not paste live numbers into the report.
 
 3. Read supported panel types, limits, and the minimal example with
-   `anx report schema`. Keep actual observations separate from illustrative
-   examples, and state the outcome and remaining qualification boundaries.
+   `anx report schema`; `anx report schema --type <panel-type>` prints one
+   type's required and optional fields, nested shapes (rows, items, nodes,
+   chart axes and series), enums, live query fields and a valid example panel.
+   Both are generated from the validator's own field tables. Keep actual
+   observations separate from illustrative examples, and state the outcome and
+   remaining qualification boundaries.
 4. Validate the file locally before previewing:
 
    ```sh
@@ -494,8 +498,10 @@ The validator in [`src/lib/visualReports.js`](../src/lib/visualReports.js) enfor
   backslashes
 - Tables: 12 columns and 200 rows; timelines: 100 milestones
 - Diagrams: 40 nodes and 80 edges; metrics: 200 points
-- At most 20 safe diagnostics; no unsupported keys or supplied payload text are
-  echoed in validation errors
+- At most 20 safe diagnostics; no supplied payload text is echoed in validation
+  errors. Go diagnostics (CLI and Core) name missing required fields, and name
+  unsupported keys only when they are short identifier-like names (at most 8,
+  the rest counted); the browser validator names no unsupported keys
 
 `parseVisualReport(content)` returns `{ recognized, report, errors }`. Ordinary
 documents have `recognized: false`; recognized invalid reports have
@@ -793,8 +799,12 @@ Report reads and previews return every panel with `provenance_class: live` or
 `authored`. Authored results include `author`, resolved `authored_at`, `review_by`
 and `review_due`. Existing evidence provenance retains its original meaning.
 Validation and document CLI writes warn for authored milestone timelines,
-state/status tables and status callouts, naming their live alternatives. If an
-important fact cannot be shown live, file sync work instead of a manual panel.
+state/status/phase tables and status callouts (status, state, progress or
+blocked in the text, or a success, warning or critical tone), naming their live
+alternatives. Keywords match as whole words, so "statement" or "multiphase" do
+not count. A `verified` panel that cites at least one source is exempt: it is a
+sourced measurement, not a hand-written status claim. If an important fact
+cannot be shown live, file sync work instead of a manual panel.
 
 Reading a pinned dashboard checks deadlines and durably deduplicates one inbox
 reminder per panel and revision. A known author actor receives it; legacy display

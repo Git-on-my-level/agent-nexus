@@ -44,7 +44,7 @@ func (v *validator) layout(raw any, panelIDs map[string]bool) {
 		}
 		switch node["type"] {
 		case "panel":
-			m, ok := object(node, path, []string{"type", "panel_id"}, []string{"span"}, v.add)
+			m, ok := object(node, path, layoutNodeShapes["panel"], v.add)
 			if !ok {
 				return
 			}
@@ -57,14 +57,14 @@ func (v *validator) layout(raw any, panelIDs map[string]bool) {
 			}
 			usedPanels[id] = true
 		case "stack":
-			m, ok := object(node, path, []string{"type", "children"}, []string{"span"}, v.add)
+			m, ok := object(node, path, layoutNodeShapes["stack"], v.add)
 			if ok {
 				children(m["children"], path+".children", depth+1)
 			}
 		case "grid":
 			// columns is an optional cap, not a requirement: a grid that names
 			// none flows its children by available width and content.
-			m, ok := object(node, path, []string{"type", "children"}, []string{"span", "columns"}, v.add)
+			m, ok := object(node, path, layoutNodeShapes["grid"], v.add)
 			if !ok {
 				return
 			}
@@ -76,11 +76,7 @@ func (v *validator) layout(raw any, panelIDs map[string]bool) {
 			}
 			children(m["children"], path+".children", depth+1)
 		case "section", "disclosure":
-			optional := []string{"span", "description"}
-			if node["type"] == "disclosure" {
-				optional = []string{"span", "open"}
-			}
-			m, ok := object(node, path, []string{"type", "title", "children"}, optional, v.add)
+			m, ok := object(node, path, layoutNodeShapes[node["type"].(string)], v.add)
 			if !ok {
 				return
 			}
@@ -95,7 +91,7 @@ func (v *validator) layout(raw any, panelIDs map[string]bool) {
 			}
 			children(m["children"], path+".children", depth+1)
 		case "tabs":
-			m, ok := object(node, path, []string{"type", "id", "items"}, []string{"span"}, v.add)
+			m, ok := object(node, path, layoutNodeShapes["tabs"], v.add)
 			if !ok {
 				return
 			}
@@ -112,7 +108,7 @@ func (v *validator) layout(raw any, panelIDs map[string]bool) {
 			itemIDs := map[string]bool{}
 			for i, raw := range items {
 				p := fmt.Sprintf("%s.items[%d]", path, i)
-				item, ok := object(raw, p, []string{"id", "label", "children"}, nil, v.add)
+				item, ok := object(raw, p, layoutTabItem, v.add)
 				if !ok {
 					continue
 				}

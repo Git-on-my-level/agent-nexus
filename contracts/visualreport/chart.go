@@ -13,8 +13,6 @@ var (
 	percentFormat = regexp.MustCompile(`^(?:100|[0-9]{1,2})(?:\.[0-9])?%$`)
 )
 
-var chartTypes = []string{"line", "bar", "scatter", "pie", "heatmap", "graph", "sankey", "treemap"}
-
 func chartNumber(value any, min, max float64) bool {
 	n, ok := numeric(value)
 	if !ok || n < min || n > max {
@@ -24,7 +22,7 @@ func chartNumber(value any, min, max float64) bool {
 }
 func chartEpoch(value any) bool { return chartNumber(value, -8.64e15, 8.64e15) }
 func (v *validator) chart(raw any, path string) {
-	d, ok := object(raw, path, []string{"option"}, []string{"caption", "palette"}, v.add)
+	d, ok := object(raw, path, chartData, v.add)
 	if !ok {
 		return
 	}
@@ -32,15 +30,15 @@ func (v *validator) chart(raw any, path string) {
 		v.text(x, path+".caption", 2000, true)
 	}
 	if x, ok := d["palette"]; ok {
-		v.enum(x, path+".palette", "ocean", "forest", "sunset", "categorical")
+		v.enum(x, path+".palette", chartData.values("palette")...)
 	}
 	op := path + ".option"
-	option, ok := object(d["option"], op, []string{"series"}, []string{"xAxis", "yAxis", "legend"}, v.add)
+	option, ok := object(d["option"], op, chartOption, v.add)
 	if !ok {
 		return
 	}
 	if legend, exists := option["legend"]; exists {
-		if lm, good := object(legend, op+".legend", nil, []string{"show"}, v.add); good {
+		if lm, good := object(legend, op+".legend", chartLegend, v.add); good {
 			if x, ok := lm["show"]; ok {
 				if _, good := x.(bool); !good {
 					v.add(op+".legend.show", "must be a boolean")
@@ -66,20 +64,20 @@ func (v *validator) chart(raw any, path string) {
 		}
 		for i, raw := range axes[dim] {
 			p := fmt.Sprintf("%s.%s[%d]", op, dim, i)
-			a, ok := object(raw, p, []string{"type"}, []string{"name", "data", "position", "inverse", "axisLabel", "min", "max", "scale"}, v.add)
+			shape := chartXAxis
+			if dim == "yAxis" {
+				shape = chartYAxis
+			}
+			a, ok := object(raw, p, shape, v.add)
 			if !ok {
 				continue
 			}
-			v.enum(a["type"], p+".type", "category", "value", "time")
+			v.enum(a["type"], p+".type", shape.values("type")...)
 			if x, ok := a["name"]; ok {
 				v.text(x, p+".name", 200, true)
 			}
 			if x, ok := a["position"]; ok {
-				if dim == "xAxis" {
-					v.enum(x, p+".position", "top", "bottom")
-				} else {
-					v.enum(x, p+".position", "left", "right")
-				}
+				v.enum(x, p+".position", shape.values("position")...)
 			}
 			if x, ok := a["inverse"]; ok {
 				if _, good := x.(bool); !good {
@@ -129,7 +127,7 @@ func (v *validator) chart(raw any, path string) {
 			}
 			if rawLabel, ok := a["axisLabel"]; ok {
 				lp := p + ".axisLabel"
-				label, good := object(rawLabel, lp, nil, []string{"show", "rotate", "formatter"}, v.add)
+				label, good := object(rawLabel, lp, chartAxisLabel, v.add)
 				if good {
 					if x, ok := label["show"]; ok {
 						if _, good := x.(bool); !good {
@@ -165,8 +163,7 @@ func (v *validator) chart(raw any, path string) {
 		}
 		typ, _ := item["type"].(string)
 		v.enum(item["type"], p+".type", chartTypes...)
-		supported := map[string][]string{"line": {"xAxisIndex", "yAxisIndex", "stack", "smooth", "step", "areaStyle", "symbolSize", "markLine"}, "bar": {"xAxisIndex", "yAxisIndex", "stack", "barWidth", "markLine"}, "scatter": {"xAxisIndex", "yAxisIndex", "symbolSize", "markLine"}, "pie": {"radius", "center", "roseType"}, "heatmap": {"xAxisIndex", "yAxisIndex", "showValues"}, "graph": {"layout", "links", "symbolSize", "categories"}, "sankey": {"links", "orient"}}
-		item, ok = object(item, p, []string{"type", "name", "data"}, supported[typ], v.add)
+		item, ok = object(item, p, chartSeriesShape(typ), v.add)
 		if !ok {
 			continue
 		}
@@ -190,7 +187,7 @@ func (v *validator) chart(raw any, path string) {
 			}
 		}
 		if x, ok := item["step"]; ok {
-			v.enum(x, p+".step", "start", "middle", "end")
+			v.enum(x, p+".step", chartSeriesEnums["line"]["step"]...)
 		}
 		if x, ok := item["symbolSize"]; ok {
 			v.chartNum(x, p+".symbolSize", 2, 40)
@@ -199,7 +196,7 @@ func (v *validator) chart(raw any, path string) {
 			v.chartNum(x, p+".barWidth", 1, 80)
 		}
 		if x, ok := item["areaStyle"]; ok {
-			object(x, p+".areaStyle", nil, nil, v.add)
+			object(x, p+".areaStyle", chartAreaStyle, v.add)
 		}
 		maxPoints := 200
 		if typ == "graph" || typ == "sankey" {
@@ -383,11 +380,11 @@ func (v *validator) chartCartesian(item map[string]any, path, typ string, points
 		v.add(path, "stacked series require exactly one category axis")
 	}
 	if raw, ok := item["markLine"]; ok {
-		m, good := object(raw, path+".markLine", []string{"data"}, nil, v.add)
+		m, good := object(raw, path+".markLine", chartMarkLine, v.add)
 		if good {
 			for i, raw := range v.arr(m["data"], path+".markLine.data", 6, 1) {
 				p := fmt.Sprintf("%s.markLine.data[%d]", path, i)
-				line, good := object(raw, p, []string{"name"}, []string{"xAxis", "yAxis"}, v.add)
+				line, good := object(raw, p, chartMarkLineDatum, v.add)
 				if !good {
 					continue
 				}
@@ -430,7 +427,7 @@ func axisDataLen(axis map[string]any) int {
 func (v *validator) chartPie(item map[string]any, path string, points []any) {
 	for i, raw := range points {
 		p := fmt.Sprintf("%s.data[%d]", path, i)
-		point, ok := object(raw, p, []string{"name", "value"}, nil, v.add)
+		point, ok := object(raw, p, chartPiePoint, v.add)
 		if ok {
 			v.text(point["name"], p+".name", 200, false)
 			v.chartNum(point["value"], p+".value", 0, 1e12)
@@ -464,7 +461,7 @@ func (v *validator) chartPie(item map[string]any, path string, points []any) {
 		}
 	}
 	if x, ok := item["roseType"]; ok {
-		v.enum(x, path+".roseType", "radius", "area")
+		v.enum(x, path+".roseType", chartSeriesEnums["pie"]["roseType"]...)
 	}
 }
 func (v *validator) percent(value any, path string) {
@@ -490,7 +487,7 @@ func percentValue(value any) (float64, bool) {
 func (v *validator) chartNetwork(item map[string]any, path, typ string, points []any) {
 	graph := typ == "graph"
 	if graph {
-		v.enum(item["layout"], path+".layout", "circular", "none")
+		v.enum(item["layout"], path+".layout", chartSeriesEnums["graph"]["layout"]...)
 	}
 	categories := []any{}
 	if graph {
@@ -501,7 +498,7 @@ func (v *validator) chartNetwork(item map[string]any, path, typ string, points [
 	categoryNames, ids := map[string]bool{}, map[string]bool{}
 	for i, raw := range categories {
 		p := fmt.Sprintf("%s.categories[%d]", path, i)
-		c, ok := object(raw, p, []string{"name"}, nil, v.add)
+		c, ok := object(raw, p, chartGraphCategory, v.add)
 		if !ok {
 			continue
 		}
@@ -513,17 +510,15 @@ func (v *validator) chartNetwork(item map[string]any, path, typ string, points [
 		categoryNames[name] = true
 	}
 	if x, ok := item["orient"]; ok {
-		v.enum(x, path+".orient", "horizontal", "vertical")
+		v.enum(x, path+".orient", chartSeriesEnums["sankey"]["orient"]...)
 	}
 	for i, raw := range points {
 		p := fmt.Sprintf("%s.data[%d]", path, i)
-		required := []string{"name"}
-		optional := []string{}
+		shape := chartSankeyNode
 		if graph {
-			required = []string{"id", "name"}
-			optional = []string{"value", "x", "y", "symbolSize", "category"}
+			shape = chartGraphNode
 		}
-		node, ok := object(raw, p, required, optional, v.add)
+		node, ok := object(raw, p, shape, v.add)
 		if !ok {
 			continue
 		}
@@ -564,13 +559,11 @@ func (v *validator) chartNetwork(item map[string]any, path, typ string, points [
 	}
 	for i, raw := range links {
 		p := fmt.Sprintf("%s.links[%d]", path, i)
-		req := []string{"source", "target"}
-		opt := []string{"value"}
+		shape := chartGraphLink
 		if !graph {
-			req = append(req, "value")
-			opt = nil
+			shape = chartSankeyLink
 		}
-		link, ok := object(raw, p, req, opt, v.add)
+		link, ok := object(raw, p, shape, v.add)
 		if !ok {
 			continue
 		}
@@ -631,7 +624,7 @@ func (v *validator) treeNode(raw any, path string, depth int, count *int) {
 		v.add(path, "tree exceeds the node or depth limit")
 		return
 	}
-	node, ok := object(raw, path, []string{"name"}, []string{"value", "children"}, v.add)
+	node, ok := object(raw, path, chartTreeNode, v.add)
 	if !ok {
 		return
 	}
