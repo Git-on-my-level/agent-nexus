@@ -799,8 +799,12 @@ Report reads and previews return every panel with `provenance_class: live` or
 `authored`. Authored results include `author`, resolved `authored_at`, `review_by`
 and `review_due`. Existing evidence provenance retains its original meaning.
 Validation and document CLI writes warn for authored milestone timelines,
-state/status tables and status callouts, naming their live alternatives. If an
-important fact cannot be shown live, file sync work instead of a manual panel.
+state/status/phase tables and status callouts (status, state, progress or
+blocked in the text, or a success, warning or critical tone), naming their live
+alternatives. Keywords match as whole words, so "statement" or "multiphase" do
+not count. A `verified` panel that cites at least one source is exempt: it is a
+sourced measurement, not a hand-written status claim. If an important fact
+cannot be shown live, file sync work instead of a manual panel.
 
 Reading a pinned dashboard checks deadlines and durably deduplicates one inbox
 reminder per panel and revision. A known author actor receives it; legacy display

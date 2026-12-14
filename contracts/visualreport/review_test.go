@@ -138,6 +138,58 @@ func TestAuthoredStatusWarningsAndLiveAlternatives(t *testing.T) {
 	}
 }
 
+func TestAuthoredStatusWarningsMatchWholeWords(t *testing.T) {
+	for _, tc := range []struct {
+		kind  string
+		data  map[string]any
+		warns bool
+	}{
+		{"evidence-table", map[string]any{"columns": []any{"Statement"}, "rows": []any{}}, false},
+		{"evidence-table", map[string]any{"columns": []any{"Real estate", "Multiphase rollout"}, "rows": []any{}}, false},
+		{"evidence-table", map[string]any{"columns": []any{"Statuses"}, "rows": []any{}}, true},
+		{"evidence-table", map[string]any{"columns": []any{"ci_status"}, "rows": []any{}}, true},
+		{"evidence-table", map[string]any{"columns": []any{"buildPhase"}, "rows": []any{}}, true},
+		{"callout", map[string]any{"tone": "info", "text": "The restated estimate is in the statement."}, false},
+		{"callout", map[string]any{"tone": "info", "text": "Progress: two of three steps; one blocked."}, true},
+	} {
+		raw := reviewFixture(t, map[string]any{"type": tc.kind, "data": tc.data})
+		if !Validate(raw).Valid {
+			t.Fatalf("fixture invalid: %#v", tc.data)
+		}
+		if got := len(Warnings(raw)) == 1; got != tc.warns {
+			t.Errorf("%s %#v: warns=%v, want %v", tc.kind, tc.data, got, tc.warns)
+		}
+	}
+}
+
+func TestAuthoredStatusWarningsSkipVerifiedSourcedPanels(t *testing.T) {
+	sourced := func(provenance string, sourceIDs []any, data map[string]any, kind string) []byte {
+		raw := reviewFixture(t, map[string]any{"type": kind, "provenance": provenance, "source_ids": sourceIDs, "data": data})
+		var root map[string]any
+		_ = json.Unmarshal(raw, &root)
+		root["sources"] = []any{map[string]any{"id": "ci", "label": "CI run", "url": "https://example.com/run/1", "observed_at": nil, "kind": "ci"}}
+		raw, _ = json.Marshal(root)
+		if result := Validate(raw); !result.Valid {
+			t.Fatalf("fixture invalid: %v", result.Errors)
+		}
+		return raw
+	}
+	warning := map[string]any{"tone": "warning", "text": "p95 latency is 40% over budget."}
+	if got := Warnings(sourced("verified", []any{"ci"}, warning, "callout")); len(got) != 0 {
+		t.Fatalf("verified, sourced callout warned: %#v", got)
+	}
+	if got := Warnings(sourced("reported", []any{"ci"}, warning, "callout")); len(got) != 1 {
+		t.Fatalf("reported callout with tone=warning must still warn: %#v", got)
+	}
+	table := map[string]any{"columns": []any{"Status"}, "rows": []any{map[string]any{"cells": []any{"pass"}, "source_ids": []any{"ci"}}}}
+	if got := Warnings(sourced("verified", []any{"ci"}, table, "evidence-table")); len(got) != 0 {
+		t.Fatalf("verified, sourced table warned: %#v", got)
+	}
+	if got := Warnings(sourced("reported", []any{}, warning, "callout")); len(got) != 1 {
+		t.Fatalf("unsourced reported callout must warn: %#v", got)
+	}
+}
+
 func TestNewLivePanelsValidation(t *testing.T) {
 	if _, err := ParseQuery("live-cards", []byte(`{"board_refs":["board:delivery"],"label":"release","role":"reviewer","status":"done","limit":2,"sort":"updated"}`)); err != nil {
 		t.Fatal(err)
