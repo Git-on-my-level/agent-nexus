@@ -352,7 +352,7 @@ jobs:
     runs-on: ubuntu-latest
     # Unit tests and setup precede the integration suite's 20-minute budget.
     # Leave time for that timeout to emit diagnostics and for job cleanup.
-    timeout-minutes: 25
+    timeout-minutes: 30
     needs: changes
     if: needs.changes.outputs.cli == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.go_shared == 'true'
     steps:
