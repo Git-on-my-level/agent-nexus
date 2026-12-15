@@ -6,6 +6,7 @@
 - `pnpm run test:e2e` — Playwright (separate dev server)
 
 - `pnpm run test:layout` — only the rendering audits (every `*-states.spec.js` plus `layout-sweep.spec.js`)
+- `pnpm run test:ui-states` — the UI state & transition matrix (below)
 
 No bundled Chromium? Run against an installed browser: `PLAYWRIGHT_CHANNEL=chrome pnpm run test:e2e`.
 
@@ -26,6 +27,34 @@ No bundled Chromium? Run against an installed browser: `PLAYWRIGHT_CHANNEL=chrom
 - `LAYOUT_AUDIT_SCREENSHOTS=<dir>` saves a PNG of every audited state for eyeballing what geometry cannot judge.
 - When adding UI: add its states to the area spec. Prefer in-flow content or a real modal over floating layers; `pnpm run lint` rejects `fixed` layers whose only background is translucent (`scripts/check-floating-layers.mjs`).
 - A false positive can be scoped out with `expectCleanLayout(page, label, { ignore: ["<selector>"] })` or `data-layout-audit-ignore`; leave a comment saying why.
+
+## UI state & transition matrix
+
+`pnpm run test:ui-states` walks every top-level view (Inbox, Watch,
+Initiatives, Docs, Agents, and the global chrome: sidebar, command palette,
+account menu) through a declarative state machine at 1440x900 and 1024x700.
+
+- `tests/ui-states/catalog.js` — the machine: per view, states (`loading`,
+  `ready`, `empty`, `error`, `overlay`, `in-flight`) and `{ from, to, via }`
+  transitions. Pure data.
+- `tests/ui-states/matrix.js` — validation and a deterministic walk planner
+  that takes every transition with as few page loads as possible.
+- `tests/unit/uiStateMatrix.test.js` — Vitest: the catalog is sound (every
+  state reachable, no dead ends, every `loading` state leaves loading, every
+  `error` state recovers, every `overlay` closes), the planner covers it, and
+  the catalog agrees with the pure models (`listViewState`, `rankCommands`,
+  `pickerGroups`).
+- `tests/e2e/ui-states-*.spec.js` — Playwright drivers, one function per state
+  (recognise it) and per transition (`from>to`, perform it), over the mocks in
+  `tests/helpers/uiStateRoutes.js`. `tests/helpers/uiStateHarness.js` runs the
+  planned walks and, after every state, checks: no `console.error`,
+  `pageerror`, unhandled rejection, Svelte runtime warning or unexpected 404;
+  no horizontal overflow or layout-audit violation; no `aria-busy` region
+  left spinning; focus back on a control after an overlay `closes`.
+
+A catalog entry without a driver, or a driver the catalog does not name, fails
+at collection. To cover a new flow: add its states and transitions to the
+catalog, run the Vitest file, then add a driver for each new key.
 
 ## Auth / callback matrix
 

@@ -80,7 +80,7 @@
   class:is-open={open}
   data-component="ContextDrawer"
   role="dialog"
-  aria-modal="true"
+  aria-modal={open ? "true" : undefined}
   aria-label="Initiative context"
   aria-hidden={!open}
   inert={!open}

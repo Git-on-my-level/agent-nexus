@@ -139,6 +139,10 @@
           <p class="reader-empty-hint">
             <kbd>j</kbd> <kbd>k</kbd> to move · <kbd>?</kbd> for shortcuts
           </p>
+        {:else if store.error && !store.loading}
+          <!-- The list says what failed and offers Try again; never a
+               skeleton that spins for good. -->
+          <p class="inbox-zero-sub">Nothing to read until threads load.</p>
         {:else}
           <div class="reader-skeleton" aria-busy="true" data-reader-loading>
             <span class="sr-only">Loading threads…</span>
