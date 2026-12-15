@@ -5,7 +5,7 @@ description: Keep substantive work visible with scoped identity, explicit refs a
 
 # ANX participant
 
-Skill contract: anx.participant.v46.
+Skill contract: anx.participant.v47.
 
 ## Daily loop
 
@@ -34,7 +34,7 @@ Arm `anx await <ask|card>` or `anx await --answers --deadline <time>`; re-arm on
 
 ## Threaded inbox
 
-`anx ask` opens a thread. `--thread-id thread:<handle>` revises that thread. `anx thread <ref>` reads it. `anx reply <ref> "..."` continues; `--resolve` closes it. `anx inbox [--mailbox inbox|waiting|snoozed|done] [--q <text>]` lists threads. `anx inbox settings [--default-recipient <actor|none>]` sets the default recipient.
+`anx ask` opens, `--thread-id thread:<handle>` revises, `anx thread <ref>` reads. For `anx reply <ref> "..."` choose one flag. `--ask` requests input, `--update` shares progress without handing off, `--resolve` closes. List via `anx inbox [--mailbox inbox|waiting|snoozed|done] [--q <text>]`. Route via `anx inbox settings --default-recipient <actor|none>`.
 
 ## Advanced setup
 
@@ -42,7 +42,7 @@ Arm `anx await <ask|card>` or `anx await --answers --deadline <time>`; re-arm on
 
 ### Granted permissions
 
-Check `anx orient` for your grants. Each names a queue.
+Check grants with `anx orient`.
 
 - `access.admin` allows host enrollment and access administration.
 - `asks.triage` allows `anx ask triage <ask> --topic <slug>` on a readable open ask’s topic, priority or note. Use `anx ask revise` for copy. Preserve options and audience.

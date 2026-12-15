@@ -65,7 +65,7 @@ func formatAwaitFollowupNotice(reply map[string]any, earlier bool) string {
 	who := firstNonEmpty(anyString(reply["actor_display"]), anyString(reply["actor_id"]))
 	line := fmt.Sprintf("%s ask=%s from=%q at=%s text=%q\n", lead, anyString(reply["ask_id"]), who, anyString(reply["at"]), awaitFollowupExcerpt(anyString(reply["text"])))
 	if ref := anyString(reply["inbox_thread_ref"]); ref != "" {
-		line += fmt.Sprintf("next anx reply %s \"<message>\"\n", ref)
+		line += "next " + agentReplyUsage(ref) + "\n"
 	}
 	return line
 }
@@ -95,7 +95,11 @@ func awaitFollowupResult(target string, replies []map[string]any) *commandResult
 	res := &commandResult{Data: out}
 	if ref := anyString(latest["inbox_thread_ref"]); ref != "" {
 		out["inbox_thread_ref"] = ref
-		res.NextActions = append(res.NextActions, action("Reply to follow-up", "anx", "reply", ref, "<message>"))
+		res.NextActions = append(res.NextActions,
+			action("Ask for human input", "anx", "reply", ref, "<message>", "--ask"),
+			action("Post progress", "anx", "reply", ref, "<message>", "--update"),
+			action("Resolve the thread", "anx", "reply", ref, "<message>", "--resolve"),
+		)
 	}
 	return res
 }

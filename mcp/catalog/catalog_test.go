@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -185,6 +186,17 @@ func TestBuildCatalogFromGeneratedMetadataAndDefaultPolicy(t *testing.T) {
 	cat, err := Build(registry, policy, BuildOptions{})
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
+	}
+	reply, ok := cat.Lookup("anx_inbox_threads_reply")
+	if !ok {
+		t.Fatal("expected inbox reply tool")
+	}
+	body := reply.InputSchema["properties"].(map[string]any)["body"].(map[string]any)
+	fields := body["properties"].(map[string]any)
+	choices := fields["disposition"].(map[string]any)["enum"].([]any)
+	if !slices.Contains(body["required"].([]string), "disposition") || fields["resolve"] != nil ||
+		!slices.Equal(choices, []any{"ask", "resolve", "update"}) {
+		t.Fatalf("inbox reply body: %#v", body)
 	}
 	if _, ok := cat.Lookup("anx_cards_get"); !ok {
 		t.Fatal("expected exposed cards.get tool")

@@ -583,7 +583,7 @@
       ],
       "stability": "beta",
       "surface": "projection",
-      "agent_notes": "Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline. Open asks carry human_replies and latest_human_reply when a human replied on the thread after filing; answer them with anx reply on inbox_thread_ref.",
+      "agent_notes": "Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline. Open asks carry human_replies and latest_human_reply when a human replied on the thread after filing; use anx reply on inbox_thread_ref with exactly one of --ask, --update or --resolve.",
       "adjacent_commands": [
         "agent.handoffs.ack",
         "agent.handoffs.get",
@@ -11504,8 +11504,8 @@
       "path": "/inbox/threads/{thread_id}/reply",
       "operation_id": "replyInboxThread",
       "summary": "Reply on an inbox thread",
-      "description": "Appends a message. A human reply wakes the target agent (to_actor_id, else the thread owner agent) plus any mention_actor_ids and moves the thread to waiting; it never resolves the thread. An agent reply moves the thread to inbox (needs the human) unless resolve is true, which moves it to done. On ruling:\u003cruling_id\u003e (a proposed operating ruling) a human reply asks the proposing agent (or to_actor_id) a clarifying question: the first reply starts a backing thread with subject_ref ruling:\u003cruling_id\u003e, later replies append to it, and the response is the ruling thread, still open for Confirm ruling or Withdraw proposal, with the conversation after the proposal. While that conversation is open, ruling:\u003cruling_id\u003e is listed once, in its mailbox, with its turn and delivery; deciding the ruling resolves it. A decided ruling answers 409; an agent answers 403 and replies on the backing thread instead.",
-      "why": "Continue the conversation; the turn passes to the other side.",
+      "description": "Appends a message. A human reply wakes the target agent (to_actor_id, else the thread owner agent) plus any mention_actor_ids and moves the thread to waiting; it never resolves the thread. Agents must specify a disposition. ask moves the thread to inbox (needs_human, unread), update keeps the agent responsible (waiting, waiting_on_agent, read), and resolve moves it to done. On ruling:\u003cruling_id\u003e (a proposed operating ruling) a human reply asks the proposing agent (or to_actor_id) a clarifying question: the first reply starts a backing thread with subject_ref ruling:\u003cruling_id\u003e, later replies append to it, and the response is the ruling thread, still open for Confirm ruling or Withdraw proposal, with the conversation after the proposal. While that conversation is open, ruling:\u003cruling_id\u003e is listed once, in its mailbox, with its turn and delivery; deciding the ruling resolves it. A decided ruling answers 409; an agent answers 403 and replies on the backing thread instead.",
+      "why": "Continue the conversation and indicate who acts next.",
       "input_mode": "json-body",
       "streaming": {
         "mode": "none"
@@ -11526,7 +11526,7 @@
       ],
       "stability": "beta",
       "surface": "projection",
-      "agent_notes": "Agents reply with resolve=true when the conversation needs nothing more from the human.",
+      "agent_notes": "Set disposition to ask for human input, update for progress while you keep the turn, or resolve when done. Humans omit disposition.",
       "body_schema": {
         "required": [
           {
@@ -11535,6 +11535,15 @@
           }
         ],
         "optional": [
+          {
+            "name": "disposition",
+            "type": "string",
+            "enum_values": [
+              "ask",
+              "resolve",
+              "update"
+            ]
+          },
           {
             "name": "mention_actor_ids",
             "type": "list\u003cstring\u003e"
@@ -11551,10 +11560,6 @@
           {
             "name": "request_key",
             "type": "string"
-          },
-          {
-            "name": "resolve",
-            "type": "boolean"
           },
           {
             "name": "to_actor_id",

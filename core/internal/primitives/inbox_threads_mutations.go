@@ -48,8 +48,7 @@ type InboxComposeInput struct {
 }
 
 type InboxReplyInput struct {
-	Body, ToActorID string
-	Resolve         bool
+	Body, ToActorID, Disposition string
 }
 
 type InboxTransitionInput struct {
@@ -237,7 +236,7 @@ func inboxPreview(text string) string {
 func (m InboxMutation) queueWakesTx(ctx context.Context, tx *accessTx, st InboxThreadState, event map[string]any, text string) error {
 	eventID, ts := anyStringValue(event["id"]), anyStringValue(event["ts"])
 	ref := "thread:" + st.ThreadID
-	trigger := truncateRunes(text, 600) + "\n\nInbox thread " + ref + " (\"" + st.Subject + "\").\nRead it: anx thread " + ref + "\nAnswer: anx reply " + ref + " \"<message>\" (add --resolve when nothing more is needed from the human)."
+	trigger := truncateRunes(text, 600) + "\n\nInbox thread " + ref + " (\"" + st.Subject + "\").\nRead it: anx thread " + ref + "\nAnswer: anx reply " + ref + " \"<message>\" (choose --ask for human input, --update for progress, or --resolve when done)."
 	seen := map[string]bool{}
 	for _, target := range m.Wake {
 		actor := strings.TrimSpace(target.ActorID)
@@ -377,8 +376,8 @@ func (m InboxMutation) composeTx(ctx context.Context, tx *accessTx, now string, 
 	return threadID, nil
 }
 
-// ReplyInboxThread appends a message and passes the turn. A human reply never
-// resolves; an agent reply resolves only when asked.
+// ReplyInboxThread appends a message. Humans pass the turn to the agent.
+// Agents explicitly ask for input, keep the turn with an update, or resolve.
 func (s *Store) ReplyInboxThread(ctx context.Context, m InboxMutation, threadID string, in InboxReplyInput) (string, bool, error) {
 	return s.runInboxMutation(ctx, m, len(in.Body), func(tx *accessTx, now string) (string, error) {
 		return m.replyTx(ctx, tx, threadID, in)
@@ -392,8 +391,25 @@ func (m InboxMutation) replyTx(ctx context.Context, tx *accessTx, threadID strin
 	}
 	text := strings.TrimSpace(in.Body)
 	payload := map[string]any{"body": text, "text": text, "to_actor_id": in.ToActorID}
-	if in.Resolve && !m.ActorIsHuman {
-		payload["settled"] = true
+	if m.ActorIsHuman {
+		if in.Disposition != "" {
+			return "", inboxThreadInvalid("human replies must omit disposition")
+		}
+		st.Mailbox, st.Turn, st.Unread = "waiting", "waiting_on_agent", false
+	} else {
+		switch in.Disposition {
+		case "ask":
+			st.Mailbox, st.Turn, st.Unread = "inbox", "needs_human", true
+		case "update":
+			st.Mailbox, st.Turn, st.Unread = "waiting", "waiting_on_agent", false
+		case "resolve":
+			st.Mailbox, st.Turn, st.Unread = "done", "none", true
+			payload["settled"] = true
+		default:
+			return "", inboxThreadInvalid("agent replies require a disposition: ask, update or resolve")
+		}
+		payload["disposition"] = in.Disposition
+		st.OwnerAgentActorID = m.ActorID
 	}
 	event, err := insertInboxEventTx(ctx, tx, m.ActorID, "message_posted", st.AnchorThreadID, st.ThreadID, "message", "Reply: "+st.Subject, nil, payload)
 	if err != nil {
@@ -403,25 +419,19 @@ func (m InboxMutation) replyTx(ctx context.Context, tx *accessTx, threadID strin
 	st.TurnCount++
 	st.LastActivityAt, st.LastActorID, st.LastPreview = anyStringValue(event["ts"]), m.ActorID, inboxPreview(text)
 	st.SnoozedUntil, st.ResolvedAt, st.ResolvedBy = "", "", ""
-	switch {
-	case m.ActorIsHuman:
+	if m.ActorIsHuman {
 		if to := strings.TrimSpace(in.ToActorID); to != "" {
 			st.OwnerAgentActorID = to
 			st.Participants = addParticipant(st.Participants, to)
 		}
-		st.Mailbox, st.Turn, st.Unread = "waiting", "waiting_on_agent", false
 		if err := m.queueWakesTx(ctx, tx, st, event, m.ActorDisplay+" replied: "+text); err != nil {
 			return "", err
 		}
-	case in.Resolve:
-		st.OwnerAgentActorID = m.ActorID
-		st.Mailbox, st.Turn, st.Unread, st.ResolvedAt, st.ResolvedBy = "done", "none", true, anyStringValue(event["ts"]), m.ActorID
+	} else if in.Disposition == "resolve" {
+		st.ResolvedAt, st.ResolvedBy = st.LastActivityAt, m.ActorID
 		if _, err := insertInboxEventTx(ctx, tx, m.ActorID, "inbox_thread_resolved", st.AnchorThreadID, st.ThreadID, "system", "Resolved: "+st.Subject, nil, map[string]any{"reason": "Resolved with the agent's reply"}); err != nil {
 			return "", err
 		}
-	default:
-		st.OwnerAgentActorID = m.ActorID
-		st.Mailbox, st.Turn, st.Unread = "inbox", "needs_human", true
 	}
 	return st.ThreadID, saveInboxStateTx(ctx, tx, st)
 }

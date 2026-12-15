@@ -27,7 +27,7 @@ func askFollowupText(item map[string]any) (line, reply string) {
 	}
 	line += fmt.Sprintf(" text=%q", awaitFollowupExcerpt(anyString(latest["text"])))
 	if ref := askFollowupThreadRef(item); ref != "" {
-		reply = "anx reply " + ref + " \"<message>\""
+		reply = agentReplyUsage(ref)
 	}
 	return line, reply
 }

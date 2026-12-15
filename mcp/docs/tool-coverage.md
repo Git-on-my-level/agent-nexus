@@ -277,7 +277,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | inbox.threads.list | inbox | GET | /inbox/threads | exposed_read | bounded indexed page of visible inbox threads with capped counts |
 | inbox.threads.read | inbox | POST | /inbox/threads/{thread_id}/read | exposed_write | idempotent unread flag |
 | inbox.threads.reopen | inbox | POST | /inbox/threads/{thread_id}/reopen | exposed_write | moves a visible thread back to the human with request_key replay |
-| inbox.threads.reply | inbox | POST | /inbox/threads/{thread_id}/reply | exposed_write | appends a reply and passes the turn with request_key replay |
+| inbox.threads.reply | inbox | POST | /inbox/threads/{thread_id}/reply | exposed_write | agent replies require disposition (ask, update, or resolve) and support request_key replay |
 | inbox.threads.reroute | inbox | POST | /inbox/threads/{thread_id}/reroute | exposed_write | hands a visible thread to another agent and wakes it once per request_key |
 | inbox.threads.resolve | inbox | POST | /inbox/threads/{thread_id}/resolve | exposed_write | moves a visible thread to done with request_key replay |
 | inbox.threads.snooze | inbox | POST | /inbox/threads/{thread_id}/snooze | exposed_write | snoozes or unsnoozes a visible thread with request_key replay |

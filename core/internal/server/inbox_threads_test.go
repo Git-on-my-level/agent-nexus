@@ -54,6 +54,55 @@ func inboxAskEventID(t *testing.T, f respondManyFixture, inboxItemID string) str
 	return id
 }
 
+func TestInboxAgentReplyDisposition(t *testing.T) {
+	requireIntegrationTest(t)
+	f := newRespondManyFixture(t, "reply-disposition", authIntegrationOptions{})
+	id := inboxAskEventID(t, f, f.fileAsk("Ship?", nil))
+	path := f.env.server.URL + "/inbox/threads/" + id + "/reply"
+	for _, bad := range []map[string]any{
+		{"body": "Progress"},
+		{"body": "Progress", "resolve": true},
+		{"body": "Progress", "disposition": "later"},
+	} {
+		status, result := hostHTTP(t, "POST", path, f.requester, bad)
+		hostStatus(t, status, 400, result)
+	}
+	status, result := hostHTTP(t, "POST", path, f.human.AccessToken, map[string]any{"body": "OK", "disposition": "update"})
+	hostStatus(t, status, 400, result)
+
+	// Identical prose must never determine the turn. A rejected request or a
+	// replay must not append a message.
+	body := map[string]any{"body": "Ready?", "disposition": "update", "request_key": "progress"}
+	for i := 0; i < 2; i++ {
+		status, detail := hostHTTP(t, "POST", path, f.requester, body)
+		hostStatus(t, status, 200, detail)
+		th := inboxDetailThread(t, detail)
+		if th["mailbox"] != "waiting" || th["turn"] != "waiting_on_agent" || th["unread"] != false || th["last_preview"] != "Ready?" || len(detail["entries"].([]any)) != 2 {
+			t.Fatalf("update: %#v", detail)
+		}
+	}
+	if !inboxContains(inboxThreadIDs(inboxThreadList(t, f, f.human.AccessToken, "waiting")), id) {
+		t.Fatal("human cannot see update in Waiting")
+	}
+	body["disposition"] = "ask"
+	status, result = hostHTTP(t, "POST", path, f.requester, body)
+	hostStatus(t, status, 409, result)
+	body["request_key"] = "question"
+	status, result = hostHTTP(t, "POST", path, f.requester, body)
+	hostStatus(t, status, 200, result)
+	if th := inboxDetailThread(t, result); th["mailbox"] != "inbox" || th["turn"] != "needs_human" || th["unread"] != true {
+		t.Fatalf("ask: %#v", th)
+	}
+	body["disposition"], body["request_key"] = "resolve", "complete"
+	status, result = hostHTTP(t, "POST", path, f.requester, body)
+	hostStatus(t, status, 200, result)
+	th := inboxDetailThread(t, result)
+	entries := result["entries"].([]any)
+	if th["mailbox"] != "done" || th["turn"] != "none" || th["unread"] != true || entries[len(entries)-2].(map[string]any)["settled"] != true || entries[len(entries)-1].(map[string]any)["subtype"] != "resolved" {
+		t.Fatalf("resolve: %#v", result)
+	}
+}
+
 func TestInboxThreadsAskDecideReplyResolveLifecycle(t *testing.T) {
 	requireIntegrationTest(t)
 	f := newRespondManyFixture(t, "threads", authIntegrationOptions{})
@@ -121,17 +170,17 @@ func TestInboxThreadsAskDecideReplyResolveLifecycle(t *testing.T) {
 	hostStatus(t, status, 200, replay)
 
 	// The agent answers back: the thread needs the human again.
-	status, detail = hostHTTP(t, "POST", base+"/inbox/threads/"+threadID+"/reply", f.requester, map[string]any{"body": "Migration shipped.", "request_key": "agent-reply-1"})
+	status, detail = hostHTTP(t, "POST", base+"/inbox/threads/"+threadID+"/reply", f.requester, map[string]any{"body": "Migration shipped.", "disposition": "ask", "request_key": "agent-reply-1"})
 	hostStatus(t, status, 200, detail)
 	thread = inboxDetailThread(t, detail)
-	if thread["mailbox"] != "inbox" || thread["unread"] != true || thread["last_preview"] != "Migration shipped." {
+	if thread["mailbox"] != "inbox" || thread["turn"] != "needs_human" || thread["unread"] != true || thread["last_preview"] != "Migration shipped." {
 		t.Fatalf("agent reply: %#v", thread)
 	}
 
 	// A human reply wakes the owner agent and waits.
 	status, detail = hostHTTP(t, "POST", base+"/inbox/threads/"+threadID+"/reply", human, map[string]any{"body": "Please also post the run link.", "request_key": "human-reply-1"})
 	hostStatus(t, status, 200, detail)
-	if inboxDetailThread(t, detail)["mailbox"] != "waiting" {
+	if th := inboxDetailThread(t, detail); th["mailbox"] != "waiting" || th["turn"] != "waiting_on_agent" || th["unread"] != false {
 		t.Fatalf("human reply: %#v", detail)
 	}
 	_ = f.env.primitiveStore.(*primitives.Store)

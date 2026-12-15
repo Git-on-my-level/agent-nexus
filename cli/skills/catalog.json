@@ -4,8 +4,8 @@
     {
       "role": "participant",
       "name": "anx-participant",
-      "version": "anx.participant.v46",
-      "content_sha256": "sha256:58f388335c0743e856cdc4fc206486d4a439f696a8b9bf6d1bef9fbe95c2025e"
+      "version": "anx.participant.v47",
+      "content_sha256": "sha256:048422c2ea475e863a0ca511148bc10a20b64331f28b0ebcd8be755635f42d4d"
     }
   ]
 }

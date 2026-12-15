@@ -284,7 +284,10 @@ func inputSchema(command Command) map[string]any {
 			addBodyField(bodySchema, strings.Split(field.Name, "."), jsonSchemaForField(field), true)
 		}
 		for _, field := range command.BodySchema.Optional {
-			addBodyField(bodySchema, strings.Split(field.Name, "."), jsonSchemaForField(field), false)
+			// The shared HTTP schema permits human replies without a
+			// disposition. MCP authenticates as an agent.
+			agentDisposition := command.CommandID == "inbox.threads.reply" && field.Name == "disposition"
+			addBodyField(bodySchema, strings.Split(field.Name, "."), jsonSchemaForField(field), agentDisposition)
 		}
 		properties["body"] = bodySchema
 		if len(command.BodySchema.Required) > 0 {

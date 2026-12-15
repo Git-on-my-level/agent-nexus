@@ -349,7 +349,7 @@ func TestInboxThreadRulingConversation(t *testing.T) {
 	// The proposing agent works the backing thread; it never sees ruling:<id>.
 	status, p := hostHTTP(t, "POST", base+"/inbox/threads/ruling:R-20261210-01/reply", agent.AccessToken, map[string]any{"body": "x", "request_key": "agent-ruling"})
 	hostStatus(t, status, 403, p)
-	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+backingID+"/reply", agent.AccessToken, map[string]any{"body": "Weekend on-call is thin.", "request_key": "answer-1"})
+	status, p = hostHTTP(t, "POST", base+"/inbox/threads/"+backingID+"/reply", agent.AccessToken, map[string]any{"body": "Weekend on-call is thin.", "disposition": "ask", "request_key": "answer-1"})
 	hostStatus(t, status, 200, p)
 
 	list = assertListedOnce("inbox")

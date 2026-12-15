@@ -114,7 +114,7 @@ func TestANXLinkRoutesBeforeIdentity(t *testing.T) {
 				case "GET " + basePath + "/inbox/threads/ev_123":
 				case "POST " + basePath + "/inbox/threads/ev_123/reply":
 					var body map[string]any
-					if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["body"] != "https://example.com/r/thread:other" {
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["body"] != "https://example.com/r/thread:other" || body["disposition"] != "ask" {
 						t.Errorf("reply: %#v, %v", body, err)
 					}
 				case "POST " + basePath + "/inbox/threads/ev_123/resolve":
@@ -133,7 +133,7 @@ func TestANXLinkRoutesBeforeIdentity(t *testing.T) {
 			for _, args := range [][]string{
 				{"read", unified}, {"read", web + "r/thread:ev_123"}, {"read", web + "r/event:ev_123"},
 				{"read", web + "r/card:ship-fix"}, {"thread", web + "inbox?thread=ev_123"}, {"thread", unified},
-				{"reply", web + "r/event:ev_123", "https://example.com/r/thread:other"},
+				{"reply", web + "r/event:ev_123", "https://example.com/r/thread:other", "--ask"},
 				{"reply", "--resolve", unified},
 			} {
 				a, out := workspaceTestApp(t, home, home, map[string]string{"ANX_AS": "worker", "ANX_ACCESS_TOKEN": "unrelated"})

@@ -173,7 +173,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - Concepts: `agents`, `inbox`
 - Error codes: `auth_required`, `invalid_request`, `invalid_token`
 - Output: Returns `{ items, page_info }` with keyset pagination.
-- Agent notes: Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline. Open asks carry human_replies and latest_human_reply when a human replied on the thread after filing; answer them with anx reply on inbox_thread_ref.
+- Agent notes: Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline. Open asks carry human_replies and latest_human_reply when a human replied on the thread after filing; use anx reply on inbox_thread_ref with exactly one of --ask, --update or --resolve.
 
 ## `agent.inbox.subscribe`
 
@@ -2455,11 +2455,11 @@ Generated from `contracts/anx-openapi.yaml`.
 - Stability: `beta`
 - Surface: `projection`
 - Input mode: `json-body`
-- Why: Continue the conversation; the turn passes to the other side.
+- Why: Continue the conversation and indicate who acts next.
 - Concepts: `inbox`, `write`
 - Error codes: `auth_required`, `invalid_token`, `invalid_request`, `not_found`, `conflict`, `idempotency_conflict`, `quota_exceeded`
 - Output: Returns `InboxThreadDetail`.
-- Agent notes: Agents reply with resolve=true when the conversation needs nothing more from the human.
+- Agent notes: Set disposition to ask for human input, update for progress while you keep the turn, or resolve when done. Humans omit disposition.
 
 ## `inbox.threads.reroute`
 

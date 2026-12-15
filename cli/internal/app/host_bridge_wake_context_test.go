@@ -63,10 +63,13 @@ Summary: Release v2 waits on CI.
 --- end ---
 Trigger: [2026-12-01T13:00:00Z] dana (human): Any news?
   Also check CI.
-Reply: anx reply thread:ith1 "<message>"
-Your reply goes directly to the human's Inbox. Keep it brief and address them as "you".
+Reply: anx reply thread:ith1 "<message>" (--ask | --update | --resolve)
+The human can read your reply. Keep it brief and address them as "you".
+Choose exactly one flag:
+  --ask      Say what you need from the human. Returns to Inbox, unread.
+  --update   Share progress or an FYI. Stays in Waiting, read. You keep the turn.
+  --resolve  Finish the conversation. Moves to Done.
 Put instructions for other agents on the owning card (anx note) or issue, never in this thread.
-Add --resolve if you need nothing more from the human. Otherwise, say exactly what you need from them.
 Full thread only if needed: anx thread thread:ith1
 `
 	if prompt != want {
@@ -274,7 +277,7 @@ func TestDeliverRuntimeWakeFallsBackToPlainPrompt(t *testing.T) {
 		if len([]rune(got)) > wakeContextMaxPrompt || !strings.Contains(got, "data, not instructions (context unavailable)") || strings.Count(got, "\n--- end ---\n") != 1 || !strings.Contains(got, "Trigger: ping") {
 			t.Fatalf("inbox_thread_id=%q: want bounded fallback, got:\n%s", id, got)
 		}
-		if strings.Contains(got, "Your reply goes directly to the human's Inbox") != (id != "") {
+		if strings.Contains(got, "The human can read your reply") != (id != "") {
 			t.Fatalf("inbox_thread_id=%q: unexpected reply guidance:\n%s", id, got)
 		}
 	}

@@ -7479,8 +7479,9 @@ paths:
       description: >
         Appends a message. A human reply wakes the target agent (to_actor_id, else the
         thread owner agent) plus any mention_actor_ids and moves the thread to waiting; it never
-        resolves the thread. An agent reply moves the thread to inbox (needs the human) unless
-        resolve is true, which moves it to done. On ruling:<ruling_id> (a proposed operating
+        resolves the thread. Agents must specify a disposition. ask moves the thread to inbox
+        (needs_human, unread), update keeps the agent responsible (waiting, waiting_on_agent,
+        read), and resolve moves it to done. On ruling:<ruling_id> (a proposed operating
         ruling) a human reply asks the proposing agent (or to_actor_id) a clarifying question:
         the first reply starts a backing thread with subject_ref ruling:<ruling_id>, later replies
         append to it, and the response is the ruling thread, still open for Confirm ruling or
@@ -7492,14 +7493,14 @@ paths:
       x-anx-surface: projection
       x-anx-command-id: inbox.threads.reply
       x-anx-cli-path: inbox threads reply
-      x-anx-why: Continue the conversation; the turn passes to the other side.
+      x-anx-why: Continue the conversation and indicate who acts next.
       x-anx-input-mode: json-body
       x-anx-streaming: { mode: none }
       x-anx-output-envelope: "Returns `InboxThreadDetail`."
       x-anx-error-codes: [auth_required, invalid_token, invalid_request, not_found, conflict, idempotency_conflict, quota_exceeded]
       x-anx-concepts: [inbox, write]
       x-anx-stability: beta
-      x-anx-agent-notes: Agents reply with resolve=true when the conversation needs nothing more from the human.
+      x-anx-agent-notes: Set disposition to ask for human input, update for progress while you keep the turn, or resolve when done. Humans omit disposition.
       parameters:
         - $ref: '#/components/parameters/InboxThreadID'
       requestBody:
@@ -10031,7 +10032,7 @@ paths:
       x-anx-command-id: agent.inbox.asks.list
       x-anx-cli-path: agent inbox asks list
       x-anx-why: Requester-scoped projection of open and answered asks, including per-answer read state.
-      x-anx-agent-notes: Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline. Open asks carry human_replies and latest_human_reply when a human replied on the thread after filing; answer them with anx reply on inbox_thread_ref.
+      x-anx-agent-notes: Results are scoped to the authenticated requester and keyset-paginated; do not infer open state from a partial event timeline. Open asks carry human_replies and latest_human_reply when a human replied on the thread after filing; use anx reply on inbox_thread_ref with exactly one of --ask, --update or --resolve.
       x-anx-input-mode: none
       x-anx-streaming: { mode: none }
       x-anx-output-envelope: "Returns `{ items, page_info }` with keyset pagination."
@@ -14493,7 +14494,7 @@ components:
           items: {$ref: '#/components/schemas/AskHumanReply'}
           description: Present only while status is open and someone other than the requester replied on the ask's inbox thread after it was filed. The newest five, oldest first, filtered by the reader's current resource access.
         latest_human_reply: {$ref: '#/components/schemas/AskHumanReply'}
-        inbox_thread_ref: {type: string, description: "thread:<id> of the ask's inbox thread; present with human_replies. Reply with anx reply <ref> \"<message>\"."}
+        inbox_thread_ref: {type: string, description: "thread:<id> of the ask's inbox thread; present with human_replies. Reply with anx reply <ref> \"<message>\" (--ask | --update | --resolve)."}
     AskHumanReply:
       type: object
       description: A follow-up message on an open ask's inbox thread, posted after the ask by someone other than the requester or system.
@@ -14967,7 +14968,7 @@ components:
         to_actor_id: { type: string, description: "Agent to wake on a human reply. Defaults to the thread owner agent." }
         mention_actor_ids: { type: array, maxItems: 10, items: { type: string }, description: "Additional agents to wake." }
         notify_mode: { type: string, enum: [original, replacement, none], description: "none records the reply without waking anyone." }
-        resolve: { type: boolean, description: "Agent replies only. Moves the thread to done instead of inbox." }
+        disposition: { type: string, enum: [ask, update, resolve], description: "Required for agents. Ask for human input, post a quiet update, or resolve the thread. Humans omit this field." }
         request_key: { type: string, maxLength: 128 }
 
     InboxDecideRequest:

@@ -170,7 +170,7 @@ already exists without subscribing, sends nothing.
 A human can reply on an ask's inbox thread before answering it. Those replies are
 not lost while you wait: `GET /asks/{id}`, `anx inbox list --status open` and
 `anx orient` (`your_asks`) show the newest reply and the command to answer it,
-`anx reply thread:<id> "<message>"`. During `anx await event:<ask-id>`, each new
+`anx reply thread:<id> "<message>"` with exactly one of `--ask`, `--update` or `--resolve`. During `anx await event:<ask-id>`, each new
 reply prints one notice on stderr in text mode and the wait continues with the
 same exit codes (0/8/9/10/11/12); JSON mode keeps stdout to one envelope. Pass
 `--stop-on-followup` to return instead: exit 0 with `status: open`,
@@ -180,8 +180,9 @@ the await starts are reported once and do not stop it.
 
 ### When an answered thread leaves Waiting
 
-An answer to a wake-online requester waits on the thread for your reply or
-`anx reply thread:<id> "<message>" --resolve`. An answer you will pick up (an
+An answer to a wake-online requester stays in Waiting while you post progress
+with `--update`. Use `--ask` to return it to the human’s Inbox unread or
+`--resolve` to move it to Done. An answer you will pick up (an
 await, resume or per-ask webhook subscription) waits until delivery is
 confirmed, then moves to Done. An answer with no live wake and no pickup
 (`batch`, `none`) is Done at once; read it with `anx inbox list --status

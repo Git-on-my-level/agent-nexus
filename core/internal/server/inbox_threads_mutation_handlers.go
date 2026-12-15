@@ -29,12 +29,12 @@ type inboxComposeRequest struct {
 }
 
 type inboxReplyRequest struct {
-	Body       string   `json:"body"`
-	ToActorID  string   `json:"to_actor_id"`
-	Mentions   []string `json:"mention_actor_ids"`
-	NotifyMode string   `json:"notify_mode"`
-	Resolve    bool     `json:"resolve"`
-	RequestKey string   `json:"request_key"`
+	Body        string   `json:"body"`
+	ToActorID   string   `json:"to_actor_id"`
+	Mentions    []string `json:"mention_actor_ids"`
+	NotifyMode  string   `json:"notify_mode"`
+	Disposition string   `json:"disposition"`
+	RequestKey  string   `json:"request_key"`
 }
 
 type inboxDecideRequest struct {
@@ -254,7 +254,7 @@ func handleReplyInboxThread(w http.ResponseWriter, r *http.Request, opts handler
 	if !ok {
 		return
 	}
-	threadID, _, err := store.ReplyInboxThread(r.Context(), reply.m, st.ThreadID, primitives.InboxReplyInput{Body: reply.body, ToActorID: reply.to, Resolve: reply.req.Resolve})
+	threadID, _, err := store.ReplyInboxThread(r.Context(), reply.m, st.ThreadID, primitives.InboxReplyInput{Body: reply.body, ToActorID: reply.to, Disposition: reply.req.Disposition})
 	if err != nil {
 		writeInboxThreadError(w, r, err, "failed to reply on inbox thread")
 		return
@@ -296,8 +296,8 @@ func decodeInboxReply(w http.ResponseWriter, r *http.Request, opts handlerOption
 		writeError(w, http.StatusBadRequest, "invalid_request", "at most 10 mention_actor_ids")
 		return out, false
 	}
-	if req.Resolve && m.ActorIsHuman {
-		writeError(w, http.StatusBadRequest, "invalid_request", "a human reply never resolves; use POST /inbox/threads/{thread_id}/resolve")
+	if req.Disposition != "" && m.ActorIsHuman {
+		writeError(w, http.StatusBadRequest, "invalid_request", "human replies must omit disposition; to close the thread use POST /inbox/threads/{thread_id}/resolve")
 		return out, false
 	}
 	targets := []string{}
