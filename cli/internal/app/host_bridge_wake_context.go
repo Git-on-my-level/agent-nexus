@@ -167,7 +167,8 @@ func renderWakeContext(cfg config.Resolved, item, detail map[string]any, since s
 	if triggerLine != "" {
 		tail.WriteString("Trigger: " + triggerLine + "\n")
 	}
-	fmt.Fprintf(&tail, "Reply: anx reply thread:%s \"<message>\" (add --resolve when nothing more is needed).\n", threadID)
+	fmt.Fprintf(&tail, "Reply: anx reply thread:%s \"<message>\"\n", threadID)
+	tail.WriteString(inboxReplyGuidance)
 	if omitted {
 		fmt.Fprintf(&tail, "Older messages were not returned (this read is the newest %d entries). anx thread thread:%s prints this page in full.\n", wakeContextTimelineLimit, threadID)
 	} else {
