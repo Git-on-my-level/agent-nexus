@@ -78,6 +78,7 @@ verified file reclamation and rollback.
 | Maximum idle time of a recycled workspace SQLite connection                                                                                                                       | n/a                             | `ANX_SQLITE_CONN_MAX_IDLE_TIME`                      | `5m`                                                                       |
 | Enable bounded online incremental vacuum                                                                                                                                          | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM`                      | `true`                                                                     |
 | Minimum freelist bytes before incremental vacuum                                                                                                                                  | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_BYTES`   | `67108864` (64 MiB)                                                        |
+| Maximum freelist pages for online vacuum                                                                                                                                          | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_MAX_FREELIST_PAGES`   | `262144` (0 disables the cap)                                              |
 | Minimum freelist share of page count before incremental vacuum                                                                                                                    | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT` | `10`                                                                       |
 | Pages reclaimed per incremental-vacuum tick                                                                                                                                       | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_PAGES`                | `512` initially, adaptive up to `4096`                                     |
 | Connection-local busy timeout for incremental vacuum                                                                                                                              | n/a                             | `ANX_SQLITE_INCREMENTAL_VACUUM_BUSY_TIMEOUT`         | `250ms`                                                                    |
@@ -139,8 +140,15 @@ creating any tables. By default, the watchdog reclaims pages in mode 2 when
 the freelist has at least 64 MiB and reaches either 10% of the page count or
 256 MiB. Setting `ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT`
 explicitly requires that share along with the configured byte floor.
-A busy checkpoint, an
-oversized WAL, or a previously pinned watchdog sample defers the work.
+Above 262,144 freelist pages (1 GiB at 4 KiB per page), the watchdog skips
+online reclaim and warns once per watchdog to run `anx-sqlite-compact` offline.
+Set `ANX_SQLITE_INCREMENTAL_VACUUM_MAX_FREELIST_PAGES` to change the ceiling.
+Zero removes it and risks long writer stalls since a single SQLite step can
+outlast the deadline. Online batches release the writer every 16 pages and
+check the deadline between pages.
+
+A busy checkpoint, an oversized WAL, or a previously pinned watchdog sample
+defers the work.
 A small uncheckpointed tail can coexist with reclamation. Each attempt has
 a one-second work budget. SQLite uses the configured busy timeout, which
 defaults to 250 ms.

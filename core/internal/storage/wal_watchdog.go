@@ -57,6 +57,7 @@ func loadSQLiteMaintenanceConfig() (sqliteMaintenanceConfig, error) {
 		incrementalVacuum: incrementalVacuumConfig{
 			enabled:            true,
 			minFreelistBytes:   defaultIncrementalVacuumMinFreelistBytes,
+			maxFreelistPages:   defaultIncrementalVacuumMaxFreelistPages,
 			minFreelistPercent: defaultIncrementalVacuumMinFreelistPercent,
 			thresholdCapBytes:  defaultIncrementalVacuumThresholdCapBytes,
 			pages:              defaultIncrementalVacuumPages,
@@ -162,6 +163,13 @@ func loadSQLiteMaintenanceConfig() (sqliteMaintenanceConfig, error) {
 		}
 		config.incrementalVacuum.minFreelistBytes = parsed
 	}
+	if value, ok := os.LookupEnv("ANX_SQLITE_INCREMENTAL_VACUUM_MAX_FREELIST_PAGES"); ok {
+		parsed, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+		if err != nil || parsed < 0 {
+			return config, fmt.Errorf("invalid ANX_SQLITE_INCREMENTAL_VACUUM_MAX_FREELIST_PAGES: must be a non-negative integer")
+		}
+		config.incrementalVacuum.maxFreelistPages = parsed
+	}
 	if value, ok := os.LookupEnv("ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_PERCENT"); ok {
 		parsed, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil || parsed < 0 || parsed > 100 {
@@ -227,6 +235,7 @@ type walWatchdog struct {
 	warned       bool
 	lastPinned   atomic.Bool
 	vacuumPages  int
+	vacuumWarned bool
 }
 
 func newWALWatchdog(db *sql.DB, walPath string, config sqliteMaintenanceConfig) *walWatchdog {
@@ -392,6 +401,11 @@ func (w *walWatchdog) reclaimIncremental(ctx context.Context) {
 			w.logf("anx-core: SQLite incremental vacuum failed stage=incremental_vacuum")
 		}
 		return
+	}
+	if result.skipped && config.oversized(result.stats) && !w.vacuumWarned {
+		w.vacuumWarned = true
+		w.logf("anx-core: WARNING SQLite online vacuum skipped stage=incremental_vacuum freelist_pages=%d max_freelist_pages=%d; run anx-sqlite-compact offline",
+			result.stats.freelistCount, config.maxFreelistPages)
 	}
 	if result.reclaimed > 0 {
 		w.logf(

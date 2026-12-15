@@ -14,6 +14,8 @@ const (
 	defaultIncrementalVacuumMinFreelistBytes   int64 = 64 * 1024 * 1024
 	defaultIncrementalVacuumThresholdCapBytes  int64 = 256 * 1024 * 1024
 	defaultIncrementalVacuumMinFreelistPercent       = 10
+	defaultIncrementalVacuumMaxFreelistPages   int64 = 262144
+	onlineVacuumBatchPages                           = 16
 	defaultIncrementalVacuumPages                    = 512
 	maxAdaptiveVacuumPages                           = 4096
 	incrementalVacuumTickBudget                      = time.Second
@@ -26,6 +28,7 @@ const (
 type incrementalVacuumConfig struct {
 	enabled            bool
 	minFreelistBytes   int64
+	maxFreelistPages   int64
 	minFreelistPercent int
 	thresholdCapBytes  int64
 	pages              int
@@ -40,8 +43,14 @@ type incrementalVacuumStats struct {
 	freelistCount int64
 }
 
+// A single SQLite step can scan a large freelist while holding the writer.
+// The tick deadline alone cannot bound that work.
+func (c incrementalVacuumConfig) oversized(stats incrementalVacuumStats) bool {
+	return stats.autoVacuum == 2 && c.maxFreelistPages > 0 && stats.freelistCount > c.maxFreelistPages
+}
+
 func (c incrementalVacuumConfig) shouldReclaim(stats incrementalVacuumStats) bool {
-	if !c.enabled || stats.autoVacuum != 2 || stats.pageSize <= 0 || stats.freelistCount <= 0 {
+	if !c.enabled || stats.autoVacuum != 2 || stats.pageSize <= 0 || stats.freelistCount <= 0 || c.oversized(stats) {
 		return false
 	}
 	freelistBytes := stats.freelistCount * stats.pageSize
@@ -89,8 +98,14 @@ func (e *sqliteIncrementalVacuumExecutor) Reclaim(ctx context.Context, config in
 		result.skipped = true
 		return result, nil
 	}
-	if err := vacuumPages(ctx, e.conn, config.pages); err != nil {
-		return result, err
+	// Release the write lock between small batches, even with a large
+	// configured tick budget. Offline callers retain their own batch size.
+	for left := min(int64(config.pages), before.freelistCount); left > 0; {
+		batch := min(left, onlineVacuumBatchPages)
+		if err := vacuumPages(ctx, e.conn, int(batch)); err != nil {
+			return result, err
+		}
+		left -= batch
 	}
 	after, err := readIncrementalVacuumStats(ctx, e.conn)
 	if err != nil {
@@ -123,7 +138,10 @@ func vacuumPages(ctx context.Context, conn *sql.Conn, pages int) error {
 	defer rows.Close()
 	// SQLite frees one page per result row. Stepping once, as Exec does,
 	// ignores the rest of the configured page budget.
-	for rows.Next() {
+	for ctx.Err() == nil && rows.Next() {
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	return rows.Err()
 }

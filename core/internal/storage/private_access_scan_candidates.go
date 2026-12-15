@@ -29,8 +29,8 @@ func privateAccessReplaceScanMatches(kind string) string {
 // all of the parent's revisions, so paging by rowid and matching the parent on
 // every page re-ran it once per page: a document with 4,503 revisions re-read
 // its whole history (and its artifacts' content refs) about 90 times per pass.
-// The scan emits each parent once, on its first revision. Triggers still
-// rebuild a parent on every revision write.
+// The scan emits each parent once, on its first revision. Document history
+// appends can instead match only the new revision in the write trigger.
 var privateAccessScanRevisionParents = map[string][2]string{
 	"document_revisions": {"document_id", "idx_document_revisions_document_id_revision_number"},
 	"card_revisions":     {"card_id", "idx_card_revisions_card_id_revision_number"},
