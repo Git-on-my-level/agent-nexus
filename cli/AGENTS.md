@@ -45,7 +45,7 @@ Use the smallest domain verb that says what is happening:
 - `assign`, `resolve`, and `reopen` are Card workflow verbs with domain meaning.
 - `workspace` is the composed read for an agent that needs the useful surrounding context.
 
-Run `anx config workspaces` when unsure which workspace applies. Use `anx config use <alias>` for a user-global default or `anx config map "~/work/project/**" <alias>` for a directory rule. For one invocation, use `--workspace <alias>`. Never hardcode `--base-url` in agent prompts; workspace preferences live outside git repositories.
+Workspace URLs in `read`, `thread` and `reply` select a matching enrollment before defaults. Explicit workspace or base URL flags win. Run `anx config workspaces` when unsure which workspace applies. Use `anx config use <alias>` for a user-global default or `anx config map "~/work/project/**" <alias>` for a directory rule. For one invocation, use `--workspace <alias>`. Never hardcode `--base-url` in agent prompts; workspace preferences live outside git repositories.
 
 ### Flag conventions
 

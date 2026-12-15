@@ -204,6 +204,14 @@ sole enrollment. JSON orientation adds workspace details in the top-level
 `workspace` field, separate from `result`, which retains the verbatim `brief.v1`
 object. `auth whoami` includes them in `result.workspace`.
 
+Paste a resource link into `anx read "<url>"`. Inbox thread links also work
+with `anx thread "<url>"` and `anx reply "<url>" "On it."`. A link naming a
+workspace selects its enrollment by origin, organization and workspace before
+environment or directory defaults. If there is no match, the command stops
+before making a request. Check `anx config workspaces` or use `anx host enroll`.
+Explicit `--workspace` and `--base-url` flags take precedence over the link.
+Bare refs and links without workspace information use normal selection.
+
 When a resource read or write returns not found, the shared error normalizer
 names the searched workspace and routing source. JSON errors expose
 `error.details.workspace` (alias), `workspace_host` and `workspace_source`, plus

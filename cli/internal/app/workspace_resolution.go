@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,4 +147,58 @@ func (a *App) resolveWorkspace(cfg config.Resolved, alias *string) (config.Resol
 		cfg.Sources["workspace_alias"] = selected
 	}
 	return cfg, nil
+}
+
+// Select before resolving host identity. Only the enrolled base is used for
+// transport, never the URL supplied by a caller.
+func (a *App) resolveCommandWorkspace(cfg config.Resolved, alias *string, args []string) (config.Resolved, error) {
+	if alias != nil || cfg.Sources["base_url"] == "flag:--base-url" || len(args) < 2 {
+		return a.resolveWorkspace(cfg, alias)
+	}
+	var loc resourceLocator
+	var err error
+	switch args[0] {
+	case "read":
+		if len(args) != 2 {
+			return cfg, errnorm.Usage("invalid_args", "pass one ANX URL or typed ref to anx read")
+		}
+		loc, err = ParseANXLink(args[1])
+	case "thread":
+		loc, err = parseInboxThreadShowArgs(args[1:])
+	case "reply":
+		// Parse the target, never a URL in the message or a flag value.
+		loc, _, _, _, err = parseInboxReplyArgs(args[1:])
+	}
+	if err != nil {
+		return cfg, err
+	}
+	if loc.WorkspaceSlug == "" {
+		return a.resolveWorkspace(cfg, alias)
+	}
+	catalog, _, err := a.workspaceCatalog(cfg)
+	if err != nil {
+		return cfg, errnorm.Wrap(errnorm.KindLocal, "workspace_config_invalid", "cannot read workspace config: "+err.Error(), err)
+	}
+	for _, ws := range catalog.Workspaces {
+		if !ws.Enrolled {
+			continue
+		}
+		base, err := url.Parse(ws.BaseURL)
+		if err != nil || !strings.EqualFold(base.Scheme+"://"+base.Host, loc.Origin) {
+			continue
+		}
+		path := strings.TrimRight(base.Path, "/")
+		if path != "/ws/"+loc.OrgSlug+"/"+loc.WorkspaceSlug && path != "/o/"+loc.OrgSlug+"/w/"+loc.WorkspaceSlug {
+			continue
+		}
+		// An ambient bearer for another base must not follow the pasted link.
+		if strings.TrimRight(cfg.BaseURL, "/") != strings.TrimRight(ws.BaseURL, "/") {
+			cfg.AccessToken = ""
+		}
+		cfg.BaseURL = ws.BaseURL
+		cfg.Sources["base_url"] = "url:workspace"
+		cfg.Sources["workspace_alias"] = ws.Alias
+		return cfg, nil
+	}
+	return cfg, errnorm.Usage("workspace_not_enrolled", fmt.Sprintf("no enrolled workspace for %s/%s at %s; run anx config workspaces or anx host enroll", loc.OrgSlug, loc.WorkspaceSlug, loc.Origin))
 }

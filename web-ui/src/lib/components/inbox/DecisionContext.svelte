@@ -34,10 +34,7 @@
 
   const ctx = $derived(askContext(entry));
   const prose = $derived(
-    stripLeadEcho(
-      [ctx.situation, ctx.details].filter(Boolean).join("\n\n"),
-      subject,
-    ),
+    ctx.situation ? stripLeadEcho(ctx.situation, subject) : ctx.details,
   );
   const due = $derived(open ? deadlineCue(ctx.decideBy, now) : null);
   const stakes = $derived(open ? ctx.stakes : []);
@@ -52,6 +49,18 @@
   <div class="prose">
     <MarkdownRenderer source={prose} {organizationSlug} {workspaceSlug} />
   </div>
+{/if}
+{#if ctx.situation && ctx.details && ctx.details !== ctx.situation}
+  <details class="ask-details">
+    <summary>Details</summary>
+    <div class="prose">
+      <MarkdownRenderer
+        source={ctx.details}
+        {organizationSlug}
+        {workspaceSlug}
+      />
+    </div>
+  </details>
 {/if}
 {#if ctx.impact}
   <p class="ask-fact" data-ask-impact>
