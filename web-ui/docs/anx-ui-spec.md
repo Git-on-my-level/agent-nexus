@@ -151,8 +151,9 @@ agent), **Snoozed**, **Done** (resolved). Core stores that on
 appends to the thread, wakes the `To:` agent, and moves the mailbox to
 `waiting`. The reader stays on that thread. The UI does not auto-advance.
 **Resolve** is a separate explicit action, human or agent, that moves the
-thread to `done`. An agent reply on a waiting thread that does not resolve
-returns the thread to Inbox, unread for the human.
+thread to `done`. Agent replies specify a disposition. An `ask` returns to
+Inbox unread, an `update` appears in Waiting as read, and `resolve` moves
+the thread to Done.
 
 **`To:` routing.** The addressee defaults to the thread's
 `owner_agent_actor_id` (the agent who opened it or spoke last). Compose

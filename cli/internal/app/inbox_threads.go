@@ -23,20 +23,32 @@ func stripThreadRef(raw string) string {
 	return raw
 }
 
-const inboxReplyGuidance = `Your reply goes directly to the human's Inbox. Keep it brief and address them as "you".
+const inboxReplyFlags = "(--ask | --update | --resolve)"
+const inboxReplyHint = "agent replies require exactly one of --ask (need input), --update (progress), or --resolve (done)"
+const inboxReplyGuidance = `The human can read your reply. Keep it brief and address them as "you".
+Choose exactly one flag:
+  --ask      Say what you need from the human. Returns to Inbox, unread.
+  --update   Share progress or an FYI. Stays in Waiting, read. You keep the turn.
+  --resolve  Finish the conversation. Moves to Done.
 Put instructions for other agents on the owning card (anx note) or issue, never in this thread.
-Add --resolve if you need nothing more from the human. Otherwise, say exactly what you need from them.
 `
+
+func agentReplyUsage(ref string) string {
+	return "anx reply " + ref + ` "<message>" ` + inboxReplyFlags
+}
 
 func inboxThreadHelp(topic string) (string, bool) {
 	switch topic {
 	case "thread":
 		return "anx thread <thread-ref>: read one inbox thread — subject, mailbox, turn, linked initiative, participants, and the chronological message, proposal, decision, and system timeline. Accepts an Inbox URL, thread:<handle>, event:<id> or a bare id (read_only).\n", true
 	case "reply":
-		return `anx reply <thread-ref> "<message>" [--resolve] [--to <actor>] (remote_coordination_write)
+		return agentReplyUsage("<thread-ref>") + ` [--to <actor>] (remote_coordination_write)
 Accepts an Inbox URL, ref or bare id. --to does not make a reply private.
-An agent reply without --resolve returns the thread to needs_human; with --resolve it moves to Done.
-A human reply passes the turn to the agent (waiting_on_agent). A human message with --resolve is rejected; to close the thread, run --resolve with no message.
+A human reply passes the turn to the agent (waiting_on_agent).
+Human messages with --ask, --update or --resolve are rejected.
+Either sender can close without a message using anx reply <thread-ref> --resolve.
+
+For agents:
 ` + inboxReplyGuidance, true
 	case "inbox settings":
 		return "anx inbox settings [--default-recipient <actor|none>]: read or set the workspace default Inbox recipient. none clears it.\n", true
@@ -105,34 +117,41 @@ func parseInboxThreadShowArgs(args []string) (resourceLocator, error) {
 	return inboxTarget(args[0])
 }
 
-func parseInboxReplyArgs(args []string) (target resourceLocator, message string, to string, resolve bool, err error) {
+func parseInboxReplyArgs(args []string) (target resourceLocator, message string, to string, disposition string, err error) {
 	leading, flagArgs := splitLeadingPositionals(args)
 	fs := newSilentFlagSet("reply")
 	var toFlag trackedString
-	var resolveFlag trackedBool
 	fs.Var(&toFlag, "to", "Actor id to wake")
-	fs.Var(&resolveFlag, "resolve", "Move the thread to done")
+	for _, name := range []string{"ask", "update", "resolve"} {
+		fs.BoolFunc(name, "Agent reply disposition", func(value string) error {
+			if value != "true" || disposition != "" {
+				return fmt.Errorf("%s", inboxReplyHint)
+			}
+			disposition = name
+			return nil
+		})
+	}
 	if err = fs.Parse(flagArgs); err != nil {
-		return resourceLocator{}, "", "", false, errnorm.Usage("invalid_flags", err.Error())
+		return resourceLocator{}, "", "", "", errnorm.Usage("invalid_flags", err.Error())
 	}
 	pos := append(append([]string{}, leading...), fs.Args()...)
 	if len(pos) == 0 || len(pos) > 2 {
-		return resourceLocator{}, "", "", false, errnorm.Usage("invalid_args", "usage: anx reply <thread-ref> \"<message>\" [--resolve] [--to <actor>]")
+		return resourceLocator{}, "", "", "", errnorm.Usage("invalid_args", "usage: "+agentReplyUsage("<thread-ref>")+" [--to <actor>]")
 	}
 	target, err = inboxTarget(pos[0])
 	if err != nil {
-		return resourceLocator{}, "", "", false, err
+		return resourceLocator{}, "", "", "", err
 	}
 	if len(pos) == 2 {
 		message = pos[1]
 	}
-	if strings.TrimSpace(message) == "" && !resolveFlag.value {
-		return resourceLocator{}, "", "", false, errnorm.Usage("invalid_request", "a message is required unless --resolve is set")
+	if strings.TrimSpace(message) == "" && disposition != "resolve" {
+		return resourceLocator{}, "", "", "", errnorm.Usage("invalid_request", "a message is required unless --resolve is set")
 	}
 	if strings.TrimSpace(message) == "" && strings.TrimSpace(toFlag.value) != "" {
-		return resourceLocator{}, "", "", false, errnorm.Usage("invalid_flags", "--to applies to a reply; omit it when resolving without a message")
+		return resourceLocator{}, "", "", "", errnorm.Usage("invalid_flags", "--to applies to a reply; omit it when resolving without a message")
 	}
-	return target, message, strings.TrimSpace(toFlag.value), resolveFlag.value, nil
+	return target, message, strings.TrimSpace(toFlag.value), disposition, nil
 }
 
 type inboxThreadListFlags struct {
@@ -199,9 +218,14 @@ func (a *App) runInboxThreadShow(ctx context.Context, args []string, cfg config.
 }
 
 func (a *App) runInboxThreadReply(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, error) {
-	target, message, to, resolve, err := parseInboxReplyArgs(args)
+	target, message, to, disposition, err := parseInboxReplyArgs(args)
 	if err != nil {
 		return nil, err
+	}
+	// An explicit bearer without an agent name can be a human session.
+	// Core checks the authenticated principal for every reply.
+	if disposition == "" && (cfg.As != "" || cfg.AccessToken == "") {
+		return nil, errnorm.Usage("invalid_flags", inboxReplyHint)
 	}
 	path := "/inbox/threads/" + url.PathEscape(target.ID)
 	var body map[string]any
@@ -210,7 +234,10 @@ func (a *App) runInboxThreadReply(ctx context.Context, args []string, cfg config
 		body = map[string]any{}
 	} else {
 		path += "/reply"
-		body = map[string]any{"body": message, "resolve": resolve}
+		body = map[string]any{"body": message}
+		if disposition != "" {
+			body["disposition"] = disposition
+		}
 		if to != "" {
 			body["to_actor_id"] = to
 		}

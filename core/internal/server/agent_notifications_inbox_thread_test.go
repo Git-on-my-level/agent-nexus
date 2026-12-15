@@ -147,7 +147,7 @@ func TestAnswerWakeRecipientPrivateAskReadableByRequesterOnly(t *testing.T) {
 	hostStatus(t, status, 200, detail)
 	status, rep := hostHTTP(t, "POST", base+"/inbox/threads/"+inboxThread+"/reply", f.requester, map[string]any{
 		"body":        "Acknowledged, proceeding.",
-		"request_key": "reply-private-ans-1",
+		"disposition": "update", "request_key": "reply-private-ans-1",
 	})
 	hostStatus(t, status, 200, rep)
 

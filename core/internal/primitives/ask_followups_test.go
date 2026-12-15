@@ -31,7 +31,7 @@ func TestOpenAskOutcomeCarriesHumanFollowups(t *testing.T) {
 	}
 	// The requester's own message is never a follow-up.
 	time.Sleep(2 * time.Millisecond)
-	if _, _, err := s.ReplyInboxThread(ctx, InboxMutation{ActorID: "requester", ActorDisplay: "Requester", RequestScope: "test", RequestKey: "own", RequestHash: "own"}, id, InboxReplyInput{Body: "Still need this."}); err != nil {
+	if _, _, err := s.ReplyInboxThread(ctx, InboxMutation{ActorID: "requester", ActorDisplay: "Requester", RequestScope: "test", RequestKey: "own", RequestHash: "own"}, id, InboxReplyInput{Body: "Still need this.", Disposition: "ask"}); err != nil {
 		t.Fatal(err)
 	}
 	for i := 1; i <= 7; i++ {

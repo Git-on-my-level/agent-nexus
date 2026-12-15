@@ -612,7 +612,7 @@ commands:
     reason: "composes a thread to the human or an agent with request_key replay"
   "inbox.threads.reply":
     classification: exposed_write
-    reason: "appends a reply and passes the turn with request_key replay"
+    reason: "agent replies require disposition (ask, update, or resolve) and support request_key replay"
   "inbox.threads.decide":
     classification: unsupported_interactive
     reason: "human-only decision on an agent proposal requires human judgment"

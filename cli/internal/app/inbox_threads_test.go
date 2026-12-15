@@ -97,7 +97,7 @@ func TestInboxThreadCommands(t *testing.T) {
 		}
 	}
 
-	reply := assertEnvelopeOK(t, runCLIForTest(t, t.TempDir(), nil, nil, []string{"--json", "--base-url", server.URL, "--as", "agent-a", "reply", "thread:thr1", "On it.", "--to", "actor:claude"}))
+	reply := assertEnvelopeOK(t, runCLIForTest(t, t.TempDir(), nil, nil, []string{"--json", "--base-url", server.URL, "--as", "agent-a", "reply", "thread:thr1", "On it.", "--update", "--to", "actor:claude"}))
 	if gotMethod != http.MethodPost || gotPath != "/inbox/threads/thr1/reply" {
 		t.Fatalf("reply %s %s", gotMethod, gotPath)
 	}
@@ -105,11 +105,21 @@ func TestInboxThreadCommands(t *testing.T) {
 	if err := json.Unmarshal([]byte(gotBody), &posted); err != nil {
 		t.Fatal(err)
 	}
-	if posted["body"] != "On it." || posted["to_actor_id"] != "actor:claude" || posted["resolve"] != false {
+	if posted["body"] != "On it." || posted["to_actor_id"] != "actor:claude" || posted["disposition"] != "update" || posted["resolve"] != nil {
 		t.Fatalf("reply body %#v", posted)
 	}
 	if anyString(asMap(asMap(reply["result"])["thread"])["ref"]) != "thread:thr1" {
 		t.Fatalf("reply result %#v", reply["result"])
+	}
+
+	assertEnvelopeOK(t, runCLIForTest(t, t.TempDir(), nil, nil, []string{"--json", "--base-url", server.URL, "--as", "agent-a", "reply", "thr1", "Done.", "--resolve"}))
+	if gotPath != "/inbox/threads/thr1/reply" || !strings.Contains(gotBody, `"disposition":"resolve"`) {
+		t.Fatalf("resolve with message %s body=%s", gotPath, gotBody)
+	}
+
+	assertEnvelopeOK(t, runCLIForTest(t, t.TempDir(), map[string]string{"ANX_ACCESS_TOKEN": "human"}, nil, []string{"--json", "--base-url", server.URL, "reply", "thr1", "Thanks."}))
+	if gotPath != "/inbox/threads/thr1/reply" || gotBody != `{"body":"Thanks."}` {
+		t.Fatalf("human reply %s body=%s", gotPath, gotBody)
 	}
 
 	assertEnvelopeOK(t, runCLIForTest(t, t.TempDir(), nil, nil, []string{"--json", "--base-url", server.URL, "--as", "agent-a", "reply", "thr1", "--resolve"}))
@@ -163,6 +173,18 @@ func TestInboxThreadUsage(t *testing.T) {
 		payload := assertEnvelopeError(t, runCLIForTest(t, t.TempDir(), nil, nil, args))
 		if asMap(payload["error"])["code"] == "" {
 			t.Fatalf("missing usage error for %v: %#v", args, payload)
+		}
+	}
+}
+
+func TestInboxAgentReplyRequiresOneDisposition(t *testing.T) {
+	t.Parallel()
+	for _, flags := range [][]string{nil, {"--update", "--ask"}, {"--resolve", "--update"}, {"--ask", "--ask"}} {
+		args := append([]string{"--json", "--as", "agent-a", "reply", "thread:thr1", "Working on it."}, flags...)
+		result := assertEnvelopeError(t, runCLIForTest(t, t.TempDir(), nil, nil, args))
+		e := asMap(result["error"])
+		if e["code"] != "invalid_flags" || !strings.Contains(anyString(e["message"]), "exactly one of --ask (need input), --update (progress), or --resolve (done)") {
+			t.Fatalf("flags %v: %#v", flags, result)
 		}
 	}
 }

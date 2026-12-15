@@ -1008,7 +1008,7 @@ reference_conventions:
       description: Server-owned curator audit for retire or undo. Retains evidence, unredacted reason and run attribution, and may be private. The retirement audit ID is UUIDv5 in the OID namespace of ask-retirement-audit:<audit_key>, where audit_key is the public retirement event ID. Undo references both records by retirement_event_ref and audit_key without copying an inaccessible audit ref into the public record.
 
     inbox_thread_resolved:
-      description: Threaded inbox lifecycle. Written only by POST /inbox/threads/{thread_id}/resolve or an agent reply with resolve=true.
+      description: Threaded inbox lifecycle. Written only by POST /inbox/threads/{thread_id}/resolve or an agent reply with disposition=resolve.
       payload_must_include: ["inbox_thread_id"]
 
     inbox_thread_reopened:

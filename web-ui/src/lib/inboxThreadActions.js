@@ -290,7 +290,6 @@ export function createInboxActions(store) {
         to?.id,
       ),
       notify_mode: "original",
-      resolve: false,
       request_key: newRequestKey(),
     };
     return heldSend({

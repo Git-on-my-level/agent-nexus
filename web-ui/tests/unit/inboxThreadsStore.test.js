@@ -94,8 +94,9 @@ describe("threaded inbox store", () => {
       body: "Ship it @codex",
       to_actor_id: claude.id,
       mention_actor_ids: [codex.id],
-      resolve: false,
     });
+    expect(body).not.toHaveProperty("resolve");
+    expect(body).not.toHaveProperty("disposition");
     expect(body.request_key).toBeTruthy();
     // No auto-advance: still on the thread, kept in the list as moved.
     expect(store.selectedKey).toBe(KEY("a"));
