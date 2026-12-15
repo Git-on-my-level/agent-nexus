@@ -74,6 +74,28 @@ class CorePartitionTest(unittest.TestCase):
             regex = re.compile('^(' + '|'.join(shard) + ')$')
             self.assertEqual([name for name in sorted(names) if regex.search(name)], shard)
 
+    def test_cli_integration_commands_cover_each_name_once(self):
+        names = ['TestFoo', 'TestFooBar', 'TestNewCase'] + [f'TestCase{i}' for i in range(50)]
+        listing = subprocess.CompletedProcess([], 0, '\n'.join(names + ['ok package']))
+        selected = []
+        for index in range(1, 5):
+            argv = ['ci-core.py', 'cli', '--shard', str(index), '--count', '4']
+            with mock.patch('sys.argv', argv), mock.patch.object(core.subprocess, 'run', return_value=listing) as run:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    core.main()
+            discovery, execution = run.call_args_list
+            self.assertEqual(discovery.args[0], ['go', 'test', '-tags=integration', '-list', '.', './integration/...'])
+            command = execution.args[0]
+            self.assertEqual(command[:-1], ['go', 'test', '-v', '-timeout=12m', '-tags=integration',
+                                            './integration/...', '-run'])
+            pattern = re.compile(command[-1])
+            self.assertNotRegex('TestFooExtra', pattern)
+            self.assertNotRegex('OtherTestFoo', pattern)
+            matches = [name for name in names if pattern.search(name)]
+            self.assertTrue(matches)
+            selected.extend(matches)
+        self.assertCountEqual(selected, names)
+
     def test_measured_exclusions_fail_closed_for_new_correctness_tests(self):
         for name in core.MEASURED:
             self.assertRegex(name, core.ADVISORY)
