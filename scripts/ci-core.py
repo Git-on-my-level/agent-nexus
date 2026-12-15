@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Discover core tests and run a disjoint, exhaustive CI partition.
+"""Discover Core or CLI tests and run a disjoint, exhaustive CI partition.
 
 Hash top-level names, including examples/fuzz seeds, so new tests cannot escape
 CI. go test still runs every subtest. No Go test source or local targets change.
@@ -51,8 +51,8 @@ def shard_names(names, index, count):
                   if int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], 'big') % count == index - 1)
 
 
-def discover(package):
-    command = ['go', 'test', '-list', '.', package]
+def discover(package, *flags):
+    command = ['go', 'test', *flags, '-list', '.', package]
     for attempt in range(2):
         try:
             result = subprocess.run(command, check=True, capture_output=True, text=True)
@@ -72,14 +72,23 @@ def discover(package):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('partition', choices=['server', 'primitives', 'storage', 'other', 'advisory'])
+    parser.add_argument('partition', choices=['cli', 'server', 'primitives', 'storage', 'other', 'advisory'])
     parser.add_argument('--shard', type=int, default=1)
     parser.add_argument('--count', type=int, default=3)
     parser.add_argument('--plan', action='store_true')
     args = parser.parse_args()
     if not 1 <= args.shard <= args.count:
         parser.error('shard must be within count')
-    if args.partition == 'server':
+    if args.partition == 'cli':
+        package = './integration/...'
+        names = discover(package, '-tags=integration')
+        shard = shard_names(names, args.shard, args.count)
+        if not shard:
+            raise RuntimeError('empty CLI integration shard')
+        print(f'CLI integration shard {args.shard}/{args.count}: {len(shard)} of {len(names)} names', flush=True)
+        command = ['go', 'test', '-v', '-timeout=12m', '-tags=integration', package,
+                   '-run', '^(' + '|'.join(shard) + ')$']
+    elif args.partition == 'server':
         names = [name for name in discover('./internal/server') if not re.search(ADVISORY, name)]
         if not names:
             raise RuntimeError('server discovery returned no tests')

@@ -348,11 +348,9 @@ jobs:
         working-directory: mcp
         run: go test ./...
 
-  cli-checks:
+  cli-unit-checks:
     runs-on: ubuntu-latest
-    # Unit tests and setup precede the integration suite's 20-minute budget.
-    # Leave time for that timeout to emit diagnostics and for job cleanup.
-    timeout-minutes: 30
+    timeout-minutes: 20
     needs: changes
     if: needs.changes.outputs.cli == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.go_shared == 'true'
     steps:
@@ -372,6 +370,25 @@ jobs:
         working-directory: cli
         run: go test ./...
 
+  cli-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    needs: changes
+    if: needs.changes.outputs.cli == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.go_shared == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Setup Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
       - name: Install file-transport sandbox
         run: |
           sudo apt-get update && sudo apt-get install -y bubblewrap
@@ -379,9 +396,7 @@ jobs:
 
       - name: Run CLI integration tests
         working-directory: cli
-        # Give the full real-core suite an explicit package budget below the
-        # job deadline so timed-out runs still report diagnostics.
-        run: go test -v -timeout=20m -tags=integration ./integration/...
+        run: python3 ../scripts/ci-core.py cli --shard ${{ matrix.shard }} --count ${{ strategy.job-total }}
 
   # Cheap deterministic checks (lint, unit tests, bundle audit). Runs on every web-ui-related change.
   web-ui-static-check:
@@ -627,6 +642,7 @@ jobs:
       - core-storage-checks
       - core-other-checks
       - mcp-checks
+      - cli-unit-checks
       - cli-checks
       - web-ui-static-check
       - web-ui-e2e-check
