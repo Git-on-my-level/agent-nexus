@@ -128,8 +128,8 @@ describe("AgentPicker", () => {
   it("moves focus from the filter to the first row on ArrowDown", async () => {
     const { view } = picker(fleet);
     const filter = view.getByRole("searchbox", { name: "Filter agents" });
-    await new Promise((resolve) => setTimeout(resolve));
-    expect(document.activeElement).toBe(filter);
+    // Focus lands a frame after mount, once the enclosing menu is placed.
+    await vi.waitFor(() => expect(document.activeElement).toBe(filter));
     await fireEvent.keyDown(filter, { key: "ArrowDown" });
     expect(document.activeElement).toBe(
       view.container.querySelector(".picker-row"),

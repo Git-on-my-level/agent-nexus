@@ -231,6 +231,7 @@
           <button
             class="tool-btn"
             type="button"
+            title="Move to Inbox"
             onclick={() => void actions.snooze(null, row.key)}
           >
             <Icon name="inboxIn" /><span class="tool-btn-label"
@@ -242,6 +243,7 @@
           <button
             class="tool-btn"
             type="button"
+            title="Reopen"
             onclick={() => void actions.reopen(row.key)}
           >
             <Icon name="inboxIn" /><span class="tool-btn-label">Reopen</span>

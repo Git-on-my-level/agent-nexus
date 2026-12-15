@@ -147,13 +147,20 @@
 
   onMount(() => {
     if (mode === "mention") return;
+    // The enclosing menu stays `visibility: hidden` until it has measured and
+    // placed itself (after this child mounts); focusing before then is a
+    // silent no-op that leaves focus on the opener. Wait one frame.
+    let frame = 0;
     void tick().then(() => {
-      if (filterEl) filterEl.focus({ preventScroll: true });
-      else
-        root
-          ?.querySelector(".menu-item[aria-checked='true'], .menu-item")
-          ?.focus({ preventScroll: true });
+      frame = requestAnimationFrame(() => {
+        if (filterEl) filterEl.focus({ preventScroll: true });
+        else
+          root
+            ?.querySelector(".menu-item[aria-checked='true'], .menu-item")
+            ?.focus({ preventScroll: true });
+      });
     });
+    return () => cancelAnimationFrame(frame);
   });
 </script>
 
