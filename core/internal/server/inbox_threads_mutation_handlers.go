@@ -28,13 +28,17 @@ type inboxComposeRequest struct {
 	CarryContext *bool `json:"carry_context,omitempty"`
 }
 
+type inboxReplyMessage struct {
+	Body       string   `json:"body"`
+	ToActorID  string   `json:"to_actor_id"`
+	Mentions   []string `json:"mention_actor_ids"`
+	NotifyMode string   `json:"notify_mode"`
+}
+
 type inboxReplyRequest struct {
-	Body        string   `json:"body"`
-	ToActorID   string   `json:"to_actor_id"`
-	Mentions    []string `json:"mention_actor_ids"`
-	NotifyMode  string   `json:"notify_mode"`
-	Disposition string   `json:"disposition"`
-	RequestKey  string   `json:"request_key"`
+	inboxReplyMessage
+	Disposition string `json:"disposition"`
+	RequestKey  string `json:"request_key"`
 }
 
 type inboxDecideRequest struct {
@@ -77,6 +81,16 @@ func inboxMutationFor(w http.ResponseWriter, r *http.Request, opts handlerOption
 	display := strings.TrimPrefix(actorID, "actor:")
 	if principal != nil && principal.Username != "" {
 		display = principal.Username
+	}
+	// Human replies may be retried from the durable browser outbox across
+	// upgrades. Preserve their stored fingerprint, including field order.
+	// The resolve bit belongs only to this fingerprint, never to the API.
+	if reply, ok := body.(inboxReplyRequest); ok && human {
+		body = struct {
+			inboxReplyMessage
+			Resolve    bool   `json:"resolve"`
+			RequestKey string `json:"request_key"`
+		}{inboxReplyMessage: reply.inboxReplyMessage, RequestKey: reply.RequestKey}
 	}
 	raw, _ := json.Marshal(map[string]any{"op": op, "thread_id": threadID, "body": body})
 	sum := sha256.Sum256(raw)

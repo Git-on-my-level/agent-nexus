@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -188,8 +190,16 @@ func TestInboxThreadsAskDecideReplyResolveLifecycle(t *testing.T) {
 	if err := f.env.workspace.DB().QueryRowContext(context.Background(), `SELECT COUNT(*) FROM agent_wakeups WHERE trigger_text LIKE '%anx reply thread:'||?||'%'`, threadID).Scan(&wakes); err != nil || wakes != 1 {
 		t.Fatalf("wakes=%d err=%v", wakes, err)
 	}
+	// A browser may still have the pre-upgrade request in its durable outbox.
+	// Verify the persisted fingerprint against that exact receipt format.
+	oldBody := `{"body":"Please also post the run link.","to_actor_id":"","mention_actor_ids":null,"notify_mode":"","resolve":false,"request_key":"human-reply-1"}`
+	oldHash := fmt.Sprintf("%x", sha256.Sum256([]byte(`{"body":`+oldBody+`,"op":"reply","thread_id":"`+threadID+`"}`)))
+	var storedHash string
+	if err := f.env.workspace.DB().QueryRowContext(context.Background(), `SELECT request_hash FROM idempotency_replays WHERE scope='inbox.threads.reply' AND request_key='human-reply-1'`).Scan(&storedHash); err != nil || storedHash != oldHash {
+		t.Fatalf("human reply fingerprint %q, want %q: %v", storedHash, oldHash, err)
+	}
 	// Replaying the human reply adds no second message or wake.
-	status, _ = hostHTTP(t, "POST", base+"/inbox/threads/"+threadID+"/reply", human, map[string]any{"body": "Please also post the run link.", "request_key": "human-reply-1"})
+	status, _ = hostHTTP(t, "POST", base+"/inbox/threads/"+threadID+"/reply", human, map[string]any{"body": "Please also post the run link.", "resolve": false, "request_key": "human-reply-1"})
 	hostStatus(t, status, 200, nil)
 	status, conflict := hostHTTP(t, "POST", base+"/inbox/threads/"+threadID+"/reply", human, map[string]any{"body": "Different", "request_key": "human-reply-1"})
 	hostStatus(t, status, 409, conflict)
