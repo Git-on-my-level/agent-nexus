@@ -32,6 +32,10 @@ func TestParseANXLink(t *testing.T) {
 		{"/o/acme/w/main/boards/b", "board", "b", "", "", ""},
 		{"/o/acme/w/main/topics/t#event-e", "topic", "t", "", "", "e"},
 		{"/o/acme/w/main/docs/d#event-e", "document", "d", "", "", "e"},
+		{"/o/acme/w/main/docs/d/edit", "document", "d", "", "", ""},
+		{"/o/acme/w/main/docs/revisions/rev_2", "document_revision", "rev_2", "document_revision:rev_2", "", ""},
+		{"/o/acme/w/main/r/document:notes%2Fq3%20plan", "document", "notes/q3 plan", "document:notes/q3 plan", "", ""},
+		{"/o/acme/w/main/r/card:a%3Fb%23c", "card", "a?b#c", "card:a?b#c", "", ""},
 		{"/o/acme/w/main/artifacts/a", "artifact", "a", "", "", ""},
 		{"/o/acme/w/main/threads/t", "thread", "t", "", "", ""},
 		{"/o/acme/w/main/initiatives/card%3Alaunch", "card", "launch", "", "", ""},
@@ -67,7 +71,7 @@ func TestParseANXLink(t *testing.T) {
 func TestANXLinkRejectsAmbiguousTargets(t *testing.T) {
 	for _, path := range []string{
 		"/hosted/inbox?thread=ev_1", "/hosted/inbox?thread=a/b/c|ev_1", "/hosted/inbox?thread=a/b|",
-		"/o/a/w/b/inbox", "/o/a/w/b/inbox?thread=one&thread=two", "/ws/a/b/r/card%3Aa%2Fb",
+		"/o/a/w/b/inbox", "/o/a/w/b/inbox?thread=one&thread=two", "/o/a/w/b/docs/d/extra",
 		"/o/a/w/b/r/thread:", "/o/a/w/b/r/thread:t/extra", "/o/a/w/b/r/nope:x", "/o/a/w/b/inbox?thread=..",
 		"/o/a/w/b/inbox?thread=https%3A%2F%2Fexample.com", "/ws/a/b/r/thread%253Aev_1",
 	} {
@@ -80,10 +84,17 @@ func TestANXLinkRejectsAmbiguousTargets(t *testing.T) {
 			t.Errorf("accepted reply to %q", target)
 		}
 	}
+	const legacyInboxID = "inbox:ask:thread_42:none:event_42"
+	if got, err := parseInboxThreadShowArgs([]string{legacyInboxID}); err != nil || got.ID != legacyInboxID {
+		t.Errorf("legacy inbox id show: %+v, %v", got, err)
+	}
+	if got, _, _, _, err := parseInboxReplyArgs([]string{legacyInboxID, "hello"}); err != nil || got.ID != legacyInboxID {
+		t.Errorf("legacy inbox id reply: %+v, %v", got, err)
+	}
 }
 
 func TestANXLinkRoutesBeforeIdentity(t *testing.T) {
-	for _, basePath := range []string{"/ws/acme/main", "/o/acme/w/main"} {
+	for _, basePath := range []string{"/ws/acme/main", "/o/acme/w/main", "/anx/o/acme/w/main"} {
 		t.Run(basePath, func(t *testing.T) {
 			home := t.TempDir()
 			dir := filepath.Join(home, ".config", "anx")
@@ -185,8 +196,10 @@ func TestReadANXLinkHandlersAndLegacyFallback(t *testing.T) {
 		{"event:ev_other", []string{"/inbox/threads/ev_other", "/events/ev_other"}},
 		{"https://anx.example/r/actor:worker", []string{"/agents/worker"}},
 		{"https://anx.example/r/agent:worker", []string{"/agents/worker"}},
-		{"https://anx.example/r/ruling:r", []string{"/brief/decisions/ruling:r"}},
+		{"https://anx.example/r/ruling:R-20261215-01", []string{"/rulings"}},
 		{"https://anx.example/r/document_revision:rev", []string{"/refs/resolve", "/docs/runbook/revisions/rev"}},
+		{"https://anx.example/o/acme/w/main/docs/revisions/rev", []string{"/refs/resolve", "/docs/runbook/revisions/rev"}},
+		{"https://anx.example/o/acme/w/main/docs/runbook/edit", []string{"/docs/runbook"}},
 		{"https://anx.example/docs/runbook?revision=runbook-r2", []string{"/docs/runbook/revisions/runbook-r2"}},
 		{"https://anx.example/r/doc:runbook", []string{"/docs/runbook"}},
 		{"https://anx.example/initiatives/card%3Alaunch", []string{"/cards/launch"}},
@@ -202,6 +215,8 @@ func TestReadANXLinkHandlersAndLegacyFallback(t *testing.T) {
 					fmt.Fprint(w, `{"code":"not_found"}`)
 				case "/refs/resolve":
 					fmt.Fprint(w, `{"items":[{"ref":"document_revision:rev","parent_ref":"document:runbook","resolvable":true}]}`)
+				case "/rulings":
+					fmt.Fprint(w, `{"rulings":[{"ruling_id":"R-20261215-01","kind":"operating","status":"active","active":true,"question":"Use canonical links","decision":"Use ParseANXLink"}],"source_revision":"fixture"}`)
 				default:
 					fmt.Fprint(w, `{"thread":{"id":"legacy"},"items":[]}`)
 				}

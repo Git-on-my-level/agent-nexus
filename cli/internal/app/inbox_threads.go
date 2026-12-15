@@ -81,7 +81,7 @@ func inboxTarget(raw string) (resourceLocator, error) {
 	}
 	switch loc.Kind {
 	case "thread", "event", "inbox_thread":
-	case "ruling":
+	case "ruling", "inbox":
 		loc.ID = loc.Ref
 	default:
 		return resourceLocator{}, errnorm.Usage("invalid_request", "expected an Inbox thread URL, thread ref or event ref")

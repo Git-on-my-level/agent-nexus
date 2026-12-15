@@ -187,8 +187,10 @@ func (a *App) resolveCommandWorkspace(cfg config.Resolved, alias *string, args [
 		if err != nil || !strings.EqualFold(base.Scheme+"://"+base.Host, loc.Origin) {
 			continue
 		}
-		path := strings.TrimRight(base.Path, "/")
-		if path != "/ws/"+loc.OrgSlug+"/"+loc.WorkspaceSlug && path != "/o/"+loc.OrgSlug+"/w/"+loc.WorkspaceSlug {
+		segs := normalizedPathSegments(base.Path)
+		wsMatch := len(segs) >= 3 && segs[len(segs)-3] == "ws" && segs[len(segs)-2] == loc.OrgSlug && segs[len(segs)-1] == loc.WorkspaceSlug
+		oMatch := len(segs) >= 4 && segs[len(segs)-4] == "o" && segs[len(segs)-3] == loc.OrgSlug && segs[len(segs)-2] == "w" && segs[len(segs)-1] == loc.WorkspaceSlug
+		if !wsMatch && !oMatch {
 			continue
 		}
 		// An ambient bearer for another base must not follow the pasted link.

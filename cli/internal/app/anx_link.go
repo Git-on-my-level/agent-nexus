@@ -88,8 +88,22 @@ func ParseANXLink(raw string) (resourceLocator, error) {
 		return resourceLocator{}, invalidLink()
 	}
 	// Self-hosted web roots can have a path prefix.
-	if loc.WorkspaceSlug == "" && len(parts) > 2 {
+	if loc.WorkspaceSlug == "" && len(parts) > 3 && parts[len(parts)-3] == "docs" && (parts[len(parts)-2] == "revisions" || parts[len(parts)-1] == "edit") {
+		parts = parts[len(parts)-3:]
+	} else if loc.WorkspaceSlug == "" && len(parts) > 2 && !(len(parts) == 3 && parts[0] == "docs" && (parts[1] == "revisions" || parts[2] == "edit")) {
 		parts = parts[len(parts)-2:]
+	}
+	if len(parts) == 3 && parts[0] == "docs" {
+		if parts[1] == "revisions" {
+			if !linkSegment(parts[2]) {
+				return resourceLocator{}, invalidLink()
+			}
+			loc.Kind, loc.ID, loc.Ref = "document_revision", parts[2], "document_revision:"+parts[2]
+			return loc, nil
+		}
+		if parts[2] == "edit" {
+			parts = parts[:2]
+		}
 	}
 	if len(parts) != 2 {
 		return resourceLocator{}, invalidLink()
@@ -152,6 +166,10 @@ func linkSegment(s string) bool {
 	return s != "" && strings.Trim(s, ".") != "" && !strings.ContainsAny(s, "/\\|?#% \t\r\n\x00")
 }
 
+func linkRefValue(s string) bool {
+	return s != "" && strings.Trim(s, ".") != "" && !strings.ContainsAny(s, "\r\n\x00")
+}
+
 func (loc resourceLocator) inboxThread(id string) (resourceLocator, error) {
 	loc.Kind, loc.ID = "inbox_thread", strings.TrimPrefix(stripThreadRef(id), "event:")
 	if !linkSegment(loc.ID) {
@@ -175,7 +193,7 @@ func linkRef(raw string) (resourceLocator, error) {
 	default:
 		return resourceLocator{}, errnorm.Usage("invalid_request", fmt.Sprintf("unsupported resource ref kind %q for `anx read`", kind))
 	}
-	if !linkSegment(value) {
+	if !linkRefValue(value) {
 		return resourceLocator{}, invalidLink()
 	}
 	return resourceLocator{Kind: kind, ID: value, Ref: ref}, nil

@@ -176,7 +176,7 @@ func (a *App) runReadCommand(ctx context.Context, args []string, cfg config.Reso
 	case "actor":
 		return a.invokeRawJSON(ctx, cfg, "agents get", "GET", "/agents/"+url.PathEscape(loc.ID), nil)
 	case "ruling":
-		return a.invokeRawJSON(ctx, cfg, "rulings show", "GET", "/brief/decisions/"+url.PathEscape(loc.Ref), nil)
+		return a.runRulings(ctx, []string{"show", loc.Ref}, cfg)
 	case "inbox":
 		return a.invokeRawJSON(ctx, cfg, "inbox get", "GET", "/inbox/"+url.PathEscape(loc.Ref), nil)
 	case "host", "run":
