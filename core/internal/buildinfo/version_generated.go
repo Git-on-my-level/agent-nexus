@@ -2,4 +2,4 @@
 
 package buildinfo
 
-var Current = "v0.13.114"
+var Current = "v0.13.115"
