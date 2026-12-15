@@ -205,7 +205,7 @@ sole enrollment. JSON orientation adds workspace details in the top-level
 object. `auth whoami` includes them in `result.workspace`.
 
 Paste a resource link into `anx read "<url>"`. Inbox thread links also work
-with `anx thread "<url>"` and `anx reply "<url>" "On it."`. A link naming a
+with `anx thread "<url>"` and `anx reply "<url>" "You’re all set." --resolve`. A link naming a
 workspace selects its enrollment by origin, organization and workspace before
 environment or directory defaults. If there is no match, the command stops
 before making a request. Check `anx config workspaces` or use `anx host enroll`.

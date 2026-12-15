@@ -23,12 +23,20 @@ func stripThreadRef(raw string) string {
 	return raw
 }
 
+const inboxReplyGuidance = `Your reply goes directly to the human's Inbox. Keep it brief and address them as "you".
+Put instructions for other agents on the owning card (anx note) or issue, never in this thread.
+Add --resolve if you need nothing more from the human. Otherwise, say exactly what you need from them.
+`
+
 func inboxThreadHelp(topic string) (string, bool) {
 	switch topic {
 	case "thread":
 		return "anx thread <thread-ref>: read one inbox thread — subject, mailbox, turn, linked initiative, participants, and the chronological message, proposal, decision, and system timeline. Accepts an Inbox URL, thread:<handle>, event:<id> or a bare id (read_only).\n", true
 	case "reply":
-		return "anx reply <thread-ref> \"<message>\" [--resolve] [--to <actor>]: accept an Inbox URL, ref or bare id, append a reply and wake the addressed agent. --resolve with a message also moves the thread to done. --resolve without a message only resolves (remote_coordination_write).\n", true
+		return `anx reply <thread-ref> "<message>" [--resolve] [--to <actor>] (remote_coordination_write)
+Accepts an Inbox URL, ref or bare id. --to does not make a reply private.
+Without --resolve the thread returns to needs_human. With --resolve it moves to Done, with or without a message.
+` + inboxReplyGuidance, true
 	case "inbox settings":
 		return "anx inbox settings [--default-recipient <actor|none>]: read or set the workspace default Inbox recipient. none clears it.\n", true
 	case "inbox threads":
