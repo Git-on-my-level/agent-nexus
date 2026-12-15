@@ -58,7 +58,7 @@ export function computeWorkspaceShellIdentity({
 
   // While the hosted account is still loading, stay quiet: an empty label
   // the rail draws as a placeholder, never a guess that flips to the real
-  // name a moment later ("EU External user" → "DZ David Zhang").
+  // name a moment later ("EU External user" → "AR Alex Rivera").
   const phase = String(hostedSession?.phase ?? "");
   if (hostedMode && !account && (phase === "idle" || phase === "loading"))
     return {
