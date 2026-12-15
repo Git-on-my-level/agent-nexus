@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -364,5 +365,67 @@ func TestIncrementalVacuumAdaptiveBudgetUsesElapsedTime(t *testing.T) {
 				t.Fatalf("next budget = %d, want %d", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestIncrementalVacuumFreelistCeiling(t *testing.T) {
+	clearSQLiteMaintenanceEnv(t)
+	const key = "ANX_SQLITE_INCREMENTAL_VACUUM_MAX_FREELIST_PAGES"
+	config, err := loadSQLiteMaintenanceConfig()
+	if err != nil || config.incrementalVacuum.maxFreelistPages != 262144 {
+		t.Fatalf("default ceiling = %d, %v", config.incrementalVacuum.maxFreelistPages, err)
+	}
+	stats := incrementalVacuumStats{autoVacuum: 2, pageSize: 4096, pageCount: 5_000_000, freelistCount: 262144}
+	if !config.incrementalVacuum.shouldReclaim(stats) {
+		t.Fatal("expected reclaim at the ceiling")
+	}
+	stats.freelistCount = 3_880_000
+	if config.incrementalVacuum.shouldReclaim(stats) {
+		t.Fatal("large freelist bypassed ceiling")
+	}
+	t.Setenv(key, "0")
+	config, err = loadSQLiteMaintenanceConfig()
+	if err != nil || !config.incrementalVacuum.shouldReclaim(stats) {
+		t.Fatalf("explicit zero did not remove ceiling: %v", err)
+	}
+}
+
+func TestWALWatchdogSkipsOversizedFreelistAndWarnsOnce(t *testing.T) {
+	clearSQLiteMaintenanceEnv(t)
+	t.Setenv("ANX_SQLITE_INCREMENTAL_VACUUM_MAX_FREELIST_PAGES", " 100 ")
+	t.Setenv("ANX_SQLITE_INCREMENTAL_VACUUM_MIN_FREELIST_BYTES", "1")
+	config, err := loadSQLiteMaintenanceConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, conn := openIncrementalVacuumTestDB(t, "INCREMENTAL")
+	ctx := context.Background()
+	before, err := readIncrementalVacuumStats(ctx, conn)
+	if err != nil || before.freelistCount <= 100 {
+		t.Fatalf("fixture freelist = %d, %v", before.freelistCount, err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	w := newWALWatchdog(db, "", config)
+	var logs []string
+	w.logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	w.reclaimIncremental(ctx)
+	w.reclaimIncremental(ctx)
+	if len(logs) != 1 || !strings.Contains(logs[0], "max_freelist_pages=100") || !strings.Contains(logs[0], "anx-sqlite-compact offline") {
+		t.Fatalf("expected one offline compaction warning, got %v", logs)
+	}
+	var after int64
+	if err := db.QueryRow("PRAGMA freelist_count").Scan(&after); err != nil || after != before.freelistCount {
+		t.Fatalf("freelist changed: %d -> %d, %v", before.freelistCount, after, err)
+	}
+}
+
+func TestIncrementalVacuumCanceledBeforeStep(t *testing.T) {
+	_, conn := openIncrementalVacuumTestDB(t, "INCREMENTAL")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := vacuumPages(ctx, conn, 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled step: %v", err)
 	}
 }

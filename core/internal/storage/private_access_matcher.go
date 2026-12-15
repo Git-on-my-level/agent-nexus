@@ -124,6 +124,10 @@ func (t privateAccessMatchTable) triggers() []string {
 	} {
 		var body strings.Builder
 		for _, input := range t.inputs {
+			if change.suffix == "insert" && t.name == "document_revisions" && input.kind == resourceaccess.DocumentHistoryKind {
+				body.WriteString(privateAccessAppendDocumentHistory())
+				continue
+			}
 			// Source keys are stable for most updates. Visit the old key only
 			// on deletion or when a row changes its source identity.
 			if change.suffix != "insert" {
@@ -312,6 +316,26 @@ func privateAccessSourceAtoms(kind, id string) string {
 		}
 	}
 	return strings.Join(atoms, " UNION ALL ")
+}
+
+// Appending a revision only adds contributors to the document's history.
+// Use the full scan's field and sharing rules, but never decode earlier rows.
+// Updates and deletes still replace the complete set to retract lost matches.
+func privateAccessAppendDocumentHistory() string {
+	var atoms []string
+	for _, source := range resourceaccess.OwnershipSources {
+		switch source.Kind {
+		case "document_revision":
+			atoms = append(atoms, privateAccessFieldAtoms(source, "document_revisions r", "r.rowid=NEW.rowid")...)
+		case "artifact":
+			where := "r.id=NEW.artifact_id AND (" + privateAccessArtifactInHistory("NEW.artifact_id") + ")"
+			atoms = append(atoms, privateAccessFieldAtoms(source, "artifacts r", where)...)
+		}
+	}
+	probe := privateAccessAtomMatches(strings.Join(atoms, " UNION ALL "))
+	return `INSERT INTO ra_private_matches
+SELECT 'document_history',NEW.document_id,kind,id FROM (` + probe + `) WHERE true ON CONFLICT DO NOTHING;
+INSERT INTO ra_private_refresh_closure SELECT 'document_history',NEW.document_id WHERE changes()>0;`
 }
 
 func privateAccessArtifactInHistory(id string) string {

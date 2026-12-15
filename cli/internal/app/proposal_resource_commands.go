@@ -120,6 +120,9 @@ func (a *App) parseDocsReviseInput(args []string) (docsReviseInput, error) {
 		}
 		return docsReviseInput{proposalID: proposalID, apply: true}, nil
 	}
+	if handle, ok := strings.CutPrefix(documentID, "doc:"); ok {
+		documentID = "document:" + handle
+	}
 	if err := validateID(documentID, "document id"); err != nil {
 		return docsReviseInput{}, err
 	}

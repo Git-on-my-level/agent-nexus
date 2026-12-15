@@ -540,6 +540,25 @@ func TestDocsRevisionProposalReportsUnappliedState(t *testing.T) {
 	}
 }
 
+func TestDocsReviseDocumentRef(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"doc:guide", "--apply"}, "document:guide"},
+		{[]string{"--document-id", "doc:guide"}, "document:guide"},
+		{[]string{"document:guide"}, "document:guide"},
+		{[]string{"guide"}, "guide"},
+	} {
+		app := New()
+		app.Stdin = strings.NewReader(`{"content":"next","content_type":"text"}`)
+		input, err := app.parseDocsReviseInput(tc.args)
+		if err != nil || input.documentID != tc.want {
+			t.Errorf("revise %v: got %q, %v; want %q", tc.args, input.documentID, err, tc.want)
+		}
+	}
+}
+
 func TestDocsReviseValidatesVisualReportBeforeWrite(t *testing.T) {
 	t.Parallel()
 	const invalidVisualReport = `{"kind":"anx.visual-report","schema_version":1}`
