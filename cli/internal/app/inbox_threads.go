@@ -26,9 +26,9 @@ func stripThreadRef(raw string) string {
 func inboxThreadHelp(topic string) (string, bool) {
 	switch topic {
 	case "thread":
-		return "anx thread <thread-ref>: read one inbox thread — subject, mailbox, turn, linked initiative, participants, and the chronological message, proposal, decision, and system timeline. Accepts thread:<handle> or a bare id (read_only).\n", true
+		return "anx thread <thread-ref>: read one inbox thread — subject, mailbox, turn, linked initiative, participants, and the chronological message, proposal, decision, and system timeline. Accepts an Inbox URL, thread:<handle>, event:<id> or a bare id (read_only).\n", true
 	case "reply":
-		return "anx reply <thread-ref> \"<message>\" [--resolve] [--to <actor>]: append a reply and wake the addressed agent. --resolve with a message also moves the thread to done. --resolve without a message only resolves (remote_coordination_write).\n", true
+		return "anx reply <thread-ref> \"<message>\" [--resolve] [--to <actor>]: accept an Inbox URL, ref or bare id, append a reply and wake the addressed agent. --resolve with a message also moves the thread to done. --resolve without a message only resolves (remote_coordination_write).\n", true
 	case "inbox settings":
 		return "anx inbox settings [--default-recipient <actor|none>]: read or set the workspace default Inbox recipient. none clears it.\n", true
 	case "inbox threads":
@@ -70,18 +70,33 @@ func inboxThreadListArgs(args []string) []string {
 	return args
 }
 
-func parseInboxThreadShowArgs(args []string) (string, error) {
-	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		return "", errnorm.Usage("invalid_args", "usage: anx thread <thread-ref>")
+func inboxTarget(raw string) (resourceLocator, error) {
+	raw = strings.TrimSpace(raw)
+	if !strings.ContainsAny(raw, ":/") {
+		return resourceLocator{}.inboxThread(raw)
 	}
-	id := stripThreadRef(args[0])
-	if id == "" {
-		return "", errnorm.Usage("invalid_args", "usage: anx thread <thread-ref>")
+	loc, err := ParseANXLink(raw)
+	if err != nil {
+		return resourceLocator{}, err
 	}
-	return id, nil
+	switch loc.Kind {
+	case "thread", "event", "inbox_thread":
+	case "ruling", "inbox":
+		loc.ID = loc.Ref
+	default:
+		return resourceLocator{}, errnorm.Usage("invalid_request", "expected an Inbox thread URL, thread ref or event ref")
+	}
+	return loc, nil
 }
 
-func parseInboxReplyArgs(args []string) (ref string, message string, to string, resolve bool, err error) {
+func parseInboxThreadShowArgs(args []string) (resourceLocator, error) {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		return resourceLocator{}, errnorm.Usage("invalid_args", "usage: anx thread <thread-ref>")
+	}
+	return inboxTarget(args[0])
+}
+
+func parseInboxReplyArgs(args []string) (target resourceLocator, message string, to string, resolve bool, err error) {
 	leading, flagArgs := splitLeadingPositionals(args)
 	fs := newSilentFlagSet("reply")
 	var toFlag trackedString
@@ -89,26 +104,26 @@ func parseInboxReplyArgs(args []string) (ref string, message string, to string, 
 	fs.Var(&toFlag, "to", "Actor id to wake")
 	fs.Var(&resolveFlag, "resolve", "Move the thread to done")
 	if err = fs.Parse(flagArgs); err != nil {
-		return "", "", "", false, errnorm.Usage("invalid_flags", err.Error())
+		return resourceLocator{}, "", "", false, errnorm.Usage("invalid_flags", err.Error())
 	}
 	pos := append(append([]string{}, leading...), fs.Args()...)
 	if len(pos) == 0 || len(pos) > 2 {
-		return "", "", "", false, errnorm.Usage("invalid_args", "usage: anx reply <thread-ref> \"<message>\" [--resolve] [--to <actor>]")
+		return resourceLocator{}, "", "", false, errnorm.Usage("invalid_args", "usage: anx reply <thread-ref> \"<message>\" [--resolve] [--to <actor>]")
 	}
-	ref = stripThreadRef(pos[0])
-	if ref == "" {
-		return "", "", "", false, errnorm.Usage("invalid_args", "thread ref is required")
+	target, err = inboxTarget(pos[0])
+	if err != nil {
+		return resourceLocator{}, "", "", false, err
 	}
 	if len(pos) == 2 {
 		message = pos[1]
 	}
 	if strings.TrimSpace(message) == "" && !resolveFlag.value {
-		return "", "", "", false, errnorm.Usage("invalid_request", "a message is required unless --resolve is set")
+		return resourceLocator{}, "", "", false, errnorm.Usage("invalid_request", "a message is required unless --resolve is set")
 	}
 	if strings.TrimSpace(message) == "" && strings.TrimSpace(toFlag.value) != "" {
-		return "", "", "", false, errnorm.Usage("invalid_flags", "--to applies to a reply; omit it when resolving without a message")
+		return resourceLocator{}, "", "", false, errnorm.Usage("invalid_flags", "--to applies to a reply; omit it when resolving without a message")
 	}
-	return ref, message, strings.TrimSpace(toFlag.value), resolveFlag.value, nil
+	return target, message, strings.TrimSpace(toFlag.value), resolveFlag.value, nil
 }
 
 type inboxThreadListFlags struct {
@@ -161,24 +176,25 @@ func parseInboxSettingsArgs(args []string) (set bool, recipient string, clear bo
 }
 
 func (a *App) runInboxThreadShow(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, error) {
-	id, err := parseInboxThreadShowArgs(args)
+	target, err := parseInboxThreadShowArgs(args)
 	if err != nil {
 		return nil, err
 	}
-	result, err := a.invokeRawJSON(ctx, cfg, "thread", "GET", "/inbox/threads/"+url.PathEscape(id), nil)
+	result, err := a.invokeRawJSON(ctx, cfg, "thread", "GET", "/inbox/threads/"+url.PathEscape(target.ID), nil)
 	if err != nil {
 		return nil, err
 	}
+	result.InboxThread = true
 	result.Text = formatInboxThreadDetail(commandResultBody(result))
 	return result, nil
 }
 
 func (a *App) runInboxThreadReply(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, error) {
-	ref, message, to, resolve, err := parseInboxReplyArgs(args)
+	target, message, to, resolve, err := parseInboxReplyArgs(args)
 	if err != nil {
 		return nil, err
 	}
-	path := "/inbox/threads/" + url.PathEscape(ref)
+	path := "/inbox/threads/" + url.PathEscape(target.ID)
 	var body map[string]any
 	if strings.TrimSpace(message) == "" {
 		path += "/resolve"

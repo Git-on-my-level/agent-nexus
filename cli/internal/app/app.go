@@ -223,7 +223,7 @@ func (a *App) Run(args []string) int {
 		}
 	}
 	if !workspaceIndependentCommand(remaining) || legacyBridge || cmdPeek == "config" && subPeek == "workspaces" && overrides.Workspace != nil {
-		resolved, err = a.resolveWorkspace(resolved, overrides.Workspace)
+		resolved, err = a.resolveCommandWorkspace(resolved, overrides.Workspace, remaining)
 		if err != nil {
 			return a.renderError(resolveMachineCommandIdentity(preflightCommandName), resolved.JSON, err)
 		}
@@ -340,7 +340,7 @@ func (a *App) Run(args []string) int {
 	if result != nil {
 		exitCode = result.ExitCode
 	}
-	if !resolved.JSON && result != nil && result.Text != "" && preferInboxThreadText(identity.Command) {
+	if !resolved.JSON && result != nil && result.Text != "" && (preferInboxThreadText(identity.Command) || result.InboxThread) {
 		text := result.Text
 		if !strings.HasSuffix(text, "\n") {
 			text += "\n"
@@ -409,6 +409,7 @@ type commandResult struct {
 	Data                     any
 	Text                     string
 	RawWritten               bool
+	InboxThread              bool
 	Warnings                 []output.Warning
 	NextActions              []output.NextAction
 	SkipScheduledMaintenance bool

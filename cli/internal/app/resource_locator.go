@@ -12,10 +12,13 @@ import (
 )
 
 type resourceLocator struct {
-	Kind    string
-	ID      string
-	BoardID string
-	EventID string
+	Origin, OrgSlug, WorkspaceSlug string
+	Ref                            string
+	Kind                           string
+	ID                             string
+	BoardID                        string
+	RevisionID                     string
+	EventID                        string
 }
 
 func parseRawIDArg(args []string, idFlag string, idLabel string) (string, error) {
@@ -58,9 +61,11 @@ func normalizeResourceIDInput(raw string, expectedKind string, idLabel string) (
 	if raw == "" {
 		return raw, nil
 	}
-	if loc, ok, err := parseResourceLocator(raw); err != nil {
-		return "", err
-	} else if ok {
+	if strings.Contains(raw, "://") {
+		loc, err := ParseANXLink(raw)
+		if err != nil {
+			return "", err
+		}
 		if !resourceKindMatches(loc.Kind, expectedKind) {
 			return "", errnorm.Usage("invalid_request", fmt.Sprintf("%s URL points to %s, not %s", idLabel, displayResourceKind(loc.Kind), displayResourceKind(expectedKind)))
 		}
@@ -73,82 +78,6 @@ func normalizeResourceIDInput(raw string, expectedKind string, idLabel string) (
 		return canonicalResourceKind(kind) + ":" + value, nil
 	}
 	return raw, nil
-}
-
-// resourceLocatorScanStart returns the index of the first path segment after the
-// workspace prefix (/o/<org>/w/<workspace> or /ws/<org>/<workspace>), matching
-// webWorkspaceBaseURL. When no prefix is found, 0 preserves legacy URL parsing.
-func resourceLocatorScanStart(segments []string) int {
-	if len(segments) >= 3 && segments[0] == "ws" {
-		return 3
-	}
-	for idx := 0; idx+3 < len(segments); idx++ {
-		if segments[idx] == "o" && segments[idx+2] == "w" {
-			return idx + 4
-		}
-	}
-	return 0
-}
-
-func parseResourceLocator(raw string) (resourceLocator, bool, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || !strings.Contains(raw, "://") {
-		return resourceLocator{}, false, nil
-	}
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return resourceLocator{}, false, errnorm.Usage("invalid_request", fmt.Sprintf("invalid ANX URL %q", raw))
-	}
-	segments := normalizedPathSegments(parsed.Path)
-	scanFrom := resourceLocatorScanStart(segments)
-	for idx := scanFrom; idx < len(segments); idx++ {
-		segment := segments[idx]
-		switch segment {
-		case "boards":
-			if idx+1 >= len(segments) {
-				return resourceLocator{}, false, errnorm.Usage("invalid_request", fmt.Sprintf("ANX board URL %q is missing a board id", raw))
-			}
-			boardID := strings.TrimSpace(segments[idx+1])
-			if cardID := strings.TrimSpace(parsed.Query().Get("card")); cardID != "" {
-				return resourceLocator{Kind: "card", ID: cardID, BoardID: boardID}, true, nil
-			}
-			return resourceLocator{Kind: "board", ID: boardID}, true, nil
-		case "topics":
-			if idx+1 >= len(segments) {
-				return resourceLocator{}, false, errnorm.Usage("invalid_request", fmt.Sprintf("ANX topic URL %q is missing a topic id", raw))
-			}
-			return resourceLocator{Kind: "topic", ID: strings.TrimSpace(segments[idx+1]), EventID: eventIDFromFragment(parsed.Fragment)}, true, nil
-		case "docs":
-			if idx+1 >= len(segments) {
-				return resourceLocator{}, false, errnorm.Usage("invalid_request", fmt.Sprintf("ANX doc URL %q is missing a document id", raw))
-			}
-			return resourceLocator{Kind: "document", ID: strings.TrimSpace(segments[idx+1]), EventID: eventIDFromFragment(parsed.Fragment)}, true, nil
-		case "artifacts":
-			if idx+1 >= len(segments) {
-				return resourceLocator{}, false, errnorm.Usage("invalid_request", fmt.Sprintf("ANX artifact URL %q is missing an artifact id", raw))
-			}
-			return resourceLocator{Kind: "artifact", ID: strings.TrimSpace(segments[idx+1])}, true, nil
-		case "threads":
-			if idx+1 >= len(segments) {
-				return resourceLocator{}, false, errnorm.Usage("invalid_request", fmt.Sprintf("ANX thread URL %q is missing a thread id", raw))
-			}
-			return resourceLocator{Kind: "thread", ID: strings.TrimSpace(segments[idx+1])}, true, nil
-		}
-	}
-	return resourceLocator{}, false, nil
-}
-
-func typedRefLocator(raw string) (resourceLocator, bool, error) {
-	kind, value, _, err := parseTypedRef(raw)
-	if err != nil {
-		return resourceLocator{}, false, nil
-	}
-	switch canonicalResourceKind(kind) {
-	case "board", "card", "topic", "document", "artifact", "thread":
-		return resourceLocator{Kind: canonicalResourceKind(kind), ID: value}, true, nil
-	default:
-		return resourceLocator{}, false, errnorm.Usage("invalid_request", fmt.Sprintf("unsupported resource ref kind %q for `anx read`", kind))
-	}
 }
 
 func normalizedPathSegments(rawPath string) []string {
@@ -209,24 +138,18 @@ func (a *App) runReadCommand(ctx context.Context, args []string, cfg config.Reso
 	}
 	raw := strings.TrimSpace(args[0])
 	defer func() { annotateMissingRef(runErr, "/"+url.PathEscape(raw)) }()
-	loc, ok, err := parseResourceLocator(raw)
+	loc, err := ParseANXLink(raw)
 	if err != nil {
 		return nil, err
-	}
-	if !ok {
-		loc, ok, err = typedRefLocator(raw)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if !ok {
-		return nil, errnorm.Usage("invalid_request", "`anx read` requires an ANX URL or typed ref such as card:implement-login, document:runbook, topic:launch, board:launch, artifact:launch-notes, or thread:launch-discussion")
 	}
 	switch canonicalResourceKind(loc.Kind) {
 	case "card":
 		result, _, err := a.runCardsCommand(ctx, []string{"get", loc.ID}, cfg)
 		return result, err
 	case "document":
+		if loc.RevisionID != "" {
+			return a.invokeDocsRevisionGetWithIDResolution(ctx, cfg, loc.ID, loc.RevisionID)
+		}
 		return a.runDocsContentCommand(ctx, []string{loc.ID}, cfg)
 	case "topic":
 		result, _, err := a.runTopicsCommand(ctx, []string{"get", loc.ID}, cfg)
@@ -236,12 +159,60 @@ func (a *App) runReadCommand(ctx context.Context, args []string, cfg config.Reso
 		return result, err
 	case "artifact":
 		return a.runArtifactsInspectCommand(ctx, []string{loc.ID}, cfg)
-	case "thread":
-		result, _, err := a.runThreadsCommand(ctx, []string{"inspect", loc.ID}, cfg)
-		return result, err
+	case "inbox_thread", "thread", "event":
+		// A typed thread can name either an Inbox conversation or a backing
+		// timeline. Only a missing Inbox record permits the legacy read.
+		if loc.Kind == "inbox_thread" || loc.Ref != "" || strings.HasPrefix(loc.ID, "ev_") {
+			result, err := a.runInboxThreadShow(ctx, args, cfg)
+			if err == nil || loc.Kind == "inbox_thread" || !isRemoteNotFound(err) {
+				return result, err
+			}
+		}
+		if loc.Kind == "event" {
+			result, _, err := a.runEventsCommand(ctx, []string{"get", loc.ID}, cfg)
+			return result, err
+		}
+		return a.runThreadsInspectCommand(ctx, []string{loc.ID}, cfg)
+	case "actor":
+		return a.invokeRawJSON(ctx, cfg, "agents get", "GET", "/agents/"+url.PathEscape(loc.ID), nil)
+	case "ruling":
+		return a.runRulings(ctx, []string{"show", loc.Ref}, cfg)
+	case "inbox":
+		return a.invokeRawJSON(ctx, cfg, "inbox get", "GET", "/inbox/"+url.PathEscape(loc.Ref), nil)
+	case "host", "run":
+		return a.invokeRawJSON(ctx, cfg, loc.Kind+"s get", "GET", "/"+loc.Kind+"s/"+url.PathEscape(loc.ID), nil)
+	case "series":
+		return a.runRefResolve(ctx, []string{"refs", "resolve", loc.Ref}, cfg)
+	case "document_revision", "card_revision":
+		return a.readRevision(ctx, cfg, loc)
 	default:
 		return nil, errnorm.Usage("invalid_request", fmt.Sprintf("unsupported resource kind %q for `anx read`", loc.Kind))
 	}
+}
+
+// Revision links omit their parent. Resolve that one ref, then use the
+// existing revision read for its content, not the parent's latest revision.
+func (a *App) readRevision(ctx context.Context, cfg config.Resolved, loc resourceLocator) (*commandResult, error) {
+	result, err := a.runRefResolve(ctx, []string{"refs", "resolve", loc.Ref}, cfg)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range asSlice(commandResultBody(result)["items"]) {
+		row := asMap(item)
+		if row["ref"] != loc.Ref || row["resolvable"] == false {
+			continue
+		}
+		parent, ok := strings.CutPrefix(anyString(row["parent_ref"]), strings.TrimSuffix(loc.Kind, "_revision")+":")
+		if !ok || !linkSegment(parent) {
+			break
+		}
+		if loc.Kind == "document_revision" {
+			return a.invokeDocsRevisionGetWithIDResolution(ctx, cfg, parent, loc.ID)
+		}
+		result, _, err := a.runCardsCommand(ctx, []string{"revision", "get", parent, loc.ID}, cfg)
+		return result, err
+	}
+	return nil, errnorm.Local("not_found", "could not resolve revision "+loc.Ref)
 }
 
 func (a *App) runURLCommand(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, error) {
@@ -272,16 +243,14 @@ func (a *App) runURLCommand(ctx context.Context, args []string, cfg config.Resol
 
 func parseURLArgs(args []string) (resourceLocator, error) {
 	if len(args) == 1 {
-		loc, ok, err := typedRefLocator(args[0])
+		loc, err := linkRef(args[0])
 		if err != nil {
 			return loc, err
 		}
-		if ok {
-			if loc.Kind == "card" {
-				loc.ID = args[0]
-			}
-			return loc, nil
+		if loc.Kind == "card" {
+			loc.ID = args[0]
 		}
+		return loc, nil
 	}
 	if len(args) != 2 {
 		return resourceLocator{}, errnorm.Usage("invalid_args", "`anx url` expects `<typed-ref>` or `<type> <id-or-url-or-ref>`")
@@ -526,9 +495,10 @@ func readCommandHelpText() string {
 	return strings.TrimSpace(`Local Help: read
 
 - Kind: local helper
-- Summary: Read an ANX resource from a URL or typed ref.
+- Summary: Read an ANX resource from a URL or typed ref. Workspace URLs select a matching enrollment unless --workspace or --base-url is set.
 - Examples:
   - anx read https://anx.example/o/org/w/workspace/boards/<board-handle>?card=<card-handle>
+  - anx read https://anx.example/o/org/w/workspace/inbox?thread=ev_123
   - anx read document:<document-handle>
   - anx read artifact:<artifact-handle>`)
 }

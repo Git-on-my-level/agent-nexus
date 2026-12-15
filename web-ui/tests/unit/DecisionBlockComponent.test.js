@@ -107,6 +107,32 @@ function mount(entry, { agents = [claude, codex], props = {} } = {}) {
 afterEach(() => cleanup());
 
 describe("DecisionBlock", () => {
+  it("keeps the situation visible and starts distinct Markdown details collapsed", async () => {
+    const { view } = mount({ ...WATCHER, details: "Check the **report**." });
+    const details = view.container.querySelector("details.ask-details");
+    expect(details.open).toBe(false);
+    expect(details.contains(view.getByText("nightly sweep"))).toBe(false);
+    await fireEvent.click(within(details).getByText("Details"));
+    expect(details.open).toBe(true);
+    expect(within(details).getByText("report").tagName).toBe("STRONG");
+  });
+
+  it("omits details that repeat the trimmed situation", () => {
+    const { view } = mount({ ...WATCHER, details: `  ${WATCHER.situation}\n` });
+    expect(view.container.querySelector(".ask-details")).toBeNull();
+    expect(view.getAllByText("nightly sweep")).toHaveLength(1);
+  });
+
+  it("shows details inline for legacy asks with no situation", () => {
+    const { view } = mount({
+      ...WATCHER,
+      situation: "  ",
+      details: "Read **this** first.",
+    });
+    expect(view.container.querySelector(".ask-details")).toBeNull();
+    expect(view.getByText("this").closest(".prose")).toBeTruthy();
+  });
+
   it("renders typed options with the recommendation's why and consequences", () => {
     const { view } = mount(WATCHER);
     const group = view.getByRole("radiogroup", { name: "Options" });
