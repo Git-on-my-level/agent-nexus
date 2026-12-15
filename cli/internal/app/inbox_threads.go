@@ -35,8 +35,8 @@ func inboxThreadHelp(topic string) (string, bool) {
 	case "reply":
 		return `anx reply <thread-ref> "<message>" [--resolve] [--to <actor>] (remote_coordination_write)
 Accepts an Inbox URL, ref or bare id. --to does not make a reply private.
-An agent reply without --resolve returns the thread to needs_human; with --resolve it moves to Done, with or without a message.
-A human reply always passes the turn to the agent (waiting_on_agent); --resolve does not close it.
+An agent reply without --resolve returns the thread to needs_human; with --resolve it moves to Done.
+A human reply passes the turn to the agent (waiting_on_agent). A human message with --resolve is rejected; to close the thread, run --resolve with no message.
 ` + inboxReplyGuidance, true
 	case "inbox settings":
 		return "anx inbox settings [--default-recipient <actor|none>]: read or set the workspace default Inbox recipient. none clears it.\n", true
