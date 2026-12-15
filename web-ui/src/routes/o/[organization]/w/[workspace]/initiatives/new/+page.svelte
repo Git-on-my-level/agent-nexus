@@ -30,6 +30,20 @@
     nextAction = $state(""),
     due = $state("");
   let chooseBoard = $derived(boards.length > 1);
+  // Create stays disabled until these are filled; say which, rather than
+  // leaving a dead button with no reason.
+  let missing = $derived(
+    [
+      !title.trim() && "an outcome",
+      !criteria.trim() && "acceptance criteria",
+      chooseBoard && !board && "a group",
+    ].filter(Boolean),
+  );
+  let missingText = $derived(
+    missing.length
+      ? `Add ${missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}` : missing[0]} to create.`
+      : "",
+  );
   const target = "work:new";
   let saved = $derived(
     $mutationOutbox.find((entry) => entry.target === target),
@@ -253,12 +267,19 @@
             !title.trim() ||
             !criteria.trim() ||
             (chooseBoard && !board)}
+          aria-describedby={missingText && !saved
+            ? "new-initiative-missing"
+            : undefined}
           data-anx-save-shortcut
           >{creating ? "Creating…" : "Create initiative"}</button
         ><a
           class="text-meta text-fg-muted hover:text-fg"
           href={workspaceHref("/initiatives")}>Cancel</a
-        >
+        >{#if missingText && !saved}<span
+            id="new-initiative-missing"
+            class="text-micro text-fg-subtle"
+            data-new-initiative-missing>{missingText}</span
+          >{/if}
       </div>
     </form>{/if}
 </WorkspacePageShell>

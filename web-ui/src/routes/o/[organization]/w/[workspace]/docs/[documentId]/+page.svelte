@@ -23,6 +23,7 @@
   import Callout from "$lib/components/page/Callout.svelte";
   import EmptyState from "$lib/components/page/EmptyState.svelte";
   import Skeleton from "$lib/components/state/Skeleton.svelte";
+  import StateError from "$lib/components/state/StateError.svelte";
   import {
     actorRegistry,
     lookupActorDisplayName,
@@ -67,6 +68,9 @@
   let loading = $state(false);
   let historyLoading = $state(false);
   let loadError = $state("");
+  /** A failed read (retryable), as opposed to a document that is not there. */
+  let loadFailed = $state(false);
+  let historyError = $state("");
   let loadedDocumentId = $state("");
   /** Version history sheet, for documents without a discussion thread. */
   let historyOpen = $state(false);
@@ -216,6 +220,8 @@
       requestId === documentLoadRequestId && isCurrentDocumentRoute(routeKey);
     loading = true;
     loadError = "";
+    loadFailed = false;
+    historyError = "";
     loadedDocumentId = targetId;
     documentHistoryRequestId++;
     document = null;
@@ -234,7 +240,8 @@
       if (!document) loadError = "Document not found.";
     } catch (e) {
       if (!isCurrent()) return;
-      loadError = `Failed to load document: ${e instanceof Error ? e.message : String(e)}`;
+      loadError = e instanceof Error ? e.message : String(e);
+      loadFailed = true;
       document = null;
       headRevision = null;
     } finally {
@@ -246,6 +253,7 @@
   async function loadRevisionHistory() {
     if (!documentId || revisions.length > 0) return;
     historyLoading = true;
+    historyError = "";
     const requestId = ++documentHistoryRequestId;
     const routeKey = documentRouteKey(documentId);
     const isCurrent = () =>
@@ -255,8 +263,12 @@
       const result = await coreClient.getDocumentHistory(documentId);
       if (!isCurrent()) return;
       revisions = (result.revisions ?? []).slice().reverse();
-    } catch {
-      if (isCurrent()) revisions = [];
+    } catch (e) {
+      // Say the read failed; an empty list would claim there is no history.
+      if (isCurrent()) {
+        revisions = [];
+        historyError = e instanceof Error ? e.message : String(e);
+      }
     } finally {
       if (isCurrent()) historyLoading = false;
     }
@@ -439,6 +451,13 @@
     <span class="sr-only">Loading document</span>
     <Skeleton rows={6} />
   </div>
+{:else if loadFailed}
+  {@render bareCrumb()}
+  <StateError
+    title="This document didn’t load"
+    message={loadError}
+    onretry={() => void loadDocument(documentId)}
+  />
 {:else if loadError}
   {@render bareCrumb()}
   <!-- Core errors carry raw ids and urls: wrap them instead of clipping. -->
@@ -452,6 +471,8 @@
       headId={headRevision?.revision_id ?? ""}
       selectedId={displayedRevision?.revision_id ?? ""}
       loading={historyLoading}
+      error={historyError}
+      onretry={() => void loadRevisionHistory()}
       {actorName}
       onSelect={selectRevision}
     />

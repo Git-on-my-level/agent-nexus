@@ -171,10 +171,12 @@
     </div>
   {/if}
 
+  <!-- A list only while it holds rows: an ARIA list whose only child is a
+       skeleton, error or empty note is invalid and reads as "list, 0 items". -->
   <div
     class="thread-list-rows"
-    role="list"
-    aria-label="Thread list"
+    role={view === "rows" ? "list" : undefined}
+    aria-label={view === "rows" ? "Thread list" : undefined}
     aria-busy={store.loading}
   >
     {#if view === "skeleton"}

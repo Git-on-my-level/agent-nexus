@@ -194,7 +194,7 @@
 <div class="picker" data-component="AgentPicker" bind:this={root}>
   {#if mode === "mention"}
     <div class="menu-label">Loop someone in</div>
-    <div class="picker-body">
+    <div class="picker-body" role="menu" aria-label="Loop someone in">
       {#each mentionRows as row, i (row.id)}
         {@render agentRow(row, false, i === activeIndex, true, mentionPeers)}
       {/each}
@@ -218,13 +218,14 @@
         </span>
       {/if}
     </div>
-    <div class="picker-body">
+    <div class="picker-body" role="menu" aria-label={label}>
       {#each model.groups as group, gi (group.id)}
         {#if group.id === "offline" && group.collapsed}
-          <div class="menu-sep"></div>
+          <div class="menu-sep" role="separator"></div>
           <button
             class="menu-item picker-fold"
             type="button"
+            role="menuitem"
             aria-expanded="false"
             onclick={() => (showOffline = true)}
           >
@@ -233,7 +234,7 @@
             <Icon name="chevR" />
           </button>
         {:else}
-          {#if group.label}<div class="picker-group">
+          {#if group.label}<div class="picker-group" role="presentation">
               {group.label} · {group.count}
             </div>{/if}
           {#each group.rows as row (row.id)}
@@ -249,6 +250,7 @@
             <button
               class="menu-item picker-fold picker-more"
               type="button"
+              role="menuitem"
               aria-expanded="false"
               onclick={() => (showLater = true)}
             >
@@ -258,7 +260,7 @@
             </button>
           {/if}
           {#if group.id === "lead" && model.groups.length > gi + 1}
-            <div class="menu-sep picker-lead-sep"></div>
+            <div class="menu-sep picker-lead-sep" role="separator"></div>
           {/if}
         {/if}
       {:else}

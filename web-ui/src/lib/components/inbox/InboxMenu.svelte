@@ -91,12 +91,14 @@
   });
 </script>
 
+<!-- A picker holds a filter field as well as its rows, which a `menu` may
+     not own: it is a popover dialog around the menu of agents instead. -->
 <div
   bind:this={el}
   class="menu {variant ? `is-${variant}` : ''}"
-  role="menu"
+  role={variant === "picker" ? "dialog" : "menu"}
   tabindex="-1"
-  aria-label={label || undefined}
+  aria-label={label || (variant === "picker" ? "Choose an agent" : undefined)}
   {style}
   onkeydown={onKeydown}
 >

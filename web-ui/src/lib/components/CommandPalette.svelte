@@ -722,13 +722,8 @@
   }
 
   // `focusTrap` on the dialog owns focus: it moves focus in on open, cycles
-  // Tab inside, and restores the opener (or the fallback below) on close.
-  function fallbackFocus() {
-    return (
-      document.querySelector('[aria-keyshortcuts="Meta+K"]') ||
-      document.querySelector("main")
-    );
-  }
+  // Tab inside, and restores the opener (or `<main>`) on close.
+  const fallbackFocus = () => document.querySelector("main");
 
   // ---- Global letter shortcuts -------------------------------------------
 
@@ -960,82 +955,86 @@
           <kbd class="cmd-esc-hint">{subpage ? "Esc back" : "Esc"}</kbd>
         </div>
 
-        <div
-          class="cmd-results"
-          id="cmd-results"
-          role="listbox"
-          aria-label="Commands and results"
-        >
-          {#each rows as row (row.key)}
-            {#if row.header}
-              <div class="cmd-group-header" role="presentation">
-                {row.header}
-              </div>
-            {:else}
-              {@const command = row.command}
-              <!-- Keyboard handling lives on the dialog (arrows move, Enter
+        <!-- Notes sit beside the listbox: it may own only options. -->
+        <div class="cmd-results">
+          <div
+            class="cmd-results-list"
+            id="cmd-results"
+            role="listbox"
+            aria-label="Commands and results"
+          >
+            {#each rows as row (row.key)}
+              {#if row.header}
+                <div class="cmd-group-header" role="presentation">
+                  {row.header}
+                </div>
+              {:else}
+                {@const command = row.command}
+                <!-- Keyboard handling lives on the dialog (arrows move, Enter
                  runs); the option is a listbox row, not a second control. -->
-              <!-- svelte-ignore a11y_click_events_have_key_events a11y_interactive_supports_focus -->
-              <div
-                class="cmd-result-row"
-                class:cmd-result-row--active={row.index === activeIndex}
-                data-cmd-index={row.index}
-                data-cmd-id={command.id}
-                id={`cmd-option-${row.index}`}
-                role="option"
-                aria-selected={row.index === activeIndex}
-                onclick={() => void run(command)}
-                onmousemove={() => (activeIndex = row.index)}
-              >
-                <svg
-                  class="cmd-result-icon"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
+                <!-- svelte-ignore a11y_click_events_have_key_events a11y_interactive_supports_focus -->
+                <div
+                  class="cmd-result-row"
+                  class:cmd-result-row--active={row.index === activeIndex}
+                  data-cmd-index={row.index}
+                  data-cmd-id={command.id}
+                  id={`cmd-option-${row.index}`}
+                  role="option"
+                  aria-selected={row.index === activeIndex}
+                  onclick={() => void run(command)}
+                  onmousemove={() => (activeIndex = row.index)}
                 >
-                  <path d={iconPath(command.icon)} />
-                </svg>
-                <div class="cmd-result-text">
-                  <span class="cmd-result-title">{command.label}</span>
-                  {#if command.summary}
-                    <WorkSummary
-                      summary={command.summary}
-                      density="row"
-                      title={command.label}
-                      class="cmd-result-summary"
-                    />
+                  <svg
+                    class="cmd-result-icon"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d={iconPath(command.icon)} />
+                  </svg>
+                  <div class="cmd-result-text">
+                    <span class="cmd-result-title">{command.label}</span>
+                    {#if command.summary}
+                      <WorkSummary
+                        summary={command.summary}
+                        density="row"
+                        title={command.label}
+                        class="cmd-result-summary"
+                      />
+                    {/if}
+                    {#if command.subtitle}
+                      <span class="cmd-result-subtitle">{command.subtitle}</span
+                      >
+                    {/if}
+                  </div>
+                  {#if command.hint}
+                    <span class="cmd-result-hint">{command.hint}</span>
                   {/if}
-                  {#if command.subtitle}
-                    <span class="cmd-result-subtitle">{command.subtitle}</span>
+                  {#if command.kind}
+                    <span class="cmd-result-badge"
+                      >{command.kind === "task" ? "Initiative" : "Doc"}</span
+                    >
+                  {:else if command.shortcut}
+                    <span class="cmd-shortcut" aria-hidden="true">
+                      {#each command.shortcut as key, keyIndex (keyIndex)}<kbd
+                          >{key}</kbd
+                        >{/each}
+                    </span>
+                  {:else if command.page}
+                    <span class="cmd-result-hint" aria-hidden="true">›</span>
                   {/if}
                 </div>
-                {#if command.hint}
-                  <span class="cmd-result-hint">{command.hint}</span>
-                {/if}
-                {#if command.kind}
-                  <span class="cmd-result-badge"
-                    >{command.kind === "task" ? "Initiative" : "Doc"}</span
-                  >
-                {:else if command.shortcut}
-                  <span class="cmd-shortcut" aria-hidden="true">
-                    {#each command.shortcut as key, keyIndex (keyIndex)}<kbd
-                        >{key}</kbd
-                      >{/each}
-                  </span>
-                {:else if command.page}
-                  <span class="cmd-result-hint" aria-hidden="true">›</span>
-                {/if}
-              </div>
-            {/if}
-          {/each}
-          {#if searching}
-            <div class="cmd-status" role="status">Searching…</div>
-          {:else if !items.length}
-            <div class="cmd-status">{emptyText}</div>
+              {/if}
+            {/each}
+          </div>
+          {#if searching || !items.length}
+            <div class="cmd-status" role="status">
+              {searching ? "Searching…" : emptyText}
+            </div>
           {/if}
         </div>
         <div class="cmd-footer" aria-hidden="true">

@@ -1,8 +1,12 @@
 <script>
+  import { focusTrap } from "$lib/actions/focusTrap.js";
+
   /**
    * The `?` help overlay: a keyboard surface opened and closed with `?` (and
-   * Esc). Focus moves into it on open and back to where the reader was on
-   * close. The page owns the key handling; this renders the list.
+   * Esc). Focus moves into it on open, stays there while it is open (it is
+   * modal, so Tab must not wander into the page behind), and goes back to
+   * where the reader was on close. The page owns the key handling; this
+   * renders the list.
    */
   let {
     open = $bindable(false),
@@ -11,19 +15,6 @@
   } = $props();
 
   let dialog = $state(null);
-  let opener = null;
-  let wasOpen = false;
-  $effect(() => {
-    if (open) {
-      if (!wasOpen) opener = document.activeElement;
-      wasOpen = true;
-      dialog?.focus();
-    } else if (wasOpen) {
-      wasOpen = false;
-      opener?.focus?.();
-      opener = null;
-    }
-  });
 </script>
 
 {#if open}
@@ -36,6 +27,7 @@
     aria-label={title}
     tabindex="-1"
     data-shortcut-help
+    use:focusTrap={{ initialFocus: () => dialog }}
     onclick={(event) => {
       if (event.target === event.currentTarget) open = false;
     }}

@@ -103,7 +103,7 @@ describe("AgentPicker", () => {
     );
     expect(heads).toEqual(["Online · 2", "Checks in later · 7"]);
     expect(view.getAllByText(/^later\d$/)).toHaveLength(5);
-    await fireEvent.click(view.getByRole("button", { name: /Show 2 more/ }));
+    await fireEvent.click(view.getByRole("menuitem", { name: /Show 2 more/ }));
     expect(view.getAllByText(/^later\d$/)).toHaveLength(7);
   });
 

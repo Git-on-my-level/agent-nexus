@@ -145,6 +145,8 @@
             <select
               class="input"
               id="nx-c-ws"
+              aria-invalid={errors.workspace || undefined}
+              aria-describedby={errors.workspace ? "nx-c-ws-err" : undefined}
               bind:value={workspaceKey}
               onchange={() => (
                 (toActorId = ""),
@@ -158,7 +160,9 @@
             </select>
             <Icon name="chevD" />
           </span>
-          <span class="field-error">Choose where this thread lives.</span>
+          <span class="field-error" id="nx-c-ws-err"
+            >Choose where this thread lives.</span
+          >
         </div>
       {/if}
       <div class="field" class:has-error={errors.to}>
@@ -167,6 +171,7 @@
           class="input picker-field"
           class:has-error={errors.to}
           id="nx-c-to"
+          aria-describedby={errors.to ? "nx-c-to-err" : undefined}
           type="button"
           aria-haspopup="menu"
           aria-expanded="false"
@@ -191,7 +196,7 @@
           {/if}
           <Icon name="chevD" />
         </button>
-        <span class="field-error">
+        <span class="field-error" id="nx-c-to-err">
           {fallback
             ? "Choose who should pick this up."
             : `${wsLabel || "This workspace"} has no default recipient. Choose who should pick this up.`}
@@ -227,12 +232,14 @@
         class="input"
         class:has-error={errors.subject}
         id="nx-c-subj"
+        aria-invalid={errors.subject || undefined}
+        aria-describedby={errors.subject ? "nx-c-subj-err" : undefined}
         autocomplete="off"
         placeholder="e.g. Pixel 8 BLE callback crash…"
         data-autofocus
         bind:value={subject}
       />
-      <span class="field-error"
+      <span class="field-error" id="nx-c-subj-err"
         >Add a subject so the thread is easy to find.</span
       >
     </div>
@@ -242,12 +249,16 @@
         class="input"
         class:has-error={errors.body}
         id="nx-c-msg"
+        aria-invalid={errors.body || undefined}
+        aria-describedby={errors.body ? "nx-c-msg-err" : undefined}
         autocomplete="off"
         placeholder="What do you need? Mention an agent with @ to loop them in…"
         bind:value={body}
         use:durableDraft={"inbox-thread:compose:body"}
       ></textarea>
-      <span class="field-error">Write what you need before sending.</span>
+      <span class="field-error" id="nx-c-msg-err"
+        >Write what you need before sending.</span
+      >
     </div>
     {#if failure}<p class="field-error" style="display:block" role="alert">
         {failure}

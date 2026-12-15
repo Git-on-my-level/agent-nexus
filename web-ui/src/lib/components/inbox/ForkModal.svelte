@@ -84,17 +84,27 @@
         class="input"
         class:has-error={errors.subject}
         id="nx-f-subj"
+        aria-invalid={errors.subject || undefined}
+        aria-describedby={errors.subject ? "nx-f-subj-err" : undefined}
         autocomplete="off"
         placeholder="e.g. Pixel 8 BLE callback crash…"
         data-autofocus
         bind:value={subject}
       />
-      <span class="field-error">Add a subject for the new thread.</span>
+      <span class="field-error" id="nx-f-subj-err"
+        >Add a subject for the new thread.</span
+      >
     </div>
     <div class="field" class:has-error={errors.to}>
       <label for="nx-f-to">To</label>
       <span class="select">
-        <select class="input" id="nx-f-to" bind:value={toActorId}>
+        <select
+          class="input"
+          id="nx-f-to"
+          aria-invalid={errors.to || undefined}
+          aria-describedby={errors.to ? "nx-f-to-err" : undefined}
+          bind:value={toActorId}
+        >
           {#each agents as a (a.id)}
             <option value={a.id}
               >{parseAgentIdentity(a).full} ({presenceOf(a).label})</option
@@ -103,7 +113,9 @@
         </select>
         <Icon name="chevD" />
       </span>
-      <span class="field-error">Choose who should pick this up.</span>
+      <span class="field-error" id="nx-f-to-err"
+        >Choose who should pick this up.</span
+      >
     </div>
     <label class="check">
       <input type="checkbox" bind:checked={carryContext} />
@@ -115,12 +127,16 @@
         class="input"
         class:has-error={errors.body}
         id="nx-f-msg"
+        aria-invalid={errors.body || undefined}
+        aria-describedby={errors.body ? "nx-f-msg-err" : undefined}
         autocomplete="off"
         placeholder="What should the new thread settle?…"
         bind:value={body}
         use:durableDraft={`inbox-thread:${parent?.key ?? ""}:fork`}
       ></textarea>
-      <span class="field-error">Write what the new thread should settle.</span>
+      <span class="field-error" id="nx-f-msg-err"
+        >Write what the new thread should settle.</span
+      >
     </div>
     {#if failure}<p class="field-error" style="display:block" role="alert">
         {failure}

@@ -1,4 +1,5 @@
 <script>
+  import StateError from "$lib/components/state/StateError.svelte";
   import ActorLabel from "$lib/components/ActorLabel.svelte";
   import Time from "$lib/time/Time.svelte";
 
@@ -11,6 +12,8 @@
    *   headId?: string,
    *   selectedId?: string,
    *   loading?: boolean,
+   *   error?: string,
+   *   onretry?: () => void,
    *   actorName: (id: string) => string,
    *   onSelect: (rev: any) => void,
    * }}
@@ -20,6 +23,8 @@
     headId = "",
     selectedId = "",
     loading = false,
+    error = "",
+    onretry,
     actorName,
     onSelect,
   } = $props();
@@ -27,6 +32,8 @@
 
 {#if loading}
   <p class="doc-rev-note" role="status">Loading revision history...</p>
+{:else if error}
+  <StateError title="Version history didn’t load" message={error} {onretry} />
 {:else if revisions.length === 0}
   <p class="doc-rev-note">No earlier revisions found.</p>
 {:else}

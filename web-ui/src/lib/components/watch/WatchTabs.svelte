@@ -33,6 +33,31 @@
         list.scrollLeft = right - list.clientWidth;
     });
   });
+
+  /**
+   * Only the selected tab is in the Tab order, so the arrow keys, Home and
+   * End are the way to the others (WAI-ARIA tabs, automatic activation).
+   */
+  function onKeydown(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const at = tabs.findIndex((t) => t.active);
+    const last = tabs.length - 1;
+    const next = {
+      ArrowRight: at >= last ? 0 : at + 1,
+      ArrowLeft: at <= 0 ? last : at - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (next === undefined || next === at || !tabs[next]) return;
+    event.preventDefault();
+    const key = tabs[next].key;
+    tabs[next].select();
+    void tick().then(() =>
+      tabList
+        ?.querySelector(`[data-watch-tab="${CSS.escape(key)}"]`)
+        ?.focus({ preventScroll: true }),
+    );
+  }
 </script>
 
 <div class="tab-row">
@@ -51,6 +76,7 @@
         aria-selected={t.active}
         tabindex={t.active ? 0 : -1}
         onclick={t.select}
+        onkeydown={onKeydown}
         data-watch-tab={t.key}
       >
         {#if t.pinned}<svg

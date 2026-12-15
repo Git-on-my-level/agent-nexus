@@ -296,6 +296,23 @@
       </PageHeader>
     </div>
 
+    {#if error && !detail}
+      <!-- The roster still knows this agent, so the page renders; without
+           this line its empty asks, runs and notes would read as "none". -->
+      <p
+        class="flex flex-wrap items-center gap-x-2 text-xs text-warn-text"
+        role="status"
+        data-agent-detail-error
+      >
+        <span>Recent work, runs and notes did not load. {error}</span>
+        <button
+          class="font-medium text-accent-text hover:underline"
+          type="button"
+          onclick={() => load()}>Retry</button
+        >
+      </p>
+    {/if}
+
     <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div class="min-w-0 space-y-8">
         <AgentOpenAsks asks={openAsks} {workspaceHref} />
