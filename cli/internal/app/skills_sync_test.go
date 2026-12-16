@@ -52,6 +52,36 @@ func TestSkillsHarnessDetection(t *testing.T) {
 	}
 }
 
+// P6: Antigravity's ~/.gemini/config/skills is a sync target beside
+// ~/.gemini/skills, and only where it already exists.
+func TestSkillsHarnessDetectsAntigravityRoot(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	notInstalled := func(string) (string, error) { return "", errors.New("not installed") }
+	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	roots := func() map[string]string {
+		got := map[string]string{}
+		for _, target := range detectSkillHarnesses(home, func(string) string { return "" }, notInstalled) {
+			for _, harness := range target.Harnesses {
+				got[harness] = target.Root
+			}
+		}
+		return got
+	}
+	if got := roots(); got["antigravity"] != "" || got["gemini"] != filepath.Join(home, ".gemini", "skills") {
+		t.Fatalf("without the Antigravity root: %#v", got)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".gemini", "config", "skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got := roots()
+	if got["antigravity"] != filepath.Join(home, ".gemini", "config", "skills") || got["gemini"] != filepath.Join(home, ".gemini", "skills") {
+		t.Fatalf("with the Antigravity root: %#v", got)
+	}
+}
+
 func TestSkillsSyncDryRunDoesNotWrite(t *testing.T) {
 	t.Parallel()
 	home := skillTestDir(t)

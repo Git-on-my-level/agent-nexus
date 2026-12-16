@@ -14,7 +14,8 @@ import (
 // are evidence on PossiblyMoot, never a close.
 const (
 	// subjectDecidedCode: the ask's subject card has a human decision note
-	// (anx note --decided-by) newer than the ask.
+	// (anx note --decided-by) newer than the ask that cites the ask, or the
+	// ask is the card's only open ask.
 	subjectDecidedCode = "subject_decided"
 	// linkedRulingCode: an active ruling whose source is this ask's event
 	// was decided after the ask was filed.
@@ -80,7 +81,7 @@ func (s *Store) DecisionMoot(ctx context.Context, candidates []DecisionMootCandi
 			continue
 		}
 		at := ask.at
-		if note, ok := decisions[cardIDs[c.SubjectRef]]; ok && note.at.After(at) {
+		if note, ok := decisions[cardIDs[c.SubjectRef]]; ok && note.at.After(at) && note.concerns(ask) {
 			out[c.Key] = PossiblyMoot{
 				Flagged: true, Code: subjectDecidedCode,
 				Reason:  "a decision by " + note.by + " was recorded on this card after the ask",
@@ -102,6 +103,26 @@ func (s *Store) DecisionMoot(ctx context.Context, candidates []DecisionMootCandi
 type cardDecisionNote struct {
 	by, event string
 	at        time.Time
+	// refs are the note's refs; soleAsk is true when the card has at most
+	// one open ask, so a card-level decision can only be about that ask.
+	refs    map[string]bool
+	soleAsk bool
+}
+
+// concerns reports whether a card's decision note can be about ask: it cites
+// the ask (event or inbox thread ref, by id or handle) or the ask is the
+// card's only open ask. An unrelated decision on a shared card, or on a
+// catch-all card full of asks, never flags its other asks.
+func (n cardDecisionNote) concerns(ask decisionMootAsk) bool {
+	if n.soleAsk {
+		return true
+	}
+	for _, spelling := range []string{ask.id, ask.handle} {
+		if spelling != "" && (n.refs["event:"+spelling] || n.refs["thread:"+spelling]) {
+			return true
+		}
+	}
+	return false
 }
 
 type decisionMootAsk struct {
@@ -182,7 +203,11 @@ func (s *Store) latestCardDecisions(ctx context.Context, cardIDs map[string]stri
 		return out, nil
 	}
 	raw, _ := json.Marshal(uniqueSortedStrings(ids))
-	rows, err := s.db.QueryContext(ctx, `SELECT d.card_id, d.event_id, d.decided_by, d.decided_at
+	// The sibling count stops at two open asks: one ask_subjects_card_open
+	// seek per card, never a scan of a busy card's asks.
+	rows, err := s.db.QueryContext(ctx, `SELECT d.card_id, d.event_id, d.decided_by, d.decided_at,
+		COALESCE((SELECT e.refs_json FROM events e WHERE e.id=d.event_id),'[]'),
+		(SELECT count(*) FROM (SELECT 1 FROM ask_subjects a WHERE a.card_id=j.value AND a.open=1 LIMIT 2))
 		FROM json_each(?) j JOIN card_human_decisions d ON d.card_id=j.value AND d.event_id=(
 		  SELECT n.event_id FROM card_human_decisions n
 		  WHERE n.card_id=j.value AND EXISTS(SELECT 1 FROM events e WHERE e.id=n.event_id AND COALESCE(e.trashed_at,'')='' AND COALESCE(e.archived_at,'')='')
@@ -192,12 +217,19 @@ func (s *Store) latestCardDecisions(ctx context.Context, cardIDs map[string]stri
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var card, event, by, at string
-		if err = rows.Scan(&card, &event, &by, &at); err != nil {
+		var card, event, by, at, rawRefs string
+		var openAsks int
+		if err = rows.Scan(&card, &event, &by, &at, &rawRefs, &openAsks); err != nil {
 			return nil, err
 		}
+		var refList []string
+		_ = json.Unmarshal([]byte(rawRefs), &refList)
+		refs := map[string]bool{}
+		for _, ref := range refList {
+			refs[strings.TrimSpace(ref)] = true
+		}
 		if parsed, ok := parseMootTime(at); ok {
-			out[card] = cardDecisionNote{by: by, event: event, at: parsed}
+			out[card] = cardDecisionNote{by: by, event: event, at: parsed, refs: refs, soleAsk: openAsks <= 1}
 		}
 	}
 	return out, rows.Err()

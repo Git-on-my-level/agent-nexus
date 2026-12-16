@@ -12,6 +12,7 @@ import {
   shortHost,
 } from "./agentIdentity.js";
 import { headline } from "./headline.js";
+import { mootNotice } from "./inboxMoot.js";
 import {
   bylineTime,
   clockLabel,
@@ -387,6 +388,7 @@ export function rowCue(thread, now = Date.now()) {
   if (due) return due;
   if (text(thread?.stakes?.cost))
     return { text: text(thread.stakes.cost), tone: "warn" };
+  if (mootNotice(thread)) return { text: "possibly moot", tone: "warn" };
   if (thread?.has_open_proposal) return { text: "needs a decision", tone: "" };
   const blocks = Number(thread?.blocks_count) || 0;
   if (blocks > 0) return { text: `blocks ${blocks}`, tone: "warn" };

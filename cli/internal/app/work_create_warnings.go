@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	openInitiativeTarget     = 15
+	defaultInitiativeTarget  = 15
 	initiativeScanLimit      = 200
 	nearDuplicateThreshold   = 0.8
 	workNearDuplicateWarning = "work_near_duplicate"
@@ -35,19 +35,45 @@ func (a *App) workCreateWarnings(ctx context.Context, cfg config.Resolved, title
 		}
 	}
 
-	warnings := workCreateWarningsFor("", open)
+	target := defaultInitiativeTarget
+	if len(open) > 0 {
+		target = a.initiativeTarget(ctx, cfg)
+	}
+	warnings := workCreateWarningsFor("", open, target)
 	others := open[:0]
 	for _, row := range open {
 		if len(exclude) == 0 || anyString(row["ref"]) != exclude[0] {
 			others = append(others, row)
 		}
 	}
-	for _, warning := range workCreateWarningsFor(title, others) {
+	for _, warning := range workCreateWarningsFor(title, others, 0) {
 		if warning.Code == workNearDuplicateWarning {
 			warnings = append(warnings, warning)
 		}
 	}
 	return warnings
+}
+
+// initiativeTarget reads the workspace target the way core's budget does:
+// initiative_target on the oldest active initiatives-role board, else 15.
+func (a *App) initiativeTarget(ctx context.Context, cfg config.Resolved) int {
+	result, err := a.invokeRawJSON(ctx, cfg, "board list", "GET", "/boards?limit=200", nil)
+	if err != nil {
+		return defaultInitiativeTarget
+	}
+	target, oldest := defaultInitiativeTarget, ""
+	for _, raw := range asSlice(commandResultBody(result)["boards"]) {
+		board := asMap(asMap(raw)["board"])
+		created := anyString(board["created_at"])
+		if anyString(board["role"]) != "initiatives" || anyString(board["archived_at"]) != "" || anyString(board["trashed_at"]) != "" || (oldest != "" && created >= oldest) {
+			continue
+		}
+		oldest, target = created, defaultInitiativeTarget
+		if value, ok := board["initiative_target"].(float64); ok && value >= 0 {
+			target = int(value)
+		}
+	}
+	return target
 }
 
 func isOpenInitiative(row map[string]any) bool {
@@ -61,13 +87,15 @@ func isOpenInitiative(row map[string]any) bool {
 	return true
 }
 
-func workCreateWarningsFor(title string, open []map[string]any) []output.Warning {
+// workCreateWarningsFor warns over target (a target of 0 or less skips the
+// budget check) and on a near-duplicate title.
+func workCreateWarningsFor(title string, open []map[string]any, target int) []output.Warning {
 	var warnings []output.Warning
-	if len(open) > openInitiativeTarget {
+	if target > 0 && len(open) > target {
 		warnings = append(warnings, output.Warning{
 			Code:    workOverTargetWarning,
-			Message: fmt.Sprintf("%d open initiatives (target 15); workspace initiative budget exceeded; prefer existing work or create under a named initiative", len(open)),
-			Details: map[string]any{"open": len(open), "target": openInitiativeTarget},
+			Message: fmt.Sprintf("%d open initiatives (target %d); workspace initiative budget exceeded; prefer existing work or create under a named initiative", len(open), target),
+			Details: map[string]any{"open": len(open), "target": target},
 		})
 	}
 	if strings.TrimSpace(title) == "" {

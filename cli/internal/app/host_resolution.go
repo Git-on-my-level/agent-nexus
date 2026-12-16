@@ -103,6 +103,14 @@ func (a *App) identityName(cfg config.Resolved) (string, string, error) {
 	if a.Getenv("CURSOR_AGENT_COMPLETED_PATH") != "" {
 		return "cursor", "harness:cursor", nil
 	}
+	// Secondary markers name a harness only when no primary marker above is
+	// present: an inherited Hermes or Antigravity marker never renames a
+	// Claude/Codex/Cursor child. Two that disagree fail closed.
+	if name, ambiguous := a.secondaryHarness(); ambiguous {
+		return "", "", errnorm.Usage("identity_unresolved", "multiple inherited harness markers are present; pass --as <name> or set ANX_AS")
+	} else if name != "" {
+		return name, "harness:" + name, nil
+	}
 	// Installed OMP 17.4.0 uses generic AGENT=1 for bash children
 	// (pi-coding-agent/src/exec/non-interactive-env.ts); it has no exclusive
 	// environment marker. Identify its installed omp launcher in parent argv.
@@ -127,6 +135,34 @@ func (a *App) ambiguousNativeHarness() bool {
 		count++
 	}
 	return count > 1
+}
+
+// secondaryHarness reads harness markers without an exclusive primary marker:
+// Hermes (HERMES_SESSION_ID, HERMES_AGENT=true, AI_AGENT=hermes-agent), the
+// Cursor agent CLI (CURSOR_AGENT=1), Antigravity (ANTIGRAVITY_AGENT or an
+// AI_AGENT value naming antigravity) and Gemini CLI (GEMINI_CLI=1). T3 Code
+// markers (T3CODE_*) name the host app, not the harness running inside it.
+func (a *App) secondaryHarness() (string, bool) {
+	aiAgent := strings.ToLower(strings.TrimSpace(a.Getenv("AI_AGENT")))
+	found := map[string]bool{}
+	if strings.TrimSpace(a.Getenv("HERMES_SESSION_ID")) != "" || strings.EqualFold(strings.TrimSpace(a.Getenv("HERMES_AGENT")), "true") || aiAgent == "hermes-agent" {
+		found["hermes"] = true
+	}
+	if a.Getenv("CURSOR_AGENT") == "1" {
+		found["cursor"] = true
+	}
+	if strings.TrimSpace(a.Getenv("ANTIGRAVITY_AGENT")) != "" || strings.HasPrefix(aiAgent, "antigravity") {
+		found["antigravity"] = true
+	} else if a.Getenv("GEMINI_CLI") == "1" {
+		found["gemini"] = true
+	}
+	if len(found) != 1 {
+		return "", len(found) > 1
+	}
+	for name := range found {
+		return name, false
+	}
+	return "", false
 }
 
 func (a *App) nativeHarnessConflicts(provider string) bool {

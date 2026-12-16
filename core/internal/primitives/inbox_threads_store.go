@@ -104,10 +104,16 @@ const inboxThreadOuterColumns = `c.thread_id,c.mailbox,c.turn,c.subject,c.subjec
 const inboxThreadVisibleJoin = ` CROSS JOIN events inbox_anchor_event ON inbox_anchor_event.id=s.anchor_event_id
 	JOIN threads inbox_anchor_thread ON inbox_anchor_thread.id=s.anchor_thread_id`
 
+// A System-requested ask (watcher recovery, access, other core actions) is
+// addressed to one chosen human but concerns the workspace: every human reader
+// lists it, so it is never counted as open while absent from every mailbox.
+// Row-level access on the anchor event and thread still applies.
 func inboxThreadVisibleWhere(reader string) (string, []any) {
 	reader = stripActor(reader)
-	return `(s.recipient_actor_id='' OR s.recipient_actor_id IN (?,'actor:'||?))
-	AND COALESCE(json_extract(inbox_anchor_thread.body_json,'$.pm_actor_id'),'') IN ('',?,'actor:'||?)`, []any{reader, reader, reader, reader}
+	return `(s.recipient_actor_id='' OR s.recipient_actor_id IN (?,'actor:'||?)
+		OR (s.owner_agent_actor_id='system' AND EXISTS(SELECT 1 FROM agents h WHERE h.actor_id=? AND h.revoked_at IS NULL
+			AND json_extract(h.metadata_json,'$.principal_kind')='human')))
+	AND COALESCE(json_extract(inbox_anchor_thread.body_json,'$.pm_actor_id'),'') IN ('',?,'actor:'||?)`, []any{reader, reader, reader, reader, reader}
 }
 
 // inboxThreadReadableWhere permits the addressed recipient, the current owning

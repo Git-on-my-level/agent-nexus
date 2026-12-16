@@ -18,10 +18,26 @@ const MIN_LEAD = 24;
 /** A break after a sentence or a clause: ". ", "? ", ": ", "; ", " — ". */
 const BREAK = /[.?!:;](?=\s)|\s[—–]\s|\s\(\d+\)\s/g;
 
-const squash = (value) =>
-  String(value ?? "")
-    .replace(/\s+/g, " ")
-    .trim();
+/**
+ * Markdown link syntax reads as noise in a title: `[Label](url)` shows as its
+ * label, and an agent mention (`mention://`) as `@Label`. A stored subject
+ * cut mid-link (`[@Omi](mention://agent/00b1`) still shows only its label.
+ */
+const LINK = /\[([^\]\n]*)\]\(([^)\s]*)(?:\s+"[^"]*")?\)?/g;
+const BARE_MENTION = /\bmention:\/\/\S*/g;
+
+/** @param {unknown} value */
+export function plainTitle(value) {
+  return String(value ?? "")
+    .replace(LINK, (_, label, href) => {
+      const text = String(label).trim();
+      if (!/^mention:\/\//i.test(href)) return text || href;
+      return !text || text.startsWith("@") ? text : `@${text}`;
+    })
+    .replace(BARE_MENTION, "");
+}
+
+const squash = (value) => plainTitle(value).replace(/\s+/g, " ").trim();
 
 /**
  * @param {unknown} value

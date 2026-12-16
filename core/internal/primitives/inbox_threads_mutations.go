@@ -220,13 +220,23 @@ func insertInboxEventTx(ctx context.Context, tx *accessTx, actor, eventType, anc
 	return prepared.Body, nil
 }
 
+// truncateRunes clips text to n runes at a word boundary, never mid-word or
+// inside a markdown link's URL: a link cut short keeps only its label.
 func truncateRunes(text string, n int) string {
 	text = strings.TrimSpace(text)
 	runes := []rune(text)
 	if len(runes) <= n {
 		return text
 	}
-	return string(runes[:n-1]) + "…"
+	cut := string(runes[:n-1])
+	if open := strings.LastIndex(cut, "]("); open >= 0 && !strings.Contains(cut[open:], ")") {
+		if start := strings.LastIndex(cut[:open], "["); start >= 0 {
+			cut = cut[:start] + cut[start+1:open]
+		}
+	} else if space := strings.LastIndexAny(cut, " \t\n"); space >= len(cut)/2 {
+		cut = cut[:space]
+	}
+	return strings.TrimRight(cut, " \t\n,;:.-") + "…"
 }
 
 func inboxPreview(text string) string {
@@ -411,6 +421,13 @@ func (m InboxMutation) replyTx(ctx context.Context, tx *accessTx, threadID strin
 		payload["disposition"] = in.Disposition
 		st.OwnerAgentActorID = m.ActorID
 	}
+	if !m.ActorIsHuman && in.Disposition == "resolve" {
+		// Close the open proposal first so the timeline still ends with the
+		// settling message and the resolution.
+		if err := withdrawOpenProposalTx(ctx, tx, m, st, "Resolved with the agent's reply", true); err != nil {
+			return "", err
+		}
+	}
 	event, err := insertInboxEventTx(ctx, tx, m.ActorID, "message_posted", st.AnchorThreadID, st.ThreadID, "message", "Reply: "+st.Subject, nil, payload)
 	if err != nil {
 		return "", err
@@ -455,7 +472,7 @@ func (s *Store) TransitionInboxThread(ctx context.Context, m InboxMutation, thre
 		payload := map[string]any{}
 		switch in.Op {
 		case "resolve":
-			if err := dismissOpenWatcherTx(ctx, tx, m, st, in.Reason); err != nil {
+			if err := withdrawOpenProposalTx(ctx, tx, m, st, in.Reason, false); err != nil {
 				return "", err
 			}
 			eventType, summary = "inbox_thread_resolved", "Resolved: "+st.Subject

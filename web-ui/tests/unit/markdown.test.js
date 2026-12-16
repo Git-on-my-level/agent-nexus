@@ -456,3 +456,22 @@ describe("markdownPlainText", () => {
     expect(markdownPlainText(null)).toBe("");
   });
 });
+
+describe("mention links", () => {
+  it("renders an agent mention as a styled mention, not link syntax", () => {
+    const html = renderMarkdown(
+      "Ask [@Omi Control Release](mention://agent/00b186ff) to ship.",
+    );
+    expect(html).toContain(
+      '<span class="md-mention">@Omi Control Release</span>',
+    );
+    expect(html).not.toContain("mention://");
+    expect(html).not.toContain("<a");
+  });
+
+  it("adds the @ to an unprefixed mention label", () => {
+    expect(renderMarkdown("[Ada](mention://agent/1)")).toContain(
+      '<span class="md-mention">@Ada</span>',
+    );
+  });
+});

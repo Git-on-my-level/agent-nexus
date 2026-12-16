@@ -1,8 +1,7 @@
 # Answers belong to tasks
 
 `anx ask`, `review` and `escalate` use the current card. With no current card,
-these commands create a ready task on `ANX_ASK_DEFAULT_BOARD` (a board ref), or
-the workspace default board. Explicit non-card subjects are rejected; put native
+core files the ask on the requester's standing Asks card in Unsorted. Explicit non-card subjects are rejected; put native
 evidence in `--ref`. Core also accepts older CLI/MCP requests with typed non-card
 subjects: it creates a ready card atomically with the ask, preserving the original
 subject as evidence and inheriting the ask's full privacy. These compatibility

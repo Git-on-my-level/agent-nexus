@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { HEADLINE_MAX, headline } from "../../src/lib/headline.js";
+import { HEADLINE_MAX, headline, plainTitle } from "../../src/lib/headline.js";
 
 const RULING =
   "Physics Frontier targets, 3-Patch Stop Rule and Delete-First / Measurable-Slice Counterweight. (1) Primary targets across Omi are anchored to the Physics Frontier (prior charter goals kept beside them as Near-term reference): unit cost $0.015-$0.025/audio-h.";
@@ -48,5 +48,41 @@ describe("headline", () => {
 
   it("treats missing values as empty", () => {
     expect(headline(undefined)).toEqual({ text: "", full: "", cut: false });
+  });
+});
+
+describe("headline link syntax", () => {
+  it("shows a mention link as @Label", () => {
+    expect(
+      headline("Ask [@Omi Control Release](mention://agent/00b186ff) to ship")
+        .text,
+    ).toBe("Ask @Omi Control Release to ship");
+    expect(headline("Ping [Ada](mention://agent/1)").text).toBe("Ping @Ada");
+  });
+
+  it("drops a mention link cut mid-URL by a stored subject", () => {
+    expect(
+      headline(
+        "Status for [@Omi Control Release](mention://agent/00b186ff-42a6-4ec7-b2",
+      ).text,
+    ).toBe("Status for @Omi Control Release");
+  });
+
+  it("shows an ordinary link as its label and drops bare mention URLs", () => {
+    expect(headline("See [the PR](https://example.com/pr/1) now").text).toBe(
+      "See the PR now",
+    );
+    expect(plainTitle("Hand off to mention://agent/42 today")).toBe(
+      "Hand off to  today",
+    );
+  });
+
+  it("cuts a long title at a word boundary, never mid-word", () => {
+    const words = Array.from({ length: 40 }, (_, i) => `word${i}`).join(" ");
+    const h = headline(`[@Release](mention://agent/1) ${words}`);
+    expect(h.cut).toBe(true);
+    expect(h.text.endsWith("…")).toBe(true);
+    expect(h.text).not.toContain("mention://");
+    expect(h.text.slice(0, -1)).toMatch(/word\d+$/);
   });
 });
