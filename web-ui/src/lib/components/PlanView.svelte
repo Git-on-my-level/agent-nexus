@@ -165,7 +165,10 @@
   <!-- A node box in the tech tree: title, ref beneath. Two lines of a fixed
        box, so it carries the author's words and where they point; the row for
        the same step below the diagram carries the rest. -->
-  <span class="plan-node__title" title={node.title}>{node.title}</span>
+  <span
+    class="plan-node__title"
+    use:tooltip={{ text: node.title, ifClipped: true }}>{node.title}</span
+  >
   <span class="plan-node__meta">
     {#if node.ref}
       <AnxRefChip
@@ -196,7 +199,10 @@
   -->
   <span class="plan-track__dot" aria-hidden="true"></span>
   <span class="plan-track__body">
-    <span class="plan-node__title" title={node.title}>{node.title}</span>
+    <span
+      class="plan-node__title"
+      use:tooltip={{ text: node.title, ifClipped: true }}>{node.title}</span
+    >
     <span class="plan-node__status">{statusLabel(node.status)}</span>
     {#if node.ref}
       <AnxRefChip

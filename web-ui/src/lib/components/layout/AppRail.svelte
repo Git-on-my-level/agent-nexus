@@ -5,6 +5,7 @@
   import ThemeGlyph from "$lib/components/ui/ThemeGlyph.svelte";
   import { theme } from "$lib/stores/theme.svelte.js";
   import { sharedInboxLink } from "$lib/extensions/shellLinks.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   /**
    * The one left rail, on every workspace page, so moving between Inbox and
@@ -191,7 +192,12 @@
           <span class="avatar is-me" aria-hidden="true"
             >{identity.initials}</span
           >
-          <span class="rail-item-label" translate="no">{identity.name}</span>
+          <span
+            class="rail-item-label"
+            translate="no"
+            use:tooltip={{ text: identity.name, ifClipped: true }}
+            >{identity.name}</span
+          >
         {:else}
           <!-- The account is still loading: a quiet placeholder, not a
                stand-in name that flips to the real one. -->

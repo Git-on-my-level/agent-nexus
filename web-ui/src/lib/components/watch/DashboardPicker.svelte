@@ -16,6 +16,7 @@
    * the control and the link out to the document.
    */
   import { dismissOnEscape } from "$lib/actions/dismissOnEscape.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   let {
     /** Report choices loaded so far, newest first. */
@@ -276,7 +277,12 @@
     onclick={toggle}
     onkeydown={onTriggerKeydown}
   >
-    <span class="picker-value"
+    <span
+      class="picker-value"
+      use:tooltip={{
+        text: triggerLabel || selected?.title || selected?.id || "",
+        ifClipped: true,
+      }}
       >{triggerLabel ||
         selected?.title ||
         selected?.id ||
@@ -324,7 +330,11 @@
               <span class="picker-check" aria-hidden="true"
                 >{entry.id === selected?.id ? "✓" : ""}</span
               >
-              <span class="picker-name">{entry.title || entry.id}</span>
+              <span
+                class="picker-name"
+                use:tooltip={{ text: entry.title || entry.id, ifClipped: true }}
+                >{entry.title || entry.id}</span
+              >
               {#if isPinned(entry.ref)}
                 <span class="picker-pinned">Pinned</span>
               {/if}

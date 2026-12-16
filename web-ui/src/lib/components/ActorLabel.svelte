@@ -3,6 +3,7 @@
   import { isRawAgentId } from "$lib/agentIdentity.js";
   import { truncateActorDisplayName } from "$lib/avatarModel.js";
   import Time from "$lib/time/Time.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   /**
    * An actor on a row: avatar plus name.
@@ -97,7 +98,11 @@
       {#if prefix}
         <span class="shrink-0 text-micro text-fg-muted">{prefix}</span>
       {/if}
-      <span class="min-w-0 truncate {nameClass}" title={label}
+      <!-- A name shortened in script always gets its tip; one cut only by
+           the ellipsis gets it while it is cut. -->
+      <span
+        class="min-w-0 truncate {nameClass}"
+        use:tooltip={{ text: label, ifClipped: displayLine === label }}
         >{displayLine}</span
       >
       {#if timestamp}

@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import HostTag from "$lib/components/page/HostTag.svelte";
   import { compactHostLabels, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { presenceOf } from "$lib/inboxThreadModel.js";
@@ -98,7 +99,11 @@
             onkeydown={onKeydown}
           />
           <i class="dot {presenceOf(a).dot}" aria-hidden="true"></i>
-          <span class="handoff-choice-name" translate="no">{who.name}</span>
+          <span
+            class="handoff-choice-name"
+            translate="no"
+            use:tooltip={{ text: who.full, ifClipped: true }}>{who.name}</span
+          >
           {#if who.host}<span class="handoff-choice-host"
               ><HostTag
                 host={who.host}

@@ -1,4 +1,7 @@
 <script>
+  import HeadlineText from "$lib/components/ui/HeadlineText.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
+  import { headline, headlineTip } from "$lib/headline.js";
   /**
    * A collection — initiatives, loops, or a `live-collection` panel — as
    * dense, glanceable rows or as a board of state columns. The row shape is
@@ -231,6 +234,7 @@
             >
           </h3>
           {#each column.rows as row (row.ref)}
+            {@const heading = headline(row.title)}
             <a
               class="block rounded-md border border-line bg-panel px-3 py-2.5 transition-colors hover:border-line-strong hover:bg-panel-hover"
               href={row.href || undefined}
@@ -239,7 +243,8 @@
               <span
                 class="flex items-center gap-1.5 text-meta font-medium text-fg"
                 data-watch-title
-                ><span class="line-clamp-2">{row.title}</span
+                ><span class="clamp" use:tooltip={headlineTip(heading)}
+                  ><HeadlineText h={heading} /></span
                 >{#if row.changed}<span
                     class="changed"
                     aria-label="changed since you last looked"

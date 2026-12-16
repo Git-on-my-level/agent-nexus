@@ -1,5 +1,6 @@
 <script>
   import { onMount } from "svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import {
     buildTooltipElement,
     previousPointValues,
@@ -241,7 +242,11 @@
                 style:background={item.color}
                 aria-hidden="true"
               ></span>
-              <span class="chart-legend__name">{item.name}</span>
+              <span
+                class="chart-legend__name"
+                use:tooltip={{ text: item.name, ifClipped: true }}
+                >{item.name}</span
+              >
             </button>
           </li>
         {/each}

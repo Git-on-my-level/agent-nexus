@@ -344,7 +344,9 @@
   letter-spacing: var(--tracking-tight);
   text-wrap: balance;
   color: var(--text-primary);
-  padding: var(--space-6) 0 var(--space-12);
+  /* Margin, not padding: the title is a line clamp (see `.clamp`). */
+  margin: var(--space-6) 0 var(--space-12);
+  --clamp-lines: 3;
 }
 .nx .thread {
   font-size: var(--text-body);
@@ -353,12 +355,7 @@
 .nx .thread > :first-child {
   margin-top: 0;
 }
-/* A paragraph-long subject: two lines here, read in full in the body. */
+/* A headline cut from a paragraph-long subject reads a size smaller. */
 .nx .thread-title.is-long {
   font-size: var(--text-xl);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
 }

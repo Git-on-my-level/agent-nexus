@@ -1,4 +1,5 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
   import { taskPath, titleFromCardRef } from "$lib/agentPresence.js";
   import RunAttribution from "$lib/components/agents/RunAttribution.svelte";
   import Section from "$lib/components/page/Section.svelte";
@@ -47,7 +48,9 @@
             <RunAttribution attribution={entry.runAttribution} />
           </p>
           <p
-            class="mt-0.5 line-clamp-3 text-sm text-primary [overflow-wrap:anywhere]"
+            class="clamp mt-0.5 text-sm text-primary"
+            style:--clamp-lines="3"
+            use:tooltip={{ text: entry.text, ifClipped: true }}
           >
             {entry.text}
           </p>

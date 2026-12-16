@@ -17,6 +17,8 @@
  *   it cannot be scrolled into view.
  * - `clipped-text`: text cut off by an `overflow: hidden` ancestor with no
  *   ellipsis, line clamp or scroll to signal there is more.
+ * - `clamp-bleed`: a line clamp with vertical padding, which clips at the
+ *   padding edge and so shows the top of a half-cut line under the last one.
  * - `layer-offscreen`: an absolutely positioned popover/menu hangs off the
  *   side of the screen.
  * - `unreachable-control`: a control is stuck under fixed chrome (mobile tab
@@ -555,6 +557,27 @@ function collectLayoutViolations(options) {
       report(
         "layer-offscreen",
         `Positioned layer extends ${Math.round(over)}px past the side of the viewport.`,
+        [describe(el)],
+      );
+    }
+  }
+
+  // ---- clamp-bleed ----------------------------------------------------------
+  // A line clamp hides the lines after the last one only down to its padding
+  // edge: bottom padding on the clamped box paints the next line, cut in
+  // half. The shared `.clamp` takes its spacing as margin instead.
+  if (enabled("clamp-bleed")) {
+    for (const el of document.body.querySelectorAll("*")) {
+      const style = styleOf(el);
+      const clamp = style.getPropertyValue("-webkit-line-clamp");
+      if (!clamp || clamp === "none" || style.overflowY === "visible") continue;
+      if (el.scrollHeight <= el.clientHeight + 1 || isIgnored(el)) continue;
+      const pad =
+        parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      if (pad < 1) continue;
+      report(
+        "clamp-bleed",
+        `Line clamp has ${Math.round(pad)}px of vertical padding, which shows part of the next line.`,
         [describe(el)],
       );
     }

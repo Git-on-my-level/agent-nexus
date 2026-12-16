@@ -83,7 +83,7 @@
           <MarkdownRenderer
             source={workProse(item)}
             plain
-            class="summary"
+            class="summary clamp"
             {resolved}
             {organizationSlug}
             {workspaceSlug}
@@ -211,10 +211,6 @@
    * so it stays this component's rule rather than a global one.
    */
   .initiatives :global(.summary) {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
     margin-top: 5px;
     color: var(--fg-muted);
     font-size: 11px;

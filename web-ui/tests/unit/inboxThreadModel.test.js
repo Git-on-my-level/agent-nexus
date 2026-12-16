@@ -753,7 +753,7 @@ describe("stripLeadEcho", () => {
     expect(stripLeadEcho(prose, "")).toBe(prose);
   });
 
-  it("keeps the body whole when the title is long enough to be clamped", () => {
+  it("keeps the body whole when the title shows only its headline", () => {
     const long = `${subject} ${subject}`;
     expect(stripLeadEcho(`${long}\n\nMore.`, long)).toBe(`${long}\n\nMore.`);
   });

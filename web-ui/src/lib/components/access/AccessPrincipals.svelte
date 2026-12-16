@@ -6,6 +6,7 @@
   import CopyableId from "$lib/components/CopyableId.svelte";
   import CopyButton from "$lib/components/CopyButton.svelte";
   import Time from "$lib/time/Time.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import Callout from "$lib/components/page/Callout.svelte";
   import EmptyState from "$lib/components/page/EmptyState.svelte";
   import Section from "$lib/components/page/Section.svelte";
@@ -200,7 +201,10 @@
             >
               <ActorAvatar label={name} seed={principal.agent_id} size="xs" />
               <div class="min-w-0 flex-1">
-                <p class="truncate text-meta font-medium text-primary">
+                <p
+                  class="truncate text-meta font-medium text-primary"
+                  use:tooltip={{ text: name, ifClipped: true }}
+                >
                   {name}
                   {#if isYou}<span
                       class="ml-1 text-micro font-normal text-tertiary"
@@ -291,6 +295,7 @@
           <div class="min-w-0 flex-1">
             <a
               class="truncate text-meta font-medium text-primary hover:underline"
+              use:tooltip={{ text: nameOf(principal), ifClipped: true }}
               href={workspaceHref(
                 `/agents/${encodeURIComponent(principal.username || principal.agent_id)}`,
               )}>{nameOf(principal)}</a

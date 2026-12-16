@@ -13,6 +13,7 @@
   import HostRenameForm from "$lib/components/access/HostRenameForm.svelte";
   import CopyableId from "$lib/components/CopyableId.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import Time from "$lib/time/Time.svelte";
 
   /**
@@ -195,9 +196,19 @@
         <span
           class="flex min-w-0 items-center gap-2 text-meta font-semibold text-primary"
         >
-          <span class="truncate">{host.display_name || host.slug}</span>
+          <span
+            class="truncate"
+            use:tooltip={{
+              text: host.display_name || host.slug,
+              ifClipped: true,
+            }}>{host.display_name || host.slug}</span
+          >
           {#if host.display_name && host.display_name !== host.slug}
-            <span class="truncate font-normal text-secondary">{host.slug}</span>
+            <span
+              class="truncate font-normal text-secondary"
+              use:tooltip={{ text: host.slug, ifClipped: true }}
+              >{host.slug}</span
+            >
           {/if}
           {#if revoked}
             <span
@@ -206,8 +217,12 @@
             >
           {/if}
         </span>
-        <span class="block truncate text-micro text-secondary"
-          >{host.os_user}@{host.hostname}</span
+        <span
+          class="block truncate text-micro text-secondary"
+          use:tooltip={{
+            text: `${host.os_user}@${host.hostname}`,
+            ifClipped: true,
+          }}>{host.os_user}@{host.hostname}</span
         >
       </span>
     </button>

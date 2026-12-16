@@ -4,22 +4,26 @@
    * snippet on the title's baseline (a state badge), a quiet subtitle line
    * below, actions on the right.
    *
-   * `clamp` is for a title that is content rather than the page's name: a
-   * title someone typed can be a hundred characters of unbroken token.
-   * Clamped to two lines, the full text stays in the tooltip and the
-   * accessible name.
+   * A title can be content rather than the page's name: an initiative title
+   * someone typed can be a paragraph, or a hundred characters of unbroken
+   * token. Every title goes through `headline()` and a two-line clamp, so a
+   * long one ends at a sentence or a whole word; the full text stays in the
+   * tooltip and the accessible name. A short title is untouched.
    */
+  import HeadlineText from "$lib/components/ui/HeadlineText.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
+  import { headline, headlineTip } from "$lib/headline.js";
 
-  /** @type {{ title?: string, eyebrow?: import("svelte").Snippet | null, meta?: import("svelte").Snippet | null, subtitle?: import("svelte").Snippet | null, actions?: import("svelte").Snippet | null, clamp?: boolean }} */
+  /** @type {{ title?: string, eyebrow?: import("svelte").Snippet | null, meta?: import("svelte").Snippet | null, subtitle?: import("svelte").Snippet | null, actions?: import("svelte").Snippet | null }} */
   let {
     title = "",
     eyebrow = null,
     meta = null,
     subtitle = null,
     actions = null,
-    clamp = false,
   } = $props();
+
+  const heading = $derived(headline(title));
 </script>
 
 <header class="pg-header" data-component="PageHeader">
@@ -27,17 +31,9 @@
     {#if eyebrow}<div class="pg-header-eyebrow">{@render eyebrow()}</div>{/if}
     {#if title}
       <div class="pg-header-title-row">
-        {#if clamp}
-          <h1
-            class="pg-header-title is-clamped"
-            aria-label={title}
-            use:tooltip={title}
-          >
-            {title}
-          </h1>
-        {:else}
-          <h1 class="pg-header-title">{title}</h1>
-        {/if}
+        <h1 class="pg-header-title clamp" use:tooltip={headlineTip(heading)}>
+          <HeadlineText h={heading} />
+        </h1>
         {#if meta}<div class="min-w-0">{@render meta()}</div>{/if}
       </div>
     {:else if meta}

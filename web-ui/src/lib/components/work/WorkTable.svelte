@@ -1,4 +1,5 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
   import SignalBadge from "./SignalBadge.svelte";
   import WorkSummary from "$lib/components/WorkSummary.svelte";
   import ActorLabel from "$lib/components/ActorLabel.svelte";
@@ -128,6 +129,10 @@
             <a
               class="work-row-link"
               href={href(work)}
+              use:tooltip={{
+                text: work.title || "Untitled initiative",
+                ifClipped: true,
+              }}
               onpointerenter={() => prefetch(work)}
               onfocus={() => prefetch(work)}
               >{work.title || "Untitled initiative"}</a

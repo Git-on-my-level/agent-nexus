@@ -69,6 +69,39 @@ describe("tooltip action", () => {
     expect(element.hasAttribute("data-tooltip")).toBe(false);
   });
 
+  it("opens a clipped-only tip just while the text is cut", () => {
+    const element = node();
+    let scroll = 200;
+    Object.defineProperty(element, "clientWidth", { value: 200 });
+    Object.defineProperty(element, "scrollWidth", { get: () => scroll });
+    tooltip(element, { text: "A title that fits", ifClipped: true });
+    element.dispatchEvent(new Event("focusin"));
+    expect(get(activeTooltip)).toBeNull();
+    expect(element.getAttribute("data-tooltip")).toBe("A title that fits");
+    element.dispatchEvent(new Event("focusout"));
+    scroll = 480;
+    element.dispatchEvent(new Event("focusin"));
+    expect(get(activeTooltip)?.text).toBe("A title that fits");
+  });
+
+  it("lets a tap on a label inside a link open the link", () => {
+    const link = document.createElement("a");
+    link.href = "#card";
+    const label = node();
+    link.append(label);
+    document.body.append(link);
+    tooltip(label, { text: "A long card title", ifClipped: false });
+    const down = new PointerEvent("pointerdown", {
+      pointerType: "touch",
+      cancelable: true,
+      bubbles: true,
+    });
+    label.dispatchEvent(down);
+    vi.advanceTimersByTime(TOOLTIP_HOLD_MS);
+    expect(down.defaultPrevented).toBe(false);
+    expect(get(activeTooltip)).toBeNull();
+  });
+
   it("closes on leave, on blur and on Escape", () => {
     const element = node();
     tooltip(element, "Last signal");

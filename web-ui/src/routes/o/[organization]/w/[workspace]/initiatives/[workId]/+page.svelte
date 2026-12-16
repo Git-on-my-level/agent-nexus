@@ -580,7 +580,7 @@
   {#if work}
     <div class="pg-reading initiative-reading">
       <div class="pg-reading-main space-y-8">
-        <PageHeader title={work.title || "Untitled initiative"} clamp>
+        <PageHeader title={work.title || "Untitled initiative"}>
           {#snippet subtitle()}
             <InitiativeStatusLine
               {briefRow}

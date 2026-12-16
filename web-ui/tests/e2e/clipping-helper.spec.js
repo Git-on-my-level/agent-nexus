@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { auditLayout } from "../helpers/layoutAudit.js";
 import { findClippedContent } from "../helpers/workspaceApiMock.js";
 
 /**
@@ -148,4 +149,21 @@ test("a line clamp counts as truncation, under the same rule", async ({
   const offenders = await findClippedContent(page);
   expect(offenders.join("\n")).toContain("A clamped summary pushed past");
   expect(offenders.join("\n")).not.toContain("A summary long enough to need");
+});
+
+test("a padded line clamp is flagged: its padding shows half a line", async ({
+  page,
+}) => {
+  const clamp =
+    "width: 240px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden";
+  const words =
+    "A subject long enough to need more than two lines here ".repeat(4);
+  await layout(
+    page,
+    `<h1 style="${clamp}; padding: 0 0 24px">${words}</h1>
+     <h1 style="${clamp}; margin: 0 0 24px">${words}</h1>`,
+  );
+  const { violations } = await auditLayout(page, { checks: ["clamp-bleed"] });
+  expect(violations).toHaveLength(1);
+  expect(violations[0].message).toContain("24px of vertical padding");
 });

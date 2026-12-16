@@ -1,4 +1,5 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
   import { browser } from "$app/environment";
   import {
     formatBytes,
@@ -90,6 +91,12 @@
             ? 42
             : 36;
     return middleTruncateFilename(displayName, max);
+  });
+
+  // The whole file name, when the chip shows less of it.
+  let nameTip = $derived({
+    text: displayName,
+    ifClipped: truncatedName === displayName,
   });
 
   let sizeLine = $derived.by(() => {
@@ -273,7 +280,8 @@
                   Artifact {compactArtifactId(artifactId)} — unavailable
                 </span>
               {:else}
-                <span class="min-w-0 truncate font-medium">{truncatedName}</span
+                <span class="min-w-0 truncate font-medium" use:tooltip={nameTip}
+                  >{truncatedName}</span
                 >
                 {#if !rowTight}
                   {#if size !== "compact"}
@@ -305,7 +313,10 @@
             <span class="{leadingScale} flex items-center justify-center"
               >{@render fileIcon()}</span
             >
-            <span class="min-w-0 truncate">
+            <span
+              class="min-w-0 truncate"
+              use:tooltip={state === "missing" ? "" : nameTip}
+            >
               {#if state === "missing"}
                 Artifact {compactArtifactId(artifactId)} — unavailable
               {:else}

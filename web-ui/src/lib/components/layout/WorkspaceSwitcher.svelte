@@ -1,6 +1,7 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import { sharedInboxLink } from "$lib/extensions/shellLinks.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   /**
    * The rail head: the current workspace, and a switcher when there is more
@@ -95,7 +96,13 @@
               <span class="app-rail-ws-mark" aria-hidden="true"
                 >{mark(ws.label)}</span
               >
-              <span class="app-menu-item-text" translate="no"
+              <span
+                class="app-menu-item-text"
+                translate="no"
+                use:tooltip={{
+                  text: ws.label || ws.slug || "(unknown)",
+                  ifClipped: true,
+                }}
                 >{ws.label || ws.slug || "(unknown)"}{#if ws._loadFailed}
                   <span class="app-menu-sub">(failed to load)</span>{/if}</span
               >

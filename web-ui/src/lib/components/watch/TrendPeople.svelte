@@ -1,6 +1,7 @@
 <script>
   /** A ranked Trends panel (who asks most, most active agents) as bars. */
   import { formatTrendValue } from "$lib/watchTrends.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   /** @type {{ panel: any }} */
   let { panel } = $props();
@@ -27,7 +28,12 @@
     <ol class="mt-3 space-y-2" data-trend-rows>
       {#each rows as row (row.principal?.id)}
         <li class="row">
-          <span class="name">{row.principal?.display || row.principal?.id}</span
+          <span
+            class="name"
+            use:tooltip={{
+              text: row.principal?.display || row.principal?.id,
+              ifClipped: true,
+            }}>{row.principal?.display || row.principal?.id}</span
           >
           <span class="track" aria-hidden="true"
             ><span

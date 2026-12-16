@@ -1,4 +1,5 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/stores";
 
@@ -256,7 +257,13 @@
             )}
           >
             <p class="thread-title">
-              <span class="truncate">{resourceDisplayLabel(thread)}</span>
+              <span
+                class="truncate"
+                use:tooltip={{
+                  text: resourceDisplayLabel(thread),
+                  ifClipped: true,
+                }}>{resourceDisplayLabel(thread)}</span
+              >
               {#if thread.state === "archived"}
                 <Tag text="Archived" tone="warn" />
               {/if}

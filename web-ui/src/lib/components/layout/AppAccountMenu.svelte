@@ -4,6 +4,7 @@
   import { settingsSubnavGroups } from "$lib/navigation";
   import { shellLinks } from "$lib/extensions/shellLinks.js";
   import { theme } from "$lib/stores/theme.svelte.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   /**
    * The account menu in the rail footer: who you are and where, the
@@ -57,10 +58,18 @@
 
 <div class="app-menu" role="menu" aria-label="Account">
   <div class="app-menu-head">
-    <p class="app-menu-name" title={identity.primaryLabel}>
+    <p
+      class="app-menu-name"
+      use:tooltip={{ text: identity.primaryLabel, ifClipped: true }}
+    >
       {identity.primaryLabel}
     </p>
-    {#if sub}<p class="app-menu-sub" title={sub}>{sub}</p>{/if}
+    {#if sub}<p
+        class="app-menu-sub"
+        use:tooltip={{ text: sub, ifClipped: true }}
+      >
+        {sub}
+      </p>{/if}
   </div>
 
   {#each groups as group, groupIndex (group.label)}
@@ -164,7 +173,10 @@
             onPersona(persona.persona_id);
           }}
         >
-          <span class="app-menu-item-text" style="padding-left: 25px"
+          <span
+            class="app-menu-item-text"
+            style="padding-left: 25px"
+            use:tooltip={{ text: persona.display_label, ifClipped: true }}
             >{persona.display_label}</span
           >
         </button>

@@ -48,6 +48,7 @@
   import InitiativeChanges from "./InitiativeChanges.svelte";
   import MeasureLine from "./MeasureLine.svelte";
   import InitiativeDetails from "./InitiativeDetails.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   let {
     /** `watchRows(brief.initiatives, now)`. */
@@ -177,7 +178,7 @@
         {#if summary.length}
           <span
             class="mt-0.5 block truncate text-meta text-secondary"
-            title={lineText(summary)}
+            use:tooltip={{ text: lineText(summary), ifClipped: true }}
             data-rollup-next
           >
             {#each summary as part, i (i)}{#if i > 0}<span
@@ -219,6 +220,7 @@
               status.tone
             ]}"
             href={decideHref(row)}
+            use:tooltip={{ text: status.text, ifClipped: true }}
             data-source="computed:{status.field}"
             data-rollup-status>{status.text}</a
           >
@@ -237,6 +239,7 @@
         {:else}
           <span
             class="block truncate font-medium {TONE[status.tone]}"
+            use:tooltip={{ text: status.text, ifClipped: true }}
             data-source="computed:{status.field}"
             data-rollup-status>{status.text}</span
           >
@@ -244,6 +247,7 @@
         {#if status.sub}
           <span
             class="sub block truncate text-secondary"
+            use:tooltip={{ text: status.sub.text, ifClipped: true }}
             data-source="computed:{status.sub.field}">{status.sub.text}</span
           >
         {/if}
