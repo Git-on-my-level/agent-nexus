@@ -104,18 +104,23 @@ func TestSubjectKeyScopesDecisionMoot(t *testing.T) {
 		}
 		return workString(ask["id"])
 	}
-	decide := func(refs ...string) {
+	decideWith := func(evidence []string, refs ...string) {
 		t.Helper()
 		time.Sleep(5 * time.Millisecond)
 		idRef := "card:" + workString(card["id"])
+		payload := map[string]any{"kind": "card_message", "text": "Decided", "subject_ref": idRef, "subject_kind": "card", "subject_id": workString(card["id"]), "decided_by": "ada"}
+		if len(evidence) > 0 {
+			payload["evidence_refs"] = evidence
+		}
 		if _, err := store.AppendEvent(ctx, "owner", map[string]any{
 			"type": "message_posted", "thread_id": workString(card["thread_id"]),
 			"refs":    append([]string{idRef, "thread:" + workString(card["thread_id"])}, refs...),
-			"payload": map[string]any{"kind": "card_message", "text": "Decided", "subject_ref": idRef, "subject_kind": "card", "subject_id": workString(card["id"]), "decided_by": "ada"},
+			"payload": payload,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	decide := func(refs ...string) { t.Helper(); decideWith(nil, refs...) }
 	flags := func(ids ...string) map[string]PossiblyMoot {
 		t.Helper()
 		var candidates []DecisionMootCandidate
@@ -147,6 +152,13 @@ func TestSubjectKeyScopesDecisionMoot(t *testing.T) {
 	decide("event:" + other)
 	if got = flags(other); !got[other].Flagged {
 		t.Fatalf("citing the ask itself still flags a keyed ask: %+v", got)
+	}
+	// anx note --decided-by <human> --evidence <key>: the CLI's path, since
+	// event refs only accept the contract's typed-ref prefixes.
+	third := file("loop:loop-audit")
+	decideWith([]string{"loop:loop-audit"})
+	if got = flags(third); !got[third].Flagged || got[third].Code != subjectDecidedCode {
+		t.Fatalf("a note citing the key as evidence must flag its ask: %+v", got)
 	}
 }
 

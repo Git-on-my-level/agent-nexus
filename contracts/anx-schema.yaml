@@ -950,7 +950,7 @@ reference_conventions:
         category: {type: string, description: "human_decision or ops_hygiene."}
         subject_key:
           type: string
-          description: "What is being decided, independent of subject_ref (the card that gives strategic context): namespace:value without spaces, at most 256 characters, such as github:pr:owner/repo#119, multica:SCA-9426 or loop:loop-audit. Exact and case-sensitive. At most one open ask per key: filing another coalesces onto the open one (deduplicated: true, deduplicated_by: subject_key) unless it supersedes it. A decision note that cites the key as a ref marks that ask possibly_moot; a note that cites neither the key nor the ask never flags a keyed ask. POST /asks/retire closes open asks by key."
+          description: "What is being decided, independent of subject_ref (the card that gives strategic context): namespace:value without spaces, at most 256 characters, such as github:pr:owner/repo#119, multica:SCA-9426 or loop:loop-audit. Exact and case-sensitive. At most one open ask per key: filing another coalesces onto the open one (deduplicated: true, deduplicated_by: subject_key) unless it supersedes it. A decision note that cites the key as a ref or evidence ref marks that ask possibly_moot; a note that cites neither the key nor the ask never flags a keyed ask. POST /asks/retire closes open asks by key."
         again:
           description: "true files the ask even though the requester has the same question open or a standing ruling covers it, because the facts changed."
       one_question_one_row: >

@@ -103,7 +103,7 @@ func (s *Store) DecisionMoot(ctx context.Context, candidates []DecisionMootCandi
 type cardDecisionNote struct {
 	by, event string
 	at        time.Time
-	// refs are the note's refs; soleAsk is true when the card has at most
+	// refs are the note's refs and evidence refs; soleAsk is true when the card has at most
 	// one open ask, so a card-level decision can only be about that ask.
 	refs    map[string]bool
 	soleAsk bool
@@ -213,6 +213,7 @@ func (s *Store) latestCardDecisions(ctx context.Context, cardIDs map[string]stri
 	// seek per card, never a scan of a busy card's asks.
 	rows, err := s.db.QueryContext(ctx, `SELECT d.card_id, d.event_id, d.decided_by, d.decided_at,
 		COALESCE((SELECT e.refs_json FROM events e WHERE e.id=d.event_id),'[]'),
+		COALESCE((SELECT json_extract(e.payload_json,'$.payload.evidence_refs') FROM events e WHERE e.id=d.event_id),'[]'),
 		(SELECT count(*) FROM (SELECT 1 FROM ask_subjects a WHERE a.card_id=j.value AND a.open=1 LIMIT 2))
 		FROM json_each(?) j JOIN card_human_decisions d ON d.card_id=j.value AND d.event_id=(
 		  SELECT n.event_id FROM card_human_decisions n
@@ -223,16 +224,20 @@ func (s *Store) latestCardDecisions(ctx context.Context, cardIDs map[string]stri
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var card, event, by, at, rawRefs string
+		var card, event, by, at, rawRefs, rawEvidence string
 		var openAsks int
-		if err = rows.Scan(&card, &event, &by, &at, &rawRefs, &openAsks); err != nil {
+		if err = rows.Scan(&card, &event, &by, &at, &rawRefs, &rawEvidence, &openAsks); err != nil {
 			return nil, err
 		}
-		var refList []string
-		_ = json.Unmarshal([]byte(rawRefs), &refList)
+		// A note cites through its refs or its evidence refs: `anx note
+		// --evidence <subject_key>` is how a decision names the keyed thing.
 		refs := map[string]bool{}
-		for _, ref := range refList {
-			refs[strings.TrimSpace(ref)] = true
+		for _, raw := range []string{rawRefs, rawEvidence} {
+			var refList []string
+			_ = json.Unmarshal([]byte(raw), &refList)
+			for _, ref := range refList {
+				refs[strings.TrimSpace(ref)] = true
+			}
 		}
 		if parsed, ok := parseMootTime(at); ok {
 			out[card] = cardDecisionNote{by: by, event: event, at: parsed, refs: refs, soleAsk: openAsks <= 1}

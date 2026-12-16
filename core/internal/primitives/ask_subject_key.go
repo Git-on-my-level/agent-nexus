@@ -2,6 +2,7 @@ package primitives
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,6 +23,11 @@ const askSubjectKeyMaxRunes = 256
 // key to one open ask, so more than a handful only exists for asks filed
 // before keys coalesced or filed through a batch.
 const askSubjectKeyScan = 20
+
+// askSubjectKeyRetireMax bounds the asks one retire-by-key call closes. A
+// key with more open asks is refused before anything changes, so the call
+// never reports success while leaving matching asks open.
+const askSubjectKeyRetireMax = 500
 
 // NormalizeAskSubjectKey trims a subject key and reports whether it has the
 // namespace:value shape. An empty key is valid and means "no key".
@@ -81,14 +87,15 @@ func openAskBySubjectKeyTx(ctx context.Context, tx *accessTx, key string, exclud
 	return nil, rows.Err()
 }
 
-// OpenAsksBySubjectKey lists the open asks the caller can see that carry key,
-// newest first and at most askSubjectKeyScan of them, as ask event ids.
+// OpenAsksBySubjectKey lists every open ask the caller can see that carries
+// key, newest first, as ask event ids. More than askSubjectKeyRetireMax is an
+// invalid request, so a caller retiring by key never closes only some of them.
 func (s *Store) OpenAsksBySubjectKey(ctx context.Context, key string) ([]string, error) {
 	key, valid := NormalizeAskSubjectKey(key)
 	if !valid || key == "" {
 		return nil, workInvalid("subject_key must be namespace:value without spaces, at most 256 characters")
 	}
-	rows, err := s.db.QueryContext(ctx, openAskSubjectKeySQL, key, askSubjectKeyScan)
+	rows, err := s.db.QueryContext(ctx, openAskSubjectKeySQL, key, askSubjectKeyRetireMax+1)
 	if err != nil {
 		return nil, err
 	}
@@ -101,5 +108,11 @@ func (s *Store) OpenAsksBySubjectKey(ctx context.Context, key string) ([]string,
 		}
 		ids = append(ids, id)
 	}
-	return ids, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(ids) > askSubjectKeyRetireMax {
+		return nil, workInvalid(fmt.Sprintf("more than %d open asks carry subject_key %s; retire them by id", askSubjectKeyRetireMax, key))
+	}
+	return ids, nil
 }

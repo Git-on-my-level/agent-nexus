@@ -2500,7 +2500,7 @@ export const commandRegistry: CommandSpec[] = [
     "path": "/asks/retire",
     "operation_id": "retireAsksBySubjectKey",
     "summary": "Retire every open ask about one subject_key",
-    "description": "Closes each open ask the caller can see whose payload.subject_key equals subject_key, exactly as POST /asks/{ask_id}/retire does for one ask: withdrawn_as_stale with reason and evidence, audited, and never a human answer. For external systems that settled the thing being decided (a merged pull request, a closed issue) and do not track ask ids. At most 20 asks per call. No open ask is a success with an empty retired list, so retries and a second adapter are idempotent. Each retirement replays under a key derived from request_key and the ask id. Asks that closed meanwhile, and access-request asks, are listed in skipped.",
+    "description": "Closes each open ask the caller can see whose payload.subject_key equals subject_key, exactly as POST /asks/{ask_id}/retire does for one ask: withdrawn_as_stale with reason and evidence, audited, and never a human answer. For external systems that settled the thing being decided (a merged pull request, a closed issue) and do not track ask ids. A key with more than 500 open asks is refused (400) before any change, so success always means none is left open. No open ask is a success with an empty retired list, so retries and a second adapter are idempotent. Each retirement replays under a key derived from request_key and the ask id. Asks that closed meanwhile, and access-request asks, are listed in skipped.",
     "why": "Close stale asks about an externally settled subject in one idempotent call.",
     "input_mode": "json-body",
     "streaming": {
