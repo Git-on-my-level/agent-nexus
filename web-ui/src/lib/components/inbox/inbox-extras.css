@@ -356,7 +356,7 @@
 }
 .nx.is-mobile .thread-title {
   font-size: var(--text-xl);
-  padding: var(--space-4) 0 var(--space-8);
+  margin: var(--space-4) 0 var(--space-8);
 }
 .nx.is-mobile .thread-crumbs {
   flex-wrap: wrap;

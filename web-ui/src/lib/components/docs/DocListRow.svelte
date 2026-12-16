@@ -1,4 +1,5 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
   import Time from "$lib/time/Time.svelte";
   import CopyButton from "$lib/components/CopyButton.svelte";
   import LeadingSelectionGlyph from "$lib/components/LeadingSelectionGlyph.svelte";
@@ -58,7 +59,9 @@
 
 {#snippet heading()}
   <div class="doc-row-title-line">
-    <span class="doc-row-title">{title}</span>
+    <span class="doc-row-title" use:tooltip={{ text: title, ifClipped: true }}
+      >{title}</span
+    >
     <LifecycleBadge
       state={doc.state}
       label={BOARD_LIFECYCLE_STATE_LABELS[doc.state]}

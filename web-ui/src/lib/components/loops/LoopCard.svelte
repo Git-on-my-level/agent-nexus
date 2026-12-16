@@ -9,6 +9,8 @@
    * card only arranges it. A loop that only links a series (no receipts
    * yet) passes its legacy metric line through `extra`.
    */
+  import { tooltip } from "$lib/actions/tooltip.js";
+  import { headline, headlineTip } from "$lib/headline.js";
   import { formatMetricValue, formatSpan } from "$lib/brief.js";
   import { formatAgo } from "$lib/time/format.js";
   import {
@@ -36,6 +38,8 @@
     /** Content under the card body (legacy series line, note). */
     extra = null,
   } = $props();
+
+  const heading = $derived(headline(title));
 
   let condition = $derived(
     LOOP_CONDITION_TEXT[loop?.condition ?? "unknown"] ??
@@ -93,15 +97,17 @@
       {#if href}
         <a
           {href}
-          class="line-clamp-2 break-words text-body font-medium leading-snug text-fg hover:text-accent-text"
-          data-loop-title>{title}</a
+          class="clamp text-body font-medium leading-snug text-fg hover:text-accent-text"
+          use:tooltip={headlineTip(heading)}
+          data-loop-title>{heading.text}</a
         >
       {:else}
         <p
-          class="line-clamp-2 break-words text-body font-medium leading-snug text-fg"
+          class="clamp text-body font-medium leading-snug text-fg"
+          use:tooltip={headlineTip(heading)}
           data-loop-title
         >
-          {title}
+          {heading.text}
         </p>
       {/if}
       {#if loop?.reason}

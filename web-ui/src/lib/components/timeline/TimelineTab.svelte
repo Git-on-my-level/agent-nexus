@@ -1,4 +1,5 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
   import EventLifecycleWork from "$lib/components/EventLifecycleWork.svelte";
   import { browser } from "$app/environment";
   import { page } from "$app/stores";
@@ -529,14 +530,18 @@
                     class="{compact
                       ? 'text-[11px] leading-snug'
                       : 'text-[12px] leading-snug'} text-fg {compact
-                      ? 'line-clamp-2'
+                      ? 'clamp'
                       : ''}"
                   />
                 {:else if String(event.summary ?? "").trim() && String(event.summary ?? "").trim() !== event.headline}
                   <p
                     class="whitespace-pre-wrap break-words leading-snug text-fg-muted {compact
-                      ? 'text-[11px] line-clamp-2'
+                      ? 'clamp text-[11px]'
                       : 'text-[12px]'}"
+                    use:tooltip={{
+                      text: String(event.summary ?? "").trim(),
+                      ifClipped: true,
+                    }}
                   >
                     {String(event.summary ?? "").trim()}
                   </p>

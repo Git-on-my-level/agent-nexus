@@ -367,7 +367,11 @@
               <span class="step-rows">
                 {#each list.items as step (step.key)}
                   <span class="step-row" data-tile-step={step.id}>
-                    <span class="step-title">{step.title}</span>
+                    <span
+                      class="step-title"
+                      use:tooltip={{ text: step.title, ifClipped: true }}
+                      >{step.title}</span
+                    >
                     {#if step.status === "blocked"}
                       <span class="step-flag" data-tile-step-blocked
                         >blocked</span
@@ -436,10 +440,17 @@
 
       {#if ownerLabel || placeLabel || summary?.due || attention || attentionUnknown}
         <span class="summary__foot" data-summary-foot>
-          {#if ownerLabel}<span class="summary__owner" data-summary-owner
+          {#if ownerLabel}<span
+              class="summary__owner"
+              data-summary-owner
+              use:tooltip={{ text: ownerLabel, ifClipped: true }}
               >{ownerLabel}</span
             >{/if}
-          {#if placeLabel}<span data-summary-place>{placeLabel}</span>{/if}
+          {#if placeLabel}<span
+              data-summary-place
+              use:tooltip={{ text: placeLabel, ifClipped: true }}
+              >{placeLabel}</span
+            >{/if}
           {#if summary?.due}
             <span class="summary__due" data-summary-due
               >Due <Time value={summary.due} {now} /></span

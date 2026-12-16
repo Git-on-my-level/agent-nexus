@@ -1,4 +1,5 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
   import LiveInitiativeDetails from "./LiveInitiativeDetails.svelte";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
   import UnavailableValue from "$lib/components/UnavailableValue.svelte";
@@ -197,7 +198,7 @@
   <MarkdownRenderer
     {source}
     plain
-    class="row-prose"
+    class="row-prose clamp"
     {resolved}
     {organizationSlug}
     {workspaceSlug}
@@ -329,7 +330,12 @@
               {:else}
                 <p class="activity-line">{item.summary}</p>
               {/if}
-              {#if item.detail}<p class="activity-detail">{item.detail}</p>{/if}
+              {#if item.detail}<p
+                  class="activity-detail clamp"
+                  use:tooltip={{ text: item.detail, ifClipped: true }}
+                >
+                  {item.detail}
+                </p>{/if}
             </div>
             <span class="activity-time">
               {#if instantIso(item.ts)}<Time
@@ -690,10 +696,6 @@
     margin: 2px 0 0;
     color: var(--fg-muted);
     font-size: 11px;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
   }
   .activity-time {
     color: var(--fg-subtle);
@@ -728,10 +730,7 @@
     color: var(--fg-muted);
     font-size: 12px;
     line-height: 1.5;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    --clamp-lines: 3;
   }
   .live-panel :global(.row-prose > *) {
     margin: 0;

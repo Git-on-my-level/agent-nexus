@@ -11,6 +11,7 @@ import {
   parseAgentIdentity,
   shortHost,
 } from "./agentIdentity.js";
+import { headline } from "./headline.js";
 import {
   bylineTime,
   clockLabel,
@@ -664,20 +665,17 @@ export function stripSubjectEcho(body, subject) {
   return source.slice(m[0].length).replace(/^\s*\n/, "");
 }
 
-/** A subject too long to read as a title: the reader clamps it instead. */
-export const LONG_SUBJECT = 140;
-
 /**
  * A subject (a ruling proposal's, often) can be the whole opening paragraph
  * of the ask. Drop that paragraph when it says exactly the title, or the
  * title's text when the paragraph opens with it, so the same sentences are
- * not read twice back to back. A subject over `LONG_SUBJECT` is clamped in
- * the title, so the body keeps it in full. Render-time only.
+ * not read twice back to back. A subject too long for a title shows as its
+ * `headline`, so the body keeps it in full. Render-time only.
  */
 export function stripLeadEcho(prose, subject) {
   const source = String(prose ?? "");
   const want = plain(subject);
-  if (!want || text(subject).length > LONG_SUBJECT) return source;
+  if (!want || headline(subject).cut) return source;
   const m = source.match(
     /^(\s*)([^\n]+(?:\n(?!\s*\n)[^\n]*)*)\s*(?:\n\s*\n|$)/,
   );

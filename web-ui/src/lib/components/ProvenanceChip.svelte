@@ -42,7 +42,8 @@
   <span class="provenance-mark" aria-hidden="true"></span><span class="min-w-0"
     >{line.leadBefore ?? line.lead}{#if line.authorLabel}<span
         class="provenance-author"
-        use:tooltip={line.authorLabel}>{line.authorLabel}</span
+        use:tooltip={{ text: line.authorLabel, ifClipped: true }}
+        >{line.authorLabel}</span
       >{/if}{line.leadAfter ?? ""}{#if line.age}<time
         datetime={line.datetime}
         aria-label={line.title}>{line.age}</time

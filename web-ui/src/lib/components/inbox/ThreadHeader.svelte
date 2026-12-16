@@ -1,5 +1,7 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
+  import { headline, headlineTip } from "$lib/headline.js";
   import {
     deadlineCue,
     mailboxLabel,
@@ -43,6 +45,8 @@
   const crumb = $derived(
     subjectCrumb(row, store.details[row.key]?.detail ?? null),
   );
+  const crumbTitle = $derived(headline(crumb?.title));
+  const parentTitle = $derived(headline(row.spawned_from?.subject));
   const crumbHref = $derived(
     crumb && links.subject ? links.subject(crumb.ref, row.workspaceKey) : "",
   );
@@ -73,20 +77,20 @@
         <button
           class="crumb-link is-initiative"
           type="button"
-          title={crumb.title}
+          use:tooltip={headlineTip(crumbTitle)}
           data-subject-ref={crumb.ref}
-          onclick={() => (store.drawer = true)}>{crumb.title}</button
+          onclick={() => (store.drawer = true)}>{crumbTitle.text}</button
         >
       {:else if crumbHref}
         <a
           class="crumb-link is-initiative"
           href={crumbHref}
           title={crumb.ref}
-          data-subject-ref={crumb.ref}>{crumb.title}</a
+          data-subject-ref={crumb.ref}>{crumbTitle.text}</a
         >
       {:else}
         <span class="crumb-link is-initiative" title={crumb.ref}
-          >{crumb.title}</span
+          >{crumbTitle.text}</span
         >
       {/if}
     {/if}
@@ -95,8 +99,11 @@
       <button
         class="crumb-link"
         type="button"
-        title="Split from {row.spawned_from.subject}"
-        onclick={openParent}>Split from {row.spawned_from.subject}</button
+        use:tooltip={{
+          text: `Split from ${parentTitle.full}`,
+          ifClipped: !parentTitle.cut,
+        }}
+        onclick={openParent}>Split from {parentTitle.text}</button
       >
     {/if}
   </div>

@@ -151,11 +151,24 @@ function show(node, text, delay) {
  * The text is also written to `data-tooltip`, which is what a test asserts
  * against now that there is no `title` to read.
  *
+ * `use:tooltip={{ text, ifClipped: true }}` is for text that is its own tip:
+ * a title or name that an ellipsis or line clamp may cut. It opens only while
+ * the element is actually cut, so a title that fits never repeats itself.
+ *
  * @param {HTMLElement} node
- * @param {string} text
+ * @param {string | { text?: string, ifClipped?: boolean }} param
  */
-export function tooltip(node, text) {
-  let current = String(text ?? "").trim();
+export function tooltip(node, param) {
+  let current = "";
+  let ifClipped = false;
+  const read = (next) => {
+    const spec = next && typeof next === "object" ? next : { text: next };
+    current = String(spec.text ?? "").trim();
+    ifClipped = Boolean(spec.ifClipped);
+  };
+  read(param);
+  /** The sentence to show now: nothing for clipped-only text that fits. */
+  const say = () => (ifClipped && !isClipped(node) ? "" : current);
 
   const apply = () => {
     if (current) node.setAttribute("data-tooltip", current);
@@ -174,9 +187,9 @@ export function tooltip(node, text) {
     // A touch sends pointerenter before pointerdown. Showing here would
     // clear a pin before the second tap can dismiss it.
     if (event.pointerType === "touch" || event.pointerType === "pen") return;
-    show(node, current, TOOLTIP_DELAY_MS);
+    show(node, say(), TOOLTIP_DELAY_MS);
   };
-  const onFocus = () => show(node, current, 0);
+  const onFocus = () => show(node, say(), 0);
   const onLeave = () => {
     // Touch can emit pointerleave before pointerup. Cancelling there would
     // swallow the tap that is supposed to reveal the exact time.
@@ -196,7 +209,7 @@ export function tooltip(node, text) {
   const onDown = (event) => {
     clearHold();
     const touch = event.pointerType === "touch" || event.pointerType === "pen";
-    if (!touch || !current) {
+    if (!touch || !say()) {
       pressed = false;
       revealTouch = false;
       if (!touch) hide(node, true);
@@ -221,7 +234,7 @@ export function tooltip(node, text) {
     hold = setTimeout(() => {
       hold = null;
       pressed = false;
-      pin(node, current);
+      pin(node, say());
     }, TOOLTIP_HOLD_MS);
   };
   const onUp = (event) => {
@@ -237,7 +250,7 @@ export function tooltip(node, text) {
     pressed = false;
     if (!hold || pinned === node) return;
     clearHold();
-    pin(node, current);
+    pin(node, say());
   };
 
   node.addEventListener("pointerenter", onEnter);
@@ -251,7 +264,7 @@ export function tooltip(node, text) {
 
   return {
     update(next) {
-      current = String(next ?? "").trim();
+      read(next);
       apply();
       // Retarget an open tooltip rather than leaving yesterday's sentence up.
       activeTooltip.update((open) =>
@@ -275,6 +288,19 @@ export function tooltip(node, text) {
       node.removeEventListener("keydown", onKey);
     },
   };
+}
+
+/**
+ * Whether an ellipsis or line clamp is hiding part of the element's text.
+ * The pixel of slack absorbs sub-pixel rounding at fractional zoom.
+ *
+ * @param {Element} node
+ */
+export function isClipped(node) {
+  return (
+    node.scrollWidth > node.clientWidth + 1 ||
+    node.scrollHeight > node.clientHeight + 1
+  );
 }
 
 /** Close whatever is open (a navigation, a scroll, a dialog opening). */

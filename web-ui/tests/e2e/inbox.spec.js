@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { auditLayout } from "../helpers/layoutAudit.js";
 import { installWorkspaceApi } from "../helpers/workspaceApiMock.js";
 
 /**
@@ -204,4 +205,38 @@ test("the appearance control toggles light and dark", async ({ page }) => {
     .getByRole("button", { name: /Switch to (light|dark) appearance/ })
     .click();
   await expect(html).toHaveAttribute("data-theme", before ?? "dark");
+});
+
+test("a paragraph-long subject reads as its first sentence", async ({
+  page,
+}) => {
+  const lead =
+    "Physics Frontier targets, 3-Patch Stop Rule and Delete-First / Measurable-Slice Counterweight";
+  const subject = `${lead}. (1) Primary targets across Omi are anchored to the Physics Frontier (prior charter goals kept beside them as Near-term reference): unit cost $0.015-$0.025/audio-h (75-85% gross margin); Finish <5s p50 (<10s p95).`;
+  await installWorkspaceApi(page, {
+    inboxAgents: [AGENT],
+    inboxThreads: [thread("t-long", { subject })],
+    inboxDetails: {
+      "t-long": {
+        entries: [{ ...PROPOSAL, title: subject, situation: subject }],
+      },
+    },
+  });
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`${INBOX}/t-long`);
+    // The accessible name keeps every word; the eye gets the first sentence.
+    const title = threadHeading(page, subject);
+    await expect(title).toHaveText(lead);
+    await expect(title).toHaveAttribute("data-tooltip", subject);
+    const { violations } = await auditLayout(page, { checks: ["clamp-bleed"] });
+    expect(violations).toEqual([]);
+    if (process.env.LONG_TITLE_SHOTS)
+      await page.screenshot({
+        path: `${process.env.LONG_TITLE_SHOTS}/inbox-${viewport.width}.png`,
+      });
+  }
 });

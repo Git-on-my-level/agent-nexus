@@ -26,6 +26,7 @@
     rollupModel,
   } from "$lib/initiativeDetails.js";
   import ActorLabel from "$lib/components/ActorLabel.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import { readableOwnerName } from "$lib/agentIdentity.js";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
 
@@ -289,10 +290,14 @@
                 {#if childHref}
                   <a
                     class="min-w-0 flex-1 truncate text-primary hover:text-accent-text"
-                    href={childHref(child.ref)}>{child.title}</a
+                    href={childHref(child.ref)}
+                    use:tooltip={{ text: child.title, ifClipped: true }}
+                    >{child.title}</a
                   >
                 {:else}
-                  <span class="min-w-0 flex-1 truncate text-primary"
+                  <span
+                    class="min-w-0 flex-1 truncate text-primary"
+                    use:tooltip={{ text: child.title, ifClipped: true }}
                     >{child.title}</span
                   >
                 {/if}

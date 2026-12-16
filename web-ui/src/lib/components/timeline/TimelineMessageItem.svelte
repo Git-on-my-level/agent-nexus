@@ -549,8 +549,9 @@
                 quoteIsStale
                   ? "border-warn text-fg-muted line-through"
                   : "border-accent text-fg",
-                quoteIsLong && !quoteExpanded ? "line-clamp-4" : "",
+                quoteIsLong && !quoteExpanded ? "clamp" : "",
               ].join(" ")}
+              style:--clamp-lines="4"
               title={docComment.selected_text}
             >
               {docComment.selected_text}

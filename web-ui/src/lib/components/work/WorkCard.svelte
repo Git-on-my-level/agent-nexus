@@ -1,4 +1,6 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
+  import { headline, headlineTip } from "$lib/headline.js";
   import SignalBadge from "./SignalBadge.svelte";
   import FreshnessBadge from "$lib/components/FreshnessBadge.svelte";
   import WorkSummary from "$lib/components/WorkSummary.svelte";
@@ -47,6 +49,8 @@
     ownerCell = null,
   } = $props();
 
+  const heading = $derived(headline(work.title || "Untitled initiative"));
+
   let model = $derived(summary ?? workSummaryModel(work, { now }));
   let ownerLabel = $derived(
     ownerCell && !ownerCell.pending ? ownerCell.name : "",
@@ -75,9 +79,10 @@
     onfocus={() => onprefetch?.(work)}
   >
     <h3
-      class="line-clamp-2 break-words text-sm font-medium leading-snug text-primary"
+      class="clamp text-sm font-medium leading-snug text-primary"
+      use:tooltip={headlineTip(heading)}
     >
-      {work.title || "Untitled initiative"}
+      {heading.text}
     </h3>
   </a>
   <div class="flex flex-wrap items-center gap-1.5 px-3 pb-2.5">

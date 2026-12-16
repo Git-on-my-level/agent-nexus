@@ -1,5 +1,6 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import { agentLabel, snoozePresets } from "$lib/inboxThreadModel.js";
   import AgentPicker from "./AgentPicker.svelte";
   import { copyText } from "$lib/clipboard.js";
@@ -238,7 +239,10 @@
       <div class="menu-account">
         <span class="avatar is-me" aria-hidden="true">{me.initials}</span>
         <span class="menu-item-text"
-          ><span class="menu-account-name" translate="no">{me.name}</span
+          ><span
+            class="menu-account-name"
+            translate="no"
+            use:tooltip={{ text: me.name, ifClipped: true }}>{me.name}</span
           >{#if me.secondary}<span class="menu-item-sub">{me.secondary}</span
             >{/if}</span
         >

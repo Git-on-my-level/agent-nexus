@@ -1,4 +1,6 @@
 <script>
+  import { tooltip } from "$lib/actions/tooltip.js";
+
   /**
    * "On this page": the document's H1–H3 as quiet tertiary links, unboxed,
    * with a scrollspy that marks the heading nearest the top of the viewport.
@@ -58,7 +60,7 @@
           class:is-active={activeId === heading.id}
           style={`padding-left: ${(heading.level - 1) * 0.75}rem;`}
           onclick={() => scrollTo(heading.id)}
-          title={heading.text}
+          use:tooltip={{ text: heading.text, ifClipped: true }}
         >
           {heading.text}
         </button>

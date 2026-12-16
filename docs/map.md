@@ -240,5 +240,5 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 887   | web-ui/src/lib/visualReports.js                           |
 | 884   | web-ui/src/lib/workSummary.js                             |
 | 829   | core/internal/primitives/card_leases.go                   |
-| 824   | web-ui/src/lib/components/reports/LiveReportPanel.svelte  |
+| 823   | web-ui/src/lib/components/reports/LiveReportPanel.svelte  |
 | 822   | web-ui/src/lib/components/onboarding/SpotlightTour.svelte |

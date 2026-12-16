@@ -6,6 +6,7 @@
   import CopyableId from "$lib/components/CopyableId.svelte";
   import CopyButton from "$lib/components/CopyButton.svelte";
   import Time from "$lib/time/Time.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   /**
    * The agent's identity as a key-value list with hairlines, and the two
@@ -100,13 +101,24 @@
     <div>
       {@render row("Handle")}
       <dd class="inline-flex min-w-0 items-center gap-0.5">
-        <span class="truncate" translate="no">@{agent.handle}</span>
+        <span
+          class="truncate"
+          translate="no"
+          use:tooltip={{ text: `@${agent.handle}`, ifClipped: true }}
+          >@{agent.handle}</span
+        >
         <CopyButton value={`@${agent.handle}`} label="Copy handle" iconOnly />
       </dd>
     </div>
     <div>
       {@render row("Host")}
-      <dd class="min-w-0 truncate">
+      <dd
+        class="min-w-0 truncate"
+        use:tooltip={{
+          text: hostHref ? host?.display_name || agent.host_slug : "",
+          ifClipped: true,
+        }}
+      >
         {#if hostHref}
           <a class="hover:underline" href={hostHref}
             >{host?.display_name || agent.host_slug}</a
@@ -119,7 +131,13 @@
     {#if host}
       <div>
         {@render row("Machine")}
-        <dd class="min-w-0 truncate text-secondary">
+        <dd
+          class="min-w-0 truncate text-secondary"
+          use:tooltip={{
+            text: `${host.os_user}@${host.hostname}`,
+            ifClipped: true,
+          }}
+        >
           {host.os_user}@{host.hostname}
         </dd>
       </div>

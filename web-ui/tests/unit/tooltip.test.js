@@ -69,6 +69,21 @@ describe("tooltip action", () => {
     expect(element.hasAttribute("data-tooltip")).toBe(false);
   });
 
+  it("opens a clipped-only tip just while the text is cut", () => {
+    const element = node();
+    let scroll = 200;
+    Object.defineProperty(element, "clientWidth", { value: 200 });
+    Object.defineProperty(element, "scrollWidth", { get: () => scroll });
+    tooltip(element, { text: "A title that fits", ifClipped: true });
+    element.dispatchEvent(new Event("focusin"));
+    expect(get(activeTooltip)).toBeNull();
+    expect(element.getAttribute("data-tooltip")).toBe("A title that fits");
+    element.dispatchEvent(new Event("focusout"));
+    scroll = 480;
+    element.dispatchEvent(new Event("focusin"));
+    expect(get(activeTooltip)?.text).toBe("A title that fits");
+  });
+
   it("closes on leave, on blur and on Escape", () => {
     const element = node();
     tooltip(element, "Last signal");

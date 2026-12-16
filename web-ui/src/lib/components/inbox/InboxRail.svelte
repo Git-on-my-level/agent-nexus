@@ -1,5 +1,6 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import { goto, preloadData } from "$app/navigation";
   import AppRail from "$lib/components/layout/AppRail.svelte";
   import WorkspaceSwitcher from "$lib/components/layout/WorkspaceSwitcher.svelte";
@@ -182,8 +183,13 @@
             data-open-workspace={store.scope}
           >
             <Icon name="arrowR" />
-            <span class="rail-item-label" translate="no"
-              >Open {openScoped.label}</span
+            <span
+              class="rail-item-label"
+              translate="no"
+              use:tooltip={{
+                text: `Open ${openScoped.label}`,
+                ifClipped: true,
+              }}>Open {openScoped.label}</span
             >
           </a>
         {/if}

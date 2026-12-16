@@ -1,7 +1,9 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
   import { tick } from "svelte";
-  import { LONG_SUBJECT, openProposal } from "$lib/inboxThreadModel.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
+  import { headline, headlineTip } from "$lib/headline.js";
+  import { openProposal } from "$lib/inboxThreadModel.js";
   import { decisionOptions } from "$lib/inboxDecisionModel.js";
   import {
     pinnedScrollTop,
@@ -22,6 +24,9 @@
   const row = $derived(store.selectedRow);
   const detail = $derived(store.detail);
   const proposal = $derived(openProposal(detail?.entries));
+  // A paragraph-long subject reads as its first sentence; the rest is one
+  // hover away and in the body.
+  const title = $derived(headline(row?.subject));
   // A cached (slow, starting) workspace: say why the thread takes a while.
   const slowWorkspace = $derived(
     Boolean(row) &&
@@ -165,13 +170,12 @@
       <div class="reading-col">
         <ThreadHeader {row} {now} variant="mobile" />
         <h1
-          class="thread-title"
-          class:is-long={(row.subject ?? "").length > LONG_SUBJECT}
-          title={(row.subject ?? "").length > LONG_SUBJECT
-            ? row.subject
-            : undefined}
+          class="thread-title clamp"
+          class:is-long={title.cut}
+          aria-label={title.cut ? title.full : undefined}
+          use:tooltip={headlineTip(title)}
         >
-          {row.subject}
+          {title.text}
         </h1>
         <ThreadHeader {row} {now} variant="status" />
         {#if detail}
