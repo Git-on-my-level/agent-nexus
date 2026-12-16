@@ -151,9 +151,11 @@ function show(node, text, delay) {
  * The text is also written to `data-tooltip`, which is what a test asserts
  * against now that there is no `title` to read.
  *
- * `use:tooltip={{ text, ifClipped: true }}` is for text that is its own tip:
- * a title or name that an ellipsis or line clamp may cut. It opens only while
- * the element is actually cut, so a title that fits never repeats itself.
+ * `use:tooltip={{ text, ifClipped }}` is for text that is its own tip: a
+ * title or name that an ellipsis, a line clamp or `headline()` may cut. With
+ * `ifClipped` it opens only while the element is actually cut, so a title
+ * that fits never repeats itself. Inside a link or button it never takes a
+ * tap: the tap opens what the label names, as it would with no tip.
  *
  * @param {HTMLElement} node
  * @param {string | { text?: string, ifClipped?: boolean }} param
@@ -161,8 +163,11 @@ function show(node, text, delay) {
 export function tooltip(node, param) {
   let current = "";
   let ifClipped = false;
+  /** The tip repeats the element's own text: a label, not a note on it. */
+  let ownText = false;
   const read = (next) => {
-    const spec = next && typeof next === "object" ? next : { text: next };
+    ownText = Boolean(next) && typeof next === "object";
+    const spec = ownText ? next : { text: next };
     current = String(spec.text ?? "").trim();
     ifClipped = Boolean(spec.ifClipped);
   };
@@ -209,7 +214,7 @@ export function tooltip(node, param) {
   const onDown = (event) => {
     clearHold();
     const touch = event.pointerType === "touch" || event.pointerType === "pen";
-    if (!touch || !say()) {
+    if (!touch || !say() || (ownText && insideForeignControl(node))) {
       pressed = false;
       revealTouch = false;
       if (!touch) hide(node, true);

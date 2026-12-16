@@ -84,6 +84,24 @@ describe("tooltip action", () => {
     expect(get(activeTooltip)?.text).toBe("A title that fits");
   });
 
+  it("lets a tap on a label inside a link open the link", () => {
+    const link = document.createElement("a");
+    link.href = "#card";
+    const label = node();
+    link.append(label);
+    document.body.append(link);
+    tooltip(label, { text: "A long card title", ifClipped: false });
+    const down = new PointerEvent("pointerdown", {
+      pointerType: "touch",
+      cancelable: true,
+      bubbles: true,
+    });
+    label.dispatchEvent(down);
+    vi.advanceTimersByTime(TOOLTIP_HOLD_MS);
+    expect(down.defaultPrevented).toBe(false);
+    expect(get(activeTooltip)).toBeNull();
+  });
+
   it("closes on leave, on blur and on Escape", () => {
     const element = node();
     tooltip(element, "Last signal");

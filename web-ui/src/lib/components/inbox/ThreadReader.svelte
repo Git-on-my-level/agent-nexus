@@ -1,4 +1,5 @@
 <script>
+  import HeadlineText from "$lib/components/ui/HeadlineText.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { tick } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
@@ -172,10 +173,9 @@
         <h1
           class="thread-title clamp"
           class:is-long={title.cut}
-          aria-label={title.cut ? title.full : undefined}
           use:tooltip={headlineTip(title)}
         >
-          {title.text}
+          <HeadlineText h={title} />
         </h1>
         <ThreadHeader {row} {now} variant="status" />
         {#if detail}

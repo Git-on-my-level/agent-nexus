@@ -1,4 +1,5 @@
 <script>
+  import HeadlineText from "$lib/components/ui/HeadlineText.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { headline, headlineTip } from "$lib/headline.js";
@@ -79,18 +80,19 @@
           type="button"
           use:tooltip={headlineTip(crumbTitle)}
           data-subject-ref={crumb.ref}
-          onclick={() => (store.drawer = true)}>{crumbTitle.text}</button
+          onclick={() => (store.drawer = true)}
+          ><HeadlineText h={crumbTitle} /></button
         >
       {:else if crumbHref}
         <a
           class="crumb-link is-initiative"
           href={crumbHref}
           title={crumb.ref}
-          data-subject-ref={crumb.ref}>{crumbTitle.text}</a
+          data-subject-ref={crumb.ref}><HeadlineText h={crumbTitle} /></a
         >
       {:else}
         <span class="crumb-link is-initiative" title={crumb.ref}
-          >{crumbTitle.text}</span
+          ><HeadlineText h={crumbTitle} /></span
         >
       {/if}
     {/if}
@@ -103,7 +105,7 @@
           text: `Split from ${parentTitle.full}`,
           ifClipped: !parentTitle.cut,
         }}
-        onclick={openParent}>Split from {parentTitle.text}</button
+        onclick={openParent}>Split from <HeadlineText h={parentTitle} /></button
       >
     {/if}
   </div>

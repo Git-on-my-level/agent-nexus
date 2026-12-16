@@ -9,6 +9,7 @@
    * card only arranges it. A loop that only links a series (no receipts
    * yet) passes its legacy metric line through `extra`.
    */
+  import HeadlineText from "$lib/components/ui/HeadlineText.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { headline, headlineTip } from "$lib/headline.js";
   import { formatMetricValue, formatSpan } from "$lib/brief.js";
@@ -99,7 +100,7 @@
           {href}
           class="clamp text-body font-medium leading-snug text-fg hover:text-accent-text"
           use:tooltip={headlineTip(heading)}
-          data-loop-title>{heading.text}</a
+          data-loop-title><HeadlineText h={heading} /></a
         >
       {:else}
         <p
@@ -107,7 +108,7 @@
           use:tooltip={headlineTip(heading)}
           data-loop-title
         >
-          {heading.text}
+          <HeadlineText h={heading} />
         </p>
       {/if}
       {#if loop?.reason}

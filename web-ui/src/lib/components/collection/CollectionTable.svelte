@@ -1,4 +1,5 @@
 <script>
+  import HeadlineText from "$lib/components/ui/HeadlineText.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { headline, headlineTip } from "$lib/headline.js";
   /**
@@ -243,7 +244,7 @@
                 class="flex items-center gap-1.5 text-meta font-medium text-fg"
                 data-watch-title
                 ><span class="clamp" use:tooltip={headlineTip(heading)}
-                  >{heading.text}</span
+                  ><HeadlineText h={heading} /></span
                 >{#if row.changed}<span
                     class="changed"
                     aria-label="changed since you last looked"

@@ -1,4 +1,5 @@
 <script>
+  import HeadlineText from "$lib/components/ui/HeadlineText.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { headline, headlineTip } from "$lib/headline.js";
   import SignalBadge from "./SignalBadge.svelte";
@@ -82,7 +83,7 @@
       class="clamp text-sm font-medium leading-snug text-primary"
       use:tooltip={headlineTip(heading)}
     >
-      {heading.text}
+      <HeadlineText h={heading} />
     </h3>
   </a>
   <div class="flex flex-wrap items-center gap-1.5 px-3 pb-2.5">

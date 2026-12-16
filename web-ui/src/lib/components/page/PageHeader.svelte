@@ -10,6 +10,7 @@
    * long one ends at a sentence or a whole word; the full text stays in the
    * tooltip and the accessible name. A short title is untouched.
    */
+  import HeadlineText from "$lib/components/ui/HeadlineText.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { headline, headlineTip } from "$lib/headline.js";
 
@@ -30,12 +31,8 @@
     {#if eyebrow}<div class="pg-header-eyebrow">{@render eyebrow()}</div>{/if}
     {#if title}
       <div class="pg-header-title-row">
-        <h1
-          class="pg-header-title clamp"
-          aria-label={heading.cut ? heading.full : undefined}
-          use:tooltip={headlineTip(heading)}
-        >
-          {heading.text}
+        <h1 class="pg-header-title clamp" use:tooltip={headlineTip(heading)}>
+          <HeadlineText h={heading} />
         </h1>
         {#if meta}<div class="min-w-0">{@render meta()}</div>{/if}
       </div>

@@ -230,7 +230,7 @@ test("a paragraph-long subject reads as its first sentence", async ({
     await page.goto(`${INBOX}/t-long`);
     // The accessible name keeps every word; the eye gets the first sentence.
     const title = threadHeading(page, subject);
-    await expect(title).toHaveText(lead);
+    await expect(title.locator("[aria-hidden='true']")).toHaveText(lead);
     await expect(title).toHaveAttribute("data-tooltip", subject);
     const { violations } = await auditLayout(page, { checks: ["clamp-bleed"] });
     expect(violations).toEqual([]);
