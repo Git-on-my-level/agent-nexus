@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func workCreateServer(t *testing.T, rows string) *httptest.Server {
+func workCreateServer(t *testing.T, rows string, boards ...string) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -20,6 +20,8 @@ func workCreateServer(t *testing.T, rows string) *httptest.Server {
 				t.Errorf("scan must be one bounded page of 200, got %s", r.URL.RawQuery)
 			}
 			fmt.Fprintf(w, `{"work":[%s]}`, rows)
+		case r.URL.Path == "/boards" && len(boards) > 0:
+			fmt.Fprintf(w, `{"boards":[%s]}`, boards[0])
 		case r.URL.Path == "/work" && r.Method == http.MethodPost:
 			fmt.Fprint(w, `{"work":{"ref":"card:new","title":"New"}}`)
 		default:
@@ -28,9 +30,9 @@ func workCreateServer(t *testing.T, rows string) *httptest.Server {
 	}))
 }
 
-func runWorkCreateForTest(t *testing.T, rows, title string) map[string]any {
+func runWorkCreateForTest(t *testing.T, rows, title string, boards ...string) map[string]any {
 	t.Helper()
-	server := workCreateServer(t, rows)
+	server := workCreateServer(t, rows, boards...)
 	t.Cleanup(server.Close)
 	a, out := dailyTestApp(t, server.URL)
 	file := filepath.Join(t.TempDir(), "work.json")
@@ -63,6 +65,27 @@ func TestWorkCreateWarningOverTarget(t *testing.T) {
 	}
 	if _, dup := codes["work_near_duplicate"]; dup {
 		t.Fatalf("unrelated title must not match: %#v", doc["warnings"])
+	}
+}
+
+// P7: the warning uses the workspace's configured initiative target from the
+// oldest active initiatives board, not a hardcoded 15.
+func TestWorkCreateWarningUsesConfiguredTarget(t *testing.T) {
+	rows := make([]string, 0, 6)
+	for i := 0; i < 6; i++ {
+		rows = append(rows, fmt.Sprintf(`{"ref":"card:w%d","title":"Initiative %c","phase":"ready","is_initiative":true}`, i, 'a'+i))
+	}
+	boards := `{"board":{"id":"b2","role":"initiatives","initiative_target":40,"created_at":"2026-02-01T00:00:00Z"}},` +
+		`{"board":{"id":"b1","role":"initiatives","initiative_target":5,"created_at":"2026-01-01T00:00:00Z"}},` +
+		`{"board":{"id":"b0","role":"initiatives","initiative_target":1,"created_at":"2025-01-01T00:00:00Z","archived_at":"2025-06-01T00:00:00Z"}}`
+	doc := runWorkCreateForTest(t, strings.Join(rows, ","), "Something unrelated entirely", boards)
+	if msg := warningCodes(doc)["work_over_target"]; !strings.Contains(msg, "6 open initiatives (target 5)") {
+		t.Fatalf("warnings=%#v", doc["warnings"])
+	}
+	// An unset target keeps the default of 15.
+	doc = runWorkCreateForTest(t, strings.Join(rows, ","), "Something unrelated entirely", `{"board":{"id":"b1","role":"initiatives","initiative_target":null,"created_at":"2026-01-01T00:00:00Z"}}`)
+	if _, over := warningCodes(doc)["work_over_target"]; over {
+		t.Fatalf("unset target must fall back to 15: %#v", doc["warnings"])
 	}
 }
 

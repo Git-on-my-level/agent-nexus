@@ -290,12 +290,12 @@ func (a *App) updateHarnessInvocation() bool {
 	if a.Getenv == nil {
 		return false
 	}
-	for _, key := range []string{"AGENTCTL_CALLER_HARNESS", "CLAUDECODE", "CODEX_THREAD_ID", "CURSOR_AGENT_COMPLETED_PATH", "HERMES_SESSION_ID"} {
+	for _, key := range []string{"AGENTCTL_CALLER_HARNESS", "CLAUDECODE", "CODEX_THREAD_ID", "CURSOR_AGENT_COMPLETED_PATH", "HERMES_SESSION_ID", "ANTIGRAVITY_AGENT", "T3CODE_THREAD_ID"} {
 		if strings.TrimSpace(a.Getenv(key)) != "" {
 			return true
 		}
 	}
-	if a.Getenv("CURSOR_AGENT") == "1" || strings.EqualFold(strings.TrimSpace(a.Getenv("HERMES_AGENT")), "true") || strings.EqualFold(strings.TrimSpace(a.Getenv("AI_AGENT")), "hermes-agent") {
+	if a.Getenv("CURSOR_AGENT") == "1" || a.Getenv("GEMINI_CLI") == "1" || strings.EqualFold(strings.TrimSpace(a.Getenv("HERMES_AGENT")), "true") || strings.EqualFold(strings.TrimSpace(a.Getenv("AI_AGENT")), "hermes-agent") {
 		return true
 	}
 	if strings.TrimSpace(a.Getenv("AGENTCTL_EXECUTION_ID")) != "" && strings.TrimSpace(a.Getenv("AGENTCTL_ADAPTER")) != "" {

@@ -180,3 +180,18 @@ func formatOrientInitiativeLine(heading string, item map[string]any) string {
 	}
 	return line + orientMeasure(item)
 }
+
+// activeOrientLoops drops finished loops: orient lists the loops still
+// running. The brief keeps recently finished ones for the web surface.
+func activeOrientLoops(loops []any) []any {
+	out := make([]any, 0, len(loops))
+	for _, raw := range loops {
+		row := asMap(raw)
+		switch strings.ToLower(firstNonEmpty(anyString(row["placement"]), anyString(row["state"]), anyString(row["status"]))) {
+		case "done", "cancelled", "canceled":
+			continue
+		}
+		out = append(out, raw)
+	}
+	return out
+}

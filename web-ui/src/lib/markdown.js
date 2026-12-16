@@ -190,6 +190,12 @@ marked.use({
       if (refChipsEnabled && linkDepth === 0 && text === href) {
         if (classifyWorkUrl(href)) return refPlaceholder(href);
       }
+      // An agent mention is not a destination a browser can open: show its
+      // label as a mention instead of broken link syntax.
+      if (/^mention:\/\//i.test(href)) {
+        const label = text.trim() || href.replace(/^mention:\/\//i, "");
+        return `<span class="md-mention">${attrValue(label.startsWith("@") ? label : `@${label}`)}</span>`;
+      }
       linkDepth += 1;
       try {
         const inner = token?.tokens

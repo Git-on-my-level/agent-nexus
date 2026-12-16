@@ -625,6 +625,10 @@
   color: var(--accent-text);
   text-underline-offset: 3px;
 }
+.nx .prose .md-mention {
+  color: var(--accent-text);
+  font-weight: 500;
+}
 .nx .prose blockquote {
   margin: 0 0 var(--space-8);
   padding-left: var(--space-12);
@@ -693,6 +697,10 @@
 }
 .nx .reader-note.is-error {
   color: var(--status-danger);
+}
+.nx .reader-note.is-moot {
+  padding-block: var(--space-10);
+  color: var(--status-warn);
 }
 .nx .reader-note .btn {
   margin-top: var(--space-10);

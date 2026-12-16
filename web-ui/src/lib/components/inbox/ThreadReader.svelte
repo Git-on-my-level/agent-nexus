@@ -4,6 +4,7 @@
   import { tick } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { headline, headlineTip } from "$lib/headline.js";
+  import { mootNotice } from "$lib/inboxMoot.js";
   import { openProposal } from "$lib/inboxThreadModel.js";
   import { decisionOptions } from "$lib/inboxDecisionModel.js";
   import {
@@ -28,6 +29,11 @@
   // A paragraph-long subject reads as its first sentence; the rest is one
   // hover away and in the body.
   const title = $derived(headline(row?.subject));
+  // An open proposal another decision may have answered: say why, and link
+  // the deciding note or ruling.
+  const moot = $derived(
+    row?.mailbox === "done" ? null : mootNotice(detail?.thread ?? row),
+  );
   // A cached (slow, starting) workspace: say why the thread takes a while.
   const slowWorkspace = $derived(
     Boolean(row) &&
@@ -178,6 +184,19 @@
           <HeadlineText h={title} />
         </h1>
         <ThreadHeader {row} {now} variant="status" />
+        {#if moot}
+          <p class="reader-note is-moot" role="note" data-possibly-moot>
+            <strong>Possibly moot:</strong>
+            {moot.reason}.
+            {#if moot.ref && links?.subject}
+              <a href={links.subject(moot.ref, row?.workspaceKey)}
+                >See {moot.label}</a
+              >
+            {:else if moot.ref}
+              <code>{moot.ref}</code>
+            {/if}
+          </p>
+        {/if}
         {#if detail}
           <ThreadTimeline {row} {detail} {now} bind:optionsEl />
         {:else if store.detailError}

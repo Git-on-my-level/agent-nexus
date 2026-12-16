@@ -134,24 +134,42 @@ func (s *Store) applyWatcherActionTx(ctx context.Context, tx *accessTx, askID, a
 	return finishCoreAskTx(ctx, tx, askID, actor, at)
 }
 
-func dismissOpenWatcherTx(ctx context.Context, tx *accessTx, m InboxMutation, st InboxThreadState, reason string) error {
+// withdrawOpenProposalTx closes the thread's still-open proposal when the
+// thread is resolved, so brief_asks, the derived inbox item and the thread
+// state agree that a Done thread is no longer an open ask. Watcher recovery
+// asks stay human-only (an agent's resolving reply leaves them open); access
+// requests keep their own grant/deny flow.
+func withdrawOpenProposalTx(ctx context.Context, tx *accessTx, m InboxMutation, st InboxThreadState, reason string, agentSkipsWatcher bool) error {
 	if st.OpenProposalEventID == "" {
 		return nil
 	}
-	var watcher bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE id=? AND actor_id='system' AND json_extract(payload_json,'$.payload.watcher_health_kind') IN ('recover','stop'))`, st.OpenProposalEventID).Scan(&watcher); err != nil {
-		return err
-	}
-	if !watcher {
+	var watcher, access, resolved bool
+	var requester string
+	err := tx.QueryRowContext(ctx, `SELECT
+		COALESCE(actor_id='system' AND json_extract(payload_json,'$.payload.watcher_health_kind') IN ('recover','stop'),0),
+		EXISTS(SELECT 1 FROM access_requests WHERE request_event_id=events.id),
+		EXISTS(SELECT 1 FROM human_attention_request_resolutions WHERE request_event_id=events.id),
+		COALESCE(trim(json_extract(payload_json,'$.payload.requester_actor_id')),'')
+		FROM events WHERE id=? AND type='human_attention_requested'`, st.OpenProposalEventID).Scan(&watcher, &access, &resolved, &requester)
+	if errors.Is(err, sql.ErrNoRows) || access || resolved {
 		return nil
 	}
-	if !m.ActorIsHuman {
-		return ErrForbidden
+	if err != nil {
+		return err
+	}
+	if watcher {
+		if !m.ActorIsHuman && agentSkipsWatcher {
+			return nil
+		}
+		if !m.ActorIsHuman {
+			return ErrForbidden
+		}
+		requester = "system"
 	}
 	if reason == "" {
 		reason = "Dismissed when the thread was resolved."
 	}
-	event, err := insertInboxEventTx(ctx, tx, m.ActorID, "human_attention_withdrawn", st.AnchorThreadID, st.ThreadID, "system", reason, []string{"event:" + st.OpenProposalEventID}, map[string]any{"reason": reason, "request_event_id": st.OpenProposalEventID, "requester_actor_id": "system", "withdrawn_by_actor_id": m.ActorID, "request_event_ref": "event:" + st.OpenProposalEventID, "inbox_item_id": st.OpenInboxItemID})
+	event, err := insertInboxEventTx(ctx, tx, m.ActorID, "human_attention_withdrawn", st.AnchorThreadID, st.ThreadID, "system", reason, []string{"event:" + st.OpenProposalEventID}, map[string]any{"reason": reason, "request_event_id": st.OpenProposalEventID, "requester_actor_id": requester, "withdrawn_by_actor_id": m.ActorID, "request_event_ref": "event:" + st.OpenProposalEventID, "inbox_item_id": st.OpenInboxItemID})
 	if err != nil {
 		return err
 	}

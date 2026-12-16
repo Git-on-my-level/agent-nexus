@@ -471,6 +471,9 @@ func (a *App) runOrient(ctx context.Context, args []string, cfg config.Resolved)
 	if brief == nil {
 		return nil, errnorm.Local("invalid_response", "brief response is not an object")
 	}
+	if loops, ok := brief["loops"].([]any); ok {
+		brief["loops"] = activeOrientLoops(loops)
+	}
 	// Resume-mode asks need a resident executor; say so when nothing on this
 	// host will deliver their answers. One bounded agent read, best effort.
 	var warnings []output.Warning

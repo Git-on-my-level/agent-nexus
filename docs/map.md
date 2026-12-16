@@ -34,7 +34,7 @@ Where things live. Generated; never hand-edited.
 | ------------------------------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | cli/cmd/anx                                | 2     | anx is the Agent Nexus command-line runtime for agents and automation                                                                                                                                                                                                 |
 | cli/cmd/anx-docs-gen                       | 2     | anx-docs-gen writes the CLI's runtime help markdown into docs/generated so the committed documentation stays in sync with the built command surface.                                                                                                                  |
-| cli/internal/app                           | 221   | Package app implements CLI commands.                                                                                                                                                                                                                                  |
+| cli/internal/app                           | 222   | Package app implements CLI commands.                                                                                                                                                                                                                                  |
 | cli/internal/authcli                       | 2     | Package authcli defines the result and payload types shared by the CLI's authentication and auth-admin commands (invites, principals, audit events, bootstrap status) so their handlers and output envelopes keep one shape.                                          |
 | cli/internal/bridge                        | 8     | Package bridge owns the single OS-user host service, local registration and migration state.                                                                                                                                                                          |
 | cli/internal/buildinfo                     | 1     | (undocumented)                                                                                                                                                                                                                                                        |
@@ -234,11 +234,11 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 959   | core/internal/server/stream_handlers.go                   |
 | 948   | core/internal/auth/store.go                               |
 | 926   | web-ui/scripts/qa-capture.mjs                             |
-| 912   | cli/internal/app/skills_sync.go                           |
 | 909   | cli/internal/app/host_bridge_install.go                   |
 | 908   | core/internal/primitives/watch_trends.go                  |
 | 887   | web-ui/src/lib/visualReports.js                           |
 | 884   | web-ui/src/lib/workSummary.js                             |
+| 854   | cli/internal/app/skills_sync.go                           |
 | 829   | core/internal/primitives/card_leases.go                   |
 | 823   | web-ui/src/lib/components/reports/LiveReportPanel.svelte  |
 | 822   | web-ui/src/lib/components/onboarding/SpotlightTour.svelte |

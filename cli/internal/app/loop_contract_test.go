@@ -199,7 +199,7 @@ func TestWarningsDocListsEveryWarning(t *testing.T) {
 			rows = append(rows, map[string]any{"ref": fmt.Sprintf("card:%d", i), "title": fmt.Sprintf("zz %d", i)})
 		}
 		return rows
-	}()) {
+	}(), defaultInitiativeTarget) {
 		messages[w.Code] = w.Message
 	}
 	for id, msg := range messages {

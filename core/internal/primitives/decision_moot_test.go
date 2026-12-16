@@ -257,3 +257,32 @@ func TestPrivateDecisionNoteDoesNotFlagPublicAsk(t *testing.T) {
 		t.Fatalf("owner lost the visible decision: %+v %v", flags, err)
 	}
 }
+
+// P3: on a card with several open asks, a decision note flags only the ask it
+// cites; unrelated asks sharing the card are not possibly_moot.
+func TestSubjectDecidedFlagsOnlyCitedAskOnSharedCard(t *testing.T) {
+	ctx, store, done, card := decisionMootFixture(t)
+	defer done()
+	ref := workString(card["ref"])
+	cited := fileDecisionMootAsk(t, ctx, store, ref)
+	unrelated := fileDecisionMootAsk(t, ctx, store, ref)
+	time.Sleep(5 * time.Millisecond)
+	idRef := "card:" + workString(card["id"])
+	if _, err := store.AppendEvent(ctx, "owner", map[string]any{
+		"type": "message_posted", "thread_id": workString(card["thread_id"]),
+		"refs":    []string{idRef, "event:" + workString(cited["id"])},
+		"payload": map[string]any{"kind": "card_message", "text": "Approved the budget", "subject_ref": idRef, "decided_by": "ada"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	flags, err := store.DecisionMoot(ctx, []DecisionMootCandidate{
+		{Key: "cited", AskID: workString(cited["id"]), SubjectRef: ref},
+		{Key: "unrelated", AskID: workString(unrelated["id"]), SubjectRef: ref},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !flags["cited"].Flagged || flags["unrelated"].Flagged {
+		t.Fatalf("flags = %+v, want only the cited ask", flags)
+	}
+}

@@ -70,6 +70,7 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 	}
 
 	var open []string
+	openCards := map[string][]string{}
 	unchanged := len(members) == 0
 	for ask := range priorIDs {
 		previous, err := loadWatcherRecoveryMembers(canonical, tx, ask)
@@ -81,6 +82,7 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 		}
 		open = append(open, ask)
 		for _, member := range previous {
+			openCards[ask] = append(openCards[ask], member.Card)
 			if active[member.Card] != ask {
 				unchanged = false
 				continue
@@ -123,6 +125,23 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 		}
 	}
 	if unchanged && len(open) <= 1 {
+		return nil
+	}
+	// One open ask already presenting exactly these loops stays: a member
+	// that cannot be shown (unreadable or untitled) must not withdraw and
+	// refile the same question on every tick.
+	if len(open) == 1 && len(visible) > 0 && sameRecoveryCards(openCards[open[0]], visible) {
+		for _, member := range visible {
+			if active[member.Card] == open[0] {
+				continue
+			}
+			if err := watcherWrite(ctx); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(canonical, `UPDATE watcher_health SET ask_id=? WHERE card_id=? AND recipient=?`, open[0], member.Card, recipient); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 	if err := watcherWrite(ctx); err != nil {
@@ -181,6 +200,22 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 		}
 	}
 	return nil
+}
+
+func sameRecoveryCards(cards []string, visible []watcherRecoveryMember) bool {
+	if len(cards) != len(visible) {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, card := range cards {
+		seen[card] = true
+	}
+	for _, member := range visible {
+		if !seen[member.Card] {
+			return false
+		}
+	}
+	return true
 }
 
 func watcherRecoveryLinks(ctx context.Context, tx *accessTx, recipient string) (map[string]string, error) {

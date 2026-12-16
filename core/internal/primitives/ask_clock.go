@@ -15,7 +15,14 @@ const askExpiryPage = 50
 type automaticAsk struct {
 	id, inbox, thread, subject, requester, recipient string
 	payload                                          map[string]any
+	// threadResolved: the ask's inbox thread was already resolved while the
+	// ask stayed open (a pre-fix resolve). The clock retires it quietly.
+	threadResolved bool
 }
+
+// askThreadResolvedSQL is true when the ask's inbox thread is already done.
+const askThreadResolvedSQL = `EXISTS(SELECT 1 FROM inbox_thread_entries en JOIN inbox_thread_state st ON st.thread_id=en.thread_id
+	WHERE en.event_id=a.ask_id AND (st.resolved_at<>'' OR st.mailbox='done'))`
 
 func askHasChoice(payload map[string]any, choice string) bool {
 	options, err := normalizeStringSlice(payload["response_proposals"])
@@ -40,7 +47,7 @@ func askDefault(payload map[string]any) string {
 func (s *Store) ExpireDueAsks(ctx context.Context, now time.Time) error {
 	ctx = CanonicalMaintenanceContext(ctx)
 	return s.db.WriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT a.ask_id,a.inbox_item_id,COALESCE(e.thread_id,''),a.subject_ref,a.requester,a.recipient,e.payload_json
+		rows, err := tx.QueryContext(ctx, `SELECT a.ask_id,a.inbox_item_id,COALESCE(e.thread_id,''),a.subject_ref,a.requester,a.recipient,e.payload_json,`+askThreadResolvedSQL+`
 			FROM brief_asks a INDEXED BY idx_brief_asks_expiry
 			CROSS JOIN events e ON e.id=a.ask_id
 			WHERE a.decide_by<? AND a.state='open' AND a.kind='ask'
@@ -54,7 +61,7 @@ func (s *Store) ExpireDueAsks(ctx context.Context, now time.Time) error {
 		for rows.Next() {
 			var a automaticAsk
 			var raw string
-			if err = rows.Scan(&a.id, &a.inbox, &a.thread, &a.subject, &a.requester, &a.recipient, &raw); err != nil {
+			if err = rows.Scan(&a.id, &a.inbox, &a.thread, &a.subject, &a.requester, &a.recipient, &raw, &a.threadResolved); err != nil {
 				rows.Close()
 				return err
 			}
@@ -72,6 +79,9 @@ func (s *Store) ExpireDueAsks(ctx context.Context, now time.Time) error {
 		}
 		for _, a := range asks {
 			choice := askDefault(a.payload)
+			if a.threadResolved {
+				choice = ""
+			}
 			if _, err = s.resolveAutomaticAskTx(ctx, tx, a, actors.SystemActorID, choice, "default"); err != nil {
 				return err
 			}
@@ -95,6 +105,15 @@ func (s *Store) resolveAutomaticAskTx(ctx context.Context, tx *accessTx, ask aut
 	payload := map[string]any{"request_event_id": ask.id, "request_event_ref": "event:" + ask.id, "requester_actor_id": requester}
 	if answer == "" {
 		payload["reason"], payload["withdrawn_by_actor_id"] = askLapseReason, actor
+		if ask.threadResolved {
+			// Never reopen or re-resolve a thread someone already settled:
+			// detach the stale proposal so the resolution trigger leaves the
+			// thread's state, resolver and mailbox untouched.
+			payload["reason"], summary = "thread_resolved", "Ask retired: its thread was already resolved"
+			if _, err := tx.ExecContext(ctx, `UPDATE inbox_thread_state SET open_proposal_event_id='',open_inbox_item_id='' WHERE open_proposal_event_id=?`, ask.id); err != nil {
+				return nil, err
+			}
+		}
 	} else {
 		eventType, resolution, summary = "human_attention_responded", "answered", "Answer recorded: "+answer
 		refs = append(refs, ask.inbox)
@@ -130,9 +149,14 @@ func (s *Store) resolveAutomaticAskTx(ctx context.Context, tx *accessTx, ask aut
 		if _, err = tx.ExecContext(ctx, `UPDATE brief_asks SET answer_basis=?,answer_for=? WHERE ask_id=?`, basis, stripActor(ask.recipient), ask.id); err != nil {
 			return nil, err
 		}
+		// Like a human answer: close the thread at once when nobody will
+		// wake or pick the answer up, instead of leaving it stuck waiting.
+		if _, err = recordAnswerDispositionTx(ctx, tx, ask.id, anyStringValue(prepared.Body["id"]), actor, anyStringValue(prepared.Body["ts"]), time.Now().UTC()); err != nil {
+			return nil, err
+		}
 	}
 
-	if requester != "" && requester != actors.SystemActorID && (answer == "" || ask.payload["delivery"] != "none") {
+	if requester != "" && requester != actors.SystemActorID && !ask.threadResolved && (answer == "" || ask.payload["delivery"] != "none") {
 		notify := map[string]any{"requested": true, "target_actor_id": requester, "thread_id": ask.thread, "subject_ref": ask.subject}
 		if err = queueHumanAttentionAnswerWakeBatchTx(ctx, tx, ask.id, prepared.Body, notify); err != nil {
 			return nil, err
