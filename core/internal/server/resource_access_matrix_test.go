@@ -482,6 +482,8 @@ func privacyWritePayload(t *testing.T, path, actor, board, card, thread, doc, ev
 		return map[string]any{"actor_id": actor, "event": map[string]any{"type": "message_posted", "thread_id": thread, "refs": refs, "payload": map[string]any{"text": "attempt"}}}
 	case "/asks/{ask_id}/retire":
 		return map[string]any{"request_key": "private-retirement", "reason": "stale", "evidence": refs}
+	case "/asks/retire":
+		return map[string]any{"subject_key": "matrix:private", "request_key": "private-key-retirement", "reason": "stale", "evidence": refs}
 	case "/ask-policy":
 		return map[string]any{"base_version": 0, "rules": map[string]any{"schema": 1}, "notes_md": "See card:" + card}
 	case "/ask-policy/propose":

@@ -1,5 +1,30 @@
 # Architectural decisions
 
+## 2026-12-16 — Subject keys, approval asks with a CEO brief, and honest follow-through
+
+Three changes close the loop between asks and the things they decide.
+`subject_key` (`namespace:value`, such as `github:pr:owner/repo#119`) names
+what is being decided, separately from `subject_ref`, the card that gives
+strategic context. Core keeps one open ask per key (a refile returns it,
+`deduplicated_by: subject_key`; `supersedes` revises it), flags a keyed ask
+`possibly_moot` only when a decision note cites its key or the ask itself, and
+lets adapters close every open ask about a key with `POST /asks/retire`
+(`anx ask retire --subject-key`), which reuses the audited stale-retirement
+path and succeeds idempotently when nothing is open. The key is indexed by a
+partial expression index on events (migration 179), so dedupe and retirement
+are one seek. Second, `kind: approval` (`anx ask --approval`) is a first-class
+binary ask: a single recommended action is paired with "Decline — hold this"
+instead of being filed as a tell, so callers never invent placeholder
+alternatives. The CEO-brief rules `placeholder_brief` (boilerplate such as "No
+rationale was supplied.") and `approval_brief_incomplete` (an approval without
+situation and impact) enforce by default with HTTP 422, unlike the quality
+rules, because an ask the reader cannot act on costs more than a rejected
+filing; `--force --reason`, waivers, `lint.mode: off` and `ANX_ASK_LINT` still
+override. Third, the Inbox says before the click, above the options, when the
+owning agent is offline or answer-only: the answer is recorded but no live
+agent will follow through now. No forge webhook receiver ships with this:
+external adapters call the key endpoints, and the primitive comes first.
+
 ## 2026-12-09 — Ruling lifecycle: topic superseding and ops-agent withdraw
 
 Confirming an operating ruling as active supersedes the other unconfirmed

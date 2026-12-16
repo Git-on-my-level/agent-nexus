@@ -28,6 +28,16 @@ Four deterministic rules check whether a stranger could answer the ask from the 
 
 `lint.quality` sets their base level. It warns when omitted, matching the baseline lint, so existing agents never meet a new HTTP 422. A workspace opts in with `"lint": {"quality": "enforce"}` to reject such asks with 422, or silences them with `off`. Per-rule levels in `lint.rules`, `enforce_after`, waivers and `ANX_ASK_LINT` still apply. While `lint.quality` is `enforce`, a missing review link is enforced too unless `lint.rules.review_link_required` or `ANX_ASK_REVIEW_LINKS` says otherwise. Lowering `lint.quality` or turning off `ask.provenance` is a relaxing change and needs a direct human decision.
 
+## CEO-brief rules
+
+An ask is a report to a reader who has not followed the work, so it must ramp them up before it asks. Two rules enforce that by default with HTTP 422 (base level enforce unless `lint.mode` is `off`; per-rule levels, `enforce_after`, waivers and `ANX_ASK_LINT` still apply). `placeholder_brief` rejects boilerplate standing in for a brief: generated filler such as "No rationale was supplied." or "No default action was specified.", a field holding only `TBD`, `N/A` or `<context>`, or a bare "Proceed with the request" with neither a reason nor a situation. `approval_brief_incomplete` rejects an approval (`kind: approval`, `anx ask --approval`) without situation and impact. Both name the missing facts in the error. `--force --reason` (`authoring_override_reason`) and `--waive code=reason` override them.
+
+An approval may name only the action to approve: core adds the option "Decline — hold this" instead of filing it as a tell, so callers never invent a placeholder alternative.
+
+## Subject keys
+
+`subject_key` (`--subject-key`) names what is being decided — `github:pr:owner/repo#119`, `multica:SCA-9426`, `loop:loop-audit` — separately from `subject_ref`, the card that gives strategic context. A key is `namespace:value` without spaces, exact and case-sensitive. While an ask with a key is open, filing another with the same key returns the open ask (`deduplicated_by: subject_key`) whatever its title, card or requester; `--supersedes` revises it. A decision note that cites the key as a ref (`anx note <card> --decided-by <human> --ref <key>`) or cites the ask marks that ask possibly moot; a decision that cites neither never flags a keyed ask, even when it is the card's only open ask. External adapters close asks by key with `POST /asks/retire` (`anx ask retire --subject-key <key> --reason <text> --evidence <ref>`): every open ask with the key is retired as stale, and nothing open is a success.
+
 Agents record provenance with `--checked-source "ref=note"` (repeatable, at most 16), `--missing-context "<what you could not see>"` and `--category human_decision|ops_hygiene`, or the matching `checked_sources`, `missing_context` and `category` fields. Decide projects them with the ask.
 
 ## Propose and test a matcher

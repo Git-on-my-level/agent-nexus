@@ -34,7 +34,14 @@ var Codes = []string{
 	"too_many_alternatives", "possible_duplicate", "duplicate_other_requester",
 	"recently_skipped", "already_ruled", "batchable",
 	"external_without_link", "circular_recommendation", "vague_plural", "unchecked_sources",
+	"placeholder_brief", "approval_brief_incomplete",
 }
+
+// BriefCodes are the CEO-brief rules: boilerplate in place of a brief, and an
+// approval ask without the situation and impact a reader needs to approve
+// it. They enforce by default (HTTP 422) unless lint.mode is off; per-rule
+// overrides, waivers, enforce_after and ANX_ASK_LINT still apply.
+var BriefCodes = []string{"placeholder_brief", "approval_brief_incomplete"}
 
 // QualityCodes are the deterministic stranger-test rules. Their base level is
 // lint.quality, which warns when omitted. Per-rule overrides, enforce_after and
@@ -262,10 +269,14 @@ func (l Lint) QualityBase() Level {
 }
 
 // RuleBase is the level a code inherits before its per-rule override.
-// Quality codes inherit QualityBase; every other code inherits Mode.
+// Quality codes inherit QualityBase, brief codes enforce unless lint is off,
+// and every other code inherits Mode.
 func (l Lint) RuleBase(code string) Level {
 	if slices.Contains(QualityCodes, code) {
 		return l.QualityBase()
+	}
+	if slices.Contains(BriefCodes, code) && l.Mode != Off {
+		return Enforce
 	}
 	return l.Mode
 }

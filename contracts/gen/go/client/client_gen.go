@@ -574,6 +574,15 @@ var CommandRegistry = []CommandSpec{
 		Adjacent:   []string{"asks.batch.create", "asks.lint", "asks.presentation.get", "asks.resolve", "asks.revise", "asks.triage"},
 	},
 	{
+		CommandID: "asks.retire_by_subject_key",
+		CLIPath:   "",
+		Method:    "POST",
+		Path:      "/asks/retire",
+		InputMode: "json-body",
+		Stability: "beta",
+		Concepts:  []string{"inbox", "write"},
+	},
+	{
 		CommandID:  "asks.revise",
 		CLIPath:    "ask revise",
 		Group:      "ask",
@@ -4051,6 +4060,10 @@ func (c *Client) AsksResolve(ctx context.Context, pathParams map[string]string, 
 
 func (c *Client) AsksRetire(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {
 	return c.Invoke(ctx, "asks.retire", pathParams, opts)
+}
+
+func (c *Client) AsksRetireBySubjectKey(ctx context.Context, opts RequestOptions) (*http.Response, []byte, error) {
+	return c.Invoke(ctx, "asks.retire_by_subject_key", nil, opts)
 }
 
 func (c *Client) AsksRevise(ctx context.Context, pathParams map[string]string, opts RequestOptions) (*http.Response, []byte, error) {

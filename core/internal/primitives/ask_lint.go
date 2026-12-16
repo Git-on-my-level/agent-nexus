@@ -85,6 +85,15 @@ func readAskLintPayload(payload map[string]any, now time.Time) (asklint.Ask, err
 	}
 	rec := asMapValue(payload["recommendation"])
 	a.Recommendation = anyStringValue(rec["action"])
+	a.Impact, a.Why, a.Approval = get("impact"), strings.TrimSpace(anyStringValue(rec["why"])), kind == "approval"
+	if reason := get("authoring_override_reason"); strict && validAskLintReason(reason, 10) {
+		// --force --reason is the recorded escape hatch for the brief rules.
+		for _, code := range askpolicy.BriefCodes {
+			if !slices.ContainsFunc(a.Waivers, func(w asklint.Waiver) bool { return w.Code == code }) {
+				a.Waivers = append(a.Waivers, asklint.Waiver{Code: code, Reason: reason})
+			}
+		}
+	}
 	text := []string{get("situation"), get("impact"), a.Recommendation, anyStringValue(rec["why"]), get("if_no_answer")}
 	if alternatives, ok := payload["alternatives"].([]any); ok {
 		a.Alternatives = len(alternatives)

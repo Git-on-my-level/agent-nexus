@@ -35,6 +35,8 @@ type humanAttentionFileFrontmatter struct {
 	CoverageHint        string            `yaml:"coverage_hint"`
 	Severity            string            `yaml:"severity"`
 	Kind                string            `yaml:"kind"`
+	SubjectKey          string            `yaml:"subject_key"`
+	Approval            bool              `yaml:"approval"`
 }
 
 func splitHumanAttentionMarkdown(content string) (yamlSource string, body string, err error) {
@@ -107,7 +109,7 @@ func (a *App) loadHumanAttentionFromMarkdownFile(path string, expectedKind strin
 	if fm.Title == "" {
 		fm.fileViolations = append(fm.fileViolations, "title is required in the frontmatter")
 	}
-	if fm.Kind != "" && !strings.EqualFold(fm.Kind, expectedKind) {
+	if fm.Kind != "" && !strings.EqualFold(fm.Kind, expectedKind) && !(strings.EqualFold(fm.Kind, "approval") && expectedKind == "ask") {
 		fm.fileViolations = append(fm.fileViolations, fmt.Sprintf("kind %q does not match anx %s", fm.Kind, expectedKind))
 	}
 

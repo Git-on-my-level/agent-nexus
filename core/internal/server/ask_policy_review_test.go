@@ -78,7 +78,8 @@ func TestAskPolicyHTTPDecidesWithRedactedEvidence(t *testing.T) {
 
 func TestAskApprovalUsesCanonicalInboxID(t *testing.T) {
 	f := newAskPolicyFixture(t)
-	event := f.ask(f.agent, "Approve the rollout window?", map[string]any{"kind": "approval", "request_id": "release-approval"})
+	event := f.ask(f.agent, "Approve the rollout window?", map[string]any{"kind": "approval", "request_id": "release-approval",
+		"situation": "The release window opens tonight.", "impact": "Customers see the new billing page tomorrow."})
 	out := f.request(t, f.agent, "POST", "/events", map[string]any{"event": event}, 201)
 	askID := anyString(nestedPolicyMap(out, "event")["id"])
 	want := primitives.HumanAttentionInboxItemID("ask", f.thread, "release-approval", askID)

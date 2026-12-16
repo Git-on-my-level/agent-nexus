@@ -129,6 +129,7 @@ func preflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 			"recommend": {kind: preflightFlagString}, "alt": {kind: preflightFlagString},
 			"top-level": {kind: preflightFlagBool}, "under": {kind: preflightFlagString},
 			"from-file": {kind: preflightFlagString}, "subject-ref": {kind: preflightFlagString},
+			"subject-key": {kind: preflightFlagString}, "approval": {kind: preflightFlagBool},
 			"thread-id": {kind: preflightFlagString}, "ref": {kind: preflightFlagString},
 			"body": {kind: preflightFlagString}, "body-file": {kind: preflightFlagString},
 			"title": {kind: preflightFlagString}, "request-id": {kind: preflightFlagString},

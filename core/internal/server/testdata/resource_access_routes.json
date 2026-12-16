@@ -187,6 +187,11 @@
     "policy": "reference-write"
   },
   {
+    "method": "POST",
+    "path": "/asks/retire",
+    "policy": "reference-write"
+  },
+  {
     "method": "GET",
     "path": "/asks/{ask_id}",
     "policy": "record"

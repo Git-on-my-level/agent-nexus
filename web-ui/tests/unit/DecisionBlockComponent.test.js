@@ -240,6 +240,43 @@ describe("DecisionBlock", () => {
     store.dispose();
   });
 
+  it("says before the click when no live agent will follow through", () => {
+    const ask = {
+      id: "ask-o",
+      kind: "proposal",
+      status: "open",
+      title: "Merge?",
+      inbox_item_id: "i-o",
+      actor: { id: "actor:claude", display: "claude", kind: "agent" },
+      proposals: [{ label: "Merge", recommended: true }, { label: "Hold" }],
+    };
+    const offline = mount(ask, {
+      props: { owner: { ...claude, wake_state: "offline" } },
+    }).view;
+    const note = offline.container.querySelector(
+      '[data-follow-through="offline"]',
+    );
+    expect(note.textContent).toContain(
+      "No live agent connected — answering records your decision only",
+    );
+    // The notice sits above the buttons, so it is read before the pick.
+    const options = offline.container.querySelector(".decision-options");
+    expect(
+      note.compareDocumentPosition(options) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    cleanup();
+    const later = mount(ask, {
+      props: { owner: { ...claude, wake_state: "answer_only" } },
+    }).view;
+    expect(
+      later.container.querySelector('[data-follow-through="answer_only"]')
+        .textContent,
+    ).toContain("claude reads it on its next check-in");
+    cleanup();
+    const live = mount(ask, { props: { owner: claude } }).view;
+    expect(live.container.querySelector("[data-follow-through]")).toBeNull();
+  });
+
   it("falls back to legacy proposals", () => {
     const { view } = mount({
       id: "ask-l",

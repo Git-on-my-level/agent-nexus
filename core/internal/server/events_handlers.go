@@ -293,6 +293,9 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 			existing, loadErr := opts.primitiveStore.GetEvent(r.Context(), duplicate.AskID)
 			if loadErr == nil {
 				body := map[string]any{"event": existing, "deduplicated": true}
+				if duplicate.SubjectKey != "" {
+					body["deduplicated_by"] = "subject_key"
+				}
 				if duplicate.ResponseEventID != "" {
 					if response, responseErr := opts.primitiveStore.GetEvent(r.Context(), duplicate.ResponseEventID); responseErr == nil {
 						body["response"] = response

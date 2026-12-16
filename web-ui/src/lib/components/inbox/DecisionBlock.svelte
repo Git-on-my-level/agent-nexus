@@ -3,6 +3,7 @@
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
   import HostTag from "$lib/components/page/HostTag.svelte";
   import { parseAgentIdentity } from "$lib/agentIdentity.js";
+  import { followThroughNotice } from "$lib/inboxFollowThrough.js";
   import {
     decisionNote,
     draftExcerpt,
@@ -53,6 +54,7 @@
    *   showHost?: boolean,
    *   subject?: string,
    *   peers?: Map<string, string> | null,
+   *   owner?: any,
    * }}
    */
   let {
@@ -69,6 +71,8 @@
     subject = "",
     /** Host labels from `compactHostLabels`, so bylines stay distinct. */
     peers = null,
+    /** The thread's owning agent, whose presence decides follow-through. */
+    owner = null,
   } = $props();
 
   const who = $derived(parseAgentIdentity(entry.actor ?? {}));
@@ -93,6 +97,10 @@
         : -1,
   );
   const sealing = $derived(store.justPicked === entry.id);
+  // Before the click, say when no live agent will act on the answer.
+  const followThrough = $derived(
+    open ? followThroughNotice(entry, owner) : null,
+  );
   const banner = $derived(
     store.banner?.key === rowKey && store.banner?.proposalId === entry.id
       ? store.banner
@@ -241,6 +249,18 @@
     {#if open && core && options.length}
       <p class="decision-core-hint" data-core-action-hint>
         <Icon name="check" /><span>Executed directly — moves to Done</span>
+      </p>
+    {/if}
+    {#if followThrough && options.length}
+      <p
+        class="decision-follow-through"
+        class:is-warn={followThrough.tone === "warn"}
+        role="note"
+        data-follow-through={followThrough.state}
+      >
+        <Icon name={followThrough.state === "offline" ? "plug" : "info"} /><span
+          >{followThrough.text}</span
+        >
       </p>
     {/if}
     {#if options.length}

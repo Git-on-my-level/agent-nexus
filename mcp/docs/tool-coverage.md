@@ -2,7 +2,7 @@
 
 Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_policy.yaml`.
 
-- Command count: 295
+- Command count: 296
 - Contract version: 0.6.0
 - OpenAPI version: 3.1.0
 
@@ -17,7 +17,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | agents | 4 |
 | artifacts | 10 |
 | ask | 7 |
-| asks | 4 |
+| asks | 5 |
 | attention | 2 |
 | auth | 23 |
 | boards | 13 |
@@ -70,7 +70,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | gated_sensitive | 11 |
 | unsupported_bootstrap_auth | 9 |
 | unsupported_interactive | 14 |
-| unsupported_other | 35 |
+| unsupported_other | 36 |
 | unsupported_shell_shaped | 27 |
 | unsupported_streaming | 6 |
 
@@ -82,7 +82,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | hosted default | 59 | explicit read-only private-app allowlist |
 | gated | 44 | requires explicit admin/sensitive policy scope |
 | adapted | 0 | provider compatibility adapters |
-| unsupported | 91 | not represented as direct MCP tools in v1 |
+| unsupported | 92 | not represented as direct MCP tools in v1 |
 
 ## Command Inventory
 
@@ -135,6 +135,7 @@ Generated from `contracts/gen/meta/commands.json` and `mcp/policy/default_tool_p
 | asks.presentation.get | ask | GET | /asks/{ask_id}/presentation | exposed_read | Scoped point read of ask presentation and concurrency token. |
 | asks.resolve | ask | POST | /asks/{ask_id}/resolve | gated_admin | answers under a ruling require a live grant |
 | asks.retire | ask | POST | /asks/{ask_id}/retire | exposed_write | Current curator authorization, resource visibility, atomic withdrawal or fenced undo, and replay. |
+| asks.retire_by_subject_key | asks | POST | /asks/retire | unsupported_other | Bulk retirement by subject_key is for external adapters through the CLI and HTTP API; MCP exposure requires separate qualification |
 | asks.revise | ask | POST | /asks/{ask_id}/revise | exposed_write | Strict presentation allowlist, current curator authorization, concurrency and atomic replay. |
 | asks.stream | asks | GET | /stream/asks/{ask_id} | unsupported_streaming | SSE stream needs a bounded read adapter before MCP exposure |
 | asks.subscribe | asks | POST | /asks/{ask_id}/subscriptions | unsupported_other | Ask delivery is available through the CLI and HTTP API; MCP exposure requires separate qualification |

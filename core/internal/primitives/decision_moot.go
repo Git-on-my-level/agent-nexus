@@ -14,8 +14,8 @@ import (
 // are evidence on PossiblyMoot, never a close.
 const (
 	// subjectDecidedCode: the ask's subject card has a human decision note
-	// (anx note --decided-by) newer than the ask that cites the ask, or the
-	// ask is the card's only open ask.
+	// (anx note --decided-by) newer than the ask that cites the ask or its
+	// subject_key, or the unkeyed ask is the card's only open ask.
 	subjectDecidedCode = "subject_decided"
 	// linkedRulingCode: an active ruling whose source is this ask's event
 	// was decided after the ask was filed.
@@ -110,11 +110,16 @@ type cardDecisionNote struct {
 }
 
 // concerns reports whether a card's decision note can be about ask: it cites
-// the ask (event or inbox thread ref, by id or handle) or the ask is the
-// card's only open ask. An unrelated decision on a shared card, or on a
-// catch-all card full of asks, never flags its other asks.
+// the ask (event or inbox thread ref, by id or handle) or the ask's
+// subject_key, or the ask carries no key and is the card's only open ask. A
+// keyed ask names the thing it decides, so a card-level decision is about it
+// only when the note cites that thing. An unrelated decision on a shared
+// card, or on a catch-all card full of asks, never flags its other asks.
 func (n cardDecisionNote) concerns(ask decisionMootAsk) bool {
-	if n.soleAsk {
+	if ask.subjectKey != "" && n.refs[ask.subjectKey] {
+		return true
+	}
+	if n.soleAsk && ask.subjectKey == "" {
 		return true
 	}
 	for _, spelling := range []string{ask.id, ask.handle} {
@@ -126,8 +131,8 @@ func (n cardDecisionNote) concerns(ask decisionMootAsk) bool {
 }
 
 type decisionMootAsk struct {
-	id, handle string
-	at         time.Time
+	id, handle, subjectKey string
+	at                     time.Time
 }
 
 type linkedRulingFact struct {
@@ -143,7 +148,8 @@ func (s *Store) decisionMootAskTimes(ctx context.Context, ids []string) (map[str
 		return out, nil
 	}
 	raw, _ := json.Marshal(ids)
-	rows, err := s.db.QueryContext(ctx, `SELECT j.value, e.id, COALESCE(e.handle,''), e.ts FROM json_each(?) j
+	rows, err := s.db.QueryContext(ctx, `SELECT j.value, e.id, COALESCE(e.handle,''), e.ts,
+		COALESCE(json_extract(e.payload_json,'$.payload.subject_key'),'') FROM json_each(?) j
 		JOIN events e ON e.id=j.value OR e.handle=j.value
 		WHERE e.type='human_attention_requested'`, string(raw))
 	if err != nil {
@@ -151,15 +157,15 @@ func (s *Store) decisionMootAskTimes(ctx context.Context, ids []string) (map[str
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var spelling, id, handle, ts string
-		if err = rows.Scan(&spelling, &id, &handle, &ts); err != nil {
+		var spelling, id, handle, ts, key string
+		if err = rows.Scan(&spelling, &id, &handle, &ts, &key); err != nil {
 			return nil, err
 		}
 		if prior, seen := out[spelling]; seen && prior.id == spelling {
 			continue // an exact id wins over a handle spelled the same
 		}
 		if at, ok := parseMootTime(ts); ok {
-			out[spelling] = decisionMootAsk{id: id, handle: handle, at: at}
+			out[spelling] = decisionMootAsk{id: id, handle: handle, subjectKey: strings.TrimSpace(key), at: at}
 		}
 	}
 	return out, rows.Err()

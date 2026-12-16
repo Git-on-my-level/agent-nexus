@@ -4,7 +4,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Commands: `295`
+- Commands: `296`
 
 ## `access.index.status`
 
@@ -601,6 +601,18 @@ Generated from `contracts/anx-openapi.yaml`.
 - Error codes: `auth_required`, `forbidden`, `not_found`, `invalid_request`, `conflict`
 - Output: Returns AskRetirementResult.
 - Agent notes: Supply reason and evidence to retire. Undo uses if_retirement from anx await or the retirement result. Preserve request_key after an uncertain result.
+
+## `asks.retire_by_subject_key`
+
+- HTTP: `POST /asks/retire`
+- Stability: `beta`
+- Surface: `canonical`
+- Input mode: `json-body`
+- Why: Close stale asks about an externally settled subject in one idempotent call.
+- Concepts: `inbox`, `write`
+- Error codes: `auth_required`, `forbidden`, `invalid_request`, `conflict`
+- Output: Returns AskSubjectKeyRetirementResult.
+- Agent notes: CLI is anx ask retire --subject-key KEY --reason TEXT --evidence REF. Preserve request_key after an uncertain result.
 
 ## `asks.revise`
 

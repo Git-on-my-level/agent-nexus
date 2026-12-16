@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "route_count": 274,
+  "route_count": 275,
   "routes": [
     {
       "method": "GET",
@@ -215,6 +215,11 @@
     {
       "method": "POST",
       "path": "/asks/batch",
+      "access_class": "workspace_business_surface"
+    },
+    {
+      "method": "POST",
+      "path": "/asks/retire",
       "access_class": "workspace_business_surface"
     },
     {

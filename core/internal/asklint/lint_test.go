@@ -63,6 +63,8 @@ func TestRuleCatalog(t *testing.T) {
 		{"circular_recommendation", func(a *Ask, _ *Facts) { a.Recommendation = "Decide what you approve" }},
 		{"vague_plural", func(a *Ask, _ *Facts) { a.ReaderText = "Approve the two payments." }},
 		{"unchecked_sources", func(a *Ask, _ *Facts) { a.Subject = "card:budget" }},
+		{"placeholder_brief", func(a *Ask, _ *Facts) { a.Why = "No rationale was supplied." }},
+		{"approval_brief_incomplete", func(a *Ask, _ *Facts) { a.Approval = true }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.code, func(t *testing.T) {

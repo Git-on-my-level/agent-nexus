@@ -102,6 +102,7 @@ export declare class AnxClient {
     asksPresentationGet(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     asksResolve(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     asksRetire(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
+    asksRetireBySubjectKey(options?: RequestOptions): Promise<InvokeResult>;
     asksRevise(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     asksStream(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;
     asksSubscribe(pathParams: Record<string, string>, options?: RequestOptions): Promise<InvokeResult>;

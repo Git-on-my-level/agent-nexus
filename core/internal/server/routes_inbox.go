@@ -28,6 +28,9 @@ func registerInboxRoutes(registerRoute, registerStreamRoute func(string, routeAc
 		if len(parts) == 1 && parts[0] == "batch" && r.Method == http.MethodPost {
 			return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, supported: true}
 		}
+		if len(parts) == 1 && parts[0] == "retire" && r.Method == http.MethodPost {
+			return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, mutation: routeMutationBusiness, supported: true}
+		}
 		if len(parts) == 1 && parts[0] != "" && r.Method == http.MethodGet {
 			return routeAccessRequirement{bucket: routeAccessWorkspaceBusiness, supported: true}
 		}
@@ -40,6 +43,10 @@ func registerInboxRoutes(registerRoute, registerStreamRoute func(string, routeAc
 		parts := strings.Split(rest, "/")
 		if len(parts) == 1 && parts[0] == "batch" && r.Method == http.MethodPost {
 			handleCreateAskBatch(w, r, opts)
+			return
+		}
+		if len(parts) == 1 && parts[0] == "retire" && r.Method == http.MethodPost {
+			handleRetireAsksBySubjectKey(w, r, opts)
 			return
 		}
 		if len(parts) == 2 && r.Method == http.MethodPost {
