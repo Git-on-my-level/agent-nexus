@@ -16155,7 +16155,7 @@ components:
         open_asks:
           type: array
           maxItems: 50
-          description: For agent readers, other requesters' open asks the reader may see, oldest deadline first; an agent doing upkeep retires a stale or duplicated one. The reader's own are your_asks. Empty for human readers, whose list is decisions.
+          description: For agent readers, other requesters' visible open proposals currently in the inbox mailbox, oldest deadline first. The reader's own are your_asks. Empty for human readers, whose list is decisions.
           items:
             type: object
             required: [event_ref, title, requested_by, age_seconds]

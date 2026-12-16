@@ -176,18 +176,18 @@ func (b *briefBuild) returnedToYou() ([]map[string]any, error) {
 	return out, rows.Err()
 }
 
-// openAsks lists other requesters' open asks an agent reader may see, oldest
-// deadline first: what a human is being asked right now. An agent doing
-// upkeep reads it to find a stale or duplicated question it can retire; its
-// own asks are your_asks. One page through idx_brief_asks_upkeep_order, scoped
-// like every other ask read, so a withheld ask never appears.
+// openAsks lists other requesters' visible proposals currently in the inbox,
+// oldest deadline first. The upkeep index contains only current inbox asks,
+// so waiting, snoozed and completed threads cannot consume page work.
 func (b *briefBuild) openAsks() ([]map[string]any, bool, error) {
 	out := []map[string]any{}
 	if b.reader.human() {
 		return out, false, nil
 	}
 	id, prefixed := b.readerIDs()
-	rows, err := b.queryAsks(`a.state='open' AND a.kind IN ('ask','review') AND a.requester NOT IN (?,?) AND a.recipient NOT IN (?,?) ORDER BY a.decide_by,a.created_at,a.ask_id LIMIT ?`, id, prefixed, id, prefixed, BriefSectionLimit+1)
+	rows, err := b.queryAsks(`a.inbox_open=1 AND a.state='open' AND a.kind IN ('ask','review')
+		AND a.requester NOT IN (?,?) AND a.recipient NOT IN (?,?)
+		ORDER BY a.decide_by,a.created_at,a.ask_id LIMIT ?`, id, prefixed, id, prefixed, BriefSectionLimit+1)
 	if err != nil {
 		return nil, false, err
 	}
