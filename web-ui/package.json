@@ -1,6 +1,6 @@
 {
   "name": "agent-nexus-ui",
-  "version": "0.13.118",
+  "version": "0.13.119",
   "private": true,
   "type": "module",
   "engines": {
