@@ -5,6 +5,7 @@ package primitives
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -16,6 +17,7 @@ type CardListFilter struct {
 	BoardID                string
 	BeforeID               string
 	Limit                  int      // zero preserves internal unpaginated consumers
+	Compact                bool     // Bounded workspace inventory with stored prose.
 	ids                    []string // Internal bounded timeline hydration; never an HTTP filter.
 	includeLifecycleHidden bool
 }
@@ -126,17 +128,17 @@ func (s *Store) ListCards(ctx context.Context, filter CardListFilter) ([]map[str
 		column, rank = "COALESCE(json_extract(page.metadata_json,'$.column_key'),'backlog')", "COALESCE(json_extract(page.metadata_json,'$.rank'),'')"
 		whereSQL, order = "1", ` ORDER BY c.id ASC`
 	}
-	rows, err := s.db.QueryContext(
-		ctx,
-		prefix+`SELECT `+boardID+`, `+boardHandle+`, c.id, c.handle, `+column+`, `+rank+`, c.title, c.summary, c.version, c.head_revision_id, c.head_revision_number, c.thread_id, c.parent_thread_id, c.due_at,
-		        c.definition_of_done_json, c.pinned_document_id, c.assignee, c.risk, c.resolution, c.resolution_refs_json, c.refs_json,
-		        c.created_at, c.created_by, c.updated_at, c.updated_by, c.provenance_json, c.archived_at, c.archived_by,
-		        c.trashed_at, c.trashed_by, c.trash_reason, c.parent_card_id, c.needs_home
-		   FROM `+from+`
-		  WHERE `+whereSQL+`
-		  `+order,
-		args...,
-	)
+	columns := boardID + `, ` + boardHandle + `, c.id, c.handle, ` + column + `, ` + rank + `, c.title, c.summary, c.version, c.head_revision_id, c.head_revision_number, c.thread_id, c.parent_thread_id, c.due_at,
+		c.definition_of_done_json, c.pinned_document_id, c.assignee, c.risk, c.resolution, c.resolution_refs_json, c.refs_json,
+		c.created_at, c.created_by, c.updated_at, c.updated_by, c.provenance_json, c.archived_at, c.archived_by,
+		c.trashed_at, c.trashed_by, c.trash_reason, c.parent_card_id, c.needs_home`
+	if filter.Compact {
+		if filter.Limit <= 0 || filter.BoardID != "" {
+			return nil, invalidBoardRequest("compact cards require a bounded workspace page")
+		}
+		columns = `c.id, c.handle, c.title, c.summary, c.column_key, c.assignee, c.archived_at, c.trashed_at`
+	}
+	rows, err := s.db.QueryContext(ctx, prefix+`SELECT `+columns+` FROM `+from+` WHERE `+whereSQL+order, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query cards: %w", err)
 	}
@@ -144,6 +146,14 @@ func (s *Store) ListCards(ctx context.Context, filter CardListFilter) ([]map[str
 
 	out := make([]map[string]any, 0)
 	for rows.Next() {
+		if filter.Compact {
+			card, err := scanCompactCard(rows)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, card)
+			continue
+		}
 		row := boardCardRow{}
 		if err := rows.Scan(
 			&row.BoardID,
@@ -192,6 +202,26 @@ func (s *Store) ListCards(ctx context.Context, filter CardListFilter) ([]map[str
 		return nil, fmt.Errorf("iterate cards: %w", err)
 	}
 	return out, nil
+}
+
+func scanCompactCard(rows *sql.Rows) (map[string]any, error) {
+	var id, title, summary, column string
+	var handle, assignee, archivedAt, trashedAt sql.NullString
+	if err := rows.Scan(&id, &handle, &title, &summary, &column, &assignee, &archivedAt, &trashedAt); err != nil {
+		return nil, fmt.Errorf("scan compact card row: %w", err)
+	}
+	card := map[string]any{
+		"id":            id,
+		"ref":           "card:" + firstNonEmpty(strings.TrimSpace(handle.String), id),
+		"title":         title,
+		"summary":       strings.TrimSpace(summary),
+		"column_key":    column,
+		"assignee_refs": boardCardAssigneeRefs(assignee.String),
+	}
+	if strings.TrimSpace(archivedAt.String) != "" && strings.TrimSpace(trashedAt.String) == "" {
+		card["archived_at"] = archivedAt.String
+	}
+	return card, nil
 }
 
 // GetBoardCard loads the scoped current card row. It never reads revision

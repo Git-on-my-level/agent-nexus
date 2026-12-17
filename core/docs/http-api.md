@@ -643,6 +643,17 @@ with `limit`, and each row's summary counts membership in one grouped read
 without hydrating card bodies. List rows preview at most 20 `card_refs` and set
 `card_refs_truncated` when the board has more.
 
+For inventory scans, `GET /cards?view=compact` returns up to 50 visible
+cards at a time, with `ref`, `title`, stored prose `summary`, `column_key`,
+`assignee_refs`, and `archived_at` when set. The response includes
+`view: "compact"` and a `next_cursor` that is empty on the final page. Use
+the same `state` filter for every page. Compact reads skip plan and hierarchy
+enrichment. `view=compact` and `summary=1` are mutually exclusive.
+
+For per-page latency diagnosis, the `GET /cards` `Server-Timing` header
+reports snapshot setup, row selection, access recheck, enrichment and public field projection
+(where performed), JSON serialization, and total Core time to headers.
+
 Opted-in topic workspace/timeline, card timeline and board workspace reads cap
 their computed card preview at 50 and report `cards_truncated`. Their default
 bundles remain complete. Use the paginated card collection or point card read

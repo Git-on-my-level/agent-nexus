@@ -371,6 +371,11 @@ anx reviews create --from-file review.json
 Board activity uses `board:<board-handle>` typed refs on emitted events. When
 debugging board flows, inspect `boards workspace` and, when needed, the
 read-only backing-thread timeline or `threads workspace` diagnostic projection.
+Use `anx --json cards list --compact` to scan workspace card titles, prose
+summaries, columns, assignees, and archive timestamps. Lifecycle flags still
+apply. The command walks the compact pages and requires a Core that supports
+the compact view.
+
 Use `boards cards list|get|create-batch` only for board-scoped reads or batch
 JSON creation; use `anx cards ...` for individual card workflow. The
 agent-facing conversation verbs are `topics message/messages/reply`,

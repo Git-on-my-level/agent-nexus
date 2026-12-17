@@ -29,7 +29,7 @@ func handleListBoardCards(w http.ResponseWriter, r *http.Request, opts handlerOp
 		return
 	}
 
-	cards, next, ok := readCardPage(w, r, opts, boardID, []string{"active"})
+	cards, next, ok := readCardPage(w, r, opts, boardID, []string{"active"}, false)
 	if !ok {
 		return
 	}

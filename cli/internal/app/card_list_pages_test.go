@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"agent-nexus-cli/internal/config"
+	"agent-nexus-cli/internal/errnorm"
 )
 
 func TestCollectPagedCardsMarksTruncationWithoutBrokenCursor(t *testing.T) {
@@ -85,5 +87,60 @@ func TestCollectPagedCardsCompleteLastPageIsNotTruncated(t *testing.T) {
 	}
 	if len(asSlice(body["cards"])) != 3 {
 		t.Fatalf("cards = %d, want 3", len(asSlice(body["cards"])))
+	}
+}
+
+func TestCardsListCompactUsesCompactViewOnEveryPage(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if r.URL.Path != "/cards" || query.Get("limit") != "50" || query.Get("view") != "compact" || query.Get("state") != "archived" {
+			t.Errorf("unexpected compact card request %s", r.URL.RequestURI())
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch query.Get("cursor") {
+		case "":
+			fmt.Fprint(w, `{"view":"compact","cards":[{"ref":"card:first","summary":"first summary"}],"next_cursor":"first-page"}`)
+		case "first-page":
+			fmt.Fprint(w, `{"view":"compact","cards":[{"ref":"card:second","summary":"second summary"}],"next_cursor":""}`)
+		default:
+			t.Errorf("unexpected cursor %q", query.Get("cursor"))
+			http.Error(w, "unexpected cursor", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	payload := assertEnvelopeOK(t, runCLIForTest(t, t.TempDir(), nil, nil, []string{
+		"--json", "--base-url", server.URL, "cards", "list", "--compact", "--archived-only",
+	}))
+	body := asMap(payload["result"])
+	cards := asSlice(body["cards"])
+	if len(cards) != 2 || asMap(cards[0])["summary"] != "first summary" || asMap(cards[1])["summary"] != "second summary" {
+		t.Fatalf("unexpected cards %#v", cards)
+	}
+	if _, hasCursor := body["next_cursor"]; hasCursor || body["view"] != "compact" {
+		t.Fatalf("unexpected compact inventory fields %#v", body)
+	}
+}
+
+func TestCardsListCompactRejectsCoreWithoutCompactView(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("cursor") != "" {
+			t.Error("followed a cursor from a full card response")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"cards":[{"ref":"card:first","plan":{}}],"next_cursor":"first-page"}`)
+	}))
+	defer server.Close()
+
+	a := newTestApp(t)
+	cfg := config.Resolved{BaseURL: server.URL, Timeout: time.Second, AccessToken: "tok"}
+	result, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, withQueryValue(nil, "view", "compact"))
+	var normalized *errnorm.Error
+	if result != nil || !errors.As(err, &normalized) || normalized.Code != "card_view_unsupported" {
+		t.Fatalf("result=%v err=%v", result, err)
 	}
 }
