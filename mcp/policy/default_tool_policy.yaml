@@ -199,6 +199,9 @@ commands:
   "asks.retire":
     classification: exposed_write
     reason: "Current curator authorization, resource visibility, atomic withdrawal or fenced undo, and replay."
+  "asks.retire_by_subject_key":
+    classification: unsupported_other
+    reason: "Bulk retirement by subject_key is for external adapters through the CLI and HTTP API; MCP exposure requires separate qualification"
   "asks.revise":
     classification: exposed_write
     reason: "Strict presentation allowlist, current curator authorization, concurrency and atomic replay."

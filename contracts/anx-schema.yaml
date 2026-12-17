@@ -172,8 +172,11 @@ enums:
   attention_request_kind:
     enum_policy: open
     description: >
-      Approval marks an approval ask for filing policy. Inbox and brief
-      project it as ask. Other legacy classifiers are accepted.
+      Approval marks a binary approval ask for filing policy. Inbox and brief
+      project it as ask. An approval with one distinct proposal gets
+      "Decline — hold this" as its second option instead of being filed as a
+      tell, and needs situation and impact (approval_brief_incomplete).
+      Other legacy classifiers are accepted.
     values: [ask, approval, review, escalate, report_review]
 
   provenance_source:
@@ -945,6 +948,9 @@ reference_conventions:
         checked_sources: {type: list<object>, description: "At most 16 {ref, note} entries naming what the filing agent read. ref is 1 to 200 characters; optional note is at most 200."}
         missing_context: {type: string, description: "Facts the filing agent could not see; at most 500 characters."}
         category: {type: string, description: "human_decision or ops_hygiene."}
+        subject_key:
+          type: string
+          description: "What is being decided, independent of subject_ref (the card that gives strategic context): namespace:value without spaces, at most 256 characters, such as github:pr:owner/repo#119, multica:SCA-9426 or loop:loop-audit. Exact and case-sensitive. At most one open ask per key: filing another coalesces onto the open one (deduplicated: true, deduplicated_by: subject_key) unless it supersedes it. A decision note that cites the key as a ref or evidence ref marks that ask possibly_moot; a note that cites neither the key nor the ask never flags a keyed ask. POST /asks/retire closes open asks by key."
         again:
           description: "true files the ask even though the requester has the same question open or a standing ruling covers it, because the facts changed."
       one_question_one_row: >
@@ -954,7 +960,10 @@ reference_conventions:
         stored: the response carries the open ask and `deduplicated: true`. An ask a live standing ruling covers is not
         stored either: an answer ruling returns `answered_by_ruling: true` with the ruling;
         a not_a_decision ruling stores the content as a message_posted fyi on the subject and
-        returns `redirected: tell`. `again: true` bypasses both.
+        returns `redirected: tell`. `again: true` bypasses both. An ask with a subject_key
+        (not a batch member) is not stored while another open ask has the same key, unless
+        it supersedes that ask: the response carries the open ask, `deduplicated: true` and
+        `deduplicated_by: subject_key`, whatever the title, card or requester.
       authoring: >
         Write for a busy boss with no context. Title is a question or decision, ideally
         at most 80 Unicode characters (hard maximum 160). The CLI requires situation,
@@ -968,6 +977,11 @@ reference_conventions:
         returns HTTP 422, and off accepts it silently. Ask quality lint
         (external_without_link, circular_recommendation, vague_plural, unchecked_sources)
         warns by default; a workspace policy with lint.quality enforce returns HTTP 422.
+        The CEO-brief rules enforce by default with HTTP 422: placeholder_brief rejects
+        boilerplate in place of a brief ("No rationale was supplied.", a TBD field, or a bare
+        "Proceed with the request" with no reason or situation), and
+        approval_brief_incomplete rejects an approval without situation and impact. A
+        --waive code=reason waiver or authoring_override_reason (--force --reason) overrides them.
         Name what you read in checked_sources and what you could not see in missing_context.
         Authenticated humans, valid
         review_links_waived reasons and shared batch context links exempt the request.

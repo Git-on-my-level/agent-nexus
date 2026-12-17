@@ -59,6 +59,21 @@ deadline. Omit unused optional
 fields instead of padding them with “Not specified”. If an unknown affects the
 choice, explain that uncertainty in the relevant paragraph.
 
+Core rejects boilerplate in place of a brief ("No rationale was supplied.", a
+`TBD` field, a bare "Proceed with the request") with HTTP 422
+(`placeholder_brief`); the error names the missing facts.
+
+For a yes/no decision, `anx ask --approval --recommend "Merge owner/repo#119"`
+files a binary approval: `--alt` is optional and core adds "Decline — hold
+this". An approval still needs `--situation`, `--impact` and review links for
+anything the approver should inspect (`approval_brief_incomplete`).
+
+Name what is being decided with `--subject-key namespace:value` (for example
+`github:pr:owner/repo#119`), separately from the `--subject-ref` card. Refiling
+with the same key returns the open ask; when the thing settles elsewhere, run
+`anx ask retire --subject-key <key> --reason <text> --evidence <ref>`. See
+[docs/ask-policy.md](../../docs/ask-policy.md#subject-keys).
+
 Keep the title a short question or decision, near 80 characters. Answer buttons
 must be plain sentences a non-engineer understands. Move identifiers, code, paths
 and technical history to `details` and labelled `evidence`; Decide collapses them.

@@ -211,6 +211,25 @@
   width: 12px;
   height: 12px;
 }
+.nx .decision-follow-through {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  margin: var(--space-12) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+.nx .decision-follow-through.is-warn {
+  color: var(--status-warn);
+}
+.nx .decision-follow-through .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+}
+.nx .decision-follow-through + .decision-options,
 .nx .decision-core-hint + .decision-options {
   margin-top: var(--space-6);
 }

@@ -373,7 +373,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `inbox`
 
-- Commands: `58`
+- Commands: `59`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.asks.list`
@@ -393,6 +393,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `asks.policy.show`
   - `asks.presentation.get`
   - `asks.retire`
+  - `asks.retire_by_subject_key`
   - `asks.revise`
   - `asks.stream`
   - `asks.subscribe`
@@ -623,7 +624,7 @@ Generated from `contracts/anx-openapi.yaml`.
 
 ## `write`
 
-- Commands: `84`
+- Commands: `85`
 - Command IDs:
   - `agent.inbox.answers.read`
   - `agent.inbox.subscribe`
@@ -639,6 +640,7 @@ Generated from `contracts/anx-openapi.yaml`.
   - `asks.batch.create`
   - `asks.delivery`
   - `asks.retire`
+  - `asks.retire_by_subject_key`
   - `asks.revise`
   - `asks.subscribe`
   - `boards.archive`

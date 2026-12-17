@@ -20,9 +20,15 @@ type DuplicateAskError struct {
 	AskID           string
 	State           string
 	ResponseEventID string
+	// SubjectKey is set when the match is an open ask with the same
+	// subject_key rather than the same title on the same card.
+	SubjectKey string
 }
 
 func (e *DuplicateAskError) Error() string {
+	if e != nil && e.SubjectKey != "" {
+		return "an ask about " + e.SubjectKey + " is already open: event:" + e.AskID
+	}
 	if e != nil && (e.State == "answered" || e.State == "rejected") {
 		return "the same ask is already answered: event:" + e.AskID
 	}

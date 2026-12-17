@@ -117,8 +117,9 @@ func inboxThreadVisibleWhere(reader string) (string, []any) {
 }
 
 // inboxThreadReadableWhere permits the addressed recipient, the current owning
-// agent, or an agent that requested a proposal on the thread to read the
-// thread detail and reply (for example, on an answer wake for a recipient-
+// agent, any human on a System-requested thread (every human lists it, so
+// every human can open it), or an agent that requested a proposal on the
+// thread to read the thread detail and reply (for example, on an answer wake for a recipient-
 // addressed ask). List and count views remain restricted to
 // inboxThreadVisibleWhere, and private-owner (pm_actor_id) and scoped anchor
 // checks still apply unconditionally.
@@ -126,13 +127,15 @@ func inboxThreadReadableWhere(reader string) (string, []any) {
 	reader = stripActor(reader)
 	return `(s.recipient_actor_id='' OR s.recipient_actor_id IN (?,'actor:'||?)
 		OR (s.owner_agent_actor_id<>'' AND s.owner_agent_actor_id IN (?,'actor:'||?))
+		OR (s.owner_agent_actor_id='system' AND EXISTS(SELECT 1 FROM agents h WHERE h.actor_id=? AND h.revoked_at IS NULL
+			AND json_extract(h.metadata_json,'$.principal_kind')='human'))
 		OR EXISTS(SELECT 1 FROM inbox_thread_entries req_en
 			CROSS JOIN events req_ev ON req_ev.id=req_en.event_id
 			WHERE req_en.thread_id=s.thread_id AND req_en.kind='proposal'
 				AND (req_ev.actor_id IN (?,'actor:'||?)
 					OR COALESCE(json_extract(req_ev.payload_json,'$.payload.requester_actor_id'),'') IN (?,'actor:'||?))))
 	AND COALESCE(json_extract(inbox_anchor_thread.body_json,'$.pm_actor_id'),'') IN ('',?,'actor:'||?)`,
-		[]any{reader, reader, reader, reader, reader, reader, reader, reader, reader, reader}
+		[]any{reader, reader, reader, reader, reader, reader, reader, reader, reader, reader, reader}
 }
 
 func scanInboxThreadState(row interface{ Scan(...any) error }) (InboxThreadState, error) {

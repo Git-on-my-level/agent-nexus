@@ -64,7 +64,11 @@ type Waiver struct {
 }
 
 type Ask struct {
-	Situation, Subject, MissingContext                                             string
+	Situation, Subject, MissingContext string
+	// Impact and Why are the brief's stakes and the recommendation's reason;
+	// Approval marks a binary approve-or-decline ask (payload kind approval).
+	Impact, Why                                                                    string
+	Approval                                                                       bool
 	OptionCount                                                                    int
 	Title, Body, ReaderText, Details, Topic, Default, Recommendation, WhyDifferent string
 	By                                                                             time.Time
@@ -187,6 +191,7 @@ func Lint(r askpolicy.Rules, a Ask, facts Facts, opts Options) Result {
 	batch.Fix["command"] = []string{"anx", "ask", "batch", "--help"}
 	add(batch, r.Ask.Batching.MinGroup > 0 && len(facts.BatchRefs)+1 >= r.Ask.Batching.MinGroup)
 	addQuality(add, r, a)
+	addBrief(add, a)
 	return out
 }
 

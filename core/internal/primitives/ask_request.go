@@ -159,6 +159,23 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 			distinct[proposal] = true
 		}
 	}
+	proposals = pairApprovalOption(payload, proposals, distinct)
+	subjectKey, err := askPayloadSubjectKey(payload)
+	if err != nil {
+		return nil, nil, err
+	}
+	if subjectKey != "" && strings.TrimSpace(anyStringValue(payload["batch_id"])) == "" {
+		// One open ask per decided thing: a refile coalesces onto it. Superseding
+		// that ask (payload.supersedes) is how a requester revises it.
+		excluded := []string{strings.TrimPrefix(strings.TrimSpace(anyStringValue(payload["supersedes"])), "event:"), anyStringValue(prepared.Body["id"])}
+		duplicate, err := openAskBySubjectKeyTx(ctx, tx, subjectKey, excluded...)
+		if err != nil {
+			return nil, nil, err
+		}
+		if duplicate != nil {
+			return nil, nil, duplicate
+		}
+	}
 	if kind == "" || kind == "ask" || kind == "approval" {
 		if choice, exists := payload["default"]; exists {
 			text, ok := choice.(string)

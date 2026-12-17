@@ -4842,7 +4842,7 @@ paths:
     post:
       operationId: createEvent
       summary: Create event
-      description: The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Ask quality lint (external_without_link, circular_recommendation, vague_plural, unchecked_sources) warns by default; a workspace policy that sets lint.quality to enforce returns HTTP 422 for those findings and also enforces missing review links when ANX_ASK_REVIEW_LINKS is unset. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
+      description: The human_attention_requested kind approval files an approval ask projected as kind ask in the inbox. New human_attention_requested payloads reuse title for a one-line decision (recommended maximum 100 Unicode characters, hard maximum 160) and optional body for Markdown detail. Invalid titles return ask_title_invalid or ask_title_too_long; non-string bodies return ask_body_invalid. Agent-filed asks may carry deterministic policy lint findings or fail with a prose summary of all blocking findings. Agent-filed human-attention requests whose title or recommendation asks for review receive a review_link_required warning by default when they lack a link or valid waiver. ANX_ASK_REVIEW_LINKS=enforce returns HTTP 422 for those requests, and off accepts them silently. Ask quality lint (external_without_link, circular_recommendation, vague_plural, unchecked_sources) warns by default; a workspace policy that sets lint.quality to enforce returns HTTP 422 for those findings and also enforces missing review links when ANX_ASK_REVIEW_LINKS is unset. Historical data is unchanged. Generic attention asks are stored against an open subject card. An omitted or non-card subject uses the requester’s standing card in Unsorted; the original references remain evidence. Asks with fewer than two distinct proposals are filed as a tell, except an approval with one proposal, which gets the option "Decline — hold this". The CEO-brief rules placeholder_brief (boilerplate such as "No rationale was supplied." in place of a brief) and approval_brief_incomplete (an approval without situation and impact) return HTTP 422 by default; a lint waiver or authoring_override_reason overrides them. An optional payload.subject_key (namespace:value, such as github:pr:owner/repo#119) names what is being decided; while an open ask has the same key, a new ask that does not supersede it returns that ask with deduplicated true and deduplicated_by subject_key. Existing card subjects resolve canonically and must be effectively open, including source-owned work. SQLite writer contention returns HTTP 503 with code busy and Retry-After; retry the original body with the same request_key and event identity to preserve replay safety, including when the event committed before replay persistence was contended.
       x-anx-agent-notes: >-
         Use anx ask withdraw <event:ask-id> --reason <text> to withdraw your own open ask.
         The authenticated requesting agent must match the ask. The server records a withdrawal
@@ -6573,6 +6573,48 @@ paths:
         '401': {$ref: '#/components/responses/ErrorResponse'}
         '403': {$ref: '#/components/responses/ErrorResponse'}
         '404': {$ref: '#/components/responses/ErrorResponse'}
+        '409': {$ref: '#/components/responses/ErrorResponse'}
+
+  /asks/retire:
+    post:
+      operationId: retireAsksBySubjectKey
+      summary: Retire every open ask about one subject_key
+      description: >
+        Closes each open ask the caller can see whose payload.subject_key equals
+        subject_key, exactly as POST /asks/{ask_id}/retire does for one ask: withdrawn_as_stale
+        with reason and evidence, audited, and never a human answer. For external systems
+        that settled the thing being decided (a merged pull request, a closed issue) and do
+        not track ask ids. A key with more than 500 open asks is refused (400) before any
+        change, so success always means none is left open. No open ask is a success with an empty
+        retired list, so retries and a second adapter are idempotent. Each retirement replays
+        under a key derived from request_key and the ask id. Asks that closed meanwhile, and
+        access-request asks, are listed in skipped.
+      tags: [inbox]
+      x-anx-surface: canonical
+      x-anx-command-id: asks.retire_by_subject_key
+      x-anx-cli-hidden: true
+      x-anx-why: Close stale asks about an externally settled subject in one idempotent call.
+      x-anx-agent-notes: CLI is anx ask retire --subject-key KEY --reason TEXT --evidence REF. Preserve request_key after an uncertain result.
+      x-anx-output-envelope: Returns AskSubjectKeyRetirementResult.
+      x-anx-stability: beta
+      x-anx-input-mode: json-body
+      x-anx-streaming: {mode: none}
+      x-anx-concepts: [inbox, write]
+      x-anx-error-codes: [auth_required, forbidden, invalid_request, conflict]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RetireAsksBySubjectKeyRequest'}
+      responses:
+        '200':
+          description: Every open ask with the key retired, or nothing open.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AskSubjectKeyRetirementResult'}
+        '400': {$ref: '#/components/responses/ErrorResponse'}
+        '401': {$ref: '#/components/responses/ErrorResponse'}
+        '403': {$ref: '#/components/responses/ErrorResponse'}
         '409': {$ref: '#/components/responses/ErrorResponse'}
 
   /ask-policy:
@@ -13239,6 +13281,30 @@ components:
         undo: {type: boolean, default: false}
         if_retirement: {type: string, description: Required only for undo. Event ref of the current retirement.}
       description: Retire requires reason and evidence. Undo requires if_retirement and forbids reason and evidence.
+    RetireAsksBySubjectKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [subject_key, request_key, reason, evidence]
+      properties:
+        subject_key: {type: string, minLength: 3, maxLength: 256, description: 'namespace:value without spaces, such as github:pr:owner/repo#119.'}
+        request_key: {type: string, minLength: 1, maxLength: 128}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+        evidence: {type: array, minItems: 1, maxItems: 32, items: {type: string, minLength: 1, maxLength: 2048}}
+    AskSubjectKeyRetirementResult:
+      type: object
+      required: [subject_key, retired, skipped, retired_count]
+      properties:
+        subject_key: {type: string}
+        retired: {type: array, items: {$ref: '#/components/schemas/AskRetirementResult'}}
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [ask_id, reason]
+            properties:
+              ask_id: {type: string}
+              reason: {type: string, enum: [no_longer_open, not_retirable]}
+        retired_count: {type: integer}
     AskRetirementResult:
       type: object
       required: [ask_id, status, event, retirement_event_ref, notified_actor_id]

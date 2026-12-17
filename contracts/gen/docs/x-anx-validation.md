@@ -4,9 +4,9 @@ Generated from `contracts/anx-openapi.yaml`.
 
 - OpenAPI version: `3.1.0`
 - Contract version: `0.6.0`
-- Command operations: `295`
+- Command operations: `296`
 - Baseline-allowed required-field gaps: `119`
-- Missing recommended examples: `243`
+- Missing recommended examples: `244`
 
 ## Baseline gap counts
 
@@ -186,6 +186,7 @@ Generated from `contracts/anx-openapi.yaml`.
 - `asks.presentation.get` `GET /asks/{ask_id}/presentation`
 - `asks.resolve` `POST /asks/{ask_id}/resolve`
 - `asks.retire` `POST /asks/{ask_id}/retire`
+- `asks.retire_by_subject_key` `POST /asks/retire`
 - `asks.revise` `POST /asks/{ask_id}/revise`
 - `asks.stream` `GET /stream/asks/{ask_id}`
 - `asks.subscribe` `POST /asks/{ask_id}/subscriptions`

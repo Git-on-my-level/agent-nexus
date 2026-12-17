@@ -621,6 +621,11 @@
   },
   {
     "method": "POST",
+    "path": "/asks/retire",
+    "reason": "Retires at most 20 caller-visible open asks with one subject_key: one seek on idx_events_ask_subject_key, then the bounded per-ask stale-withdrawal transaction of POST /asks/{ask_id}/retire for each."
+  },
+  {
+    "method": "POST",
     "path": "/asks/{ask_id}/subscriptions",
     "reason": "Bounded subscription creation or acknowledgement; records no host command."
   },

@@ -33,6 +33,9 @@ What I recommend (--recommend and --why): give the action, reason and tradeoff, 
 Alternatives (--alternative): give real choices and their consequences.
 If no answer (--if-no-answer): say what happens or stays blocked, when known.
 Explain what the work does before naming its implementation. Write connected paragraphs showing why the facts lead to the decision, not terse labelled fragments. Use enough context to explain the choice; do not compress it into a tight word quota. Preserve uncertainty, conditions and numbers. Never invent facts, urgency, costs, approvals or a default. Preserve the original choices and conditions; later progress is dated context, not approval or proof that a gate passed. Use only stated facts and clearly conditional consequences; do not turn an unexplained technical term into an assumed mechanism. For an existing ask, preserve its decision conditions and answer choices without adding new choices, deadlines or dependencies. A next-step promise is not an ask deadline. Omit unused optional fields instead of padding them with "Not specified".
+Brief it like a report to a CEO who has not followed the work: core rejects boilerplate in place of a brief ("No rationale was supplied.", a TBD field, a bare "Proceed with the request") with HTTP 422 (placeholder_brief); --force --reason records an override.
+Approval: --approval --recommend "<the concrete action>" files a binary approve-or-decline ask; --alt is optional and core adds "Decline — hold this". An approval still needs --situation and --impact (approval_brief_incomplete) and review links for anything to inspect.
+Subject key: --subject-key namespace:value (github:pr:owner/repo#119, multica:SCA-9426, loop:loop-audit) names what is being decided, separate from the --subject-ref card. While an ask with that key is open, filing another returns it instead (supersede it with --supersedes to revise). A decision note citing the key (anx note <card> --decided-by <human> --evidence <key>) marks it possibly moot. When the thing is settled elsewhere: anx ask retire --subject-key <key> --reason <text> --evidence <ref>.
 Required by CLI lint: --situation, --impact, --recommend and --why. A decision also requires --alt: pass --recommend and at least one --alt (two distinct choices). With fewer than two choices, core posts a tell instead of an ask; re-run with --alt "<other option>" to ask for a decision. Optional: --alternative "Plain action=consequence" (repeatable), --if-no-answer, --details. Use plain sentences for --recommend and --alt answer buttons. Technical identifiers, code and internal history belong in collapsed --details and --evidence Label=URL.
 If a human has to look at something to decide (PR, preview, screenshot, doc, card), attach it with --review-link "Label=URL" (repeatable) or frontmatter review_links: [{label, url, kind}]. Core warns by default when an agent files a review ask without a link. Set ANX_ASK_REVIEW_LINKS=enforce on the server to return HTTP 422. Waive it with --no-review-link --reason "<at least 10 characters>".
 Ask quality lint warns when an ask points at material it does not link, tells the reader to decide instead of recommending, or names a count ("two payments") without the items. A workspace can set lint.quality to enforce (HTTP 422). Name what you read with --checked-source "ref=note" (repeatable), what you could not see with --missing-context, and --category human_decision|ops_hygiene; ask.provenance require needs one of the first two when the ask has a subject or review link.
@@ -41,7 +44,7 @@ anx ask --template decision > ask.md prints a fictional narrative proposal of ab
 ask|review|escalate share these flags. --preview prints Decide copy plus all lint results, completely locally and without creating anything (JSON includes preview, rendered and lint). --dry-run validates and prints the API request without sending it. --force --reason <explanation> records an authoring override; it cannot bypass hard limits.
 Attach to --subject-ref card:<slug>, or the current card; otherwise core uses your standing Asks card in Unsorted. --thread-id thread:<handle> (the thread: prefix is optional) posts the ask onto that inbox thread, including a revised proposal that supersedes the open one. Omit --thread-id to open a new thread. --from-file reads YAML frontmatter: situation, impact, recommendation: {action, why}, alternatives: [{action, consequence}], if_no_answer, details, subject_ref, evidence and review_links. In YAML, evidence is a list of {label, url} objects, never Label=URL strings. Every named pull request, even in details, needs its own labelled pull-request URL; a checks or commit URL does not qualify. Omit unrelated reference history. When asked for a draft from supplied context, use only that context without research or preparation narration. Tools may only write a requested draft file or run an explicitly requested local preview. Do not perform the underlying work or search for missing facts. State material unknowns. Return only the document, with every field between the two --- delimiters. Body Markdown remains supported for historical asks.
 Use --topic <slug> to group the ask in Decide. Supply 2–6 distinct responses as answer buttons (--recommend plus --alt), at most 240 Unicode characters each; --alt is required for a decision. --by <when> sets the deadline (default 7d). --default <proposal> applies that exact choice at the deadline for reversible asks; --blocks <ref> names blocked work (repeatable, at most 20); --priority p0..p3 sets an optional badge. Stakes size the decision for the reader: --irreversible when the recommended action cannot be undone, --cost "<text>" for what it costs (at most 80 characters). --supersedes event:<old-ask> replaces your old request and closes it.
-Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire <ask-ref> --undo.
+Retire stale asks: anx ask retire <ask-ref> --reason "No longer relevant" --evidence <ref>; anx ask retire --subject-key <key> --reason <text> --evidence <ref> closes every open ask about that key; anx ask retire <ask-ref> --undo.
 Revise copy: anx ask revise <ask-ref> --from-file presentation.json; anx ask revise <ask-ref> --undo. Read the concurrency token with anx ask presentation <ask-ref>.
 Withdraw: anx ask withdraw <event:ask-id> --reason <text>.
 Repeats: the same question on the same card returns your open ask or its answer instead of filing again, so retrying is safe; with no --subject-ref, your open ask with that title anywhere is returned before a card is created for it. A standing ruling that covers the question returns the human's answer at once and files nothing: check anx rulings list first. --again files a new ask when the facts changed. Give the reason with --why-different. Use anx ask lint --from-file ask.md for workspace findings, --waive code=reason where allowed, and --facet key=value for matcher facets.
@@ -140,6 +143,8 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		noReviewLinkFlag                                                trackedBool
 		byFlag, priorityFlag                                            trackedString
 		blocksFlags                                                     trackedStrings
+		subjectKeyFlag                                                  trackedString
+		approvalFlag                                                    trackedBool
 	)
 	fs.Var(&previewFlag, "preview", "Show Decide copy and all lint results without any network calls or writes")
 	fs.Var(&situationFlag, "situation", "What is happening in one or two plain sentences")
@@ -157,6 +162,8 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	fs.Var(&blocksFlags, "blocks", "Typed ref this decision blocks (repeatable, at most 20)")
 	fs.Var(&priorityFlag, "priority", "Optional badge: p0..p3 (critical/high/medium/low are accepted and sent as p0..p3)")
 	fs.Var(&subjectRefFlag, "subject-ref", "Initiative card ref (card:<slug>); omit only when the current card should own the ask")
+	fs.Var(&subjectKeyFlag, "subject-key", "What is being decided, namespace:value (github:pr:owner/repo#119); one open ask per key")
+	fs.Var(&approvalFlag, "approval", "Binary approval of the --recommend action; --alt is optional, a decline option is added")
 	fs.Var(&bodyFlag, "body", "Detailed body text")
 	fs.Var(&bodyFileFlag, "body-file", "Read detailed body from file")
 	fs.Var(&titleFlag, "title", "Title override")
@@ -318,6 +325,11 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 	if err := qualityFlags.merge(&presentation); err != nil {
 		return nil, err
 	}
+	shape, err := readAskShape(kind, subjectKeyFlag, approvalFlag, fmFromFile, strings.TrimSpace(fromFileFlag.value) != "")
+	if err != nil {
+		return nil, err
+	}
+	responseProposals = shape.pairApproval(&presentation, responseProposals)
 	// Hard violations make the request invalid at the server; --force cannot
 	// override them. They are reported together with the lint below.
 	hardErrors := append(append([]string{}, fmFromFile.fileViolations...), presentation.boundViolations()...)
@@ -406,6 +418,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 			preview["default"] = choice
 		}
 		decision.apply(preview)
+		shape.apply(preview)
 		applyAskIntent(preview, again, irreversibleFlag.value, costFlag.value)
 		for k, v := range policyFields {
 			preview[k] = v
@@ -493,6 +506,7 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		"response_proposals": responseProposals,
 	}
 	presentation.apply(payload)
+	shape.apply(payload)
 	payload["evidence"] = links
 	payload["authoring_warnings"] = warnings
 	if forceFlag.value {

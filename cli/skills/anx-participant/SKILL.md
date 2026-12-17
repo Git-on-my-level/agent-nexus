@@ -5,7 +5,7 @@ description: Keep substantive work visible with scoped identity, explicit refs a
 
 # ANX participant
 
-Skill contract: anx.participant.v47.
+Skill contract: anx.participant.v48.
 
 ## Daily loop
 
@@ -16,7 +16,7 @@ Set `--as <name>` / `ANX_AS`; enroll (`anx help enroll`). Pick `--workspace <ali
 
 `anx work create --title "<outcome>" --under card:<parent>` creates; `anx work start <card>` takes native work. `anx note <card> "<text>" --evidence <ref>` posts progress and starts unowned work. `anx done <card> --evidence <ref>` finishes; `anx plan` makes checklists; `anx work measure` gives a goal a number.
 
-Promise `--next <when> "<what>"`; renew within two days. `anx ask` for human decisions (`--recommend` plus `--alt`; `--alt` is required); `anx tell <card> "<headline>"` for FYIs. Read `anx rulings list` / `anx rulings show <id-or-alias>`. Submit via `anx rulings propose`; humans confirm in Inbox. Tag instructions `ruling: R-YYYYMMDD-NN`; verify with `anx rulings check`. Cite blockers `event:<ask-id>`; share `anx link`.
+Promise `--next <when> "<what>"`; renew within two days. `anx ask` for human decisions (`--recommend` plus `--alt`, or `--approval`); `anx tell <card> "<headline>"` for FYIs. Read `anx rulings list`. Submit via `anx rulings propose`; humans confirm in Inbox. Tag instructions `ruling: R-YYYYMMDD-NN`; verify with `anx rulings check`. Cite blockers `event:<ask-id>`; share `anx link`.
 
 One parent, depth ≤3 (initiative → workstream → task). Without `--under` or `--initiative`, creation is Unsorted. `where` suggests; confirm with `anx mv <ref|path> --under <ref|path>`. Humans set top-level goals; only if asked: `anx mv <card> --root --reason "<why>" --requested-by <human>`. Return with `anx mv <card> --unsorted`. Store card refs, not paths. One owner per card; no owner is empty.
 
@@ -26,9 +26,9 @@ One parent, depth ≤3 (initiative → workstream → task). Without `--under` o
 - Recommendation: `{action, why}`, tradeoff, known cost; real alternatives and consequences.
 - `if_no_answer`: known default or blocker.
 
-Preserve uncertainty. Omit unused fields.
+Preserve uncertainty. Omit unused fields. Core rejects boilerplate; `--approval` still needs situation and impact. `--subject-key <ns:value>` names what is decided; `anx ask retire --subject-key <key>` closes it.
 
-`anx ask --template decision` prints a template; preview `anx ask --from-file ask.md --preview`. Supply `--subject-ref card:<slug>`, `--recommend`, `--alt` (required for a decision), `--body`, `--by <when>`, `--blocks <ref>`. If a human must inspect a PR, preview, screenshot, doc or card, attach `--review-link Label=URL` or YAML `review_links`. Lint: `anx ask lint --from-file ask.md`; refile `--again --why-different`.
+`anx ask --template decision` prints a template; preview `anx ask --from-file ask.md --preview`. Supply `--subject-ref card:<slug>`, `--recommend`, `--alt`, `--body`, `--by <when>`, `--blocks <ref>`. Attach what a human must inspect: `--review-link Label=URL`. Lint with `anx ask lint`; refile `--again --why-different`.
 
 Arm `anx await <ask|card>` or `anx await --answers --deadline <time>`; re-arm on return; cards return `resolution`. Mark only your asks read. Report issues with `anx feedback "<text>"`.
 
