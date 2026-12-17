@@ -393,10 +393,31 @@ describe("ReportLayout in export", () => {
     expect(screen.queryByText("detail body")).not.toBeNull();
     expect(screen.queryByText("hidden body")).not.toBeNull();
     expect(container.querySelector("details").open).toBe(true);
+    container.querySelector("details").dispatchEvent(new Event("toggle"));
 
     reportExport.expanded = false;
     await tick();
     expect(screen.getByRole("tablist")).toBeTruthy();
     expect(screen.queryByText("detail body")).toBeNull();
+    expect(container.querySelector("details").open).toBe(false);
+  });
+
+  it("opens fallback chart data table during print snapshot when SVG is missing and restores state", () => {
+    const root = document.createElement("div");
+    root.innerHTML = `
+      <figure data-report-chart>
+        <div class="chart-surface"></div>
+        <p class="chart-notice">Preparing chart</p>
+        <details class="chart-data"><summary>Data table</summary><table><tr><td>42</td></tr></table></details>
+      </figure>
+    `;
+    const figure = root.querySelector("[data-report-chart]");
+    const details = root.querySelector("details.chart-data");
+    const restore = snapshotChartsForPrint(root);
+    expect(figure.classList.contains("anx-print-chart-fallback")).toBe(true);
+    expect(details.hasAttribute("open")).toBe(true);
+    restore();
+    expect(figure.classList.contains("anx-print-chart-fallback")).toBe(false);
+    expect(details.hasAttribute("open")).toBe(false);
   });
 });

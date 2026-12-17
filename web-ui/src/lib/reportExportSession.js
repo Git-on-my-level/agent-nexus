@@ -78,10 +78,11 @@ export async function enterReportExport(getRoot) {
  *
  * @param {() => Element | null} getRoot
  */
-export async function printReport(getRoot) {
+export async function printReport(getRoot, { getIdentity } = {}) {
+  const initialIdentity = getIdentity?.();
   const restoreExport = await enterReportExport(getRoot);
   const root = getRoot();
-  if (!root) {
+  if (!root || (getIdentity && getIdentity() !== initialIdentity)) {
     restoreExport();
     return;
   }
@@ -162,14 +163,19 @@ function selectorMatcher(root) {
  */
 export async function downloadReportHtml({
   getRoot,
+  getIdentity,
   title,
   summary = "",
   meta = [],
   sourceUrl = "",
 }) {
+  const initialIdentity = getIdentity?.();
   const restore = await enterReportExport(getRoot);
   let html;
   try {
+    if (getIdentity && getIdentity() !== initialIdentity) {
+      throw new Error("The document changed while preparing the export.");
+    }
     const root = getRoot();
     if (!root) throw new Error("The report is not on the page.");
     const css = collectExportCss(document.styleSheets, selectorMatcher(root));

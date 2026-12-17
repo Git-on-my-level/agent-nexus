@@ -435,8 +435,14 @@
     }
   }
 
+  function currentExportIdentity() {
+    return `${document?.id ?? documentId}:${displayedRevision?.revision_id ?? ""}`;
+  }
+
   function exportPdf() {
-    void runExport(() => printReport(() => docPrintRoot));
+    void runExport(() =>
+      printReport(() => docPrintRoot, { getIdentity: currentExportIdentity }),
+    );
   }
 
   function exportHtml() {
@@ -444,6 +450,7 @@
       downloadReportHtml({
         getRoot: () =>
           docBodyMarkdownRoot?.querySelector(".visual-report") ?? null,
+        getIdentity: currentExportIdentity,
         title: documentTitle,
         summary: String(document?.summary ?? "").trim(),
         meta: [

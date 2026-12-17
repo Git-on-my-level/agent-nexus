@@ -177,10 +177,18 @@ export function chartSnapshotDataUrl(svg) {
  */
 export function snapshotChartsForPrint(root) {
   const added = [];
+  const openedFallback = [];
   for (const figure of root.querySelectorAll("[data-report-chart]")) {
     const surface = figure.querySelector(".chart-surface");
     const svg = surface?.querySelector("svg");
-    if (!surface || !svg) continue;
+    if (!surface || !svg) {
+      const details = figure.querySelector("details.chart-data");
+      const wasOpen = details ? details.hasAttribute("open") : false;
+      if (details && !wasOpen) details.setAttribute("open", "");
+      figure.classList.add("anx-print-chart-fallback");
+      openedFallback.push([figure, details, wasOpen]);
+      continue;
+    }
     const img = root.ownerDocument.createElement("img");
     img.className = "chart-print-snapshot";
     img.alt = surface.getAttribute("aria-label") ?? "";
@@ -195,6 +203,11 @@ export function snapshotChartsForPrint(root) {
       surface.classList.remove("anx-print-snapshotted");
     }
     added.length = 0;
+    for (const [figure, details, wasOpen] of openedFallback) {
+      figure.classList.remove("anx-print-chart-fallback");
+      if (details && !wasOpen) details.removeAttribute("open");
+    }
+    openedFallback.length = 0;
   };
 }
 
@@ -337,7 +350,19 @@ body {
 @media print {
   .anx-export { max-width: none; padding: 0; }
   details.chart-data:not([open]) { display: none; }
-  [data-report-layout="panel"], figure[data-report-chart], table, tr,
+  .chart-table-scroll, .report-table-scroll {
+    max-height: none !important; overflow: visible !important;
+  }
+  .chart-table-scroll table, .report-table-scroll table {
+    width: 100% !important; table-layout: fixed;
+  }
+  .chart-table-scroll th, .chart-table-scroll td,
+  .report-table-scroll th, .report-table-scroll td {
+    min-width: 0 !important; max-width: none !important;
+    overflow-wrap: anywhere; word-break: break-word;
+  }
+  .chart-table-scroll th { position: static !important; }
+  [data-report-layout="panel"], figure[data-report-chart], tr,
   .report-layout-section-heading, .report-tab-expanded-heading {
     break-inside: avoid; page-break-inside: avoid;
   }

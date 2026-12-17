@@ -242,7 +242,9 @@
     <details
       class="report-layout-disclosure"
       open={disclosureOpen}
-      ontoggle={(event) => (disclosureChoice = event.currentTarget.open)}
+      ontoggle={(event) => {
+        if (!reportExport.expanded) disclosureChoice = event.currentTarget.open;
+      }}
       data-report-layout="disclosure"
     >
       <summary>{node.title}</summary>

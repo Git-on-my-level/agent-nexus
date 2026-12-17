@@ -2064,7 +2064,15 @@ body:has([data-inbox-takeover]) .shell-bottom-nav {
   }
   /* Charts print from a frozen vector snapshot (`snapshotChartsForPrint`):
      the live chart would redraw itself at the paper's width mid-print. */
-  html.anx-print-report .anx-print-root .chart-surface.anx-print-snapshotted {
+  html.anx-print-report .anx-print-root .chart-surface.anx-print-snapshotted,
+  html.anx-print-report
+    .anx-print-root
+    .anx-print-chart-fallback
+    .chart-surface,
+  html.anx-print-report
+    .anx-print-root
+    .anx-print-chart-fallback
+    .chart-notice {
     display: none !important;
   }
   html.anx-print-report .anx-print-root .chart-print-snapshot {
@@ -2075,9 +2083,32 @@ body:has([data-inbox-takeover]) .shell-bottom-nav {
   html.anx-print-report .anx-print-root details.chart-data:not([open]) {
     display: none !important;
   }
+  html.anx-print-report .anx-print-root .chart-table-scroll,
+  html.anx-print-report .anx-print-root .report-table-scroll {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  html.anx-print-report .anx-print-root .chart-table-scroll table,
+  html.anx-print-report .anx-print-root .report-table-scroll table {
+    width: 100% !important;
+    table-layout: fixed;
+  }
+  html.anx-print-report .anx-print-root .chart-table-scroll th,
+  html.anx-print-report .anx-print-root .chart-table-scroll td,
+  html.anx-print-report .anx-print-root .report-table-scroll th,
+  html.anx-print-report .anx-print-root .report-table-scroll td {
+    min-width: 0 !important;
+    max-width: none !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  html.anx-print-report .anx-print-root .chart-table-scroll th {
+    position: static !important;
+  }
   html.anx-print-report .anx-print-root [data-report-layout="panel"],
-  html.anx-print-report .anx-print-root figure[data-report-chart],
-  html.anx-print-report .anx-print-root table,
+  html.anx-print-report
+    .anx-print-root
+    figure[data-report-chart]:not(.anx-print-chart-fallback),
   html.anx-print-report .anx-print-root tr,
   html.anx-print-report .anx-print-root pre {
     break-inside: avoid;
