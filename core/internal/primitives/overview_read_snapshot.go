@@ -42,7 +42,10 @@ func (s *Store) BeginOverviewRead(ctx context.Context) (context.Context, func(),
 	next, close, err := s.db.PinReads(ctx, func(ctx context.Context, db resourceaccess.QueryRower) (context.Context, error) {
 		scope, _ := accessScopeFrom(ctx)
 		var proof privateReadProof
-		if privateAccessReader(ctx) && !s.db.InWriteTransaction(ctx) {
+		// A write transaction proves the reader in its own snapshot too: a
+		// mutation's summary readback (move, group) otherwise compiles the
+		// legacy SQL, which a retired workspace no longer has.
+		if privateAccessReader(ctx) {
 			var err error
 			if proof, err = readPrivateProof(ctx, db); err != nil {
 				return ctx, err
