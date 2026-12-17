@@ -1,5 +1,6 @@
 <script>
   import { getPanelFreshness } from "$lib/visualReports.js";
+  import { reportExport } from "$lib/reportExportState.svelte.js";
   import VisualReportPanel from "./VisualReportPanel.svelte";
   import ReportLayout from "./ReportLayout.svelte";
   import {
@@ -48,8 +49,9 @@
   );
   let disclosureChoice = $state(null);
   let disclosureOpen = $derived(
-    disclosureChoice ??
-      (node.open === true || layoutContainsPanel(node, evidence)),
+    reportExport.expanded ||
+      (disclosureChoice ??
+        (node.open === true || layoutContainsPanel(node, evidence))),
   );
   // Evidence links also reveal a disclosure on history navigation.
   $effect(() => {
@@ -170,6 +172,33 @@
             `${path}/child/${node.children.indexOf(child)}`,
           )}
         </div>
+      {/each}
+    </div>
+  {:else if node.type === "tabs" && selectedTab && reportExport.expanded}
+    <!-- Export: every view in order, each under its own heading, since a
+         printed page or a file opened offline has no tabs to click. -->
+    <div class="report-layout-tabs" data-report-layout="tabs">
+      {#each tabs as item (item.id)}
+        <section
+          class="report-tab-expanded"
+          aria-labelledby={domId(`view-${item.id}-heading`)}
+          data-report-tab={item.id}
+        >
+          <h4
+            id={domId(`view-${item.id}-heading`)}
+            class="report-tab-expanded-heading"
+          >
+            {item.label}
+          </h4>
+          <div class="report-tab-content-expanded">
+            {#each item.children as child, index (child)}
+              {@render renderChild(
+                child,
+                `${path}/tab/${encodeURIComponent(item.id)}/child/${index}`,
+              )}
+            {/each}
+          </div>
+        </section>
       {/each}
     </div>
   {:else if node.type === "tabs" && selectedTab}
@@ -391,6 +420,23 @@
   .report-tab-content:focus-visible {
     outline: 1px solid var(--accent);
     outline-offset: 4px;
+  }
+  .report-tab-expanded + .report-tab-expanded {
+    margin-top: 28px;
+  }
+  .report-tab-expanded-heading {
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--accent);
+    color: var(--fg);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .report-tab-content-expanded {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding-top: 16px;
   }
   .report-layout-disclosure {
     border-top: 1px solid var(--line);

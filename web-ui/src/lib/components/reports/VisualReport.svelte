@@ -15,6 +15,7 @@
     withReportDefaults,
   } from "$lib/reportProvenance.js";
   import { getPanelFreshness } from "$lib/visualReports.js";
+  import { reportExport } from "$lib/reportExportState.svelte.js";
   import AnxRefPreview from "$lib/components/AnxRefPreview.svelte";
   import {
     collectPageRefs,
@@ -169,10 +170,12 @@
   let panels = $derived(
     observedPanels.filter(
       (panel) =>
-        (compact || project === "all" || panel.project_id === project) &&
-        (compact ||
-          freshness === "all" ||
-          getPanelFreshness(panel, now) === freshness),
+        // An export is the whole report, whatever the reader filtered to.
+        reportExport.expanded ||
+        ((compact || project === "all" || panel.project_id === project) &&
+          (compact ||
+            freshness === "all" ||
+            getPanelFreshness(panel, now) === freshness)),
     ),
   );
   let panelsById = $derived(new Map(panels.map((panel) => [panel.id, panel])));
@@ -450,7 +453,7 @@
     </div>
   {/if}
 
-  {#if !compact}<div class="report-toolbar">
+  {#if !compact}<div class="report-toolbar" data-export-omit>
       <div class="flex flex-wrap items-center gap-3">
         <button
           type="button"

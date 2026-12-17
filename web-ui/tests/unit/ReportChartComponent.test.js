@@ -107,6 +107,14 @@ describe("ReportChart", () => {
     expect(instance.setOption.mock.calls[1][1]).toEqual({ notMerge: true });
   });
 
+  it("reports when it has drawn, so an export can wait for it", async () => {
+    const { container } = render(ReportChart, { data: data(), title: "Chart" });
+    const figure = container.querySelector("[data-report-chart]");
+    await waitFor(() =>
+      expect(figure.getAttribute("data-chart-state")).toBe("ready"),
+    );
+  });
+
   it("opens the table and gives a useful fallback when SVG rendering fails", async () => {
     instance.setOption.mockImplementation(() => {
       throw new Error("unsupported renderer");
