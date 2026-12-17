@@ -42,10 +42,22 @@ func (s *Store) BeginOverviewRead(ctx context.Context) (context.Context, func(),
 	next, close, err := s.db.PinReads(ctx, func(ctx context.Context, db resourceaccess.QueryRower) (context.Context, error) {
 		scope, _ := accessScopeFrom(ctx)
 		var proof privateReadProof
-		if privateAccessReader(ctx) && !s.db.InWriteTransaction(ctx) {
-			var err error
-			if proof, err = readPrivateProof(ctx, db); err != nil {
-				return ctx, err
+		if privateAccessReader(ctx) {
+			// A borrowed writer keeps the dynamic policy, unless the legacy
+			// ledger is retired: then a mutation's summary readback (move,
+			// group) has no legacy SQL to compile and must prove the reader
+			// in the transaction's own snapshot (or fail closed while settling).
+			prove := !s.db.InWriteTransaction(ctx)
+			if !prove {
+				if err := db.QueryRowContext(ctx, "SELECT "+resourceaccess.PrivateLegacyRetiredSQL).Scan(&prove); err != nil {
+					return ctx, err
+				}
+			}
+			if prove {
+				var err error
+				if proof, err = readPrivateProof(ctx, db); err != nil {
+					return ctx, err
+				}
 			}
 		}
 		inventory, _ := ctx.Value(inventoryAdmissionKey{}).(bool)

@@ -353,7 +353,7 @@
     "../primitives/operating_rulings.go:*Store:ConfirmOperatingRuling": "2c956a50c25a9ea1beaf1d8f2c8a156c6dffc3aa4161ac14f6b42262b2047361",
     "../primitives/operating_rulings.go:*Store:ProposeOperatingRuling": "7004af4f08d26e6ea40fe83b0468c1c5d06e5f85ae2807eb40e42891be789fe9",
     "../primitives/operating_rulings.go:*Store:RevokeOperatingRuling": "385a00a09ddab117eee98a8f8c83c468358a28d961920d36e1ed8b3c7692c86e",
-    "../primitives/overview_read_snapshot.go:*Store:BeginOverviewRead": "e487452b55598ab9b7cba523474e8fbadc0b925269a06eae09a1909b737dbae4",
+    "../primitives/overview_read_snapshot.go:*Store:BeginOverviewRead": "a06550828a35bb0cf0ee497be0a9e771a0bd6df899e7da35771e93c2ede4c1b7",
     "../primitives/plans_store.go:*Store:SetCardPlan": "7aef945e3e3f1db2c510ded5e65d05180839fd468043f967ee8a69ad07e509c6",
     "../primitives/private_access_purge.go:preserveSettledPurgedAccess": "18da331f62c7131babc4515d9a212986cfa0652598b232b7246f7ea847915970",
     "../primitives/private_access_purge.go:settledPrivateWrite": "651aa769060bdcc3c791a48952de5f2fb36659fba6f63268b1a190f08f152450",
