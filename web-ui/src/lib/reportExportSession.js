@@ -7,13 +7,13 @@ import { tick } from "svelte";
 import {
   buildStandaloneReportHtml,
   collectExportCss,
-  exportDateStamp,
   markPrintPath,
   prepareReportExportClone,
   reportExportFilename,
   snapshotChartsForPrint,
 } from "./reportExport.js";
 import { reportExport } from "./reportExportState.svelte.js";
+import { formatAbsoluteDateTime } from "./time/format.js";
 
 const CHART_WAIT_MS = 5000;
 const PRINT_RESTORE_FALLBACK_MS = 60_000;
@@ -182,13 +182,12 @@ export async function downloadReportHtml({
     const clone = prepareReportExportClone(root.cloneNode(true), {
       baseUrl: window.location.href,
     });
-    const now = new Date();
     html = buildStandaloneReportHtml({
       title,
       summary,
       meta,
       sourceUrl,
-      exportedAt: `${exportDateStamp(now)} ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+      exportedAt: formatAbsoluteDateTime(new Date()),
       css,
       bodyHtml: clone.outerHTML,
     });

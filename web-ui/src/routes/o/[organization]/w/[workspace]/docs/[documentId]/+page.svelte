@@ -39,6 +39,7 @@
     resourceRouteSegment,
   } from "$lib/resourceIdentity.js";
   import Time from "$lib/time/Time.svelte";
+  import { formatAbsoluteDateTime } from "$lib/time/format.js";
   import {
     parseVisualReport,
     visualReportContentText,
@@ -458,7 +459,7 @@
             ? `Version ${displayedRevision.revision_number}`
             : "",
           displayedRevision?.created_at
-            ? `Updated ${new Date(displayedRevision.created_at).toLocaleString()}`
+            ? `Updated ${formatAbsoluteDateTime(displayedRevision.created_at)}`
             : "",
         ],
         sourceUrl: $page.url.href,
