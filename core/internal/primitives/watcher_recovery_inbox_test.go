@@ -17,6 +17,11 @@ func TestSystemRecoveryAskIsListedForHumanReaders(t *testing.T) {
 		if err != nil || len(got) != 1 || got[0].OpenProposalEventID == "" {
 			t.Fatalf("%s inbox = %+v (%v), want the recovery ask", reader, got, err)
 		}
+		// A listed row must open: detail and actions read through the
+		// readable predicate.
+		if _, err := s.GetInboxThreadReadable(ctx, got[0].ThreadID, reader); err != nil {
+			t.Fatalf("%s cannot open the listed recovery ask: %v", reader, err)
+		}
 	}
 	// Agents keep the recipient-addressed view.
 	got, _, err := s.ListInboxThreads(ctx, InboxThreadListFilter{ReaderActorID: "placer", Mailbox: "inbox", Limit: 20})
