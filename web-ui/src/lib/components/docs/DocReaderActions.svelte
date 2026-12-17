@@ -21,6 +21,9 @@
    *   onHistory: () => void,
    *   onArchive: () => void,
    *   onTrash: () => void,
+   *   onExportPdf?: () => void,
+   *   onExportHtml?: (() => void) | null,
+   *   exporting?: boolean,
    * }}
    */
   let {
@@ -35,6 +38,9 @@
     onHistory,
     onArchive,
     onTrash,
+    onExportPdf,
+    onExportHtml = null,
+    exporting = false,
   } = $props();
 
   let open = $state(false);
@@ -102,6 +108,31 @@
     </button>
     {#if open}
       <div class="doc-menu" role="menu">
+        {#if onExportPdf}
+          <button
+            type="button"
+            role="menuitem"
+            class="doc-menu-item"
+            disabled={exporting}
+            onclick={() => run(onExportPdf)}
+          >
+            Export PDF
+          </button>
+        {/if}
+        {#if onExportHtml}
+          <button
+            type="button"
+            role="menuitem"
+            class="doc-menu-item"
+            disabled={exporting}
+            onclick={() => run(onExportHtml)}
+          >
+            Export HTML
+          </button>
+        {/if}
+        {#if onExportPdf || onExportHtml}
+          <div class="doc-menu-sep"></div>
+        {/if}
         <a
           role="menuitem"
           class="doc-menu-item"

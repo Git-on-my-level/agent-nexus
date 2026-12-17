@@ -39,11 +39,17 @@
     resourceRouteSegment,
   } from "$lib/resourceIdentity.js";
   import Time from "$lib/time/Time.svelte";
+  import { formatAbsoluteDateTime } from "$lib/time/format.js";
   import {
     parseVisualReport,
     visualReportContentText,
   } from "$lib/visualReports.js";
   import { bindWorkspaceHref } from "$lib/workspacePaths";
+  import {
+    downloadReportHtml,
+    installPrintShortcutCleanup,
+    printReport,
+  } from "$lib/reportExportSession.js";
 
   let { data } = $props();
 
@@ -99,6 +105,10 @@
 
   /** Rendered body root (selection comments, highlights, outline). */
   let docBodyMarkdownRoot = $state(null);
+  /** Title, summary, status and body: what Export PDF prints. */
+  let docPrintRoot = $state(null);
+  let exporting = $state(false);
+  let exportError = $state("");
   let selectionComment = $state();
   let pendingDocumentComment = $state(null);
   let discussionOpenSignal = $state(0);
@@ -409,6 +419,54 @@
     pendingDocumentComment = null;
   }
 
+  onMount(() => installPrintShortcutCleanup(() => docPrintRoot));
+
+  async function runExport(action) {
+    if (exporting) return;
+    exporting = true;
+    exportError = "";
+    editOpen = false;
+    try {
+      await tick();
+      await action();
+    } catch (e) {
+      exportError = `Export failed: ${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      exporting = false;
+    }
+  }
+
+  function currentExportIdentity() {
+    return `${document?.id ?? documentId}:${displayedRevision?.revision_id ?? ""}`;
+  }
+
+  function exportPdf() {
+    void runExport(() =>
+      printReport(() => docPrintRoot, { getIdentity: currentExportIdentity }),
+    );
+  }
+
+  function exportHtml() {
+    void runExport(() =>
+      downloadReportHtml({
+        getRoot: () =>
+          docBodyMarkdownRoot?.querySelector(".visual-report") ?? null,
+        getIdentity: currentExportIdentity,
+        title: documentTitle,
+        summary: String(document?.summary ?? "").trim(),
+        meta: [
+          displayedRevision?.revision_number
+            ? `Version ${displayedRevision.revision_number}`
+            : "",
+          displayedRevision?.created_at
+            ? `Updated ${formatAbsoluteDateTime(displayedRevision.created_at)}`
+            : "",
+        ],
+        sourceUrl: $page.url.href,
+      }),
+    );
+  }
+
   usePageTitle(
     () =>
       `${document?.title ? `${document.title} · Docs` : "Docs"} · Agent Nexus`,
@@ -501,12 +559,20 @@
                 onArchive={() =>
                   (confirmModal = { open: true, action: "archive" })}
                 onTrash={() => (confirmModal = { open: true, action: "trash" })}
+                onExportPdf={exportPdf}
+                onExportHtml={visualReport.report ? exportHtml : null}
+                {exporting}
               />
             {/snippet}
           </WorkspaceResourceTopRow>
 
           <div class="doc-reading" class:has-outline={showOutline}>
-            <div class="doc-reading-main">
+            <div class="doc-reading-main" bind:this={docPrintRoot}>
+              {#if exportError}
+                <Callout tone="danger" onDismiss={() => (exportError = "")}>
+                  <span class="[overflow-wrap:anywhere]">{exportError}</span>
+                </Callout>
+              {/if}
               <DocLifecycleNotice
                 {document}
                 busy={docLifecycleBusy}
@@ -566,6 +632,7 @@
                     {#snippet actions()}
                       <button
                         class="doc-callout-link"
+                        data-export-omit
                         onclick={() => void setRequestedRevision("")}
                         type="button">Return to current</button
                       >

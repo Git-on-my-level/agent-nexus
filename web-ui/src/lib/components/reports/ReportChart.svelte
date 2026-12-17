@@ -199,7 +199,12 @@
   });
 </script>
 
-<figure data-report-chart class="report-chart" aria-label={title}>
+<figure
+  data-report-chart
+  data-chart-state={!option || failed ? "failed" : ready ? "ready" : "pending"}
+  class="report-chart"
+  aria-label={title}
+>
   {#if option}
     <div
       bind:this={host}

@@ -2011,3 +2011,118 @@ body:has([data-inbox-takeover]) .shell-bottom-nav {
   background: color-mix(in srgb, var(--ws-8) 16%, transparent);
   color: color-mix(in srgb, var(--ws-8) 70%, var(--text-primary));
 }
+
+/*
+ * Printing a document (Export PDF, or ⌘/Ctrl+P on a document page).
+ *
+ * `markPrintPath` in $lib/reportExport.js tags the path from the document
+ * body up to <body>: ancestors are flattened so no fixed height, scroll
+ * container or side column clips the page, and every sibling along the way
+ * (navigation, dock, discussion rail, toasts) is hidden. Outside print the
+ * classes do nothing, and chart snapshots stay hidden.
+ */
+@page {
+  margin: 12mm;
+}
+.chart-print-snapshot {
+  display: none;
+}
+@media print {
+  html.anx-print-report,
+  html.anx-print-report body {
+    background: #ffffff !important;
+    color: #1c1a17 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  html.anx-print-report .anx-print-hide,
+  html.anx-print-report [data-export-omit] {
+    display: none !important;
+  }
+  html.anx-print-report .anx-print-path {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+  html.anx-print-report .anx-print-root {
+    max-width: none !important;
+    margin: 0 !important;
+  }
+  /* Charts print from a frozen vector snapshot (`snapshotChartsForPrint`):
+     the live chart would redraw itself at the paper's width mid-print. */
+  html.anx-print-report .anx-print-root .chart-surface.anx-print-snapshotted,
+  html.anx-print-report
+    .anx-print-root
+    .anx-print-chart-fallback
+    .chart-surface,
+  html.anx-print-report
+    .anx-print-root
+    .anx-print-chart-fallback
+    .chart-notice {
+    display: none !important;
+  }
+  html.anx-print-report .anx-print-root .chart-print-snapshot {
+    display: block !important;
+    width: 100%;
+    height: auto;
+  }
+  html.anx-print-report .anx-print-root details.chart-data:not([open]) {
+    display: none !important;
+  }
+  html.anx-print-report .anx-print-root .chart-table-scroll,
+  html.anx-print-report .anx-print-root .report-table-scroll {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  html.anx-print-report .anx-print-root .chart-table-scroll table,
+  html.anx-print-report .anx-print-root .report-table-scroll table {
+    width: 100% !important;
+    table-layout: fixed;
+  }
+  html.anx-print-report .anx-print-root .chart-table-scroll th,
+  html.anx-print-report .anx-print-root .chart-table-scroll td,
+  html.anx-print-report .anx-print-root .report-table-scroll th,
+  html.anx-print-report .anx-print-root .report-table-scroll td {
+    min-width: 0 !important;
+    max-width: none !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  html.anx-print-report .anx-print-root .chart-table-scroll th {
+    position: static !important;
+  }
+  html.anx-print-report .anx-print-root [data-report-layout="panel"],
+  html.anx-print-report
+    .anx-print-root
+    figure[data-report-chart]:not(.anx-print-chart-fallback),
+  html.anx-print-report .anx-print-root tr,
+  html.anx-print-report .anx-print-root pre {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  html.anx-print-report .anx-print-root h1,
+  html.anx-print-report .anx-print-root h2,
+  html.anx-print-report .anx-print-root h3,
+  html.anx-print-report .anx-print-root h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  html.anx-print-report .anx-print-root a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

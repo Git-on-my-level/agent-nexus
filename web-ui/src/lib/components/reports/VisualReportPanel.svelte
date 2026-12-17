@@ -14,6 +14,7 @@
   import { safeReportUrl } from "$lib/visualReports.js";
   import { onMount } from "svelte";
   import { panelRole } from "./reportLayout.js";
+  import { reportExport } from "$lib/reportExportState.svelte.js";
 
   let {
     compact = false,
@@ -112,7 +113,9 @@
   let role = $derived(panelRole(panel));
   let phone = $state(false);
   let unfolded = $state(false);
-  let folded = $derived(phone && role !== "primary" && !unfolded);
+  let folded = $derived(
+    phone && role !== "primary" && !unfolded && !reportExport.expanded,
+  );
   onMount(() => {
     const query = window.matchMedia?.("(max-width: 760px)");
     if (!query) return;
@@ -150,6 +153,7 @@
     <button
       type="button"
       class="report-panel-fold"
+      data-export-omit
       aria-expanded={!folded}
       onclick={() => (unfolded = !unfolded)}
       data-report-fold
@@ -406,6 +410,7 @@
         <button
           type="button"
           class="report-evidence-button"
+          data-export-omit
           aria-expanded={evidenceOpen}
           aria-controls={`report-evidence-${panel.id}`}
           onclick={() => oninspect(panel.id)}

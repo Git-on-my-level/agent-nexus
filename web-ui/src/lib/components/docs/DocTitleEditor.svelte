@@ -193,7 +193,7 @@
       title="Rename document"
     >
       <h1 class="doc-title-text">{title}</h1>
-      <span class="doc-title-glyph" class:is-busy={busy}>
+      <span class="doc-title-glyph" class:is-busy={busy} data-export-omit>
         <Icon name={busy ? "run" : "compose"} />
       </span>
     </button>

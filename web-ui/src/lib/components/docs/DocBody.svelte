@@ -61,7 +61,7 @@
         </ul>
       </Callout>
     {/if}
-    <details class="doc-report-source">
+    <details class="doc-report-source" data-export-omit>
       <summary>View report source</summary>
       <pre>{content}</pre>
     </details>
