@@ -215,7 +215,7 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | ----- | ---------------------------------------------------------- |
 | 2838  | web-ui/tests/fixtures/devWorkspaceFixtures.js              |
 | 2426  | core/cmd/contract-gen/main.go                              |
-| 2215  | web-ui/scripts/qa-visual.mjs                               |
+| 2175  | web-ui/scripts/qa-visual.mjs                               |
 | 1946  | cli/dogfood/pi/run.mjs                                     |
 | 1893  | web-ui/scripts/seed-core-from-mock.mjs                     |
 | 1594  | cli/dogfood/pi/seed/kids-lemonade-stand-chapters.mjs       |
@@ -223,11 +223,11 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 1347  | web-ui/src/routes/+layout.svelte                           |
 | 1331  | web-ui/src/lib/anxCoreClient.js                            |
 | 1321  | web-ui/src/lib/components/DiscussionDrawer.svelte          |
-| 1320  | web-ui/src/lib/components/work/SwimlaneBoard.svelte        |
 | 1319  | web-ui/src/lib/components/CommandPalette.svelte            |
 | 1310  | core/internal/primitives/topics_store.go                   |
 | 1251  | web-ui/src/lib/server/authSession.js                       |
 | 1238  | core/internal/storage/migrations.go                        |
+| 1184  | web-ui/src/lib/components/work/SwimlaneBoard.svelte        |
 | 1152  | web-ui/src/lib/mutationOutbox.js                           |
 | 1074  | web-ui/src/lib/visualReportCharts.js                       |
 | 1016  | web-ui/scripts/game-dev-studio-seed-data.mjs               |

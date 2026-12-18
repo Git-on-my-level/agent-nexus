@@ -79,6 +79,11 @@ const ROUTES = [
   {
     name: "initiatives",
     path: `${W}/initiatives`,
+    ready: "Fleet onboarding",
+  },
+  {
+    name: "initiatives table",
+    path: `${W}/initiatives?view=table`,
     ready: "Nothing tracked yet",
   },
   { name: "new initiative", path: `${W}/initiatives/new` },

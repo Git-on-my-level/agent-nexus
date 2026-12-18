@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-import brief from "../../../contracts/fixtures/brief/brief.v1.json" with { type: "json" };
 import { installWorkspaceApi } from "../helpers/workspaceApiMock.js";
 
 /**
@@ -20,7 +19,6 @@ import { installWorkspaceApi } from "../helpers/workspaceApiMock.js";
  */
 
 const WORKSPACE = "/o/local/w/local";
-const WATCH = `${WORKSPACE}/watch`;
 const TASKS = `${WORKSPACE}/initiatives`;
 const CARD_REF = "card:release-b";
 const NOW = "2026-10-04T12:00:00.000Z";
@@ -457,110 +455,4 @@ test("a dark card shows the state and the possibly-moot evidence everywhere", as
     "dark",
   );
   await expect(summary.locator("[data-moot]")).toContainText("Possibly moot");
-});
-
-test("one initiative reads the same on the Watch list and its page", async ({
-  page,
-}) => {
-  /*
-   * The surfaces that render an initiative's computed state now all read the
-   * brief. Whatever the state and the promise line say, the list row and
-   * the initiative page header have to say the same thing.
-   */
-  test.setTimeout(120_000);
-  // A measured initiative is on Loops; this one is on the Initiatives list.
-  const ref = "card:fleet-onboarding";
-  const row = brief.initiatives.find((item) => item.ref === ref);
-  await page.setViewportSize({ width: 1440, height: 1100 });
-  await installWorkspaceApi(page, {
-    actors: [{ id: "operator", display_name: "Alex", tags: ["human"] }],
-    principals: [{ actor_id: "operator", principal_kind: "human" }],
-    work: [
-      {
-        ref,
-        handle: "fleet-onboarding",
-        title: row.title,
-        summary: "Measure the battery.",
-        phase: "in_progress",
-        column_key: "in_progress",
-        source: { authority: "nexus" },
-        freshness: { status: "unknown" },
-      },
-    ],
-  });
-  const workRow = {
-    ref,
-    handle: "fleet-onboarding",
-    title: row.title,
-    summary: "Measure the battery.",
-    phase: "in_progress",
-    column_key: "in_progress",
-    source: { authority: "nexus" },
-    freshness: { status: "unknown" },
-  };
-  await page.route(
-    (url) =>
-      [`/work/${ref}`, "/work/fleet-onboarding"].includes(
-        decodeURIComponent(url.pathname),
-      ),
-    (route) => route.fulfill({ json: { work: workRow } }),
-  );
-  await page.route(
-    (url) => url.pathname === "/brief",
-    (route) =>
-      route.fulfill({
-        json: { ...brief, generated_at: new Date().toISOString() },
-      }),
-  );
-
-  const LABELS = {
-    past_promise: "Past promise",
-    moving: "Moving",
-    no_promise: "No promise",
-    done: "Done",
-  };
-  const read = async (scope) => {
-    // The list groups by state and the row carries it as an attribute; the
-    // page header prints the label.
-    const stateAttr = await scope
-      .getAttribute("data-watch-state")
-      .catch(() => null);
-    const state = stateAttr
-      ? LABELS[stateAttr]
-      : (
-          await scope
-            .locator('[data-source="computed:initiatives.state"]')
-            .first()
-            .innerText()
-        ).trim();
-    const parts = {};
-    for (const field of ["promise", "past_promise_for"]) {
-      const part = scope
-        .locator(`[data-source="computed:initiatives.${field}"]`)
-        .first();
-      parts[field] = (await part.count())
-        ? (await part.innerText()).trim()
-        : "";
-    }
-    return { state, parts };
-  };
-
-  await page.goto(WATCH);
-  // The opened row holds the full computed promise line and links to the
-  // initiative page, which is the drill-down.
-  const listRow = page.locator(`[data-collection-row="${ref}"]`);
-  // A row that needs the reader starts open; expand a moving row first so its
-  // computed promise line is mounted.
-  if ((await listRow.getAttribute("data-expanded")) !== "true")
-    await listRow.locator("[data-collection-toggle]").click();
-  const list = await read(listRow);
-  const href = await listRow
-    .locator("[data-details-open]")
-    .getAttribute("href");
-  await page.goto(href);
-  const header = await read(page.locator("main").first());
-
-  expect(list.state).toBe("Moving");
-  expect(list.parts.promise).toContain("next: enroll m6");
-  expect(header).toEqual(list);
 });

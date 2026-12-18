@@ -35,7 +35,6 @@ import {
 } from "../tests/fixtures/qa-seed.js";
 import briefFixture from "../../contracts/fixtures/brief/brief.v1.json" with { type: "json" };
 import {
-  initiativeSetBrief,
   mockupBrief,
   mockupUngrouped,
 } from "../tests/fixtures/watchMockupSeed.js";
@@ -91,52 +90,8 @@ const QA_HOME_FEED_TYPES = new Set([
 export const QA_SCENES = [
   ...extensionScenes,
   {
-    name: "workspace-watch-list",
-    path: "/o/local/w/local/watch",
-    workspaceMode: "workspace-default",
-    waitFor: async (page) => {
-      await page.waitForSelector(
-        "[data-collection-row='card:fleet-onboarding'][data-bucket='needs_you']",
-      );
-      await page.waitForSelector("text=Fleet onboarding");
-    },
-  },
-  {
-    name: "workspace-watch-row-expanded",
-    path: "/o/local/w/local/watch",
-    workspaceMode: "workspace-default",
-    waitFor: async (page) => {
-      // Every row starts closed; open Observability.
-      const row = "[data-collection-row='card:observability']";
-      await page.click(`${row} [data-collection-toggle]`);
-      await page.waitForSelector(`${row} [data-details-steps] ol li`);
-    },
-  },
-  {
-    name: "workspace-watch-rollup",
-    path: "/o/local/w/local/watch",
-    workspaceMode: "workspace-default",
-    briefState: "mockup",
-    waitFor: async (page) => {
-      const row = "[data-collection-row='card:capture']";
-      await page.click(`${row} [data-collection-toggle]`);
-      await page.waitForSelector(`${row} [data-rollup-kid='card:speaker-id']`);
-    },
-  },
-  {
-    name: "workspace-watch-initiative-set",
-    path: "/o/local/w/local/watch",
-    workspaceMode: "workspace-default",
-    briefState: "initiative-set",
-    waitFor: async (page) => {
-      await page.waitForSelector("[data-over-target-ask]");
-      // Recent changes start closed, with this week's count.
-      await page.waitForSelector("[data-initiative-changes-count]");
-    },
-  },
-  {
-    name: "workspace-watch-board-mockup",
-    path: "/o/local/w/local/watch?view=lanes",
+    name: "workspace-initiatives-lanes-mockup",
+    path: "/o/local/w/local/initiatives?view=lanes",
     workspaceMode: "workspace-default",
     briefState: "mockup",
     waitFor: async (page) => {
@@ -149,8 +104,8 @@ export const QA_SCENES = [
     },
   },
   {
-    name: "workspace-watch-lanes",
-    path: "/o/local/w/local/watch?view=lanes",
+    name: "workspace-initiatives-lanes",
+    path: "/o/local/w/local/initiatives?view=lanes",
     workspaceMode: "workspace-default",
     briefState: "lanes",
     waitFor: async (page) => {
@@ -170,13 +125,14 @@ export const QA_SCENES = [
     workspaceMode: "workspace-default",
     briefState: "empty",
     waitFor: async (page) => {
-      await page.waitForSelector("text=No initiatives yet.");
+      // Nothing pinned: the starter list of what can be.
+      await page.waitForSelector("[data-watch-starter]");
     },
   },
   ...QA_INBOX_SCENES,
   {
     name: "workspace-initiatives",
-    path: "/o/local/w/local/initiatives",
+    path: "/o/local/w/local/initiatives?view=table",
     workspaceMode: "workspace-default",
     waitFor: async (page) => {
       await page.waitForSelector('h1:has-text("Initiatives")');
@@ -1423,8 +1379,6 @@ function qaBrief(scenario) {
     generated_at: QA_FIXED_NOW_ISO,
   };
   if (scenario.briefState === "mockup") return mockupBrief(QA_FIXED_NOW_ISO);
-  if (scenario.briefState === "initiative-set")
-    return initiativeSetBrief(QA_FIXED_NOW_ISO);
   if (scenario.briefState === "lanes")
     return {
       ...body,
@@ -1511,8 +1465,14 @@ async function handleWorkspaceApiRoute(
     return;
   }
 
-  // Watch loads dashboards under the initiatives. An empty selector keeps
-  // that section out of the capture instead of racing a proxied 404.
+  // Watch reads the reader's pins and the dashboards. Nothing pinned and
+  // none published keeps its capture the starter list, never a proxied 404.
+  if (pathname === "/workspace/dashboard/pins" && request.method() === "GET") {
+    await route.fulfill(
+      jsonResponse(200, { document_refs: [], source: "personal" }),
+    );
+    return;
+  }
   if (
     pathname === "/workspace/dashboard/reports" &&
     request.method() === "GET"

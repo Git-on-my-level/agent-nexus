@@ -9,6 +9,8 @@ import { normalizeBrief } from "../../src/lib/brief.js";
 import {
   budgetLabel,
   buildLanes,
+  cardTitle,
+  CELL_PREVIEW,
   columnFor,
   foldSuggestions,
   hiddenChildren,
@@ -749,5 +751,45 @@ describe("saved work.group intents", () => {
     for (const operation of ["work.move", "work.fold", "work.unfold"]) {
       expect(groupingSendBody({ operation, request: { body } })).toBe(body);
     }
+  });
+});
+
+describe("card titles on the board", () => {
+  it("drops leading agent codes", () => {
+    expect(cardTitle("C2 Fix the mobile conversation create")).toBe(
+      "Fix the mobile conversation create",
+    );
+    expect(cardTitle("S1 S7 proactivity-v2 ranking tweaks")).toBe(
+      "proactivity-v2 ranking tweaks",
+    );
+  });
+
+  it("reads a bare slug as words", () => {
+    expect(cardTitle("C2 s3-mobile-createconversationserver-retry")).toBe(
+      "S3 mobile createconversationserver retry",
+    );
+  });
+
+  it("drops a slug set off before the words", () => {
+    expect(cardTitle("fix-auth-loop: Stop the login loop")).toBe(
+      "Stop the login loop",
+    );
+    expect(cardTitle("ramp-telemetry-v2 — Ramp the telemetry")).toBe(
+      "Ramp the telemetry",
+    );
+  });
+
+  it("leaves ordinary titles and hyphenated words alone", () => {
+    expect(cardTitle("state-of-the-art model eval")).toBe(
+      "state-of-the-art model eval",
+    );
+    expect(cardTitle("Japanese on-device STT")).toBe("Japanese on-device STT");
+    expect(cardTitle("P76 coldline storage")).toBe("coldline storage");
+    expect(cardTitle("")).toBe("");
+    expect(cardTitle("T1")).toBe("T1");
+  });
+
+  it("shows three cards a cell before offering the rest", () => {
+    expect(CELL_PREVIEW).toBe(3);
   });
 });

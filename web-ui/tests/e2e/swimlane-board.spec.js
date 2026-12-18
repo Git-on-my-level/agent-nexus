@@ -4,13 +4,14 @@ import { expectCleanLayout } from "../helpers/layoutAudit.js";
 import { setup } from "./helpers/durable-discussion.js";
 
 /**
- * The swimlane board, Watch's Lanes view (`/watch?view=lanes`): lanes from
+ * The swimlane board, the Initiatives Lanes view (`/initiatives?view=lanes`,
+ * where Initiatives lands): lanes from
  * the brief's rollups, the Unsorted tray, grouping and folding through the
  * device outbox, and every state, at desktop and phone widths.
  *
  * `BOARD_SHOTS=<dir>` also writes the screenshots used in the PR.
  */
-const LANES = "/o/local/w/local/watch?view=lanes";
+const LANES = "/o/local/w/local/initiatives?view=lanes";
 const NOW = "2026-10-24T12:00:00Z";
 
 const json = (route, value, status = 200) =>
@@ -510,13 +511,15 @@ test.describe("desktop", () => {
     );
     await expect(capture.locator("[data-lane-progress] > span")).toHaveCount(6);
 
-    // A large lane: five cards per cell, then the rest on request, and the
+    // A large lane: three cards per cell, then the rest on request, and the
     // children core did not preview link to the initiative.
     const margin = laneLocator(page, "card:margin");
     const busy = margin.locator('[data-lane-column="moving"]');
-    await expect(busy.locator("[data-work-ref]")).toHaveCount(5);
-    await busy.getByRole("button", { name: "+ 1 more" }).click();
+    await expect(busy.locator("[data-work-ref]")).toHaveCount(3);
+    await busy.getByRole("button", { name: "+ 3 more" }).click();
     await expect(busy.locator("[data-work-ref]")).toHaveCount(6);
+    await busy.getByRole("button", { name: "Show less" }).click();
+    await expect(busy.locator("[data-work-ref]")).toHaveCount(3);
     await expect(margin.locator("[data-lane-more]")).toHaveText(
       "3 more in this initiative →",
     );
@@ -933,27 +936,52 @@ test.describe("desktop", () => {
   });
 });
 
-test("old links land on the one board, in Watch", async ({ page, context }) => {
-  await install(context, seed());
-  // The Initiatives page's Lanes view moved here.
-  await page.goto("/o/local/w/local/initiatives?view=lanes");
-  await expect(page).toHaveURL(/\/watch\?view=lanes$/);
+test("Initiatives lands on Lanes in place; old Watch links follow", async ({
+  page,
+  context,
+}) => {
+  const api = seed();
+  await install(context, api);
+  // Lanes is the default view, drawn on /initiatives with no work-list read.
+  await page.goto("/o/local/w/local/initiatives");
+  await expect(page).toHaveURL(/\/initiatives$/);
   await expect(page.locator("[data-lane-ref]").first()).toBeVisible();
-  await expect(page.locator('[data-watch-view="lanes"]')).toHaveAttribute(
-    "aria-pressed",
-    "true",
+  await expect(page.locator('[data-initiative-view="lanes"]')).toHaveAttribute(
+    "aria-current",
+    "page",
   );
-  // The by-stage board's links open the lanes, which replaced it.
-  for (const query of ["view=board", "layout=board"]) {
+  expect(api.calls).not.toContain("GET /work");
+  // Watch's old Initiatives tab and its board links land here.
+  for (const query of [
+    "tab=initiatives",
+    "view=lanes",
+    "view=board",
+    "layout=board",
+  ]) {
     await page.goto(`/o/local/w/local/watch?${query}`);
+    await expect(page).toHaveURL(/\/initiatives\?view=lanes$/);
     await expect(page.locator("[data-lane-ref]").first()).toBeVisible();
   }
-  // Initiatives keeps Table and By placement; Lanes links to Watch.
-  await page.goto("/o/local/w/local/initiatives");
-  await expect(page.locator("[data-view-lanes]")).toHaveAttribute(
-    "href",
-    /\/watch\?view=lanes$/,
-  );
+  // By placement and Table stay one click away, on this page.
+  await page.locator('[data-initiative-view="table"]').click();
+  await expect(page).toHaveURL(/\/initiatives\?view=table$/);
+  await expect(page.locator("[data-lane-ref]")).toHaveCount(0);
+  await page.locator('[data-initiative-view="lanes"]').click();
+  await expect(page).toHaveURL(/\/initiatives\?view=lanes$/);
+  await expect(page.locator("[data-lane-ref]").first()).toBeVisible();
+});
+
+test("a resting board shows no Move… until a card is hovered", async ({
+  page,
+  context,
+}) => {
+  await open(page, context);
+  const card = page.locator("[data-lane-column] [data-work-ref]").first();
+  const move = card.locator("xpath=following-sibling::button[1]");
+  await page.mouse.move(0, 0);
+  await expect(move).toHaveCSS("opacity", "0");
+  await card.hover();
+  await expect(move).toHaveCSS("opacity", "1");
 });
 
 test("a first read that fails shows one banner and no raw body", async ({

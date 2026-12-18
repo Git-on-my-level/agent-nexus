@@ -1,16 +1,13 @@
 <script>
   /**
-   * Watch: where things stand, at a glance. Read-only — every action lives in
-   * Decide, and the header links there when something is waiting.
+   * Watch: the reader's dashboards. Read-only; every action lives in Inbox.
    *
-   * Tabs, left to right: Initiatives (where Watch lands), Loops, Trends,
-   * then the reader's pinned dashboards and any dashboard opened from "More
-   * dashboards". The first two are built from the brief; Trends reads
-   * `watch_trends.v1` (change over time, which no other view shows);
-   * dashboards are report documents.
-   * Initiatives and Loops share one row layout (`CollectionTable`), so every
-   * tab reads the same way. Initiatives also lay out as the swimlane board
-   * (`?view=lanes`), with the Ungrouped tray and the budget chip.
+   * Tabs are the reader's pins, in their order: dashboards (report
+   * documents, pinned in core) and the opt-in built-in Loops and Trends
+   * views (pinned on this device). The first is where Watch lands; with
+   * none, a starter list offers what can be pinned. A dashboard opened from
+   * "More dashboards", or a built-in view opened by link, shows as an
+   * unpinned tab. Initiatives live at `/initiatives` (see `watchView`).
    */
   import { onMount, untrack } from "svelte";
   import { page } from "$app/stores";
@@ -22,19 +19,18 @@
   import { TREND_RANGES, trendRange } from "$lib/watchTrends.js";
   import { briefStore, mountBrief, refreshBrief } from "$lib/briefStore.js";
   import { freshnessLabel, briefLoops } from "$lib/brief.js";
+  import { attentionCount, collectionFromLoops } from "$lib/collection.js";
+  import { decisionIndex } from "$lib/watchRollup.js";
+  import { attentionLink } from "$lib/watchList.js";
+  import { readerScopeKey } from "$lib/readerScope.js";
   import {
-    attentionCount,
-    collectionFromLoops,
-    collectionFromDailyDigest,
-  } from "$lib/collection.js";
-  import { decisionIndex, overTargetAsk } from "$lib/watchRollup.js";
-  import {
-    attentionLink,
-    recentChanges,
-    sectionCounts,
-    watchRows,
-    watchSummary,
-  } from "$lib/watchList.js";
+    BUILTIN_VIEWS,
+    builtinLabel,
+    pinnedTabs,
+    readBuiltinPins,
+    reorderTabs,
+    writeBuiltinPins,
+  } from "$lib/watchLayout.js";
   import { formatAgo } from "$lib/time/format.js";
   import { mergeDashboardReports } from "$lib/dashboardReports.js";
   import {
@@ -58,15 +54,14 @@
   import PageHeader from "$lib/components/page/PageHeader.svelte";
   import DashboardPicker from "$lib/components/watch/DashboardPicker.svelte";
   import VisualReport from "$lib/components/reports/VisualReport.svelte";
-  import SwimlaneBoard from "$lib/components/work/SwimlaneBoard.svelte";
-  import InitiativeChanges from "$lib/components/watch/InitiativeChanges.svelte";
   import InitiativeDetails from "$lib/components/watch/InitiativeDetails.svelte";
-  import InitiativeRollupList from "$lib/components/watch/InitiativeRollupList.svelte";
   import LoopCard from "$lib/components/loops/LoopCard.svelte";
   import CollectionTable from "$lib/components/collection/CollectionTable.svelte";
   import TrendsView from "$lib/components/watch/TrendsView.svelte";
   import WatchTabs from "$lib/components/watch/WatchTabs.svelte";
   import WatchToggle from "$lib/components/watch/WatchToggle.svelte";
+  import WatchStarter from "$lib/components/watch/WatchStarter.svelte";
+  import WatchTabControls from "$lib/components/watch/WatchTabControls.svelte";
 
   const store = briefStore();
   let brief = $derived($store.data);
@@ -96,7 +91,8 @@
     });
   const decideHref = (row) => attention(row).href;
 
-  // ?tab= and ?view=; see watchView for the links that still land.
+  // ?tab= and ?view=; see watchView for the links that still land. With no
+  // tab, Watch shows the reader's first pinned tab (`current`, below).
   let params = $derived($page.url.searchParams);
   let tab = $derived(watchView(params).tab);
   let layout = $derived(watchView(params).layout);
@@ -112,7 +108,7 @@
   }
   function selectTab(next, dashboard = "") {
     navigate({
-      tab: next === "initiatives" ? "" : next,
+      tab: next,
       dashboard: next === "dashboard" ? dashboard : "",
       view: "",
       range: next === "trends" ? params.get("range") || "" : "",
@@ -122,15 +118,6 @@
   let staleAge = $derived(formatAgo($store.updatedAt, now) || "earlier");
 
   let initiatives = $derived(brief?.initiatives ?? []);
-  // Top-level initiatives with their children rolled in, each in its
-  // section; loops and children are not rows of their own.
-  let rollup = $derived(watchRows(initiatives, now));
-  let summary = $derived(
-    watchSummary(rollup, { truncated: Boolean(brief?.truncated?.initiatives) }),
-  );
-  let digestCollection = $derived(
-    collectionFromDailyDigest(brief?.dailyDigest, { href: initiativeHref }),
-  );
   let loopCollection = $derived(
     collectionFromLoops(briefLoops(brief, initiatives), {
       now,
@@ -141,16 +128,13 @@
   let loopRows = $derived(
     loopCollection.groups.reduce((n, g) => n + g.rows.length, 0),
   );
-  let initiativeAttention = $derived(sectionCounts(rollup).needs_you);
-  let countAsk = $derived(overTargetAsk(brief?.overTarget, brief?.decisions));
   let loopAttention = $derived(attentionCount(loopCollection));
 
   // Dashboards: each of the reader's pins is a tab; any other opens as a tab
   // from the "More dashboards" menu. Pins are per person; with none, core
   // answers with the workspace default (`source: "workspace_default"`). That
-  // default is no longer a standing tab — it repeated Initiatives, Loops and
-  // Decide, and Trends now holds the place — but `?tab=dashboard` still opens
-  // it, as a tab that is not the reader's pin to unpin or count.
+  // default is not a standing tab: the starter list offers it first, and
+  // `?tab=dashboard` still opens it, as a tab that is not the reader's pin.
   let dashboards = $state(null);
   let dashboardsFailed = $state(false);
   let loadingMore = $state(false);
@@ -205,7 +189,29 @@
       .map((ref) => reports.find((entry) => entry.ref === ref))
       .filter(Boolean),
   );
-  let pinnedReport = $derived(pinnedReports[0] ?? null);
+  // Built-in views the reader pinned on this device, and where each sits.
+  let builtinPins = $state({});
+  let tabOrder = $derived(pinnedTabs(pinnedRefs, builtinPins));
+  /** Pinned tabs that can draw now: a dashboard needs its report loaded. */
+  let shownTabs = $derived(
+    tabOrder.filter(
+      (entry) =>
+        entry.kind === "builtin" ||
+        reports.some((report) => report.ref === entry.ref),
+    ),
+  );
+  let home = $derived(shownTabs[0] ?? null);
+  // Where Watch is: the tab asked for, else the first pinned tab. Empty
+  // while pins are unread, and once read with none (the starter list).
+  let current = $derived(
+    tab || (home ? (home.kind === "builtin" ? home.key : "dashboard") : ""),
+  );
+  let pinsKnown = $derived(Boolean(serverPins) || pinsReadFailed);
+  let pinnedReport = $derived(
+    !tab && home?.kind === "dashboard"
+      ? reports.find((report) => report.ref === home.ref)
+      : (pinnedReports[0] ?? null),
+  );
   let defaultReport = $derived(
     reports.find((entry) => defaultRefs.includes(entry.ref)) ?? null,
   );
@@ -224,7 +230,7 @@
   );
   /** A dashboard opened from the menu that is not pinned. */
   let extraReport = $derived(
-    tab === "dashboard" &&
+    current === "dashboard" &&
       selectedReport &&
       !pinnedReports.includes(selectedReport)
       ? selectedReport
@@ -252,7 +258,10 @@
   async function loadPins() {
     const at = Date.now();
     try {
-      offerPins(await coreClient.getDashboardPins(), at);
+      const read = await coreClient.getDashboardPins();
+      // An answer with no set is a failed read, not an endless skeleton.
+      if (!Array.isArray(read?.document_refs)) throw new Error("No pins set.");
+      offerPins(read, at);
     } catch {
       // The workspace default still shows as a tab. Editing stays safe: the
       // outbox applies each edit to a fresh read when it sends.
@@ -284,53 +293,88 @@
     if (!ref || !pinnedRefs.includes(ref)) return;
     void editPin("remove", ref);
   }
+  function saveBuiltins(next) {
+    builtinPins = writeBuiltinPins(readerScopeKey(), next);
+  }
+  function pinView(key) {
+    if (!(key in builtinPins))
+      saveBuiltins({ ...builtinPins, [key]: tabOrder.length });
+  }
+  function unpinView(key) {
+    saveBuiltins(
+      Object.fromEntries(
+        Object.entries(builtinPins).filter(([pinned]) => pinned !== key),
+      ),
+    );
+  }
+  /** The pinned tab on screen, as `tabOrder` names it, or null. */
+  let currentPin = $derived(
+    current === "dashboard"
+      ? tabOrder.find((entry) => entry.ref === selectedReport?.ref)
+      : tabOrder.find((entry) => entry.key === current),
+  );
+  function moveTab(id, to) {
+    const next = reorderTabs(tabOrder, id, to);
+    if (!next) return;
+    saveBuiltins(next.builtins);
+    if (next.move) {
+      pinError = "";
+      enqueueDashboardPin({
+        op: "move",
+        ref: next.move.ref,
+        to: next.move.to,
+        href: workspaceHref("/watch"),
+      }).catch(() => {
+        pinError = "Couldn't save the new order. Try again.";
+      });
+    }
+    // Watch opens on the first tab; keep showing the one that moved.
+    if (current === "dashboard" && selectedReport)
+      selectTab("dashboard", selectedReport.id);
+    else if (current) selectTab(current);
+  }
 
+  const viewRef = (key) => `view:${key}`;
+  const VIEW_CHOICES = BUILTIN_VIEWS.map((view) => ({
+    id: viewRef(view.key),
+    ref: viewRef(view.key),
+    title: view.label,
+  }));
+  const viewTab = (key, pinned) => ({
+    key,
+    label: builtinLabel(key),
+    badge: key === "loops" ? loopAttention : 0,
+    pinned,
+    active: current === key,
+    select: () => selectTab(key),
+  });
+  const reportTab = (report, pinned) => ({
+    key: `dashboard:${report.id}`,
+    label: report.title || "Dashboard",
+    badge: 0,
+    pinned,
+    active: current === "dashboard" && selectedReport === report,
+    select: () => selectTab("dashboard", report.id),
+  });
   let tabs = $derived(
     [
-      {
-        key: "initiatives",
-        label: "Initiatives",
-        badge: initiativeAttention,
-        active: tab === "initiatives",
-        select: () => selectTab("initiatives"),
-      },
-      loopRows || tab === "loops"
-        ? {
-            key: "loops",
-            label: "Loops",
-            badge: loopAttention,
-            active: tab === "loops",
-            select: () => selectTab("loops"),
-          }
+      ...shownTabs.map((entry) =>
+        entry.kind === "builtin"
+          ? viewTab(entry.key, true)
+          : reportTab(
+              reports.find((report) => report.ref === entry.ref),
+              true,
+            ),
+      ),
+      (current === "loops" || current === "trends") && !currentPin
+        ? viewTab(current, false)
         : null,
-      {
-        key: "trends",
-        label: "Trends",
-        badge: 0,
-        active: tab === "trends",
-        select: () => selectTab("trends"),
-      },
-      ...pinnedReports.map((report) => ({
-        key: `dashboard:${report.id}`,
-        label: report.title || "Dashboard",
-        badge: 0,
-        pinned: pinnedRefs.includes(report.ref),
-        active: tab === "dashboard" && selectedReport === report,
-        select: () => selectTab("dashboard", report.id),
-      })),
-      extraReport
-        ? {
-            key: `dashboard:${extraReport.id}`,
-            label: extraReport.title || "Dashboard",
-            badge: 0,
-            active: true,
-            select: () => selectTab("dashboard", extraReport.id),
-          }
-        : null,
+      extraReport ? reportTab(extraReport, false) : null,
     ].filter(Boolean),
   );
 
   onMount(() => {
+    builtinPins = readBuiltinPins(readerScopeKey());
     const stop = mountBrief();
     void loadDashboards();
     void loadPins();
@@ -373,20 +417,12 @@
     <PageHeader title="Watch">
       {#snippet subtitle()}
         <p class="flex flex-wrap items-center gap-x-1.5" data-watch-summary>
-          <!-- The board prints its own inventory line beside the budget. -->
-          {#if brief && tab === "initiatives" && layout === "list"}
-            {#each summary as part (part.key)}<span
-                data-source="computed:{part.field}"
-                data-watch-count={part.key}>{part.text}</span
-              ><span aria-hidden="true" class="text-tertiary">{" · "}</span
-              >{/each}
-          {/if}
-          {#if brief}
+          {#if brief && current === "loops"}
             <span class="text-tertiary" data-source="computed:generated_at"
               >{freshnessLabel(brief.asOf, now)}</span
             >
           {/if}
-          {#if refreshing}
+          {#if refreshing && current === "loops"}
             <span
               class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-hairline border-t-secondary align-middle"
               role="status"
@@ -396,15 +432,13 @@
         </p>
       {/snippet}
       {#snippet actions()}
-        {#if tab === "initiatives"}{@render initiativeActions()}{/if}
-        {#if tab === "trends"}{@render rangeToggle()}{/if}
+        {#if current === "trends"}{@render rangeToggle()}{/if}
       {/snippet}
     </PageHeader>
-    <WatchTabs {tabs} trailing={reports.length ? morePicker : undefined} />
+    {#if tabs.length}<WatchTabs {tabs} trailing={morePicker} />{/if}
   </div>
 
-  <!-- The lanes say this themselves, beside the board. -->
-  {#if failed && brief && layout !== "lanes"}
+  {#if failed && brief && current === "loops"}
     <Callout tone="warn">
       Couldn't refresh. Showing data from {staleAge}.
       {#snippet actions()}
@@ -425,7 +459,7 @@
         pinAttention.failure?.message ||
         "Couldn't save your pin change. It's kept in your unsent work."}
     </p>{/if}
-  {#if tab === "dashboard" && pinsReadFailed}
+  {#if pinsReadFailed && (current === "dashboard" || !tab)}
     <Callout tone="warn">
       Couldn't read your pinned tabs, so some may be missing here. Pinning still
       works.
@@ -440,32 +474,37 @@
     </Callout>
   {/if}
 
-  {#if tab === "dashboard"}
+  {#if current === "loops" || current === "trends"}
+    <WatchTabControls
+      pinned={Boolean(currentPin)}
+      index={currentPin ? tabOrder.indexOf(currentPin) : -1}
+      count={tabOrder.length}
+      onpin={() => pinView(current)}
+      onunpin={() => unpinView(current)}
+      onmove={(to) => moveTab(current, to)}
+    />
+  {/if}
+
+  {#if current === "dashboard"}
     {#if selectedReport}
       <section class="min-w-0 space-y-2" data-watch-dashboard>
-        <div class="flex items-center justify-end gap-3">
-          {#if selectedReport.ref && pinnedRefs.includes(selectedReport.ref)}
-            <Button
-              variant="secondary"
-              size="compact"
-              onclick={() => unpinDashboard(selectedReport.ref)}
-              >Unpin tab</Button
-            >
-          {:else if selectedReport.ref}
-            <Button
-              variant="secondary"
-              size="compact"
-              onclick={() => pinDashboard(selectedReport.ref)}
-              >Pin as tab</Button
-            >
-          {/if}
+        <WatchTabControls
+          pinned={Boolean(
+            selectedReport.ref && pinnedRefs.includes(selectedReport.ref),
+          )}
+          index={currentPin ? tabOrder.indexOf(currentPin) : -1}
+          count={tabOrder.length}
+          onpin={() => pinDashboard(selectedReport.ref)}
+          onunpin={() => unpinDashboard(selectedReport.ref)}
+          onmove={(to) => moveTab(selectedReport.ref, to)}
+        >
           <a
             class="text-sm text-accent-text hover:underline"
             href={workspaceHref(
               `/docs/${encodeURIComponent(selectedReport.segment)}`,
             )}>Open document</a
           >
-        </div>
+        </WatchTabControls>
         <VisualReport
           compact
           report={selectedReport.report}
@@ -478,7 +517,7 @@
       <EmptyState icon="doc" text="That dashboard isn't available." />
     {:else if dashboardsFailed}
       <Callout tone="warn">
-        Couldn't load dashboards. Initiatives and loops are unaffected.
+        Couldn't load dashboards. Loops and Trends are unaffected.
         {#snippet actions()}
           <Button
             variant="secondary"
@@ -490,39 +529,30 @@
     {:else}
       <SkeletonList rows={4} />
     {/if}
-  {:else if tab === "trends"}
+  {:else if current === "trends"}
     <TrendsView
       days={trendDays}
       links={{
         decide: workspaceHref("/inbox"),
-        initiatives: workspaceHref("/watch"),
+        initiatives: workspaceHref("/initiatives"),
         loops: workspaceHref("/watch?tab=loops"),
       }}
     />
-  {:else if layout === "lanes"}
-    <!-- The board reads the same brief and draws its own loading, error
-         and empty states: Ungrouped cards can wait with no initiative yet. -->
-    <SwimlaneBoard
-      {workspaceHref}
-      {now}
-      boardHref={workspaceHref("/watch?view=lanes")}
-      decideLink={false}
-    />
-  {:else if !brief && failed}
-    <Callout tone="danger">
-      Couldn't load Watch. Your work is safe; try again in a moment.
-      {#snippet actions()}
-        <Button
-          variant="secondary"
-          size="compact"
-          onclick={() => refreshBrief()}>Retry</Button
-        >
-      {/snippet}
-    </Callout>
-  {:else if !brief}
-    <SkeletonList rows={6} />
-  {:else if tab === "loops"}
-    {#if !loopRows}
+  {:else if current === "loops"}
+    {#if !brief && failed}
+      <Callout tone="danger">
+        Couldn't load loops. Your work is safe; try again in a moment.
+        {#snippet actions()}
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() => refreshBrief()}>Retry</Button
+          >
+        {/snippet}
+      </Callout>
+    {:else if !brief}
+      <SkeletonList rows={6} />
+    {:else if !loopRows}
       <div data-watch-loops-empty>
         <EmptyState icon="run" text="No loops yet." centered>
           {#snippet action()}
@@ -543,88 +573,28 @@
         actions={loopActions}
       />
     {/if}
-  {:else if !rollup.length}
-    <div data-watch-empty>
-      <EmptyState icon="layers" text="No initiatives yet." centered>
-        {#snippet action()}
-          <p class="text-sm">
-            Initiatives appear here once an agent or a person files one.
-            <a
-              class="text-accent-text hover:underline"
-              href={workspaceHref("/initiatives/new")}>Create one</a
-            >
-          </p>
-        {/snippet}
-      </EmptyState>
-    </div>
-    <!-- The set can be empty because its last initiative was just retired,
-         or trimmed to digest-only work; the week's changes still read. -->
-    {#if recentChanges(brief.initiativeChanges, now).length}
-      <InitiativeChanges
-        changes={brief.initiativeChanges}
-        {now}
-        hrefFor={childInitiativeHref}
-      />
-    {/if}
-    {@render digestHidden()}
+  {:else if !pinsKnown || (tabOrder.length && !dashboards && !dashboardsFailed)}
+    <SkeletonList rows={4} />
   {:else}
-    <InitiativeRollupList
-      rows={rollup}
-      {now}
-      hrefFor={childInitiativeHref}
-      {decideHref}
-      attentionFor={attention}
-      budget={brief.initiativeBudget}
-      overTarget={brief.overTarget}
-      overTargetHref={countAsk
-        ? workspaceHref(`/inbox/${encodeURIComponent(countAsk.inboxItemId)}`)
-        : ""}
-      changes={brief.initiativeChanges}
-      hidden={digestHidden}
-      fyi={brief.fyi}
+    <WatchStarter
+      {reports}
+      loaded={Boolean(dashboards)}
+      failed={dashboardsFailed}
+      suggestedRefs={defaultRefs}
+      hasMore={Boolean(dashboards?.has_more)}
+      loading={loadingMore}
+      onload={() => void loadMoreReports()}
+      onretry={() => loadDashboards()}
+      onpin={pinDashboard}
+      onpinview={pinView}
+      href={(report) =>
+        workspaceHref(
+          `/watch?tab=dashboard&dashboard=${encodeURIComponent(report.id)}`,
+        )}
+      viewHref={(key) => workspaceHref(`/watch?tab=${key}`)}
     />
   {/if}
-  {#if tab === "initiatives" && brief && digestCollection.counts.digest && layout !== "list"}
-    <section data-source="computed:daily_digest" aria-label="Daily digest">
-      <h2 class="pg-section-head pg-section-label">
-        Needs an owner's look<span class="pg-section-count"
-          >({digestCollection.counts.digest})</span
-        >
-      </h2>
-      <CollectionTable
-        collection={digestCollection}
-        filters={false}
-        label="daily digest"
-      />
-    </section>
-  {/if}
 </WorkspacePageShell>
-
-<!-- The list shows initiatives only; cards waiting for an owner read in
-     Lanes, beside the Ungrouped tray. -->
-{#snippet digestHidden()}
-  {#if digestCollection.counts.digest}
-    <a
-      class="flex min-h-10 items-center justify-between gap-3 rounded-sm px-2 py-2 text-sm text-secondary hover:bg-hover hover:text-primary"
-      href={workspaceHref("/watch?view=lanes")}
-      data-watch-digest-hidden
-      ><span
-        ><span class="font-medium text-primary"
-          >Cards awaiting an owner · <span data-source="computed:daily_digest"
-            >{digestCollection.counts.digest}</span
-          ></span
-        > Not listed here</span
-      ><span class="shrink-0 text-accent-text">Open in Lanes →</span></a
-    >
-  {/if}
-{/snippet}
-
-{#snippet initiativeActions()}
-  {@render layoutToggle([
-    ["list", "List"],
-    ["lanes", "Lanes"],
-  ])}
-{/snippet}
 
 {#snippet loopActions()}
   {@render layoutToggle([
@@ -663,18 +633,30 @@
 {/snippet}
 
 {#snippet morePicker()}
+  <!-- Built-in views ride in the same menu as `view:` entries. -->
   <DashboardPicker
-    {reports}
-    selected={tab === "dashboard" ? selectedReport : null}
-    {pinnedRefs}
+    reports={[...VIEW_CHOICES, ...reports]}
+    selected={current === "dashboard"
+      ? selectedReport
+      : VIEW_CHOICES.find((entry) => entry.id === `view:${current}`) || null}
+    pinnedRefs={[...pinnedRefs, ...Object.keys(builtinPins).map(viewRef)]}
     triggerLabel="More dashboards"
     pinLabel="Pin as tab"
     unpinLabel="Unpin tab"
     hasMore={Boolean(dashboards?.has_more)}
     loading={loadingMore}
     onload={() => void loadMoreReports()}
-    onselect={(id) => selectTab("dashboard", id || reports[0]?.id)}
+    onselect={(id) =>
+      id?.startsWith("view:")
+        ? selectTab(id.slice(5))
+        : selectTab("dashboard", id || reports[0]?.id)}
     onpin={(ref) =>
-      ref ? pinDashboard(ref) : unpinDashboard(selectedReport?.ref)}
+      ref?.startsWith("view:")
+        ? pinView(ref.slice(5))
+        : ref
+          ? pinDashboard(ref)
+          : current === "dashboard"
+            ? unpinDashboard(selectedReport?.ref)
+            : unpinView(current)}
   />
 {/snippet}

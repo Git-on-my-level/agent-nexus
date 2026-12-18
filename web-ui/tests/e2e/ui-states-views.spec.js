@@ -13,40 +13,52 @@ const firstPaint = { timeout: 20_000 };
 
 /* ---------------------------------------------------------------- Watch -- */
 
-const OBSERVABILITY = work("observability", "Observability", {
-  plan: { steps: [{ id: "image", title: "Bake the base image" }] },
-  plan_state: { next_steps: ["image"], critical_path: ["image"] },
-});
-const watchRow = (page) =>
-  page.locator('[data-collection-row="card:observability"]');
+const loopsTab = (page) => page.locator('[data-watch-tab="loops"]');
 
 defineStateMatrix(test, "watch", {
   async setup(page, guards) {
-    const api = await installViewApi(page, { work: [OBSERVABILITY] });
+    const api = await installViewApi(page, { work: [] });
     api.allow404 = guards.allow404;
+    // No pins of the reader's own and no dashboards: Watch's starter list.
+    await page.route(
+      (url) => url.pathname === "/workspace/dashboard/pins",
+      (route) =>
+        route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({ document_refs: [], source: "personal" }),
+        }),
+    );
+    await page.route(
+      (url) => url.pathname === "/workspace/dashboard/reports",
+      (route) =>
+        route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({ status: "ok", reports: [], has_more: false }),
+        }),
+    );
     return { api };
   },
   enter: {
+    async starter(page) {
+      await page.goto(`${WS}/watch`);
+    },
     async loading(page, ctx) {
       ctx.api.hold.brief = deferred();
-      await page.goto(`${WS}/watch`);
+      await page.goto(`${WS}/watch?tab=loops`);
     },
     async error(page, ctx) {
       // 5xx other than 502-504: transient codes retry for 30s by design.
       ctx.api.fail.brief = { status: 500, message: "Brief failed" };
-      await page.goto(`${WS}/watch`);
-    },
-    async empty(page, ctx) {
-      ctx.api.brief = {
-        ...ctx.api.brief,
-        initiatives: [],
-        loops: [],
-        daily_digest: [],
-      };
-      await page.goto(`${WS}/watch`);
+      await page.goto(`${WS}/watch?tab=loops`);
     },
   },
   states: {
+    async starter(page) {
+      await expect(page.locator("[data-watch-starter]")).toBeVisible(
+        firstPaint,
+      );
+      await expect(page.locator("[data-watch-tab]")).toHaveCount(0);
+    },
     async loading(page) {
       await expect(page.getByRole("heading", { name: "Watch" })).toBeVisible(
         firstPaint,
@@ -54,78 +66,55 @@ defineStateMatrix(test, "watch", {
       await expect(page.locator("[data-collection-row]")).toHaveCount(0);
     },
     async error(page) {
-      await expect(page.getByRole("button", { name: "Retry" })).toBeVisible(
-        firstPaint,
-      );
-    },
-    async empty(page) {
-      await expect(page.locator("[data-watch-empty]")).toBeVisible(firstPaint);
-    },
-    async list(page) {
-      await expect(watchRow(page)).toBeVisible(firstPaint);
-      await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
       await expect(
-        watchRow(page).locator("[data-collection-toggle]"),
-      ).toHaveAttribute("aria-expanded", "false");
-    },
-    async "row.expanded"(page) {
-      const row = watchRow(page);
-      await expect(row.locator("[data-collection-details]")).toBeVisible();
-      await expect(row.locator("[data-collection-toggle]")).toHaveAttribute(
-        "aria-expanded",
-        "true",
-      );
-    },
-    async lanes(page) {
-      await expect(page.locator("[data-swimlane-board]")).toBeVisible();
-      await expect(page).toHaveURL(/view=lanes/);
+        page.getByRole("button", { name: "Retry", exact: true }),
+      ).toBeVisible(firstPaint);
     },
     async loops(page) {
       await expect(page).toHaveURL(/tab=loops/);
-      await expect(page.locator('[data-watch-tab="loops"]')).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
-    },
-    async initiative(page) {
+      await expect(loopsTab(page)).toHaveAttribute("aria-selected", "true");
       await expect(
-        page.getByRole("heading", { name: "Observability" }).first(),
-      ).toBeVisible(firstPaint);
+        page.getByRole("button", { name: "Retry", exact: true }),
+      ).toHaveCount(0);
+    },
+    async "loops.pinned"(page) {
+      await expect(loopsTab(page)).toHaveAttribute("aria-selected", "true");
+      await expect(loopsTab(page).getByLabel("Pinned")).toHaveCount(1);
+      await expect(
+        page.getByRole("button", { name: "Unpin tab" }),
+      ).toBeVisible();
+    },
+    async lanes(page) {
+      await expect(page).toHaveURL(/\/initiatives\?view=lanes$/);
+      await expect(page.locator("[data-swimlane-board]")).toBeVisible(
+        firstPaint,
+      );
     },
   },
   transitions: {
-    async "loading>list"(_page, ctx) {
+    async "loading>loops"(_page, ctx) {
       ctx.api.hold.brief.resolve();
       delete ctx.api.hold.brief;
     },
-    async "error>list"(page, ctx) {
+    async "error>loops"(page, ctx) {
       delete ctx.api.fail.brief;
-      await page.getByRole("button", { name: "Retry" }).click();
+      await page.getByRole("button", { name: "Retry", exact: true }).click();
     },
-    async "empty>lanes"(page) {
-      await page.locator('[data-watch-view="lanes"]').click();
+    async "starter>loops.pinned"(page) {
+      await page.getByRole("button", { name: "Pin Loops" }).click();
     },
-    async "list>row.expanded"(page) {
-      await watchRow(page).locator("[data-collection-toggle]").click();
+    async "loops>loops.pinned"(page) {
+      await page.getByRole("button", { name: "Pin as tab" }).click();
     },
-    async "row.expanded>list"(page) {
-      await watchRow(page).locator("[data-collection-toggle]").click();
+    async "loops.pinned>starter"(page) {
+      await page.getByRole("button", { name: "Unpin tab" }).click();
+      await page.goto(`${WS}/watch`);
     },
-    async "row.expanded>initiative"(page) {
-      await watchRow(page).locator("[data-details-open]").click();
+    async "starter>lanes"(page) {
+      await page.goto(`${WS}/watch?tab=initiatives`);
     },
-    async "initiative>list"(page) {
-      await page.goBack();
-    },
-    async "list>lanes"(page) {
-      await page.locator('[data-watch-view="lanes"]').click();
-    },
-    async "lanes>loops"(page) {
-      await page.locator('[data-watch-tab="loops"]').click();
-    },
-    async "loops>list"(page) {
-      await page.locator('[data-watch-tab="initiatives"]').click();
-      await page.locator('[data-watch-view="list"]').click();
+    async "lanes>starter"(page) {
+      await page.goto(`${WS}/watch`);
     },
   },
 });
@@ -149,16 +138,16 @@ defineStateMatrix(test, "initiatives", {
   enter: {
     async loading(page, ctx) {
       ctx.api.hold.work = deferred();
-      await page.goto(`${WS}/initiatives`);
+      await page.goto(`${WS}/initiatives?view=table`);
     },
     async error(page, ctx) {
       ctx.api.fail.work = { status: 500, message: "Read failed upstream" };
-      await page.goto(`${WS}/initiatives`);
+      await page.goto(`${WS}/initiatives?view=table`);
     },
     async empty(page, ctx) {
       ctx.later = ctx.api.work;
       ctx.api.work = [];
-      await page.goto(`${WS}/initiatives`);
+      await page.goto(`${WS}/initiatives?view=table`);
     },
   },
   states: {
@@ -194,6 +183,12 @@ defineStateMatrix(test, "initiatives", {
       await expect(
         page.locator('[data-work-ref="card:release"]'),
       ).toBeVisible();
+    },
+    async lanes(page) {
+      await expect(page).toHaveURL(/\/initiatives(?:\?view=lanes)?$/);
+      await expect(page.locator("[data-swimlane-board]")).toBeVisible(
+        firstPaint,
+      );
     },
     async detail(page) {
       await expect(
@@ -252,8 +247,14 @@ defineStateMatrix(test, "initiatives", {
     async "table>detail.missing"(page) {
       await page.goto(`${WS}/initiatives/card%3Amissing`);
     },
-    async "detail.missing>table"(page) {
+    async "detail.missing>lanes"(page) {
       await page.getByRole("button", { name: "Back to initiatives" }).click();
+    },
+    async "table>lanes"(page) {
+      await page.getByRole("link", { name: "Lanes", exact: true }).click();
+    },
+    async "lanes>table"(page) {
+      await page.getByRole("link", { name: "Table", exact: true }).click();
     },
   },
 });

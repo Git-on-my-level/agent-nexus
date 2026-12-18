@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
 import brief from "../../../contracts/fixtures/brief/brief.v1.json" with { type: "json" };
-import { installQaRoutes } from "../../scripts/qa-visual.mjs";
 import { visualReportExample } from "../fixtures/visualReportExample.js";
 
 /**
- * Watch renders `brief.v1`: four computed states, rows that open inline,
- * the swimlane board as its Lanes view, a tab row that never draws a
- * scrollbar, exact counts, and a banner (never a raw body) when the read
- * fails.
+ * Watch holds dashboards and the opt-in Loops and Trends views: a tab row
+ * that never draws a scrollbar, Loops from `brief.v1`, and a banner (never
+ * a raw body) when a read fails. Initiatives and their Lanes live at
+ * `/initiatives` (swimlane-board.spec.js).
  */
 const ACTOR = "actor-watch-e2e";
 const WATCH = "/o/local/w/local/watch";
@@ -45,477 +44,6 @@ async function setup(context, briefRoute) {
         json(route, { ...brief, generated_at: new Date().toISOString() })),
   );
 }
-
-test("empty visual QA scene clears the digest as well as initiatives", async ({
-  page,
-  context,
-}) => {
-  await setup(context);
-  await installQaRoutes(page, {
-    name: "workspace-watch-empty",
-    workspaceMode: "workspace-default",
-    briefState: "empty",
-  });
-  await page.goto(WATCH);
-  await expect(page.locator("[data-watch-empty]")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Daily digest" })).toHaveCount(
-    0,
-  );
-});
-
-test("the empty state still reads recent changes to the initiative set", async ({
-  page,
-  context,
-}) => {
-  // The set can be empty because its last initiative was just retired; who
-  // retired it and why still reads beside the empty state.
-  await setup(context, (route) =>
-    json(route, {
-      ...brief,
-      initiatives: [],
-      loops: [],
-      daily_digest: [],
-      generated_at: new Date().toISOString(),
-      initiative_budget: { count: 0, target: 5, truncated: false },
-      over_target: null,
-      initiative_changes: {
-        items: [
-          {
-            ref: "event:retired-last",
-            ts: new Date(Date.now() - 3 * 3_600_000).toISOString(),
-            type: "initiative_retired",
-            actor_id: "agent:codex",
-            payload: {
-              subject_ref: "card:observability",
-              title: "Observability",
-              reason: "Outcome reached",
-              before: { board_ref: "board:initiatives", initiative: true },
-              after: { board_ref: "board:tasks", initiative: false },
-            },
-          },
-        ],
-        truncated: false,
-      },
-    }),
-  );
-  await page.goto(WATCH);
-  await expect(page.locator("[data-watch-empty]")).toBeVisible();
-  const changes = page.locator("[data-initiative-changes]");
-  await expect(changes).toBeVisible();
-  // Collapsed by default, with this week's count.
-  await expect(changes.locator("[data-initiative-changes-count]")).toHaveText(
-    "1 in 7 days",
-  );
-  await changes.locator("[data-initiative-changes-toggle]").click();
-  await expect(changes).toContainText("Retired");
-  await expect(changes).toContainText("Observability");
-  await expect(page.locator("[data-rollup-list]")).toHaveCount(0);
-});
-
-test("digest-only work points to Lanes from the Initiatives list", async ({
-  page,
-  context,
-}) => {
-  await setup(context, (route) =>
-    json(route, {
-      ...brief,
-      initiatives: [],
-      loops: [],
-      generated_at: new Date().toISOString(),
-    }),
-  );
-  await page.goto(WATCH);
-  // The list shows initiatives only: cards waiting for an owner are not
-  // rows here, and a line says where they read.
-  await expect(page.locator("[data-watch-empty]")).toBeVisible();
-  const hidden = page.locator("[data-watch-digest-hidden]");
-  await expect(hidden).toContainText(
-    `Cards awaiting an owner · ${brief.daily_digest.length}`,
-  );
-  await expect(hidden).toHaveAttribute("href", `${WATCH}?view=lanes`);
-  await expect(page.getByRole("region", { name: "Daily digest" })).toHaveCount(
-    0,
-  );
-  for (const card of brief.daily_digest)
-    await expect(
-      page.locator(`[data-collection-row="${card.ref}"]`),
-    ).toHaveCount(0);
-});
-
-test("recent changes read beside digest-only work with no initiatives", async ({
-  page,
-  context,
-}) => {
-  // The rollup is empty and the digest is not; the empty state, the line
-  // pointing to Lanes and the changes feed all read, the feed once.
-  await setup(context, (route) =>
-    json(route, {
-      ...brief,
-      initiatives: [],
-      loops: [],
-      generated_at: new Date().toISOString(),
-      initiative_budget: { count: 0, target: 5, truncated: false },
-      over_target: null,
-      initiative_changes: {
-        items: [
-          {
-            ref: "event:retired-into-digest",
-            ts: new Date(Date.now() - 3 * 3_600_000).toISOString(),
-            type: "initiative_retired",
-            actor_id: "agent:codex",
-            payload: {
-              subject_ref: "card:observability",
-              title: "Observability",
-              reason: "Outcome reached",
-              before: { board_ref: "board:initiatives", initiative: true },
-              after: { board_ref: "board:tasks", initiative: false },
-            },
-          },
-        ],
-        truncated: false,
-      },
-    }),
-  );
-  await page.goto(WATCH);
-  await expect(page.locator("[data-watch-digest-hidden]")).toBeVisible();
-  await expect(page.locator("[data-watch-empty]")).toBeVisible();
-  await expect(page.locator("[data-rollup-list]")).toHaveCount(0);
-  const changes = page.locator("[data-initiative-changes]");
-  await expect(changes).toBeVisible();
-  await expect(changes).toHaveCount(1);
-  await changes.locator("[data-initiative-changes-toggle]").click();
-  await expect(changes).toContainText("Retired");
-  await expect(changes).toContainText("Observability");
-});
-
-for (const layout of ["list", "lanes"]) {
-  test(`mixed ordinary and digest work reads right in ${layout}`, async ({
-    page,
-    context,
-  }) => {
-    await setup(context);
-    await page.goto(`${WATCH}?view=${layout}`);
-    if (layout === "lanes") {
-      await expect(
-        page.locator('[data-lane-ref="card:fleet-onboarding"]'),
-      ).toBeVisible();
-    } else {
-      await expect(
-        page.locator('[data-collection-row="card:fleet-onboarding"]'),
-      ).toBeVisible();
-    }
-    const digest = page.getByRole("region", { name: "Daily digest" });
-    if (layout === "list") {
-      // The list is initiatives only; the digest reads in Lanes.
-      await expect(digest).toHaveCount(0);
-      const hidden = page.locator("[data-watch-digest-hidden]");
-      await hidden.scrollIntoViewIfNeeded();
-      await expect(hidden).toBeInViewport();
-    } else {
-      await expect(digest).toBeVisible();
-      await digest.scrollIntoViewIfNeeded();
-      await expect(digest).toBeInViewport();
-      for (const card of brief.daily_digest) {
-        await expect(
-          digest.locator(`[data-collection-row="${card.ref}"]`),
-        ).toContainText(card.title);
-      }
-    }
-    if (process.env.WATCH_SHOTS) {
-      await page.screenshot({
-        path: `${process.env.WATCH_SHOTS}/digest-${layout}.png`,
-      });
-    }
-  });
-}
-
-test("lists initiatives by computed state with sources tagged", async ({
-  page,
-  context,
-}) => {
-  await setup(context);
-  await page.goto(WATCH);
-  // Initiatives is where Watch lands; a decision for the reader sorts first.
-  await expect(page.locator('[data-watch-tab="initiatives"]')).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  const rows = page.locator("[data-collection-row]");
-  await expect(rows.first()).toHaveAttribute("data-bucket", "needs_you");
-  // A measured initiative is a loop: it is on Loops, not here.
-  await expect(
-    page.locator('[data-collection-row="card:battery-measurement"]'),
-  ).toHaveCount(0);
-  const fleet = page.locator('[data-collection-row="card:fleet-onboarding"]');
-  await expect(fleet.locator("[data-rollup-next]")).toContainText(
-    "1 decision waiting",
-  );
-  await expect(fleet.locator("[data-rollup-promises]")).toContainText(
-    "Waiting on you",
-  );
-  // One count basis in the header: open initiatives.
-  await expect(page.locator("[data-watch-summary]")).toContainText(
-    "4 open · 2 need you",
-  );
-  await expect(
-    page.locator('[data-source="computed:generated_at"]'),
-  ).toContainText("as of");
-  // Done starts folded.
-  await expect(
-    page.locator('[data-collection-row="card:docs-refresh"]'),
-  ).toHaveCount(0);
-  await page.locator("[data-collection-folded]").click();
-  await expect(
-    page.locator('[data-collection-row="card:docs-refresh"]'),
-  ).toBeVisible();
-  // No Decide button on Watch: the nav carries it.
-  await expect(page.locator("[data-watch-decide-link]")).toHaveCount(0);
-  if (process.env.WATCH_SHOTS) {
-    await page.setViewportSize({ width: 1400, height: 900 });
-    await page.screenshot({
-      path: `${process.env.WATCH_SHOTS}/watch-initiatives.png`,
-      fullPage: true,
-    });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({
-      path: `${process.env.WATCH_SHOTS}/watch-initiatives-phone.png`,
-      fullPage: true,
-    });
-    await page.setViewportSize({ width: 1280, height: 720 });
-  }
-  // "Waiting on you" opens the waiting decision's Inbox thread.
-  await fleet.locator("[data-rollup-status]").click();
-  await expect(page).toHaveURL(/\/inbox\/[^/?#]+$/);
-});
-
-/** The brief, with children and an owner on Observability. */
-function briefWithRollup() {
-  const children = [
-    ["card:enroll-m6", "Enroll m6", "in_progress"],
-    ["card:runbook", "Runbook review", "review"],
-    ["card:keys", "Rotate fleet keys", "done"],
-  ].map(([ref, title, state]) => ({
-    ref,
-    title,
-    step_id: ref.slice(5),
-    state,
-    past_promise: false,
-    needs_viewer: false,
-  }));
-  return {
-    ...brief,
-    generated_at: new Date().toISOString(),
-    initiatives: brief.initiatives.map((row) =>
-      row.ref === "card:observability"
-        ? {
-            ...row,
-            owner: "actor-luna",
-            rollup: {
-              total: 4,
-              by_state: { in_progress: 1, review: 1, done: 1, backlog: 1 },
-              past_promise: 0,
-              needing_viewer: 0,
-              workstreams: [],
-              children,
-              has_more: false,
-            },
-          }
-        : row,
-    ),
-  };
-}
-
-/** One `work.get` for Observability; counts how often it is read. */
-async function routeObservabilityWork(context) {
-  const reads = { count: 0 };
-  await context.route(/\/work\/card(?:%3A|:)observability(?:\?|$)/, (route) => {
-    reads.count += 1;
-    return json(route, {
-      work: {
-        ref: "card:observability",
-        id: "observability",
-        title: "Observability",
-        phase: "in_progress",
-        owner: "actor-luna",
-        plan: {
-          steps: [
-            { id: "image", title: "Bake the m6 image" },
-            {
-              id: "enroll",
-              title: "Enroll m6 in the fleet",
-              after: ["image"],
-            },
-          ],
-        },
-        plan_state: { next_steps: ["image"], critical_path: ["image"] },
-        summary: { status: { state: "moving", label: "Moving", reason: "" } },
-      },
-    });
-  });
-  return reads;
-}
-
-test.describe("lanes", () => {
-  test.use({ viewport: { width: 1280, height: 900 } });
-
-  test("Lanes is the swimlane board, kept in the URL across reloads", async ({
-    page,
-    context,
-  }) => {
-    await setup(context, (route) => json(route, briefWithRollup()));
-    await context.route(
-      (url) => url.pathname === "/work/ungrouped",
-      (route) =>
-        json(route, {
-          work: [
-            {
-              ref: "card:fleet-alerts",
-              title: "Fleet alert routing",
-              phase: "backlog",
-              parent_ref: null,
-              created_at: "2026-10-15T08:00:00Z",
-              likely_home: [
-                {
-                  ref: "card:observability",
-                  title: "Observability",
-                  reasons: ["title_family"],
-                },
-              ],
-              next_actions: [],
-            },
-          ],
-          has_more: false,
-        }),
-    );
-    await page.goto(WATCH);
-    const toggle = page.locator("[data-watch-view-toggle]");
-    await expect(toggle.locator("button")).toHaveText(["List", "Lanes"]);
-    await toggle.locator('[data-watch-view="lanes"]').click();
-    await expect(page).toHaveURL(/\/watch\?view=lanes$/);
-    const board = page.locator("[data-swimlane-board]");
-    await expect(
-      board.locator(
-        '[data-lane-ref="card:observability"] [data-work-ref="card:runbook"]',
-      ),
-    ).toBeVisible();
-    // The tray and the budget chip come with it.
-    // The chip carries the board's target (the fixture's 5), not the legacy
-    // default, so it reads over target and offers folds.
-    await expect(board.locator("[data-swimlane-tray]")).toContainText(
-      "Fleet alert routing",
-    );
-    await expect(board.locator("[data-initiative-budget]")).toHaveText(
-      "Initiatives 6/5 · suggest folds",
-    );
-    await expect(page.locator("[data-watch-decide-link]")).toHaveCount(0);
-    await expect(board.getByText(/in Inbox →/)).toHaveCount(0);
-    if (process.env.WATCH_SHOTS)
-      await page.screenshot({
-        path: `${process.env.WATCH_SHOTS}/watch-lanes.png`,
-        fullPage: true,
-      });
-
-    await page.reload();
-    await expect(
-      page.locator('[data-lane-ref="card:observability"]'),
-    ).toBeVisible();
-    await expect(page.locator('[data-watch-view="lanes"]')).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-
-    await page.locator('[data-watch-view="list"]').click();
-    await expect(page).toHaveURL(/\/watch$/);
-    await expect(
-      page.getByRole("region", { name: "Initiatives", exact: true }),
-    ).toBeVisible();
-  });
-});
-
-test("a row opens inline on click and closes on the next", async ({
-  page,
-  context,
-}) => {
-  await setup(context, (route) => json(route, briefWithRollup()));
-  const reads = await routeObservabilityWork(context);
-  await page.goto(WATCH);
-  // Every row starts closed.
-  const fleet = page.locator('[data-collection-row="card:fleet-onboarding"]');
-  await expect(fleet).toHaveAttribute("data-expanded", "false");
-
-  const row = page.locator('[data-collection-row="card:observability"]');
-  const title = row.locator("[data-collection-toggle]");
-  await expect(title).toHaveAttribute("aria-expanded", "false");
-  // Nothing is read until a row opens.
-  expect(reads.count).toBe(0);
-
-  // Anywhere on the row: here, the empty middle of it.
-  await row
-    .locator(".row")
-    .first()
-    .click({ position: { x: 600, y: 12 } });
-  const details = row.locator("[data-collection-details]");
-  await expect(details).toBeVisible();
-  await expect(title).toHaveAttribute("aria-expanded", "true");
-  // Its children as kid rows, each with its own state.
-  await expect(row.locator("[data-rollup-kid]")).toHaveCount(3);
-  await expect(row.locator('[data-rollup-kid="card:runbook"]')).toContainText(
-    "In review",
-  );
-  // Agent bookkeeping reads only in the open row.
-  await expect(row.locator("[data-rollup-detail]")).toContainText(
-    "next: report progress",
-  );
-  await expect(details.locator("[data-details-evidence]")).toContainText(
-    "Last evidence",
-  );
-  await expect(details.locator("[data-details-owner]")).toContainText("luna");
-  await expect(details.locator("[data-details-steps]")).toContainText(
-    "Bake the m6 image",
-  );
-  await expect(details.locator("[data-details-open]")).toHaveAttribute(
-    "href",
-    /\/initiatives\/observability$/,
-  );
-  if (process.env.WATCH_SHOTS)
-    await page.screenshot({
-      path: `${process.env.WATCH_SHOTS}/watch-row-expanded.png`,
-      fullPage: true,
-    });
-
-  // Several rows can be open; each closes on its own.
-  await fleet.locator("[data-collection-toggle]").click();
-  await expect(fleet).toHaveAttribute("data-expanded", "true");
-  await row
-    .locator(".row")
-    .first()
-    .click({ position: { x: 600, y: 12 } });
-  await expect(details).toHaveCount(0);
-  await expect(title).toHaveAttribute("aria-expanded", "false");
-  await expect(fleet).toHaveAttribute("data-expanded", "true");
-
-  // Opening it again is answered from the cache: one read in all.
-  await title.click();
-  await expect(details.locator("[data-details-steps]")).toContainText(
-    "Bake the m6 image",
-  );
-  expect(reads.count).toBe(1);
-});
-
-test("a row opens and closes from the keyboard", async ({ page, context }) => {
-  await setup(context, (route) => json(route, briefWithRollup()));
-  await routeObservabilityWork(context);
-  await page.goto(WATCH);
-  const row = page.locator('[data-collection-row="card:observability"]');
-  const title = row.locator("[data-collection-toggle]");
-  await title.focus();
-  await page.keyboard.press("Enter");
-  await expect(title).toHaveAttribute("aria-expanded", "true");
-  await expect(row.locator("[data-collection-details]")).toBeVisible();
-  await page.keyboard.press("Space");
-  await expect(title).toHaveAttribute("aria-expanded", "false");
-  await expect(row.locator("[data-collection-details]")).toHaveCount(0);
-});
 
 /** Pinned dashboards with long titles, so the tab row overflows. */
 async function routeDashboards(context) {
@@ -605,62 +133,22 @@ for (const [name, viewport] of [
   });
 }
 
-test.describe("phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-
-  test("a tap opens a row and the next tap closes it", async ({
-    page,
-    context,
-  }) => {
-    await setup(context, (route) => json(route, briefWithRollup()));
-    await routeObservabilityWork(context);
-    await page.goto(WATCH);
-    const row = page.locator('[data-collection-row="card:observability"]');
-    await row
-      .locator(".row")
-      .first()
-      .tap({ position: { x: 200, y: 12 } });
-    const details = row.locator("[data-collection-details]");
-    await expect(details).toBeVisible();
-    await expect(details.locator("[data-details-steps]")).toContainText(
-      "Bake the m6 image",
-    );
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
-      ),
-    ).toBe(true);
-    if (process.env.WATCH_SHOTS)
-      await page.screenshot({
-        path: `${process.env.WATCH_SHOTS}/watch-row-expanded-phone.png`,
-        fullPage: true,
-      });
-    await row.locator("[data-collection-toggle]").tap();
-    await expect(details).toHaveCount(0);
-  });
-
-  test("Lanes stack on a phone", async ({ page, context }) => {
-    await setup(context, (route) => json(route, briefWithRollup()));
-    await context.route(
-      (url) => url.pathname === "/work/ungrouped",
-      (route) => json(route, { work: [], has_more: false }),
-    );
-    await page.goto(`${WATCH}?view=lanes`);
+test("cards awaiting an owner read under Initiatives Lanes", async ({
+  page,
+  context,
+}) => {
+  await setup(context);
+  await page.goto("/o/local/w/local/initiatives?view=lanes");
+  await expect(
+    page.locator('[data-lane-ref="card:fleet-onboarding"]'),
+  ).toBeVisible();
+  const digest = page.getByRole("region", { name: "Daily digest" });
+  await digest.scrollIntoViewIfNeeded();
+  await expect(digest).toBeInViewport();
+  for (const card of brief.daily_digest)
     await expect(
-      page.locator('[data-lane-ref="card:fleet-onboarding"]'),
-    ).toBeVisible();
-    await expect(page.locator("[data-initiative-budget]")).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
-      ),
-    ).toBe(true);
-    if (process.env.WATCH_SHOTS)
-      await page.screenshot({
-        path: `${process.env.WATCH_SHOTS}/watch-lanes-phone.png`,
-        fullPage: true,
-      });
-  });
+      digest.locator(`[data-collection-row="${card.ref}"]`),
+    ).toContainText(card.title);
 });
 
 test("a failed read shows a banner with Retry, never the raw body", async ({
@@ -672,9 +160,9 @@ test("a failed read shows a banner with Retry, never the raw body", async ({
     calls += 1;
     return calls === 1
       ? json(route, { upstream: "cloudflare-secret-error-body" }, 524)
-      : json(route, brief);
+      : json(route, loopsBrief());
   });
-  await page.goto(WATCH);
+  await page.goto(`${WATCH}?tab=loops`);
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible({
     timeout: 20_000,
   });
@@ -740,12 +228,11 @@ test("Loops lists measured initiatives by what they need", async ({
   context,
 }) => {
   await setup(context, (route) => json(route, loopsBrief()));
-  await page.goto(WATCH);
+  await page.goto(`${WATCH}?tab=loops`);
   const loopsTab = page.locator('[data-watch-tab="loops"]');
   // The badge counts loops that need the reader: the two waiting on a decision.
   await expect(loopsTab).toContainText("2");
-  await loopsTab.click();
-  await expect(page).toHaveURL(/tab=loops/);
+  await expect(loopsTab).toHaveAttribute("aria-selected", "true");
   const rows = page.locator("[data-collection-row]");
   await expect(rows.first()).toHaveAttribute("data-state", "waiting");
   const row = (ref) => page.locator(`[data-collection-row="${ref}"]`);
@@ -912,7 +399,7 @@ test("Loops with run receipts show cards, totals and the climb", async ({
   }
 });
 
-test("loops core sends in brief.loops are on Loops, not Initiatives", async ({
+test("loops core sends in brief.loops are on Loops", async ({
   page,
   context,
 }) => {
@@ -954,12 +441,7 @@ test("loops core sends in brief.loops are on Loops, not Initiatives", async ({
       loops: [loop],
     }),
   );
-  await page.goto(WATCH);
-  await expect(page.locator("[data-collection-row]").first()).toBeVisible();
-  await expect(
-    page.locator('[data-collection-row="card:nightly-cleanup"]'),
-  ).toHaveCount(0);
-  await page.locator('[data-watch-tab="loops"]').click();
+  await page.goto(`${WATCH}?tab=loops`);
   await expect(page.locator("[data-watch-loops-empty]")).toHaveCount(0);
   await expect(
     page.locator('[data-collection-row="card:nightly-cleanup"]'),

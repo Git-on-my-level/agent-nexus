@@ -40,6 +40,7 @@ import {
   PINS_OPERATION,
   applyPinOp,
   personalPins,
+  pinEditTitle,
   pinEditWaits,
 } from "$lib/dashboardPins.js";
 import {
@@ -513,21 +514,20 @@ export const DASHBOARD_PINS_TARGET = "workspace:dashboard-pins";
 let lastPinOrder = 0;
 
 /**
- * Pin (`op: "add"`) or unpin (`op: "remove"`) one dashboard for the reader.
- * The saved edit is the operation, not a set: the sender applies it to a
- * fresh read (see send), so no edit can drop a pin it never saw.
+ * Pin, unpin or move (to index `to`) one dashboard. The saved edit is the
+ * operation, not a set: send applies it to a fresh read, dropping no pin.
  */
-export function enqueueDashboardPin({ op, ref, ...options }) {
+export function enqueueDashboardPin({ op, ref, to, ...options }) {
   const key = randomUUID();
   lastPinOrder = Math.max(Date.now(), lastPinOrder + 1);
   return enqueueLocalMutation({
-    title: op === "add" ? "Pin dashboard" : "Unpin dashboard",
+    title: pinEditTitle(op),
     preview: ref,
     ...options,
     key,
     target: DASHBOARD_PINS_TARGET,
     operation: PINS_OPERATION,
-    request: { op, ref, order: lastPinOrder, request_key: key },
+    request: { op, ref, to, order: lastPinOrder, request_key: key },
   });
 }
 

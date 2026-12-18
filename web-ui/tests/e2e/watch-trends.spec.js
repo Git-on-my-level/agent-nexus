@@ -269,9 +269,12 @@ for (const [name, viewport] of [
   test(`Trends shows change over time (${name})`, async ({ page, context }) => {
     await page.setViewportSize(viewport);
     const seen = await setup(context);
-    await page.goto(WATCH);
-    await page.locator('[data-watch-tab="trends"]').click();
-    await expect(page).toHaveURL(/tab=trends/);
+    // Trends is an opt-in view: a link opens it as an unpinned tab.
+    await page.goto(`${WATCH}?tab=trends`);
+    await expect(page.locator('[data-watch-tab="trends"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     const summary = page.locator("[data-trend-summary]");
     await expect(summary).toContainText(
       "Open asks rose from 9 to 23 over the last 30 days.",
@@ -358,7 +361,7 @@ test("a failed group offers a retry and leaves the others", async ({
   await expect(page.locator('[data-trend="loop_health"]')).toBeVisible();
 });
 
-test("the workspace default dashboard is not a standing tab", async ({
+test("the workspace default dashboard is offered, not a standing tab", async ({
   page,
   context,
 }) => {
@@ -392,9 +395,11 @@ test("the workspace default dashboard is not a standing tab", async ({
       }),
   );
   await page.goto(WATCH);
-  await expect(page.locator("[data-watch-more-dashboards]")).toBeVisible();
-  await expect(page.locator('[data-watch-tab="trends"]')).toBeVisible();
-  await expect(page.locator('[data-watch-tab^="dashboard:"]')).toHaveCount(0);
+  // No pins of the reader's own: the starter list offers the default first.
+  await expect(
+    page.locator('[data-watch-starter-report="document:alpha"]'),
+  ).toContainText("Workspace default");
+  await expect(page.locator("[data-watch-tab]")).toHaveCount(0);
   // Still one click away, and `?tab=dashboard` still opens it.
   await page.goto(`${WATCH}?tab=dashboard`);
   await expect(

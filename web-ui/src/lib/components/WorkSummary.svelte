@@ -100,8 +100,10 @@
   );
   let progress = $derived(summary?.progress ?? null);
   let attention = $derived(summary?.attention ?? null);
+  // An incomplete ask sample says so only on a page header: on a board card
+  // or a table row "Waiting status unknown" was noise beside every row.
   let attentionUnknown = $derived(
-    !attention && summary?.attentionTruncated === true,
+    density === "header" && !attention && summary?.attentionTruncated === true,
   );
   /*
    * The computed reason, as the badge's accessible name and tooltip. At header

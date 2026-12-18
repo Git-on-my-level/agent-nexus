@@ -4,7 +4,7 @@
 
 Agent Nexus web UI is the operator interface for Agent Nexus.
 
-Agent Nexus is a manager and executive operating system, not a generic work-management tool. The product foundation and architecture decisions are documented in [docs/architecture/foundation.md](../../docs/architecture/foundation.md). Agent Nexus web UI provides visibility into the workspace maintained by anx-core and a surface for operator intervention. The two primary destinations are Inbox (threaded conversations and decisions) and Watch (outcomes). Initiatives, Docs and settings are one hop down. Boards and cards remain the store behind Initiatives. An Inbox thread is the operator conversation; `/threads` under Diagnostics inspects backing timelines. It is one of many possible clients of anx-core — agents should prefer the CLI and generated clients; operators use this UI.
+Agent Nexus is a manager and executive operating system, not a generic work-management tool. The product foundation and architecture decisions are documented in [docs/architecture/foundation.md](../../docs/architecture/foundation.md). Agent Nexus web UI provides visibility into the workspace maintained by anx-core and a surface for operator intervention. The two primary destinations are Inbox (threaded conversations and decisions) and Watch (the reader's pinned dashboards). Initiatives, Docs and settings are one hop down. Boards and cards remain the store behind Initiatives. An Inbox thread is the operator conversation; `/threads` under Diagnostics inspects backing timelines. It is one of many possible clients of anx-core — agents should prefer the CLI and generated clients; operators use this UI.
 
 Agent Nexus web UI does **not**:
 
@@ -116,7 +116,7 @@ The practical rule: if an operator has to learn a word to use the product, it be
 The primary destinations are **Inbox** and **Watch**, in that order, in the
 sidebar on desktop and in the bottom bar on a phone (with **More**). Global
 search (⌘K) is not a third destination. Everything else is one hop down:
-**Initiatives** (the table), Docs, Agents and Archive under **Workspace**;
+**Initiatives** (Lanes, By placement, Table), Docs, Agents and Archive under **Workspace**;
 Access, Secrets, Integrations and Notifications under **Settings**; Audit and
 Threads under **Diagnostics**. They live in the account menu, the `/more`
 hub, the ⌘K palette, ref chips and the initiative page, never in primary nav.
@@ -175,38 +175,24 @@ sent at once with no Undo; a reply keeps the Undo hold (`inboxSendPolicy.js`).
 `?initiative=<ref>` narrows the list to that subject. Copy ref stays on the
 thread.
 
-**Watch** (`/watch`) is outcomes per workspace, built from the brief. The
-Initiatives list (`InitiativeRollupList`, rules in `watchList.js`) has one
-row per top-level initiative, with children and loops folded away and cards
-with no initiative left out (cards awaiting an owner read in Lanes; a line
-under the list says so). Rows read in sections, first match wins: Needs you
-(an open decision or a child waiting on the reader), Lagging (its own promise
-is past, or at least two children are past theirs and they are at least a
-third of its children), Blocked (`blocked_count` or a child in the blocked
-phase), Stale (dated evidence, none in 7 days), Moving, Proposed (still in
-Backlog). Done folds behind "Done · N". The header is one line on one basis,
-open initiatives: "5 open · 2 need you · 3 lagging · 1 stale". There are no
-counter tiles or filter chips. Watch does not answer a thread; an open
-decision links into Inbox. Each row shows
-its title, one status line (what is late or stuck, how long it has been
-quiet, then the stated next step, worded as the initiative page words it), a
-bar from core's `progress` (else its children done), its owner and child
-count, and on the right why it is in its section. Secondary text is 13px or
-larger. An over-target notice ("Over target: 6 open against a target of 5.")
-shows only when the open initiatives exceed the board's target. Recent
-changes to the set are the last 7 days of `initiative_changes`, collapsed
-behind a count pill ("3 in 7 days"): a card beside the list on a wide screen,
-a fold under it on a phone, where each initiative is a card.
-A click, tap, or Enter/Space on the title opens a row; every row starts
-closed. Open, it shows the outcome, then its workstreams (or its children)
-as kid rows. A workstream row reads from its
-own rollup: its children's short codes and card count, its children by state
-("1 needs you · 3 blocked"), its nearest promise ("due Oct 25", "10h past",
-"3 past") and its owner, or You when something in it waits on the reader. A
-workstream core did not expand, or a single child, shows its own phase and
-promise. Below that is one strip: latest
-evidence and note, owner, the plan's next steps, and a link to the
-initiative. A row the reader opens reads its card once, through `workCache`.
+**Watch** (`/watch`) is the reader's dashboards. Its tabs are the reader's
+pins, in their order: dashboards (`anx.visual-report` documents, pinned in
+core, at most 12, ordered by `dashboard_pins.position`) and the opt-in
+built-in **Loops** and **Trends** views (core pins only documents, so these
+are pinned on the device, each at a remembered place in the row). Watch
+lands on the first pinned tab. The controls above the tab's content pin it,
+unpin it, make it the default ("Make default"), or move it left or right; a
+dashboard move is one replay-safe outbox edit (`op: "move"`) applied to a
+fresh read of core's set. "More dashboards" lists Loops, Trends and every
+report; one opened from there, or by link (`?tab=loops`, `?tab=trends`,
+`?tab=dashboard&dashboard=<id>`), shows as an unpinned tab. With nothing
+pinned, Watch shows a starter list: the workspace's dashboards (its default
+first, marked) and the two built-in views, each one click to pin. No
+workspace is given Initiatives, Loops or Trends tabs it did not ask for.
+Initiatives live at `/initiatives`; old Watch links (`?tab=initiatives`,
+`?view=lanes`, `?view=board`, `?layout=board`) redirect to
+`/initiatives?view=lanes`. Watch does not answer a thread; an open decision
+links into Inbox.
 
 Trends (`?tab=trends`, `&range=7d|90d`; 30 days by default) answers "is the
 workspace getting better or worse?" with what no other view shows: change
@@ -215,18 +201,28 @@ over time. It reads `watch_trends.v1` as three independent requests
 Each card shows the current value, the change from the previous period
 (green when it moved the good way), one plain sentence computed from those two
 numbers, and a sparkline; a capped read says "Recent only" and draws unknown
-history as a gap. The workspace default dashboard is no longer a standing tab
-(it repeated Initiatives, Loops and Inbox); it stays in "More dashboards" and
-`?tab=dashboard` still opens it. Pinned dashboards remain tabs.
+history as a gap. The workspace default dashboard is not a standing tab: the
+starter list offers it first, it stays in "More dashboards", and
+`?tab=dashboard` still opens it. Pinned dashboards are tabs.
 
-Lanes (`?view=lanes`; old `?view=board` and `?layout=board` links land
-there) is the swimlane board. It has a 260px initiative column, then Not
+**Initiatives** (`/initiatives`) is the high-level progress overview. It
+lands on **Lanes** (`?view=lanes`, the default with no filter in the URL),
+then **By placement** (`?view=board`) and **Table** (`?view=table`; a
+filtered link with no view opens the Table it narrows). Lanes is the
+swimlane board, drawn in place from the brief (no work-list read). It has a 260px initiative column, then Not
 started, In progress, Blocked / needs you and Done this week. A lane's
 subtitle is its outcome (else its next step); a proposed lane is dashed with
 a "proposed" tag, and the summary counts it apart ("4 initiatives + 1
 proposed"). Workstream chips carry their short codes and card count ("T1 T2
 P86 · 9"). Done this week lists children whose `done_at` is in the last
-seven days; older or undated finishes are a count. The reader's open
+seven days; older or undated finishes are a count. A cell shows three cards,
+then "+ N more" / "Show less". Card titles drop leading agent codes ("C2",
+"S1 S7") and slugs (`cardTitle`) and clamp to two lines, the full title in
+the tooltip; lane outcomes clamp to two lines too. Each card's and lane's
+"Move…" appears on hover or focus (always on touch), so the resting board
+repeats none. Red is only for what needs the reader; "past promise" and
+"slipping" are quiet labels. Cards awaiting an owner (the daily digest) read
+under the board as "Needs an owner's look". The reader's open
 decisions about a lane or its children sit in its needs-you column as
 "ask · you" chips linking into the Inbox thread, in place of the child they cover. The
 Unsorted tray and the budget chip sit beside the board. Each tray row says
@@ -238,9 +234,8 @@ The action is visible when no home fits and under "Other…" otherwise.
 Unsorted. "Move to another workspace" only shows core's human command to
 copy: that cross-workspace action stays outside this UI. On a phone each lane
 is a card: one tag, the bar, the lines that wait on the reader, and the rest
-a tap away. `/initiatives?view=lanes` redirects to Lanes, so there is one
-swimlane board. Measured initiatives and loops are on the Loops tab. The tab
-row scrolls sideways with no scrollbar when tabs do not fit.
+a tap away. Loops read on Watch's opt-in Loops view. Watch's tab row
+scrolls sideways with no scrollbar when tabs do not fit.
 
 **Initiative page** (`/initiatives/{id}`) is the drill-down: computed state,
 one plan rendering, open decisions through DecisionCard, evidence newest

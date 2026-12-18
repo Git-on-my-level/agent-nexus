@@ -315,7 +315,7 @@ test("opening a task card costs one round trip, not four", async ({
     timeout: 60_000,
   });
 
-  await page.goto(TASKS);
+  await page.goto(`${TASKS}?view=table`);
   const row = page.locator('[data-work-ref="card:tune-combat"] a').first();
   await expect(row.first()).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Loading initiatives…")).toHaveCount(0);
@@ -440,7 +440,7 @@ test("pointing at a row reads the card before the click", async ({ page }) => {
   test.setTimeout(120_000);
   const calls = await installSlowCore(page);
 
-  await page.goto(TASKS);
+  await page.goto(`${TASKS}?view=table`);
   const row = page.locator('[data-work-ref="card:tune-combat"] a').first();
   await expect(row).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Loading initiatives…")).toHaveCount(0);
@@ -485,7 +485,7 @@ test("returning to Initiatives reads its lists in one wave", async ({
   test.setTimeout(120_000);
   await installSlowCore(page);
   // Compile both routes first; that cost is not what this measures.
-  await page.goto(TASKS);
+  await page.goto(`${TASKS}?view=table`);
   await expect(
     page.locator('[data-work-ref="card:tune-combat"] a').first(),
   ).toBeVisible({ timeout: 60_000 });
@@ -497,7 +497,9 @@ test("returning to Initiatives reads its lists in one wave", async ({
     window.__taskOpenGate.hold();
     return window.__taskOpenGate.sent.length;
   });
+  // "← Initiatives" opens Lanes, where the page lands; Table is one click.
   await page.getByRole("link", { name: "← Initiatives" }).click();
+  await page.locator('[data-initiative-view="table"]').click();
   /*
    * The list used to wait on a fresh /auth/session, then the work and board
    * list reads. With every response held, each must still be sent. PM

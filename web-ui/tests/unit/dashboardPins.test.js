@@ -50,6 +50,53 @@ describe("applyPinOp", () => {
   });
 });
 
+describe("applyPinOp move", () => {
+  const refs = ["document:a", "document:b", "document:c"];
+  it("moves one pin to a place, and replays as no change", () => {
+    const once = applyPinOp(refs, { op: "move", ref: "document:c", to: 0 });
+    expect(once).toMatchObject({
+      refs: ["document:c", "document:a", "document:b"],
+      changed: true,
+    });
+    expect(
+      applyPinOp(once.refs, { op: "move", ref: "document:c", to: 0 }),
+    ).toMatchObject({ refs: once.refs, changed: false });
+  });
+  it("clamps the place and ignores a ref that is not pinned", () => {
+    expect(
+      applyPinOp(refs, { op: "move", ref: "document:a", to: 99 }).refs,
+    ).toEqual(["document:b", "document:c", "document:a"]);
+    expect(
+      applyPinOp(refs, { op: "move", ref: "document:x", to: 0 }),
+    ).toMatchObject({ refs, changed: false, full: false });
+  });
+  it("orders a move against every other pin edit", () => {
+    const move = edit("m", 2, "move", "document:a");
+    const other = edit("o", 1, "add", "document:b");
+    expect(pinEditWaits(move, [move, other])).toBe(true);
+    const later = edit("l", 3, "add", "document:c");
+    expect(pinEditWaits(later, [move, later])).toBe(true);
+    expect(pinEditWaits(other, [move, other])).toBe(false);
+  });
+  it("shows a pending move at once", () => {
+    const pending = {
+      ...edit("m", 1, "move", "document:c"),
+      request: {
+        op: "move",
+        ref: "document:c",
+        to: 0,
+        order: 1,
+        request_key: "m",
+      },
+    };
+    expect(displayedPins(refs, [pending])).toEqual([
+      "document:c",
+      "document:a",
+      "document:b",
+    ]);
+  });
+});
+
 describe("personalPins", () => {
   it("counts the workspace default as no personal pins", () => {
     expect(

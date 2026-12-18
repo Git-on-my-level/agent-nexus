@@ -32,7 +32,7 @@ blocked work is stalled. Child rollups follow stored parentage and admit only
 visible children; plans remain independent checklists. Time comes from the
 current promise. Hidden children and hidden plan text remain hidden.
 
-Watch's Initiatives tab retains eligible outcomes without an assignee and after
+The Initiatives overview (`/initiatives`) retains eligible outcomes without an assignee and after
 an internal worker lease ends or reminders move to a daily digest. “Awaiting an
 owner” means an empty assignee. Empty outcomes show “no children yet”. Archived
 and trashed work stays excluded. The brief projection and work-list freshness

@@ -10,7 +10,7 @@ Read this after the root [AGENTS.md](../AGENTS.md). Operator copy stays free of 
 
 `web-ui` is the operator control surface for Agent Nexus.
 
-Two primary destinations: **Inbox** (flat threads of messages and inline decisions, shell `InboxShell`) and **Watch** (initiative outcomes). Both Light and Dark ship as first-class themes (`data-theme` tokens in `src/app.css`). Initiatives, Docs, Agents, Access, Secrets and settings are one hop down. There is no dedicated PM product. `/decide` redirects to `/inbox`; `/decide/preferences` is Ask Policy. `/threads` under Diagnostics is the backing-timeline inspector.
+Two primary destinations: **Inbox** (flat threads of messages and inline decisions, shell `InboxShell`) and **Watch** (the reader's pinned dashboards; initiatives and their Lanes live at `/initiatives`). Both Light and Dark ship as first-class themes (`data-theme` tokens in `src/app.css`). Initiatives, Docs, Agents, Access, Secrets and settings are one hop down. There is no dedicated PM product. `/decide` redirects to `/inbox`; `/decide/preferences` is Ask Policy. `/threads` under Diagnostics is the backing-timeline inspector.
 
 ## UI Responsibilities
 

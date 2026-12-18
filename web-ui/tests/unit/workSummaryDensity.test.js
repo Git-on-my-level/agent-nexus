@@ -329,8 +329,21 @@ it.each(["row", "card", "header"])(
   },
 );
 
-it.each(["row", "card", "header"])(
-  "%s does not present an incomplete zero-visible ask sample as no wait",
+it("header does not present an incomplete zero-visible ask sample as no wait", () => {
+  const el = at("header", {
+    work_summary: {
+      ...row.work_summary,
+      attention: undefined,
+      attention_truncated: true,
+    },
+  });
+  expect(el.querySelector("[data-summary-attention]")).toBeNull();
+  expect(el.querySelector("[data-summary-attention-unknown]").textContent).toBe(
+    "Waiting status unknown",
+  );
+});
+it.each(["row", "card"])(
+  "%s omits the unknown-wait marker and shows only real waits",
   (density) => {
     const el = at(density, {
       work_summary: {
@@ -340,9 +353,7 @@ it.each(["row", "card", "header"])(
       },
     });
     expect(el.querySelector("[data-summary-attention]")).toBeNull();
-    expect(
-      el.querySelector("[data-summary-attention-unknown]").textContent,
-    ).toBe("Waiting status unknown");
+    expect(el.querySelector("[data-summary-attention-unknown]")).toBeNull();
   },
 );
 it("complete zero-ask summaries omit the uncertainty marker", () => {
