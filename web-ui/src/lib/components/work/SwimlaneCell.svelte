@@ -156,10 +156,13 @@
       border-radius: 4px;
       background: var(--panel);
       opacity: 0;
+      /* Invisible at rest, so it must not take the card's clicks either. */
+      pointer-events: none;
     }
     .card:hover .move,
     .card:focus-within .move {
       opacity: 1;
+      pointer-events: auto;
     }
   }
   .chip-n {
