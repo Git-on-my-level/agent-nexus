@@ -74,9 +74,10 @@ test("the first-run path reads as empty, not broken", async ({ page }) => {
   await mkdir(SHOTS, { recursive: true });
   await installEmptyWorkspace(page);
 
+  // Initiatives lands on Lanes, which says how to start.
   await page.goto(`${WS}/initiatives`);
   await waitForAppReady(page);
-  await expect(page.getByText("Nothing tracked yet")).toBeVisible(FIRST_PAINT);
+  await expect(page.locator("[data-swimlanes-empty]")).toBeVisible(FIRST_PAINT);
   await page.screenshot({ path: `${SHOTS}/2-initiatives.png`, fullPage: true });
 
   await page.goto(`${WS}/inbox`);
@@ -86,7 +87,7 @@ test("the first-run path reads as empty, not broken", async ({ page }) => {
 
   await page.goto(`${WS}/watch`);
   await waitForAppReady(page);
-  await expect(page.locator("[data-watch-empty]")).toBeVisible(FIRST_PAINT);
+  await expect(page.locator("[data-watch-starter]")).toBeVisible(FIRST_PAINT);
   await expect(page.getByRole("region", { name: "Daily digest" })).toHaveCount(
     0,
   );

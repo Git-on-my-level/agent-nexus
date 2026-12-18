@@ -1,33 +1,44 @@
 /**
  * Which Watch tab and layout a URL asks for.
  *
- * `?tab=initiatives|loops|trends|dashboard` picks the tab; `?view=` picks the
- * layout inside it. Initiatives lay out as a list or as the swimlane board
- * (`?view=lanes`); Loops as a list or a board of state columns
- * (`?view=board`). Links already sent out still land:
+ * Watch holds dashboards: the reader's pinned tabs, any dashboard opened
+ * from "More dashboards", and the opt-in built-in Loops and Trends views.
+ * `?tab=loops|trends|dashboard` picks a tab; with none, Watch lands on the
+ * reader's first pinned tab (`tab: ""`). `?view=board` lays Loops out as a
+ * board of state columns.
  *
- * - `?view=board` and `?layout=board` were the by-stage board. On
- *   Initiatives they open the lanes, which replaced it.
- * - `?view=loops` was the Loops tab.
- * - `/initiatives?view=lanes` redirects here as `?view=lanes`.
+ * Initiatives moved to `/initiatives`, which owns the swimlane board. Links
+ * already sent out still land: `?tab=initiatives`, `?view=lanes`, and the old
+ * by-stage `?view=board` / `?layout=board` with no tab go to its Lanes view
+ * (`watchRedirect`). `?view=loops` was the Loops tab.
  */
 
-const WATCH_TABS = Object.freeze([
-  "initiatives",
-  "loops",
-  "trends",
-  "dashboard",
-]);
+const WATCH_TABS = Object.freeze(["loops", "trends", "dashboard"]);
 
-/** The non-list layout each tab offers. */
-const WATCH_BOARD = Object.freeze({
-  initiatives: "lanes",
-  loops: "board",
-});
+/** Where an old Initiatives link on Watch now lands. */
+export const INITIATIVE_LANES = "/initiatives?view=lanes";
+
+/**
+ * The workspace path an old Initiatives link should go to, or `""` when the
+ * URL is a Watch view.
+ *
+ * @param {URLSearchParams} params
+ */
+export function watchRedirect(params) {
+  const wanted = params.get("tab") || "";
+  if (wanted === "initiatives") return INITIATIVE_LANES;
+  if (wanted || params.get("dashboard")) return "";
+  const view = params.get("view") || "";
+  return view === "lanes" ||
+    view === "board" ||
+    params.get("layout") === "board"
+    ? INITIATIVE_LANES
+    : "";
+}
 
 /**
  * @param {URLSearchParams} params
- * @returns {{ tab: string, layout: "list" | "lanes" | "board" }}
+ * @returns {{ tab: "" | "loops" | "trends" | "dashboard", layout: "list" | "board" }}
  */
 export function watchView(params) {
   const view = params.get("view") || "";
@@ -38,10 +49,10 @@ export function watchView(params) {
       ? "loops"
       : params.get("dashboard")
         ? "dashboard"
-        : "initiatives";
+        : "";
   const board =
     view === "lanes" || view === "board" || params.get("layout") === "board";
-  return { tab, layout: board ? (WATCH_BOARD[tab] ?? "list") : "list" };
+  return { tab, layout: board && tab === "loops" ? "board" : "list" };
 }
 
 /**

@@ -4,7 +4,7 @@ import { visualReportExample } from "../fixtures/visualReportExample.js";
 import { setup } from "./helpers/durable-discussion.js";
 
 /**
- * A pin edit is one saved operation (add or remove one dashboard), on the
+ * A pin edit is one saved operation (add, remove or move one dashboard), on the
  * device before any send. The outbox applies it to a fresh read when it
  * sends, so no edit drops a pin it never saw: not another tab's, not a
  * confirmed one that an older read missed, not one core had while this page
@@ -500,4 +500,78 @@ test("pinning then unpinning one dashboard reaches core in that order", async ({
     [],
   ]);
   await expect(pinned(page, "beta")).toHaveCount(0);
+});
+
+test("Watch lands on the first pinned tab; Make default reorders in core", async ({
+  page,
+  context,
+}) => {
+  const core = await prepare(context, { pins: [doc("alpha"), doc("beta")] });
+  await page.goto(WATCH);
+  await expect(tab(page, "alpha")).toHaveAttribute(
+    "aria-selected",
+    "true",
+    FIRST_RENDER,
+  );
+  // Watch is dashboards only: no Initiatives, Loops or Trends unless pinned.
+  await expect(page.locator('[data-watch-tab="initiatives"]')).toHaveCount(0);
+  await expect(page.locator('[data-watch-tab="loops"]')).toHaveCount(0);
+  await expect(page.locator('[data-watch-tab="trends"]')).toHaveCount(0);
+  await tab(page, "beta").click();
+  await page.getByRole("button", { name: "Make default" }).click();
+  await expect.poll(() => core.pins).toEqual([doc("beta"), doc("alpha")]);
+  await expect(page.locator("[data-watch-tab]").first()).toHaveAttribute(
+    "data-watch-tab",
+    "dashboard:beta",
+  );
+  await expect(page.locator("[data-watch-tab-default]")).toBeVisible();
+  await page.getByRole("button", { name: "Move tab right" }).click();
+  await expect.poll(() => core.pins).toEqual([doc("alpha"), doc("beta")]);
+  await page.goto(WATCH);
+  await expect(tab(page, "alpha")).toHaveAttribute(
+    "aria-selected",
+    "true",
+    FIRST_RENDER,
+  );
+});
+
+test("Watch with nothing pinned offers a starter list", async ({
+  page,
+  context,
+}) => {
+  const core = await prepare(context);
+  await page.goto(WATCH);
+  const starter = page.locator("[data-watch-starter]");
+  await expect(starter).toBeVisible(FIRST_RENDER);
+  await expect(page.locator("[data-watch-tab]")).toHaveCount(0);
+  await expect(
+    starter.locator(`[data-watch-starter-report="${doc("alpha")}"]`),
+  ).toContainText("Workspace default");
+  await expect(starter.locator("[data-watch-starter-view]")).toHaveCount(2);
+  // A built-in view pins on this device and becomes where Watch lands.
+  await starter.getByRole("button", { name: "Pin Loops" }).click();
+  await expect(page.locator('[data-watch-tab="loops"]')).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(core.writes).toHaveLength(0);
+  await page.reload();
+  await expect(page.locator('[data-watch-tab="loops"]')).toHaveAttribute(
+    "aria-selected",
+    "true",
+    FIRST_RENDER,
+  );
+  // Unpinning the only tab brings the starter list back.
+  await page.getByRole("button", { name: "Unpin tab" }).click();
+  await page.goto(WATCH);
+  await expect(starter).toBeVisible(FIRST_RENDER);
+});
+
+test("an old link to Watch's Initiatives tab opens Initiatives Lanes", async ({
+  page,
+  context,
+}) => {
+  await prepare(context);
+  await page.goto(`${WATCH}?tab=initiatives`);
+  await expect(page).toHaveURL(/\/initiatives\?view=lanes$/, FIRST_RENDER);
 });

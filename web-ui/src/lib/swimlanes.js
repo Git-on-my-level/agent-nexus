@@ -49,8 +49,44 @@ export function splitDone(children, now = Date.now()) {
   return { recent, earlier };
 }
 
-/** Cards a cell shows before it offers the rest. */
-export const CELL_PREVIEW = 5;
+/** One colour per child tone; the lane bar and the cards agree. */
+export const CHILD_TONE = Object.freeze({
+  needs: "bg-danger",
+  slipping: "bg-warn",
+  moving: "bg-accent",
+  done: "bg-ok",
+  not_started: "bg-fg-subtle",
+});
+
+/** Cards a cell shows before it offers the rest: one lane stays one glance. */
+export const CELL_PREVIEW = 3;
+
+/** Leading short codes an agent prefixes titles with: "C2 ", "S1 S7 ". */
+const CODE_PREFIX = /^(?:[A-Z]{1,2}\d{1,3}\s+)+(?=\S)/;
+/** A raw kebab-case slug of three or more parts: "s3-mobile-create-…". */
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+){2,}/;
+const SLUG_SEPARATOR = /^\s*(?:[:|·—–]|\s-)\s*/;
+
+/**
+ * A card title without the bookkeeping agents prefix it with: leading short
+ * codes, and a kebab-case slug set off before the words ("fix-auth-flow:
+ * Fix the login loop"). A title that is only a slug reads as words. Plain
+ * hyphenated words ("state-of-the-art model") are left alone. The board
+ * keeps the full title for the tooltip.
+ */
+export function cardTitle(value) {
+  const full = String(value ?? "").trim();
+  const text = full.replace(CODE_PREFIX, "");
+  const slug = text.match(SLUG)?.[0] ?? "";
+  const rest = text.slice(slug.length);
+  if (slug && !rest.trim()) {
+    const words = slug.replace(/-/g, " ");
+    return words[0].toUpperCase() + words.slice(1);
+  }
+  if (slug && SLUG_SEPARATOR.test(rest))
+    return rest.replace(SLUG_SEPARATOR, "") || full;
+  return text || full;
+}
 
 /** The column a phase belongs in. An unknown phase has not started. */
 const phaseColumn = (phase) =>

@@ -21,11 +21,25 @@ export const personalPins = (read) =>
     ? read.document_refs
     : [];
 
+/** The outbox title for one pin edit. */
+export const pinEditTitle = (op) =>
+  ({ add: "Pin dashboard", move: "Reorder dashboards" })[op] ??
+  "Unpin dashboard";
+
 /**
  * `refs` with one edit applied, and whether the edit had room. Adding a ref
- * already pinned, or removing one that is not, changes nothing.
+ * already pinned, removing one that is not, or moving one (`op: "move"`) to
+ * the place it already holds changes nothing, so every edit replays safely.
  */
-export function applyPinOp(refs, { op, ref }) {
+export function applyPinOp(refs, { op, ref, to }) {
+  if (op === "move") {
+    const from = refs.indexOf(ref);
+    const at = Math.max(0, Math.min(refs.length - 1, Number(to) || 0));
+    if (from < 0 || from === at) return { refs, changed: false, full: false };
+    const next = refs.filter((entry) => entry !== ref);
+    next.splice(at, 0, ref);
+    return { refs: next, changed: true, full: false };
+  }
   if (op === "add") {
     if (refs.includes(ref)) return { refs, changed: false, full: false };
     if (refs.length >= MAX_DASHBOARD_PINS)
@@ -70,7 +84,9 @@ export const displayedPins = (base, rows) =>
 /**
  * Edits to one ref must reach core in the order they were made (add, then
  * remove, must not land as remove, then add). Edits to different refs
- * commute, so only an older sendable edit to the same ref holds one back.
+ * commute, so only an older sendable edit to the same ref holds one back;
+ * a move does not commute with anything, so it waits for, and holds back,
+ * every other edit.
  */
 export const pinEditWaits = (entry, entries) =>
   entry.operation === PINS_OPERATION &&
@@ -80,6 +96,8 @@ export const pinEditWaits = (entry, entries) =>
       other.key !== entry.key &&
       other.operation === PINS_OPERATION &&
       other.state !== "attention" &&
-      other.request?.ref === entry.request?.ref &&
+      (other.request?.ref === entry.request?.ref ||
+        other.request?.op === "move" ||
+        entry.request?.op === "move") &&
       comparePinEdits(other, entry) < 0,
   );

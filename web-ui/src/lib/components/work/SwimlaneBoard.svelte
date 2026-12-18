@@ -36,7 +36,7 @@
   import {
     budgetLabel,
     buildLanes,
-    CELL_PREVIEW,
+    CHILD_TONE,
     foldSuggestions,
     hiddenChildren,
     LANE_COLUMNS,
@@ -56,16 +56,15 @@
   import MutationSendStatus from "$lib/components/MutationSendStatus.svelte";
   import StateError from "$lib/components/state/StateError.svelte";
   import SwimlaneTray from "./SwimlaneTray.svelte";
+  import SwimlaneCell from "./SwimlaneCell.svelte";
   import {
     childSegments,
-    childTone,
     coveredRefs,
     decisionIndex,
     needsYouItems,
     nextLine,
     outcomeLine,
     segmentsLabel,
-    shortCodes,
   } from "$lib/watchRollup.js";
 
   let {
@@ -109,7 +108,7 @@
       count,
       `${inside} ${inside === 1 ? "card" : "cards"} inside them`,
       loops.length
-        ? `${loops.length} ${loops.length === 1 ? "loop" : "loops"} on their own tab`
+        ? `${loops.length} ${loops.length === 1 ? "loop" : "loops"} listed below`
         : "",
     ]
       .filter(Boolean)
@@ -276,8 +275,6 @@
   function toggleLane(lane) {
     collapsed = { ...collapsed, [lane.ref]: !laneCollapsed(lane) };
   }
-  let openCells = $state({});
-  const cellKey = (lane, column) => `${lane.ref}\0${column}`;
 
   let trayOpen = $state(false);
   let trayDialog = $state(null);
@@ -395,15 +392,8 @@
     };
   });
 
-  /** One colour per child tone; the bar and the chips agree. */
-  const TONE = {
-    needs: "bg-danger",
-    slipping: "bg-warn",
-    moving: "bg-accent",
-    done: "bg-ok",
-    not_started: "bg-fg-subtle",
-  };
-  const SEG = { ...TONE, not_started: "bg-line" };
+  /** The bar's colours: the cells' tones, with empty steps as hairline. */
+  const SEG = { ...CHILD_TONE, not_started: "bg-line" };
 
   /**
    * One lane, ready to draw: its cells with the reader's open asks at the
@@ -423,12 +413,6 @@
     return rest
       ? `+ ${rest} ${listed.size ? "more" : rest === 1 ? "card" : "cards"}`
       : "Show cards";
-  }
-  /** A workstream chip's count: "T1 T2 P86 · 9", or the bare count. */
-  function streamCount(child) {
-    if (!child.rollup) return "workstream";
-    const codes = shortCodes(child.rollup);
-    return codes ? `${codes} · ${child.rollup.total}` : `${child.rollup.total}`;
   }
   function laneView(lane) {
     const cells = laneCells(lane.rollup);
@@ -751,7 +735,7 @@
               data-lane-proposed={lane.proposed ? "true" : undefined}
             >
               <div
-                class="min-w-0 md:bg-bg-soft md:p-3"
+                class="lane-head min-w-0 md:bg-bg-soft md:p-3"
                 class:lane-proposed={lane.proposed}
               >
                 <div class="flex items-start gap-2">
@@ -765,7 +749,7 @@
                   </h2>
                   <button
                     type="button"
-                    class="ui-prose-link text-micro"
+                    class="hover-action ui-prose-link text-micro"
                     disabled={pending.has(lane.ref)}
                     onclick={() => openMove({ ...lane, is_initiative: true })}
                     aria-label={`Move ${lane.title}`}>Move…</button
@@ -784,7 +768,7 @@
                     >
                   {:else if view.slipping}
                     <span
-                      class="tag inline-flex bg-warn-soft text-warn-text md:hidden"
+                      class="tag inline-flex text-fg-muted md:hidden"
                       data-source="computed:initiatives.rollup.past_promise"
                       >slipping</span
                     >
@@ -815,7 +799,8 @@
                 </div>
                 {#if view.outcome}
                   <p
-                    class="mt-0.5 text-micro text-fg-muted [overflow-wrap:anywhere]"
+                    class="clamp mt-0.5 text-micro text-fg-muted"
+                    title={view.outcome}
                     data-source="computed:initiatives.outcome"
                     data-lane-outcome
                   >
@@ -823,7 +808,7 @@
                   </p>
                 {:else if view.line.length}
                   <p
-                    class="mt-0.5 text-micro text-fg-muted [overflow-wrap:anywhere]"
+                    class="clamp mt-0.5 text-micro text-fg-muted"
                     data-lane-next
                   >
                     {#each view.line as part, i (i)}{#if i > 0}<span
@@ -872,7 +857,7 @@
                   {/if}
                   {#if view.slipping}
                     <span
-                      class="tag inline-flex bg-warn-soft text-warn-text"
+                      class="tag inline-flex text-fg-muted"
                       data-source={lane.rollup.pastPromise
                         ? "computed:initiatives.rollup.past_promise"
                         : "computed:initiatives.state"}
@@ -976,114 +961,17 @@
                             key: child.ref,
                             child,
                           }))}
-                    {@const open = openCells[cellKey(lane, column.key)]}
-                    <div
-                      class="flex min-w-0 flex-col gap-1.5 pt-2 md:px-3 md:py-3 {rows.length
-                        ? ''
-                        : 'max-md:hidden'}"
-                      data-lane-column={column.key}
-                    >
-                      <span
-                        class="text-micro font-medium text-fg-muted md:hidden"
-                        >{column.heading ?? column.label} · {rows.length}</span
-                      >
-                      {#each open ? rows : rows.slice(0, CELL_PREVIEW) as item (item.key)}
-                        {#if item.kind === "ask"}
-                          <a
-                            class="chip border-danger"
-                            href={decisionHref(item.decision)}
-                            data-ask-ref={item.decision.ref}
-                          >
-                            <span
-                              class="h-[7px] w-[7px] shrink-0 rounded-full bg-danger"
-                              aria-hidden="true"
-                            ></span>
-                            <span
-                              class="min-w-0 flex-[1_1_6rem] [overflow-wrap:anywhere]"
-                              >{item.title}</span
-                            >
-                            <span class="chip-n text-danger-text"
-                              >ask · you</span
-                            >
-                          </a>
-                        {:else}
-                          {@const child = item.child}
-                          {@const tone = childTone(child)}
-                          {@const stream = lane.rollup.workstreams.some(
-                            (w) => w.ref === child.ref,
-                          )}
-                          <a
-                            class="chip {child.needsViewer
-                              ? 'border-danger'
-                              : 'border-line'}"
-                            href={href(child.ref)}
-                            data-work-ref={child.ref}
-                          >
-                            <span
-                              class="h-[7px] w-[7px] shrink-0 rounded-full {TONE[
-                                tone
-                              ]}"
-                              aria-hidden="true"
-                            ></span>
-                            <!-- In a narrow column the label wraps under the
-                                 title rather than spilling out of the card. -->
-                            <span
-                              class="min-w-0 flex-[1_1_6rem] [overflow-wrap:anywhere]"
-                              >{child.title}</span
-                            >
-                            {#if child.needsViewer}
-                              <span class="chip-n text-danger-text">you</span>
-                            {:else if child.pastPromise}
-                              <span class="chip-n text-warn-text"
-                                >past promise</span
-                              >
-                            {:else if stream}
-                              <span
-                                class="chip-n chip-n--codes"
-                                data-source="computed:initiatives.rollup.workstreams.rollup"
-                                data-stream-count>{streamCount(child)}</span
-                              >
-                            {/if}
-                          </a>
-                          <button
-                            type="button"
-                            class="ui-prose-link text-micro self-start"
-                            disabled={pending.has(child.ref)}
-                            onclick={() =>
-                              openMove({ ...child, parent_ref: lane.ref })}
-                            aria-label={`Move ${child.title}`}>Move…</button
-                          >
-                        {/if}
-                      {/each}
-                      {#if rows.length > CELL_PREVIEW}
-                        <button
-                          type="button"
-                          class="self-start text-micro text-accent-text hover:underline"
-                          aria-expanded={Boolean(open)}
-                          onclick={() =>
-                            (openCells = {
-                              ...openCells,
-                              [cellKey(lane, column.key)]: !open,
-                            })}
-                          >{open
-                            ? "Show fewer"
-                            : `+ ${rows.length - CELL_PREVIEW} more`}</button
-                        >
-                      {/if}
-                      {#if column.key === "done" && view.doneEarlier}
-                        <span
-                          class="text-micro text-fg-muted"
-                          data-source="computed:initiatives.rollup.children.done_at"
-                          data-lane-done-earlier
-                          >{view.doneEarlier} done earlier</span
-                        >
-                      {:else if !rows.length}
-                        <span
-                          class="hidden text-micro text-fg-muted md:block"
-                          aria-hidden="true">—</span
-                        >
-                      {/if}
-                    </div>
+                    <SwimlaneCell
+                      {column}
+                      {rows}
+                      {lane}
+                      doneEarlier={view.doneEarlier}
+                      {href}
+                      {decisionHref}
+                      {pending}
+                      onmove={(child) =>
+                        openMove({ ...child, parent_ref: lane.ref })}
+                    />
                   {/each}
                   {#if more || lane.rollup.hasMore}
                     <a
@@ -1274,39 +1162,15 @@
     font-weight: 600;
     white-space: nowrap;
   }
-  .chip {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px 7px;
-    min-height: 2.25rem;
-    padding: 6px 8px;
-    border-width: 1px;
-    border-radius: 8px;
-    background: var(--bg-soft);
-    color: var(--fg);
-    font-size: 12.5px;
-    line-height: 1.3;
-  }
-  .chip:hover {
-    background: var(--panel-hover);
-  }
-  .chip-n {
-    margin-left: auto;
-    flex: none;
-    font-size: 11px;
-    color: var(--fg-muted);
-    white-space: nowrap;
-  }
-  /* A workstream's codes can outgrow a narrow column: they shrink and wrap
-     inside the chip, right-aligned, rather than spill past its edge. */
-  .chip-n--codes {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-align: right;
+  /* Move… waits for a hover or focus, so the resting board repeats none. */
+  @media (hover: hover) {
+    .hover-action {
+      opacity: 0;
+    }
+    .lane-head:hover .hover-action,
+    .hover-action:focus-visible {
+      opacity: 1;
+    }
   }
   .phone-line {
     display: flex;

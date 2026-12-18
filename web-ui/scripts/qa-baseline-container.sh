@@ -4,7 +4,7 @@
 # host's. Text-dense scenes drift past the diff threshold when captured on
 # macOS and compared on Linux.
 #
-#   scripts/qa-baseline-container.sh --baseline --scene workspace-watch-lanes
+#   scripts/qa-baseline-container.sh --baseline --scene workspace-initiatives-lanes
 #   scripts/qa-baseline-container.sh --diff
 #
 # The image tag is read from the web-ui-visual-check job in ci.yml. The tree

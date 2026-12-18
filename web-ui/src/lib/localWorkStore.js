@@ -527,7 +527,10 @@ export function clearPrincipalLocalWork(
   try {
     for (let i = localStorage.length - 1; i >= 0; i -= 1) {
       const key = localStorage.key(i);
-      if (key?.startsWith("anx.human-response.draft:"))
+      if (
+        key?.startsWith("anx.human-response.draft:") ||
+        key?.startsWith("anx:watch-builtin-pins:")
+      )
         localStorage.removeItem(key);
     }
   } catch {

@@ -549,7 +549,7 @@ for (const viewport of AUDIT_VIEWPORTS) {
     }) => {
       const api = await installTasksApi(page);
       api.hold.work = deferred();
-      await page.goto(TASKS);
+      await page.goto(`${TASKS}?view=table`);
       await expect(page.getByText("Loading initiatives…")).toBeVisible(
         firstPaint,
       );
@@ -607,7 +607,7 @@ for (const viewport of AUDIT_VIEWPORTS) {
       const api = await installTasksApi(page, {
         fail: { work: { status: 500, message: LONG_ERROR } },
       });
-      await page.goto(TASKS);
+      await page.goto(`${TASKS}?view=table`);
       await expect(
         page.getByText("Initiatives could not be refreshed"),
       ).toBeVisible(firstPaint);
@@ -633,7 +633,7 @@ for (const viewport of AUDIT_VIEWPORTS) {
 
     test("filters, search and pagination", async ({ page }) => {
       const api = await installTasksApi(page, { workNextCursor: "cursor-2" });
-      await page.goto(TASKS);
+      await page.goto(`${TASKS}?view=table`);
       await expect(page.getByRole("link", { name: LONG_TITLE })).toBeVisible(
         firstPaint,
       );
@@ -1066,7 +1066,7 @@ test("the Owner column reads one way for a person and an agent", async ({
   // Only the roster can name the agent's owner, and it is held: that cell
   // holds a placeholder rather than printing an id it would take back.
   api.hold.agents = deferred();
-  await page.goto(TASKS);
+  await page.goto(`${TASKS}?view=table`);
   await expect(
     page.getByRole("link", { name: "Owned by a person" }),
   ).toBeVisible(firstPaint);
@@ -1105,7 +1105,7 @@ test("Tasks restores its list on reload while revalidation is held", async ({
   page,
 }) => {
   await installTasksApi(page);
-  await page.goto(TASKS);
+  await page.goto(`${TASKS}?view=table`);
   await expect(
     page.getByText(LONG_TITLE, { exact: true }).first(),
   ).toBeVisible();
@@ -1131,7 +1131,7 @@ test("Tasks restores its list on reload while revalidation is held", async ({
 for (const status of [401, 403]) {
   test(`Tasks purges cached data after ${status}`, async ({ page }) => {
     await installTasksApi(page);
-    await page.goto(TASKS);
+    await page.goto(`${TASKS}?view=table`);
     await expect(
       page.getByText(LONG_TITLE, { exact: true }).first(),
     ).toBeVisible();
@@ -1172,7 +1172,7 @@ test("an inbox denial clears Tasks and rejects a pending snapshot", async ({
   page,
 }) => {
   await installTasksApi(page);
-  await page.goto(TASKS);
+  await page.goto(`${TASKS}?view=table`);
   await expect(
     page.getByText(LONG_TITLE, { exact: true }).first(),
   ).toBeVisible();

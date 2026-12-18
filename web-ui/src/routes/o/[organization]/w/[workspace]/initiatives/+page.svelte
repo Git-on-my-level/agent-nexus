@@ -16,6 +16,9 @@
   import InitiativeFilterPanel from "$lib/components/initiative/InitiativeFilterPanel.svelte";
   import InitiativeListSkeleton from "$lib/components/initiative/InitiativeListSkeleton.svelte";
   import InitiativeMoves from "$lib/components/initiative/InitiativeMoves.svelte";
+  import InitiativeViewToggle from "$lib/components/initiative/InitiativeViewToggle.svelte";
+  import SwimlaneBoard from "$lib/components/work/SwimlaneBoard.svelte";
+  import DailyDigestSection from "$lib/components/initiative/DailyDigestSection.svelte";
   import {
     liveWorkspaceEvents,
     TASK_LIST_EVENT_TYPES,
@@ -82,16 +85,26 @@
     });
   }
   let requestId = 0;
+  const LIST_KEYS = [
+    ...["q", "source", "project_ref", "owner", "phase", "freshness"],
+    ...["human", "initiatives", "closed"],
+  ];
   let workspaceHref = $derived(
     bindWorkspaceHref($page.params.organization, $page.params.workspace),
   );
-  // The swimlane board lives in Watch; `?view=lanes` redirects there
-  // (`+page.js`), so this page has one board, by placement.
-  let view = $derived(
-    $page.url.searchParams.get("view") === "board"
-      ? $page.url.searchParams.get("view")
-      : "table",
-  );
+  // Lanes (the swimlane board, read from the brief) is where the page
+  // lands. A filtered link with no view (Overview's "blocked", `human=1`)
+  // lands on the Table it narrows: the lanes take no filters.
+  let view = $derived.by(() => {
+    const params = $page.url.searchParams;
+    const asked = params.get("view") || "";
+    if (["lanes", "board", "table"].includes(asked)) return asked;
+    return [...params.keys()].some((key) => LIST_KEYS.includes(key))
+      ? "table"
+      : "lanes";
+  });
+  // The lanes read nothing here: no work list, no live re-read.
+  let lanes = $derived(view === "lanes");
   let filters = $derived(
     Object.fromEntries(
       ["q", "source", "project_ref", "owner", "phase", "freshness"].map(
@@ -186,7 +199,7 @@
     // Re-read when a local filter is toggled; neither is part of `filters`,
     // and both need more than the first page to narrow honestly.
     const local = humanOnly || initiativesOnly;
-    if (loaded)
+    if (loaded && !lanes)
       void untrack(() => load(false, JSON.parse(key), { scanAll: local }));
   });
 
@@ -359,6 +372,10 @@
     );
   }
   function taskFocusTargets() {
+    if (lanes)
+      return [
+        ...document.querySelectorAll("[data-swimlane-board] a[data-work-ref]"),
+      ];
     return view === "board"
       ? [...document.querySelectorAll('[data-work-ref][tabindex="0"]')]
       : [...document.querySelectorAll("[data-work-row] a[href]")];
@@ -418,7 +435,7 @@
     } else if (event.key === "t") {
       setViewFromKeyboard("table");
     } else if (event.key === "l") {
-      void goto(workspaceHref("/watch?view=lanes"));
+      setViewFromKeyboard("lanes");
     }
   }
   onMount(() => {
@@ -475,7 +492,7 @@
     }
     function refreshFromLiveEvent() {
       // A drag or an evidence prompt in progress keeps its rows still.
-      if (!loaded || evidenceFor) return;
+      if (!loaded || evidenceFor || lanes) return;
       /*
        * A local filter narrows rows this page read rather than rows core
        * selected, so a live re-read has to page as widely as the first read
@@ -539,7 +556,7 @@
     ["Move focused initiative to the previous or next placement", ["←", "→"]],
     ["Placement view", ["B"]],
     ["Table view", ["T"]],
-    ["Lanes, in Watch", ["L"]],
+    ["Lanes view", ["L"]],
     ["Go to Decide, Watch, Initiatives or Ask", ["G", "D W I A"]],
     ["Commands and search", [formatShortcut("K")]],
     ["Shortcut help", ["?"]],
@@ -552,7 +569,9 @@
 <WorkspacePageShell>
   <PageHeader title="Initiatives">
     {#snippet subtitle()}
-      {#if !visible.length && loading && !records.length}
+      {#if lanes}
+        <!-- The board prints its own inventory beside the budget. -->
+      {:else if !visible.length && loading && !records.length}
         <!-- Holds the counts line so the page does not shift when it lands. -->
         <span
           class="ui-skeleton-reveal inline-block h-2.5 w-32 rounded bg-hover align-middle"
@@ -593,149 +612,147 @@
   </PageHeader>
 
   <div class="flex flex-wrap items-center gap-2">
-    <form
-      class="pg-search"
-      onsubmit={(event) => {
-        event.preventDefault();
-        setFilter("q", search);
-      }}
-    >
-      <Icon name="search" />
-      <label class="sr-only" for="task-search">Search initiatives</label>
-      <input
-        id="task-search"
-        type="search"
-        bind:value={search}
-        placeholder="Search title, source ID or next action…"
-      />
-    </form>
-    <!-- The placement board is a desktop surface: 18rem columns cannot be
-         dragged on a 390px screen, so its toggle is hidden below 640px.
-         Lanes is Watch's board; the link goes there. -->
-    <nav class="pg-segmented view-toggle ml-auto" aria-label="Initiative view">
-      <a
-        href={queryHref({ view: "table" })}
-        aria-current={view === "table" ? "page" : undefined}>Table</a
+    {#if !lanes}<form
+        class="pg-search"
+        onsubmit={(event) => {
+          event.preventDefault();
+          setFilter("q", search);
+        }}
       >
-      <a
-        class="hidden sm:inline-flex"
-        href={queryHref({ view: "board" })}
-        aria-current={view === "board" ? "page" : undefined}>By placement</a
-      >
-      <a href={workspaceHref("/watch?view=lanes")} data-view-lanes>Lanes</a>
-    </nav>
+        <Icon name="search" />
+        <label class="sr-only" for="task-search">Search initiatives</label>
+        <input
+          id="task-search"
+          type="search"
+          bind:value={search}
+          placeholder="Search title, source ID or next action…"
+        />
+      </form>{/if}
+    <InitiativeViewToggle {view} href={(next) => queryHref({ view: next })} />
   </div>
 
-  {#if initiativesOnly && !initiativesPending}
-    <p class="text-xs text-secondary" data-task-initiatives-filter>
-      Showing top-level initiatives outside Unsorted.
-      <a class="ui-prose-link" href={queryHref({ initiatives: "" })}>Clear</a>
-    </p>
-  {/if}
-
-  {#if humanOnly}
-    <p class="text-xs text-secondary" data-task-human-filter>
-      Showing tasks whose next actor is a person.
-      {#if peopleIncomplete}
-        <span class="text-warn-text" data-task-human-partial
-          >Next-actor count may be incomplete.</span
-        >
-      {/if}
-      <a class="ui-prose-link" href={queryHref({ human: "" })}>Clear</a>
-    </p>
-  {/if}
-
-  <InitiativeFilterPanel
-    {filters}
-    {initiativesOnly}
-    activeCount={filterCount}
-    openWhenFiltered={activeFilters}
-    onSet={setFilter}
-    onSetMany={navigateFilters}
-    onClear={() => void goto(workspaceHref(`/initiatives?view=${view}`))}
-  />
-
-  <InitiativeMoves
-    bind:this={moves}
-    bind:evidenceFor
-    {records}
-    {boards}
-    {workspaceHref}
-    {loadBoards}
-    onConfirmed={() => {
-      void load(false, filters, { live: true });
-      void loadBoards();
-    }}
-    onSignIn={signInAgain}
-  />
-
-  {#if reconnecting}
-    <p class="text-xs text-secondary" role="status">Reconnecting…</p>
-  {/if}
-  {#if error}
-    <StateError
-      title="Initiatives could not be refreshed"
-      message={error}
-      onretry={sessionExpired ? signInAgain : () => load()}
-      retryLabel={sessionExpired ? "Sign in again" : "Retry"}
-      retrying={loading}
-    />
-  {/if}
-  {#if records.length && (error || reconnecting)}
-    <p class="text-xs text-warn-text">
-      Showing the previously loaded records. They may no longer match current
-      filters or source state.
-    </p>
-  {/if}
-
-  {#if (loading && !records.length) || initiativesPending}
-    <InitiativeListSkeleton
-      {view}
-      pendingLabel={initiativesPending && !loading
-        ? "Reading initiatives…"
-        : "Loading initiatives…"}
-    />
-  {:else if !error && !visible.length}
-    <EmptyState
-      centered
-      icon="layers"
-      text={activeFilters ? "No matching initiatives" : "Nothing tracked yet"}
-    >
-      {#snippet action()}
-        <p class="text-sm text-tertiary">
-          {activeFilters
-            ? "Change or clear the filters."
-            : "Create an initiative here, or connect a source so its issues show up."}
-        </p>
-        <a
-          class="ui-prose-link text-sm"
-          href={activeFilters
-            ? workspaceHref("/initiatives")
-            : workspaceHref("/initiatives/new")}
-          >{activeFilters ? "Clear filters" : "Create initiative"}</a
-        >
-      {/snippet}
-    </EmptyState>
-  {:else if visible.length}
-    <WorkViews
-      records={visible}
-      {view}
-      {showClosed}
-      closedHref={queryHref({ closed: showClosed ? "" : "1" })}
+  {#if lanes}
+    <SwimlaneBoard
       {workspaceHref}
       {now}
-      {boardTitles}
-      truncated={Boolean(nextCursor)}
-      onMove={(...args) => moves?.moveTask(...args)}
+      boardHref={workspaceHref("/initiatives?view=lanes")}
     />
-  {/if}
+    <DailyDigestSection
+      href={(row) =>
+        workspaceHref(`/initiatives/${encodeURIComponent(row.id)}`)}
+    />
+  {:else}
+    {#if initiativesOnly && !initiativesPending}
+      <p class="text-xs text-secondary" data-task-initiatives-filter>
+        Showing top-level initiatives outside Unsorted.
+        <a class="ui-prose-link" href={queryHref({ initiatives: "" })}>Clear</a>
+      </p>
+    {/if}
 
-  {#if nextCursor}
-    <button
-      class="ui-btn-secondary mx-auto"
-      onclick={() => load(true)}
-      disabled={loading}>{loading ? "Loading…" : "Load more"}</button
-    >
+    {#if humanOnly}
+      <p class="text-xs text-secondary" data-task-human-filter>
+        Showing tasks whose next actor is a person.
+        {#if peopleIncomplete}
+          <span class="text-warn-text" data-task-human-partial
+            >Next-actor count may be incomplete.</span
+          >
+        {/if}
+        <a class="ui-prose-link" href={queryHref({ human: "" })}>Clear</a>
+      </p>
+    {/if}
+
+    <InitiativeFilterPanel
+      {filters}
+      {initiativesOnly}
+      activeCount={filterCount}
+      openWhenFiltered={activeFilters}
+      onSet={setFilter}
+      onSetMany={navigateFilters}
+      onClear={() => void goto(workspaceHref(`/initiatives?view=${view}`))}
+    />
+
+    <InitiativeMoves
+      bind:this={moves}
+      bind:evidenceFor
+      {records}
+      {boards}
+      {workspaceHref}
+      {loadBoards}
+      onConfirmed={() => {
+        void load(false, filters, { live: true });
+        void loadBoards();
+      }}
+      onSignIn={signInAgain}
+    />
+
+    {#if reconnecting}
+      <p class="text-xs text-secondary" role="status">Reconnecting…</p>
+    {/if}
+    {#if error}
+      <StateError
+        title="Initiatives could not be refreshed"
+        message={error}
+        onretry={sessionExpired ? signInAgain : () => load()}
+        retryLabel={sessionExpired ? "Sign in again" : "Retry"}
+        retrying={loading}
+      />
+    {/if}
+    {#if records.length && (error || reconnecting)}
+      <p class="text-xs text-warn-text">
+        Showing the previously loaded records. They may no longer match current
+        filters or source state.
+      </p>
+    {/if}
+
+    {#if (loading && !records.length) || initiativesPending}
+      <InitiativeListSkeleton
+        {view}
+        pendingLabel={initiativesPending && !loading
+          ? "Reading initiatives…"
+          : "Loading initiatives…"}
+      />
+    {:else if !error && !visible.length}
+      <EmptyState
+        centered
+        icon="layers"
+        text={activeFilters ? "No matching initiatives" : "Nothing tracked yet"}
+      >
+        {#snippet action()}
+          <p class="text-sm text-tertiary">
+            {activeFilters
+              ? "Change or clear the filters."
+              : "Create an initiative here, or connect a source so its issues show up."}
+          </p>
+          <a
+            class="ui-prose-link text-sm"
+            href={activeFilters
+              ? workspaceHref("/initiatives")
+              : workspaceHref("/initiatives/new")}
+            >{activeFilters ? "Clear filters" : "Create initiative"}</a
+          >
+        {/snippet}
+      </EmptyState>
+    {:else if visible.length}
+      <WorkViews
+        records={visible}
+        {view}
+        {showClosed}
+        closedHref={queryHref({ closed: showClosed ? "" : "1" })}
+        {workspaceHref}
+        {now}
+        {boardTitles}
+        truncated={Boolean(nextCursor)}
+        onMove={(...args) => moves?.moveTask(...args)}
+      />
+    {/if}
+
+    {#if nextCursor}
+      <button
+        class="ui-btn-secondary mx-auto"
+        onclick={() => load(true)}
+        disabled={loading}>{loading ? "Loading…" : "Load more"}</button
+      >
+    {/if}
   {/if}
   <KeyboardShortcutsDialog bind:open={shortcutsOpen} shortcuts={SHORTCUTS} />
 </WorkspacePageShell>
@@ -756,31 +773,5 @@
   }
   .list-meta-link:hover {
     text-decoration-color: currentColor;
-  }
-  .view-toggle > a {
-    display: inline-flex;
-    align-items: center;
-    height: 24px;
-    padding: 0 var(--space-10);
-    border-radius: var(--radius-xs);
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-    text-decoration: none;
-  }
-  .view-toggle > a.hidden {
-    display: none;
-  }
-  @media (min-width: 640px) {
-    .view-toggle > a.hidden {
-      display: inline-flex;
-    }
-  }
-  .view-toggle > a:hover {
-    color: var(--text-primary);
-  }
-  .view-toggle > a[aria-current="page"] {
-    background: var(--bg-elevated);
-    color: var(--text-primary);
-    box-shadow: var(--shadow-xs);
   }
 </style>

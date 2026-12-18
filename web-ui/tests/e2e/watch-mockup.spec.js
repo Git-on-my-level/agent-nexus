@@ -1,21 +1,17 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { expectCleanLayout } from "../helpers/layoutAudit.js";
-import {
-  initiativeSetBrief,
-  mockupBrief,
-  mockupUngrouped,
-} from "../fixtures/watchMockupSeed.js";
+import { mockupBrief, mockupUngrouped } from "../fixtures/watchMockupSeed.js";
 
 /**
- * Watch against the approved mockups (`Rollup`, `Board`, `BoardPhone`),
- * seeded with data shaped like theirs. Each test checks the elements the
+ * The Initiatives Lanes board against the approved mockups (`Board`,
+ * `BoardPhone`), seeded with data shaped like theirs. Each test checks the elements the
  * mockup shows, at desktop and phone widths.
  *
  * `MOCKUP_SHOTS=<dir>` also writes the implementation screenshots used in
  * the PR's mockup-versus-implementation table.
  */
-const WATCH = "/o/local/w/local/watch";
+// Watch's old Lanes link, which lands on the Initiatives Lanes view.
+const LANES = "/o/local/w/local/watch?view=lanes";
 const NOW = "2026-10-24T12:00:00Z";
 
 const json = (route, body, status = 200) =>
@@ -91,209 +87,12 @@ for (const [name, viewport] of [
   test.describe(name, () => {
     test.use({ viewport, hasTouch: name === "phone" });
 
-    test(`retains unowned initiatives with no children (${name})`, async ({
-      page,
-      context,
-    }) => {
-      const brief = mockupBrief(NOW);
-      const empty = brief.initiatives.find(
-        (row) => row.ref === "card:docs-site",
-      );
-      Object.assign(empty, {
-        ref: "card:empty-outcome",
-        title: "Unowned outcome",
-        owner: null,
-        state: "no_promise",
-        placement: "ready",
-      });
-      brief.initiatives = [
-        ...brief.initiatives.filter((row) =>
-          [
-            "card:capture",
-            "card:margin",
-            "card:security",
-            "card:smarter",
-          ].includes(row.ref),
-        ),
-        empty,
-      ];
-      await setup(page, context, brief);
-      await page.goto(WATCH);
-      const list = page.locator("[data-rollup-list]");
-      await expect(list.locator("[data-collection-row]")).toHaveCount(5);
-      await expect(page.locator("[data-watch-summary]")).toContainText(
-        "5 open",
-      );
-      const outcome = list.locator(
-        '[data-collection-row="card:empty-outcome"]',
-      );
-      await expect(outcome).toContainText("Unowned outcome");
-      await expect(outcome).toHaveAttribute("data-bucket", "moving");
-      // No owner column, and no sub-task badge without sub-tasks.
-      await expect(outcome.locator("[data-rollup-owner]")).toHaveCount(0);
-      await expect(outcome.locator("[data-rollup-children]")).toHaveCount(0);
-    });
-
-    test(`over target, recent initiative changes read without chores (${name})`, async ({
-      page,
-      context,
-    }) => {
-      await setup(page, context, initiativeSetBrief(NOW));
-      await page.goto(WATCH);
-      const list = page.locator("[data-rollup-list]");
-      // One basis: six open initiatives (done never counts), no "at least".
-      await expect(page.locator("[data-watch-summary]")).toContainText(
-        "6 open · 3 need you · 1 lagging · 1 not started",
-      );
-      const over = list.locator("[data-over-target]");
-      await expect(over).toContainText(
-        "Over target: 6 open against a target of 5.",
-      );
-      await expect(over.locator("[data-over-target-ask]")).toHaveAttribute(
-        "href",
-        "/o/local/w/local/inbox/ask-count",
-      );
-      // A reading surface: nothing in the header changes the set.
-      await expect(over.locator("button")).toHaveCount(0);
-
-      const changes = list.locator("[data-initiative-changes]");
-      const rows = changes.locator("[data-initiative-change]");
-      const toggle = changes.getByRole("button", { name: /Recent changes/ });
-      // Collapsed by default, with this week's count.
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(rows).toHaveCount(0);
-      await expect(
-        changes.locator("[data-initiative-changes-count]"),
-      ).toHaveText("3 in 7 days");
-      await toggle.focus();
-      await page.keyboard.press("Enter");
-      await expect(toggle).toHaveAttribute("aria-expanded", "true");
-      await expect(rows).toHaveCount(3);
-      await expect(rows.nth(0)).toContainText(
-        "Added Security & trust — by lead: Separate outcome with its own owner",
-      );
-      await expect(rows.nth(1)).toContainText(
-        "Retired Legacy onboarding flow — by lead",
-      );
-      await expect(rows.nth(2)).toContainText("Moved in Unit economics");
-      await expect(rows.nth(0).getByRole("link")).toHaveAttribute(
-        "href",
-        "/o/local/w/local/initiatives/security",
-      );
-      await page.keyboard.press("Enter");
-      await expect(rows).toHaveCount(0);
-
-      await shot(page, `impl-initiative-set-${name}`);
-      await expectCleanLayout(page, `watch initiative set ${name}`);
-      const axe = await new AxeBuilder({ page })
-        .include("[data-rollup-list]")
-        .analyze();
-      expect(axe.violations).toEqual([]);
-    });
-
-    test(`the list reads like the Watch mockup (${name})`, async ({
-      page,
-      context,
-    }) => {
-      await setup(page, context);
-      await page.goto(WATCH);
-      const list = page.locator("[data-rollup-list]");
-      await expect(list).toBeVisible();
-      // Header: one line of counts, no tiles, no Decide button.
-      await expect(page.locator("[data-watch-summary]")).toContainText(
-        "6 open · 3 need you · 1 lagging · 1 not started",
-      );
-      await expect(page.locator("[data-watch-decide-link]")).toHaveCount(0);
-      await expect(list.locator("[data-collection-filter]")).toHaveCount(0);
-      // Sections in reading order; done folded; children never rows.
-      await expect(list.locator("[data-watch-section] > h2")).toHaveText([
-        "Needs you · 3",
-        "Lagging · 1",
-        "Moving · 1",
-        "Not started · 1",
-        /Done · 1/,
-      ]);
-      expect(
-        await list
-          .locator("[data-collection-row]")
-          .evaluateAll((rows) => rows.map((row) => row.dataset.collectionRow)),
-      ).toEqual([
-        "card:capture",
-        "card:margin",
-        "card:security",
-        "card:retention",
-        "card:firmware",
-        "card:smarter",
-      ]);
-      const capture = list.locator('[data-collection-row="card:capture"]');
-      await expect(capture.locator("[data-rollup-next]")).toHaveText(
-        "2 decisions waiting · 2 sub-tasks blocked",
-      );
-      await expect(capture.locator("[data-rollup-progress]")).toBeVisible();
-      await expect(capture.locator("[data-rollup-children]")).toHaveText(
-        "9 sub-tasks",
-      );
-      await expect(capture.locator("[data-rollup-status]")).toHaveText(
-        "Waiting on you",
-      );
-      // Secondary text is readable: nothing on a row under 13px.
-      const sizes = await capture
-        .locator("[data-rollup-next], [data-rollup-status]")
-        .evaluateAll((els) =>
-          els.map((el) => parseFloat(getComputedStyle(el).fontSize)),
-        );
-      for (const size of sizes) expect(size).toBeGreaterThanOrEqual(13);
-      await expect(
-        list.locator(
-          '[data-collection-row="card:smarter"] [data-rollup-status]',
-        ),
-      ).toHaveText("Not started");
-      // Every row starts closed; the outcome reads once it opens.
-      await expect(capture).toHaveAttribute("data-expanded", "false");
-      await expect(capture.locator("[data-rollup-outcome]")).toHaveCount(0);
-      await capture.locator("[data-collection-toggle]").click();
-      await expect(capture.locator("[data-rollup-outcome]")).toHaveText(
-        "every recording synced on the record lane · legacy queues gone · no silent loss · right speaker",
-      );
-      await expect(capture.locator("[data-rollup-kid]")).toHaveCount(3);
-      // Each workstream from its own rollup: codes, cards, state, promise.
-      const lane = capture.locator('[data-rollup-kid="card:record-lane"]');
-      await expect(lane.locator("[data-kid-codes]")).toHaveText(
-        " · T1 T2 P86 P90",
-      );
-      await expect(lane.locator("[data-kid-cards]")).toHaveText(" · 9 cards");
-      await expect(lane.locator("[data-kid-state]")).toHaveText(
-        "4 moving · 1 review",
-      );
-      if (name === "desktop") {
-        await expect(lane.locator("[data-kid-promise]")).toHaveText(
-          "due Oct 25",
-        );
-        await expect(lane.locator("[data-kid-owner]")).toHaveText("lead");
-        await expect(list.locator("[data-rollup-owner]")).toHaveCount(0);
-      } else {
-        // A phone drops the kid rows' promise and owner columns.
-        await expect(lane.locator("[data-kid-promise]")).toBeHidden();
-      }
-      // Done opens from its fold.
-      await list.locator("[data-collection-folded]").click();
-      await expect(
-        list.locator('[data-collection-row="card:docs-site"]'),
-      ).toBeVisible();
-      await shot(page, `impl-rollup-${name}`);
-      await expectCleanLayout(page, `watch rollup ${name}`);
-      const axe = await new AxeBuilder({ page })
-        .include("[data-rollup-list]")
-        .analyze();
-      expect(axe.violations).toEqual([]);
-    });
-
     test(`the board reads like the Board mockup (${name})`, async ({
       page,
       context,
     }) => {
       await setup(page, context);
-      await page.goto(`${WATCH}?view=lanes`);
+      await page.goto(LANES);
       const board = page.locator("[data-swimlane-board]");
       const capture = board.locator('[data-lane-ref="card:capture"]');
       await expect(capture).toBeVisible();
@@ -305,7 +104,7 @@ for (const [name, viewport] of [
       await expect(smarter).toHaveAttribute("data-lane-proposed", "true");
       if (name === "desktop") {
         await expect(board.locator("[data-swimlane-summary]")).toHaveText(
-          "6 initiatives + 1 proposed · 29 cards inside them · 1 loop on their own tab",
+          "6 initiatives + 1 proposed · 29 cards inside them · 1 loop listed below",
         );
         // A proposed lane is dashed and tagged.
         await expect(smarter.locator("[data-lane-proposed-tag]")).toHaveText(

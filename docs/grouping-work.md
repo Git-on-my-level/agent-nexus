@@ -76,7 +76,7 @@ merge operations, outside the ordinary tree workflow.
 
 ## Human surfaces and safe writes
 
-Watch and Initiatives use core's `is_initiative` predicate. Watch's lanes use
+Watch and Initiatives use core's `is_initiative` predicate. The Initiatives lanes use
 the brief projection and its visible child rollups. The Unsorted tray admits
 only `needs_home` cards; suggested homes are explicit move buttons. Move actions
 on lanes and children can return work to Unsorted or make it top level. Board
