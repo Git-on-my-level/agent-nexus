@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   builtinPinsKey,
+  builtinsAfterRemoval,
   pinnedTabs,
   readBuiltinPins,
   reorderTabs,
@@ -96,5 +97,22 @@ describe("reorderTabs", () => {
     expect(reorderTabs(tabs, "document:z", 0)).toBeNull();
     expect(reorderTabs(tabs, "loops", 1)).toBeNull();
     expect(reorderTabs(tabs, "document:b", 9)).toBeNull();
+  });
+});
+
+describe("builtinsAfterRemoval", () => {
+  it("preserves remaining tab order when removing an earlier dashboard", () => {
+    const tabs = pinnedTabs(["document:a", "document:b"], {
+      loops: 1,
+      trends: 3,
+    });
+    // [a, loops, b, trends] -> remove a -> [loops, b, trends]
+    const nextBuiltins = builtinsAfterRemoval(tabs, "document:a");
+    expect(nextBuiltins).toEqual({ loops: 0, trends: 2 });
+    expect(ids(pinnedTabs(["document:b"], nextBuiltins))).toEqual([
+      "loops",
+      "document:b",
+      "trends",
+    ]);
   });
 });

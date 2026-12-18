@@ -26,9 +26,9 @@ const BUILTIN_KEYS = BUILTIN_VIEWS.map((view) => view.key);
 export const builtinLabel = (key) =>
   BUILTIN_VIEWS.find((view) => view.key === key)?.label ?? key;
 
-const STORAGE_PREFIX = "anx:watch-builtin-pins";
+export const WATCH_BUILTIN_PINS_PREFIX = "anx:watch-builtin-pins:";
 export const builtinPinsKey = (scope) =>
-  `${STORAGE_PREFIX}:${String(scope || "") || "anonymous"}`;
+  `${WATCH_BUILTIN_PINS_PREFIX}${String(scope || "") || "anonymous"}`;
 
 const storageOrNull = () => {
   try {
@@ -92,6 +92,15 @@ export function pinnedTabs(dashboardRefs = [], builtins = {}) {
       }),
     );
   return tabs;
+}
+
+export function builtinsAfterRemoval(tabs, removedId) {
+  const remaining = tabs.filter((tab) => tab.id !== removedId);
+  return Object.fromEntries(
+    remaining.flatMap((tab, i) =>
+      tab.kind === "builtin" ? [[tab.key, i]] : [],
+    ),
+  );
 }
 
 /**

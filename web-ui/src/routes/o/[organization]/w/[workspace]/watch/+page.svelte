@@ -26,6 +26,7 @@
   import {
     BUILTIN_VIEWS,
     builtinLabel,
+    builtinsAfterRemoval,
     pinnedTabs,
     readBuiltinPins,
     reorderTabs,
@@ -291,6 +292,8 @@
   }
   function unpinDashboard(ref) {
     if (!ref || !pinnedRefs.includes(ref)) return;
+    if (Object.keys(builtinPins).length)
+      saveBuiltins(builtinsAfterRemoval(tabOrder, ref));
     void editPin("remove", ref);
   }
   function saveBuiltins(next) {
@@ -301,11 +304,7 @@
       saveBuiltins({ ...builtinPins, [key]: tabOrder.length });
   }
   function unpinView(key) {
-    saveBuiltins(
-      Object.fromEntries(
-        Object.entries(builtinPins).filter(([pinned]) => pinned !== key),
-      ),
-    );
+    saveBuiltins(builtinsAfterRemoval(tabOrder, key));
   }
   /** The pinned tab on screen, as `tabOrder` names it, or null. */
   let currentPin = $derived(
@@ -373,13 +372,26 @@
     ].filter(Boolean),
   );
 
+  let readerScope = $derived.by(() => {
+    void $page.url;
+    return readerScopeKey();
+  });
+  $effect(() => {
+    builtinPins = readBuiltinPins(readerScope);
+  });
+
   onMount(() => {
     builtinPins = readBuiltinPins(readerScopeKey());
+    const onPurged = () => {
+      builtinPins = readBuiltinPins(readerScopeKey());
+    };
+    window.addEventListener("anx:local-work-purged", onPurged);
     const stop = mountBrief();
     void loadDashboards();
     void loadPins();
     const clock = setInterval(() => (now = Date.now()), 30_000);
     return () => {
+      window.removeEventListener("anx:local-work-purged", onPurged);
       clearInterval(clock);
       stop();
     };
@@ -628,7 +640,8 @@
       text,
       attrs: { "data-watch-view": key },
     }))}
-    onSelect={(key) => navigate(layoutPatch(key))}
+    onSelect={(key) =>
+      navigate({ tab: current || "loops", ...layoutPatch(key) })}
   />
 {/snippet}
 

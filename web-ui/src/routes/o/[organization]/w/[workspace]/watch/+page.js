@@ -11,6 +11,6 @@ export function load({ params, url }) {
   if (to)
     throw redirect(
       307,
-      workspacePath(params.organization, params.workspace, `${to}${url.hash}`),
+      workspacePath(params.organization, params.workspace, to),
     );
 }
