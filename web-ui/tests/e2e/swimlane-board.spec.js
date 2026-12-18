@@ -627,6 +627,8 @@ test.describe("desktop", () => {
     context,
   }) => {
     const api = await open(page, context);
+    // Move… waits for the card's hover before it takes clicks.
+    await page.locator('[data-work-ref="card:japanese-stt"]').hover();
     await page
       .getByRole("button", { name: "Move Japanese on-device STT", exact: true })
       .click();
