@@ -3,11 +3,10 @@ package server
 import (
 	"context"
 	"errors"
-
 	"net/http"
 	"sort"
-
 	"strings"
+	"time"
 
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/schema"
@@ -25,21 +24,52 @@ func handleListCards(w http.ResponseWriter, r *http.Request, opts handlerOptions
 		writeError(w, http.StatusBadRequest, "invalid_request", parseErr.Error())
 		return
 	}
-	cards, next, ok := readCardPage(w, r, opts, "", states)
+	view := query.Get("view")
+	compact := view == compactCardView
+	if view != "" && !compact {
+		writeError(w, http.StatusBadRequest, "invalid_request", "view must be compact")
+		return
+	}
+	if compact && query.Get("summary") == "1" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "view=compact cannot be combined with summary=1")
+		return
+	}
+	stage := time.Now()
+	cards, next, ok := readCardPage(w, r, opts, "", states, compact)
 	if !ok {
 		return
 	}
+	addServerTiming(w, "card_select", stage)
 
-	var accessible bool
-	cards, accessible = filterPlanCards(w, r, opts, cards)
+	stage = time.Now()
+	selected := len(cards)
+	cards, accessible := filterPlanCards(w, r, opts, cards)
 	if !accessible {
 		return
 	}
+	addServerTiming(w, "card_access", stage)
+	if compact {
+		if len(cards) != selected {
+			// Refuse a cursor if the access recheck disagrees with admission.
+			denyPrivateNotFound(w, "card")
+			return
+		}
+		for _, card := range cards {
+			delete(card, "id")
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"view": compactCardView, "cards": cards, "next_cursor": next})
+		return
+	}
+
+	stage = time.Now()
 	if !enrichPlans(w, r, opts, cards) {
 		return
 	}
+	addServerTiming(w, "card_enrich", stage)
+	stage = time.Now()
 	response := map[string]any{"cards": publicCardsView(cards)}
-	if r.URL.Query().Get("summary") == "1" || next != "" {
+	addServerTiming(w, "card_shape", stage)
+	if query.Get("summary") == "1" || next != "" {
 		response["next_cursor"] = next
 	}
 	writeJSON(w, http.StatusOK, response)

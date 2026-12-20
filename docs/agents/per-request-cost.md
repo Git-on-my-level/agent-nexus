@@ -19,3 +19,19 @@ Each proposal stays on the page, and its quote appears only when all its refs
 are visible. The shared scale fixture and `TestAskPolicyProposalPageBudget`
 exercise 50 proposals with 400 distinct refs under a six-query HTTP budget,
 including authentication and scoped read setup.
+
+## Compact card inventory
+
+`GET /cards?view=compact` uses the existing card primary-key seek and scoped
+board, work metadata, and project lifecycle predicates before admitting up to
+51 rows (50 plus cursor lookahead). The seek may pass rejected candidates when
+visibility or lifecycle filters are selective. The access recheck batches the
+returned IDs. Only the selected page's display fields are read and encoded,
+including the stored prose. The compact view skips plan, movement, and
+hierarchy enrichment.
+
+`TestPerformanceCanonicalAdmission` checks a maximum-size compact page for both
+readers on the 4,096-card fixture, including first, warm, and invalidated
+requests. The budget is six statements and 30,000 VM steps. The fixture
+measured six statements and 9,527 VM steps for the owner and six statements
+and 21,116 VM steps for the partial reader in all three phases.

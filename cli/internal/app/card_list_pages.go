@@ -3,9 +3,11 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"agent-nexus-cli/internal/config"
+	"agent-nexus-cli/internal/errnorm"
 	"agent-nexus-cli/internal/output"
 )
 
@@ -13,8 +15,9 @@ const cardListPageSize = "50"
 const cardListPageCap = 200
 
 // collectPagedCards reads a card collection one bounded page at a time and
-// returns the same combined inventory a single unpaged read used to return.
+// combines the inventory into one command result.
 func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, commandName, commandID string, pathParams map[string]string, query []queryParam) (*commandResult, error) {
+	compact := url.Values(queryValuesFromParams(query)).Get("view") == "compact"
 	query = withQueryValue(query, "limit", cardListPageSize)
 	var first *commandResult
 	var cards []any
@@ -27,6 +30,9 @@ func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, comman
 			return result, err
 		}
 		body := commandResultBody(result)
+		if compact && body["view"] != "compact" {
+			return nil, errnorm.New(errnorm.KindRemote, "card_view_unsupported", "Core did not return the compact card view. Update Core to use `anx cards list --compact`.")
+		}
 		cards = append(cards, asSlice(body["cards"])...)
 		cursor := strings.TrimSpace(anyString(body["next_cursor"]))
 		if first == nil {
@@ -35,6 +41,9 @@ func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, comman
 		if cursor == "" {
 			resume = ""
 			if page == 0 {
+				if compact {
+					delete(body, "next_cursor")
+				}
 				return result, nil
 			}
 			break
