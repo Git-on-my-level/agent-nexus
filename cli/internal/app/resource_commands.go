@@ -46,6 +46,7 @@ var (
 		{name: "inbox-item-id", kind: preflightFlagString, usage: "Inbox item id or alias"},
 	}
 	cardsListRuntimeFlags = []runtimeCommandFlagSpec{
+		{name: "compact", kind: preflightFlagBool, usage: "Return stored summary and basic card fields (workspace-wide)"},
 		{name: "board", kind: preflightFlagString, usage: "Board ref, handle, or id; uses the board-scoped card list"},
 		{name: "board-id", kind: preflightFlagString, usage: "Board id; equivalent to --board for scripts"},
 		{name: "include-archived", kind: preflightFlagBool, usage: "Include archived cards"},

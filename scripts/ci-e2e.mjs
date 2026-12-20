@@ -8,13 +8,15 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function discoveredFiles(report) {
   const files = new Map();
-  function visit(suite) {
+  // Playwright filters by the entry file. A spec's source location can
+  // instead point to a shared helper that registers tests for several files.
+  function visit(suite, entryFile) {
     for (const spec of suite.specs ?? []) {
-      files.set(spec.file, (files.get(spec.file) ?? 0) + spec.tests.length);
+      files.set(entryFile, (files.get(entryFile) ?? 0) + spec.tests.length);
     }
-    for (const child of suite.suites ?? []) visit(child);
+    for (const child of suite.suites ?? []) visit(child, entryFile);
   }
-  for (const suite of report.suites ?? []) visit(suite);
+  for (const suite of report.suites ?? []) visit(suite, suite.file);
   if (report.errors?.length || files.size === 0) {
     throw new Error("Playwright discovery failed or found no tests");
   }

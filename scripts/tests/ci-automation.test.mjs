@@ -160,6 +160,21 @@ test("balancing includes untimed specs, is deterministic, and rejects empty plan
   assert.ok(!filter.test("/repo/tests/e2e/extra-a+[1].spec.js"));
 });
 
+test("shared test helpers count toward each entry file, including nested suites", () => {
+  const spec = { file: "../helpers/register.js", tests: [{}, {}] };
+  const suites = [
+    { file: "a.spec.js", specs: [spec] },
+    { file: "b.spec.js", suites: [{ file: spec.file, specs: [spec] }] },
+  ];
+  assert.deepEqual(
+    [...discoveredFiles({ suites })],
+    [
+      ["a.spec.js", 2],
+      ["b.spec.js", 2],
+    ],
+  );
+});
+
 test("all balanced shards cover exactly the real Playwright suite, including base-path, without overlap", () => {
   const require = createRequire(join(root, "web-ui/package.json"));
   const cli = join(

@@ -58,7 +58,7 @@ func TestPerformanceCanonicalAdmission(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, path := range []string{"/work?limit=20", "/brief", "/cards?limit=20", "/boards?limit=20", "/boards/scale-board-0/cards?limit=20", "/cards?summary=1&limit=20", "/boards/scale-board-0/cards?summary=1&limit=20", "/cards/scale-card-1", "/boards/scale-board-1"} {
+	for _, path := range []string{"/work?limit=20", "/brief", "/cards?limit=20", "/cards?view=compact", "/boards?limit=20", "/boards/scale-board-0/cards?limit=20", "/cards?summary=1&limit=20", "/boards/scale-board-0/cards?summary=1&limit=20", "/cards/scale-card-1", "/boards/scale-board-1"} {
 		for pi, principal := range []lockoutPrincipalSeed{owner, reader} {
 			label := []string{"owner", "partial"}[pi]
 			t.Run(path+"/"+label, func(t *testing.T) {
@@ -106,6 +106,14 @@ func TestPerformanceCanonicalAdmission(t *testing.T) {
 					}
 					if path == "/cards/scale-card-1" && !strings.Contains(w.Body.String(), "Scale card 1") {
 						t.Fatal("positive point control missing")
+					}
+					if path == "/cards?view=compact" {
+						if !strings.Contains(w.Body.String(), `"view":"compact"`) || strings.Contains(w.Body.String(), `"plan_health":`) {
+							t.Fatal("expected compact projection")
+						}
+						if queries > 6 || work.VMSteps > 30000 {
+							t.Errorf("%s exceeds compact card budget (6 queries, 30,000 VM steps)", phase)
+						}
 					}
 					if work.VMSteps > 50000 {
 						t.Errorf("%s exceeds unchanged 50,000 VM ceiling: %d", phase, work.VMSteps)
