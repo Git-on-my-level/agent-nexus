@@ -144,3 +144,20 @@ func TestCardsListCompactRejectsCoreWithoutCompactView(t *testing.T) {
 		t.Fatalf("result=%v err=%v", result, err)
 	}
 }
+
+func TestCardsListCompactPreflight(t *testing.T) {
+	t.Parallel()
+	for _, flags := range [][]string{
+		{"--compact", "--board", "board:work"},
+		{"--board-id=work", "--compact=true"},
+	} {
+		name, err := preflightConfigIndependentUsage(append([]string{"cards", "list"}, flags...))
+		var normalized *errnorm.Error
+		if name != "cards list" || !errors.As(err, &normalized) || normalized.Code != "invalid_flags" {
+			t.Fatalf("%v: name=%q err=%v", flags, name, err)
+		}
+	}
+	if _, err := preflightConfigIndependentUsage([]string{"cards", "list", "--compact=false", "--board", "work"}); err != nil {
+		t.Fatal(err)
+	}
+}

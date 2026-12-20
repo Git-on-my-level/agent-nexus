@@ -217,49 +217,13 @@ func (a *App) runCardsCommand(ctx context.Context, args []string, cfg config.Res
 	sub := cardsSubcommandSpec.normalize(args[0])
 	switch sub {
 	case "list":
-		fs := newSilentFlagSet("cards list")
-		var includeArchived, archivedOnly, includeTrashed, trashedOnly, compact bool
-		var boardFlag trackedString
-		var boardIDFlag trackedString
-		fs.BoolVar(&compact, "compact", false, "Return stored summary and basic card fields")
-		fs.Var(&boardFlag, "board", "Board ref, handle, or id; lists cards on one board")
-		fs.Var(&boardIDFlag, "board-id", "Board id; equivalent to --board for scripts")
-		fs.BoolVar(&includeArchived, "include-archived", false, "Include archived cards")
-		fs.BoolVar(&archivedOnly, "archived-only", false, "Show only archived cards")
-		fs.BoolVar(&includeTrashed, "include-trashed", false, "Include trashed cards")
-		fs.BoolVar(&trashedOnly, "trashed-only", false, "Show only trashed cards")
-		if err := fs.Parse(args[1:]); err != nil {
-			return nil, "cards list", errnorm.Usage("invalid_flags", err.Error())
-		}
-		if err := validateLifecycleFilterFlags(includeArchived, archivedOnly, includeTrashed, trashedOnly); err != nil {
+		boardID, query, err := parseCardsList(args[1:])
+		if err != nil {
 			return nil, "cards list", err
-		}
-		if len(fs.Args()) > 0 {
-			return nil, "cards list", errnorm.Usage("invalid_args", "unexpected positional arguments for `anx cards list`")
-		}
-		boardID := strings.TrimSpace(boardIDFlag.value)
-		if strings.TrimSpace(boardFlag.value) != "" {
-			if boardID != "" {
-				return nil, "cards list", errnorm.Usage("invalid_flags", "`--board` and `--board-id` cannot be combined")
-			}
-			boardID = strings.TrimSpace(boardFlag.value)
 		}
 		if boardID != "" {
-			if compact {
-				return nil, "cards list", errnorm.Usage("invalid_flags", "`--compact` requires the workspace-wide card list")
-			}
-			if includeArchived || archivedOnly || includeTrashed || trashedOnly {
-				return nil, "cards list", errnorm.Usage("invalid_flags", "lifecycle filters are not supported with `anx cards list --board`; use global `anx cards list` for lifecycle filtering")
-			}
 			result, callErr := a.collectPagedCards(ctx, cfg, "cards list", "boards.cards.list", map[string]string{"board_id": boardID}, nil)
 			return result, "cards list", callErr
-		}
-		query := make([]queryParam, 0, 4)
-		if err := appendLifecycleStatesForHTTPList(&query, "", includeArchived, archivedOnly, includeTrashed, trashedOnly); err != nil {
-			return nil, "cards list", err
-		}
-		if compact {
-			query = withQueryValue(query, "view", "compact")
 		}
 		result, err := a.collectPagedCards(ctx, cfg, "cards list", "cards.list", nil, query)
 		return result, "cards list", err
