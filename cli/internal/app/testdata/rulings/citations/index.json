@@ -1,0 +1,10 @@
+{
+  "rulings": [
+    {"id":"R-20250101-01","aliases":["R1"],"status":"superseded","superseded_by":"R-20250102-01"},
+    {"id":"R-20250102-01","aliases":["R2"],"status":"superseded","superseded_by":"R-20250103-01"},
+    {"id":"R-20250103-01","aliases":["R3"],"status":"active","superseded_by":null},
+    {"id":"R-20250104-01","aliases":["R4"],"status":"revoked","superseded_by":null},
+    {"id":"R-20250105-01","aliases":["R5"],"status":"superseded","superseded_by":"R-20250104-01"},
+    {"id":"R-20250106-01","aliases":["R6"],"status":"superseded","superseded_by":null}
+  ]
+}

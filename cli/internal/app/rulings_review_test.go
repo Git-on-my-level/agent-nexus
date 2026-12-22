@@ -31,7 +31,7 @@ func TestRulingsCheckLegacyCitationBoundaries(t *testing.T) {
 	for _, f := range scanner.scan("fixture", text, names, false) {
 		tokens = append(tokens, f.Token)
 	}
-	want := []string{"R17", "R17.3", "R17", "W3-R17", "hostctl-R17", "R17 exception", "SCA-2104-table"}
+	want := []string{"R17.3", "R17.3", "R17", "R17.3", "R17", "W3-R17", "hostctl-R17", "R17 exception", "SCA-2104-table"}
 	if !reflect.DeepEqual(tokens, want) {
 		t.Fatalf("citation tokens = %v, want %v", tokens, want)
 	}

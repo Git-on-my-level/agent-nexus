@@ -1,0 +1,11 @@
+PR1 prefix-R1 /R1 $R1 _R1 éR1 R1é R1suffix
+R1 P2
+R1	P2
+ruling: R1 P2
+R1.3suffix
+R1.3 P9
+R1.2
+R-20250101-011
+prefix-R-20250101-01
+/R-20250101-01
+{"ruling":"R2"}
