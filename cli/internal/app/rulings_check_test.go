@@ -96,6 +96,35 @@ func TestRulingsCheckCitationCorpus(t *testing.T) {
 	}
 }
 
+func TestRulingsCheckFindingJSONKeepsDirectSuperseder(t *testing.T) {
+	first := map[string]any{"kind": "operating", "ruling_id": "R-20250101-01", "status": "superseded", "superseded_by": "R-20250102-01"}
+	second := map[string]any{"kind": "operating", "ruling_id": "R-20250102-01", "status": "superseded", "superseded_by": "R-20250103-01"}
+	third := map[string]any{"kind": "operating", "ruling_id": "R-20250103-01", "status": "active"}
+	names := map[string]map[string]any{
+		"R1": first, "R-20250101-01": first,
+		"R-20250102-01": second,
+		"R-20250103-01": third,
+	}
+	findings := newRulingReferenceScanner(names).scan("fixture", "R1", names, false)
+	if len(findings) != 1 {
+		t.Fatalf("findings = %+v", findings)
+	}
+	if got := findings[0].String(); got != "fixture:1: R1 -> R-20250101-01 (superseded) superseded_by R-20250103-01" {
+		t.Fatalf("finding = %q", got)
+	}
+	raw, err := json.Marshal(findings[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["superseded_by"] != "R-20250102-01" || got["terminal_superseder"] != "R-20250103-01" {
+		t.Fatalf("JSON = %s", raw)
+	}
+}
+
 func TestRulingsCheckBrokenChains(t *testing.T) {
 	names := map[string]map[string]any{
 		"a": {"status": "superseded", "superseded_by": "b"},

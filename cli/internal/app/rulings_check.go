@@ -144,17 +144,18 @@ func rulingWord(r rune) bool {
 }
 
 type rulingFinding struct {
-	Path             string `json:"path"`
-	Line             int    `json:"line"`
-	Token            string `json:"token"`
-	ID               string `json:"id"`
-	Status           string `json:"status"`
-	SupersededBy     string `json:"superseded_by"`
-	SupersederStatus string `json:"superseder_status,omitempty"`
+	Path               string `json:"path"`
+	Line               int    `json:"line"`
+	Token              string `json:"token"`
+	ID                 string `json:"id"`
+	Status             string `json:"status"`
+	SupersededBy       string `json:"superseded_by"`
+	TerminalSuperseder string `json:"terminal_superseder,omitempty"`
+	SupersederStatus   string `json:"superseder_status,omitempty"`
 }
 
 func (f rulingFinding) String() string {
-	target := firstNonEmpty(f.SupersededBy, "none")
+	target := firstNonEmpty(f.TerminalSuperseder, "none")
 	if f.SupersederStatus != "" {
 		target += " (" + f.SupersederStatus + ")"
 	}
@@ -219,7 +220,7 @@ func (s rulingReferenceScanner) scan(file, text string, names map[string]map[str
 			}
 			if next == "" || !cited[next] {
 				target, targetStatus := rulingDestination(next, names)
-				out = append(out, rulingFinding{Path: file, Line: n + 1, Token: ref.token, ID: id, Status: status, SupersededBy: target, SupersederStatus: targetStatus})
+				out = append(out, rulingFinding{Path: file, Line: n + 1, Token: ref.token, ID: id, Status: status, SupersededBy: next, TerminalSuperseder: target, SupersederStatus: targetStatus})
 			}
 		}
 	}
