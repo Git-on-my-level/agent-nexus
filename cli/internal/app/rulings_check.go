@@ -20,11 +20,12 @@ import (
 	"agent-nexus-cli/internal/errnorm"
 )
 
-const bareRulingID = `R-[0-9]{8}-[0-9]{2}|R[0-9]+(?:\.[0-9]+)?`
+const bareRulingID = `R-[0-9]{8}-[0-9]{2}|R[0-9]{1,2}(?:\.[0-9]+)?`
 const rulingStatusAmbiguous = "ambiguous ruling"
 
 var rulingTag = regexp.MustCompile(`ruling["']?[ \t]*[:=][ \t]*["']?`)
 var legacyRuling = regexp.MustCompile(`^R[0-9]+$`)
+var rulingPriority = regexp.MustCompile(`^[\t\p{Zs}]?P\p{Nd}`)
 var lineBoundaries = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\x1c", "\n", "\x1d", "\n", "\x1e", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
 
 type rulingReference struct {
@@ -79,6 +80,9 @@ func (s rulingReferenceScanner) references(line string) []rulingReference {
 		if next, _ := utf8.DecodeRuneInString(line[end:]); rulingWord(next) {
 			continue
 		}
+		if legacyRuling.MatchString(token) && rulingPriority.MatchString(line[end:]) {
+			continue
+		}
 		// Preserve the clause token where bare scanning would report it.
 		if end < len(line) && line[end] == '.' && legacyRuling.MatchString(token) {
 			if clause := s.bare.FindString(line[start:]); strings.HasPrefix(clause, token+".") {
@@ -109,9 +113,10 @@ func (s rulingReferenceScanner) references(line string) []rulingReference {
 		prev, _ := utf8.DecodeLastRuneInString(line[:start])
 		next, _ := utf8.DecodeRuneInString(line[end:])
 		if legacyRuling.MatchString(name) {
-			suffix, priority := strings.CutPrefix(line[end:], " P")
-			digit, _ := utf8.DecodeRuneInString(suffix)
-			if rulingWord(prev) || prev == '-' || prev == '/' || prev == '$' || rulingWord(next) || (priority && unicode.IsDigit(digit)) {
+			// Legacy boundaries apply before the optional clause number.
+			suffix := line[start+len(name):]
+			next, _ := utf8.DecodeRuneInString(suffix)
+			if rulingWord(prev) || prev == '-' || prev == '/' || prev == '$' || rulingWord(next) || rulingPriority.MatchString(suffix) {
 				continue
 			}
 		} else {
@@ -139,16 +144,45 @@ func rulingWord(r rune) bool {
 }
 
 type rulingFinding struct {
-	Path         string `json:"path"`
-	Line         int    `json:"line"`
-	Token        string `json:"token"`
-	ID           string `json:"id"`
-	Status       string `json:"status"`
-	SupersededBy string `json:"superseded_by"`
+	Path             string `json:"path"`
+	Line             int    `json:"line"`
+	Token            string `json:"token"`
+	ID               string `json:"id"`
+	Status           string `json:"status"`
+	SupersededBy     string `json:"superseded_by"`
+	SupersederStatus string `json:"superseder_status,omitempty"`
 }
 
 func (f rulingFinding) String() string {
-	return fmt.Sprintf("%s:%d: %s -> %s (%s) superseded_by %s", f.Path, f.Line, f.Token, f.ID, f.Status, firstNonEmpty(f.SupersededBy, "none"))
+	target := firstNonEmpty(f.SupersededBy, "none")
+	if f.SupersederStatus != "" {
+		target += " (" + f.SupersederStatus + ")"
+	}
+	return fmt.Sprintf("%s:%d: %s -> %s (%s) superseded_by %s", f.Path, f.Line, f.Token, f.ID, f.Status, target)
+}
+
+// Resolve only the displayed destination. Same-line exemptions use the direct
+// successor, so citing the last ruling cannot skip an intervening decision.
+func rulingDestination(next string, names map[string]map[string]any) (string, string) {
+	seen := map[string]bool{}
+	for next != "" {
+		if seen[next] {
+			return "", "cycle"
+		}
+		seen[next] = true
+		row := names[next]
+		switch status := anyString(row["status"]); status {
+		case "superseded":
+			next = anyString(row["superseded_by"])
+		case "active":
+			return next, ""
+		case "":
+			return next, "missing"
+		default:
+			return next, status
+		}
+	}
+	return "", ""
 }
 
 func (s rulingReferenceScanner) scan(file, text string, names map[string]map[string]any, strict bool) []rulingFinding {
@@ -184,7 +218,8 @@ func (s rulingReferenceScanner) scan(file, text string, names map[string]map[str
 				continue
 			}
 			if next == "" || !cited[next] {
-				out = append(out, rulingFinding{Path: file, Line: n + 1, Token: ref.token, ID: id, Status: status, SupersededBy: next})
+				target, targetStatus := rulingDestination(next, names)
+				out = append(out, rulingFinding{Path: file, Line: n + 1, Token: ref.token, ID: id, Status: status, SupersededBy: target, SupersederStatus: targetStatus})
 			}
 		}
 	}
@@ -274,49 +309,60 @@ func rulingCheckFiles(ctx context.Context, cwd, root string, args rulingsArgs) (
 			return nil, nil, fmt.Errorf("invalid allowlist entry in %s", allowPath)
 		}
 	}
-	if len(args.paths) > 0 {
-		for _, raw := range args.paths {
-			target := raw
-			if !filepath.IsAbs(target) {
-				target = filepath.Join(cwd, target)
-			}
-			info, err := os.Stat(target)
-			if err != nil {
-				return nil, nil, err
-			}
-			if !info.IsDir() {
-				if !info.Mode().IsRegular() {
-					return nil, nil, fmt.Errorf("%s is not a regular file or directory", raw)
-				}
-				files = append(files, rulingFile{filepath.Clean(raw), target})
-				continue
-			}
-			err = filepath.WalkDir(target, func(file string, d fs.DirEntry, err error) error {
-				if err != nil {
-					return err
-				}
-				if d.IsDir() && d.Name() == ".git" {
-					return filepath.SkipDir
-				}
-				if !d.IsDir() {
-					stat, err := os.Stat(file)
-					if err == nil && stat.Mode().IsRegular() {
-						rel, err := filepath.Rel(target, file)
-						if err != nil {
-							return err
-						}
-						files = append(files, rulingFile{filepath.Join(raw, rel), file})
-					}
-				}
-				return nil
-			})
-			if err != nil {
-				return nil, nil, err
-			}
+	// Scope surface checks to tracked files using literal, root-relative paths.
+	// Explicit paths alone still include untracked files.
+	gitArgs := []string{"--literal-pathspecs", "ls-files", "-z", "--"}
+	for _, raw := range args.paths {
+		target := raw
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(cwd, target)
 		}
+		info, err := os.Stat(target)
+		if err != nil {
+			return nil, nil, err
+		}
+		if surfacesPath != "" {
+			rel, err := filepath.Rel(root, target)
+			if err != nil {
+				return nil, nil, err
+			}
+			gitArgs = append(gitArgs, filepath.ToSlash(rel))
+			continue
+		}
+		if !info.IsDir() {
+			if !info.Mode().IsRegular() {
+				return nil, nil, fmt.Errorf("%s is not a regular file or directory", raw)
+			}
+			files = append(files, rulingFile{filepath.Clean(raw), target})
+			continue
+		}
+		err = filepath.WalkDir(target, func(file string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			if !d.IsDir() {
+				stat, err := os.Stat(file)
+				if err == nil && stat.Mode().IsRegular() {
+					rel, err := filepath.Rel(target, file)
+					if err != nil {
+						return err
+					}
+					files = append(files, rulingFile{filepath.Join(raw, rel), file})
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	if surfacesPath == "" {
 		return files, allow, nil
 	}
-	cmd := exec.CommandContext(ctx, "git", "ls-files", "-z")
+	cmd := exec.CommandContext(ctx, "git", gitArgs...)
 	cmd.Dir = root
 	tracked, err := cmd.Output()
 	if err != nil {
