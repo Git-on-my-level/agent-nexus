@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -177,16 +178,14 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 			title = fmt.Sprintf("Restore reliable runs of %q?", names[0])
 			situation = visible[0].Reason
 		}
-		for _, member := range visible {
-			if member.Reason == missingReceiptReason {
-				title = "Check these loops and their run receipts?"
-				if len(visible) == 1 {
-					title = fmt.Sprintf("Check missing run receipts for %q?", names[0])
-				}
-				impact = "Without a receipt, the watcher cannot confirm whether a run took place."
-				why = "Allow time to check the run and its receipt while preserving the loop."
-				break
+		// A group that also holds failing or stalled loops keeps the general copy.
+		if !slices.ContainsFunc(visible, func(m watcherRecoveryMember) bool { return m.Reason != missingReceiptReason }) {
+			title = "Check these loops and their run receipts?"
+			if len(visible) == 1 {
+				title = fmt.Sprintf("Check missing run receipts for %q?", names[0])
 			}
+			impact = "Without a receipt, the watcher cannot confirm whether a run took place."
+			why = "Allow time to check the run and its receipt while preserving the loop."
 		}
 		lead := visible[0]
 		event, err := s.AppendEvent(scoped, actors.SystemActorID, map[string]any{

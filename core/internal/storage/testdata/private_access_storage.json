@@ -423,7 +423,7 @@
     "../primitives/watcher_loops.go:watcherLoopFacts": "006e72149c4bdaf7b2c2bc8059c561433a947a075c91eef918659d231701db00",
     "../primitives/watcher_loops.go:watcherRecipient": "53f128a8cbe7280aa9b02511bddc13ed7905c70d18cb861ab4eb39ec2d294447",
     "../primitives/watcher_recovery.go:*Store:reconcileWatcherRecovery": "c178ac402b9922f3b64b70363f568c54322119603632dd8a4825be7194002b7b",
-    "../primitives/watcher_recovery.go:*Store:reconcileWatcherRecoveryRecipient": "abb5dbd8ac5c0a349afa39b2f1b421a1d5c90b98db01836482c6b62dd89013e9",
+    "../primitives/watcher_recovery.go:*Store:reconcileWatcherRecoveryRecipient": "ff10161f9c2735c363a0d16b651021d8ecab961207036c1683b3c0aa59a320c9",
     "../primitives/watcher_recovery.go:*Store:withdrawWatcherAsk": "5b23c359807a0646c637d00bffb0796c661c315817b1fcaef232f7e54b3ed1b2",
     "../primitives/watcher_recovery.go:loadWatcherRecoveryMembers": "3a6773328f9f0dd9f39d05832c0bc07c0237c42d0686819f71796ad10388d191",
     "../primitives/watcher_recovery.go:type:watcherRecoveryMember": "e033a1cd45c5cbc54b669cca8eb8cf1b8611010de650838a418c2b5d65c1d1d0",

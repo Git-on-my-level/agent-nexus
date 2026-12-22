@@ -70,3 +70,32 @@ func TestWatcherRecoveryCoalescesSweepAndLaterAlarms(t *testing.T) {
 		t.Fatalf("recovered loops left a Decide question: %#v", got)
 	}
 }
+
+func TestWatcherRecoveryMixedGroupKeepsGeneralCopy(t *testing.T) {
+	s, ctx := attentionFixture(t)
+	now := time.Now().UTC()
+	ids := []string{watcherLoopFixture(t, s, ctx, now), watcherLoopFixture(t, s, ctx, now)}
+	for i, title := range []string{"Silent audit", "Broken audit"} {
+		if _, err := s.db.ExecContext(ctx, `UPDATE cards SET title=?,assignee=? WHERE id=?`, title, "actor:human", ids[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	watcherReceipt(t, s, ctx, ids[1], now.Add(time.Minute), "infra_error", false)
+	watcherReceipt(t, s, ctx, ids[1], now.Add(2*time.Minute), "infra_error", false)
+	watcherStep(t, s, ctx, now.Add(2*time.Minute))
+	watcherStep(t, s, ctx, now.Add(8*time.Minute))
+	notices := watcherNotices(t, s, ctx, "human", true)
+	if len(notices) != 1 || notices[0].Title != "Restore reliable runs for these loops?" {
+		t.Fatalf("mixed group must keep the general question: %#v", notices)
+	}
+	var situation string
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT json_extract(payload_json,'$.payload.situation') FROM events
+		WHERE type='human_attention_requested'
+		AND NOT EXISTS(SELECT 1 FROM human_attention_request_resolutions WHERE request_event_id=events.id)`).Scan(&situation); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(situation, "Silent audit: No run receipt arrived") || !strings.Contains(situation, "Broken audit: Loop is failing") {
+		t.Fatalf("each loop must keep its own reason: %q", situation)
+	}
+}
