@@ -76,7 +76,7 @@ func TestWatcherLoopEscalatesFallsBackAndRecovers(t *testing.T) {
 	// The owner stops using the workspace. The human gets one recovery ask.
 	watcherStep(t, s, ctx, now.Add(2*time.Hour))
 	got := watcherNotices(t, s, ctx, "human", true)
-	if len(got) != 1 || got[0].Title != `Restore reliable runs of "Recurring audit"?` {
+	if len(got) != 1 || got[0].Title != `Check missing run receipts for "Recurring audit"?` {
 		t.Fatal("human decide skipped recovery ask", got)
 	}
 	watcherStep(t, s, ctx, now.Add(2*time.Hour))
@@ -105,7 +105,7 @@ func TestWatcherHumanOwnedLoopDecideOpensRecoveryAsk(t *testing.T) {
 	}
 	watcherStep(t, s, ctx, now.Add(6*time.Minute))
 	got := watcherNotices(t, s, ctx, "human", true)
-	if len(got) != 1 || got[0].Title != `Restore reliable runs of "Recurring audit"?` {
+	if len(got) != 1 || got[0].Title != `Check missing run receipts for "Recurring audit"?` {
 		t.Fatal("human decide skipped recovery ask", got)
 	}
 }
@@ -286,4 +286,45 @@ func watcherNotices(t *testing.T, s *Store, ctx context.Context, actor string, a
 		t.Fatal(err)
 	}
 	return out
+}
+
+func TestWatcherHiddenParentClosesAskAndRestoreResumes(t *testing.T) {
+	for _, parent := range []string{"boards", "topics"} {
+		for _, field := range []string{"archived_at", "trashed_at"} {
+			t.Run(parent+"/"+field, func(t *testing.T) {
+				s, ctx := attentionFixture(t)
+				now := time.Now().UTC()
+				id := watcherLoopFixture(t, s, ctx, now)
+				exec := func(q string, args ...any) {
+					t.Helper()
+					if _, err := s.db.ExecContext(ctx, q, args...); err != nil {
+						t.Fatal(err)
+					}
+				}
+				where := "id=(SELECT board_id FROM cards WHERE id=?)"
+				if parent == "topics" {
+					exec(`INSERT INTO topics(id,handle,title,summary,extensions_json,provenance_json,created_at,created_by,updated_at,updated_by) VALUES(?, 'project','Project','','{}','{}','now','placer','now','placer')`, id)
+					exec(`UPDATE work_metadata SET metadata_json=json_set(metadata_json,'$.project_ref','topic:project') WHERE card_id=?`, id)
+					where = "id=?"
+				}
+				at := now.Add(2 * time.Hour)
+				watcherStep(t, s, ctx, at)
+				if got := watcherNotices(t, s, ctx, "human", true); len(got) != 1 {
+					t.Fatal("missing initial ask", got)
+				}
+				update := "UPDATE " + parent + " SET " + field + "=? WHERE " + where
+				exec(update, loopTS(at), id)
+				watcherStep(t, s, ctx, at.Add(time.Minute))
+				watcherStep(t, s, ctx, at.Add(24*time.Hour))
+				if got := watcherNotices(t, s, ctx, "human", true); len(got) != 0 || watcherCount(t, s, "human_attention_requested") != 1 {
+					t.Fatal("hidden loop still watched", got)
+				}
+				exec(update, nil, id)
+				watcherStep(t, s, ctx, at.Add(25*time.Hour))
+				if got := watcherNotices(t, s, ctx, "human", true); len(got) != 1 || watcherCount(t, s, "human_attention_requested") != 2 {
+					t.Fatal("restored loop not watched", got)
+				}
+			})
+		}
+	}
 }

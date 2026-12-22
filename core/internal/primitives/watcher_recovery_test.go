@@ -33,6 +33,9 @@ func TestWatcherRecoveryCoalescesSweepAndLaterAlarms(t *testing.T) {
 			AND NOT EXISTS(SELECT 1 FROM human_attention_request_resolutions WHERE request_event_id=events.id)`).Scan(&situation); err != nil {
 			t.Fatal(err)
 		}
+		if notices[0].Title != "Check these loops and their run receipts?" || strings.Count(situation, "No run receipt arrived") != len(names) {
+			t.Fatalf("unexpected receipt diagnosis: %q %q", notices[0].Title, situation)
+		}
 		for _, name := range []string{"First audit", "Second audit", "Later audit"} {
 			joined := notices[0].Title + situation
 			want := false

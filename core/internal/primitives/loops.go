@@ -201,7 +201,7 @@ func computeLoop(c loopCard, f loopFacts, now time.Time) map[string]any {
 		out["health_reason"] = "two consecutive infrastructure errors"
 	case every > 0 && !anchor.IsZero() && now.Sub(anchor) > time.Duration(every)*2*time.Second:
 		out["health"] = "overdue"
-		out["health_reason"] = "more than two cadences since last run"
+		out["health_reason"] = "no run receipt arrived for more than two cadences"
 	case f.LastRun != nil && len(goal) == 0 && every > 0:
 		// Without a goal there is nothing to move, so running on cadence is
 		// the whole job. Only a loop that set a goal can stall against it.

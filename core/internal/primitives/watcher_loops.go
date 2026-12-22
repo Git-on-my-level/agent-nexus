@@ -33,8 +33,13 @@ func (s *Store) evaluateWatcherLoop(ctx context.Context, tx *accessTx, id string
 	}
 	thread := card.ThreadID.String
 	var raw string
-	err = tx.QueryRowContext(ctx, `SELECT metadata_json FROM work_metadata WHERE card_id=?`, id).Scan(&raw)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	// Keep hidden cards in the sweep so restoring a parent resumes monitoring.
+	err = tx.QueryRowContext(ctx, `SELECT COALESCE(wm.metadata_json,'') FROM cards c `+cardVisibilityJoins+
+		` WHERE c.id=? AND `+cardLifecycleWhere([]string{"active"}), id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
+	}
+	if err != nil {
 		return err
 	}
 	m := watcherMetadata(raw)
@@ -42,7 +47,7 @@ func (s *Store) evaluateWatcherLoop(ctx context.Context, tx *accessTx, id string
 	if parseWatcherTime(workString(m["watcher_snoozed_until"])).After(now) {
 		return nil
 	}
-	if (len(cadence) == 0 && m["watcher_retired"] == true) || card.ColumnKey == "done" || card.ColumnKey == "cancelled" || card.ArchivedAt.Valid || card.TrashedAt.Valid || len(cadence) == 0 && len(workMap(m["goal"])) == 0 {
+	if (len(cadence) == 0 && m["watcher_retired"] == true) || card.ColumnKey == "done" || card.ColumnKey == "cancelled" || len(cadence) == 0 && len(workMap(m["goal"])) == 0 {
 		return s.reconcileWatcherAlarm(ctx, tx, a, "", "", "", thread, subject, "", nil, now, cfg, change)
 	}
 	recipient, humanOwner, err := watcherRecipient(ctx, tx, firstCardLeaseAssignee(card.Assignee.String), id, now, cfg.AgentActivityWithin, false)
@@ -139,8 +144,13 @@ func (s *Store) evaluateWatcherLoop(ctx context.Context, tx *accessTx, id string
 		}
 	}
 	reason := "Loop is " + state + ": " + workString(loop["health_reason"]) + ". Record recovery or hand off."
+	if state == "overdue" {
+		reason = missingReceiptReason
+	}
 	return s.reconcileWatcherAlarm(scoped, tx, a, level, recipient, kind, thread, subject, reason, facts.refs, now, cfg, change)
 }
+
+const missingReceiptReason = "No run receipt arrived for more than two cadences. Check whether the loop ran and reported its result."
 
 var errWatcherEvidenceUnavailable = errors.New("watcher receipt candidates unavailable to recipient")
 

@@ -117,6 +117,10 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 			unchanged = false
 			continue
 		}
+		// An older open ask can contribute members when the group changes.
+		if strings.HasPrefix(member.Reason, "Loop is overdue:") {
+			member.Reason = missingReceiptReason
+		}
 		visible = append(visible, member)
 		names = append(names, title)
 		reasons = append(reasons, fmt.Sprintf("- %s: %s", title, member.Reason))
@@ -156,6 +160,8 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 	next := ""
 	if len(visible) > 0 {
 		title := "Restore reliable runs for these loops?"
+		impact := "The affected loops cannot provide reliable follow-through until they recover."
+		why := "Allow time for recovery while preserving the loop."
 		situation := strings.Join(reasons, "\n")
 		options := askpresentation.WatcherOptions()
 		proposals := askpresentation.Labels(options)
@@ -171,6 +177,17 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 			title = fmt.Sprintf("Restore reliable runs of %q?", names[0])
 			situation = visible[0].Reason
 		}
+		for _, member := range visible {
+			if member.Reason == missingReceiptReason {
+				title = "Check these loops and their run receipts?"
+				if len(visible) == 1 {
+					title = fmt.Sprintf("Check missing run receipts for %q?", names[0])
+				}
+				impact = "Without a receipt, the watcher cannot confirm whether a run took place."
+				why = "Allow time to check the run and its receipt while preserving the loop."
+				break
+			}
+		}
 		lead := visible[0]
 		event, err := s.AppendEvent(scoped, actors.SystemActorID, map[string]any{
 			"type": "human_attention_requested", "thread_id": lead.Thread, "summary": title, "refs": refs,
@@ -178,8 +195,8 @@ func (s *Store) reconcileWatcherRecoveryRecipient(ctx context.Context, tx *acces
 				"kind": "ask", "title": title, "subject_ref": "card:" + lead.Card,
 				"requester_actor_id": actors.SystemActorID, "recipient_actor_id": recipient,
 				"response_proposals": proposals, "evidence": evidence, "options": options, "execution_mode": "core_action", "situation": situation, "loop_facts": loopFacts,
-				"impact":              "The affected loops cannot provide reliable follow-through until they recover.",
-				"recommendation":      map[string]any{"action": proposals[1], "why": "Allow time for recovery while preserving the loop."},
+				"impact":              impact,
+				"recommendation":      map[string]any{"action": proposals[1], "why": why},
 				"watcher_health_kind": "recover", "watcher_recovery_members": visible,
 			},
 		})
