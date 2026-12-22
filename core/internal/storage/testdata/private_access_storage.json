@@ -252,7 +252,7 @@
     "../primitives/brief.go:*briefBuild:renderAsks": "17a5f117f247f8ac0a314ac0ab3056d488a2b9a0d3a73eea31ab02e92589f8b5",
     "../primitives/brief_ask_followups.go:*briefBuild:yourAskFollowups": "5e677ee17ed8236ec7da685680839ba578a0c36c190c19262848806d88cbeda4",
     "../primitives/brief_decision_page.go:*briefBuild:queryIndexedAsks": "194f1e67eda13f2b2ec58723668e5e4d5809062c218a9914edde34077feb5c5e",
-    "../primitives/brief_outcome.go:*briefBuild:fyi": "655ad0c9229b82583107b5799ae2a4d7d768c6c85b7a75f9692fc2f909ebc913",
+    "../primitives/brief_outcome.go:*briefBuild:fyi": "3f79094c5fd0ee8bc03307b7c60f7cb3758a625a297a6718259da144eeec2435",
     "../primitives/brief_rollup.go:enrichBriefHierarchy": "f8f757256c3180beaef94cd53147aefa51ad57aefd3bd39c28bf45cbd4944eee",
     "../primitives/card_leases.go:*Store:takeUnownedCardLease": "bd8cd1c509e6775a5c28e613c14ee0048039b904bce1947d16e11a28bd9e1292",
     "../primitives/card_revisions.go:*Store:CreateCardRevision": "e0cd4ad384789ef814601609dad03995602d3899c9e74ff409d9950ca0d615f8",
