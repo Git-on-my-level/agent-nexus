@@ -2701,8 +2701,8 @@ ANX_PERFORMANCE_TEST=1 ./scripts/slot run tests -- go test -C core ./internal/st
 
 Each sweep first evaluates its page of loops on one read-only snapshot, with
 one pinned, epoch-guarded denial set per recipient instead of a recursive
-denial closure per statement. Only loops whose alarm state would change, and
-recovery asks that would change, are re-evaluated under the writer, in one
+denial closure per statement. Only loops whose alarm or legacy ask link would change
+are re-evaluated under the writer, in one
 short slice taken through the nonblocking maintenance protocol (50 ms admission,
 yield and retry with backoff). A steady-state sweep takes no writer and writes
 no row; unchanged alarm rows are never rewritten. Quota limits are checked

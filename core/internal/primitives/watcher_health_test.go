@@ -3,6 +3,7 @@ package primitives
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,42 +74,37 @@ func TestWatcherLoopEscalatesFallsBackAndRecovers(t *testing.T) {
 	if n := watcherCount(t, s, "human_attention_requested"); n != 0 {
 		t.Fatal("active agent decide opened an ask", n)
 	}
-	// The owner stops using the workspace. The human gets one recovery ask.
-	watcherStep(t, s, ctx, now.Add(2*time.Hour))
-	got := watcherNotices(t, s, ctx, "human", true)
-	if len(got) != 1 || got[0].Title != `Check missing run receipts for "Recurring audit"?` {
-		t.Fatal("human decide skipped recovery ask", got)
+	// Inactive assignee leaves a no-reply Watch item.
+	at := now.Add(2 * time.Hour)
+	watcherStep(t, s, ctx, at)
+	watcherStep(t, s, ctx, at)
+	check := func(want int) {
+		t.Helper()
+		b := briefBuild{s: s, ctx: WithRequestAccessScope(ctx, AccessScope{ActorID: "human"}), reader: BriefReader{Kind: "human", ActorID: "human"}, now: at}
+		items, _, err := b.fyi()
+		if err != nil || len(items) != want || watcherCount(t, s, "human_attention_requested") != 0 {
+			t.Fatal(items, err)
+		}
 	}
-	watcherStep(t, s, ctx, now.Add(2*time.Hour))
-	if n := watcherCount(t, s, "human_attention_requested"); n != 1 {
-		t.Fatal("duplicate recovery ask", n)
-	}
-	watcherReceipt(t, s, ctx, id, now.Add(2*time.Hour+time.Minute), "measured", false)
-	watcherStep(t, s, ctx, now.Add(2*time.Hour+time.Minute))
-	if got := watcherNotices(t, s, ctx, "human", true); len(got) != 0 {
-		t.Fatal("recovery left alarm", got)
-	}
+	check(1)
+	watcherReceipt(t, s, ctx, id, at.Add(time.Minute), "measured", false)
+	watcherStep(t, s, ctx, at.Add(time.Minute))
+	check(0)
 }
-func TestWatcherHumanOwnedLoopDecideOpensRecoveryAsk(t *testing.T) {
+
+func TestWatcherHumanOwnedLoopUsesWatch(t *testing.T) {
 	s, ctx := attentionFixture(t)
 	now := time.Now().UTC()
 	id := watcherLoopFixture(t, s, ctx, now)
-	if _, err := s.db.ExecContext(ctx, `UPDATE cards SET assignee=? WHERE id=?`, "actor:human", id); err != nil {
+	if _, err := s.db.ExecContext(ctx, `UPDATE cards SET assignee='actor:human' WHERE id=?`, id); err != nil {
 		t.Fatal(err)
 	}
-	watcherStep(t, s, ctx, now.Add(4*time.Minute))
-	if n := watcherCount(t, s, "human_attention_requested"); n != 0 {
-		t.Fatal("digest opened an ask", n)
-	}
-	if got := watcherNotices(t, s, ctx, "human", false); len(got) != 1 {
-		t.Fatal("missing human digest", got)
-	}
 	watcherStep(t, s, ctx, now.Add(6*time.Minute))
-	got := watcherNotices(t, s, ctx, "human", true)
-	if len(got) != 1 || got[0].Title != `Check missing run receipts for "Recurring audit"?` {
-		t.Fatal("human decide skipped recovery ask", got)
+	if got := watcherNotices(t, s, ctx, "human", false); len(got) != 1 || got[0].Title != missingReceiptReason+" No active agent is available to repair this loop. No reply needed." || watcherCount(t, s, "human_attention_requested") != 0 {
+		t.Fatal(got)
 	}
 }
+
 func TestWatcherStopRuleAsksOnceAndClearsOnReceipt(t *testing.T) {
 	for _, timer := range []bool{false, true} {
 		t.Run(fmt.Sprint(timer), func(t *testing.T) {
@@ -138,7 +134,8 @@ func TestWatcherStopRuleAsksOnceAndClearsOnReceipt(t *testing.T) {
 func TestWatcherAlarmWritesRollbackTogether(t *testing.T) {
 	s, ctx := attentionFixture(t)
 	now := time.Now().UTC()
-	watcherLoopFixture(t, s, ctx, now)
+	id := watcherLoopFixture(t, s, ctx, now)
+	watcherReceipt(t, s, ctx, id, now, "infra_error", true)
 	_, err := s.db.ExecContext(ctx, `CREATE TRIGGER fail_health_reminder BEFORE INSERT ON events WHEN NEW.type='message_posted' BEGIN SELECT RAISE(ABORT,'injected'); END`)
 	if err != nil {
 		t.Fatal(err)
@@ -183,6 +180,7 @@ func TestWatcherClosedAskReraisesOnlyWhenDue(t *testing.T) {
 	s, ctx := attentionFixture(t)
 	now := time.Now().UTC()
 	id := watcherLoopFixture(t, s, ctx, now)
+	watcherReceipt(t, s, ctx, id, now, "infra_error", true)
 	cfg := DefaultWatcherHealthConfig()
 	if err := s.MaintainLoopHealth(ctx, now.Add(2*time.Hour), cfg); err != nil {
 		t.Fatal(err)
@@ -232,6 +230,16 @@ func TestWatcherFailingAndStalledDebounce(t *testing.T) {
 			watcherStep(t, s, ctx, now.Add(2*time.Minute))
 			if err := s.db.QueryRowContext(ctx, `SELECT level FROM watcher_health WHERE card_id=?`, id).Scan(&level); err != nil || level != "digest" {
 				t.Fatal(level, err)
+			}
+			if state == "stalled" {
+				watcherReceipt(t, s, ctx, id, now.Add(3*time.Minute), "measured", false)
+			}
+			watcherStep(t, s, ctx, now.Add(4*time.Minute))
+			if got := watcherNotices(t, s, ctx, "placer", false); len(got) != 2 || !strings.Contains(got[1].Title, "Loop is "+state) {
+				t.Fatal(state, got)
+			}
+			if watcherCount(t, s, "human_attention_requested") != 0 {
+				t.Fatal("unexpected recovery ask")
 			}
 		})
 	}
@@ -307,6 +315,7 @@ func TestWatcherHiddenParentClosesAskAndRestoreResumes(t *testing.T) {
 					exec(`UPDATE work_metadata SET metadata_json=json_set(metadata_json,'$.project_ref','topic:project') WHERE card_id=?`, id)
 					where = "id=?"
 				}
+				watcherReceipt(t, s, ctx, id, now, "infra_error", true)
 				at := now.Add(2 * time.Hour)
 				watcherStep(t, s, ctx, at)
 				if got := watcherNotices(t, s, ctx, "human", true); len(got) != 1 {

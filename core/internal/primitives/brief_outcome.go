@@ -90,14 +90,19 @@ func trimSection[T any](rows []T, limit int) ([]T, bool) {
 // idx_brief_notes_fyi, joined to the reader's scoped cards and events so a
 // withheld card never appears. A repeat of the same headline on the same card
 // by the same author collapses into the newest, with a count: a daily digest
-// is one row that says how many times it arrived.
+// is one row that says how many times it arrived. Check watcher request
+// keys in the projection, after applying the candidate cap, so a recovered
+// loop or an agent handoff clears its FYI without rewriting history.
 func (b *briefBuild) fyi() ([]map[string]any, bool, error) {
 	out := []map[string]any{}
 	if !b.reader.human() {
 		return out, false, nil
 	}
 	since := b.now.Add(-briefFYIWindow).Format(time.RFC3339)
-	rows, err := b.s.db.QueryContext(b.ctx, `SELECT n.event_id,n.author,n.ts,n.title,n.excerpt,c.id,COALESCE(c.handle,''),c.title,COALESCE(c.thread_id,''),COALESCE((SELECT json_extract(t.body_json,'$.pm_actor_id') FROM threads t WHERE t.id=c.thread_id),'')
+	rows, err := b.s.db.QueryContext(b.ctx, `SELECT n.event_id,n.author,n.ts,n.title,n.excerpt,c.id,COALESCE(c.handle,''),c.title,COALESCE(c.thread_id,''),COALESCE((SELECT json_extract(t.body_json,'$.pm_actor_id') FROM threads t WHERE t.id=c.thread_id),''),
+ CASE WHEN e.actor_id='system' AND json_extract(e.payload_json,'$.payload.source')='watcher_health'
+ THEN EXISTS(SELECT 1 FROM watcher_health w WHERE w.alarm_key='loop:'||c.id AND w.level<>'' AND json_extract(e.payload_json,'$.payload.request_key')=w.alarm_key||':'||w.episode||':'||(w.raise_count-1))
+ ELSE 1 END
  FROM brief_notes n INDEXED BY idx_brief_notes_fyi JOIN events e ON e.id=n.event_id JOIN cards c ON c.id=n.card_id
  WHERE n.kind='fyi' AND n.ts>=? AND COALESCE(e.trashed_at,'')='' AND COALESCE(c.trashed_at,'')='' ORDER BY n.ts DESC LIMIT ?`, since, briefFYIScan+1)
 	if err != nil {
@@ -111,10 +116,14 @@ func (b *briefBuild) fyi() ([]map[string]any, bool, error) {
 			return out, true, nil
 		}
 		var event, author, ts, title, excerpt, cardID, handle, cardTitle, thread, private string
-		if err = rows.Scan(&event, &author, &ts, &title, &excerpt, &cardID, &handle, &cardTitle, &thread, &private); err != nil {
+		var current bool
+		if err = rows.Scan(&event, &author, &ts, &title, &excerpt, &cardID, &handle, &cardTitle, &thread, &private, &current); err != nil {
 			return nil, false, err
 		}
 		scanned++
+		if !current {
+			continue
+		}
 		if b.reader.Visible != nil && !b.reader.Visible(thread, private) {
 			continue
 		}

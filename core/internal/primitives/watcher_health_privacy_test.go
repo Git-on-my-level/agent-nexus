@@ -89,6 +89,13 @@ func TestWatcherTellRetainsReceiptPrivacyAfterRevocation(t *testing.T) {
 	s, ctx := attentionFixture(t)
 	now := time.Now().UTC()
 	id := watcherLoopFixture(t, s, ctx, now)
+	// An active assignee can read the card but not the reporter's evidence.
+	if _, err := s.db.ExecContext(ctx, `UPDATE cards SET assignee='actor:preferred' WHERE id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendEvent(ctx, "preferred", map[string]any{"type": "message_posted", "refs": []string{}, "payload": map[string]any{"text": "active"}}); err != nil {
+		t.Fatal(err)
+	}
 	board, err := s.CreateBoard(ctx, "placer", map[string]any{"title": "Private receipt evidence"})
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +113,10 @@ func TestWatcherTellRetainsReceiptPrivacyAfterRevocation(t *testing.T) {
 	watcherStep(t, s, ctx, now.Add(3*time.Minute))
 	if got := watcherNotices(t, s, ctx, "placer", false); len(got) != 1 {
 		t.Fatal("missing placement", got)
+	}
+	var leaked int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM events WHERE actor_id='system' AND json_extract(payload_json,'$.payload.recipient_actor_id')='preferred'`).Scan(&leaked); err != nil || leaked != 0 {
+		t.Fatal("private evidence routed to assignee", leaked, err)
 	}
 	if _, err = s.PatchThread(ctx, "placer", workString(board["thread_id"]), map[string]any{"pm_actor_id": "preferred"}, nil); err != nil {
 		t.Fatal(err)
@@ -138,7 +149,7 @@ func TestWatcherPrivateOldEffectDoesNotHidePublicMissedRuns(t *testing.T) {
 	watcherReceipt(t, s, ctx, id, now, "measured", false)
 	// No recent activity from the assignee; only the old effect is private.
 	watcherStep(t, s, ctx, now.Add(2*time.Hour))
-	if got := watcherNotices(t, s, ctx, "human", true); len(got) != 1 {
+	if got := watcherNotices(t, s, ctx, "human", false); len(got) != 1 {
 		t.Fatal("public missed runs suppressed by an irrelevant private effect", got)
 	}
 }

@@ -86,7 +86,7 @@ func TestWatcherQuotaSerializesWithOrdinaryMutations(t *testing.T) {
 			t.Fatal("alarm and ordinary mutation lock order deadlocked")
 		}
 	}
-	if n := watcherCount(t, s, "human_attention_requested"); n != 1 {
+	if n := watcherCount(t, s, "human_attention_requested"); n != 0 {
 		t.Fatal("quota retries duplicated the alarm", n)
 	}
 	var receipts int

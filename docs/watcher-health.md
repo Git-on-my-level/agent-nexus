@@ -12,26 +12,30 @@ health. There is no PM runner to monitor. Generalized agent grants
 (`access.admin`, `asks.triage`, `asks.answer_under_ruling`) and standing
 rulings are unchanged.
 
-For a loop, Core retains `failing`, `overdue` and `stalled` precedence. After two
-continuous unhealthy cadences it places the card in its responsible actor's
-digest, and after four it promotes that placement to Inbox. A human recipient
-gets one coalesced recovery ask instead of a second card placement, so an old
-attention-agent placement cannot demote the outstanding decision. For overdue loops
-the unhealthy clock starts at the known two-cadence missed-receipt boundary;
-failing/stalled clocks start when maintenance first observes them. Goal-only
-loops use their progress budget, default seven days, as the interval. Reading a
-card never raises an alarm or changes its promise.
+Core checks active loops on visible boards and projects. It evaluates failures
+before missing receipts, then stalled progress. A missing receipt leaves the
+run itself unconfirmed. The overdue clock starts at the known two-cadence
+boundary. Failure and stall clocks start at first observation. Goal-only loops
+use their progress budget, default seven days, as the interval.
 
-An active human assignee remains responsible. An agent needs workspace activity
-within the configured freshness window (a token issuance, authored event or
-presence observation). Otherwise Core selects the first active workspace human
-who already has access to the card, from an indexed cohort of at most 200 humans.
-This is alarm ownership only: the card assignment and execution lease do not
-change. Receipt health is evaluated as the recipient; a private receipt is not
-forwarded to a less privileged fallback. Placements, asks and reminders retain
-receipt evidence references, so later access revocation also hides derived copy. If nobody in the admitted human cohort
-can read the card, no content is published. A workspace with more than 200 humans
-should explicitly assign a responsible human for such loops.
+After two unhealthy intervals, Core mentions the first active agent who can
+read the card and supporting evidence. It tries the assignee, latest receipt
+author, parent card assignee and configured tracking lead in order, skipping
+duplicates. Recent token issuance, an authored event or presence counts as
+activity. After four intervals, Core moves to the next eligible agent if one
+is available. Subsequent handoffs use the existing repeat backoff. A first
+sweep that finds an already overdue loop starts with the first eligible agent.
+
+Only the selected account handle and fixed instructions enter the wake text.
+The agent checks the host and repairs reporting or restarts the job through
+its supervisor, records the result and hands failed repairs to the lead.
+The watcher itself never changes assignments or execution leases.
+
+Without an eligible agent, the human assignee or first readable human from the
+indexed cohort of up to 200 gets a no-reply Watch FYI. Evidence references
+preserve visibility checks after revocation. If nobody can read the evidence,
+Core withholds the notice. Recovery, a handoff or a hidden parent clears the
+current FYI. The sweep withdraws legacy recovery questions as it visits them.
 
 Stop rules remain human-authored text. Core does not interpret that text. A
 producer can include `stop_rule_triggered: true` in a canonical `run_recorded`
@@ -42,16 +46,12 @@ fields are available through the existing generic event/work APIs; no new route
 is needed. A historical prose rule requires its producer to report a trip or an
 operator to configure the timer; installing this change does not invent a trip.
 
-Each episode commits its state, request keys, placement and ask in one SQLite
-transaction. Ask, reminder and recovery thread identities are random; public
-event IDs cannot preclaim them. Durable episode state provides idempotency, so
-retries do not duplicate them. Repeats refresh the same placement
-and append an automatic `message_posted` event with `payload.source=watcher_health`
-and the ask reference. The repeat interval doubles, capped at 24 hours. An open
-ask stays coalesced; after a human resolves it, continued failure opens another
-ask only when the next repeat is due. Recovery withdraws the current open system
-ask and removes only Core's placement, restoring ordinary Watch defaults when no
-other placer remains. It preserves human answers and other placers' records.
+Each alarm update and its events commit together. Repeated sweeps use the
+persisted recipient, level and next raise time to avoid duplicate wakes.
+Automatic messages carry `payload.source=watcher_health`. The repeat interval
+doubles up to 24 hours. An open stop ask stays linked until recovery or a
+decision. If the stop rule remains tripped after a decision, the next due
+repeat can raise it again.
 
 Channel adapters can consume the initial canonical ask and automatic reminder
 events; this OSS change does not change any hosted notification consumer or
@@ -67,14 +67,14 @@ without altering `plan_health` or authored promises:
 | Variable                            | Default | Meaning                           |
 | ----------------------------------- | ------- | --------------------------------- |
 | `ANX_LOOP_HEALTH_DIGEST_CADENCES`   | `2`     | Unhealthy intervals before digest |
-| `ANX_LOOP_HEALTH_DECIDE_CADENCES`   | `4`     | Unhealthy intervals before Inbox  |
+| `ANX_LOOP_HEALTH_DECIDE_CADENCES`   | `4`     | Intervals before agent escalation |
 | `ANX_WATCHER_AGENT_ACTIVITY_WITHIN` | `1h`    | Agent activity freshness          |
 | `ANX_WATCHER_REPEAT_INITIAL`        | `1h`    | Initial repeat interval           |
 | `ANX_WATCHER_REPEAT_MAX`            | `24h`   | Repeat interval cap               |
 
 Durations accept Go duration syntax, one second through 365 days. Cadence
 multipliers accept 1 through 1000. Invalid values log the variable name and use
-the default. The Inbox cadence is clamped to at least the digest cadence, and the repeat cap to at least
+the default. The escalation cadence is clamped to at least the digest cadence, and the repeat cap to at least
 the initial interval. Migration 136 creates clock bookkeeping and compact loop/receipt position tables.
 Existing partial indexes seed only annotated loop identities and live receipt
 positions; triggers maintain them with canonical changes. It adds no expression
