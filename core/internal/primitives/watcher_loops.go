@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"sort"
 	"time"
+
+	"agent-nexus-core/internal/auth"
 )
 
 func (s *Store) maintainWatcherLoop(ctx context.Context, id string, now time.Time, cfg WatcherHealthConfig) error {
@@ -72,7 +74,7 @@ func (s *Store) evaluateWatcherLoop(ctx context.Context, tx *accessTx, id string
 	}
 	owner := firstCardLeaseAssignee(card.Assignee.String)
 	subjectCard := loopCard{id: id, phase: card.ColumnKey, created: card.CreatedAt, metadata: m}
-	targets, err := s.watcherTargets(ctx, tx, owner, subjectCard, now, cfg.AgentActivityWithin)
+	targets, err := s.watcherTargets(ctx, tx, owner, subjectCard, now, cfg, a)
 	if errors.Is(err, errWatcherEvidenceUnavailable) {
 		return saveWatcherAlarm(ctx, tx, a)
 	}
@@ -288,7 +290,7 @@ func watcherHumanOwner(ctx context.Context, tx *accessTx, owner, card string) (s
 
 // Candidate identities are maintenance-only. Re-read the bounded evidence as
 // each recipient before considering them, including the last receipt author.
-func (s *Store) watcherTargets(ctx context.Context, tx *accessTx, owner string, card loopCard, now time.Time, fresh time.Duration) ([]watcherTarget, error) {
+func (s *Store) watcherTargets(ctx context.Context, tx *accessTx, owner string, card loopCard, now time.Time, cfg WatcherHealthConfig, a watcherAlarm) ([]watcherTarget, error) {
 	id := card.id
 	var reporter, parent string
 	err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT actor_id FROM events WHERE id=(SELECT id FROM watcher_run_positions WHERE subject_ref=? AND ts<=? ORDER BY ts DESC,id DESC LIMIT 1)),''),COALESCE(p.assignee,'') FROM cards c LEFT JOIN cards p ON p.id=`+workParentSQL("c")+` WHERE c.id=?`, "card:"+id, loopTS(now), id).Scan(&reporter, &parent)
@@ -301,7 +303,7 @@ func (s *Store) watcherTargets(ctx context.Context, tx *accessTx, owner string, 
 	}
 	var targets []watcherTarget
 	seen := map[string]bool{}
-	since := loopTS(now.Add(-fresh))
+	since := loopTS(now.Add(-cfg.AgentActivityWithin))
 	for _, ref := range refs {
 		actor, err := trackingActor(ctx, tx, ref)
 		if err != nil {
@@ -311,16 +313,21 @@ func (s *Store) watcherTargets(ctx context.Context, tx *accessTx, owner string, 
 			continue
 		}
 		seen[actor] = true
-		var handle string
-		err = tx.QueryRowContext(ctx, `SELECT username FROM agents a WHERE actor_id=? AND revoked_at IS NULL AND COALESCE(json_extract(metadata_json,'$.principal_kind'),'agent')='agent'
- AND (EXISTS(SELECT 1 FROM auth_access_tokens WHERE agent_id=a.id AND created_at>=? AND revoked_at IS NULL) OR EXISTS(SELECT 1 FROM events WHERE actor_id=a.actor_id AND ts>=?) OR EXISTS(SELECT 1 FROM agent_presence WHERE agent_id=a.id AND observed_at>=?))`, actor, since, since, since).Scan(&handle)
+		var metadata string
+		principal := auth.AuthPrincipalSummary{ActorID: actor}
+		err = tx.QueryRowContext(ctx, `SELECT a.username,a.metadata_json,COALESCE(ha.host_id,''),h.revoked_at IS NOT NULL,
+ ha.archived_at IS NOT NULL OR EXISTS(SELECT 1 FROM host_exclusions x WHERE x.host_id=ha.host_id AND x.name=ha.name)
+ FROM agents a LEFT JOIN host_agents ha ON ha.agent_id=a.id LEFT JOIN hosts h ON h.id=ha.host_id
+ WHERE a.actor_id=? AND a.revoked_at IS NULL AND COALESCE(json_extract(a.metadata_json,'$.principal_kind'),'agent')='agent'
+ AND (EXISTS(SELECT 1 FROM auth_access_tokens WHERE agent_id=a.id AND created_at>=? AND revoked_at IS NULL) OR EXISTS(SELECT 1 FROM events WHERE actor_id=a.actor_id AND ts>=?) OR EXISTS(SELECT 1 FROM agent_presence WHERE agent_id=a.id AND observed_at>=?))`, actor, since, since, since).Scan(&principal.Username, &metadata, &principal.HostID, &principal.HostRevoked, &principal.HostExcluded)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		if !watcherHandle.MatchString(handle) || !watcherCanRead(ctx, tx, actor, id) {
+		handle := principal.Username
+		if !auth.CanRouteMention(principal, metadata, cfg.WorkspaceID) || !watcherHandle.MatchString(handle) || !watcherCanRead(ctx, tx, actor, id) {
 			continue
 		}
 		f, stop, err := watcherLoopFacts(watcherScope(ctx, actor), tx, id, now)
@@ -339,17 +346,49 @@ func (s *Store) watcherTargets(ctx context.Context, tx *accessTx, owner string, 
 		targets = append(targets, watcherTarget{actor, handle, f, stop})
 	}
 	if len(targets) > 0 {
-		return targets, nil
+		watch, err := watcherNeedsFallback(ctx, tx, a, targets, now)
+		if err != nil || !watch {
+			return targets, err
+		}
 	}
 	human, err := watcherHumanOwner(ctx, tx, owner, id)
 	if err != nil || human == "" {
-		return nil, err
+		return targets, err
 	}
 	f, stop, err := watcherLoopFacts(watcherScope(ctx, human), tx, id, now)
+	if len(targets) > 0 && errors.Is(err, errWatcherEvidenceUnavailable) {
+		return targets, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	return []watcherTarget{{human, "", f, stop}}, nil
+}
+
+// A posted mention is not proof of a queued wake. On the last agent's
+// retry, check the newest thread wake against this exact raise. If delivery
+// cannot be confirmed, keep Watch visible for one backoff before retrying.
+func watcherNeedsFallback(ctx context.Context, tx *accessTx, a watcherAlarm, targets []watcherTarget, now time.Time) (bool, error) {
+	if a.Level != "decide" || a.Ask != "" {
+		return false, nil
+	}
+	if parseWatcherTime(a.Next).After(now) {
+		if a.Raises < 2 || a.Recipient == targets[0].actor {
+			return false, nil
+		}
+		var human bool
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM agents WHERE actor_id=? AND json_extract(metadata_json,'$.principal_kind')='human')`, a.Recipient).Scan(&human)
+		return human, err
+	}
+	if targets[len(targets)-1].actor != a.Recipient {
+		return false, nil
+	}
+	var queued bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM watcher_health w JOIN events e ON e.id=(
+ SELECT CASE WHEN target_actor_id=? AND status<>'failed' THEN trigger_event_id END FROM agent_wakeups WHERE thread_id=(SELECT thread_id FROM cards WHERE id=?) ORDER BY created_at DESC,wakeup_id DESC LIMIT 1)
+ WHERE w.alarm_key=? AND e.actor_id='system' AND json_extract(e.payload_json,'$.payload.recipient_actor_id')=w.recipient
+ AND json_extract(e.payload_json,'$.payload.request_key')=w.alarm_key||':'||w.episode||':'||(w.raise_count-1))`, a.Recipient, a.Card, a.Key).Scan(&queued)
+	return !queued, err
 }
 
 // Only a complete router handle may become a mention.

@@ -16,6 +16,9 @@ func watcherID(key string) string {
 
 func watcherLoopFixture(t *testing.T, s *Store, ctx context.Context, now time.Time) string {
 	t.Helper()
+	if _, err := s.db.ExecContext(ctx, `UPDATE agents SET metadata_json=json_set(metadata_json,'$.wake_registration',json_object('actor_id',actor_id,'handle',username,'workspace_bindings',json_array(json_object('workspace_id','ws_main','enabled',json('true'))))) WHERE actor_id IN ('placer','preferred')`); err != nil {
+		t.Fatal(err)
+	}
 	w, err := s.CreateWork(ctx, "placer", "", map[string]any{"title": "Recurring audit", "assignee": "actor:placer", "cadence": map[string]any{"every_seconds": 60}})
 	if err != nil {
 		t.Fatal(err)

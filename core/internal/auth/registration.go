@@ -148,3 +148,41 @@ func registrationFromMetadataJSON(metadataJSON string) (*AgentRegistration, erro
 	normalized := normalizeAgentRegistration(registration)
 	return &normalized, nil
 }
+
+// RoutingRegistration validates a mention target without requiring an online bridge.
+func RoutingRegistration(principal AuthPrincipalSummary, workspaceID string) (*AgentRegistration, string, string) {
+	if principal.HostID != "" {
+		if principal.HostExcluded || principal.HostRevoked {
+			return nil, "agent_excluded", fmt.Sprintf("Tagged agent @%s is excluded on its host", principal.Username)
+		}
+		registration := &AgentRegistration{Handle: principal.Username, ActorID: principal.ActorID, Status: "active", WorkspaceBindings: []AgentRegistrationWorkspaceBinding{{WorkspaceID: workspaceID, Enabled: true}}}
+		return registration, "", ""
+	}
+	registration := principal.Registration
+	if registration == nil {
+		return nil, "missing_agent_registration", fmt.Sprintf("Tagged agent @%s has no registration", principal.Username)
+	}
+	if strings.TrimSpace(registration.ActorID) != strings.TrimSpace(principal.ActorID) {
+		return nil, "registration_actor_mismatch", fmt.Sprintf("Tagged agent @%s registration actor does not match principal", principal.Username)
+	}
+	if !registration.SupportsWorkspace(workspaceID) {
+		return nil, "agent_not_bound_to_workspace", fmt.Sprintf("Tagged agent @%s is not enabled for workspace %s", principal.Username, workspaceID)
+	}
+	if strings.EqualFold(strings.TrimSpace(registration.Status), "disabled") {
+		return nil, "agent_notifications_disabled", fmt.Sprintf("Tagged agent @%s is disabled for notifications", principal.Username)
+	}
+	return registration, "", ""
+}
+
+// CanRouteMention checks the same registration as the router from a transaction snapshot.
+func CanRouteMention(p AuthPrincipalSummary, metadata, workspaceID string) bool {
+	if p.HostID == "" {
+		var err error
+		p.Registration, err = registrationFromMetadataJSON(metadata)
+		if err != nil {
+			return false
+		}
+	}
+	_, code, _ := RoutingRegistration(p, workspaceID)
+	return code == ""
+}

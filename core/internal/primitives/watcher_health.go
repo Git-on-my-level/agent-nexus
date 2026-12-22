@@ -16,12 +16,13 @@ import (
 
 // WatcherHealthConfig controls alarm delivery, never the promise/health fold.
 type WatcherHealthConfig struct {
+	WorkspaceID                                   string
 	LoopDigestCadences, LoopDecideCadences        int
 	AgentActivityWithin, RepeatInitial, RepeatMax time.Duration
 }
 
 func DefaultWatcherHealthConfig() WatcherHealthConfig {
-	return WatcherHealthConfig{LoopDigestCadences: 2, LoopDecideCadences: 4, AgentActivityWithin: time.Hour, RepeatInitial: time.Hour, RepeatMax: 24 * time.Hour}
+	return WatcherHealthConfig{WorkspaceID: "ws_main", LoopDigestCadences: 2, LoopDecideCadences: 4, AgentActivityWithin: time.Hour, RepeatInitial: time.Hour, RepeatMax: 24 * time.Hour}
 }
 
 type watcherAlarm struct {
