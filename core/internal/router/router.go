@@ -265,30 +265,6 @@ func (s *Service) refreshPrincipal(ctx context.Context, handle string) (auth.Aut
 	return principal, ok, nil
 }
 
-func routingRegistrationFailure(principal auth.AuthPrincipalSummary, workspaceID string) (*auth.AgentRegistration, string, string) {
-	if principal.HostID != "" {
-		if principal.HostExcluded {
-			return nil, "agent_excluded", fmt.Sprintf("Tagged agent @%s is excluded on its host", principal.Username)
-		}
-		registration := &auth.AgentRegistration{Handle: principal.Username, ActorID: principal.ActorID, Status: "active", WorkspaceBindings: []auth.AgentRegistrationWorkspaceBinding{{WorkspaceID: workspaceID, Enabled: true}}}
-		return registration, "", ""
-	}
-	registration := principal.Registration
-	if registration == nil {
-		return nil, "missing_agent_registration", fmt.Sprintf("Tagged agent @%s has no registration", principal.Username)
-	}
-	if strings.TrimSpace(registration.ActorID) != strings.TrimSpace(principal.ActorID) {
-		return nil, "registration_actor_mismatch", fmt.Sprintf("Tagged agent @%s registration actor does not match principal", principal.Username)
-	}
-	if !registration.SupportsWorkspace(workspaceID) {
-		return nil, "agent_not_bound_to_workspace", fmt.Sprintf("Tagged agent @%s is not enabled for workspace %s", principal.Username, workspaceID)
-	}
-	if strings.EqualFold(strings.TrimSpace(registration.Status), "disabled") {
-		return nil, "agent_notifications_disabled", fmt.Sprintf("Tagged agent @%s is disabled for notifications", principal.Username)
-	}
-	return registration, "", ""
-}
-
 func (s *Service) routeMention(ctx context.Context, handle string, event map[string]any, text string) (bool, error) {
 	threadID := anyString(event["thread_id"])
 	eventID := anyString(event["id"])
@@ -308,7 +284,7 @@ func (s *Service) routeMention(ctx context.Context, handle string, event map[str
 		principal = refreshed
 	}
 
-	registration, code, message := routingRegistrationFailure(principal, s.cfg.WorkspaceID)
+	registration, code, message := auth.RoutingRegistration(principal, s.cfg.WorkspaceID)
 	if code != "" {
 		refreshed, refreshedOK, err := s.refreshPrincipal(ctx, handle)
 		if err != nil {
@@ -318,7 +294,7 @@ func (s *Service) routeMention(ctx context.Context, handle string, event map[str
 			return false, s.emitException(ctx, threadID, eventID, handle, "unknown_agent_handle", fmt.Sprintf("Unknown tagged agent @%s", handle))
 		}
 		principal = refreshed
-		registration, code, message = routingRegistrationFailure(principal, s.cfg.WorkspaceID)
+		registration, code, message = auth.RoutingRegistration(principal, s.cfg.WorkspaceID)
 		if code != "" {
 			return false, s.emitException(ctx, threadID, eventID, handle, code, message)
 		}

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 
 	"agent-nexus-core/internal/actors"
@@ -17,12 +16,13 @@ import (
 
 // WatcherHealthConfig controls alarm delivery, never the promise/health fold.
 type WatcherHealthConfig struct {
+	WorkspaceID                                   string
 	LoopDigestCadences, LoopDecideCadences        int
 	AgentActivityWithin, RepeatInitial, RepeatMax time.Duration
 }
 
 func DefaultWatcherHealthConfig() WatcherHealthConfig {
-	return WatcherHealthConfig{LoopDigestCadences: 2, LoopDecideCadences: 4, AgentActivityWithin: time.Hour, RepeatInitial: time.Hour, RepeatMax: 24 * time.Hour}
+	return WatcherHealthConfig{WorkspaceID: "ws_main", LoopDigestCadences: 2, LoopDecideCadences: 4, AgentActivityWithin: time.Hour, RepeatInitial: time.Hour, RepeatMax: 24 * time.Hour}
 }
 
 type watcherAlarm struct {
@@ -61,15 +61,13 @@ const (
 // pages of 25. The cursor rotates, so an unhealthy prefix cannot starve later
 // loops; clean pages advance it in memory and it is persisted with the next
 // write a sweep needs anyway (on restart a sweep resumes from that position). Every card is first evaluated on one read-only snapshot; only
-// cards whose alarm state would change, and recovery asks that would change,
+// cards whose alarm state would change
 // are re-evaluated authoritatively in one short write slice. A steady-state
 // sweep therefore never takes the writer. Card savepoints isolate failures.
 func (s *Store) MaintainLoopHealth(ctx context.Context, now time.Time, cfg WatcherHealthConfig) error {
 	var failures, dirtyFailures []error
 	var after string
 	var dirty []string
-	var changes []watcherRecoveryChange
-	recoveryDirty := false
 	s.watcherSweep.Lock()
 	defer s.watcherSweep.Unlock()
 	err := s.db.ReadTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
@@ -84,22 +82,12 @@ func (s *Store) MaintainLoopHealth(ctx context.Context, now time.Time, cfg Watch
 			after = cardIDs[len(cardIDs)-1]
 		}
 		for _, id := range cardIDs {
-			var change watcherRecoveryChange
-			err := s.evaluateWatcherLoop(ctx, tx, id, now, cfg, &change)
+			err := s.evaluateWatcherLoop(ctx, tx, id, now, cfg)
 			switch {
 			case watcherWriteNeeded(err):
 				dirty = append(dirty, id)
 			case err != nil:
 				failures = append(failures, err)
-			default:
-				changes = append(changes, change)
-			}
-		}
-		if len(dirty) == 0 {
-			err = s.reconcileWatcherRecovery(ctx, tx, changes)
-			recoveryDirty = watcherWriteNeeded(err)
-			if err != nil && !recoveryDirty {
-				return err
 			}
 		}
 		return nil
@@ -107,24 +95,16 @@ func (s *Store) MaintainLoopHealth(ctx context.Context, now time.Time, cfg Watch
 	if err != nil {
 		return errors.Join(append(failures, err)...)
 	}
-	if len(dirty) == 0 && !recoveryDirty {
+	if len(dirty) == 0 {
 		s.watcherSweep.cursor, s.watcherSweep.loaded = after, true
 		return errors.Join(failures...)
 	}
 	err = s.watcherWriteTransaction(ctx, func(ctx context.Context, tx *accessTx) error {
 		dirtyFailures = nil
-		all := append([]watcherRecoveryChange(nil), changes...)
 		for _, id := range dirty {
-			var change watcherRecoveryChange
-			if err := s.maintainWatcherLoop(ctx, id, now, cfg, &change); err != nil {
+			if err := s.maintainWatcherLoop(ctx, id, now, cfg); err != nil {
 				dirtyFailures = append(dirtyFailures, err)
 				continue
-			}
-			all = append(all, change)
-		}
-		if len(dirty) > 0 || recoveryDirty {
-			if err := s.reconcileWatcherRecovery(ctx, tx, all); err != nil {
-				return err
 			}
 		}
 		// Persist the in-memory round-robin position with this write.
@@ -166,7 +146,7 @@ func (s *Store) watcherSweepCards(ctx context.Context, tx *accessTx) ([]string, 
 func loadWatcherAlarm(ctx context.Context, tx *accessTx, key, card string) (watcherAlarm, error) {
 	a := watcherAlarm{Key: key, Card: card}
 	if !watcherDryRun(ctx) {
-		// Establish the row the recovery links update; writes are serialized.
+		// Establish the alarm row; writes are serialized.
 		if _, err := tx.ExecContext(ctx, `INSERT INTO watcher_health(alarm_key,card_id) VALUES(?,?) ON CONFLICT DO NOTHING`, key, card); err != nil {
 			return a, err
 		}
@@ -199,8 +179,8 @@ func saveWatcherAlarm(ctx context.Context, tx *accessTx, a watcherAlarm) error {
 	return err
 }
 
-func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watcherAlarm, level, recipient, askKind string, thread, subject, reason string, evidence []string, now time.Time, cfg WatcherHealthConfig, change *watcherRecoveryChange) error {
-	ask := askKind != ""
+func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watcherAlarm, level, recipient, delivery string, thread, subject, reason string, evidence []string, now time.Time, cfg WatcherHealthConfig, facts map[string]any) error {
+	ask := delivery == "stop"
 	var previousAskKind string
 	if a.Ask != "" {
 		err := tx.QueryRowContext(CanonicalMaintenanceContext(ctx), `SELECT COALESCE(json_extract(payload_json,'$.payload.watcher_health_kind'),'') FROM events WHERE id=?`, a.Ask).Scan(&previousAskKind)
@@ -210,10 +190,8 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 			return err
 		}
 	}
-	if a.Ask != "" && (level == "" || !ask || a.Recipient != recipient || previousAskKind != askKind) {
-		if previousAskKind == "recover" {
-			change.detachedAsk, change.detachedRecipient = a.Ask, a.Recipient
-		} else if err := watcherWrite(ctx); err != nil {
+	if a.Ask != "" && (level == "" || !ask || a.Recipient != recipient || previousAskKind != delivery) {
+		if err := watcherWrite(ctx); err != nil {
 			return err
 		} else if err := s.withdrawWatcherAsk(ctx, a.Ask, "Watcher health recovered, monitoring ended, or responsibility changed."); err != nil {
 			return err
@@ -237,9 +215,6 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 	}
 	due := a.Level != level || a.Recipient != recipient || a.Next == "" || !parseWatcherTime(a.Next).After(now) || ask && a.Ask == ""
 	if !due {
-		if askKind == "recover" {
-			change.recipient = recipient
-		}
 		return saveWatcherAlarm(ctx, tx, a)
 	}
 	if err := watcherWrite(ctx); err != nil {
@@ -255,19 +230,12 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 			a.Ask = ""
 		}
 	}
-	if askKind == "recover" {
-		// Reconciliation also folds any legacy singleton recovery asks
-		// still open for this recipient.
-		change.recipient = recipient
-		if a.Ask == "" {
-			change.member = &watcherRecoveryMember{Card: a.Card, Thread: thread, Reason: reason, Evidence: evidence, Facts: change.facts}
-		}
-	} else if ask && a.Ask == "" {
+	if ask && a.Ask == "" {
 		a.Ask = uuid.NewString()
 		title := "Retire or resume this loop?"
 		options := askpresentation.WatcherOptions()
 		proposals := askpresentation.Labels(options)
-		_, err := s.AppendEvent(ctx, actors.SystemActorID, map[string]any{"id": a.Ask, "type": "human_attention_requested", "thread_id": thread, "refs": append([]string{"thread:" + thread, subject}, evidence...), "summary": title, "payload": map[string]any{"kind": "ask", "title": title, "subject_ref": subject, "requester_actor_id": actors.SystemActorID, "recipient_actor_id": recipient, "response_proposals": proposals, "evidence": []map[string]any{{"label": subject, "ref": subject}}, "options": options, "execution_mode": "core_action", "loop_facts": []map[string]any{change.facts}, "situation": reason, "impact": "The watcher cannot provide reliable follow-through until it recovers.", "recommendation": map[string]any{"action": proposals[1], "why": "Allow time to inspect the stop rule while preserving the loop."}, "request_key": key, "watcher_health_kind": askKind}})
+		_, err := s.AppendEvent(ctx, actors.SystemActorID, map[string]any{"id": a.Ask, "type": "human_attention_requested", "thread_id": thread, "refs": append([]string{"thread:" + thread, subject}, evidence...), "summary": title, "payload": map[string]any{"kind": "ask", "title": title, "subject_ref": subject, "requester_actor_id": actors.SystemActorID, "recipient_actor_id": recipient, "response_proposals": proposals, "evidence": []map[string]any{{"label": subject, "ref": subject}}, "options": options, "execution_mode": "core_action", "loop_facts": []map[string]any{facts}, "situation": reason, "impact": "The watcher cannot provide reliable follow-through until it recovers.", "recommendation": map[string]any{"action": proposals[1], "why": "Allow time to inspect the stop rule while preserving the loop."}, "request_key": key, "watcher_health_kind": delivery}})
 		if err != nil {
 			return err
 		}
@@ -276,7 +244,10 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 	if a.Ask != "" {
 		refs = append(refs, "event:"+a.Ask)
 	}
-	if _, err := s.AppendEvent(ctx, actors.SystemActorID, map[string]any{"type": "message_posted", "thread_id": thread, "refs": refs, "summary": reason, "payload": map[string]any{"text": reason, "title": reason, "kind": "fyi", "subject_ref": subject, "recipient_actor_id": recipient, "automatic": true, "source": "watcher_health", "request_key": key}}); err != nil {
+	if ask {
+		delivery = "fyi"
+	}
+	if _, err := s.AppendEvent(ctx, actors.SystemActorID, map[string]any{"type": "message_posted", "thread_id": thread, "refs": refs, "summary": reason, "payload": map[string]any{"text": reason, "title": reason, "kind": delivery, "subject_ref": subject, "recipient_actor_id": recipient, "automatic": true, "source": "watcher_health", "request_key": key}}); err != nil {
 		return err
 	}
 	interval := cfg.RepeatInitial
@@ -289,15 +260,6 @@ func (s *Store) reconcileWatcherAlarm(ctx context.Context, tx *accessTx, a watch
 	a.Next = loopTS(now.Add(interval))
 	return saveWatcherAlarm(ctx, tx, a)
 }
-func watcherLoopTitle(ctx context.Context, tx *accessTx, cardID string) (string, error) {
-	var title string
-	err := tx.QueryRowContext(ctx, `SELECT COALESCE(title,'') FROM cards WHERE id=?`, cardID).Scan(&title)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return strings.TrimSpace(title), err
-}
-
 func parseWatcherTime(v string) time.Time { t, _ := time.Parse(time.RFC3339Nano, v); return t }
 
 // Only numeric state and scoped receipt facts cross this boundary.
@@ -305,4 +267,12 @@ func watcherMetadata(raw string) map[string]any {
 	var m map[string]any
 	_ = json.Unmarshal([]byte(raw), &m)
 	return m
+}
+
+func (s *Store) withdrawWatcherAsk(ctx context.Context, ask, reason string) error {
+	_, err := s.AppendHumanAttentionWithdrawal(CanonicalMaintenanceContext(ctx), actors.SystemActorID, ask, map[string]any{"payload": map[string]any{"reason": reason}})
+	if errors.Is(err, ErrHumanAttentionAlreadyResponded) || errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
 }

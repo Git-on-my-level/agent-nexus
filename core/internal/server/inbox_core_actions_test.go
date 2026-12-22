@@ -8,6 +8,7 @@ import (
 
 	"agent-nexus-core/internal/asklint"
 	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-core/internal/askpresentation"
 	"agent-nexus-core/internal/primitives"
 )
 
@@ -89,11 +90,9 @@ func TestInboxCoreWatcherOptions(t *testing.T) {
 			}
 			ref := "card:" + anyString(card["id"])
 			now := time.Now().UTC()
-			if action != "snooze_loop" {
-				_, err = store.AppendEvent(ctx, agent.ActorID, map[string]any{"type": "run_recorded", "summary": "Run failed", "refs": []string{ref}, "payload": map[string]any{"run_id": "check", "outcome": "infra_error", "stop_rule_triggered": true}})
-				if err != nil {
-					t.Fatal(err)
-				}
+			_, err = store.AppendEvent(ctx, agent.ActorID, map[string]any{"type": "run_recorded", "summary": "Run failed", "refs": []string{ref}, "payload": map[string]any{"run_id": "check", "outcome": "infra_error", "stop_rule_triggered": true}})
+			if err != nil {
+				t.Fatal(err)
 			}
 			tick := func(at time.Time) {
 				t.Helper()
@@ -119,7 +118,7 @@ func TestInboxCoreWatcherOptions(t *testing.T) {
 			if facts["card_ref"] != ref || facts["stop_rule"] == "" || facts["last_run_age"] == "" || facts["assignee"] == nil {
 				t.Fatal(facts)
 			}
-			if action != "snooze_loop" && (facts["last_run_at"] == nil || facts["last_runner"] == nil) {
+			if facts["last_run_at"] == nil || facts["last_runner"] == nil {
 				t.Fatal(facts)
 			}
 			owner := inboxDetailThread(t, p)["owner_agent"].(map[string]any)
@@ -192,19 +191,36 @@ func TestInboxCoreWatcherOptions(t *testing.T) {
 	}
 }
 
-func TestGroupedWatcherDecisionRollsBackTogether(t *testing.T) {
+// A client can answer an old grouped ask before the first upgraded sweep.
+func TestLegacyGroupedWatcherDecisionRollsBackTogether(t *testing.T) {
 	f := newRespondManyFixture(t, "group", authIntegrationOptions{})
 	ctx := context.Background()
 	db := f.env.workspace.DB()
 	store := f.env.primitiveStore.(*primitives.Store)
+	var members []map[string]any
+	var refs []string
 	for _, name := range []string{"First loop", "Second loop"} {
-		_, err := store.CreateWork(ctx, f.human.ActorID, "", map[string]any{"title": name, "assignee": "actor:" + f.human.ActorID, "cadence": map[string]any{"every_seconds": 60}})
+		card, err := store.CreateWork(ctx, f.human.ActorID, "", map[string]any{"title": name, "assignee": "actor:" + f.human.ActorID, "cadence": map[string]any{"every_seconds": 60}})
 		if err != nil {
 			t.Fatal(err)
 		}
+		members = append(members, map[string]any{"card_id": card["id"], "thread_id": card["thread_id"]})
+		refs = append(refs, "card:"+anyString(card["id"]), "thread:"+anyString(card["thread_id"]))
 	}
-	if err := store.MaintainLoopHealth(ctx, time.Now().Add(10*time.Minute), primitives.DefaultWatcherHealthConfig()); err != nil {
+	options := askpresentation.WatcherOptions()
+	event, err := store.AppendEvent(ctx, "system", map[string]any{
+		"type": "human_attention_requested", "thread_id": members[0]["thread_id"], "summary": "Legacy recovery", "refs": refs,
+		"payload": map[string]any{"kind": "ask", "title": "Legacy recovery", "subject_ref": refs[0],
+			"requester_actor_id": "system", "recipient_actor_id": f.human.ActorID, "response_proposals": askpresentation.Labels(options),
+			"options": options, "execution_mode": "core_action", "watcher_health_kind": "recover", "watcher_recovery_members": members},
+	})
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, m := range members {
+		if _, err = db.Exec(`INSERT INTO watcher_health(alarm_key,card_id,recipient,ask_id,level) VALUES(?,?,?,?,'decide')`, "loop:"+anyString(m["card_id"]), m["card_id"], f.human.ActorID, event["id"]); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var ask, item string
 	if err := db.QueryRow(`SELECT s.open_proposal_event_id,s.open_inbox_item_id FROM inbox_thread_state s JOIN events e ON e.id=s.open_proposal_event_id WHERE json_array_length(e.payload_json,'$.payload.watcher_recovery_members')=2`).Scan(&ask, &item); err != nil {

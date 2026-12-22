@@ -14,14 +14,15 @@ import (
 // RunWorkTrackingClocks shares cancellation and joins both maintenance workers.
 func RunWorkTrackingClocks(ctx context.Context, tracking *WorkTrackingClock) {
 	done := make(chan struct{})
-	go func() { defer close(done); RunWatcherHealthClock(ctx, tracking.Store) }()
+	go func() { defer close(done); RunWatcherHealthClock(ctx, tracking.Store, tracking.WorkspaceID) }()
 	tracking.Run(ctx)
 	<-done
 }
 
 // RunWatcherHealthClock runs bounded loop-health maintenance.
-func RunWatcherHealthClock(ctx context.Context, store *primitives.Store) {
+func RunWatcherHealthClock(ctx context.Context, store *primitives.Store, workspaceID string) {
 	cfg := primitives.DefaultWatcherHealthConfig()
+	cfg.WorkspaceID = workspaceID
 	cfg.AgentActivityWithin = watcherDuration("ANX_WATCHER_AGENT_ACTIVITY_WITHIN", cfg.AgentActivityWithin)
 	cfg.RepeatInitial = watcherDuration("ANX_WATCHER_REPEAT_INITIAL", cfg.RepeatInitial)
 	cfg.RepeatMax = max(cfg.RepeatInitial, watcherDuration("ANX_WATCHER_REPEAT_MAX", cfg.RepeatMax))
