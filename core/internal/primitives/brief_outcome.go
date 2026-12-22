@@ -11,6 +11,8 @@ const (
 	briefFYIScan   = 40
 	briefFYILimit  = 10
 	briefFYIWindow = 7 * 24 * time.Hour
+	// briefFYICandidates caps the index rows examined, stale or not.
+	briefFYICandidates = 200
 )
 
 // fillRewrites attaches the display principal of whoever rewrote an ask's
@@ -90,28 +92,35 @@ func trimSection[T any](rows []T, limit int) ([]T, bool) {
 // idx_brief_notes_fyi, joined to the reader's scoped cards and events so a
 // withheld card never appears. A repeat of the same headline on the same card
 // by the same author collapses into the newest, with a count: a daily digest
-// is one row that says how many times it arrived. Check watcher request
-// keys before applying the candidate cap, so a recovered
-// loop or an agent handoff clears its FYI without rewriting history.
+// is one row that says how many times it arrived. Current watcher request keys
+// are checked within a fixed candidate page, before the display scan cap, so a
+// recovered loop or an agent handoff clears its FYI without rewriting history.
 func (b *briefBuild) fyi() ([]map[string]any, bool, error) {
 	out := []map[string]any{}
 	if !b.reader.human() {
 		return out, false, nil
 	}
 	since := b.now.Add(-briefFYIWindow).Format(time.RFC3339)
-	rows, err := b.s.db.QueryContext(b.ctx, `SELECT n.event_id,n.author,n.ts,n.title,n.excerpt,c.id,COALESCE(c.handle,''),c.title,COALESCE(c.thread_id,''),COALESCE((SELECT json_extract(t.body_json,'$.pm_actor_id') FROM threads t WHERE t.id=c.thread_id),'')
- FROM brief_notes n INDEXED BY idx_brief_notes_fyi JOIN events e ON e.id=n.event_id JOIN cards c ON c.id=n.card_id
- WHERE n.kind='fyi' AND n.ts>=? AND COALESCE(e.trashed_at,'')='' AND COALESCE(c.trashed_at,'')='' AND
+	// A full page is reported as truncated even when every row in it is stale.
+	truncated := false
+	if err := b.s.db.QueryRowContext(b.ctx, `SELECT EXISTS(SELECT 1 FROM brief_notes INDEXED BY idx_brief_notes_fyi WHERE kind='fyi' AND ts>=? ORDER BY ts DESC LIMIT 1 OFFSET ?)`, since, briefFYICandidates).Scan(&truncated); err != nil {
+		return nil, false, err
+	}
+	rows, err := b.s.db.QueryContext(b.ctx, `WITH candidates AS MATERIALIZED (
+ SELECT event_id,card_id,author,ts,title,excerpt FROM brief_notes INDEXED BY idx_brief_notes_fyi WHERE kind='fyi' AND ts>=? ORDER BY ts DESC LIMIT ?)
+ SELECT n.event_id,n.author,n.ts,n.title,n.excerpt,c.id,COALESCE(c.handle,''),c.title,COALESCE(c.thread_id,''),COALESCE((SELECT json_extract(t.body_json,'$.pm_actor_id') FROM threads t WHERE t.id=c.thread_id),'')
+ FROM candidates n CROSS JOIN events e ON e.id=n.event_id CROSS JOIN cards c ON c.id=n.card_id
+ WHERE COALESCE(e.trashed_at,'')='' AND COALESCE(c.trashed_at,'')='' AND
  CASE WHEN e.actor_id='system' AND json_extract(e.payload_json,'$.payload.source')='watcher_health'
  THEN EXISTS(SELECT 1 FROM watcher_health w WHERE w.alarm_key='loop:'||c.id AND w.level<>'' AND json_extract(e.payload_json,'$.payload.request_key')=w.alarm_key||':'||w.episode||':'||(w.raise_count-1))
  ELSE 1 END
- ORDER BY n.ts DESC LIMIT ?`, since, briefFYIScan+1)
+ ORDER BY n.ts DESC LIMIT ?`, since, briefFYICandidates, briefFYIScan+1)
 	if err != nil {
 		return nil, false, err
 	}
 	defer rows.Close()
 	seen := map[string]map[string]any{}
-	scanned, truncated := 0, false
+	scanned := 0
 	for rows.Next() {
 		if scanned == briefFYIScan {
 			return out, true, nil

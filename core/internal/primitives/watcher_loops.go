@@ -366,7 +366,7 @@ func (s *Store) watcherTargets(ctx context.Context, tx *accessTx, owner string, 
 }
 
 // A posted mention is not proof of a queued wake. On the last agent's
-// retry, check the newest thread wake against this exact raise. If delivery
+// retry, look for this exact raise among the thread's newest 50 wakes. If delivery
 // cannot be confirmed, keep Watch visible for one backoff before retrying.
 func watcherNeedsFallback(ctx context.Context, tx *accessTx, a watcherAlarm, targets []watcherTarget, now time.Time) (bool, error) {
 	if a.Level != "decide" || a.Ask != "" {
@@ -384,10 +384,11 @@ func watcherNeedsFallback(ctx context.Context, tx *accessTx, a watcherAlarm, tar
 		return false, nil
 	}
 	var queued bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM watcher_health w JOIN events e ON e.id=(
- SELECT CASE WHEN target_actor_id=? AND status<>'failed' THEN trigger_event_id END FROM agent_wakeups WHERE thread_id=(SELECT thread_id FROM cards WHERE id=?) ORDER BY created_at DESC,wakeup_id DESC LIMIT 1)
- WHERE w.alarm_key=? AND e.actor_id='system' AND json_extract(e.payload_json,'$.payload.recipient_actor_id')=w.recipient
- AND json_extract(e.payload_json,'$.payload.request_key')=w.alarm_key||':'||w.episode||':'||(w.raise_count-1))`, a.Recipient, a.Card, a.Key).Scan(&queued)
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (
+ SELECT target_actor_id,status,trigger_event_id FROM agent_wakeups WHERE thread_id=(SELECT thread_id FROM cards WHERE id=?) ORDER BY created_at DESC,wakeup_id DESC LIMIT 50) r
+ JOIN events e ON e.id=r.trigger_event_id JOIN watcher_health w ON w.alarm_key=?
+ WHERE r.target_actor_id=? AND r.status<>'failed' AND e.actor_id='system' AND json_extract(e.payload_json,'$.payload.recipient_actor_id')=w.recipient
+ AND json_extract(e.payload_json,'$.payload.request_key')=w.alarm_key||':'||w.episode||':'||(w.raise_count-1))`, a.Card, a.Key, a.Recipient).Scan(&queued)
 	return !queued, err
 }
 

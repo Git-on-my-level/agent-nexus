@@ -189,6 +189,15 @@ func TestWatcherCurrentFYIBeforeLimit(t *testing.T) {
 	if err != nil || truncated || len(got) != 1 || !strings.Contains(workString(got[0]["title"]), "No reply needed.") {
 		t.Fatal(got, truncated, err)
 	}
+	// Past the candidate cap the read stops and says so.
+	for range briefFYICandidates {
+		if _, err := s.AppendEvent(ctx, "system", map[string]any{"type": "message_posted", "thread_id": thread, "refs": []string{"card:" + id}, "payload": map[string]any{"kind": "fyi", "source": "watcher_health", "request_key": "stale", "title": "Old", "text": "Old"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, truncated, err = b.fyi(); err != nil || !truncated || len(got) != 0 {
+		t.Fatal(got, truncated, err)
+	}
 }
 
 func TestWatcherRepairQueuedWakeKeepsAgent(t *testing.T) {
@@ -206,6 +215,10 @@ func TestWatcherRepairQueuedWakeKeepsAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := s.UpsertAgentWakeup(ctx, AgentWakeup{WakeupID: "watcher-wake", TargetActorID: "placer", TargetHandle: "placer", ThreadID: thread, TriggerEventID: event, Status: AgentWakeupStatusRequested}); err != nil {
+		t.Fatal(err)
+	}
+	// A newer wake for someone else on the thread does not hide this one.
+	if _, err := s.UpsertAgentWakeup(ctx, AgentWakeup{WakeupID: "other-wake", TargetActorID: "preferred", TargetHandle: "preferred", ThreadID: thread, TriggerEventID: "other", Status: AgentWakeupStatusRequested, CreatedAt: now.Add(time.Hour).Format(time.RFC3339)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.MaintainLoopHealth(ctx, now.Add(8*time.Minute), cfg); err != nil {
