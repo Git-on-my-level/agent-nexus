@@ -248,20 +248,32 @@ func testRulingWorkspaceNames(t *testing.T, secondaryScope string) {
 	}
 }
 
-func TestRulingsImportRejectsRetiredSupersessionBeforeWrites(t *testing.T) {
-	for _, status := range []string{"revoked", "spent"} {
+// Retired rows need no decision: they are never proposed, and an active row's
+// relation to one is dropped, so only the active row reaches the server.
+func TestRulingsImportSkipsRetiredRows(t *testing.T) {
+	for _, status := range []string{"revoked", "spent", "superseded", "historical"} {
 		t.Run(status, func(t *testing.T) {
-			entries := reviewImportEntries(2)
+			entries := reviewImportEntries(3)
 			entries[1].Status, entries[1].Supersedes = status, []string{entries[0].ID}
-			testRulingImportWithCount(t, entries, nil, 2, 0, "cannot supersede another ruling")
+			if status == "superseded" {
+				entries[1].Supersedes, entries[1].SupersededBy = []string{}, entries[2].ID
+			}
+			entries[2].Supersedes = []string{entries[1].ID}
+			testRulingImportWithCount(t, entries, []string{"--decision", "event:ask-1"}, 0, 2, `"skipped": [
+      "`+entries[1].ID)
 		})
 	}
 }
 
+func TestRulingsImportRequiresOneAnsweredAsk(t *testing.T) {
+	testRulingImportWithCount(t, reviewImportEntries(2), nil, 2, 0, "is required: run --dry-run")
+	testRulingImportWithCount(t, reviewImportEntries(2), []string{"--dry-run", "--decision", "event:ask-1"}, 2, 0, "cannot be combined with --dry-run")
+}
+
 func TestRulingsImportEntryLimit(t *testing.T) {
 	entries := reviewImportEntries(1001)
-	testRulingImportWithCount(t, entries, nil, 2, 0, "exceeding --max-entries 1000")
-	testRulingImportWithCount(t, entries, []string{"--max-entries", "1001"}, 0, 1001, `"submitted": 1001`)
+	testRulingImportWithCount(t, entries, []string{"--decision", "event:ask-1"}, 2, 0, "exceeding --max-entries 1000")
+	testRulingImportWithCount(t, entries, []string{"--max-entries", "1001", "--decision", "event:ask-1"}, 0, 1001, `"submitted": 1001`)
 }
 
 func reviewImportEntries(n int) []rulingIndexEntry {
@@ -280,9 +292,11 @@ func testRulingImportWithCount(t *testing.T, entries []rulingIndexEntry, flags [
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		if r.Method == http.MethodPost {
-			writes.Add(1)
+			if r.URL.Path == "/rulings/propose" {
+				writes.Add(1)
+			}
 			w.WriteHeader(http.StatusCreated)
-			_, _ = fmt.Fprint(w, `{"ruling":{"status":"proposed"}}`)
+			_, _ = fmt.Fprint(w, `{"ruling":{"status":"active"}}`)
 			return
 		}
 		_, _ = fmt.Fprint(w, `{"rulings":[],"source_revision":"fixture"}`)

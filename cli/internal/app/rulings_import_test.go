@@ -37,7 +37,7 @@ func TestRulingsImportV2PreservesMetadataAndRoutes(t *testing.T) {
 		{Kind: "independent", ID: "R-20251231-01"},
 	}
 	file := writeRulingImportIndex(t, root, 2, entries)
-	args := []string{"--as", "reviewer", "--json", "rulings", "import", "--file", file}
+	args := []string{"--as", "reviewer", "--json", "rulings", "import", "--file", file, "--decision", "event:ask-1"}
 	code, stdout, stderr := runRulingCLI(t, home, root, account.URL, nil, args...)
 	if code != 0 || len(accountWrites) != 1 || len(workspaceWrites) != 1 || !strings.Contains(stdout, `"submitted": 2`) {
 		t.Fatalf("import exit=%d, account writes=%d, workspace writes=%d, stdout=%s, stderr=%s", code, len(accountWrites), len(workspaceWrites), stdout, stderr)
@@ -99,7 +99,7 @@ func TestRulingsImportV2RejectsInvalidRowsBeforeAnyRequest(t *testing.T) {
 			last := &entries[len(entries)-1]
 			tc.change(last)
 			file := writeRulingImportIndex(t, root, 2, entries)
-			for _, flags := range [][]string{nil, {"--dry-run"}} {
+			for _, flags := range [][]string{{"--decision", "event:ask-1"}, {"--dry-run"}} {
 				code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, append([]string{"rulings", "import", "--file", file}, flags...)...)
 				if code != 2 || requests.Load() != 0 || !strings.Contains(stderr, tc.message) || !strings.Contains(stderr, last.ID) {
 					t.Fatalf("exit=%d requests=%d stderr=%s", code, requests.Load(), stderr)
@@ -130,7 +130,7 @@ func TestRulingsImportV2ChecksNamesWithinTheirScope(t *testing.T) {
 			entries[0].Aliases, entries[1].Aliases = []string{"Legacy 8"}, []string{"Legacy 8"}
 			entries[0].Scope, entries[1].Scope = tc.firstScope, tc.secondScope
 			file := writeRulingImportIndex(t, root, 2, entries)
-			code, _, stderr := runRulingCLI(t, home, root, primary.URL, nil, "--as", "reviewer", "rulings", "import", "--file", file)
+			code, _, stderr := runRulingCLI(t, home, root, primary.URL, nil, "--as", "reviewer", "rulings", "import", "--file", file, "--decision", "event:ask-1")
 			if code != tc.wantCode {
 				t.Fatalf("exit=%d, want %d, stderr=%s", code, tc.wantCode, stderr)
 			}
@@ -151,7 +151,7 @@ func TestRulingsImportV1WarnsAboutDefaults(t *testing.T) {
 	entries := reviewImportEntries(2)
 	entries[1].Supersedes = []string{entries[0].ID}
 	file := writeRulingImportIndex(t, root, 1, entries)
-	code, stdout, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "import", "--file", file)
+	code, stdout, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "import", "--file", file, "--decision", "event:ask-1")
 	if code != 0 || len(writes) != 2 {
 		t.Fatalf("exit=%d writes=%d stdout=%s stderr=%s", code, len(writes), stdout, stderr)
 	}
@@ -183,7 +183,7 @@ func TestRulingsImportV2RejectsLegacyTargetBeforeSubmitting(t *testing.T) {
 	entries := rulingImportV2Entries(2)
 	entries[1].Scope = "workspace:legacy"
 	file := writeRulingImportIndex(t, root, 2, entries)
-	for _, flags := range [][]string{nil, {"--dry-run"}} {
+	for _, flags := range [][]string{{"--decision", "event:ask-1"}, {"--dry-run"}} {
 		args := append([]string{"--as", "reviewer", "rulings", "import", "--file", file}, flags...)
 		code, _, stderr := runRulingCLI(t, home, root, primary.URL, nil, args...)
 		if code != 2 || len(primaryWrites) != 0 || !strings.Contains(stderr, "rulings_index_unavailable") || !strings.Contains(stderr, entries[1].ID) {
@@ -305,7 +305,13 @@ func rulingImportServer(t *testing.T, token string, existing ...map[string]any) 
 			writes <- proposal
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{"ruling": proposal})
+		case "/rulings/withdraw":
+			_ = json.NewEncoder(w).Encode(map[string]any{"withdrawn": []string{}})
 		default:
+			if id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/rulings/"), "/confirm"); ok && r.Method == http.MethodPost {
+				_ = json.NewEncoder(w).Encode(map[string]any{"ruling": map[string]any{"ruling_id": id, "kind": "operating", "status": "active"}})
+				return
+			}
 			t.Errorf("unexpected request: %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -327,11 +333,12 @@ func TestRulingsImportV2ResolvesTargetsInDestination(t *testing.T) {
 		{name: "local superseder", projectedIn: "team", superseder: true},
 		{name: "later superseder", superseder: true, targetPlanned: true},
 		{name: "relation missing", relation: true, wantCode: 2},
-		{name: "superseder missing", superseder: true, wantCode: 2},
+		// A superseded row is retired: it is skipped, so its superseder is never resolved.
+		{name: "superseder missing", superseder: true},
 		{name: "relation in foreign projection", projectedIn: "primary", relation: true, wantCode: 2},
-		{name: "superseder in foreign projection", projectedIn: "primary", superseder: true, wantCode: 2},
+		{name: "superseder in foreign projection", projectedIn: "primary", superseder: true},
 		{name: "relation in foreign index row", relation: true, targetPlanned: true, wantCode: 2},
-		{name: "superseder in foreign index row", superseder: true, targetPlanned: true, wantCode: 2},
+		{name: "superseder in foreign index row", superseder: true, targetPlanned: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, root := t.TempDir(), t.TempDir()
@@ -360,13 +367,13 @@ func TestRulingsImportV2ResolvesTargetsInDestination(t *testing.T) {
 				entries[1].Status, entries[1].SupersededBy = "superseded", target
 			}
 			file := writeRulingImportIndex(t, root, 2, entries)
-			for _, flags := range [][]string{{"--dry-run"}, nil} {
+			for _, flags := range [][]string{{"--dry-run"}, {"--decision", "event:ask-1"}} {
 				args := append([]string{"--as", "reviewer", "rulings", "import", "--file", file}, flags...)
 				code, _, stderr := runRulingCLI(t, home, root, primary.URL, nil, args...)
 				if code != tc.wantCode {
 					t.Fatalf("flags=%v exit=%d want=%d stderr=%s", flags, code, tc.wantCode, stderr)
 				}
-				if len(flags) != 0 || code != 0 {
+				if flags[0] == "--dry-run" || code != 0 {
 					if len(primaryWrites)+len(teamWrites) != 0 {
 						t.Fatal("preflight submitted a proposal")
 					}
@@ -375,8 +382,14 @@ func TestRulingsImportV2ResolvesTargetsInDestination(t *testing.T) {
 					t.Fatalf("error omitted target or destination: %s", stderr)
 				}
 			}
-			if tc.wantCode == 0 && len(primaryWrites)+len(teamWrites) != len(entries) {
-				t.Fatal("accepted import did not submit every row")
+			active := 0
+			for _, entry := range entries {
+				if entry.Status == "active" {
+					active++
+				}
+			}
+			if tc.wantCode == 0 && len(primaryWrites)+len(teamWrites) != active {
+				t.Fatal("accepted import did not submit every active row")
 			}
 		})
 	}
@@ -400,7 +413,7 @@ func TestRulingsImportV2AccountNamesCheckEveryEnrolledWorkspace(t *testing.T) {
 			other, otherWrites := rulingImportServer(t, "workspace-token", row)
 			seedRulingEnrollment(t, home, "other", other.URL)
 			file := writeRulingImportIndex(t, root, 2, entries)
-			for _, flags := range [][]string{{"--dry-run"}, nil} {
+			for _, flags := range [][]string{{"--dry-run"}, {"--decision", "event:ask-1"}} {
 				args := append([]string{"--as", "reviewer", "rulings", "import", "--file", file}, flags...)
 				code, _, stderr := runRulingCLI(t, home, root, primary.URL, nil, args...)
 				if code != 4 || len(primaryWrites)+len(otherWrites) != 0 || !strings.Contains(stderr, name) || !strings.Contains(stderr, other.URL) {
@@ -422,14 +435,14 @@ func TestRulingsImportDeduplicatesProjectionWarnings(t *testing.T) {
 	entries := rulingImportV2Entries(2)
 	entries[1].Scope = "workspace:team"
 	file := writeRulingImportIndex(t, root, 2, entries)
-	for _, flags := range [][]string{{"--dry-run"}, nil} {
+	for _, flags := range [][]string{{"--dry-run"}, {"--decision", "event:ask-1"}} {
 		args := append([]string{"--as", "reviewer", "rulings", "import", "--file", file}, flags...)
 		code, stdout, stderr := runRulingCLI(t, home, root, primary.URL, nil, args...)
 		if code != 0 || strings.Count(stdout, "warning code=rulings_projection_unavailable") != 1 ||
 			strings.Count(stdout, "warning code=ruling_name_collision") != 1 {
 			t.Fatalf("flags=%v exit=%d stdout=%s stderr=%s", flags, code, stdout, stderr)
 		}
-		if len(flags) > 0 && len(primaryWrites)+len(teamWrites) != 0 {
+		if flags[0] == "--dry-run" && len(primaryWrites)+len(teamWrites) != 0 {
 			t.Fatal("dry-run submitted proposals")
 		}
 	}
@@ -466,7 +479,7 @@ func TestRulingsImportDryRunSkipsEnabledScheduledMaintenance(t *testing.T) {
 		t.Fatalf("dry-run changed state: prefs=%+v refreshes=%d writes=%d err=%v", stored, refreshes, len(writes), err)
 	}
 
-	if code := a.Run(args); code != 0 {
+	if code := a.Run(append(args, "--decision", "event:ask-1")); code != 0 {
 		t.Fatalf("import exit=%d stdout=%s stderr=%v", code, stdout, a.Stderr)
 	}
 	if _, err := os.Stat(lock); err != nil {
