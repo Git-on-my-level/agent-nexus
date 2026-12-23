@@ -211,9 +211,11 @@ rows are imported; spent, superseded, revoked and historical rows need no
 decision and are skipped. `--dry-run` prints each active row's `content_digest`
 and a `confirm_ask` text: file it as one `anx ask` with the proposals
 `Confirm all` and `Hold`, then rerun with `--decision event:<ask-id>` once the
-human answers. The import proposes and confirms the active rows on that
-answer; if a confirmation is refused, it withdraws this run's unconfirmed
-proposals.
+human answers. The import proposes the active rows not yet in the workspace
+and confirms every row on that answer. One ask covers one workspace, so split
+an index whose rows target several. If a confirmation is refused, the import
+withdraws this run's unconfirmed proposals and names any it could not
+withdraw.
 
 Both versions use a non-empty `generated_from` array and a `rulings` array.
 Each row includes `id`, `date` matching the ID, `aliases` (which can be empty),

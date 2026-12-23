@@ -65,7 +65,8 @@ func TestRulingsImportDryRunWritesOneConfirmAsk(t *testing.T) {
 }
 
 // A refused confirmation leaves no proposal behind as its own Decide card:
-// the rulings confirmed before it stay, the rest of this run is withdrawn.
+// the rulings confirmed before it stay, the rest of this run is withdrawn one
+// at a time, and one that cannot be withdrawn is named in the error.
 func TestRulingsImportWithdrawsUnconfirmedProposalsOnRefusal(t *testing.T) {
 	entries := reviewImportEntries(3)
 	var mu sync.Mutex
@@ -83,6 +84,11 @@ func TestRulingsImportWithdrawsUnconfirmedProposalsOnRefusal(t *testing.T) {
 				IDs []string `json:"ruling_ids"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
+			if slices.Equal(body.IDs, []string{entries[2].ID}) {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = fmt.Fprint(w, `{"error":{"code":"conflict","message":"an active ruling refers to it"}}`)
+				return
+			}
 			mu.Lock()
 			withdrawn = append(withdrawn, body.IDs...)
 			mu.Unlock()
@@ -99,10 +105,48 @@ func TestRulingsImportWithdrawsUnconfirmedProposalsOnRefusal(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
 	file := writeRulingImportIndex(t, root, 1, entries)
 	code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "import", "--file", file, "--decision", "event:ask-1")
-	if code == 0 || !strings.Contains(stderr, "after 1 confirmation") {
+	if code == 0 || !strings.Contains(stderr, "after 1 confirmation") || !strings.Contains(stderr, "could not withdraw "+entries[2].ID) {
 		t.Fatalf("exit=%d stderr=%s", code, stderr)
 	}
-	if want := []string{entries[1].ID, entries[2].ID}; !slices.Equal(withdrawn, want) {
+	if want := []string{entries[1].ID}; !slices.Equal(withdrawn, want) {
 		t.Fatalf("withdrawn = %v, want %v", withdrawn, want)
+	}
+}
+
+// A rerun confirms rows an earlier run already proposed instead of proposing
+// them again; proposal keys are scoped to the projection revision, so a row a
+// failed run withdrew is proposed anew rather than replaying its old receipt.
+func TestRulingsImportRerunConfirmsExistingRows(t *testing.T) {
+	entries := reviewImportEntries(2)
+	var mu sync.Mutex
+	var proposed, confirmed []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path := r.URL.Path; {
+		case path == "/rulings":
+			_, _ = fmt.Fprintf(w, `{"rulings":[{"ruling_id":%q,"kind":"operating","status":"proposed","scope":"account"}],"source_revision":"rev-2"}`, entries[0].ID)
+		case path == "/rulings/propose":
+			var body rulingWrite
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			proposed = append(proposed, body.ID)
+			mu.Unlock()
+			w.WriteHeader(http.StatusCreated)
+			_, _ = fmt.Fprint(w, `{"ruling":{"status":"proposed"}}`)
+		default:
+			id, _ := strings.CutSuffix(strings.TrimPrefix(path, "/rulings/"), "/confirm")
+			mu.Lock()
+			confirmed = append(confirmed, id)
+			mu.Unlock()
+			_, _ = fmt.Fprintf(w, `{"ruling":{"ruling_id":%q,"status":"active"}}`, id)
+		}
+	}))
+	defer server.Close()
+	home, root := t.TempDir(), t.TempDir()
+	file := writeRulingImportIndex(t, root, 1, entries)
+	if code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "import", "--file", file, "--decision", "event:ask-1"); code != 0 {
+		t.Fatalf("exit=%d stderr=%s", code, stderr)
+	}
+	if !slices.Equal(proposed, []string{entries[1].ID}) || !slices.Equal(confirmed, []string{entries[0].ID, entries[1].ID}) {
+		t.Fatalf("proposed=%v confirmed=%v", proposed, confirmed)
 	}
 }

@@ -36,11 +36,23 @@ func TestRulingsImportV2PreservesMetadataAndRoutes(t *testing.T) {
 		{Kind: "amends", ID: "R-20251230-01"},
 		{Kind: "independent", ID: "R-20251231-01"},
 	}
-	file := writeRulingImportIndex(t, root, 2, entries)
-	args := []string{"--as", "reviewer", "--json", "rulings", "import", "--file", file, "--decision", "event:ask-1"}
-	code, stdout, stderr := runRulingCLI(t, home, root, account.URL, nil, args...)
-	if code != 0 || len(accountWrites) != 1 || len(workspaceWrites) != 1 || !strings.Contains(stdout, `"submitted": 2`) {
-		t.Fatalf("import exit=%d, account writes=%d, workspace writes=%d, stdout=%s, stderr=%s", code, len(accountWrites), len(workspaceWrites), stdout, stderr)
+	// One answered ask lives in one workspace: a mixed index is refused before any write.
+	mixed := writeRulingImportIndex(t, root, 2, entries)
+	code, _, stderr := runRulingCLI(t, home, root, account.URL, nil, "--as", "reviewer", "rulings", "import", "--file", mixed, "--decision", "event:ask-1")
+	if code != 2 || len(accountWrites)+len(workspaceWrites) != 0 || !strings.Contains(stderr, "rulings_import_multiple_workspaces") {
+		t.Fatalf("mixed import exit=%d writes=%d/%d stderr=%s", code, len(accountWrites), len(workspaceWrites), stderr)
+	}
+	run := func(entry rulingIndexEntry) (int, string, string) {
+		file := writeRulingImportIndex(t, t.TempDir(), 2, []rulingIndexEntry{entry})
+		return runRulingCLI(t, home, root, account.URL, nil, "--as", "reviewer", "--json", "rulings", "import", "--file", file, "--decision", "event:ask-1")
+	}
+	for _, entry := range entries {
+		if code, stdout, stderr := run(entry); code != 0 || !strings.Contains(stdout, `"submitted": 1`) {
+			t.Fatalf("import %s exit=%d stdout=%s stderr=%s", entry.ID, code, stdout, stderr)
+		}
+	}
+	if len(accountWrites) != 1 || len(workspaceWrites) != 1 {
+		t.Fatalf("account writes=%d, workspace writes=%d", len(accountWrites), len(workspaceWrites))
 	}
 	gotWorkspace, gotAccount := <-workspaceWrites, <-accountWrites
 	if gotWorkspace.RequestKey == "" || gotAccount.RequestKey == "" {
@@ -60,9 +72,13 @@ func TestRulingsImportV2PreservesMetadataAndRoutes(t *testing.T) {
 		t.Fatalf("workspace proposal = %+v, want %+v\naccount proposal = %+v, want %+v", gotWorkspace, wantWorkspace, gotAccount, wantAccount)
 	}
 
-	code, _, stderr = runRulingCLI(t, home, root, account.URL, nil, args...)
-	if code != 0 || len(workspaceWrites) != 1 || len(accountWrites) != 1 {
-		t.Fatalf("retry exit=%d, stderr=%s", code, stderr)
+	for _, entry := range entries {
+		if code, _, stderr := run(entry); code != 0 {
+			t.Fatalf("retry %s exit=%d, stderr=%s", entry.ID, code, stderr)
+		}
+	}
+	if len(workspaceWrites) != 1 || len(accountWrites) != 1 {
+		t.Fatal("retry did not propose again")
 	}
 	if (<-workspaceWrites).RequestKey != gotWorkspace.RequestKey || (<-accountWrites).RequestKey != gotAccount.RequestKey {
 		t.Fatal("import retry changed the idempotency keys")
@@ -130,15 +146,13 @@ func TestRulingsImportV2ChecksNamesWithinTheirScope(t *testing.T) {
 			entries[0].Aliases, entries[1].Aliases = []string{"Legacy 8"}, []string{"Legacy 8"}
 			entries[0].Scope, entries[1].Scope = tc.firstScope, tc.secondScope
 			file := writeRulingImportIndex(t, root, 2, entries)
-			code, _, stderr := runRulingCLI(t, home, root, primary.URL, nil, "--as", "reviewer", "rulings", "import", "--file", file, "--decision", "event:ask-1")
+			code, _, stderr := runRulingCLI(t, home, root, primary.URL, nil, "--as", "reviewer", "rulings", "import", "--file", file, "--dry-run")
 			if code != tc.wantCode {
 				t.Fatalf("exit=%d, want %d, stderr=%s", code, tc.wantCode, stderr)
 			}
-			if code == 0 {
-				if len(primaryWrites) != 1 || len(secondaryWrites) != 1 {
-					t.Fatal("expected one proposal per workspace")
-				}
-			} else if len(primaryWrites) != 0 || len(secondaryWrites) != 0 || !strings.Contains(stderr, "duplicate ruling ID or alias") {
+			if len(primaryWrites)+len(secondaryWrites) != 0 {
+				t.Fatal("dry-run submitted a proposal")
+			} else if code != 0 && !strings.Contains(stderr, "duplicate ruling ID or alias") {
 				t.Fatalf("duplicate should fail before any submission: %s", stderr)
 			}
 		})
@@ -367,7 +381,7 @@ func TestRulingsImportV2ResolvesTargetsInDestination(t *testing.T) {
 				entries[1].Status, entries[1].SupersededBy = "superseded", target
 			}
 			file := writeRulingImportIndex(t, root, 2, entries)
-			for _, flags := range [][]string{{"--dry-run"}, {"--decision", "event:ask-1"}} {
+			for _, flags := range [][]string{{"--dry-run"}} {
 				args := append([]string{"--as", "reviewer", "rulings", "import", "--file", file}, flags...)
 				code, _, stderr := runRulingCLI(t, home, root, primary.URL, nil, args...)
 				if code != tc.wantCode {
@@ -381,15 +395,6 @@ func TestRulingsImportV2ResolvesTargetsInDestination(t *testing.T) {
 				if code != 0 && (!strings.Contains(stderr, target) || !strings.Contains(stderr, team.URL)) {
 					t.Fatalf("error omitted target or destination: %s", stderr)
 				}
-			}
-			active := 0
-			for _, entry := range entries {
-				if entry.Status == "active" {
-					active++
-				}
-			}
-			if tc.wantCode == 0 && len(primaryWrites)+len(teamWrites) != active {
-				t.Fatal("accepted import did not submit every active row")
 			}
 		})
 	}
@@ -435,7 +440,7 @@ func TestRulingsImportDeduplicatesProjectionWarnings(t *testing.T) {
 	entries := rulingImportV2Entries(2)
 	entries[1].Scope = "workspace:team"
 	file := writeRulingImportIndex(t, root, 2, entries)
-	for _, flags := range [][]string{{"--dry-run"}, {"--decision", "event:ask-1"}} {
+	for _, flags := range [][]string{{"--dry-run"}} {
 		args := append([]string{"--as", "reviewer", "rulings", "import", "--file", file}, flags...)
 		code, stdout, stderr := runRulingCLI(t, home, root, primary.URL, nil, args...)
 		if code != 0 || strings.Count(stdout, "warning code=rulings_projection_unavailable") != 1 ||
