@@ -317,7 +317,7 @@ This reference is bundled with the CLI. Print the full document with `anx meta d
 - `rulings propose` (local-helper): Send an operating ruling for human confirmation in Decide.
 - `rulings withdraw` (local-helper): Withdraw unconfirmed proposals and free their names. Agents withdraw their own; the workspace ops agent may withdraw another agent's proposal with --superseded-by and --reason. Humans may withdraw any. A ruling still related to one in the set fails the request, so withdraw related proposals together.
 - `rulings confirm` (local-helper): Confirm proposals on a human's answered ask. The ask must list each ruling's content_digest (see rulings show --json) and must not be revised; the human must answer exactly Confirm all or Confirm <id>. A human can use --mode shadow to observe matches or --mode live to apply effects allowed by workspace policy.
-- `rulings import` (local-helper): Import a rulings index as proposals for human review in Decide.
+- `rulings import` (local-helper): Import a rulings index as one human confirmation in Decide, never one card per ruling.
 - `policy` (local-helper): Read, initialize, edit or propose a workspace ask policy.
 - `policy show` (local-helper): Read active policy, pending proposals and effective lint levels.
 - `policy init` (local-helper): Initialize an ask policy as a human.
@@ -10678,12 +10678,12 @@ Ask first: anx ask listing each content_digest with proposals Confirm all and Ho
 
 ## `rulings import`
 
-Import a rulings index as proposals for human review in Decide.
+Import a rulings index as one human confirmation in Decide, never one card per ruling.
 
 ```text
-anx rulings import --file index.json [--max-entries <count>] [--dry-run]
-Import a rulings index as proposals for human review in Decide.
-Version 2 adds required scope (account or workspace:<alias>), topic, body and source_quote to each generated index row. Account rows go to the selected workspace. Supply relationships in relations as {kind, ruling_id} objects. Each legacy supersedes target needs a matching typed relation. Version 1 retains heading-based defaults and emits a warning. --dry-run runs the same live projection checks, then shows counts and up to three rows per workspace without submitting proposals.
+anx rulings import --file index.json --dry-run, then anx rulings import --file index.json --decision event:<ask-id>
+Import a rulings index as one human confirmation in Decide, never one card per ruling.
+Only active rows are imported: spent, superseded, revoked and historical rows need no decision, so they are skipped and a relation that names only them is dropped. --dry-run validates against live projections and prints, per destination workspace, each active row's content_digest and a confirm_ask text. File that text as one anx ask with proposals Confirm all and Hold, anx await it, then rerun with --decision: the import proposes the active rows not yet in the workspace and confirms every row on that answer. One ask covers one workspace, so a --decision import whose rows target several workspaces is refused; split the index. If a confirmation is refused, the rows confirmed so far stay, the rest of this run's proposals are withdrawn together, or named if core refuses that. One ask covers at most 200 active rulings. Version 2 adds required scope (account or workspace:<alias>), topic, body and source_quote to each generated index row. Account rows go to the selected workspace. Supply relationships in relations as {kind, ruling_id} objects. Each legacy supersedes target needs a matching typed relation. Version 1 retains heading-based defaults and emits a warning.
 ```
 
 ## `policy`

@@ -169,6 +169,9 @@ func TestRulingsImportReusesKeysAndPreservesIndex(t *testing.T) {
 			posts = append(posts, req)
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{"ruling": map[string]any{"id": req.ID, "status": "proposed"}})
+		default:
+			id, _ := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/rulings/"), "/confirm")
+			_ = json.NewEncoder(w).Encode(map[string]any{"ruling": map[string]any{"ruling_id": id, "status": "active"}})
 		}
 	}))
 	defer server.Close()
@@ -178,11 +181,12 @@ func TestRulingsImportReusesKeysAndPreservesIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		if code, out, stderr := runRulingCLI(t, home, cwd, server.URL, nil, "--json", "rulings", "import", "--file", indexFile); code != 0 || !strings.Contains(out, `"submitted": 4`) {
+		if code, out, stderr := runRulingCLI(t, home, cwd, server.URL, nil, "--json", "rulings", "import", "--file", indexFile, "--decision", "event:ask-1"); code != 0 || !strings.Contains(out, `"submitted": 1`) {
 			t.Fatalf("import exit=%d output=%q error=%q", code, out, stderr)
 		}
 	}
-	if len(posts) != 8 || !reflect.DeepEqual(posts[:4], posts[4:]) || posts[0].RequestKey == "" || posts[0].StatusHint != "spent" || posts[1].SupersededByHint != posts[3].ID || len(posts[3].Relations) != 2 || !reflect.DeepEqual(posts[3].Aliases, []string{"R41"}) {
+	// Only the active row is proposed; its supersedes relations named retired rows and are dropped.
+	if len(posts) != 2 || !reflect.DeepEqual(posts[0], posts[1]) || posts[0].RequestKey == "" || posts[0].ID != "R-20261126-08" || posts[0].StatusHint != "active" || len(posts[0].Relations) != 0 || !reflect.DeepEqual(posts[0].Aliases, []string{"R41"}) {
 		t.Fatalf("incorrect import: %+v", posts)
 	}
 	_, err = decodeRulingIndex(bytes.Replace(rulingFixture(t, "index.json"), []byte(`["R41"]`), []byte(`["R17"]`), 1), defaultRulingImportMax)

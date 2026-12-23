@@ -2,8 +2,13 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -38,6 +43,12 @@ type rulingIndexEntry struct {
 }
 
 const defaultRulingImportMax = 1000
+
+// maxRulingImportPerAsk matches core's withdraw request limit.
+const maxRulingImportPerAsk = 200
+
+// An import reaches Decide as one ask, never one card per ruling.
+const rulingImportDecisionRequired = "--decision event:<ask-id> is required: run --dry-run, file its confirm_ask as one anx ask with proposals Confirm all and Hold, and rerun with --decision once the human answers"
 
 func rulingImportV1Warning() output.Warning {
 	return output.Warning{
@@ -123,16 +134,59 @@ type rulingImportRow struct {
 	workspace string
 }
 
-func (index rulingIndex) importRows() ([]rulingImportRow, error) {
-	rows := make([]rulingImportRow, 0, len(index.Rulings))
+// importRows returns the active rows to import and the IDs of retired rows.
+// A spent, superseded, revoked or historical ruling needs no decision, so it
+// never becomes a proposal; relations that point only at it are dropped.
+func (index rulingIndex) importRows() ([]rulingImportRow, []string, error) {
+	retired := map[string]bool{}
+	var skipped []string
 	for _, r := range index.Rulings {
+		if r.Status != "active" {
+			retired[r.ID] = true
+			skipped = append(skipped, r.ID)
+		}
+	}
+	rows := make([]rulingImportRow, 0, len(index.Rulings)-len(skipped))
+	for _, r := range index.Rulings {
+		if retired[r.ID] {
+			continue
+		}
+		r.Supersedes = slices.DeleteFunc(slices.Clone(r.Supersedes), func(id string) bool { return retired[id] })
+		r.Relations = slices.DeleteFunc(slices.Clone(r.Relations), func(rel rulingRelation) bool { return retired[rel.ID] })
 		row, err := r.importRow(index.SchemaVersion)
 		if err != nil {
-			return nil, fmt.Errorf("ruling %s: %w", r.ID, err)
+			return nil, nil, fmt.Errorf("ruling %s: %w", r.ID, err)
 		}
 		rows = append(rows, row)
 	}
-	return rows, nil
+	return rows, skipped, nil
+}
+
+// rulingContentDigest mirrors core's OperatingRuling.ContentDigest for an
+// imported proposal (no matcher), so one ask can list every digest before
+// any proposal exists. Core checks the digest again on confirm.
+func rulingContentDigest(p rulingProposal) string {
+	aliases := p.Aliases
+	if aliases == nil {
+		aliases = []string{}
+	}
+	relations := p.Relations
+	if relations == nil {
+		relations = []rulingRelation{}
+	}
+	raw, _ := json.Marshal([]any{p.Scope, p.Topic, p.Title, p.Body, p.Quote, p.Source, aliases, relations, p.StatusHint, p.SupersededByHint})
+	sum := sha256.Sum256(raw)
+	return p.ID + "@" + hex.EncodeToString(sum[:8])
+}
+
+// rulingImportAsk is the one confirmation ask that covers a whole import.
+func rulingImportAsk(rows []rulingImportRow) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Confirm %d imported operating ruling(s)? Each line is a ruling's content digest and title; answer Confirm all or Hold.\n", len(rows))
+	for _, row := range rows {
+		fmt.Fprintf(&b, "- %s %s\n", rulingContentDigest(row.proposal), row.proposal.Title)
+	}
+	return b.String()
 }
 
 func (r rulingIndexEntry) importRow(version int) (rulingImportRow, error) {
@@ -166,9 +220,6 @@ func (r rulingIndexEntry) importRow(version int) (rulingImportRow, error) {
 	for _, rel := range req.Relations {
 		if rel.Kind != "supersedes" {
 			continue
-		}
-		if r.Status == "revoked" || r.Status == "spent" {
-			return rulingImportRow{}, fmt.Errorf("retired ruling cannot supersede another ruling")
 		}
 		supersedes[rel.ID] = true
 	}
@@ -265,7 +316,7 @@ func distinctRulingImportWarnings(warnings []output.Warning) []output.Warning {
 	return distinct
 }
 
-func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path string, maxEntries int, dryRun bool) (*commandResult, error) {
+func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path string, maxEntries int, dryRun bool, decision string) (*commandResult, error) {
 	raw, err := a.readRulingInput(path, rulingProjectionSize)
 	if err != nil {
 		return nil, err
@@ -274,7 +325,7 @@ func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path strin
 	if err != nil {
 		return nil, errnorm.Usage("invalid_rulings_index", err.Error())
 	}
-	rows, err := index.importRows()
+	rows, skipped, err := index.importRows()
 	if err != nil {
 		return nil, errnorm.Usage("invalid_rulings_index", err.Error())
 	}
@@ -330,26 +381,108 @@ func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path strin
 		}
 	}
 	warnings = distinctRulingImportWarnings(warnings)
-	if dryRun {
-		return previewRulingImport(rows, warnings), nil
-	}
-	result := []any{}
+	// One ask covers at most 200 active rulings per workspace: core withdraws at
+	// most 200 proposals in one request, and a failed run withdraws them together.
+	perWorkspace := map[string]int{}
 	for _, row := range rows {
-		sent, err := a.sendRulingProposal(ctx, workspaces.configs[row.workspace], "rulings import", row.proposal, "")
-		if err != nil {
-			return nil, fmt.Errorf("import %s after %d successful submissions (safe to retry the same index with the same workspace selection): %w", row.proposal.ID, len(result), err)
+		if perWorkspace[row.workspace]++; perWorkspace[row.workspace] > maxRulingImportPerAsk {
+			return nil, errnorm.Usage("rulings_import_too_many", fmt.Sprintf("one confirmation ask covers at most %d active rulings per workspace; split the index", maxRulingImportPerAsk))
 		}
-		result = append(result, sent)
 	}
-	return &commandResult{Data: map[string]any{"rulings": result, "submitted": len(result)}, Warnings: warnings}, nil
+	if dryRun {
+		return previewRulingImport(rows, skipped, warnings), nil
+	}
+	if len(rows) == 0 {
+		return &commandResult{Data: map[string]any{"rulings": []any{}, "submitted": 0, "skipped": skipped}, Warnings: warnings}, nil
+	}
+	// One answered ask lives in one workspace, and core reads it there.
+	base := rows[0].workspace
+	for _, row := range rows {
+		if row.workspace != base {
+			return nil, errnorm.Usage("rulings_import_multiple_workspaces", "one confirmation ask covers one workspace: split the index so each import targets a single workspace")
+		}
+	}
+	cfgBase := workspaces.configs[base]
+	revision, existing := "", map[string]bool{}
+	for _, projection := range projections {
+		if projection.BaseURL == base {
+			revision = projection.Revision
+			for _, ruling := range projection.Rulings {
+				existing[anyString(ruling["ruling_id"])] = true
+			}
+		}
+	}
+	// Propose the rows not yet in the workspace, then confirm every row on the
+	// one answered ask; core checks each digest. A row an earlier run already
+	// proposed or confirmed is only confirmed. The request key is scoped to the
+	// projection revision, so a row withdrawn by a failed run is proposed anew.
+	ids, proposed := []string{}, []string{}
+	for _, row := range rows {
+		ids = append(ids, row.proposal.ID)
+		if existing[row.proposal.ID] {
+			continue
+		}
+		if _, err := a.sendRulingProposal(ctx, cfgBase, "rulings import", row.proposal, revision); err != nil {
+			return nil, a.rollbackImport(ctx, cfgBase, revision, proposed, nil, "import "+row.proposal.ID, err)
+		}
+		proposed = append(proposed, row.proposal.ID)
+	}
+	result, _, err := a.confirmRulingIDs(ctx, cfgBase, ids, decision)
+	if err != nil {
+		context := fmt.Sprintf("confirm imported rulings after %d confirmation(s) (the ask must list every content digest from --dry-run and be answered Confirm all)", len(result))
+		return nil, a.rollbackImport(ctx, cfgBase, revision, proposed, result, context, err)
+	}
+	return &commandResult{Data: map[string]any{"rulings": result, "submitted": len(result), "skipped": skipped}, Warnings: warnings}, nil
 }
 
-func previewRulingImport(rows []rulingImportRow, warnings []output.Warning) *commandResult {
+// rollbackImport withdraws this run's proposals that were not confirmed, so
+// none is left as its own Decide card. It withdraws them together first, as
+// related proposals must be. If core refuses the batch (for example an active
+// ruling refers to one of them, or a confirmation committed but its response
+// was lost), it names them for anx rulings withdraw instead of guessing.
+func (a *App) rollbackImport(ctx context.Context, cfg config.Resolved, revision string, proposed []string, confirmed []map[string]any, context string, cause error) error {
+	done := map[string]bool{}
+	for _, ruling := range confirmed {
+		done[anyString(ruling["ruling_id"])] = true
+	}
+	pending := slices.DeleteFunc(slices.Clone(proposed), func(id string) bool { return done[id] })
+	withdrawn, kept := 0, []string(nil)
+	if len(pending) > 0 {
+		key := fmt.Sprintf("withdraw:%x", sha256.Sum256([]byte("import\x00"+strings.Join(pending, ",")+"\x00"+revision)))
+		body := map[string]any{"ruling_ids": pending, "idempotency_key": key, "reason": "rulings import was not confirmed"}
+		if _, err := a.invokeRawJSON(ctx, cfg, "rulings import", http.MethodPost, "/rulings/withdraw", body); err != nil {
+			kept = pending
+		} else {
+			withdrawn = len(pending)
+		}
+	}
+	context += fmt.Sprintf("; withdrew %d of this run's proposal(s)", withdrawn)
+	if len(kept) > 0 {
+		context += "; could not withdraw " + strings.Join(kept, ", ") + " (check with anx rulings show, withdraw with anx rulings withdraw)"
+	}
+	return rulingImportFailure(context, cause)
+}
+
+// rulingImportFailure keeps the server's error code and adds what the import
+// already did, so a rerun is an informed retry.
+func rulingImportFailure(context string, err error) error {
+	var typed *errnorm.Error
+	if errors.As(err, &typed) {
+		typed.Message = context + ": " + firstNonEmpty(typed.Message, typed.Error())
+		return typed
+	}
+	return fmt.Errorf("%s: %w", context, err)
+}
+
+func previewRulingImport(rows []rulingImportRow, skipped []string, warnings []output.Warning) *commandResult {
 	type target struct {
 		WorkspaceURL string           `json:"workspace_url"`
 		Count        int              `json:"count"`
 		Rows         []rulingProposal `json:"rows"`
+		Digests      []string         `json:"content_digests"`
+		ConfirmAsk   string           `json:"confirm_ask"`
 	}
+	byWorkspace := map[string][]rulingImportRow{}
 	positions := map[string]int{}
 	targets := []target{}
 	for _, row := range rows {
@@ -364,9 +497,17 @@ func previewRulingImport(rows []rulingImportRow, warnings []output.Warning) *com
 		if len(group.Rows) < 3 {
 			group.Rows = append(group.Rows, row.proposal)
 		}
+		group.Digests = append(group.Digests, rulingContentDigest(row.proposal))
+		byWorkspace[row.workspace] = append(byWorkspace[row.workspace], row)
+	}
+	for i := range targets {
+		targets[i].ConfirmAsk = rulingImportAsk(byWorkspace[targets[i].WorkspaceURL])
+	}
+	if skipped == nil {
+		skipped = []string{}
 	}
 	return &commandResult{
-		Data:     map[string]any{"dry_run": true, "submitted": 0, "targets": targets},
+		Data:     map[string]any{"dry_run": true, "submitted": 0, "targets": targets, "skipped": skipped},
 		Warnings: warnings, SkipScheduledMaintenance: true,
 	}
 }
