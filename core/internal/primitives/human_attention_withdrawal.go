@@ -16,17 +16,25 @@ func (s *Store) AppendHumanAttentionWithdrawal(ctx context.Context, actorID, sou
 	return s.appendHumanAttentionWithdrawal(ctx, actorID, sourceEventID, event, false)
 }
 func (s *Store) appendHumanAttentionWithdrawal(ctx context.Context, actorID, sourceEventID string, event map[string]any, onlyIfClosed bool) (map[string]any, error) {
-	return s.withdrawHumanAttention(ctx, actorID, actorID, sourceEventID, event, onlyIfClosed, false)
+	return s.withdrawHumanAttention(ctx, actorID, actorID, sourceEventID, event, onlyIfClosed, askWithdrawalCause{})
 }
 
 // appendHumanAttentionWithdrawalAs records a withdrawal by someone other than
 // the requester: an agent reviewing a moot curation suggestion. actorID must still be
 // the ask's requester; withdrawnBy is who decided.
 func (s *Store) appendHumanAttentionWithdrawalAs(ctx context.Context, actorID, withdrawnBy, sourceEventID string, event map[string]any) (map[string]any, error) {
-	return s.withdrawHumanAttention(ctx, actorID, strings.TrimSpace(withdrawnBy), sourceEventID, event, false, true)
+	return s.withdrawHumanAttention(ctx, actorID, strings.TrimSpace(withdrawnBy), sourceEventID, event, false, askWithdrawalCause{curationReview: true})
 }
 
-func (s *Store) withdrawHumanAttention(ctx context.Context, actorID, withdrawnBy, sourceEventID string, event map[string]any, onlyIfClosed, curationReview bool) (map[string]any, error) {
+// askWithdrawalCause is server-derived context for a withdrawal. It is never
+// read from a caller's event, so a client cannot forge a replacement pointer.
+type askWithdrawalCause struct {
+	curationReview bool
+	// supersededBy is the event ref of the ask that replaced this one.
+	supersededBy string
+}
+
+func (s *Store) withdrawHumanAttention(ctx context.Context, actorID, withdrawnBy, sourceEventID string, event map[string]any, onlyIfClosed bool, cause askWithdrawalCause) (map[string]any, error) {
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("primitives store database is not initialized")
 	}
@@ -40,9 +48,22 @@ func (s *Store) withdrawHumanAttention(ctx context.Context, actorID, withdrawnBy
 		return nil, err
 	}
 	defer tx.Rollback()
+	stored, err := s.withdrawHumanAttentionTx(ctx, tx, actorID, withdrawnBy, sourceEventID, event, onlyIfClosed, cause)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return stored, nil
+}
 
+// withdrawHumanAttentionTx records the withdrawal inside the caller's
+// transaction. An error leaves partial writes behind, so the caller must roll
+// back. A nil event without an error means onlyIfClosed found the subject open.
+func (s *Store) withdrawHumanAttentionTx(ctx context.Context, tx *accessTx, actorID, withdrawnBy, sourceEventID string, event map[string]any, onlyIfClosed bool, cause askWithdrawalCause) (map[string]any, error) {
 	var sourceType, threadID, requesterActorID, refsJSON, payloadJSON string
-	err = tx.QueryRowContext(ctx, `SELECT type,COALESCE(thread_id,''),
+	err := tx.QueryRowContext(ctx, `SELECT type,COALESCE(thread_id,''),
 		trim(COALESCE(json_extract(payload_json,'$.payload.requester_actor_id'),'')),refs_json,payload_json
 		FROM events WHERE id=?`, sourceEventID).Scan(&sourceType, &threadID, &requesterActorID, &refsJSON, &payloadJSON)
 	if err == sql.ErrNoRows {
@@ -98,7 +119,7 @@ func (s *Store) withdrawHumanAttention(ctx context.Context, actorID, withdrawnBy
 			if _, e = tx.ExecContext(ctx, `UPDATE ask_subjects SET due_at=COALESCE(julianday(?),1e20),close_reason='expired' WHERE ask_id=?`, anyStringValue(sourcePayload["expires_at"]), sourceEventID); e != nil {
 				return nil, e
 			}
-			return nil, tx.Commit()
+			return nil, nil
 		}
 	}
 	refs := []string{"event:" + sourceEventID}
@@ -111,8 +132,11 @@ func (s *Store) withdrawHumanAttention(ctx context.Context, actorID, withdrawnBy
 	event["type"] = "human_attention_withdrawn"
 	event["thread_id"] = threadID
 	event["summary"] = "Ask withdrawn by requester"
-	if curationReview {
+	if cause.curationReview {
 		event["summary"] = "Ask withdrawn after agent curation review"
+	}
+	if cause.supersededBy != "" {
+		event["summary"] = "Ask superseded by a newer ask"
 	}
 	for _, ref := range sourceRefs {
 		refs = appendUnique(refs, ref)
@@ -125,7 +149,11 @@ func (s *Store) withdrawHumanAttention(ctx context.Context, actorID, withdrawnBy
 		"withdrawn_by_actor_id": withdrawnBy,
 		"reason":                reason,
 	}
-	if sources := anyStringSlice(asMapValue(event["provenance"])["sources"]); withdrawnBy != actorID && len(sources) > 0 {
+	if cause.supersededBy != "" {
+		event["payload"].(map[string]any)["status"] = "superseded"
+		event["payload"].(map[string]any)["superseded_by"] = cause.supersededBy
+	}
+	if sources := anyStringSlice(asMapValue(event["provenance"])["sources"]); cause.supersededBy == "" && withdrawnBy != actorID && len(sources) > 0 {
 		event["payload"].(map[string]any)["proposal_event_ref"] = sources[0]
 	}
 	prepared, err := prepareEventForInsert(withdrawnBy, event)
@@ -148,9 +176,6 @@ func (s *Store) withdrawHumanAttention(ctx context.Context, actorID, withdrawnBy
 	}
 	if inserted == 0 {
 		return nil, ErrHumanAttentionAlreadyResponded
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
 	}
 	return prepared.Body, nil
 }

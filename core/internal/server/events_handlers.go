@@ -344,10 +344,6 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 			eventID := firstNonEmptyString(req.Event["id"])
 			existing, loadErr := opts.primitiveStore.GetEvent(r.Context(), eventID)
 			if loadErr == nil {
-				if typeValue == humanAttentionRequestedEventType {
-					// A retry also retries closing the ask this one replaced.
-					withdrawSupersededAsk(r.Context(), opts, actorID, existing)
-				}
 				response := eventCreateResponse(r.Context(), typeValue, existing)
 				status, payload, replayErr := persistIdempotencyReplay(r.Context(), opts.primitiveStore, "events.create", actorID, req.RequestKey, req, http.StatusCreated, hygiene.attach(response))
 				if writeIdempotencyError(w, replayErr) {
@@ -374,9 +370,6 @@ func handleAppendEvent(w http.ResponseWriter, r *http.Request, opts handlerOptio
 	}
 	addServerTiming(w, "event_append", appendStarted)
 	threadID := anyString(stored["thread_id"])
-	if typeValue == humanAttentionRequestedEventType {
-		withdrawSupersededAsk(r.Context(), opts, actorID, stored)
-	}
 	notifyProjectionMaintainer(opts)
 	if (strings.TrimSpace(anyString(stored["type"])) == humanAttentionRequestedEventType || strings.TrimSpace(anyString(stored["type"])) == humanAttentionWithdrawnEventType) && opts.projectionMaintainer != nil {
 		if err := opts.projectionMaintainer.RefreshThread(r.Context(), threadID, time.Now().UTC()); err != nil {

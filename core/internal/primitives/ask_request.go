@@ -58,6 +58,9 @@ func (s *Store) AppendTaskAttentionEventWithReplay(ctx context.Context, actor, k
 func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, actor string, body map[string]any) (map[string]any, []string, error) {
 	payload := cloneMap(asMapValue(body["payload"]))
 	body["payload"] = payload
+	// Binding to an inbox thread can fill supersedes in; only a requester who
+	// named the ask may close one filed by somebody else.
+	explicitSupersedes := strings.TrimSpace(anyStringValue(payload["supersedes"])) != ""
 	if err := bindInboxThreadForAskTx(ctx, tx, body, payload); err != nil {
 		return nil, nil, err
 	}
@@ -164,10 +167,15 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 	if err != nil {
 		return nil, nil, err
 	}
+	superseded, err := supersedableAskTx(ctx, tx, actor, subject, subjectKey, payload, explicitSupersedes)
+	if err != nil {
+		return nil, nil, err
+	}
 	if subjectKey != "" && strings.TrimSpace(anyStringValue(payload["batch_id"])) == "" {
 		// One open ask per decided thing: a refile coalesces onto it. Superseding
-		// that ask (payload.supersedes) is how a requester revises it.
-		excluded := []string{strings.TrimPrefix(strings.TrimSpace(anyStringValue(payload["supersedes"])), "event:"), anyStringValue(prepared.Body["id"])}
+		// that ask (payload.supersedes) is how a requester revises it. An ask
+		// this filing cannot close still coalesces, so a key keeps one open row.
+		excluded := []string{superseded.id, anyStringValue(prepared.Body["id"])}
 		duplicate, err := openAskBySubjectKeyTx(ctx, tx, subjectKey, excluded...)
 		if err != nil {
 			return nil, nil, err
@@ -206,6 +214,16 @@ func (s *Store) appendTaskAttentionEventTx(ctx context.Context, tx *accessTx, ac
 	}
 	if err = insertPreparedEvent(ctx, tx, prepared); err != nil {
 		return nil, nil, err
+	}
+	// A filing turned into an fyi replaces nothing, so the old ask stays open.
+	if body["type"] == "human_attention_requested" {
+		thread, err := s.supersedeAskTx(ctx, tx, actor, superseded, prepared.Body)
+		if err != nil {
+			return nil, nil, err
+		}
+		if thread != "" {
+			projectionThreads = append(projectionThreads, thread)
+		}
 	}
 	if result != nil {
 		if err = storeAskLintTx(ctx, tx, anyStringValue(prepared.Body["id"]), *result, now); err != nil {

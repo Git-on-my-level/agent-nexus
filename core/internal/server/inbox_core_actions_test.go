@@ -17,7 +17,10 @@ import (
 func checkCoreProposal(t *testing.T, p map[string]any) {
 	t.Helper()
 	options := p["options"].([]any)
-	result := asklint.Lint(askpolicy.Default(), asklint.Ask{Title: anyString(p["title"]), Situation: anyString(p["situation"]), ReaderText: anyString(p["situation"]), OptionCount: len(options)}, asklint.Facts{}, asklint.Options{Now: time.Now()})
+	// Core presents its own choices without recommending one, and is exempt.
+	rules := askpolicy.Default()
+	rules.Ask.Require = []string{"situation", "options"}
+	result := asklint.Lint(rules, asklint.Ask{Title: anyString(p["title"]), Situation: anyString(p["situation"]), ReaderText: anyString(p["situation"]), OptionCount: len(options)}, asklint.Facts{}, asklint.Options{Now: time.Now()})
 	if result.Mode == askpolicy.Off || len(result.Findings) != 0 {
 		t.Fatal(result)
 	}

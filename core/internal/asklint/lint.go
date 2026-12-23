@@ -169,7 +169,7 @@ func Lint(r askpolicy.Rules, a Ask, facts Facts, opts Options) Result {
 	maxBy := askpolicy.Duration(r.Ask.MaxBy)
 	add(field("by_too_far", "by", "Bring the decision deadline within "+r.Ask.MaxBy+".", r.Ask.MaxBy), a.ExplicitBy && maxBy > 0 && a.By.After(opts.Now.Add(maxBy)))
 	add(field("missing_default", "default", "Choose a verbatim proposal as the default for this reversible ask.", "<proposal>"), slices.Contains(r.Ask.Require, "default") && !a.Irreversible && a.Default == "")
-	add(field("missing_recommendation", "recommendation.action", "State the action you recommend.", "<action>"), slices.Contains(r.Ask.Require, "recommendation") && a.Recommendation == "")
+	add(field("missing_recommendation", "recommendation.action", "State the action you recommend.", "<action>"), slices.Contains(r.Ask.Require, "recommendation") && strings.TrimSpace(a.Recommendation) == "")
 	add(Finding{Code: "title_too_long", Field: "title", Message: fmt.Sprintf("Shorten the title to %d characters.", r.Ask.MaxTitleChars)}, r.Ask.MaxTitleChars > 0 && utf8.RuneCountInString(a.Title) > r.Ask.MaxTitleChars)
 	add(Finding{Code: "too_long", Field: "body", Message: fmt.Sprintf("Keep the reader-facing ask to %d words and move technical detail into details.", r.Ask.MaxWords)}, r.Ask.MaxWords > 0 && len(strings.Fields(a.ReaderText)) > r.Ask.MaxWords)
 	add(Finding{Code: "too_many_alternatives", Field: "alternatives", Message: fmt.Sprintf("Limit the ask to %d alternatives.", r.Ask.MaxAlternatives)}, r.Ask.MaxAlternatives > 0 && a.Alternatives > r.Ask.MaxAlternatives)

@@ -975,7 +975,8 @@ reference_conventions:
         reviewable work. When an agent files such a request without a review link, core
         returns a review_link_required warning by default. ANX_ASK_REVIEW_LINKS=enforce
         returns HTTP 422, and off accepts it silently. Ask quality lint
-        (external_without_link, circular_recommendation, vague_plural, unchecked_sources)
+        (external_without_link, circular_recommendation, vague_plural, unchecked_sources,
+        named_source_without_link, multiple_decisions)
         warns by default; a workspace policy with lint.quality enforce returns HTTP 422.
         The CEO-brief rules enforce by default with HTTP 422: placeholder_brief rejects
         boilerplate in place of a brief ("No rationale was supplied.", a TBD field, or a bare
@@ -997,7 +998,7 @@ reference_conventions:
         decided_for: {type: string, description: "Human actor for whom the answer was recorded."}
 
     human_attention_withdrawn:
-      description: Requester withdrawal closes an open ask without recording a human response. Core derives the withdrawal actor and request refs.
+      description: Requester withdrawal closes an open ask without recording a human response. Core derives the withdrawal actor and request refs. When a newer ask replaced it, core also sets status superseded and superseded_by, the replacing ask's event ref.
       refs_must_include: ["event:<request_event_id>"]
       payload_must_include: ["request_event_id", "request_event_ref", "withdrawn_by_actor_id", "reason"]
 

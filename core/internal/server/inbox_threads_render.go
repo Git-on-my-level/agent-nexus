@@ -380,10 +380,11 @@ func (c inboxSummaryContext) delivery(st primitives.InboxThreadState) any {
 // inboxTimelineEntries turns timeline rows into typed entries. Proposal status
 // and superseded_by come from the resolution rows already joined on the page.
 func inboxTimelineEntries(rows []primitives.InboxEntryRow, roster inboxRoster, cards map[string]primitives.InboxSubjectCard) []map[string]any {
-	withdrawReason := map[string]string{}
+	withdrawReason, supersededBy := map[string]string{}, map[string]string{}
 	for _, row := range rows {
 		if row.Type == humanAttentionWithdrawnEventType {
 			withdrawReason[row.EventID] = anyString(row.Payload["reason"])
+			supersededBy[row.EventID] = strings.TrimPrefix(primitives.AskSupersededBy(row.Payload), "event:")
 		}
 	}
 	out := make([]map[string]any, 0, len(rows))
@@ -398,8 +399,8 @@ func inboxTimelineEntries(rows []primitives.InboxEntryRow, roster inboxRoster, c
 				status = "answered"
 			case "withdrawn":
 				status = "withdrawn"
-				if reason := withdrawReason[row.ResolutionEvent]; strings.HasPrefix(reason, "Superseded by event:") {
-					status, superseded = "superseded", strings.TrimPrefix(reason, "Superseded by event:")
+				if next := supersededBy[row.ResolutionEvent]; next != "" {
+					status, superseded = "superseded", next
 				}
 			}
 			for _, key := range []string{"impact", "recommendation", "recommendation_why", "details", "if_no_answer", "decide_by"} {

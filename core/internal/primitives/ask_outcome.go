@@ -69,6 +69,13 @@ func (s *Store) AskOutcome(ctx context.Context, ref string) (map[string]any, err
 		} else if response["outcome"] == "needs_context" {
 			out["status"] = "needs_context"
 		}
+		if eventType == "human_attention_withdrawn" {
+			// status stays withdrawn: released clients treat an unknown status
+			// as an error, and the pointer says the rest.
+			if ref := AskSupersededBy(response); ref != "" {
+				out["superseded_by"] = ref
+			}
+		}
 		// Expiry comes from the request's structured deadline at the time of
 		// withdrawal, never from a caller's free-text reason.
 		if eventType == "human_attention_withdrawn" && resolutionType == "withdrawn" {

@@ -214,7 +214,11 @@ func awaitAskOutcomeResult(target string, out map[string]any) (*commandResult, e
 	case "expired":
 		return nil, errnorm.WithDetails(errnorm.New(errnorm.KindRemote, "expired", "ask lapsed without an answer"), out)
 	case "needs_context", "withdrawn", "withdrawn_as_stale":
-		return nil, errnorm.WithDetails(errnorm.New(errnorm.KindRemote, anyString(out["status"]), "ask ended: "+anyString(out["status"])), out)
+		message := "ask ended: " + anyString(out["status"])
+		if next := anyString(out["superseded_by"]); next != "" {
+			message = "ask superseded by " + next + "; await that ask instead"
+		}
+		return nil, errnorm.WithDetails(errnorm.New(errnorm.KindRemote, anyString(out["status"]), message), out)
 	default:
 		return nil, errnorm.New(errnorm.KindRemote, "invalid_response_outcome", "unknown ask state")
 	}

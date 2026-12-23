@@ -22,7 +22,7 @@ func TestBaselinePresentationLintAndOptOut(t *testing.T) {
 	}
 	t.Setenv("ANX_ASK_LINT", "")
 	result := lint()
-	if len(result.Findings) != 2 || result.Findings[0].Code != "missing_situation" || result.Findings[1].Code != "missing_options" {
+	if len(result.Findings) != 3 || result.Findings[0].Code != "missing_situation" || result.Findings[1].Code != "missing_options" || result.Findings[2].Code != "missing_recommendation" {
 		t.Fatal(result)
 	}
 	t.Setenv("ANX_ASK_LINT", "off")
@@ -32,6 +32,7 @@ func TestBaselinePresentationLintAndOptOut(t *testing.T) {
 	t.Setenv("ANX_ASK_LINT", "")
 	p["situation"] = "Review is complete and the deployment window closes today."
 	p["response_proposals"] = []string{"Release today", "Wait until Monday"}
+	p["recommendation"] = map[string]any{"action": "Release today", "why": "The window closes today."}
 	if findings := lint().Findings; len(findings) != 0 {
 		t.Fatal(findings)
 	}

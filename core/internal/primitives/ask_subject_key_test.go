@@ -76,10 +76,8 @@ func TestSubjectKeyCoalescesOntoTheOpenAsk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The superseded ask is withdrawn by the server handler, not the store, so
-	// both may be open here; the newest comes first.
-	if len(ids) == 0 || ids[0] != anyStringValue(revised["id"]) {
-		t.Fatalf("open asks by key = %v, want newest %v first", ids, revised["id"])
+	if len(ids) != 1 || ids[0] != anyStringValue(revised["id"]) {
+		t.Fatalf("open asks by key = %v, want only %v", ids, revised["id"])
 	}
 	if none, err := s.OpenAsksBySubjectKey(ctx, "loop:never-filed"); err != nil || len(none) != 0 {
 		t.Fatalf("unknown key = %v %v", none, err)

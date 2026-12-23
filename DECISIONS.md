@@ -1,5 +1,20 @@
 # Architectural decisions
 
+## 2026-12-22 — Superseded asks close atomically, and two more ask lint rules
+
+An ask that names an earlier one in `supersedes` now closes it in the filing
+transaction instead of in a best-effort step after commit, for batch members
+too. The withdrawal records `status: superseded` and `superseded_by`; ask
+outcomes keep `status: withdrawn` and add `superseded_by`, because released
+clients treat an unknown status as an error. A requester may close its own ask,
+or another requester's when both share a `subject_key` and card and the ref was
+given explicitly. An answered ask is never changed. Filing the same
+`subject_key` without `supersedes` still returns the open ask, as decided on
+2026-12-16. The quality rules gain `named_source_without_link` and
+`multiple_decisions`, and policy version 0 expects a recommendation. All three
+warn by default; rejecting asks remains a workspace policy choice made by a
+human.
+
 ## 2026-12-16 — Subject keys, approval asks with a CEO brief, and honest follow-through
 
 Three changes close the loop between asks and the things they decide.

@@ -63,6 +63,8 @@ func TestRuleCatalog(t *testing.T) {
 		{"circular_recommendation", func(a *Ask, _ *Facts) { a.Recommendation = "Decide what you approve" }},
 		{"vague_plural", func(a *Ask, _ *Facts) { a.ReaderText = "Approve the two payments." }},
 		{"unchecked_sources", func(a *Ask, _ *Facts) { a.Subject = "card:budget" }},
+		{"named_source_without_link", func(a *Ask, _ *Facts) { a.Details = "Tracked in issue #610." }},
+		{"multiple_decisions", func(a *Ask, _ *Facts) { a.Title = "Ship it? Rotate the key?" }},
 		{"placeholder_brief", func(a *Ask, _ *Facts) { a.Why = "No rationale was supplied." }},
 		{"approval_brief_incomplete", func(a *Ask, _ *Facts) { a.Approval = true }},
 	}
@@ -114,7 +116,7 @@ func TestLevelsWaiversAndSkipSignal(t *testing.T) {
 			if tc.deny {
 				p.Lint.Waivable = map[string]bool{"possible_duplicate": false}
 			}
-			a := Ask{Situation: "The queue is delayed.", OptionCount: 2}
+			a := Ask{Situation: "The queue is delayed.", Recommendation: "Drain the queue", OptionCount: 2}
 			if tc.waiver {
 				a.Waivers = []Waiver{{Code: "possible_duplicate", Reason: "Different workspace evidence."}}
 			}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-reviewlinks"
 )
 
 var qualityNow = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
@@ -133,5 +134,85 @@ func TestVaguePluralGapCountsNamedItems(t *testing.T) {
 	named := Ask{ReaderText: "Approve the two payments: INV-101 ($50) and INV-102 ($75).", Recommendation: "Pay both"}
 	if got := qualityFindings(Lint(rules, named, Facts{}, Options{Now: qualityNow})); len(got) != 0 {
 		t.Fatalf("two named payments blocked: %+v", got)
+	}
+}
+
+// Naming a source the reader must look up needs a link or a checked source.
+func TestNamedSourceNeedsALinkOrCheckedSource(t *testing.T) {
+	flagged := func(a Ask) bool {
+		return slices.ContainsFunc(qualityFindings(Lint(askpolicy.Default(), a, Facts{}, Options{Now: qualityNow})), func(f Finding) bool { return f.Code == "named_source_without_link" })
+	}
+	for _, text := range []string{"Issue #610 is still open.", "Ticket OPS-42 blocks release.", "It failed in workflow run 1234567.", "GHSA-abcd-1234-wxyz affects us.", "CVE-2026-12345 affects us.", "Tracked in owner/repo#12."} {
+		a := Ask{ReaderText: text}
+		if !flagged(a) {
+			t.Errorf("%q must be flagged", text)
+		}
+		a.CheckedSources = 1
+		if flagged(a) {
+			t.Errorf("%q has a checked source", text)
+		}
+		a.CheckedSources, a.Links = 0, []reviewlinks.Link{{Label: "Source", URL: "https://example.com/1"}}
+		if flagged(a) {
+			t.Errorf("%q has a link", text)
+		}
+	}
+	for _, text := range []string{"The issue is a slow query.", "We hash with SHA-256 and UTF-8.", "The build runs 3 times a day.", "PR #12 is ready."} {
+		if flagged(Ask{ReaderText: text}) {
+			t.Errorf("%q must not be flagged as a named source", text)
+		}
+	}
+}
+
+func TestMultipleDecisionsBehindTwoOptions(t *testing.T) {
+	find := func(rules askpolicy.Rules, a Ask) (Result, bool) {
+		result := Lint(rules, a, Facts{}, Options{Now: qualityNow})
+		return result, slices.ContainsFunc(result.Findings, func(f Finding) bool { return f.Code == "multiple_decisions" })
+	}
+	crammed := []Ask{
+		{Title: "Ship the fix? Rotate the signing key?"},
+		{Title: "Approve (1) the refund and (2) the new vendor"},
+		{Title: "Which private mitigations may proceed for ISSUE-1234?"},
+		{Title: "Which subset of the fixes ships?"},
+		{Title: "Approve the plan?", Recommendation: "Approve: 1. the refund 2. the new vendor 3. the hire"},
+	}
+	strict := askpolicy.Default()
+	strict.Lint.Quality = askpolicy.Enforce
+	for _, a := range crammed {
+		a.OptionCount = 2
+		if result, found := find(askpolicy.Default(), a); !found || result.Blocked {
+			t.Errorf("default must warn without blocking %+v: %+v", a, result)
+		}
+		if result, found := find(strict, a); !found || !result.Blocked {
+			t.Errorf("strict must block %+v: %+v", a, result)
+		}
+		a.OptionCount = 4
+		if _, found := find(strict, a); found {
+			t.Errorf("four options can express the choice: %+v", a)
+		}
+	}
+	for _, a := range []Ask{
+		{Title: "Roll back v1.2.3?", Recommendation: "1. Drain the queue 2. restart the worker"},
+		{Title: "Which of the two fixes ships first?", Recommendation: "Ship the cache fix"},
+		{Title: "Pay the March invoices?", Situation: "1. INV-101 is $50. 2. INV-102 is $75.", ReaderText: "1. INV-101 is $50. 2. INV-102 is $75.", Recommendation: "Approve both invoices"},
+	} {
+		a.OptionCount = 2
+		if _, found := find(strict, a); found {
+			t.Errorf("one decision flagged: %+v", a)
+		}
+	}
+}
+
+// A missing recommendation warns by default and never blocks unless the
+// workspace enforces lint.
+func TestMissingRecommendationWarnsByDefault(t *testing.T) {
+	rules := askpolicy.Default()
+	a := Ask{Title: "Ship it?", Situation: "The build is green.", OptionCount: 2, Recommendation: " "}
+	result := Lint(rules, a, Facts{}, Options{Now: qualityNow})
+	if result.Blocked || len(result.Findings) != 1 || result.Findings[0].Code != "missing_recommendation" || result.Findings[0].Level != askpolicy.Warn {
+		t.Fatalf("default: %+v", result)
+	}
+	rules.Lint.Mode = askpolicy.Enforce
+	if result = Lint(rules, a, Facts{}, Options{Now: qualityNow}); !result.Blocked {
+		t.Fatalf("strict: %+v", result)
 	}
 }

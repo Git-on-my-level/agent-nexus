@@ -34,6 +34,7 @@ var Codes = []string{
 	"too_many_alternatives", "possible_duplicate", "duplicate_other_requester",
 	"recently_skipped", "already_ruled", "batchable",
 	"external_without_link", "circular_recommendation", "vague_plural", "unchecked_sources",
+	"named_source_without_link", "multiple_decisions",
 	"placeholder_brief", "approval_brief_incomplete",
 }
 
@@ -48,6 +49,7 @@ var BriefCodes = []string{"placeholder_brief", "approval_brief_incomplete"}
 // ANX_ASK_LINT still apply.
 var QualityCodes = []string{
 	"external_without_link", "circular_recommendation", "vague_plural", "unchecked_sources",
+	"named_source_without_link", "multiple_decisions",
 }
 
 type Rules struct {
@@ -125,7 +127,7 @@ type Learning struct {
 }
 
 func Default() Rules {
-	return Rules{Schema: 1, Ask: Ask{Require: []string{"situation", "options"}, ReviewLink: ReviewLink{RequiredFor: "approval"}},
+	return Rules{Schema: 1, Ask: Ask{Require: []string{"situation", "options", "recommendation"}, ReviewLink: ReviewLink{RequiredFor: "approval"}},
 		Lint: Lint{Mode: Warn}, Rulings: Rulings{AutoResolve: "off", MaxHistoryShare: .25, MinAgreement: .8, MaxActiveMatchers: 200},
 		Learning: Learning{AgentsMayPropose: true}}
 }
