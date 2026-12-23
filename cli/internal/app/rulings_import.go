@@ -412,14 +412,14 @@ func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path strin
 			continue
 		}
 		if _, err := a.sendRulingProposal(ctx, cfgBase, "rulings import", row.proposal, revision); err != nil {
-			return nil, a.rollbackImport(ctx, cfgBase, revision, proposed, nil, "import "+row.proposal.ID, err)
+			return nil, a.rollbackImport(ctx, cfgBase, revision, rows, proposed, nil, "import "+row.proposal.ID, err)
 		}
 		proposed = append(proposed, row.proposal.ID)
 	}
 	result, _, err := a.confirmRulingIDs(ctx, cfgBase, ids, decision)
 	if err != nil {
 		context := fmt.Sprintf("confirm imported rulings after %d confirmation(s) (the ask must list every content digest from --dry-run and be answered Confirm all)", len(result))
-		return nil, a.rollbackImport(ctx, cfgBase, revision, proposed, result, context, err)
+		return nil, a.rollbackImport(ctx, cfgBase, revision, rows, proposed, result, context, err)
 	}
 	return &commandResult{Data: map[string]any{"rulings": result, "submitted": len(result), "skipped": skipped}, Warnings: warnings}, nil
 }
@@ -428,8 +428,9 @@ func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path strin
 // none is left as its own Decide card. It withdraws them together first, as
 // related proposals must be; if that batch is refused (for example an active
 // ruling refers to one of them, or a confirmation committed but its response
-// was lost), it retries one at a time and names any it could not withdraw.
-func (a *App) rollbackImport(ctx context.Context, cfg config.Resolved, revision string, proposed []string, confirmed []map[string]any, context string, cause error) error {
+// was lost), it retries each group of related proposals and names any it
+// could not withdraw.
+func (a *App) rollbackImport(ctx context.Context, cfg config.Resolved, revision string, rows []rulingImportRow, proposed []string, confirmed []map[string]any, context string, cause error) error {
 	done := map[string]bool{}
 	for _, ruling := range confirmed {
 		done[anyString(ruling["ruling_id"])] = true
@@ -442,24 +443,65 @@ func (a *App) rollbackImport(ctx context.Context, cfg config.Resolved, revision 
 		return err == nil
 	}
 	withdrawn, kept := 0, []string{}
-	if len(pending) > 0 && withdraw(pending) {
-		withdrawn = len(pending)
-	} else if len(pending) > 1 {
-		for _, id := range pending {
-			if withdraw([]string{id}) {
-				withdrawn++
+	groups := [][]string{pending}
+	if len(pending) > 0 && !withdraw(pending) {
+		groups = relatedRulingGroups(rows, pending)
+		if len(groups) == 1 {
+			kept, groups = pending, nil
+		}
+		for _, group := range groups {
+			if withdraw(group) {
+				withdrawn += len(group)
 			} else {
-				kept = append(kept, id)
+				kept = append(kept, group...)
 			}
 		}
 	} else {
-		kept = pending
+		withdrawn = len(pending)
 	}
 	context += fmt.Sprintf("; withdrew %d of this run's proposal(s)", withdrawn)
 	if len(kept) > 0 {
 		context += "; could not withdraw " + strings.Join(kept, ", ") + " (check with anx rulings show, withdraw with anx rulings withdraw)"
 	}
 	return rulingImportFailure(context, cause)
+}
+
+// relatedRulingGroups splits ids into groups connected by the import rows'
+// relations, in the order the ids are given.
+func relatedRulingGroups(rows []rulingImportRow, ids []string) [][]string {
+	parent := map[string]string{}
+	for _, id := range ids {
+		parent[id] = id
+	}
+	var find func(string) string
+	find = func(id string) string {
+		if parent[id] != id {
+			parent[id] = find(parent[id])
+		}
+		return parent[id]
+	}
+	for _, row := range rows {
+		for _, rel := range row.proposal.Relations {
+			if _, ok := parent[row.proposal.ID]; ok {
+				if _, ok := parent[rel.ID]; ok {
+					parent[find(row.proposal.ID)] = find(rel.ID)
+				}
+			}
+		}
+	}
+	index := map[string]int{}
+	var groups [][]string
+	for _, id := range ids {
+		root := find(id)
+		i, ok := index[root]
+		if !ok {
+			i = len(groups)
+			index[root] = i
+			groups = append(groups, nil)
+		}
+		groups[i] = append(groups[i], id)
+	}
+	return groups
 }
 
 // rulingImportFailure keeps the server's error code and adds what the import

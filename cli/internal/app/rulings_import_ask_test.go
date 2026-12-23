@@ -185,3 +185,18 @@ func TestRulingsImportWithdrawsRelatedProposalsTogether(t *testing.T) {
 		t.Fatalf("withdraw calls = %v, want one call with all three", calls)
 	}
 }
+
+// When the batch is refused, related proposals still go together, so one
+// blocked from outside does not strand the others.
+func TestRelatedRulingGroups(t *testing.T) {
+	rows := []rulingImportRow{
+		{proposal: rulingProposal{ID: "R-20260101-01"}},
+		{proposal: rulingProposal{ID: "R-20260102-01", Relations: []rulingRelation{{Kind: "amends", ID: "R-20260101-01"}}}},
+		{proposal: rulingProposal{ID: "R-20260103-01", Relations: []rulingRelation{{Kind: "amends", ID: "R-20251231-01"}}}},
+	}
+	got := relatedRulingGroups(rows, []string{"R-20260101-01", "R-20260102-01", "R-20260103-01"})
+	want := [][]string{{"R-20260101-01", "R-20260102-01"}, {"R-20260103-01"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("groups = %v, want %v", got, want)
+	}
+}
