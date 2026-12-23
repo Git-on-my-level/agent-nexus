@@ -381,6 +381,14 @@ func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path strin
 		}
 	}
 	warnings = distinctRulingImportWarnings(warnings)
+	// One ask covers at most 200 active rulings per workspace: core withdraws at
+	// most 200 proposals in one request, and a failed run withdraws them together.
+	perWorkspace := map[string]int{}
+	for _, row := range rows {
+		if perWorkspace[row.workspace]++; perWorkspace[row.workspace] > maxRulingImportPerAsk {
+			return nil, errnorm.Usage("rulings_import_too_many", fmt.Sprintf("one confirmation ask covers at most %d active rulings per workspace; split the index", maxRulingImportPerAsk))
+		}
+	}
 	if dryRun {
 		return previewRulingImport(rows, skipped, warnings), nil
 	}
@@ -393,11 +401,6 @@ func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path strin
 		if row.workspace != base {
 			return nil, errnorm.Usage("rulings_import_multiple_workspaces", "one confirmation ask covers one workspace: split the index so each import targets a single workspace")
 		}
-	}
-	// Core withdraws at most 200 proposals in one request, and a failed run
-	// withdraws its proposals together.
-	if len(rows) > maxRulingImportPerAsk {
-		return nil, errnorm.Usage("rulings_import_too_many", fmt.Sprintf("one confirmation ask covers at most %d active rulings; split the index", maxRulingImportPerAsk))
 	}
 	cfgBase := workspaces.configs[base]
 	revision, existing := "", map[string]bool{}

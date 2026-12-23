@@ -273,6 +273,9 @@ func TestRulingsImportRequiresOneAnsweredAsk(t *testing.T) {
 func TestRulingsImportEntryLimit(t *testing.T) {
 	entries := reviewImportEntries(1001)
 	testRulingImportWithCount(t, entries, []string{"--decision", "event:ask-1"}, 2, 0, "exceeding --max-entries 1000")
+	for i := range entries[200:] {
+		entries[200+i].Status = "spent" // retired rows do not count toward one ask's 200
+	}
 	testRulingImportWithCount(t, entries, []string{"--max-entries", "1001", "--dry-run"}, 0, 0, `"dry_run": true`)
 	// One ask covers at most 200 active rulings, core's withdraw limit; nothing is written.
 	var requests atomic.Int32
@@ -286,9 +289,11 @@ func TestRulingsImportEntryLimit(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
 	index, _ := json.Marshal(map[string]any{"schema_version": 1, "generated_from": []string{"register.md"}, "rulings": reviewImportEntries(201)})
 	file := writeRulingReviewFile(t, root, "index.json", string(index))
-	code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "import", "--file", file, "--decision", "event:ask-1")
-	if code != 2 || requests.Load() != 0 || !strings.Contains(stderr, "rulings_import_too_many") {
-		t.Fatalf("201-row import exit=%d writes=%d stderr=%s", code, requests.Load(), stderr)
+	for _, flag := range []string{"--dry-run", "--decision=event:ask-1"} {
+		code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "import", "--file", file, flag)
+		if code != 2 || requests.Load() != 0 || !strings.Contains(stderr, "rulings_import_too_many") {
+			t.Fatalf("201-row import %s exit=%d writes=%d stderr=%s", flag, code, requests.Load(), stderr)
+		}
 	}
 }
 
