@@ -65,9 +65,8 @@ func TestRulingsImportDryRunWritesOneConfirmAsk(t *testing.T) {
 }
 
 // A refused confirmation leaves no proposal behind as its own Decide card:
-// the rulings confirmed before it stay, the rest of this run is withdrawn
-// (together, then one at a time if refused), and one that cannot be withdrawn
-// is named in the error.
+// the rulings confirmed before it stay and the rest of this run is withdrawn
+// together; if core refuses that batch, the error names every one left.
 func TestRulingsImportWithdrawsUnconfirmedProposalsOnRefusal(t *testing.T) {
 	entries := reviewImportEntries(3)
 	var mu sync.Mutex
@@ -106,11 +105,8 @@ func TestRulingsImportWithdrawsUnconfirmedProposalsOnRefusal(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
 	file := writeRulingImportIndex(t, root, 1, entries)
 	code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "import", "--file", file, "--decision", "event:ask-1")
-	if code == 0 || !strings.Contains(stderr, "after 1 confirmation") || !strings.Contains(stderr, "could not withdraw "+entries[2].ID) {
-		t.Fatalf("exit=%d stderr=%s", code, stderr)
-	}
-	if want := []string{entries[1].ID}; !slices.Equal(withdrawn, want) {
-		t.Fatalf("withdrawn = %v, want %v", withdrawn, want)
+	if code == 0 || !strings.Contains(stderr, "after 1 confirmation") || !strings.Contains(stderr, "could not withdraw "+entries[1].ID+", "+entries[2].ID) || len(withdrawn) != 0 {
+		t.Fatalf("exit=%d withdrawn=%v stderr=%s", code, withdrawn, stderr)
 	}
 }
 
@@ -183,20 +179,5 @@ func TestRulingsImportWithdrawsRelatedProposalsTogether(t *testing.T) {
 	}
 	if len(calls) != 1 || len(calls[0]) != 3 {
 		t.Fatalf("withdraw calls = %v, want one call with all three", calls)
-	}
-}
-
-// When the batch is refused, related proposals still go together, so one
-// blocked from outside does not strand the others.
-func TestRelatedRulingGroups(t *testing.T) {
-	rows := []rulingImportRow{
-		{proposal: rulingProposal{ID: "R-20260101-01"}},
-		{proposal: rulingProposal{ID: "R-20260102-01", Relations: []rulingRelation{{Kind: "amends", ID: "R-20260101-01"}}}},
-		{proposal: rulingProposal{ID: "R-20260103-01", Relations: []rulingRelation{{Kind: "amends", ID: "R-20251231-01"}}}},
-	}
-	got := relatedRulingGroups(rows, []string{"R-20260101-01", "R-20260102-01", "R-20260103-01"})
-	want := [][]string{{"R-20260101-01", "R-20260102-01"}, {"R-20260103-01"}}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("groups = %v, want %v", got, want)
 	}
 }
