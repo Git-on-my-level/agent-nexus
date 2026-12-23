@@ -65,8 +65,9 @@ func TestRulingsImportDryRunWritesOneConfirmAsk(t *testing.T) {
 }
 
 // A refused confirmation leaves no proposal behind as its own Decide card:
-// the rulings confirmed before it stay, the rest of this run is withdrawn one
-// at a time, and one that cannot be withdrawn is named in the error.
+// the rulings confirmed before it stay, the rest of this run is withdrawn
+// (together, then one at a time if refused), and one that cannot be withdrawn
+// is named in the error.
 func TestRulingsImportWithdrawsUnconfirmedProposalsOnRefusal(t *testing.T) {
 	entries := reviewImportEntries(3)
 	var mu sync.Mutex
@@ -84,7 +85,7 @@ func TestRulingsImportWithdrawsUnconfirmedProposalsOnRefusal(t *testing.T) {
 				IDs []string `json:"ruling_ids"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
-			if slices.Equal(body.IDs, []string{entries[2].ID}) {
+			if slices.Contains(body.IDs, entries[2].ID) {
 				w.WriteHeader(http.StatusConflict)
 				_, _ = fmt.Fprint(w, `{"error":{"code":"conflict","message":"an active ruling refers to it"}}`)
 				return
@@ -148,5 +149,39 @@ func TestRulingsImportRerunConfirmsExistingRows(t *testing.T) {
 	}
 	if !slices.Equal(proposed, []string{entries[1].ID}) || !slices.Equal(confirmed, []string{entries[0].ID, entries[1].ID}) {
 		t.Fatalf("proposed=%v confirmed=%v", proposed, confirmed)
+	}
+}
+
+// Related proposals are withdrawn together, as core requires.
+func TestRulingsImportWithdrawsRelatedProposalsTogether(t *testing.T) {
+	entries := reviewImportEntries(3)
+	var calls [][]string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path := r.URL.Path; {
+		case path == "/rulings":
+			_, _ = fmt.Fprint(w, `{"rulings":[],"source_revision":"fixture"}`)
+		case path == "/rulings/propose":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = fmt.Fprint(w, `{"ruling":{"status":"proposed"}}`)
+		case path == "/rulings/withdraw":
+			var body struct {
+				IDs []string `json:"ruling_ids"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			calls = append(calls, body.IDs)
+			_, _ = fmt.Fprint(w, `{"withdrawn":[]}`)
+		default:
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = fmt.Fprint(w, `{"error":{"code":"invalid","message":"not answered Confirm all"}}`)
+		}
+	}))
+	defer server.Close()
+	home, root := t.TempDir(), t.TempDir()
+	file := writeRulingImportIndex(t, root, 1, entries)
+	if code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "import", "--file", file, "--decision", "event:ask-1"); code == 0 || !strings.Contains(stderr, "withdrew 3") {
+		t.Fatalf("exit=%d stderr=%s", code, stderr)
+	}
+	if len(calls) != 1 || len(calls[0]) != 3 {
+		t.Fatalf("withdraw calls = %v, want one call with all three", calls)
 	}
 }

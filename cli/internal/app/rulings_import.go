@@ -424,29 +424,38 @@ func (a *App) importRulings(ctx context.Context, cfg config.Resolved, path strin
 	return &commandResult{Data: map[string]any{"rulings": result, "submitted": len(result), "skipped": skipped}, Warnings: warnings}, nil
 }
 
-// rollbackImport withdraws, one at a time, this run's proposals that were not
-// confirmed, so none is left as its own Decide card, and names any it could
-// not withdraw (for example one whose confirmation committed but whose
-// response was lost, or one an active ruling refers to).
+// rollbackImport withdraws this run's proposals that were not confirmed, so
+// none is left as its own Decide card. It withdraws them together first, as
+// related proposals must be; if that batch is refused (for example an active
+// ruling refers to one of them, or a confirmation committed but its response
+// was lost), it retries one at a time and names any it could not withdraw.
 func (a *App) rollbackImport(ctx context.Context, cfg config.Resolved, revision string, proposed []string, confirmed []map[string]any, context string, cause error) error {
 	done := map[string]bool{}
 	for _, ruling := range confirmed {
 		done[anyString(ruling["ruling_id"])] = true
 	}
-	var withdrawn, kept []string
-	for _, id := range proposed {
-		if done[id] {
-			continue
-		}
-		key := fmt.Sprintf("withdraw:%x", sha256.Sum256([]byte("import\x00"+id+"\x00"+revision)))
-		body := map[string]any{"ruling_ids": []string{id}, "idempotency_key": key, "reason": "rulings import was not confirmed"}
-		if _, err := a.invokeRawJSON(ctx, cfg, "rulings import", http.MethodPost, "/rulings/withdraw", body); err != nil {
-			kept = append(kept, id)
-			continue
-		}
-		withdrawn = append(withdrawn, id)
+	pending := slices.DeleteFunc(slices.Clone(proposed), func(id string) bool { return done[id] })
+	withdraw := func(ids []string) bool {
+		key := fmt.Sprintf("withdraw:%x", sha256.Sum256([]byte("import\x00"+strings.Join(ids, ",")+"\x00"+revision)))
+		body := map[string]any{"ruling_ids": ids, "idempotency_key": key, "reason": "rulings import was not confirmed"}
+		_, err := a.invokeRawJSON(ctx, cfg, "rulings import", http.MethodPost, "/rulings/withdraw", body)
+		return err == nil
 	}
-	context += fmt.Sprintf("; withdrew %d of this run's proposal(s)", len(withdrawn))
+	withdrawn, kept := 0, []string{}
+	if len(pending) > 0 && withdraw(pending) {
+		withdrawn = len(pending)
+	} else if len(pending) > 1 {
+		for _, id := range pending {
+			if withdraw([]string{id}) {
+				withdrawn++
+			} else {
+				kept = append(kept, id)
+			}
+		}
+	} else {
+		kept = pending
+	}
+	context += fmt.Sprintf("; withdrew %d of this run's proposal(s)", withdrawn)
 	if len(kept) > 0 {
 		context += "; could not withdraw " + strings.Join(kept, ", ") + " (check with anx rulings show, withdraw with anx rulings withdraw)"
 	}
