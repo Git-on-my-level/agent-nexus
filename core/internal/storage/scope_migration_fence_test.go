@@ -28,7 +28,11 @@ func installScopeFormatStateTable(ctx context.Context, tx *sql.Tx) error {
 }
 func scopeFixture(t *testing.T) *Workspace {
 	t.Helper()
-	w, err := InitializeWorkspace(context.Background(), t.TempDir())
+	// Resolve symlinks (macOS TMPDIR is under /var -> /private/var): backup
+	// verification refuses symlinked paths, as it should in production.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	scopeMust(t, err)
+	w, err := InitializeWorkspace(context.Background(), dir)
 	scopeMust(t, err)
 	t.Cleanup(func() { w.Close() })
 	tx, err := w.DB().Begin()
