@@ -140,7 +140,7 @@ func runsBare(path string) bool {
 	case "whoami", "workspaces":
 		return true
 	case "list":
-		return !strings.HasPrefix(path, "boards cards") && !strings.HasPrefix(path, "work observations")
+		return !strings.HasPrefix(path, "boards cards") && !strings.HasPrefix(path, "work observations") && !strings.HasPrefix(path, "work participants")
 	}
 	return false
 }

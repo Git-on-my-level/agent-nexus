@@ -258,3 +258,20 @@ func TestListsAreBoundedByDefault(t *testing.T) {
 		t.Fatal("--verbose must return complete rows")
 	}
 }
+
+func TestWorkParticipantsTypoSuggestsHelp(t *testing.T) {
+	code, stdout, stderr := runContract(t, nil, "work", "participants", "lst")
+	if code != 2 {
+		t.Fatalf("exit=%d want 2 (stderr=%s)", code, stderr)
+	}
+	if stdout != "" {
+		t.Fatalf("stdout=%q want empty", stdout)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(stderr)), &payload); err != nil {
+		t.Fatalf("stderr not json: %v (%s)", err, stderr)
+	}
+	if got := payload["next"]; got != "anx help work participants list" {
+		t.Fatalf("next=%q want %q", got, "anx help work participants list")
+	}
+}
