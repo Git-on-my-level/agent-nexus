@@ -139,6 +139,9 @@ func TestErrorsAreOneShortLineOnStderr(t *testing.T) {
 	}{
 		{args: []string{"wrok"}, exit: 2, code: "unknown_command", message: "wrok"},
 		{args: []string{"work", "bogus"}, exit: 2, code: "unknown_subcommand", next: "anx help work", message: "bogus"},
+		{args: []string{"work", "participants", "lst"}, exit: 2, code: "unknown_subcommand", next: "anx help work participants list"},
+		{args: []string{"debug", "ref-edges", "lst"}, exit: 2, code: "unknown_subcommand", next: "anx help debug ref-edges list", message: "lst"},
+		{args: []string{"attention", "feedback", "list"}, exit: 2, code: "unknown_subcommand", next: "anx help attention", message: "feedback"},
 		{args: []string{"help", "work", "bogus"}, exit: 2, code: "unknown_command", next: "anx help work", message: "bogus"},
 		{args: []string{"events", "list"}, exit: 2, next: "anx help debug events list"},
 		{args: []string{"api"}, exit: 2, next: "anx help api", message: "anx api <operationId>"},

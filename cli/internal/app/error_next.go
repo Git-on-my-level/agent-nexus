@@ -140,7 +140,13 @@ func runsBare(path string) bool {
 	case "whoami", "workspaces":
 		return true
 	case "list":
-		return !strings.HasPrefix(path, "boards cards") && !strings.HasPrefix(path, "work observations")
+		switch path {
+		case "boards cards list", "work observations list", "work participants list", "debug ref-edges list":
+			return false // These need a ref.
+		case "attention feedback list":
+			return false // Flag specs exist, but no command does.
+		}
+		return true
 	}
 	return false
 }
