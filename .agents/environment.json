@@ -1,0 +1,3 @@
+{
+  "install": "sed -i '/case \\$- in/,/esac/d' ~/.bashrc 2>/dev/null || true; grep -qxF 'export COREPACK_ENABLE_DOWNLOAD_PROMPT=0' ~/.bashrc || echo 'export COREPACK_ENABLE_DOWNLOAD_PROMPT=0' >> ~/.bashrc; export COREPACK_ENABLE_DOWNLOAD_PROMPT=0; if command -v corepack >/dev/null 2>&1; then corepack enable; PKG_MGR=$(node -p \"require('./package.json').packageManager || ''\"); if [ -n \"$PKG_MGR\" ]; then corepack prepare \"$PKG_MGR\" --activate; fi; fi; make setup && (cd mcp && go mod download) && (cd tools/anx-http-record && go mod download)"
+}
