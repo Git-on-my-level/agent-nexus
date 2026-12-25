@@ -50,9 +50,9 @@ func TestWorkUsageBeforeProfileResolution(t *testing.T) {
 			a.ReadFile = os.ReadFile
 			a.Getenv = func(string) string { return "" }
 			if got := a.Run(append([]string{"--json"}, tc.args...)); got != 2 {
-				t.Errorf("exit=%d want 2: %s", got, stdout.String())
+				t.Errorf("exit=%d want 2: %s", got, stderr.String())
 			}
-			payload := assertEnvelopeError(t, stdout.String())
+			payload := assertEnvelopeError(t, stderr.String())
 			if got := asMap(payload["error"])["code"]; got != tc.code {
 				t.Errorf("code=%v want %s: %s", got, tc.code, stdout.String())
 			}
@@ -80,9 +80,9 @@ func TestWorkListBoardFlagShowsRepairCommandBeforeProfileResolution(t *testing.T
 	a.ReadFile = os.ReadFile
 	a.Getenv = func(string) string { return "" }
 	if got := a.Run([]string{"--json", "work", "list", "--board", "board:launch"}); got != 2 {
-		t.Fatalf("exit=%d want 2: %s", got, stdout.String())
+		t.Fatalf("exit=%d want 2: %s", got, stderr.String())
 	}
-	payload := assertEnvelopeError(t, stdout.String())
+	payload := assertEnvelopeError(t, stderr.String())
 	err := asMap(payload["error"])
 	if got := anyStringValue(err["code"]); got != "invalid_flags" {
 		t.Fatalf("code=%q want invalid_flags: %s", got, stdout.String())
@@ -148,7 +148,14 @@ func TestWorkRequestsUseCentralAPI(t *testing.T) {
 			if calls != 1 {
 				t.Errorf("calls=%d", calls)
 			}
-			got, _ := json.Marshal(result["result"])
+			// Pages and summary rows say so inside the result.
+			data := asMap(result["result"])
+			if (data["truncated"] == true) != (data["next_cursor"] != nil) {
+				t.Errorf("a partial page must be marked: %v", data)
+			}
+			delete(data, "truncated")
+			delete(data, "view")
+			got, _ := json.Marshal(data)
 			var want any
 			_ = json.Unmarshal([]byte(tc.response), &want)
 			w, _ := json.Marshal(want)

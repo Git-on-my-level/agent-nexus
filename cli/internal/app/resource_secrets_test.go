@@ -108,7 +108,7 @@ func TestSecretCreateAndUpdateRequireExplicitStdin(t *testing.T) {
 			if strings.Contains(stderr.String(), "Enter ") || strings.Contains(stdout.String(), "Enter ") {
 				t.Fatalf("secret command emitted prompt text: stdout=%q stderr=%q", stdout.String(), stderr.String())
 			}
-			payload := assertEnvelopeError(t, stdout.String())
+			payload := assertEnvelopeError(t, stderr.String())
 			if got := anyStringValue(payload["command"]); got != tt.command {
 				t.Fatalf("expected command %q, got %#v", tt.command, payload)
 			}

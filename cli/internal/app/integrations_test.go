@@ -105,7 +105,7 @@ func TestIntegrationsInvalidSettingsRefuse(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not json"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := a.Run([]string{"--json", "integrations", "enable", suggestedIntegration, "--board", "tasks"}); code == 0 || !strings.Contains(out.String(), "integration_config_invalid") {
+	if code := a.Run([]string{"--json", "integrations", "enable", suggestedIntegration, "--board", "tasks"}); code == 0 || !strings.Contains(fmt.Sprint(a.Stderr), "integration_config_invalid") {
 		t.Fatal(code, out.String())
 	}
 	if _, err := os.Stat(path + ".anx-lock"); !os.IsNotExist(err) {
@@ -194,7 +194,7 @@ func TestIntegrationsUsageBeforeConfigAndHelp(t *testing.T) {
 		}
 	}
 	a, out, _ := integrationTestApp(t)
-	for _, args := range [][]string{{"integrations", "--help"}, {"integrations", "enable", "--help"}, {"help", "integrations"}} {
+	for _, args := range [][]string{{"integrations", "--help", "--all"}, {"integrations", "enable", "--help", "--all"}, {"help", "integrations", "--all"}} {
 		out.Reset()
 		if code := a.Run(args); code != 0 || !strings.Contains(out.String(), "Disabled until explicitly enabled") {
 			t.Fatal(args, code, out.String())

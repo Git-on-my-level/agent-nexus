@@ -292,7 +292,7 @@ work-state readback (without card revision history). When the target column and 
 returns success with `recovered: true` without sending another move. Ranked
 moves require manual placement verification. Unmatched or unavailable readbacks
 retain the original error; `outcome_unknown` is non-retryable and never receives
-fresh-token retry advice. `error.details.retry_after` preserves the server's
+fresh-token retry advice. With `--verbose`, `details.retry_after` preserves the server's
 Retry-After header. This recovery does not automatically retry a failed write.
 
 ## Pi Dogfood
@@ -371,7 +371,7 @@ anx reviews create --from-file review.json
 Board activity uses `board:<board-handle>` typed refs on emitted events. When
 debugging board flows, inspect `boards workspace` and, when needed, the
 read-only backing-thread timeline or `threads workspace` diagnostic projection.
-Use `anx --json cards list --compact` to scan workspace card titles, prose
+Use `anx cards list --compact` to scan workspace card titles, prose
 summaries, columns, assignees, and archive timestamps. Lifecycle flags still
 apply. The command walks the compact pages and requires a Core that supports
 the compact view.
@@ -449,7 +449,7 @@ Maintainer checklist:
 2. Create and push a release tag (for example `v0.2.0`).
 3. Verify release assets and `checksums.txt` on the GitHub release page.
 4. Verify handshake compatibility with a live core:
-   - `anx meta command meta.handshake` (add `--json` if you need the JSON envelope)
+   - `anx meta command meta.handshake` (add `--json` for the JSON envelope)
    - `anx --base-url <core> --as <agent> api call --path /meta/handshake`
 
 ## Troubleshooting
@@ -590,7 +590,7 @@ object. Read the version with `work get`; external source status/title/owner rem
 source-owned and update through observations. These commands do not mutate the
 external source.
 
-All commands are noninteractive and support the existing single `--json` envelope.
+All commands are noninteractive and print a single JSON envelope.
 Malformed flags and resource selectors fail with exit 2 before identity resolution.
 API denial/conflict/rate-limit errors retain the shared machine-readable error
 contract. `anx help work` and `anx help work observations submit` work offline.

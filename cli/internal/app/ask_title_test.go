@@ -70,7 +70,7 @@ func TestAskDecisionTemplateOffline(t *testing.T) {
 }
 
 func TestAskNarrativeHelp(t *testing.T) {
-	raw := runCLIForTest(t, t.TempDir(), nil, nil, []string{"ask", "--help"})
+	raw := runCLIForTest(t, t.TempDir(), nil, nil, []string{"ask", "--help", "--all"})
 	for _, text := range []string{"short proposal", "busy boss with no context", "baseline, what changed", "Why it matters", "What I recommend", "tradeoff", "Alternatives", "If no answer", "250", "40", "Omit unused optional fields"} {
 		if !strings.Contains(raw, text) {
 			t.Fatalf("help missing %q: %s", text, raw)

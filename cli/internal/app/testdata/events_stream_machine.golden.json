@@ -18,7 +18,5 @@
     },
     "payload_key": "event",
     "type": "event"
-  },
-  "warnings": [],
-  "next_actions": []
+  }
 }

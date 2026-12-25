@@ -121,7 +121,7 @@ func TestWorkspaceConfigCommandsAreGlobalAndRepairAmbiguity(t *testing.T) {
 		return asMap(payload["result"])
 	}
 	listed := run("config", "workspaces")
-	if listed["base_url"] != "" || listed["source"] != "unresolved:ambiguous" || !strings.Contains(anyString(listed["selection_error"]), "config use") {
+	if listed["base_url"] != nil || listed["source"] != "unresolved:ambiguous" || !strings.Contains(anyString(listed["selection_error"]), "config use") {
 		t.Fatalf("list=%#v", listed)
 	}
 	if _, err := os.Stat(filepath.Join(dir, workspaceconfig.Filename)); !os.IsNotExist(err) {
@@ -220,7 +220,7 @@ func TestExplicitURLBypassesCorruptPreferences(t *testing.T) {
 		t.Fatalf("explicit URL=%s", stdout)
 	}
 	stdout.Reset()
-	if exit := a.Run([]string{"--json", "doctor"}); exit == 0 || !strings.Contains(stdout.String(), "workspace_config_invalid") {
+	if exit := a.Run([]string{"--json", "doctor"}); exit == 0 || !strings.Contains(fmt.Sprint(a.Stderr), "workspace_config_invalid") {
 		t.Fatalf("corrupt file ignored: %s", stdout)
 	}
 }
@@ -257,10 +257,7 @@ func TestHelpFlagValuesNeverBypassWorkspaceResolution(t *testing.T) {
 			if exit := a.Run(args); exit != 2 {
 				t.Fatalf("exit=%d output=%s", exit, stdout)
 			}
-			var payload map[string]any
-			if err := json.Unmarshal(stdout.Bytes(), &payload); err != nil {
-				t.Fatal(err)
-			}
+			payload := commandDoc(t, a, stdout)
 			if asMap(payload["error"])["code"] != "workspace_ambiguous" {
 				t.Fatalf("output=%s", stdout)
 			}
@@ -311,11 +308,11 @@ func TestParsedCommandHelpNeverDispatchesNetworkCommand(t *testing.T) {
 			t.Fatalf("help=%s", stdout)
 		}
 	}
-	// A command with no published help topic also stays local: it must return
-	// a usage error instead of falling through to its network handler.
+	// A command with no published help topic also stays local: it prints its
+	// group's help instead of falling through to its network handler.
 	a, stdout := workspaceTestApp(t, home, home, map[string]string{"ANX_ACCESS_TOKEN": "fixture"})
-	if exit := a.Run([]string{"--json", "debug", "meta", "handshake", "--help"}); exit != 2 || !strings.Contains(stdout.String(), "unknown help topic") {
-		t.Fatalf("unknown help: exit=%d output=%s", exit, stdout)
+	if exit := a.Run([]string{"--json", "debug", "meta", "handshake", "--help"}); exit != 0 || !strings.Contains(stdout.String(), `"topic":"debug meta"`) {
+		t.Fatalf("group help: exit=%d output=%s", exit, stdout)
 	}
 	if len(transport.requests) != 0 {
 		t.Fatalf("help dispatched %d requests", len(transport.requests))

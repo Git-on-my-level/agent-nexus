@@ -89,26 +89,16 @@ func TestRulingsCheckJSONFindingStatus(t *testing.T) {
 		var envelope struct {
 			OK     bool `json:"ok"`
 			Result struct {
-				Count int `json:"finding_count"`
-			}
-			Error *struct {
-				Code     string `json:"code"`
-				ExitCode int    `json:"exit_code"`
-				Details  struct {
-					Count    int             `json:"finding_count"`
-					Findings []rulingFinding `json:"findings"`
-				} `json:"details"`
-			} `json:"error"`
+				Count    int             `json:"finding_count"`
+				Findings []rulingFinding `json:"findings"`
+			} `json:"result"`
 		}
 		err := json.Unmarshal([]byte(stdout), &envelope)
-		if err != nil || code != tc.want || envelope.OK != (code == 0) {
-			t.Fatalf("JSON and exit disagree: code=%d stdout=%q stderr=%q err=%v", code, stdout, stderr, err)
+		if err != nil || code != tc.want || !envelope.OK || stderr != "" {
+			t.Fatalf("findings are a result, reported by exit code %d: code=%d stdout=%q stderr=%q err=%v", tc.want, code, stdout, stderr, err)
 		}
-		if code == 1 && (envelope.Error == nil || envelope.Error.Code != "rulings_check_findings" || envelope.Error.ExitCode != 1 || envelope.Error.Details.Count != 1 || len(envelope.Error.Details.Findings) != 1) {
-			t.Fatalf("findings failed to produce a complete error envelope: %s", stdout)
-		}
-		if code == 0 && (envelope.Error != nil || envelope.Result.Count != 0) {
-			t.Fatalf("clean report failed to produce a success envelope: %s", stdout)
+		if envelope.Result.Count != tc.want || len(envelope.Result.Findings) != tc.want {
+			t.Fatalf("incomplete findings: %s", stdout)
 		}
 	}
 }
@@ -259,8 +249,7 @@ func TestRulingsImportSkipsRetiredRows(t *testing.T) {
 				entries[1].Supersedes, entries[1].SupersededBy = []string{}, entries[2].ID
 			}
 			entries[2].Supersedes = []string{entries[1].ID}
-			testRulingImportWithCount(t, entries, []string{"--decision", "event:ask-1"}, 0, 2, `"skipped": [
-      "`+entries[1].ID)
+			testRulingImportWithCount(t, entries, []string{"--decision", "event:ask-1"}, 0, 2, `"skipped":["`+entries[1].ID)
 		})
 	}
 }
@@ -276,7 +265,7 @@ func TestRulingsImportEntryLimit(t *testing.T) {
 	for i := range entries[200:] {
 		entries[200+i].Status = "spent" // retired rows do not count toward one ask's 200
 	}
-	testRulingImportWithCount(t, entries, []string{"--max-entries", "1001", "--dry-run"}, 0, 0, `"dry_run": true`)
+	testRulingImportWithCount(t, entries, []string{"--max-entries", "1001", "--dry-run"}, 0, 0, `"dry_run":true`)
 	// One ask covers at most 200 active rulings, core's withdraw limit; nothing is written.
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

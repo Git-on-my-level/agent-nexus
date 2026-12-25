@@ -18,7 +18,5 @@
     },
     "payload_key": "item",
     "type": "inbox_item"
-  },
-  "warnings": [],
-  "next_actions": []
+  }
 }

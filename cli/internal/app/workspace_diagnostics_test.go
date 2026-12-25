@@ -61,22 +61,21 @@ func TestNotFoundNamesEveryWorkspaceRoutingSource(t *testing.T) {
 				if jsonMode {
 					args = append(args, "--json")
 				}
+				if !jsonMode {
+					args = append(args, "--text")
+				}
 				args = append(args, "--as", "worker", "cards", "get", "card:missing")
 				if exit := a.Run(args); exit != 3 {
 					t.Fatalf("exit=%d out=%s err=%s", exit, out, a.Stderr)
 				}
 				text := a.Stderr.(*bytes.Buffer).String()
 				if jsonMode {
-					var doc map[string]any
-					if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
-						t.Fatal(err)
-					}
-					e := asMap(doc["error"])
+					e := asMap(commandDoc(t, a, out)["error"])
 					details := asMap(e["details"])
-					if details["workspace"] != "selected" || details["workspace_source"] != tc.source || details["workspace_host"] != host.Host || details["next_action"] == nil || len(asSlice(e["next_actions"])) == 0 {
+					if details["workspace"] != "selected" || details["workspace_source"] != tc.source || details["workspace_host"] != host.Host || details["next_action"] == nil || anyString(e["next"]) == "" {
 						t.Fatalf("%s", out)
 					}
-					text = anyString(e["message"]) + " " + anyString(details["hint"])
+					text = anyString(e["message"]) + " " + anyString(e["hint"])
 				}
 				for _, want := range []string{"selected", host.Host, tc.source, "--workspace <alias>"} {
 					if !strings.Contains(text, want) {

@@ -319,23 +319,12 @@ func TestReportPublishExplicitArchivedDocRequiresUnarchive(t *testing.T) {
 	}))
 	err := asMap(response["error"])
 	command := "anx docs unarchive document:release-report"
-	details := asMap(err["details"])
 	if anyStringValue(err["code"]) != "archived_report_document" ||
-		!strings.Contains(anyStringValue(err["message"]), command) ||
-		!strings.Contains(anyStringValue(details["hint"]), command) || reads != 0 || writes != 0 {
+		!strings.Contains(anyStringValue(err["message"]), command) || reads != 0 || writes != 0 {
 		t.Fatalf("expected explicit archived-doc repair without read/write: response=%#v reads=%d writes=%d", response, reads, writes)
 	}
-	actions := asSlice(err["next_actions"])
-	if len(actions) != 1 {
-		t.Fatalf("expected exact unarchive repair action %q, got %#v", command, actions)
-	}
-	argv := asSlice(asMap(actions[0])["argv"])
-	argvText := make([]string, 0, len(argv))
-	for _, arg := range argv {
-		argvText = append(argvText, anyStringValue(arg))
-	}
-	if strings.Join(argvText, " ") != command {
-		t.Fatalf("expected exact unarchive repair action %q, got %#v", command, actions)
+	if err["next"] != command {
+		t.Fatalf("expected exact unarchive repair action %q, got %#v", command, err["next"])
 	}
 }
 

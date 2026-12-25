@@ -19,13 +19,13 @@ func TestRenderErrorTextModeIncludesHintLine(t *testing.T) {
 		t.Fatalf("expected exit 4, got %d", exit)
 	}
 	out := stderr.String()
-	if !strings.Contains(out, "error code=conflict") {
+	if !strings.Contains(out, "error conflict: ") {
 		t.Fatalf("expected error line, got %q", out)
 	}
-	if !strings.HasPrefix(out, "error code=conflict") {
+	if !strings.HasPrefix(out, "error conflict: ") {
 		t.Fatalf("unexpected format: %q", out)
 	}
-	if !strings.Contains(out, "detail.hint=") || !strings.Contains(out, "if_board_updated_at") {
+	if !strings.Contains(out, "if_board_updated_at") || !strings.Contains(out, "if_board_updated_at") {
 		t.Fatalf("expected hint line with token name, got %q", out)
 	}
 }

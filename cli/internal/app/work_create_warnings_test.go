@@ -42,7 +42,7 @@ func runWorkCreateForTest(t *testing.T, rows, title string, boards ...string) ma
 	if exit := a.Run([]string{"--json", "--as", "worker", "work", "create", "--from-file", file}); exit != 0 {
 		t.Fatalf("a warning must never reject the write: exit=%d %s", exit, out.String())
 	}
-	return dailyJSON(t, out)
+	return commandDoc(t, a, out)
 }
 
 func TestWorkCreateWarningNearDuplicate(t *testing.T) {

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -24,7 +23,7 @@ func TestRunJSONHelpCatalogUsesStableTopicKeys(t *testing.T) {
 	cli.ReadFile = func(path string) ([]byte, error) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
-	if code := cli.Run([]string{"--json", "help"}); code != 0 {
+	if code := cli.Run([]string{"--json", "help", "--all"}); code != 0 {
 		t.Fatalf("help exit=%d stderr=%s", code, stderr.String())
 	}
 	var envelope struct {
@@ -146,7 +145,7 @@ func TestRunGeneratedHelpTopic(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 
-	exitCode := cli.Run([]string{"help", "debug", "threads"})
+	exitCode := cli.Run([]string{"help", "debug", "threads", "--all"})
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
@@ -181,8 +180,8 @@ func TestRunGeneratedHelpTopic(t *testing.T) {
 	if !strings.Contains(output, "Global flags can appear before or after the command path.") {
 		t.Fatalf("expected global flag placement guidance output=%s", output)
 	}
-	if !strings.Contains(output, "anx --json debug threads ...") {
-		t.Fatalf("expected global --json example in generated group help output=%s", output)
+	if !strings.Contains(output, "anx debug threads ... --text") {
+		t.Fatalf("expected global --text example in generated group help output=%s", output)
 	}
 }
 
@@ -201,7 +200,7 @@ func TestRunGeneratedTopicsHelpMentionsPrimaryCoordination(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 
-	exitCode := cli.Run([]string{"help", "topics"})
+	exitCode := cli.Run([]string{"help", "topics", "--all"})
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
@@ -231,7 +230,7 @@ func TestRunGeneratedAuthHelpTopics(t *testing.T) {
 			return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 		}
 
-		exitCode := cli.Run(args)
+		exitCode := cli.Run(append(args, "--all"))
 		if exitCode != 0 {
 			t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 		}
@@ -315,7 +314,7 @@ func TestMetaCommandShowsRequiredInputsAndConcurrencyGuidance(t *testing.T) {
 func TestInboxListHelpMentionsAnswerBatchesAndCategories(t *testing.T) {
 	t.Parallel()
 
-	output := runHelpCommand(t, "help", "debug", "inbox", "list")
+	output := runHelpCommand(t, "help", "debug", "inbox", "list", "--all")
 	if !strings.Contains(output, "anx inbox list --status answered") || !strings.Contains(output, "anx debug inbox list") {
 		t.Fatalf("expected answer-batch and operator-debug guidance output=%s", output)
 	}
@@ -327,7 +326,7 @@ func TestInboxListHelpMentionsAnswerBatchesAndCategories(t *testing.T) {
 func TestConceptsCommandAndHelpTopic(t *testing.T) {
 	t.Parallel()
 
-	commandOutput := runHelpCommand(t, "concepts")
+	commandOutput := runHelpCommand(t, "help", "concepts", "--all")
 	if !strings.Contains(commandOutput, "ANX concepts guide") {
 		t.Fatalf("expected concepts guide heading output=%s", commandOutput)
 	}
@@ -338,7 +337,7 @@ func TestConceptsCommandAndHelpTopic(t *testing.T) {
 		t.Fatalf("expected core primitives including work in concepts guide output=%s", commandOutput)
 	}
 
-	helpOutput := runHelpCommand(t, "help", "concepts")
+	helpOutput := runHelpCommand(t, "concepts")
 	if !strings.Contains(helpOutput, "ANX concepts guide") {
 		t.Fatalf("expected help concepts to reuse concepts guide output=%s", helpOutput)
 	}
@@ -347,7 +346,7 @@ func TestConceptsCommandAndHelpTopic(t *testing.T) {
 func TestConceptsGuideLayersCardsStoreAndWorkProjection(t *testing.T) {
 	t.Parallel()
 
-	output := runHelpCommand(t, "concepts")
+	output := runHelpCommand(t, "help", "concepts", "--all")
 	if !strings.Contains(output, "canonical card store") {
 		t.Fatalf("expected cards store guidance output=%s", output)
 	}
@@ -382,7 +381,7 @@ func TestRunEventsHelpMentionsLocalExplainAcrossEntryPoints(t *testing.T) {
 			return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 		}
 
-		exitCode := cli.Run(args)
+		exitCode := cli.Run(append(args, "--all"))
 		if exitCode != 0 {
 			t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 		}
@@ -432,7 +431,7 @@ func TestRunLocalHelperHelpTopicsResolveAcrossEntryPoints(t *testing.T) {
 			return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 		}
 
-		exitCode := cli.Run(args)
+		exitCode := cli.Run(append(args, "--all"))
 		if exitCode != 0 {
 			t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 		}
@@ -494,7 +493,7 @@ func TestJSONModeTrailingHelpShowsHelpEnvelope(t *testing.T) {
 	cli.ReadFile = func(path string) ([]byte, error) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
-	exit := cli.Run([]string{"--json", "--base-url", "http://127.0.0.1:8000", "debug", "inbox", "respond", "--help"})
+	exit := cli.Run([]string{"--json", "--base-url", "http://127.0.0.1:8000", "debug", "inbox", "respond", "--help", "--all"})
 	if exit != 0 {
 		t.Fatalf("exit=%d stderr=%s", exit, stderr.String())
 	}
@@ -571,7 +570,7 @@ func TestHelpResolvesRuntimeAliasesThreadsGetInboxAck(t *testing.T) {
 		cli.ReadFile = func(path string) ([]byte, error) {
 			return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 		}
-		exitCode := cli.Run(args)
+		exitCode := cli.Run(append(args, "--all"))
 		if exitCode != 0 {
 			t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 		}
@@ -607,7 +606,7 @@ func TestRunDocsHelpMentionsCanonicalRevise(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 
-	exitCode := cli.Run([]string{"help", "docs"})
+	exitCode := cli.Run([]string{"help", "docs", "--all"})
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
@@ -631,7 +630,7 @@ func TestRunDocsHelpMentionsCanonicalRevise(t *testing.T) {
 func TestDocsCreateHelpUsesFileFirstLocalHelp(t *testing.T) {
 	t.Parallel()
 
-	output := runHelpCommand(t, "help", "docs", "create")
+	output := runHelpCommand(t, "help", "docs", "create", "--all")
 	if !strings.Contains(output, "Local Help: docs create") {
 		t.Fatalf("expected local docs create help, got output=%s", output)
 	}
@@ -649,7 +648,7 @@ func TestDocsCreateHelpUsesFileFirstLocalHelp(t *testing.T) {
 func TestDocsTrashHelpLeadsWithReasonFlag(t *testing.T) {
 	t.Parallel()
 
-	output := runHelpCommand(t, "help", "docs", "trash")
+	output := runHelpCommand(t, "help", "docs", "trash", "--all")
 	if !strings.Contains(output, "Local Help: docs trash") {
 		t.Fatalf("expected local docs trash help, got output=%s", output)
 	}
@@ -667,7 +666,7 @@ func TestDomainHelperHelpUsesCanonicalPositionalTargets(t *testing.T) {
 	for _, surface := range agentDomainSurfaces() {
 		for _, command := range surface.Commands {
 			t.Run(command.Path, func(t *testing.T) {
-				output := runHelpCommand(t, append([]string{"help"}, strings.Fields(command.Path)...)...)
+				output := runHelpCommand(t, append([]string{"help", "--all"}, strings.Fields(command.Path)...)...)
 				want := append([]string{command.Target}, command.Examples...)
 				if command.Path == "cards resolve" {
 					want = append(want, "free-text evidence")
@@ -799,7 +798,7 @@ func TestRunSubcommandHelpToken(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 
-	exitCode := cli.Run([]string{"debug", "threads", "--help"})
+	exitCode := cli.Run([]string{"debug", "threads", "--help", "--all"})
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
@@ -830,10 +829,10 @@ func TestRunRootHelpMentionsOnboardingTopic(t *testing.T) {
 	if !strings.Contains(stdout.String(), "anx help onboarding") {
 		t.Fatalf("expected onboarding hint output=%s", stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "Loop (stable)") || !strings.Contains(stdout.String(), "orient ") {
+	if !strings.Contains(stdout.String(), "Core loop:") || !strings.Contains(stdout.String(), "orient ") {
 		t.Fatalf("expected orient command output=%s", stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "anx install skill --path ./SKILL.md") {
+	if !strings.Contains(stdout.String(), "anx help --all") {
 		t.Fatalf("expected skill export hint output=%s", stdout.String())
 	}
 }
@@ -1074,7 +1073,7 @@ func TestGeneratedCommandHelpIncludesBodySchemaAndEnums(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 
-	exitCode := cli.Run([]string{"help", "debug", "events", "create"})
+	exitCode := cli.Run([]string{"help", "debug", "events", "create", "--all"})
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
@@ -1109,8 +1108,8 @@ func TestGeneratedCommandHelpIncludesBodySchemaAndEnums(t *testing.T) {
 	if !strings.Contains(output, "`--dry-run`") {
 		t.Fatalf("expected dry-run discoverability note output=%s", output)
 	}
-	if !strings.Contains(output, "anx --json debug events create ...") {
-		t.Fatalf("expected global --json example in generated command help output=%s", output)
+	if !strings.Contains(output, "anx debug events create ... --text") {
+		t.Fatalf("expected global --text example in generated command help output=%s", output)
 	}
 }
 
@@ -1129,7 +1128,7 @@ func TestGeneratedCommandHelpIncludesCLIInputAffordance(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 
-	exitCode := cli.Run([]string{"help", "topics", "trash"})
+	exitCode := cli.Run([]string{"help", "topics", "trash", "--all"})
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
@@ -1183,7 +1182,7 @@ func TestGeneratedHelpResolvesAllRegistryBackedRuntimePaths(t *testing.T) {
 		}
 		resolved++
 
-		output := runHelpCommand(t, append([]string{"help"}, strings.Fields(runtimePath)...)...)
+		output := runHelpCommand(t, append([]string{"help", "--all"}, strings.Fields(runtimePath)...)...)
 		header := "Generated Help: " + runtimePath
 		if cmd.CommandID == "pm.context" || isWorkTreeCommand(strings.Fields(runtimePath)) {
 			header = "Usage: anx " + runtimePath
@@ -1203,7 +1202,7 @@ func TestGeneratedHelpResolvesAllRegistryBackedRuntimePaths(t *testing.T) {
 func TestRunGeneratedHelpResolvesDerivedDocsAndArtifactCommands(t *testing.T) {
 	t.Parallel()
 
-	docsGroup := runHelpCommand(t, "help", "docs")
+	docsGroup := runHelpCommand(t, "help", "docs", "--all")
 	if !strings.Contains(docsGroup, "docs list") {
 		t.Fatalf("expected docs list in docs group help output=%s", docsGroup)
 	}
@@ -1216,7 +1215,7 @@ func TestRunGeneratedHelpResolvesDerivedDocsAndArtifactCommands(t *testing.T) {
 		}
 	}
 
-	docsList := runHelpCommand(t, "help", "docs", "list")
+	docsList := runHelpCommand(t, "help", "docs", "list", "--all")
 	if !strings.Contains(docsList, "Generated Help: docs list") {
 		t.Fatalf("expected docs list exact generated help output=%s", docsList)
 	}
@@ -1224,7 +1223,7 @@ func TestRunGeneratedHelpResolvesDerivedDocsAndArtifactCommands(t *testing.T) {
 		t.Fatalf("expected docs.list command metadata output=%s", docsList)
 	}
 
-	docsRevise := runHelpCommand(t, "help", "docs", "revise")
+	docsRevise := runHelpCommand(t, "help", "docs", "revise", "--all")
 	if !strings.Contains(docsRevise, "Local Help: docs revise") {
 		t.Fatalf("expected docs revise local help output=%s", docsRevise)
 	}
@@ -1238,7 +1237,7 @@ func TestRunGeneratedHelpResolvesDerivedDocsAndArtifactCommands(t *testing.T) {
 		t.Fatalf("unexpected docs revise example with flags before positional target output=%s", docsRevise)
 	}
 
-	artifactInspect := runHelpCommand(t, "help", "artifacts", "inspect")
+	artifactInspect := runHelpCommand(t, "help", "artifacts", "inspect", "--all")
 	if !strings.Contains(artifactInspect, "Local Help: artifacts inspect") {
 		t.Fatalf("expected artifacts inspect exact generated help output=%s", artifactInspect)
 	}
@@ -1265,18 +1264,6 @@ func runHelpCommand(t *testing.T, args ...string) string {
 	exitCode := cli.Run(args)
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
-	}
-	for _, key := range []string{"help_text", "markdown", "text", "content"} {
-		for _, line := range strings.Split(stdout.String(), "\n") {
-			prefix := "fact result." + key + "="
-			if strings.HasPrefix(line, prefix) {
-				value := strings.TrimPrefix(line, prefix)
-				if decoded, err := strconv.Unquote(value); err == nil {
-					return decoded
-				}
-				return value
-			}
-		}
 	}
 	return stdout.String()
 }

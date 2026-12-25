@@ -145,18 +145,14 @@ func TestGeneratedReadRetriesAndRendersFailure(t *testing.T) {
 					t.Fatalf("exit=%d calls=%d output=%s", gotExit, calls.Load(), out.String())
 				}
 				if jsonMode {
-					var envelope map[string]any
-					if e := json.Unmarshal(out.Bytes(), &envelope); e != nil {
-						t.Fatal(e)
-					}
-					failure := asMap(envelope["error"])
-					for _, field := range []string{"code", "message", "retryable", "exit_code", "details", "next_actions"} {
+					failure := errorEnvelope(t, out.Bytes())
+					for _, field := range []string{"code", "message", "retryable", "exit_code", "details", "next"} {
 						if _, ok := failure[field]; !ok {
 							t.Fatalf("missing envelope field %s", field)
 						}
 					}
 					details := asMap(failure["details"])
-					if details["failure_class"] != class || envelope["schema_version"] != float64(2) {
+					if details["failure_class"] != class {
 						t.Fatalf("output=%s", out.String())
 					}
 					if scenario == "timeout" && (details["phase"] != "response_headers" || details["attempts"] != float64(calls.Load())) {

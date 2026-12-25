@@ -104,7 +104,7 @@ func TestRulingsImportWithdrawsUnconfirmedProposalsOnRefusal(t *testing.T) {
 	defer server.Close()
 	home, root := t.TempDir(), t.TempDir()
 	file := writeRulingImportIndex(t, root, 1, entries)
-	code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "import", "--file", file, "--decision", "event:ask-1")
+	code, _, stderr := runRulingCLI(t, home, root, server.URL, nil, "--verbose", "rulings", "import", "--file", file, "--decision", "event:ask-1")
 	if code == 0 || !strings.Contains(stderr, "after 1 confirmation") || !strings.Contains(stderr, "could not withdraw "+entries[1].ID+", "+entries[2].ID) || len(withdrawn) != 0 {
 		t.Fatalf("exit=%d withdrawn=%v stderr=%s", code, withdrawn, stderr)
 	}

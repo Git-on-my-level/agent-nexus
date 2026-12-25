@@ -44,17 +44,14 @@ func TestHostIdentityErrorsOfferNextActions(t *testing.T) {
 			if code := a.Run(tc.args); code == 0 {
 				t.Fatalf("expected failure: %s", stdout.String())
 			}
-			var payload map[string]any
-			if err := json.Unmarshal(stdout.Bytes(), &payload); err != nil {
-				t.Fatal(err)
-			}
+			payload := commandDoc(t, a, &stdout)
 			failure := asMap(payload["error"])
 			if anyString(failure["code"]) != tc.code {
 				t.Fatalf("unexpected error: %#v", failure)
 			}
 			if tc.name == "unresolved" {
-				if len(asSlice(failure["next_actions"])) != 0 {
-					t.Fatalf("unresolved identity guessed a next action: %#v", failure)
+				if failure["next"] != "anx doctor" {
+					t.Fatalf("unresolved identity guessed a name: %#v", failure)
 				}
 				message := anyString(failure["message"])
 				if !strings.Contains(message, "--as <agent-name>") || !strings.Contains(message, "ANX_AS=<agent-name>") || !strings.Contains(message, "new name becomes a new persona on its first call") {
@@ -62,7 +59,7 @@ func TestHostIdentityErrorsOfferNextActions(t *testing.T) {
 				}
 				return
 			}
-			if !strings.Contains(fmt.Sprint(failure["next_actions"]), tc.command) {
+			if !strings.Contains(anyString(failure["next"]), tc.command) {
 				t.Fatalf("missing next action: %#v", failure)
 			}
 		})

@@ -197,7 +197,7 @@ func TestOrientTextOmitsSummaryRollup(t *testing.T) {
 	server := briefServer(t, raw, &rollup)
 	defer server.Close()
 	a, out := dailyTestApp(t, server.URL)
-	if exit := a.Run([]string{"--as", "worker", "orient"}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "worker", "orient"}); exit != 0 {
 		t.Fatalf("exit=%d %s", exit, out.String())
 	}
 	if rollup != "" {

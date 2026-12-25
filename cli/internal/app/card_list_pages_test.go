@@ -26,7 +26,7 @@ func TestCollectPagedCardsMarksTruncationWithoutBrokenCursor(t *testing.T) {
 
 	a := newTestApp(t)
 	cfg := config.Resolved{BaseURL: server.URL, Timeout: 10 * time.Second, AccessToken: "tok"}
-	res, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, nil)
+	res, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, nil, cardPage{})
 	if err != nil {
 		t.Fatalf("collectPagedCards: %v", err)
 	}
@@ -34,8 +34,8 @@ func TestCollectPagedCardsMarksTruncationWithoutBrokenCursor(t *testing.T) {
 		t.Fatalf("pagesServed = %d, want %d", pagesServed, cardListPageCap)
 	}
 	body := commandResultBody(res)
-	if _, hasCursor := body["next_cursor"]; hasCursor {
-		t.Fatalf("capped card list must not emit next_cursor: %#v", body["next_cursor"])
+	if want := fmt.Sprintf("cur-%d", cardListPageCap); body["next_cursor"] != want {
+		t.Fatalf("next_cursor = %#v, want the last page's %q", body["next_cursor"], want)
 	}
 	if body["list_truncated"] != true {
 		t.Fatalf("list_truncated = %#v, want true", body["list_truncated"])
@@ -71,7 +71,7 @@ func TestCollectPagedCardsCompleteLastPageIsNotTruncated(t *testing.T) {
 
 	a := newTestApp(t)
 	cfg := config.Resolved{BaseURL: server.URL, Timeout: 10 * time.Second, AccessToken: "tok"}
-	res, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, nil)
+	res, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, nil, cardPage{})
 	if err != nil {
 		t.Fatalf("collectPagedCards: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestCardsListCompactUsesCompactViewOnEveryPage(t *testing.T) {
 	defer server.Close()
 
 	payload := assertEnvelopeOK(t, runCLIForTest(t, t.TempDir(), nil, nil, []string{
-		"--json", "--base-url", server.URL, "cards", "list", "--compact", "--archived-only",
+		"--json", "--base-url", server.URL, "cards", "list", "--compact", "--archived-only", "--all",
 	}))
 	body := asMap(payload["result"])
 	cards := asSlice(body["cards"])
@@ -138,7 +138,7 @@ func TestCardsListCompactRejectsCoreWithoutCompactView(t *testing.T) {
 
 	a := newTestApp(t)
 	cfg := config.Resolved{BaseURL: server.URL, Timeout: time.Second, AccessToken: "tok"}
-	result, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, withQueryValue(nil, "view", "compact"))
+	result, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, withQueryValue(nil, "view", "compact"), cardPage{})
 	var normalized *errnorm.Error
 	if result != nil || !errors.As(err, &normalized) || normalized.Code != "card_view_unsupported" {
 		t.Fatalf("result=%v err=%v", result, err)

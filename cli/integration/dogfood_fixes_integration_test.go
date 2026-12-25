@@ -90,7 +90,7 @@ func TestDogfoodPromiseCreateAndNoCardHookAgainstCore(t *testing.T) {
 		t.Fatal("missing no-card brief", hook.Stdout, hook.Stderr)
 	}
 	missing := h.runCLI(t, "worker", nil, "ask", "Approve?", "--subject-ref", "card:missing-in-workspace", "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Proceed", "--alt", "Wait", "--body", "This is ready for review.")
-	if missing.ExitCode != 3 || !strings.Contains(missing.Stdout, "same workspace") || !strings.Contains(missing.Stdout, "--workspace") {
+	if missing.ExitCode != 3 || !strings.Contains(missing.Stderr, "same workspace") || !strings.Contains(missing.Stderr, "--workspace") {
 		t.Fatal("misleading subject error", missing.Stdout, missing.Stderr)
 	}
 }

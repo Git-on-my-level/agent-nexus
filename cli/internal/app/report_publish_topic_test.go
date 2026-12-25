@@ -103,7 +103,7 @@ func TestReportPublishCreateConflictWithNonReportDocSuggestsReplace(t *testing.T
 		"--json", "--base-url", server.URL, "--as", "agent-report", "report", "publish", file, "--topic", "topic:omi",
 	}))
 	errBody := asMap(response["error"])
-	text := anyStringValue(errBody["message"]) + " " + anyStringValue(asMap(errBody["details"])["hint"])
+	text := anyStringValue(errBody["message"]) + " " + anyStringValue(errBody["hint"])
 	if anyStringValue(errBody["code"]) != "report_document_conflict" || !strings.Contains(text, "--doc document:release-report --replace") || creates != 1 || revisions != 0 {
 		t.Fatalf("expected a clear conflict naming --doc ... --replace: error=%#v creates=%d revisions=%d", errBody, creates, revisions)
 	}

@@ -47,7 +47,7 @@ func TestRulingsImportV2PreservesMetadataAndRoutes(t *testing.T) {
 		return runRulingCLI(t, home, root, account.URL, nil, "--as", "reviewer", "--json", "rulings", "import", "--file", file, "--decision", "event:ask-1")
 	}
 	for _, entry := range entries {
-		if code, stdout, stderr := run(entry); code != 0 || !strings.Contains(stdout, `"submitted": 1`) {
+		if code, stdout, stderr := run(entry); code != 0 || !strings.Contains(stdout, `"submitted":1`) {
 			t.Fatalf("import %s exit=%d stdout=%s stderr=%s", entry.ID, code, stdout, stderr)
 		}
 	}
@@ -256,7 +256,7 @@ func TestRulingsImportDryRunPreviewsEachTargetWithoutWrites(t *testing.T) {
 		delete(wantCounts, target.Workspace)
 	}
 	code, stdout, stderr = runRulingCLI(t, home, root, primary.URL, nil, "--as", "reviewer", "rulings", "import", "--dry-run", "--file", file)
-	if code != 0 || !strings.Contains(stdout, "result.targets.1.count=4") || !strings.Contains(stdout, "result.targets.1.workspace_url="+secondary.URL) || strings.Count(stdout, ".ruling_id=") != 5 {
+	if code != 0 || !strings.Contains(stdout, `"count":4`) || !strings.Contains(stdout, `"workspace_url":"`+secondary.URL) || strings.Count(stdout, `"ruling_id":`) != 5 {
 		t.Fatalf("text preview exit=%d stdout=%s stderr=%s", code, stdout, stderr)
 	}
 	if len(primaryWrites) != 0 || len(secondaryWrites) != 0 {

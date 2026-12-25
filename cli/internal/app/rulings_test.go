@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -70,6 +71,9 @@ func runRulingCLI(t *testing.T, home, cwd, base string, env map[string]string, a
 	}
 	a.UserHomeDir = func() (string, error) { return home, nil }
 	a.Getwd = func() (string, error) { return cwd, nil }
+	if !slices.Contains(args, "--json") {
+		args = append([]string{"--text"}, args...)
+	}
 	return a.Run(append([]string{"--base-url", base, "--timeout", "1s"}, args...)), stdout.String(), stderr.String()
 }
 
@@ -181,7 +185,7 @@ func TestRulingsImportReusesKeysAndPreservesIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		if code, out, stderr := runRulingCLI(t, home, cwd, server.URL, nil, "--json", "rulings", "import", "--file", indexFile, "--decision", "event:ask-1"); code != 0 || !strings.Contains(out, `"submitted": 1`) {
+		if code, out, stderr := runRulingCLI(t, home, cwd, server.URL, nil, "--json", "rulings", "import", "--file", indexFile, "--decision", "event:ask-1"); code != 0 || !strings.Contains(out, `"submitted":1`) {
 			t.Fatalf("import exit=%d output=%q error=%q", code, out, stderr)
 		}
 	}

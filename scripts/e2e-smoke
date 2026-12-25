@@ -271,12 +271,13 @@ run_cli_json_payload_retry() {
 
   local attempt error_code status_code
   for attempt in $(seq 1 "$max_attempts"); do
-    if printf '%s\n' "$payload" | HOME="$HOME_DIR" "$CLI_BIN" --json --base-url "$CORE_BASE_URL" --as "$AGENT_NAME" "$@" >"$outfile"; then
+    if printf '%s\n' "$payload" | HOME="$HOME_DIR" "$CLI_BIN" --json --base-url "$CORE_BASE_URL" --as "$AGENT_NAME" --verbose "$@" >"$outfile" 2>"$outfile.err"; then
       return 0
     fi
 
-    error_code="$(json_get "$outfile" 'error.code' || true)"
-    status_code="$(json_get "$outfile" 'error.details.status' || true)"
+    cat "$outfile.err" >&2
+    error_code="$(json_get "$outfile.err" 'code' || true)"
+    status_code="$(json_get "$outfile.err" 'details.status' || true)"
     if [[ "$attempt" -lt "$max_attempts" && "$error_code" == "internal_error" && "$status_code" == "500" ]]; then
       sleep 0.5
       continue
@@ -290,7 +291,7 @@ run_cli_json_payload_retry() {
 board_create_attempt() {
   printf '{"board":{"id":"%s","title":"Smoke Board","owners":["%s"],"primary_topic_ref":"topic:%s","thread_id":"%s","document_refs":["document:%s"],"pinned_refs":["document:%s"],"provenance":{"sources":["event:smoke-board-create"]}}}\n' \
     "$BOARD_ID" "$USERNAME" "$MAIN_TOPIC_ID" "$BOARD_ID" "$PRIMARY_DOC_ID" "$PRIMARY_DOC_ID" \
-    | HOME="$HOME_DIR" "$CLI_BIN" --json --base-url "$CORE_BASE_URL" --as "$AGENT_NAME" boards create >"$TMP_DIR/board-create.json"
+    | HOME="$HOME_DIR" "$CLI_BIN" --json --base-url "$CORE_BASE_URL" --as "$AGENT_NAME" --verbose boards create >"$TMP_DIR/board-create.json" 2>"$TMP_DIR/board-create.err"
 }
 
 ensure_board_created() {
@@ -310,8 +311,9 @@ ensure_board_created() {
       return 0
     fi
 
-    error_code="$(json_get "$TMP_DIR/board-create.json" 'error.code' || true)"
-    status_code="$(json_get "$TMP_DIR/board-create.json" 'error.details.status' || true)"
+    cat "$TMP_DIR/board-create.err" >&2
+    error_code="$(json_get "$TMP_DIR/board-create.err" 'code' || true)"
+    status_code="$(json_get "$TMP_DIR/board-create.err" 'details.status' || true)"
     if [[ "$attempt" -lt "$max_attempts" && "$error_code" == "internal_error" && "$status_code" == "500" ]]; then
       sleep 0.5
       continue
