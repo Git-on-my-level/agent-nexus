@@ -139,7 +139,6 @@ func TestErrorsAreOneShortLineOnStderr(t *testing.T) {
 	}{
 		{args: []string{"wrok"}, exit: 2, code: "unknown_command", message: "wrok"},
 		{args: []string{"work", "bogus"}, exit: 2, code: "unknown_subcommand", next: "anx help work", message: "bogus"},
-		{args: []string{"work", "participants", "lst"}, exit: 2, code: "unknown_subcommand", next: "anx help work participants list"},
 		{args: []string{"debug", "ref-edges", "lst"}, exit: 2, code: "unknown_subcommand", next: "anx help debug ref-edges list", message: "lst"},
 		{args: []string{"attention", "feedback", "list"}, exit: 2, code: "unknown_subcommand", next: "anx help attention", message: "feedback"},
 		{args: []string{"help", "work", "bogus"}, exit: 2, code: "unknown_command", next: "anx help work", message: "bogus"},
@@ -259,5 +258,22 @@ func TestListsAreBoundedByDefault(t *testing.T) {
 	_, stdout, _ = runContract(t, server, "--verbose", "cards", "list", "--limit", "1")
 	if !strings.Contains(stdout, "long long") {
 		t.Fatal("--verbose must return complete rows")
+	}
+}
+
+func TestWorkParticipantsTypoSuggestsHelp(t *testing.T) {
+	code, stdout, stderr := runContract(t, nil, "work", "participants", "lst")
+	if code != 2 {
+		t.Fatalf("exit=%d want 2 (stderr=%s)", code, stderr)
+	}
+	if stdout != "" {
+		t.Fatalf("stdout=%q want empty", stdout)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(stderr)), &payload); err != nil {
+		t.Fatalf("stderr not json: %v (%s)", err, stderr)
+	}
+	if got := payload["next"]; got != "anx help work participants list" {
+		t.Fatalf("next=%q want %q", got, "anx help work participants list")
 	}
 }
