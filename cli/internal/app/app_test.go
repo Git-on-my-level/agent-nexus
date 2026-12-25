@@ -126,11 +126,11 @@ func TestRunVersionFlag(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 
-	exitCode := cli.Run([]string{"--version"})
+	exitCode := cli.Run([]string{"--text", "--version"})
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s", exitCode, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "fact result.cli_version=") {
+	if !strings.Contains(stdout.String(), "CLI version: ") {
 		t.Fatalf("expected version output, got stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
 }
@@ -150,11 +150,11 @@ func TestRunVersionFlagFalseShowsRootHelp(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 
-	exitCode := cli.Run([]string{"--version=false"})
+	exitCode := cli.Run([]string{"--text", "--version=false"})
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s", exitCode, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "Usage:") || !strings.Contains(stdout.String(), "anx [global flags] <command>") {
+	if !strings.Contains(stdout.String(), "Usage:") || !strings.Contains(stdout.String(), "<command> [--text]") {
 		t.Fatalf("expected root help output, got stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
 	if strings.Contains(stdout.String(), "CLI version:") {
@@ -323,14 +323,14 @@ func TestRunTrailingGlobalBaseURLIsAccepted(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 
-	exitCode := cli.Run([]string{"version", "--base-url", "http://127.0.0.1:8000"})
+	exitCode := cli.Run([]string{"--text", "version", "--base-url", "http://127.0.0.1:8000"})
 	if exitCode != 0 {
 		t.Fatalf("expected trailing global flag to work, got exit %d stderr=%s", exitCode, stderr.String())
 	}
 	if strings.TrimSpace(stderr.String()) != "" {
 		t.Fatalf("expected no stderr for trailing global flag, got %q", stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "fact result.cli_version=") || !strings.Contains(stdout.String(), "fact result.base_url=http://127.0.0.1:8000") {
+	if !strings.Contains(stdout.String(), "CLI version: ") || !strings.Contains(stdout.String(), "Base URL: http://127.0.0.1:8000") {
 		t.Fatalf("expected version output with trailing global flag, got %q", stdout.String())
 	}
 }
@@ -400,12 +400,12 @@ func TestRunTrailingFlagParseErrorsPreserveJSONMode(t *testing.T) {
 	if exitCode != 2 {
 		t.Fatalf("expected usage exit code 2, got %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	if strings.TrimSpace(stderr.String()) != "" {
-		t.Fatalf("expected stderr to stay empty in trailing json mode, got %q", stderr.String())
+	if stdout.Len() != 0 {
+		t.Fatalf("expected empty stdout on error, got %q", stdout.String())
 	}
 
 	var payload map[string]any
-	if err := json.Unmarshal(stdout.Bytes(), &payload); err != nil {
+	if err := json.Unmarshal([]byte(errorEnvelopeFrom(stderr.String())), &payload); err != nil {
 		t.Fatalf("decode stdout json: %v raw=%s", err, stdout.String())
 	}
 	if payload["ok"] != false {
@@ -623,11 +623,11 @@ func TestRunAPICallTextProjection(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 
-	exitCode := cli.Run([]string{"--base-url", server.URL, "api", "call", "--path", "/plain"})
+	exitCode := cli.Run([]string{"--text", "--base-url", server.URL, "api", "call", "--path", "/plain"})
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s", exitCode, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "fact result.body=raw-response") {
+	if !strings.Contains(stdout.String(), "raw-response") {
 		t.Fatalf("unexpected text projection: %q", stdout.String())
 	}
 }
@@ -639,7 +639,7 @@ func TestRunAPICallUsageFailureExitCode2(t *testing.T) {
 	stderr := &bytes.Buffer{}
 	cli := newTestApp(t)
 	cli.Stdout = stdout
-	cli.Stderr = stderr
+	cli.Stderr = errorsTo(stdout, stderr)
 	cli.Stdin = strings.NewReader("")
 	cli.StdinIsTTY = func() bool { return true }
 	cli.UserHomeDir = func() (string, error) { return "/home/tester", nil }

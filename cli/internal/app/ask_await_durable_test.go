@@ -31,7 +31,7 @@ func TestAwaitTerminalOutcomeNeedsNoSubscriptionOrStream(t *testing.T) {
 			}))
 			defer server.Close()
 			a, out := dailyTestApp(t, server.URL)
-			if exit := a.Run([]string{"--json", "--as", "worker", "await", "event:ask-1", "--timeout", "500ms"}); exit != tc.exit {
+			if exit := a.Run([]string{"--json", "--verbose", "--as", "worker", "await", "event:ask-1", "--timeout", "500ms"}); exit != tc.exit {
 				t.Fatalf("exit=%d want=%d: %s", exit, tc.exit, out.String())
 			}
 			doc := dailyJSON(t, out)

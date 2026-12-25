@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -91,6 +92,9 @@ func runWebLinkCLI(t *testing.T, args ...string) (string, string, int) {
 	cli.ReadFile = os.ReadFile
 	cli.Getenv = func(key string) string { return env[key] }
 	code := cli.Run(args)
+	if slices.Contains(args, "--json") && code != 0 {
+		return errorEnvelopeFrom(stderr.String()), stderr.String(), code
+	}
 	return stdout.String(), stderr.String(), code
 }
 
@@ -140,7 +144,7 @@ func TestLinkEscapesRefAndTrimsTrailingSlash(t *testing.T) {
 
 func TestLinkMissingWebURLIsNeedsContext(t *testing.T) {
 	core := newWebLinkCore(t, `{"workspace_id":"ws_1"}`, 0)
-	out, _, code := runWebLinkCLI(t, "--json", "--base-url", core.server.URL, "link", "card:launch")
+	out, _, code := runWebLinkCLI(t, "--json", "--verbose", "--base-url", core.server.URL, "link", "card:launch")
 	if code != 10 {
 		t.Fatalf("code=%d out=%s", code, out)
 	}
@@ -153,7 +157,7 @@ func TestLinkMissingWebURLIsNeedsContext(t *testing.T) {
 		t.Fatalf("details=%#v", errPayload["details"])
 	}
 	_, stderr, code := runWebLinkCLI(t, "--base-url", core.server.URL, "link", "card:launch")
-	if code != 10 || !strings.Contains(stderr, "error code=needs_context") || !strings.Contains(stderr, "ANX_WEB_BASE_URL") {
+	if code != 10 || !strings.Contains(stderr, "needs_context") || !strings.Contains(stderr, "ANX_WEB_BASE_URL") {
 		t.Fatalf("code=%d stderr=%s", code, stderr)
 	}
 }
@@ -227,7 +231,7 @@ func TestWebURLDecoratesSingleObjectResults(t *testing.T) {
 			if got := anyString(result["web_url"]); got != base+tc.ref {
 				t.Fatalf("web_url=%q want %q result=%v", got, base+tc.ref, result)
 			}
-			text, stderr, code := runWebLinkCLI(t, append([]string{"--base-url", core.server.URL}, tc.args...)...)
+			text, stderr, code := runWebLinkCLI(t, append([]string{"--text", "--base-url", core.server.URL}, tc.args...)...)
 			if code != 0 {
 				t.Fatalf("text code=%d stderr=%s", code, stderr)
 			}
@@ -326,7 +330,7 @@ func TestCreateTextReplacesAPIURLWithWebLink(t *testing.T) {
 	}
 	bare := newWebLinkCore(t, `{"workspace_id":"ws_1"}`, 0)
 	text, _, code := runWebLinkCLI(t, append([]string{"--base-url", bare.server.URL}, args...)...)
-	if code != 0 || !strings.Contains(text, "fact result.url="+bare.server.URL+"/docs/new-runbook") || strings.Contains(text, "open url=") {
+	if code != 0 || !strings.Contains(text, bare.server.URL+"/docs/new-runbook") || strings.Contains(text, "open url=") {
 		t.Fatalf("without web_url the existing url fact must remain:\n%s", text)
 	}
 }

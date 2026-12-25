@@ -26,10 +26,10 @@ func TestPlanTextKeepsEvidenceAndEffectiveState(t *testing.T) {
 	if err := WriteEnvelopeJSON(&before, doc); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteEnvelopeText(&compact, doc); err != nil {
+	if err := WriteEnvelopeText(&compact, doc, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteEnvelopeTextDetailed(&detailed, doc, true); err != nil {
+	if err := WriteEnvelopeText(&detailed, doc, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := WriteEnvelopeJSON(&after, doc); err != nil {
@@ -40,13 +40,13 @@ func TestPlanTextKeepsEvidenceAndEffectiveState(t *testing.T) {
 	}
 	for _, want := range []string{
 		"plan card_ref=card:launch", "done=1 total=2", `title="Build\nnext rm danger"`, "due=2026-10-14", "status=done fallback_status=active resolvable=true",
-		"after=build status=not_started", "critical_path=build,qa", "next_steps=qa", "result.plan_health.reason=", "result.plan_health.since=", "result.status_mismatch=true", "result.summary.attention_truncated=true", "next anx plan show card:launch",
+		"after=build status=not_started", "critical_path=build,qa", "next_steps=qa", "plan_health.reason=", "plan_health.since=", "status_mismatch=true", "summary.attention_truncated=true", "next anx plan show card:launch",
 	} {
 		if !strings.Contains(compact.String(), want) {
 			t.Errorf("missing %q in %s", want, compact.String())
 		}
 	}
-	if strings.Contains(compact.String(), "result.summary.owner=") || !strings.Contains(detailed.String(), "result.summary.owner=actor:owner") {
+	if strings.Contains(compact.String(), "actor:owner") || !strings.Contains(detailed.String(), `"owner": "actor:owner"`) {
 		t.Fatal("compact/detailed projections not distinct")
 	}
 	if strings.Contains(compact.String(), "\nnext rm danger") {
@@ -57,7 +57,7 @@ func TestPlanTextKeepsEvidenceAndEffectiveState(t *testing.T) {
 func TestPlanTextEmptyAndLegacyState(t *testing.T) {
 	for _, command := range []string{"plan show", "plan set", "plan step add", "plan step update", "plan step rm"} {
 		var buf bytes.Buffer
-		err := WriteEnvelopeText(&buf, Envelope{OK: true, Command: command, Result: map[string]any{"card_ref": "card:launch", "plan": nil, "plan_health": map[string]any{"state": "no_promise"}}})
+		err := WriteEnvelopeText(&buf, Envelope{OK: true, Command: command, Result: map[string]any{"card_ref": "card:launch", "plan": nil, "plan_health": map[string]any{"state": "no_promise"}}}, false)
 		if err != nil {
 			t.Fatal(err)
 		}

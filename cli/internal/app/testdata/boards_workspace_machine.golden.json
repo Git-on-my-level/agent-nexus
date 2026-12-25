@@ -36,14 +36,12 @@
             "created_at": "2026-03-07T00:00:00Z",
             "created_by": "actor_1",
             "handle": "card-ctx-1",
-            "pinned_document_id": null,
             "rank": "m",
             "ref": "card:card-ctx-1",
             "thread_id": "thread_123",
             "updated_at": "2026-03-07T00:03:00Z",
             "updated_by": "actor_1"
           },
-          "pinned_document": null,
           "summary": {
             "decision_count": 0,
             "decision_request_count": 1,
@@ -95,14 +93,10 @@
       "warnings": "derived"
     },
     "topics": {
-      "count": 0,
-      "items": []
+      "count": 0
     },
     "warnings": {
-      "count": 0,
-      "items": []
+      "count": 0
     }
-  },
-  "warnings": [],
-  "next_actions": []
+  }
 }

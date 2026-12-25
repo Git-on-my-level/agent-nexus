@@ -34,8 +34,8 @@ func TestOverviewAndDashboardCommands(t *testing.T) {
 			t.Fatal(payload)
 		}
 	}
-	text := runCLIForTest(t, t.TempDir(), map[string]string{}, nil, []string{"--base-url", server.URL, "overview"})
-	if !strings.Contains(text, "progress.done=3") || !strings.Contains(text, "progress.total=7") || !strings.Contains(text, `needs.0="Needs Alex: approve"`) {
+	text := runCLIForTest(t, t.TempDir(), map[string]string{}, nil, []string{"--text", "--base-url", server.URL, "overview"})
+	if !strings.Contains(text, `"done":3`) || !strings.Contains(text, `"total":7`) || !strings.Contains(text, `"needs":["Needs Alex: approve"]`) {
 		t.Fatalf("text Overview diverged from the shared initiative projection: %s", text)
 	}
 	if commandSideEffectClass("workspace dashboard set") != "remote_coordination_write" {

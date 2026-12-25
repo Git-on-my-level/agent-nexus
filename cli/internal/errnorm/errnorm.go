@@ -307,9 +307,12 @@ const forbiddenHint = "The server accepted these credentials but denied this rou
 
 const humanRequiredHint = "This action needs a signed-in browser session. Ask the human to open the workspace in their browser and perform the action there."
 
+// defaultMetadataByCode says how to repair each known error. Recoverable is
+// true only for transient failures, where sending the same request again can
+// succeed; a server's own flag cannot raise it.
 var defaultMetadataByCode = map[string]Metadata{
 	"outcome_unknown":               {Recoverable: false, Hint: "Read current state before submitting another mutation. Do not retry a move if the card is already in the requested column."},
-	"actor_exists":                  {Recoverable: true, Hint: "Use a different actor id or load the existing actor with `anx actors list`."},
+	"actor_exists":                  {Recoverable: false, Hint: "Use a different actor id or load the existing actor with `anx actors list`."},
 	"agent_revoked":                 {Recoverable: false, Hint: "Ask a human auth-admin to review host enrollment and agent access."},
 	"agent_archived":                {Recoverable: false, Hint: "A human archived this agent name. Use another name already used on this host, or ask a human to restore this one on the Access page. Do not register a new name to get around it."},
 	"auth_registration_unavailable": {Recoverable: true, Hint: "Core auth may still be starting. Retry `anx host enroll` in a few seconds, or run `anx doctor` to check core liveness and readiness."},
@@ -318,38 +321,39 @@ var defaultMetadataByCode = map[string]Metadata{
 	"forbidden":                     {Recoverable: false, Hint: forbiddenHint},
 	"authorization_denied":          {Recoverable: false, Hint: forbiddenHint},
 	"host_self_revoke":              {Recoverable: false, Hint: "Ask a human or an auth-admin on another host to revoke this host."},
-	"auth_required":                 {Recoverable: true, Hint: "Run `anx --as <name> auth whoami` to verify host credentials, then retry."},
+	"auth_required":                 {Recoverable: false, Hint: "Run `anx --as <name> auth whoami` to verify host credentials, then retry."},
 	"busy":                          {Recoverable: true, Hint: "Wait and retry; this is a temporary capacity, queue, or conversation limit."},
-	"cli_outdated":                  {Recoverable: true, Hint: "Run `anx update`, then retry."},
-	"config_resolution_failed":      {Recoverable: true, Hint: "Set --base-url or ANX_BASE_URL, enroll this host, and select an agent with --as or ANX_AS."},
-	"conflict":                      {Recoverable: true, Hint: "The resource changed underneath this request; re-read it and retry"},
+	"cli_outdated":                  {Recoverable: false, Hint: "Run `anx update`, then retry."},
+	"config_resolution_failed":      {Recoverable: false, Hint: "Set --base-url or ANX_BASE_URL, enroll this host, and select an agent with --as or ANX_AS."},
+	"conflict":                      {Recoverable: false, Hint: "The resource changed underneath this request; re-read it and retry"},
 	"deadline_reached":              {Recoverable: true, Hint: "The wait reached its --deadline with no answer. Rerun the same anx await command to keep waiting until that time, or pass a later --deadline."},
 	"lease_held":                    {Recoverable: false, Hint: "Another owner holds this card's work lease; do not start the work. Wait for expires_at or ask the holder to release it."},
-	"lease_expired":                 {Recoverable: true, Hint: "Your work lease expired; run `anx lease acquire` again to take a new epoch, since another owner may have started."},
-	"lease_not_held":                {Recoverable: true, Hint: "Nobody holds this lease; run `anx lease acquire` before renewing."},
-	"draft_exists":                  {Recoverable: true, Hint: "Use a different draft id or discard the existing draft first."},
-	"draft_not_found":               {Recoverable: true, Hint: "Run `anx draft list` to discover valid draft ids."},
-	"draft_validation_failed":       {Recoverable: true, Hint: "Fix the validation errors in the payload, then run `anx draft create` again."},
-	"file_read_failed":              {Recoverable: true, Hint: "Verify the file path and permissions, then retry."},
-	"invalid_flags":                 {Recoverable: true, Hint: "Run `anx help` for supported flags and usage."},
-	"invalid_header":                {Recoverable: true, Hint: "Use `--header key:value` with a non-empty key."},
-	"invalid_json":                  {Recoverable: true, Hint: "Provide valid JSON input and retry."},
-	"invalid_request":               {Recoverable: true, Hint: "Review required fields and request shape, then retry."},
-	"invalid_token":                 {Recoverable: true, Hint: "Run `anx --as <name> auth whoami`; if host assertion fails, ask a human auth-admin to review enrollment."},
-	"key_mismatch":                  {Recoverable: true, Hint: "Check local host key permissions with `anx doctor`; ask a human auth-admin to re-enroll the host if its key changed."},
-	"last_active_principal":         {Recoverable: true, Hint: "Retry only with `--allow-human-lockout --human-lockout-reason <why>` for explicit break-glass recovery; it can leave the workspace without any active human principal."},
-	"method_not_allowed":            {Recoverable: true, Hint: "Use the HTTP method documented for this endpoint."},
+	"lease_expired":                 {Recoverable: false, Hint: "Your work lease expired; run `anx lease acquire` again to take a new epoch, since another owner may have started."},
+	"lease_not_held":                {Recoverable: false, Hint: "Nobody holds this lease; run `anx lease acquire` before renewing."},
+	"draft_exists":                  {Recoverable: false, Hint: "Use a different draft id or discard the existing draft first."},
+	"draft_not_found":               {Recoverable: false, Hint: "Run `anx draft list` to discover valid draft ids."},
+	"draft_validation_failed":       {Recoverable: false, Hint: "Fix the validation errors in the payload, then run `anx draft create` again."},
+	"file_read_failed":              {Recoverable: false, Hint: "Verify the file path and permissions, then retry."},
+	"invalid_flags":                 {Recoverable: false, Hint: "Run the command with `--help` for its flags."},
+	"invalid_header":                {Recoverable: false, Hint: "Use `--header key:value` with a non-empty key."},
+	"invalid_json":                  {Recoverable: false, Hint: "Provide valid JSON input and retry."},
+	"invalid_request":               {Recoverable: false, Hint: "Review required fields and request shape, then retry."},
+	"invalid_token":                 {Recoverable: false, Hint: "Run `anx --as <name> auth whoami`; if host assertion fails, ask a human auth-admin to review enrollment."},
+	"key_mismatch":                  {Recoverable: false, Hint: "Check local host key permissions with `anx doctor`; ask a human auth-admin to re-enroll the host if its key changed."},
+	"last_active_principal":         {Recoverable: false, Hint: "Retry only with `--allow-human-lockout --human-lockout-reason <why>` for explicit break-glass recovery; it can leave the workspace without any active human principal."},
+	"method_not_allowed":            {Recoverable: false, Hint: "Use the HTTP method documented for this endpoint."},
 	"network_error":                 {Recoverable: true, Hint: "Check network/core availability and retry with backoff."},
-	"not_found":                     {Recoverable: true, Hint: "Verify the target id/path exists and retry."},
-	"profile_not_found":             {Recoverable: true, Hint: "Run `anx host enroll` to establish a host identity."},
+	"not_found":                     {Recoverable: false, Hint: "Verify the target id/path exists and retry."},
+	"profile_not_found":             {Recoverable: false, Hint: "Run `anx host enroll` to establish a host identity."},
 	"request_failed":                {Recoverable: true, Hint: "Check network and server availability, then retry the read."},
 	"stream_connect_failed":         {Recoverable: true, Hint: "Retry with `--follow` after verifying stream endpoint availability."},
 	"stream_read_failed":            {Recoverable: true, Hint: "Retry with `--follow` or use `--last-event-id` to resume."},
+	"timeout":                       {Recoverable: true, Hint: "Rerun the same command to keep waiting, or raise `--timeout`."},
 	"timeout_exceeded":              {Recoverable: true, Hint: "Increase `--timeout` or reduce request scope."},
-	"unknown_actor_id":              {Recoverable: true, Hint: "Register/select a valid actor id before issuing writes."},
-	"unknown_command":               {Recoverable: true, Hint: "Run `anx help` to list available commands."},
-	"username_taken":                {Recoverable: true, Hint: "Choose a different username and retry."},
-	"wake_proof_required":           {Recoverable: true, Hint: "Hosted workspace wake requires a recoverable auth token exchange or a control-plane session. Run `anx auth token-status`, then `anx auth whoami` or `anx auth rotate` for this profile."},
+	"unknown_actor_id":              {Recoverable: false, Hint: "Register/select a valid actor id before issuing writes."},
+	"unknown_command":               {Recoverable: false, Hint: "Run `anx help` to list available commands."},
+	"username_taken":                {Recoverable: false, Hint: "Choose a different username and retry."},
+	"wake_proof_required":           {Recoverable: false, Hint: "Hosted workspace wake requires a recoverable auth token exchange or a control-plane session. Run `anx auth token-status`, then `anx auth whoami` or `anx auth rotate` for this profile."},
 	"quota_exceeded":                {Recoverable: false, Hint: "Remove content or raise the configured workspace limit."},
 	"internal_error":                {Recoverable: false, Hint: "Retry once; if it persists, escalate with logs and request details."},
 	"schema_unavailable":            {Recoverable: false, Hint: "Core schema subsystem is unavailable; retry later or escalate to operator."},
@@ -360,23 +364,16 @@ var defaultMetadataByCode = map[string]Metadata{
 }
 
 func MetadataForCode(code string) Metadata {
-	code = strings.TrimSpace(code)
-	if code == "" {
-		return Metadata{Recoverable: false, Hint: "Review the error details and command help, then retry if appropriate."}
-	}
-	if metadata, ok := defaultMetadataByCode[code]; ok {
-		return metadata
-	}
-	return Metadata{Recoverable: false, Hint: "Review the error details and command help, then retry if appropriate."}
+	return defaultMetadataByCode[strings.TrimSpace(code)]
 }
 
 func applyErrorMetadata(err *Error) {
 	if err == nil {
 		return
 	}
-	metadata := MetadataForCode(err.Code)
-	if err.Recoverable == nil {
-		recoverable := metadata.Recoverable
+	metadata, known := defaultMetadataByCode[strings.TrimSpace(err.Code)]
+	if err.Recoverable == nil || (known && !metadata.Recoverable) || err.Kind == KindUsage {
+		recoverable := metadata.Recoverable && err.Kind != KindUsage
 		err.Recoverable = &recoverable
 	}
 	if strings.TrimSpace(err.Hint) == "" {

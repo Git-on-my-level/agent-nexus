@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,6 +43,7 @@ type App struct {
 	hookBudget                     time.Duration // zero means defaultHookBudget
 	stdinConsumed                  bool
 	outputStarted                  bool
+	detailedErrors                 bool // --verbose: errors carry details, phase and exit_code
 	writes                         writeTracker
 	webURL                         *webURLLookup
 	identityWarnings               []output.Warning // from host identity resolution; see persona_names.go
@@ -150,27 +152,20 @@ func (a *App) Run(args []string) int {
 	if len(remaining) >= 2 && remaining[0] == "integrations" && remaining[1] == "run" && !isTrailingHelpOnlyInvocation(remaining) {
 		return a.runIntegrationHook(overrides, remaining[2:])
 	}
+	a.detailedErrors = overrides.Verbose != nil && *overrides.Verbose
+	jsonMode := a.jsonOutput(overrides)
 	if parseErr != nil {
-		return a.renderError(resolveMachineCommandIdentity("root"), overrides.JSON != nil && *overrides.JSON, parseErr)
+		return a.renderError(resolveMachineCommandIdentity(leadingWords(remaining)), jsonMode, parseErr)
 	}
 
-	jsonMode := overrides.JSON != nil && *overrides.JSON
-
-	if helpRequested || len(remaining) == 0 {
-		text := a.rootUsageText()
-		a.renderEnvelope(a.Stdout, jsonMode, output.Envelope{OK: true, Command: "help", Result: helpEnvelopeResult("", text)})
-		return 0
+	// Help is answered here, before any config, identity or network step. No
+	// command exempted as help can later enter a command handler.
+	if topic, all, help := helpRequest(remaining, helpRequested); help {
+		return a.renderHelp(topic, all, jsonMode, overrides.JSON != nil && *overrides.JSON)
 	}
-
-	// Parsed help is dispatched to a local renderer immediately. No command
-	// exempted as help can later enter a network-capable command handler.
-	if topic, help := commandHelpTopic(remaining); help {
-		text, ok := helpTopicText(topic)
-		if !ok {
-			return a.renderError(resolveMachineCommandIdentity("help"), jsonMode, errnorm.Usage("unknown_command", unknownHelpTopicMessage(topic)))
-		}
-		a.renderEnvelope(a.Stdout, jsonMode, output.Envelope{OK: true, Command: "help", Result: helpEnvelopeResult(topic, text)})
-		return 0
+	remaining, bounds, boundsErr := applyListBounds(remaining)
+	if boundsErr != nil {
+		return a.renderError(resolveMachineCommandIdentity(preflightInferredCommandName(remaining)), jsonMode, boundsErr)
 	}
 
 	cmdPeek := remaining[0]
@@ -179,7 +174,7 @@ func (a *App) Run(args []string) int {
 		subPeek = remaining[1]
 	}
 	legacyBridge := cmdPeek == "bridge" && subPeek == "run" && (overrides.As != nil || strings.TrimSpace(a.Getenv("ANX_AS")) != "" || len(remaining) > 2)
-	configLenient := cmdPeek == "version" || cmdPeek == "help" || cmdPeek == "--help" || cmdPeek == "-h" || cmdPeek == "debug" && subPeek == "meta" && workspaceIndependentCommand(remaining) || cmdPeek == "host" && subPeek == "discover" || cmdPeek == "update" || cmdPeek == "bridge" && !legacyBridge && workspaceIndependentCommand(remaining) || cmdPeek == "install" || cmdPeek == "skills" || cmdPeek == "concepts" || cmdPeek == "primitives" ||
+	configLenient := cmdPeek == "version" || cmdPeek == "debug" && subPeek == "meta" && workspaceIndependentCommand(remaining) || cmdPeek == "host" && subPeek == "discover" || cmdPeek == "update" || cmdPeek == "bridge" && !legacyBridge && workspaceIndependentCommand(remaining) || cmdPeek == "install" || cmdPeek == "skills" || cmdPeek == "concepts" || cmdPeek == "primitives" ||
 		(cmdPeek == "report" && subPeek != "publish" && subPeek != "render") ||
 		(cmdPeek == "import" && isConfigLenientImportCommand(remaining[1:])) ||
 		isAPICallHelpOnly(remaining) ||
@@ -288,32 +283,20 @@ func (a *App) Run(args []string) int {
 	if value == nil && result != nil && result.Text != "" {
 		value = map[string]any{"text": result.Text}
 	}
-	if identity.Command == "url" && !resolved.JSON {
-		if resourceURL := anyString(asMap(value)["url"]); resourceURL != "" {
-			a.writeOutput(a.Stdout, resourceURL+"\n")
+	// An explicit --json always gets an envelope. Without it, bundled documents
+	// and single-value commands print the bare text or value.
+	if !explicitJSON(resolved) && result != nil {
+		if bare := bareOutput(identity.Command, result, value); bare != "" {
+			a.writeOutput(a.Stdout, strings.TrimRight(bare, "\n")+"\n")
 			a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
-			return 0
+			return result.ExitCode
 		}
 	}
-	if identity.Command == "link" && !resolved.JSON && result != nil && result.Text != "" && anyString(asMap(value)["help_text"]) == "" {
-		a.writeOutput(a.Stdout, result.Text+"\n")
-		a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
-		return 0
+	text := ""
+	if result != nil {
+		text = result.Text
 	}
-	if identity.Command == "work receipt" && !resolved.JSON {
-		if id := anyString(asMap(asMap(value)["event"])["id"]); id != "" {
-			a.writeOutput(a.Stdout, id+"\n")
-			a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
-			return 0
-		}
-	}
-	if identity.Command == "host token" && !resolved.JSON {
-		if token := anyString(asMap(value)["token"]); token != "" {
-			a.writeOutput(a.Stdout, token+"\n")
-			a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
-			return 0
-		}
-	}
+	value, text = bounds.apply(value, text)
 	warnings, repairs := resultWarnings(identity.Command, normalizedArgs, value)
 	if !isScheduledUpdateInvocation(identity.Command, normalizedArgs) {
 		warnings = append(a.updateFollowUpWarnings(resolved), warnings...)
@@ -340,16 +323,19 @@ func (a *App) Run(args []string) int {
 	if result != nil {
 		exitCode = result.ExitCode
 	}
-	if !resolved.JSON && result != nil && result.Text != "" && (preferInboxThreadText(identity.Command) || result.InboxThread) {
-		text := result.Text
-		if !strings.HasSuffix(text, "\n") {
-			text += "\n"
-		}
-		a.writeOutput(a.Stdout, text)
-		a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
-		return exitCode
+	envelope := output.Envelope{
+		OK: exitCode == 0, Command: identity.Command, Result: value, Workspace: commandWorkspace(result),
+		Warnings: warnings, NextActions: actions, OpenURL: openURL, Text: text,
+		KeepEmpty: resolved.Verbose || keepsEmptyFields(identity.Command),
 	}
-	if err := a.renderEnvelope(a.Stdout, resolved.JSON, output.Envelope{OK: true, Command: identity.Command, Result: value, Workspace: commandWorkspace(result), Warnings: warnings, NextActions: actions, OpenURL: openURL}, resolved.Verbose || resolved.Headers); err != nil {
+	var writeErr error
+	if resolved.JSON {
+		writeErr = output.WriteEnvelopeJSON(a.Stdout, envelope)
+	} else {
+		writeErr = output.WriteEnvelopeText(a.Stdout, envelope, resolved.Verbose || resolved.Headers)
+	}
+	if writeErr != nil {
+		fmt.Fprintf(os.Stderr, "warning: output write failed: %v\n", writeErr)
 		return 1
 	}
 	return exitCode
@@ -382,75 +368,23 @@ func needsAgentIdentity(args []string) bool {
 	return true
 }
 
-func (a *App) renderEnvelope(w io.Writer, jsonMode bool, envelope output.Envelope, detailed ...bool) error {
-	var err error
-	if jsonMode {
-		err = output.WriteEnvelopeJSON(w, envelope)
-	} else {
-		// Keep help's existing text projection compact as JSON gains metadata.
-		if envelope.Command == "help" {
-			if data, ok := envelope.Result.(map[string]any); ok {
-				if text, ok := data["help_text"]; ok {
-					envelope.Result = map[string]any{"help_text": text}
-				}
-			}
-		}
-		err = output.WriteEnvelopeTextDetailed(w, envelope, len(detailed) > 0 && detailed[0])
-	}
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: output write failed: %v\n", err)
-	}
-	return err
-}
-
 type commandResult struct {
 	ExitCode                 int
 	Workspace                any
 	Data                     any
 	Text                     string
 	RawWritten               bool
-	InboxThread              bool
 	Warnings                 []output.Warning
 	NextActions              []output.NextAction
 	SkipScheduledMaintenance bool
-}
-
-func (a *App) renderError(identity machineCommandIdentity, jsonMode bool, err error) int {
-	normalized := errnorm.Normalize(err)
-	errnorm.EnrichForCommand(normalized, identity.CommandID)
-	details := normalized.Details
-	if strings.TrimSpace(normalized.Hint) != "" {
-		copyDetails, ok := details.(map[string]any)
-		if !ok {
-			copyDetails = map[string]any{}
-		}
-		copyDetails["hint"] = normalized.Hint
-		details = copyDetails
-	}
-	phase, writeSent := a.writes.phase()
-	payload := &output.ErrorPayload{
-		Code:        normalized.Code,
-		Message:     normalized.Message,
-		Retryable:   errnorm.RecoverableValue(normalized),
-		ExitCode:    errnorm.ExitCode(err),
-		Details:     details,
-		NextActions: deriveErrorActions(identity.Command, normalized),
-		Phase:       phase,
-		WriteSent:   &writeSent,
-	}
-	envelope := output.Envelope{OK: false, Command: identity.Command, Error: payload}
-	if jsonMode {
-		a.renderEnvelope(a.Stdout, true, envelope)
-	} else {
-		a.renderEnvelope(a.Stderr, false, envelope)
-	}
-	return errnorm.ExitCode(err)
 }
 
 func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
 	fs := newSilentFlagSet("anx")
 	var (
 		jsonFlag          trackedBool
+		textFlag          trackedBool
+		outputFlag        trackedString
 		baseURLFlag       trackedString
 		workspaceFlag     trackedString
 		asFlag            trackedString
@@ -462,14 +396,16 @@ func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
 		versionFlag       trackedBool
 		createPersonaFlag trackedBool
 	)
-	fs.Var(&jsonFlag, "json", "Emit JSON envelope output")
+	fs.Var(&jsonFlag, "json", "Emit one compact JSON envelope (the default)")
+	fs.Var(&textFlag, "text", "Emit a short human view instead of JSON")
+	fs.Var(&outputFlag, "output", "Output mode: json or text")
 	fs.Var(&baseURLFlag, "base-url", "Core base URL")
 	fs.Var(&workspaceFlag, "workspace", "Workspace alias (see anx config workspaces)")
 	fs.Var(&asFlag, "as", "Derived agent name")
 	fs.Var(&configDirFlag, "config-dir", "Absolute ANX config directory")
 	fs.Var(&noColorFlag, "no-color", "Disable colorized output")
-	fs.Var(&verboseFlag, "verbose", "Show the full response payload for default text output (non-JSON)")
-	fs.Var(&headersFlag, "headers", "Include response status and headers in default text output (non-JSON)")
+	fs.Var(&verboseFlag, "verbose", "Show the full response payload for --text output, keep empty JSON fields, and add details to errors")
+	fs.Var(&headersFlag, "headers", "Include response status and headers in the result")
 	fs.Var(&timeoutFlag, "timeout", "Total HTTP exchange budget including retries (default 120s; default read attempt 40s, at least 30s; connect/TLS at most 10s each)")
 	fs.Var(&versionFlag, "version", "Print CLI/runtime version details")
 	fs.Var(&createPersonaFlag, "create-persona", "Register an explicit --as or ANX_AS name that is not yet a persona")
@@ -479,12 +415,27 @@ func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
 		if errors.Is(err, flag.ErrHelp) {
 			helpRequested = true
 		} else {
-			return config.Overrides{}, nil, false, errnorm.Usage("invalid_flags", err.Error())
+			overrides := config.Overrides{}
+			if slices.Contains(args, "--text") {
+				overrides.JSON = new(bool)
+			}
+			return overrides, nil, false, errnorm.Usage("invalid_flags", err.Error())
 		}
 	}
 	overrides := config.Overrides{}
 	if jsonFlag.set {
 		overrides.JSON = &jsonFlag.value
+	}
+	wantText := textFlag.set && textFlag.value
+	if outputFlag.set {
+		text, err := parseOutputMode(outputFlag.value)
+		if err != nil {
+			return overrides, nil, false, err
+		}
+		wantText = wantText || text
+		if !text && overrides.JSON == nil {
+			overrides.JSON = boolPtr(true)
+		}
 	}
 	if baseURLFlag.set {
 		overrides.BaseURL = &baseURLFlag.value
@@ -514,10 +465,13 @@ func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
 		overrides.CreatePersona = &createPersonaFlag.value
 	}
 	protectedValues := globalScanValueTokens(fs.Args())
-	captureTrailingJSONOverride(fs.Args(), &overrides, protectedValues)
-	remaining, err := normalizeTrailingGlobalFlags(fs.Args(), &overrides, protectedValues)
+	remaining, err := normalizeTrailingGlobalFlags(fs.Args(), &overrides, &wantText, protectedValues)
+	// --json only names the default, so --text wins in any order.
+	if wantText || (err != nil && slices.Contains(args, "--text")) {
+		overrides.JSON = boolPtr(false)
+	}
 	if err != nil {
-		return overrides, nil, false, err
+		return overrides, fs.Args(), false, err
 	}
 	if versionFlag.set && versionFlag.value && len(remaining) == 0 {
 		remaining = []string{"version"}
@@ -574,31 +528,7 @@ func globalScanValueTokens(args []string) []bool {
 	return protected
 }
 
-func captureTrailingJSONOverride(args []string, overrides *config.Overrides, protectedValues []bool) {
-	for i, token := range args {
-		if protectedValues[i] {
-			continue
-		}
-		if strings.TrimSpace(token) == "--" {
-			break
-		}
-		name, value, hasValue, isFlag := parseLongOptionToken(token)
-		if !isFlag || name != "json" {
-			continue
-		}
-		jsonValue := true
-		if hasValue {
-			parsed, err := strconvParseBool(value)
-			if err != nil {
-				continue
-			}
-			jsonValue = parsed
-		}
-		overrides.JSON = &jsonValue
-	}
-}
-
-func normalizeTrailingGlobalFlags(args []string, overrides *config.Overrides, protectedValues []bool) ([]string, error) {
+func normalizeTrailingGlobalFlags(args []string, overrides *config.Overrides, wantText *bool, protectedValues []bool) ([]string, error) {
 	filtered := make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
 		token := args[i]
@@ -646,6 +576,34 @@ func normalizeTrailingGlobalFlags(args []string, overrides *config.Overrides, pr
 				jsonValue = parsed
 			}
 			overrides.JSON = &jsonValue
+		case "text":
+			textValue := true
+			if hasValue {
+				parsed, err := strconvParseBool(value)
+				if err != nil {
+					return nil, errnorm.Usage("invalid_flags", fmt.Sprintf("invalid value for --text: %s", err.Error()))
+				}
+				textValue = parsed
+			}
+			*wantText = textValue
+		case "output":
+			// A few commands write a file with their own --output.
+			if writesOutputFile(args) {
+				filtered = append(filtered, token)
+				continue
+			}
+			rawValue, err := readValue(name)
+			if err != nil {
+				return nil, err
+			}
+			text, err := parseOutputMode(rawValue)
+			if err != nil {
+				return nil, err
+			}
+			*wantText = *wantText || text
+			if !text && overrides.JSON == nil {
+				overrides.JSON = boolPtr(true)
+			}
 		case "base-url":
 			rawValue, err := readValue(name)
 			if err != nil {

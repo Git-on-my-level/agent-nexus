@@ -88,7 +88,7 @@ func parsePlanCommand(args []string) (planCommand, error) {
 	switch p.name {
 	case "plan show", "plan set", "plan step add", "plan step update", "plan step rm":
 	default:
-		return p, errnorm.Usage("unknown_subcommand", "unknown plan command; run anx help plan")
+		return p, errnorm.Usage("unknown_subcommand", fmt.Sprintf("unknown plan command %q; run anx help plan", strings.TrimPrefix(p.name, "plan ")))
 	}
 	fs := newSilentFlagSet(p.name)
 	fs.StringVar(&p.card, "card-id", "", "Card ref, handle or id")

@@ -26,7 +26,7 @@ func TestCollectPagedCardsMarksTruncationWithoutBrokenCursor(t *testing.T) {
 
 	a := newTestApp(t)
 	cfg := config.Resolved{BaseURL: server.URL, Timeout: 10 * time.Second, AccessToken: "tok"}
-	res, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, nil)
+	res, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, nil, 0)
 	if err != nil {
 		t.Fatalf("collectPagedCards: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestCollectPagedCardsCompleteLastPageIsNotTruncated(t *testing.T) {
 
 	a := newTestApp(t)
 	cfg := config.Resolved{BaseURL: server.URL, Timeout: 10 * time.Second, AccessToken: "tok"}
-	res, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, nil)
+	res, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, nil, 0)
 	if err != nil {
 		t.Fatalf("collectPagedCards: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestCardsListCompactUsesCompactViewOnEveryPage(t *testing.T) {
 	defer server.Close()
 
 	payload := assertEnvelopeOK(t, runCLIForTest(t, t.TempDir(), nil, nil, []string{
-		"--json", "--base-url", server.URL, "cards", "list", "--compact", "--archived-only",
+		"--json", "--base-url", server.URL, "cards", "list", "--compact", "--all", "--archived-only",
 	}))
 	body := asMap(payload["result"])
 	cards := asSlice(body["cards"])
@@ -138,7 +138,7 @@ func TestCardsListCompactRejectsCoreWithoutCompactView(t *testing.T) {
 
 	a := newTestApp(t)
 	cfg := config.Resolved{BaseURL: server.URL, Timeout: time.Second, AccessToken: "tok"}
-	result, err := a.collectPagedCards(context.Background(), cfg, "cards list", "cards.list", nil, withQueryValue(nil, "view", "compact"))
+	result, err := a.listCards(context.Background(), cfg, "cards list", cardsListArgs{query: withQueryValue(nil, "view", "compact"), limit: 1, compact: true})
 	var normalized *errnorm.Error
 	if result != nil || !errors.As(err, &normalized) || normalized.Code != "card_view_unsupported" {
 		t.Fatalf("result=%v err=%v", result, err)

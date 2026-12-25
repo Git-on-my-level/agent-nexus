@@ -217,15 +217,11 @@ func (a *App) runCardsCommand(ctx context.Context, args []string, cfg config.Res
 	sub := cardsSubcommandSpec.normalize(args[0])
 	switch sub {
 	case "list":
-		boardID, query, err := parseCardsList(args[1:])
+		parsed, err := parseCardsList(args[1:])
 		if err != nil {
 			return nil, "cards list", err
 		}
-		if boardID != "" {
-			result, callErr := a.collectPagedCards(ctx, cfg, "cards list", "boards.cards.list", map[string]string{"board_id": boardID}, nil)
-			return result, "cards list", callErr
-		}
-		result, err := a.collectPagedCards(ctx, cfg, "cards list", "cards.list", nil, query)
+		result, err := a.listCards(ctx, cfg, "cards list", parsed)
 		return result, "cards list", err
 	case "create":
 		body, dryRun, topLevel, err := a.parseCardCreateInput(args[1:], cfg, "cards create")

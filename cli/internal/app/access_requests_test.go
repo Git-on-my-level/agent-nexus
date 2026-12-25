@@ -31,7 +31,7 @@ func TestAccessRequestUsageErrorsBeforeHostEnrollment(t *testing.T) {
 			app.UserHomeDir = func() (string, error) { return home, nil }
 			app.Getenv = func(string) string { return "" }
 			var out, stderr bytes.Buffer
-			app.Stdout, app.Stderr = &out, &stderr
+			app.Stdout, app.Stderr = &out, errorsTo(&out, &stderr)
 			if code := app.Run(append([]string{"--json"}, args...)); code != 2 {
 				t.Fatalf("usage exit=%d stdout=%s stderr=%s", code, out.String(), stderr.String())
 			}
@@ -39,7 +39,7 @@ func TestAccessRequestUsageErrorsBeforeHostEnrollment(t *testing.T) {
 			if err := json.Unmarshal(out.Bytes(), &envelope); err != nil {
 				t.Fatal(err)
 			}
-			if envelope["ok"] != false || envelope["schema_version"] != float64(2) {
+			if envelope["ok"] != false || asMap(envelope["error"])["next"] == "" {
 				t.Fatalf("wrong usage envelope: %#v", envelope)
 			}
 		})

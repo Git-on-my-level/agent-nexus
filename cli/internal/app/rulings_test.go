@@ -93,34 +93,34 @@ func TestRulingsProjectionAliasRefreshAndOffline(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	defer server.Close()
 	base := server.URL
-	code, show, stderr := runRulingCLI(t, home, cwd, base, nil, "rulings", "show", "R41")
+	code, show, stderr := runRulingCLI(t, home, cwd, base, nil, "--text", "rulings", "show", "R41")
 	if code != 0 || !strings.Contains(show, "R-20261126-08") || stderr != "" {
 		t.Fatalf("show exit=%d stdout=%q stderr=%q", code, show, stderr)
 	}
-	code, same, _ := runRulingCLI(t, home, cwd, base, nil, "rulings", "show", "R-20261126-08")
+	code, same, _ := runRulingCLI(t, home, cwd, base, nil, "--text", "rulings", "show", "R-20261126-08")
 	if code != 0 || same != show || reads.Load() != 1 {
 		t.Fatalf("alias vs ID = %d %q vs %q, reads=%d", code, same, show, reads.Load())
 	}
 	superseded.Store(true)
-	if code, _, _ := runRulingCLI(t, home, cwd, base, nil, "rulings", "pull"); code != 0 || reads.Load() != 2 {
+	if code, _, _ := runRulingCLI(t, home, cwd, base, nil, "--text", "rulings", "pull"); code != 0 || reads.Load() != 2 {
 		t.Fatalf("pull did not refresh: %d, %d reads", code, reads.Load())
 	}
 	if err := os.WriteFile(filepath.Join(cwd, "fixture.md"), []byte("ruling: R41\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	code, out, _ := runRulingCLI(t, home, cwd, base, nil, "rulings", "check", "fixture.md")
+	code, out, _ := runRulingCLI(t, home, cwd, base, nil, "--text", "rulings", "check", "fixture.md")
 	if code != 1 || !strings.Contains(out, "R41 -> R-20261126-08 (superseded) superseded_by R-20261127-01") {
 		t.Fatalf("check exit=%d output=%q", code, out)
 	}
-	if code, _, stderr := runRulingCLI(t, home, cwd, base, nil, "rulings", "check", "misspelled.md"); code != 2 || !strings.Contains(stderr, "misspelled.md") {
+	if code, _, stderr := runRulingCLI(t, home, cwd, base, nil, "--text", "rulings", "check", "misspelled.md"); code != 2 || !strings.Contains(stderr, "misspelled.md") {
 		t.Fatalf("missing explicit input exit=%d error=%q", code, stderr)
 	}
 	server.Close()
-	code, stale, stderr := runRulingCLI(t, home, cwd, base, map[string]string{"ANX_RULINGS_TTL": "0s"}, "rulings", "show", "R41")
+	code, stale, stderr := runRulingCLI(t, home, cwd, base, map[string]string{"ANX_RULINGS_TTL": "0s"}, "--text", "rulings", "show", "R41")
 	if code != 0 || !strings.Contains(stale, "superseded") || !strings.Contains(stderr, "warning code=rulings_projection_stale") {
 		t.Fatalf("offline exit=%d stdout=%q stderr=%q", code, stale, stderr)
 	}
-	if code, _, stderr := runRulingCLI(t, home, cwd, base, map[string]string{"ANX_RULINGS_TTL": "0s", "ANX_ACCESS_TOKEN": "another-principal"}, "rulings", "check", "fixture.md"); code != 2 || !strings.Contains(stderr, "rulings_index_unavailable") {
+	if code, _, stderr := runRulingCLI(t, home, cwd, base, map[string]string{"ANX_RULINGS_TTL": "0s", "ANX_ACCESS_TOKEN": "another-principal"}, "--text", "rulings", "check", "fixture.md"); code != 2 || !strings.Contains(stderr, "rulings_index_unavailable") {
 		t.Fatalf("cache leaked across bearer change: %d %q", code, stderr)
 	}
 }
@@ -181,7 +181,7 @@ func TestRulingsImportReusesKeysAndPreservesIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		if code, out, stderr := runRulingCLI(t, home, cwd, server.URL, nil, "--json", "rulings", "import", "--file", indexFile, "--decision", "event:ask-1"); code != 0 || !strings.Contains(out, `"submitted": 1`) {
+		if code, out, stderr := runRulingCLI(t, home, cwd, server.URL, nil, "--json", "rulings", "import", "--file", indexFile, "--decision", "event:ask-1"); code != 0 || !strings.Contains(out, `"submitted":1`) {
 			t.Fatalf("import exit=%d output=%q error=%q", code, out, stderr)
 		}
 	}
@@ -245,7 +245,7 @@ func TestRulingsOfflineHostAssertionAndAccountFanout(t *testing.T) {
 	if err := hostidentity.SaveAt(dir, host, key); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, stderr := runRulingCLI(t, home, cwd, primary.URL, nil, "--as", "reviewer", "rulings", "list"); code != 0 || !strings.Contains(stderr, "rulings_projection_unavailable") {
+	if code, _, stderr := runRulingCLI(t, home, cwd, primary.URL, nil, "--text", "--as", "reviewer", "rulings", "list"); code != 0 || !strings.Contains(stderr, "rulings_projection_unavailable") {
 		t.Fatalf("secondary with no usable cache blocked selected read: %d %q", code, stderr)
 	}
 	p := rulingProjection{
@@ -259,11 +259,11 @@ func TestRulingsOfflineHostAssertionAndAccountFanout(t *testing.T) {
 	if err := saveRulingProjection(filepath.Join(dir, "rulings", "second.json"), p); err != nil {
 		t.Fatal(err)
 	}
-	code, out, stderr := runRulingCLI(t, home, cwd, primary.URL, nil, "--as", "reviewer", "rulings", "show", "R41")
+	code, out, stderr := runRulingCLI(t, home, cwd, primary.URL, nil, "--text", "--as", "reviewer", "rulings", "show", "R41")
 	if code != 0 || !strings.Contains(out, "Cross-workspace rule") || !strings.Contains(stderr, "rulings_projection_stale") {
 		t.Fatalf("fan-out after host assertion failure: %d %q %q", code, out, stderr)
 	}
-	code, out, _ = runRulingCLI(t, home, cwd, primary.URL, nil, "--as", "reviewer", "rulings", "list")
+	code, out, _ = runRulingCLI(t, home, cwd, primary.URL, nil, "--text", "--as", "reviewer", "rulings", "list")
 	if code != 0 || strings.Contains(out, "Scoped rule") {
 		t.Fatalf("remote workspace scope escaped its selected workspace: %d %q", code, out)
 	}

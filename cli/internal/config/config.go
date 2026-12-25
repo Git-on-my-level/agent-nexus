@@ -65,10 +65,12 @@ func Defaults(overrides Overrides) Resolved {
 		BaseURL: DefaultBaseURL,
 		Agent:   DefaultAgent,
 		Timeout: DefaultTimeout,
-		Sources: map[string]string{},
+		JSON:    true,
+		Sources: map[string]string{"json": "default"},
 	}
 	if overrides.JSON != nil {
 		r.JSON = *overrides.JSON
+		r.Sources["json"] = "flag"
 	}
 	if overrides.BaseURL != nil && strings.TrimSpace(*overrides.BaseURL) != "" {
 		r.BaseURL = strings.TrimSpace(*overrides.BaseURL)
@@ -98,7 +100,7 @@ func Resolve(overrides Overrides, env Environment) (Resolved, error) {
 		getenv = os.Getenv
 	}
 	resolved := Resolved{
-		JSON:    false,
+		JSON:    true,
 		BaseURL: DefaultBaseURL,
 		Agent:   DefaultAgent,
 		NoColor: false,
@@ -192,6 +194,9 @@ func Resolve(overrides Overrides, env Environment) (Resolved, error) {
 	if overrides.JSON != nil {
 		resolved.JSON = *overrides.JSON
 		resolved.Sources["json"] = "flag:--json"
+		if !resolved.JSON {
+			resolved.Sources["json"] = "flag:--text"
+		}
 	}
 	if overrides.Timeout != nil {
 		resolved.Timeout = *overrides.Timeout

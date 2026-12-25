@@ -21,13 +21,21 @@ Inside `agentctl run`, or where anx sees an unambiguous active harness marker, t
 API shape and errors: `../contracts/anx-openapi.yaml` (`/secrets`). Core enforces **human-only** create/delete/update; agents may **list**, **reveal**, and use **`secret exec`** (each reveal is audited).
 
 - **Flag order:** use `anx secret get --reveal NAME` (not `get NAME --reveal`; Go `flag` stops at the first non-flag).
-- **Pipes:** use `--json=false` or `ANX_JSON=false` when you need plaintext secret-only stdout on `--reveal`. Prefer `secret exec --secret NAME -- cmd` for subprocess env injection.
+- **Pipes:** `--reveal` prints only the secret value; add `--json` for an envelope. Prefer `secret exec --secret NAME -- cmd` for subprocess env injection.
 - **`secret create` / `secret update`** require `--from-stdin` for secret values and never prompt implicitly. Create/delete/update remain human-only.
 
 Generated command/concept docs are under `docs/generated/`.
 The shipped runtime reference is available from the binary with `anx meta docs` / `anx meta doc <topic>`, including the bundled `agent-guide` topic. Install the opinionated ANX agent skill with `anx install skill --path <path>`; `anx meta skill anx` renders the same skill to stdout. The checked-in runtime-help artifact is regenerated with `go run ./cmd/anx-docs-gen`.
 
-Default text output uses payload-first summaries and is the preferred mode for normal agent orientation. Resource output leads with public typed refs such as `card:<handle>` and JSON envelopes expose `ref` and `handle` as the primary identity fields. Commands pass typed refs and bare handles through to core for resolution. Use `--json` for code, scripts, CI, or `jq`, and use `--verbose` / `--headers` when debugging response framing.
+Commands print one compact line of JSON (`{"ok":true,"schema_version":2,"command":…,"result":…}`) with null and empty fields omitted. Add `--text` in any position for a short readable view, for example `anx orient --text`. `--json` is accepted anywhere and also wraps help and single values such as `anx url <ref>`. Both spellings also work as `--output json|text`; `ANX_JSON=false` makes text the default.
+
+Errors leave stdout empty and print one line on stderr: `{"code","message","retryable","write_sent","next"}`, where `next` is a command that runs as printed. Add `--verbose` for `exit_code`, `phase` and `details`.
+
+Lists return 20 rows by default. Use `--limit <n>` or `--all`, or continue with `--cursor` when the result has `next_cursor`. `anx cards list` returns summary rows; add `--full` for whole cards.
+
+`anx work` is the public name for cards: a work item is a card. `anx cards` commands keep working. Reads and writes without a short command are reachable with `anx api <operationId>`.
+
+Results lead with public typed refs such as `card:<handle>`. Commands pass typed refs and bare handles through to core for resolution. Use `--headers` when debugging response framing.
 
 See `docs/runbook.md` for command, integration-test, and Pi dogfood details.
 
@@ -57,19 +65,19 @@ atomic replay for that route. An uncertain write keeps its request key and
 resume policy.
 
 Error envelopes retain schema v2 and their existing fields/codes. Network errors
-add `error.details.failure_class` (`timeout`, `connection_refused`,
+add (with `--verbose`) `details.failure_class` (`timeout`, `connection_refused`,
 `connection_reset`, `connection_closed`, `connection_error`, `dns`, `tls`,
 `canceled` or `network_error`), `phase`, `attempts`, `timeout_ms`,
 `attempt_timeout_ms` and `connect_timeout_ms`. HTTP errors add `failure_class`
 (`http_status` or `auth_rejection`) alongside `status`. Timeout failures exit 8;
-connection failures exit 6 and auth rejections exit 5. The text error names the
+connection failures exit 6 and auth rejections exit 5. The error names the
 network failure without printing request URLs, credentials or signed proofs.
 
 The manual agent-ergonomics dogfood lane lives under `dogfood/pi/`. It is an
 intentional CLI-owned support package with its own docs, scenario seed data,
 and runner tests; it is not part of the shipped `anx` runtime surface.
 
-Read the same executive projection as the web UI with `anx overview --json`.
+Read the same executive projection as the web UI with `anx overview`.
 Pin a visual-report document with `anx workspace dashboard set document:<handle>`;
 use `anx workspace dashboard set none` to return to the newest report. Workspace
 summary counts exclude cards on archived boards. The web UI Archive view keeps
@@ -216,9 +224,9 @@ Explicit `--workspace` and `--base-url` flags take precedence over the link.
 Bare refs and links without workspace information use normal selection.
 
 When a resource read or write returns not found, the shared error normalizer
-names the searched workspace and routing source. JSON errors expose
-`error.details.workspace` (alias), `workspace_host` and `workspace_source`, plus
-a `next_action` hint to retry with `--workspace <alias>`. `error.next_actions`
+names the searched workspace and routing source. With `--verbose`, errors expose
+`details.workspace` (alias), `workspace_host` and `workspace_source`, plus
+a `next_action` hint to retry with `--workspace <alias>`. `next`
 offers `anx config workspaces` to discover aliases. Diagnostics use local
 configuration only: the CLI never probes another workspace for a missing ref.
 URL credentials, query parameters and fragments are excluded from workspace
@@ -244,7 +252,7 @@ be typed (`<prefix>:<value>`). `--json` returns `result.links[]` with `ref` and
 Single-object reads and writes (`work get|create`, `context`, `cards get|create|patch|revise|move|assign|resolve|reopen|message|reply`,
 `docs get|create|put|patch|revise|message|reply`, `topics get|create|message|reply`,
 `boards get|create`, `artifacts create`, and `ask|review|escalate`) add `result.web_url` for their
-primary ref, and default text ends the result with one `open url=<web_url>` line. This is
+primary ref, and `--text` ends the result with one `open url=<web_url>` line. This is
 best effort: one handshake read per invocation, bounded to 2 seconds (or
 `--timeout` when shorter). A failed handshake or a workspace without `web_url`
 omits the field and the line; the command still succeeds. Other commands never
@@ -253,7 +261,7 @@ read the handshake for this.
 Create commands (`cards|work|docs|topics|boards|artifacts create`, `docs put`)
 also return `result.url`, which the CLI derives from the API base URL. It is an
 API-side locator kept in JSON for existing scripts, not a link for humans: it may
-answer with JSON or require API auth. When `web_url` is available, default text
+answer with JSON or require API auth. When `web_url` is available, `--text`
 omits that `url` fact (and the `url=` field on `created` lines) and shows only the
 `open url=` line. Share `web_url` or `anx link` output with humans.
 
@@ -264,7 +272,7 @@ overrides the JSON handle. Slugs use lowercase ASCII letters and digits separate
 by single hyphens, up to 64 characters; reserved names and UUIDs are rejected.
 A reserved handle fails with conflict instead of being silently renamed. Omitted
 handles derive from the title with a 40-character cap; existing handles stay intact.
-Create text confirms the ref, handle and, when the workspace reports `web_url`, the web link. `--verbose` retains full details.
+With `--text`, creates confirm the ref, handle and, when the workspace reports `web_url`, the web link. `--verbose` retains full details.
 
 `anx note card:ship-fix "Progress" --next 1d "Acceptance checks"` confirms the saved
 note ref and resolved promise date/text. Suggestions render as one shell command;

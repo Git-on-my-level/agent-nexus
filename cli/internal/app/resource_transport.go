@@ -73,20 +73,25 @@ func (a *App) invokeArtifactContent(ctx context.Context, cfg config.Resolved, co
 	data := map[string]any{
 		"status_code": resp.StatusCode,
 		"headers":     normalizedHeaders(resp.Headers),
-		"body_base64": base64.StdEncoding.EncodeToString(body),
 	}
+	text := fmt.Sprintf("%s status: %d\nbytes: %d", commandName, resp.StatusCode, len(body))
 	if outPath != "" {
 		data["output_path"] = outPath
 		data["bytes_written"] = len(body)
-	}
-	if utf8Body := strings.TrimSpace(string(body)); utf8Body != "" {
-		data["body_text"] = utf8Body
+		text = fmt.Sprintf("wrote %d bytes to %s", len(body), outPath)
+	} else {
+		data["body_base64"] = base64.StdEncoding.EncodeToString(body)
+		if utf8Body := strings.TrimSpace(string(body)); utf8Body != "" {
+			data["body_text"] = utf8Body
+		}
+		if readable, ok := textualBody(body); ok {
+			text = readable
+		}
 	}
 	if authCfg.Headers || authCfg.Verbose {
 		text := formatArtifactContentText(resp.StatusCode, normalizedHeaders(resp.Headers), body, authCfg.Verbose, authCfg.Headers)
 		return &commandResult{Text: text, Data: data}, nil
 	}
-	text := fmt.Sprintf("%s status: %d\nbytes: %d", commandName, resp.StatusCode, len(body))
 	return &commandResult{Text: text, Data: data}, nil
 }
 

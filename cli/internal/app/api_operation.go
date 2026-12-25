@@ -26,7 +26,7 @@ type apiOperationArgs struct {
 }
 
 func apiOperationUsage() string {
-	return "usage: anx api <operationId|command-id> [--param name=value]... [--json-body <json>|@<file>|-]"
+	return "usage: anx api <operationId> [--param name=value]... [--json-body <json>|@<file>|-]"
 }
 
 func parseAPIOperationArgs(args []string) (apiOperationArgs, error) {

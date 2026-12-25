@@ -76,7 +76,7 @@ func agentGuideSections() []guideSection {
 			"- Optional networkless sandbox transport: preview `anx sync enable <directory> --card-id card:<slug> --dry-run`; enabling registers an independent files job on the recommended host bridge. Mount only `.anx/outbox` writable with no token/config/network access. UUID files submit notes and optional next promises; never completion/status. Check receipts and `anx sync status <directory>`. Mirror is read-only: compare stale_after with your clock. Preserve uncertain originals and keys; see `anx help sync`.",
 			"- Prefer fresh context from durable task evidence. Use previous sessions only as supported provenance/recovery clues for unfinished or unreflected work; do not assume a session can be resumed.",
 			"- Prefer native live dashboard queries, then declared host-local pushed series; pasted numbers need an as-of timestamp. Declare an adapter before pushing (`anx adapters declare --body-file adapter.json`).",
-			"- Text output is compact. Use `--json` for scripts; follow `next_actions` rather than guessing refs.",
+			"- Output is one line of JSON; add `--text` for a short readable view. Follow `next_actions` rather than guessing refs. Errors are one line on stderr with a runnable `next`.",
 			"- Use `anx help <command>` for flags and `anx debug meta doc agent-guide` for this guide.",
 		}},
 	}

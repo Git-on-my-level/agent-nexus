@@ -8,6 +8,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"agent-nexus-cli/internal/config"
@@ -437,15 +438,23 @@ func deriveErrorActions(command string, err *errnorm.Error) (actions []output.Ne
 		return []output.NextAction{action("Orient", "anx", "orient"), action("Find work", "anx", "work", "list")}
 	case "timeout":
 		if details, ok := err.Details.(map[string]any); ok {
-			if target := anyString(details["target"]); target != "" {
+			if target := anyString(details["target"]); target == "answers" {
+				return []output.NextAction{action("Keep waiting", "anx", "await", "--answers")}
+			} else if target != "" {
 				return []output.NextAction{action("Keep waiting", "anx", "await", target)}
 			}
 		}
-	case "rejected":
+	case "rejected", "needs_context":
 		if details, ok := err.Details.(map[string]any); ok {
+			if ask := anyString(details["ask_id"]); strings.HasPrefix(ask, "event:") {
+				return []output.NextAction{action("Read the full answer", "anx", "await", ask, "--verbose")}
+			}
 			if subject := anyString(details["subject_ref"]); strings.HasPrefix(subject, "card:") {
 				return []output.NextAction{action("Revise rejected work", "anx", "work", "get", subject)}
 			}
+		}
+		if err.Code == "needs_context" {
+			break
 		}
 		return []output.NextAction{action("Orient after rejection", "anx", "orient")}
 	case "invalid_update_policy", "invalid_update_version", "invalid_update_args", "invalid_update_flags":
@@ -462,8 +471,12 @@ func deriveErrorActions(command string, err *errnorm.Error) (actions []output.Ne
 		}
 		return []output.NextAction{action("Update CLI", "anx", "update")}
 	case "unknown_command", "unknown_subcommand":
-		parts := strings.Fields(command)
 		unknown := quotedErrorWord(err.Message)
+		// The command name may include the rejected token; its help does not exist.
+		parts := strings.Fields(command)
+		if i := slices.Index(parts, unknown); i > 0 {
+			parts = parts[:i]
+		}
 		if err.Code == "unknown_command" {
 			candidates := make([]string, 0, len(preflightRootCommands()))
 			for candidate := range preflightRootCommands() {
@@ -480,12 +493,11 @@ func deriveErrorActions(command string, err *errnorm.Error) (actions []output.Ne
 			if closest := closestCommand(unknown, candidates); closest != "" {
 				return []output.NextAction{action("Did you mean", append(append([]string{"anx"}, parts...), closest)...)}
 			}
-			if err.Code == "unknown_command" {
-				return []output.NextAction{action("Show available commands", "anx", "help")}
-			}
-			return []output.NextAction{action("Show available commands", append([]string{"anx", "help"}, parts...)...)}
 		}
-		return []output.NextAction{action("Show commands", "anx", "help")}
+		if err.Code == "unknown_command" {
+			parts = nil
+		}
+		return []output.NextAction{action("Show available commands", strings.Fields(helpCommandFor(strings.Join(parts, " ")))...)}
 	}
 	return []output.NextAction{}
 }

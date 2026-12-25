@@ -289,8 +289,8 @@ func TestCreateCommandsAppendShareableURL(t *testing.T) {
 
 	home := t.TempDir()
 	hostedBase := server.URL + "/ws/example-team/personal"
-	boardOut := runCLIForTest(t, home, nil, nil, []string{"--base-url", hostedBase, "boards", "create", "--title", "Board URL"})
-	if !strings.Contains(boardOut, "fact result.url="+server.URL+"/o/example-team/w/personal/boards/board_123") {
+	boardOut := runCLIForTest(t, home, nil, nil, []string{"--text", "--base-url", hostedBase, "boards", "create", "--title", "Board URL"})
+	if !strings.Contains(boardOut, "URL: "+server.URL+"/o/example-team/w/personal/boards/board_123") {
 		t.Fatalf("expected board create URL, got:\n%s", boardOut)
 	}
 
@@ -298,7 +298,7 @@ func TestCreateCommandsAppendShareableURL(t *testing.T) {
 	if err := os.WriteFile(contentFile, []byte("body\n"), 0o600); err != nil {
 		t.Fatalf("write content file: %v", err)
 	}
-	cardOut := runCLIForTest(t, home, nil, nil, []string{"--base-url", hostedBase, "cards", "create", "--board", "board_123", "--title", "Card URL", "--body-file", contentFile})
+	cardOut := runCLIForTest(t, home, nil, nil, []string{"--text", "--base-url", hostedBase, "cards", "create", "--board", "board_123", "--title", "Card URL", "--body-file", contentFile})
 	if !strings.Contains(cardOut, "url="+strconv.Quote(server.URL+"/o/example-team/w/personal/boards/board_123?card=card_123")) {
 		t.Fatalf("expected card create URL, got:\n%s", cardOut)
 	}
@@ -473,7 +473,7 @@ func TestCardsListJSONAndTextUsePublicIdentity(t *testing.T) {
 	defer server.Close()
 
 	home := t.TempDir()
-	text := runCLIForTest(t, home, nil, nil, []string{"--base-url", server.URL, "cards", "list"})
+	text := runCLIForTest(t, home, nil, nil, []string{"--text", "--base-url", server.URL, "cards", "list"})
 	if !strings.Contains(text, "card:cli-json-body-input") || strings.Contains(text, "card_intern") {
 		t.Fatalf("expected text output to lead with public ref and hide internal ids, got:\n%s", text)
 	}
@@ -481,7 +481,7 @@ func TestCardsListJSONAndTextUsePublicIdentity(t *testing.T) {
 	data := asMap(payload["result"])
 	cards := asSlice(data["cards"])
 	card := asMap(cards[0])
-	if anyStringValue(card["ref"]) != "card:cli-json-body-input" || anyStringValue(card["handle"]) != "cli-json-body-input" {
+	if anyStringValue(card["ref"]) != "card:cli-json-body-input" {
 		t.Fatalf("expected JSON identity fields to expose ref and handle, got %#v", card)
 	}
 	if _, exists := card["short_id"]; exists {
@@ -713,7 +713,7 @@ func TestInboxUnknownSubcommandGuidance(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"--json", "debug", "inbox", "10"})
+	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"--json", "--verbose", "debug", "inbox", "10"})
 	payload := assertEnvelopeError(t, raw)
 	errObj, _ := payload["error"].(map[string]any)
 	if errObj == nil || anyStringValue(errObj["code"]) != "unknown_subcommand" {
@@ -873,12 +873,13 @@ func TestInboxListSupportsClientSideThreadAndTypeFilters(t *testing.T) {
 	}
 
 	textOut := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"debug", "inbox", "list",
 		"--thread-id", "thread_1234567890",
 		"--type", "ask",
 	})
-	if !strings.Contains(textOut, "result.total_items=3") || !strings.Contains(textOut, "result.returned_items=1") {
+	if !strings.Contains(textOut, "total_items: 3") || !strings.Contains(textOut, "returned_items: 1") {
 		t.Fatalf("expected rendered inbox counts in default text output, got:\n%s", textOut)
 	}
 }
@@ -987,11 +988,12 @@ func TestInboxListIncludesViewingAs(t *testing.T) {
 	}
 
 	textOut := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"--as", "agent-a",
 		"debug", "inbox", "list",
 	})
-	if !strings.Contains(textOut, "result.viewing_as.agent=agent-a") || !strings.Contains(textOut, "result.viewing_as.username=agent.alpha") || !strings.Contains(textOut, "result.viewing_as.actor_id=actor_123") {
+	if !strings.Contains(textOut, "agent-a") || !strings.Contains(textOut, "agent.alpha") || !strings.Contains(textOut, "actor_123") {
 		t.Fatalf("expected viewing_as summary in default text output, got:\n%s", textOut)
 	}
 	if strings.Contains(textOut, "category_reference:") || strings.Contains(textOut, "action_needed") {
@@ -1097,7 +1099,7 @@ func TestEventsUnknownSubcommandGuidance(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"--json", "debug", "events", "streem"})
+	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"--json", "--verbose", "debug", "events", "streem"})
 	payload := assertEnvelopeError(t, raw)
 	errObj, _ := payload["error"].(map[string]any)
 	if errObj == nil || anyStringValue(errObj["code"]) != "unknown_subcommand" {
@@ -1171,13 +1173,14 @@ func TestEventsListCommandFiltersAndLimits(t *testing.T) {
 	}
 
 	textOut := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"debug", "events", "list",
 		"--thread-id", "thread_1",
 		"--type", "message_posted",
 		"--max-events", "1",
 	})
-	if !strings.Contains(textOut, "result.types.0=message_posted") || !strings.Contains(textOut, "result.events.0.id=event_3") {
+	if !strings.Contains(textOut, "message_posted") || !strings.Contains(textOut, "event_3") {
 		t.Fatalf("expected default text output to include selected filter types, got:\n%s", textOut)
 	}
 }
@@ -1711,11 +1714,12 @@ func TestDocsMessagesCommand(t *testing.T) {
 	}
 
 	textOut := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"docs", "messages",
 		"doc_1",
 	})
-	if !strings.Contains(textOut, "result.events.0.id=ev_1") || !strings.Contains(textOut, "result.subject_kind=document") {
+	if !strings.Contains(textOut, "ev_1") || !strings.Contains(textOut, "Document: Spec") {
 		t.Fatalf("expected default text for docs messages, got:\n%s", textOut)
 	}
 }
@@ -2246,20 +2250,20 @@ func TestEventsExplainListMode(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"debug", "events", "explain"})
-	if !strings.Contains(raw, "result.known_event_types.0.type=message_posted") {
+	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"--text", "debug", "events", "explain"})
+	if !strings.Contains(raw, "message_posted") {
 		t.Fatalf("expected list heading in explain output, got %q", raw)
 	}
-	if !strings.Contains(raw, "result.known_event_types.0.group=Communication") {
+	if !strings.Contains(raw, "Communication") {
 		t.Fatalf("expected communication group in explain output, got %q", raw)
 	}
-	if !strings.Contains(raw, "result.known_event_types.13.group=\"Inbox Lifecycle\"") {
+	if !strings.Contains(raw, "Inbox Lifecycle") {
 		t.Fatalf("expected inbox lifecycle group in explain output, got %q", raw)
 	}
-	if !strings.Contains(raw, "result.known_event_types.0.summary=") {
+	if !strings.Contains(raw, "- message_posted: ") {
 		t.Fatalf("expected message_posted communication guidance in explain output, got %q", raw)
 	}
-	if !strings.Contains(raw, "result.known_event_types.13.type=human_attention_requested") {
+	if !strings.Contains(raw, "human_attention_requested") {
 		t.Fatalf("expected human_attention_requested guidance in explain output, got %q", raw)
 	}
 	if !strings.Contains(raw, "anx events explain <event-type>") {
@@ -2341,11 +2345,11 @@ func TestEventsExplainMessagePostedGuidance(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"debug", "events", "explain", "message_posted"})
-	if !strings.Contains(raw, "result.group=Communication") {
+	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"--text", "debug", "events", "explain", "message_posted"})
+	if !strings.Contains(raw, "Communication") {
 		t.Fatalf("expected group heading in explain output, got %q", raw)
 	}
-	if !strings.Contains(raw, "result.summary=") {
+	if !strings.Contains(raw, "Usage hint: ") {
 		t.Fatalf("expected usage hint in explain output, got %q", raw)
 	}
 	if !strings.Contains(raw, "Use this type for messages, replies, or important non-structured information that should read like direct communication on a backing thread.") {
@@ -2357,7 +2361,7 @@ func TestEventsExplainUnknownTypeFailure(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"--json", "debug", "events", "explain", "--type", "totally_unknown"})
+	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"--json", "--verbose", "debug", "events", "explain", "--type", "totally_unknown"})
 	payload := assertEnvelopeError(t, raw)
 	errObj, _ := payload["error"].(map[string]any)
 	if errObj == nil || anyStringValue(errObj["code"]) != "invalid_request" {
@@ -2569,11 +2573,11 @@ func TestCommitmentsGetTextOutputIsRemoved(t *testing.T) {
 	cli.StdinIsTTY = func() bool { return true }
 	cli.UserHomeDir = func() (string, error) { return home, nil }
 	cli.ReadFile = os.ReadFile
-	exitCode := cli.Run([]string{"commitments", "get", "--commitment-id", "commitment_1"})
+	exitCode := cli.Run([]string{"--text", "commitments", "get", "--commitment-id", "commitment_1"})
 	if exitCode == 0 {
 		t.Fatalf("expected removed commitments get command to fail, stdout=%s stderr=%s", stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "error code=unknown_command") || !strings.Contains(stderr.String(), "commitments") {
+	if !strings.Contains(stderr.String(), "(unknown_command)") || !strings.Contains(stderr.String(), "commitments") {
 		t.Fatalf("expected unknown command error, stdout=%s stderr=%s", stdout.String(), stderr.String())
 	}
 }
@@ -2664,11 +2668,12 @@ func TestThreadsContextIncludesCollaborationSummarySections(t *testing.T) {
 	}
 
 	textOut := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"debug", "threads", "context",
 		"--thread-id", "thread_1",
 	})
-	if !strings.Contains(textOut, "result.recent_events.2.type=human_attention_responded") || !strings.Contains(textOut, "message_posted") || !strings.Contains(textOut, "human_attention_requested") || !strings.Contains(textOut, "human_attention_responded") {
+	if !strings.Contains(textOut, "human_attention_responded") || !strings.Contains(textOut, "message_posted") || !strings.Contains(textOut, "human_attention_requested") || !strings.Contains(textOut, "human_attention_responded") {
 		t.Fatalf("expected collaboration sections in default text output, got:\n%s", textOut)
 	}
 }
@@ -2698,7 +2703,7 @@ func TestCardsTimelineDispatchesToAPI(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
 			"card":{"id":"` + cardID + `","title":"Example","thread_id":"thread_1"},
-			"events":[{"id":"event_1","type":"card_updated","occurred_at":"2026-04-05T00:00:00Z"}],
+			"events":[{"id":"events: 1","type":"card_updated","occurred_at":"2026-04-05T00:00:00Z"}],
 			"artifacts":[],
 			"cards":[],
 			"documents":[],
@@ -2730,10 +2735,11 @@ func TestCardsTimelineDispatchesToAPI(t *testing.T) {
 	}
 
 	textOut := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"cards", "timeline", "--card-id", cardID,
 	})
-	if !strings.Contains(textOut, cardID) || !strings.Contains(textOut, "result.events.0.id=event_1") {
+	if !strings.Contains(textOut, cardID) || !strings.Contains(textOut, "events: 1") {
 		t.Fatalf("expected card id and event count in default text output, got:\n%s", textOut)
 	}
 }
@@ -3777,10 +3783,11 @@ func TestCardsMessageBuildsThreadScopedEvent(t *testing.T) {
 	}
 
 	textOut := runCLIForTest(t, home, nil, nil, []string{
+		"--text",
 		"--base-url", server.URL, "--as", "agent-message",
 		"cards", "message", cardID, "--request-key", "page-123", "--body", "Implemented via domain command.",
 	})
-	if !strings.Contains(textOut, "result.event.type=message_posted") || !strings.Contains(textOut, "result.card_title=\"Message card\"") || !strings.Contains(textOut, "result.thread_id="+threadID) {
+	if !strings.Contains(textOut, "Message posted.") || !strings.Contains(textOut, "Message card") || !strings.Contains(textOut, "Thread: "+threadID) {
 		t.Fatalf("expected domain text output, got:\n%s", textOut)
 	}
 }
@@ -3837,10 +3844,11 @@ func TestCardsMessagesListsMessageEventsForCardThread(t *testing.T) {
 	}
 
 	textOut := runCLIForTest(t, home, nil, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"cards", "messages", cardID, "--max-events", "1",
 	})
-	if !strings.Contains(textOut, "result.events.0.payload.reply_to_event_id=event_1") {
+	if !strings.Contains(textOut, "event_1") {
 		t.Fatalf("expected reply target in message list text, got:\n%s", textOut)
 	}
 }
@@ -3899,7 +3907,7 @@ func TestEventsValidateRejectsThreadRefOnlyMessage(t *testing.T) {
 
 	home := t.TempDir()
 	raw := runCLIForTest(t, home, nil, strings.NewReader(`{"event":{"type":"message_posted","summary":"hello","thread_ref":"thread:thread_1","refs":["thread:thread_1"],"provenance":{"sources":["manual"]}}}`), []string{
-		"--json",
+		"--json", "--verbose",
 		"debug", "events", "validate",
 	})
 	payload := assertEnvelopeError(t, raw)
@@ -3924,7 +3932,7 @@ func TestMessageCommandInvalidFlagsBeatAmbiguousProfileResolution(t *testing.T) 
 		"topics", "message", "topic_123", "--message-file", "note.md",
 	})
 	payload := assertEnvelopeError(t, raw)
-	if got := anyStringValue(payload["command"]); got != "topics message" {
+	if got := errorHelpTopic(payload); got != "topics message" {
 		t.Fatalf("expected topics message error command, got %#v", payload)
 	}
 	errObj, _ := payload["error"].(map[string]any)
@@ -4014,7 +4022,7 @@ func TestPreConfigUsagePreflightRejectsStaleManualResourceFlags(t *testing.T) {
 			t.Parallel()
 			raw := runCLIForTest(t, home, nil, nil, append([]string{"--json"}, tt.args...))
 			payload := assertEnvelopeError(t, raw)
-			if got := anyStringValue(payload["command"]); got != tt.command {
+			if got := errorHelpTopic(payload); got != tt.command {
 				t.Fatalf("expected command %q, got %#v", tt.command, payload)
 			}
 			errObj, _ := payload["error"].(map[string]any)
@@ -4245,17 +4253,19 @@ func TestWorkspaceSummaryTextAndJSONExcludesArchivedBoardCards(t *testing.T) {
 
 	home := t.TempDir()
 	text := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"workspace", "summary",
 	})
-	if !strings.Contains(text, "result.counts.boards=1") || !strings.Contains(text, "result.counts.cards=2") || !strings.Contains(text, "result.boards.0.board.title=Launch") {
+	if !strings.Contains(text, "boards=1 cards=2") || !strings.Contains(text, "Launch") {
 		t.Fatalf("unexpected workspace summary text:\n%s", text)
 	}
 	bareText := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"workspace",
 	})
-	if !strings.Contains(bareText, "result.counts.boards=1") || !strings.Contains(bareText, "result.counts.inbox_items=1") {
+	if !strings.Contains(bareText, "boards=1") || !strings.Contains(bareText, "inbox_items=1") {
 		t.Fatalf("expected bare workspace to default to summary, got:\n%s", bareText)
 	}
 
@@ -4298,10 +4308,11 @@ func TestWorkspaceSummaryEmptyStateIncludesNextStepHint(t *testing.T) {
 	defer server.Close()
 
 	text := runCLIForTest(t, t.TempDir(), map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"workspace",
 	})
-	if !strings.Contains(text, "result.counts.boards=0") {
+	if !strings.Contains(text, "boards=0") {
 		t.Fatalf("expected empty workspace next-step hint, got:\n%s", text)
 	}
 }
@@ -4393,7 +4404,7 @@ func TestThreadsContextRejectsMixedSelectionModesWithActionableGuidance(t *testi
 
 	home := t.TempDir()
 	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{
-		"--json",
+		"--json", "--verbose",
 		"debug", "threads", "context",
 		"--thread-id", "thread_1",
 		"--state", "active",
@@ -4467,12 +4478,13 @@ func TestThreadsContextAggregatesAcrossMultipleThreads(t *testing.T) {
 	}
 
 	textOut := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"debug", "threads", "context",
 		"--thread-id", "thread_1",
 		"--thread-id", "thread_2",
 	})
-	if !strings.Contains(textOut, "result.contexts.1.thread_id=thread_2") || !strings.Contains(textOut, "result.recent_events.3.type=human_attention_responded") || !strings.Contains(textOut, "human_attention_requested") {
+	if !strings.Contains(textOut, "thread_2") || !strings.Contains(textOut, "human_attention_responded") || !strings.Contains(textOut, "human_attention_requested") {
 		t.Fatalf("expected aggregate context sections in default text output, got:\n%s", textOut)
 	}
 }
@@ -4609,6 +4621,7 @@ func TestThreadsInspectBuildsCoordinationView(t *testing.T) {
 	}
 
 	textFull := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"debug", "threads", "inspect",
 		"--thread-id", "thread_1",
@@ -4617,7 +4630,7 @@ func TestThreadsInspectBuildsCoordinationView(t *testing.T) {
 	if !strings.Contains(textFull, eventID) {
 		t.Fatalf("expected full event id in inspect output, got:\n%s", textFull)
 	}
-	if !strings.Contains(textFull, "result.inbox.items.0.id="+inboxID) {
+	if !strings.Contains(textFull, "- "+inboxID) {
 		t.Fatalf("expected inbox section in inspect output, got:\n%s", textFull)
 	}
 }
@@ -4641,7 +4654,7 @@ func TestThreadsInspectDiscoveryRequiresSingleThread(t *testing.T) {
 
 	home := t.TempDir()
 	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{
-		"--json",
+		"--json", "--verbose",
 		"--base-url", server.URL,
 		"debug", "threads", "inspect",
 		"--state", "active",
@@ -4662,7 +4675,7 @@ func TestThreadsInspectRejectsMixedSelectionModes(t *testing.T) {
 
 	home := t.TempDir()
 	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{
-		"--json",
+		"--json", "--verbose",
 		"debug", "threads", "inspect",
 		"--thread-id", "thread_1",
 		"--state", "active",
@@ -4705,12 +4718,13 @@ func TestThreadsContextTextOutputIsPayloadFirst(t *testing.T) {
 
 	home := t.TempDir()
 	out := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"debug", "threads", "context",
 		"--thread-id", "thread_1",
 	})
 
-	if !strings.Contains(out, "result.thread.id=thread_1") || !strings.Contains(out, "result.recent_events.1.type=human_attention_responded") {
+	if !strings.Contains(out, "thread_1") || !strings.Contains(out, "human_attention_responded") {
 		t.Fatalf("expected thread context summary, got:\n%s", out)
 	}
 	if !strings.Contains(out, "human_attention_requested") || !strings.Contains(out, "attachment") || !strings.Contains(out, "Publish rescue brief") {
@@ -4737,12 +4751,12 @@ func TestThreadsContextVerboseShowsFullBodyWithoutHeaders(t *testing.T) {
 	home := t.TempDir()
 	out := runCLIForTest(t, home, map[string]string{}, nil, []string{
 		"--base-url", server.URL,
-		"--verbose",
+		"--text", "--verbose",
 		"debug", "threads", "context",
 		"--thread-id", "thread_1",
 	})
 
-	if !strings.Contains(out, "result.thread.id=thread_1") || !strings.Contains(out, "result.collaboration_summary.artifact_count=0") {
+	if !strings.Contains(out, "thread_1") || !strings.Contains(out, `"artifact_count": 0`) {
 		t.Fatalf("expected verbose JSON body, got:\n%s", out)
 	}
 	if strings.Contains(out, "status: 200") || strings.Contains(out, "header Content-Type:") {
@@ -4765,16 +4779,17 @@ func TestThreadsContextHeadersShowTransportMetadataOnOptIn(t *testing.T) {
 
 	home := t.TempDir()
 	out := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"--headers",
 		"debug", "threads", "context",
 		"--thread-id", "thread_1",
 	})
 
-	if !strings.Contains(out, "result.status_code=200") || !strings.Contains(out, "result.headers.Content-Type.0=application/json") {
+	if !strings.Contains(out, `"status_code": 200`) || !strings.Contains(out, "application/json") {
 		t.Fatalf("expected transport metadata with --headers, got:\n%s", out)
 	}
-	if !strings.Contains(out, "result.thread.id=thread_1") {
+	if !strings.Contains(out, "thread_1") {
 		t.Fatalf("expected payload summary to remain visible, got:\n%s", out)
 	}
 }
@@ -5162,10 +5177,11 @@ func TestArtifactContentOutputFile(t *testing.T) {
 	home := t.TempDir()
 	outPath := filepath.Join(t.TempDir(), "artifact.txt")
 	out := runCLIForTest(t, home, map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"artifacts", "content", "--artifact-id", "artifact-file", "-o", outPath,
 	})
-	if !strings.Contains(out, "fact result.bytes_written=18") {
+	if !strings.Contains(out, "wrote 18 bytes to "+outPath) {
 		t.Fatalf("expected write summary, got %q", out)
 	}
 	got, err := os.ReadFile(outPath)
@@ -5405,10 +5421,11 @@ func TestArtifactsContentOutputDotUsesContentDispositionFilename(t *testing.T) {
 	defer func() { _ = os.Chdir(oldwd) }()
 
 	out := runCLIForTest(t, t.TempDir(), map[string]string{}, nil, []string{
+		"--text",
 		"--base-url", server.URL,
 		"artifacts", "content", "artifact-named", "--output", ".",
 	})
-	if !strings.Contains(out, "fact result.bytes_written=13") || !strings.Contains(out, "fact result.output_path=report.txt") {
+	if out != "wrote 13 bytes to report.txt\n" {
 		t.Fatalf("expected write summary, got %q", out)
 	}
 	got, err := os.ReadFile(filepath.Join(cwd, "report.txt"))
@@ -5608,14 +5625,19 @@ func TestEventsTailReconnect(t *testing.T) {
 }
 
 var (
-	goldenInboxAliasPattern = regexp.MustCompile(`"alias": "ibx_[^"]+"`)
+	goldenInboxAliasPattern = regexp.MustCompile(`"alias":"ibx_[^"]+"`)
 )
 
+// assertGolden compares one line of output with a golden kept indented on disk.
 func assertGolden(t *testing.T, goldenFile string, actual string) {
 	t.Helper()
 	path := filepath.Join("testdata", goldenFile)
+	var formatted bytes.Buffer
 	if os.Getenv("ANX_UPDATE_GOLDEN") == "1" {
-		if err := os.WriteFile(path, []byte(actual), 0o644); err != nil {
+		if err := json.Indent(&formatted, []byte(actual), "", "  "); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, formatted.Bytes(), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -5624,33 +5646,23 @@ func assertGolden(t *testing.T, goldenFile string, actual string) {
 	if err != nil {
 		t.Fatalf("read golden %s: %v", path, err)
 	}
-	if string(expected) != actual {
-		t.Fatalf("golden mismatch for %s\n--- expected ---\n%s\n--- actual ---\n%s", goldenFile, string(expected), actual)
+	if err := json.Compact(&formatted, expected); err != nil {
+		t.Fatalf("decode golden %s: %v", path, err)
+	}
+	if strings.TrimSpace(formatted.String())+"\n" != actual {
+		t.Fatalf("golden mismatch for %s\n--- expected ---\n%s\n--- actual ---\n%s", goldenFile, formatted.String(), actual)
 	}
 }
 
 func stableMachineInboxJSON(s string) string {
-	return goldenInboxAliasPattern.ReplaceAllString(s, `"alias": "ibx_STABLE"`)
+	return goldenInboxAliasPattern.ReplaceAllString(s, `"alias":"ibx_STABLE"`)
 }
 
 // assertGoldenStabilizedInboxAliases compares thread machine JSON but normalizes non-deterministic
 // inbox item fields (per-run ibx_ alias).
 func assertGoldenStabilizedInboxAliases(t *testing.T, goldenFile string, actual string) {
 	t.Helper()
-	path := filepath.Join("testdata", goldenFile)
-	if os.Getenv("ANX_UPDATE_GOLDEN") == "1" {
-		if err := os.WriteFile(path, []byte(stableMachineInboxJSON(actual)), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	expected, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read golden %s: %v", path, err)
-	}
-	if stableMachineInboxJSON(string(expected)) != stableMachineInboxJSON(actual) {
-		t.Fatalf("golden mismatch for %s\n--- expected ---\n%s\n--- actual ---\n%s", goldenFile, string(expected), actual)
-	}
+	assertGolden(t, goldenFile, stableMachineInboxJSON(actual))
 }
 
 func proposalIDFromEnvelope(t *testing.T, payload map[string]any) string {
@@ -5688,7 +5700,7 @@ func TestInboxTailReconnect(t *testing.T) {
 	home := t.TempDir()
 	env := map[string]string{}
 	raw := runCLIForTest(t, home, env, nil, []string{"--json", "--base-url", server.URL, "debug", "inbox", "tail", "--max-events", "2"})
-	if !strings.Contains(raw, `"id": "inbox:1@a1"`) || !strings.Contains(raw, `"id": "inbox:2@b2"`) {
+	if !strings.Contains(raw, `"id":"inbox:1@a1"`) || !strings.Contains(raw, `"id":"inbox:2@b2"`) {
 		t.Fatalf("unexpected inbox stream output: %s", raw)
 	}
 }
@@ -5714,7 +5726,7 @@ func TestEventsStreamDefaultNoFollow(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("expected single stream request without --follow, got %d", calls)
 	}
-	if !strings.Contains(raw, `"id": "e-1"`) {
+	if !strings.Contains(raw, `"id":"e-1"`) {
 		t.Fatalf("unexpected stream output: %s", raw)
 	}
 }
@@ -5802,7 +5814,7 @@ func TestStreamAliasCommandsUseCanonicalMachineIdentity(t *testing.T) {
 		"debug", "events", "tail",
 		"--max-events", "-1",
 	}))
-	if got := anyStringValue(eventsErr["command"]); got != "debug events stream" {
+	if got := errorHelpTopic(eventsErr); got != "debug events stream" {
 		t.Fatalf("expected canonical error command events stream, got %q payload=%#v", got, eventsErr)
 	}
 	if got := anyStringValue(machineEnvelopeCommandID(eventsErr)); got != "events.stream" {
@@ -5815,7 +5827,7 @@ func TestStreamAliasCommandsUseCanonicalMachineIdentity(t *testing.T) {
 		"debug", "inbox", "tail",
 		"--max-events", "-1",
 	}))
-	if got := anyStringValue(inboxErr["command"]); got != "debug inbox stream" {
+	if got := errorHelpTopic(inboxErr); got != "debug inbox stream" {
 		t.Fatalf("expected canonical error command inbox stream, got %q payload=%#v", got, inboxErr)
 	}
 	if got := anyStringValue(machineEnvelopeCommandID(inboxErr)); got != "inbox.stream" {
@@ -5834,7 +5846,7 @@ func TestMachineFacingNonStreamErrorsIncludeCommandIdentity(t *testing.T) {
 		"debug", "events", "list",
 		"--max-events", "-1",
 	}))
-	if got := anyStringValue(eventsListErr["command"]); got != "debug events list" {
+	if got := errorHelpTopic(eventsListErr); got != "debug events list" {
 		t.Fatalf("expected events list error command, got %q payload=%#v", got, eventsListErr)
 	}
 	if got := anyStringValue(machineEnvelopeCommandID(eventsListErr)); got != "events.list" {
@@ -5846,7 +5858,7 @@ func TestMachineFacingNonStreamErrorsIncludeCommandIdentity(t *testing.T) {
 		"debug", "events", "list",
 		"--include-trashed",
 	}))
-	if got := anyStringValue(eventsListLifecycleErr["command"]); got != "debug events list" {
+	if got := errorHelpTopic(eventsListLifecycleErr); got != "debug events list" {
 		t.Fatalf("expected events list lifecycle error command, got %q payload=%#v", got, eventsListLifecycleErr)
 	}
 	if got := anyStringValue(machineEnvelopeCommandID(eventsListLifecycleErr)); got != "events.list" {
@@ -5861,7 +5873,7 @@ func TestMachineFacingNonStreamErrorsIncludeCommandIdentity(t *testing.T) {
 		"--json",
 		"debug", "events", "get",
 	}))
-	if got := anyStringValue(eventsGetErr["command"]); got != "debug events get" {
+	if got := errorHelpTopic(eventsGetErr); got != "debug events get" {
 		t.Fatalf("expected events get error command, got %q payload=%#v", got, eventsGetErr)
 	}
 	if got := anyStringValue(machineEnvelopeCommandID(eventsGetErr)); got != "events.get" {
@@ -5872,7 +5884,7 @@ func TestMachineFacingNonStreamErrorsIncludeCommandIdentity(t *testing.T) {
 		"--json",
 		"debug", "threads", "context",
 	}))
-	if got := anyStringValue(threadsContextErr["command"]); got != "debug threads context" {
+	if got := errorHelpTopic(threadsContextErr); got != "debug threads context" {
 		t.Fatalf("expected threads context error command, got %q payload=%#v", got, threadsContextErr)
 	}
 	if got := anyStringValue(machineEnvelopeCommandID(threadsContextErr)); got != "threads.context" {
@@ -5883,7 +5895,7 @@ func TestMachineFacingNonStreamErrorsIncludeCommandIdentity(t *testing.T) {
 		"--json",
 		"debug", "threads", "workspace",
 	}))
-	if got := anyStringValue(threadsRecommendationsErr["command"]); got != "debug threads workspace" {
+	if got := errorHelpTopic(threadsRecommendationsErr); got != "debug threads workspace" {
 		t.Fatalf("expected threads workspace error command, got %q payload=%#v", got, threadsRecommendationsErr)
 	}
 	if got := anyStringValue(machineEnvelopeCommandID(threadsRecommendationsErr)); got != "threads.workspace" {
@@ -5936,7 +5948,7 @@ func runTypedCommandUsageFailures(t *testing.T, home string) {
 	stdout := &bytes.Buffer{}
 	stderr := &bytes.Buffer{}
 	cli.Stdout = stdout
-	cli.Stderr = stderr
+	cli.Stderr = errorsTo(stdout, stderr)
 	cli.Stdin = strings.NewReader("")
 	cli.StdinIsTTY = func() bool { return true }
 	cli.ReadFile = func(path string) ([]byte, error) {

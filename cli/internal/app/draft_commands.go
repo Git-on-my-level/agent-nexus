@@ -114,7 +114,7 @@ func (a *App) runDraftCreate(args []string, cfg config.Resolved) (*commandResult
 	}
 
 	if validation := validateDraftBody(commandID, bodyObj); len(validation) > 0 {
-		return nil, errnorm.WithDetails(errnorm.Usage("draft_validation_failed", "draft body failed local validation"), map[string]any{
+		return nil, errnorm.WithDetails(errnorm.Usage("draft_validation_failed", "draft body failed local validation: "+strings.Join(validation, "; ")), map[string]any{
 			"command_id": commandID,
 			"errors":     validation,
 		})
@@ -291,7 +291,7 @@ func (a *App) runDraftCommit(ctx context.Context, args []string, cfg config.Reso
 		return nil, err
 	}
 	if validation := validateDraftBody(draft.CommandID, draft.Body); len(validation) > 0 {
-		return nil, errnorm.WithDetails(errnorm.Usage("draft_validation_failed", "draft body failed local validation"), map[string]any{
+		return nil, errnorm.WithDetails(errnorm.Usage("draft_validation_failed", "draft body failed local validation: "+strings.Join(validation, "; ")), map[string]any{
 			"command_id": draft.CommandID,
 			"errors":     validation,
 		})

@@ -68,17 +68,23 @@ async function webUIReportFixtures() {
 }
 
 function runReportValidate(content) {
-  return spawnSync(anxBinary, ["--json", "report", "validate", "-"], {
-    cwd: repoRoot,
-    input: content,
-    encoding: "utf8",
-    env: cliEnv,
-  });
+  return spawnSync(
+    anxBinary,
+    ["--json", "--verbose", "report", "validate", "-"],
+    {
+      cwd: repoRoot,
+      input: content,
+      encoding: "utf8",
+      env: cliEnv,
+    },
+  );
 }
 
 function parseCLIEnvelope(cli, label) {
   try {
-    return JSON.parse(cli.stdout);
+    return cli.status === 0
+      ? JSON.parse(cli.stdout)
+      : { ok: false, error: JSON.parse(cli.stderr) };
   } catch {
     throw new Error(
       `CLI did not return JSON for ${label}: ${cli.stderr ?? ""}${cli.stdout ?? ""}`,

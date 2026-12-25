@@ -30,7 +30,7 @@ func TestHostExclusionSessionGateNamesBrowserAction(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			out := runCLIForTest(t, t.TempDir(), map[string]string{"ANX_BASE_URL": server.URL}, nil, []string{"--json", "--as", "generic", "host", verb, "codex"})
+			out := runCLIForTest(t, t.TempDir(), map[string]string{"ANX_BASE_URL": server.URL}, nil, []string{"--json", "--verbose", "--as", "generic", "host", verb, "codex"})
 			payload := assertEnvelopeError(t, out)
 			details := asMap(asMap(payload["error"])["details"])
 			hint := fmt.Sprint(details["hint"])

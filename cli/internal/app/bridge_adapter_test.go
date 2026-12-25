@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -155,7 +156,7 @@ func TestBridgeStatusSummarizesAgents(t *testing.T) {
 		t.Fatalf("status %v", status)
 	}
 	row := asMap(rows[0])
-	if row["agent"] != "worker" || row["answers"] != true || row["wake"] != false || row["adapter"] != "" || row["ready"] != false || !strings.HasPrefix(anyString(row["reason"]), "wake_off: no runtime") || anyString(row["workspace_id"]) == "" {
+	if row["agent"] != "worker" || row["answers"] != true || row["wake"] != false || row["adapter"] != nil || row["ready"] != false || !strings.HasPrefix(anyString(row["reason"]), "wake_off: no runtime") || anyString(row["workspace_id"]) == "" {
 		t.Fatalf("row %v", row)
 	}
 	f.run(t, "bridge", "add", "--as", "worker", "--adapter", "claude", "--cwd", t.TempDir())
@@ -220,13 +221,13 @@ func TestWakeWebhookCommands(t *testing.T) {
 		return a.runCommand(context.Background(), args, cfg)
 	}
 	name, res, err := run("wake", "webhook", "set", "https://hooks.example.com/anx")
-	if err != nil || name != "wake webhook set" || !strings.Contains(res.Text+anyString(asMap(res.Data)["secret"]), "s3cr3t") {
+	if err != nil || name != "wake webhook set" || !strings.Contains(res.Text+anyString(commandResultBody(res)["secret"]), "s3cr3t") {
 		t.Fatalf("set %s %+v %v", name, res, err)
 	}
 	if _, _, err = run("wake", "webhook", "set", "https://hooks.example.com/b", "--label=laptop"); err != nil {
 		t.Fatal(err)
 	}
-	if name, res, err = run("wake", "webhook", "list"); err != nil || name != "wake webhook list" || !strings.Contains(res.Text, "hooks.example.com") {
+	if name, res, err = run("wake", "webhook", "list"); err != nil || name != "wake webhook list" || !strings.Contains(res.Text+fmt.Sprint(res.Data), "hooks.example.com") {
 		t.Fatalf("list %+v %v", res, err)
 	}
 	if _, _, err = run("wake", "webhook", "remove", "sub_1"); err != nil {
@@ -255,7 +256,7 @@ func TestWakeWebhookCommands(t *testing.T) {
 
 func TestWakeWebhookUsageBeforeHostResolution(t *testing.T) {
 	for _, args := range [][]string{
-		{"wake"}, {"wake", "bogus"}, {"wake", "webhook"}, {"wake", "webhook", "bogus"},
+		{"wake", "bogus"}, {"wake", "webhook"}, {"wake", "webhook", "bogus"},
 		{"wake", "webhook", "set"}, {"wake", "webhook", "set", "http://insecure.example.com"},
 		{"wake", "webhook", "set", "https://a.example.com", "https://b.example.com"},
 		{"wake", "webhook", "set", "https://a.example.com", "--label", ""},

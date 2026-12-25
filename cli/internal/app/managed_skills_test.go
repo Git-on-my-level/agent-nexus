@@ -46,7 +46,7 @@ func skillCommand(t *testing.T, args ...string) (int, map[string]any) {
 	a := newTestApp(t)
 	out := new(bytes.Buffer)
 	a.Stdout = out
-	a.Stderr = new(bytes.Buffer)
+	a.Stderr = errorsTo(out, new(bytes.Buffer))
 	a.Stdin = strings.NewReader("")
 	a.Getenv = func(string) string { return "" }
 	a.UserHomeDir = func() (string, error) { return "", errors.New("no home") }

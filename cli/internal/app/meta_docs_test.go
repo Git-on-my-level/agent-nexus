@@ -80,7 +80,7 @@ func TestRunMetaDocPrintsAgentGuideMarkdown(t *testing.T) {
 	if !strings.Contains(output, "anx work start") || !strings.Contains(output, "anx await") {
 		t.Fatalf("expected daily commands in agent guide output=%s", output)
 	}
-	if !strings.Contains(output, "Text output is compact") || !strings.Contains(output, "`--json` for scripts") {
+	if !strings.Contains(output, "Output is one line of JSON") || !strings.Contains(output, "`--text`") {
 		t.Fatalf("expected output guidance output=%s", output)
 	}
 	if !strings.Contains(output, "anx mv") {

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -60,7 +59,7 @@ func TestAwaitFollowupNoticeKeepsWaitingAndExitCodes(t *testing.T) {
 			if exit := a.Run([]string{"--as", "worker", "await", "event:ask-1", "--timeout", "2s"}); exit != tc.exit {
 				t.Fatalf("exit=%d want=%d: %s", exit, tc.exit, out.String())
 			}
-			stderr := a.Stderr.(*bytes.Buffer).String()
+			stderr := stderrOf(a).String()
 			if !strings.Contains(stderr, `followup ask=event:ask-1 from="Dana"`) || !strings.Contains(stderr, `text="Use eu-west instead."`) || !strings.Contains(stderr, `next anx reply thread:ask-1 "<message>"`) {
 				t.Fatalf("followup notice missing from stderr: %q", stderr)
 			}
@@ -82,7 +81,7 @@ func TestAwaitFollowupJSONStaysQuiet(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "await", "event:ask-1", "--timeout", "2s"}); exit != 0 {
 		t.Fatalf("exit=%d: %s", exit, out.String())
 	}
-	if stderr := a.Stderr.(*bytes.Buffer).String(); strings.Contains(stderr, "followup") {
+	if stderr := stderrOf(a).String(); strings.Contains(stderr, "followup") {
 		t.Fatalf("json mode printed a notice: %q", stderr)
 	}
 	if asMap(dailyJSON(t, out)["result"])["answer"] != "Go" {
@@ -113,7 +112,7 @@ func TestAwaitStopOnFollowupTextModePrintsReplyAndNext(t *testing.T) {
 	server := followupAskServer(t, "", &acks)
 	defer server.Close()
 	a, out := dailyTestApp(t, server.URL)
-	if exit := a.Run([]string{"--as", "worker", "await", "event:ask-1", "--stop-on-followup", "--timeout", "2s"}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "worker", "await", "event:ask-1", "--stop-on-followup", "--timeout", "2s"}); exit != 0 {
 		t.Fatalf("exit=%d: %s", exit, out.String())
 	}
 	text := out.String()

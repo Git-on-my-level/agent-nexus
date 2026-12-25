@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -59,13 +58,15 @@ func TestNotFoundNamesEveryWorkspaceRoutingSource(t *testing.T) {
 				a, out := workspaceTestApp(t, home, filepath.Join(home, "project", "repo"), env)
 				args := append([]string{}, tc.flags...)
 				if jsonMode {
-					args = append(args, "--json")
+					args = append(args, "--json", "--verbose")
+				} else {
+					args = append(args, "--text", "--verbose")
 				}
 				args = append(args, "--as", "worker", "cards", "get", "card:missing")
 				if exit := a.Run(args); exit != 3 {
 					t.Fatalf("exit=%d out=%s err=%s", exit, out, a.Stderr)
 				}
-				text := a.Stderr.(*bytes.Buffer).String()
+				text := stderrOf(a).String()
 				if jsonMode {
 					var doc map[string]any
 					if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
@@ -73,7 +74,7 @@ func TestNotFoundNamesEveryWorkspaceRoutingSource(t *testing.T) {
 					}
 					e := asMap(doc["error"])
 					details := asMap(e["details"])
-					if details["workspace"] != "selected" || details["workspace_source"] != tc.source || details["workspace_host"] != host.Host || details["next_action"] == nil || len(asSlice(e["next_actions"])) == 0 {
+					if details["workspace"] != "selected" || details["workspace_source"] != tc.source || details["workspace_host"] != host.Host || details["next_action"] == nil || anyString(e["next"]) == "" {
 						t.Fatalf("%s", out)
 					}
 					text = anyString(e["message"]) + " " + anyString(details["hint"])

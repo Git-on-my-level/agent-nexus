@@ -66,7 +66,7 @@ func TestNoteTextConfirmsSavedPromise(t *testing.T) {
 			server := noteServer(t, rec)
 			defer server.Close()
 			a, out := dailyTestApp(t, server.URL)
-			args := []string{"--as", "worker", "note", "card:x", "Progress saved"}
+			args := []string{"--text", "--as", "worker", "note", "card:x", "Progress saved"}
 			if next {
 				args = append(args, "--next", "1d", "Run acceptance checks")
 			}
@@ -85,7 +85,7 @@ func TestNoteTextConfirmsSavedPromise(t *testing.T) {
 			if !next && (!strings.Contains(text, "--next") || strings.Contains(text, "suggest.3=")) {
 				t.Fatal(text)
 			}
-			if strings.Contains(text, "Review the error") || strings.Contains(a.Stderr.(*bytes.Buffer).String(), "Review the error") {
+			if strings.Contains(text, "Review the error") || strings.Contains(stderrOf(a).String(), "Review the error") {
 				t.Fatal(text)
 			}
 		})
@@ -199,7 +199,7 @@ func TestCardAndWorkCreateTextIsConcise(t *testing.T) {
 	defer server.Close()
 	for _, args := range [][]string{{"cards", "create", "--board", "board:tasks", "--title", "Ship", "--body", "Details", "--handle", "chosen"}, {"work", "create", "--from-file", "-", "--handle", "chosen"}} {
 		input := strings.NewReader(`{"title":"Ship","handle":"overridden"}`)
-		text := runCLIForTest(t, t.TempDir(), nil, input, append([]string{"--base-url", server.URL}, args...))
+		text := runCLIForTest(t, t.TempDir(), nil, input, append([]string{"--text", "--base-url", server.URL}, args...))
 		if !strings.Contains(text, "created ref=card:chosen handle=chosen url=") || strings.Contains(text, "UNRELATED CARD") || strings.Contains(text, "result.board.cards") {
 			t.Fatal(text)
 		}
@@ -232,7 +232,7 @@ func TestMissingTypedRefHintsAcrossCardCommands(t *testing.T) {
 			var doc map[string]any
 			json.Unmarshal(out.Bytes(), &doc)
 			e := asMap(doc["error"])
-			if !strings.Contains(anyString(e["message"]), `searched workspace "a"`) || len(asSlice(e["next_actions"])) == 0 {
+			if !strings.Contains(anyString(e["message"]), `searched workspace "a"`) || anyString(e["next"]) == "" {
 				t.Fatalf("%s", out)
 			}
 		})

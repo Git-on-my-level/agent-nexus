@@ -27,15 +27,15 @@ func TestRulingsUnresolvedSecondaryIdentityFailsClosed(t *testing.T) {
 	seedRulingEnrollment(t, home, "secondary", secondary.URL)
 	env := map[string]string{"AGENTCTL_AUTHORITY": "fixture-incomplete"}
 	file := writeRulingReviewFile(t, root, "refs.md", "ruling: R-20261127-01")
-	code, out, stderr := runRulingCLI(t, home, root, primary.URL, env, "rulings", "check", file)
+	code, out, stderr := runRulingCLI(t, home, root, primary.URL, env, "--text", "rulings", "check", file)
 	if code != 2 || out != "" || !strings.Contains(stderr, "rulings_index_unavailable") || !strings.Contains(stderr, secondary.URL) {
 		t.Fatalf("check used incomplete coverage: %d %q %q", code, out, stderr)
 	}
-	code, _, stderr = runRulingCLI(t, home, root, primary.URL, env, "rulings", "pull")
+	code, _, stderr = runRulingCLI(t, home, root, primary.URL, env, "--text", "rulings", "pull")
 	if code == 0 || !strings.Contains(stderr, secondary.URL) {
 		t.Fatalf("pull claimed complete coverage: %d %q", code, stderr)
 	}
-	code, _, stderr = runRulingCLI(t, home, root, primary.URL, env, "rulings", "list")
+	code, _, stderr = runRulingCLI(t, home, root, primary.URL, env, "--text", "rulings", "list")
 	if code != 0 || !strings.Contains(stderr, "rulings_projection_unavailable") || !strings.Contains(stderr, secondary.URL) {
 		t.Fatalf("list hid missing coverage: %d %q", code, stderr)
 	}

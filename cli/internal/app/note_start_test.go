@@ -86,7 +86,7 @@ func TestUnconfirmedNoteRerunReusesItsRequestKey(t *testing.T) {
 	server := noteServer(t, rec)
 	t.Cleanup(server.Close)
 	a, out := dailyTestApp(t, server.URL)
-	if exit := a.Run([]string{"--json", "--as", "worker", "--timeout", "2s", "note", "card:x", "Progress", "--next", "1d", "next step"}); exit == 0 {
+	if exit := a.Run([]string{"--json", "--verbose", "--as", "worker", "--timeout", "2s", "note", "card:x", "Progress", "--next", "1d", "next step"}); exit == 0 {
 		t.Fatalf("a note the server never confirmed must fail: %s", out.String())
 	}
 	failed := dailyJSON(t, out)
@@ -144,7 +144,7 @@ func TestOldUnconfirmedNoteKeepsItsKey(t *testing.T) {
 	a, out := dailyTestApp(t, server.URL)
 	start := time.Now()
 	a.now = func() time.Time { return start }
-	if exit := a.Run([]string{"--json", "--as", "worker", "--timeout", "2s", "note", "card:x", "Progress"}); exit == 0 {
+	if exit := a.Run([]string{"--json", "--verbose", "--as", "worker", "--timeout", "2s", "note", "card:x", "Progress"}); exit == 0 {
 		t.Fatalf("unconfirmed note must fail: %s", out.String())
 	}
 	first := anyString(asMap(asMap(dailyJSON(t, out)["error"])["details"])["request_key"])

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -43,7 +42,7 @@ func TestNoteTextPreservesSavedEvidence(t *testing.T) {
 			t.Fatalf("saved evidence %s missing: %s", want, out)
 		}
 	}
-	if strings.Contains(out.String(), "Review the error") || a.Stderr.(*bytes.Buffer).Len() != 0 {
+	if strings.Contains(out.String(), "Review the error") || stderrOf(a).Len() != 0 {
 		t.Fatalf("unexpected error guidance: %s %s", out, a.Stderr)
 	}
 }

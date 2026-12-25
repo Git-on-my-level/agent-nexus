@@ -94,7 +94,7 @@ func TestSecretCreateAndUpdateRequireExplicitStdin(t *testing.T) {
 			stderr := &bytes.Buffer{}
 			cli := newTestApp(t)
 			cli.Stdout = stdout
-			cli.Stderr = stderr
+			cli.Stderr = errorsTo(stdout, stderr)
 			cli.Stdin = strings.NewReader("secret-value")
 			cli.StdinIsTTY = func() bool { return false }
 			cli.UserHomeDir = func() (string, error) { return home, nil }
@@ -109,7 +109,7 @@ func TestSecretCreateAndUpdateRequireExplicitStdin(t *testing.T) {
 				t.Fatalf("secret command emitted prompt text: stdout=%q stderr=%q", stdout.String(), stderr.String())
 			}
 			payload := assertEnvelopeError(t, stdout.String())
-			if got := anyStringValue(payload["command"]); got != tt.command {
+			if got := errorHelpTopic(payload); got != tt.command {
 				t.Fatalf("expected command %q, got %#v", tt.command, payload)
 			}
 			errObj, _ := payload["error"].(map[string]any)
@@ -160,11 +160,8 @@ func TestSecretCommandMachineIdentities(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			raw := runCLIForTest(t, home, nil, strings.NewReader("val"), append([]string{"--json"}, tt.args...))
-			payload := assertEnvelopeError(t, raw)
-			if got := anyStringValue(payload["command"]); got != tt.wantCommand {
-				t.Fatalf("expected command %q, got %q", tt.wantCommand, got)
-			}
-			if got := anyStringValue(machineEnvelopeCommandID(payload)); got != tt.wantCommandID {
+			assertEnvelopeError(t, raw)
+			if got := resolveMachineCommandIdentity(tt.wantCommand).CommandID; got != tt.wantCommandID {
 				t.Fatalf("expected command_id %q, got %q", tt.wantCommandID, got)
 			}
 		})
@@ -194,7 +191,7 @@ func TestSecretGetRevealEnvelopeCommandID(t *testing.T) {
 	raw := runCLIForTest(t, home, nil, nil, []string{"--json", "secret", "get", "--reveal", "KEY"})
 	payload := assertEnvelopeOK(t, raw)
 	if got := anyStringValue(payload["command"]); got != "secret get --reveal" {
-		t.Fatalf("expected command %q, got %q", "secret get --reveal", got)
+		t.Fatalf("expected command %q, got %q", "secret get", got)
 	}
 	if got := anyStringValue(machineEnvelopeCommandID(payload)); got != "secrets.reveal" {
 		t.Fatalf("expected command_id %q, got %q", "secrets.reveal", got)
@@ -224,11 +221,8 @@ func TestSecretGetRevealErrorEnvelopeCommandID(t *testing.T) {
 
 	raw := runCLIForTest(t, home, nil, nil, []string{"--json", "secret", "get", "--reveal", "KEY"})
 	payload := assertEnvelopeError(t, raw)
-	if got := anyStringValue(payload["command"]); got != "secret get --reveal" {
-		t.Fatalf("expected command %q, got %q", "secret get --reveal", got)
-	}
-	if got := anyStringValue(machineEnvelopeCommandID(payload)); got != "secrets.reveal" {
-		t.Fatalf("expected command_id %q, got %q", "secrets.reveal", got)
+	if got := asMap(payload["error"])["code"]; got != "remote_error" {
+		t.Fatalf("unexpected error: %#v", payload)
 	}
 }
 

@@ -26,7 +26,7 @@ func TestInboxListOpenShowsHumanFollowup(t *testing.T) {
 	}))
 	defer server.Close()
 	a, out := dailyTestApp(t, server.URL)
-	if exit := a.Run([]string{"--as", "worker", "inbox", "list", "--status", "open"}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "worker", "inbox", "list", "--status", "open"}); exit != 0 {
 		t.Fatalf("exit=%d %s", exit, out.String())
 	}
 	text := out.String()

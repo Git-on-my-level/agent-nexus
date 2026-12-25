@@ -152,7 +152,7 @@ func TestHostInteractiveEnrollment(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("enroll: %v stdout=%s stderr=%s", err, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "user_code=") || !strings.Contains(stdout.String(), "verification_url="+verificationURL) || strings.Contains(stdout.String(), h.baseURL+"/access/hosts/enroll") {
+	if !strings.Contains(stderr.String(), "user_code=") || !strings.Contains(stderr.String(), "verification_url="+verificationURL) || strings.Contains(stderr.String(), h.baseURL+"/access/hosts/enroll") || !json.Valid(stdout.Bytes()) {
 		t.Fatalf("missing interactive instructions: stdout=%s stderr=%s", stdout.String(), stderr.String())
 	}
 	dirs, err := os.ReadDir(filepath.Join(h.homeDir, ".config", "anx", "hosts"))

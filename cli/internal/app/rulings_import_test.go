@@ -47,7 +47,7 @@ func TestRulingsImportV2PreservesMetadataAndRoutes(t *testing.T) {
 		return runRulingCLI(t, home, root, account.URL, nil, "--as", "reviewer", "--json", "rulings", "import", "--file", file, "--decision", "event:ask-1")
 	}
 	for _, entry := range entries {
-		if code, stdout, stderr := run(entry); code != 0 || !strings.Contains(stdout, `"submitted": 1`) {
+		if code, stdout, stderr := run(entry); code != 0 || !strings.Contains(stdout, `"submitted":1`) {
 			t.Fatalf("import %s exit=%d stdout=%s stderr=%s", entry.ID, code, stdout, stderr)
 		}
 	}
@@ -165,7 +165,7 @@ func TestRulingsImportV1WarnsAboutDefaults(t *testing.T) {
 	entries := reviewImportEntries(2)
 	entries[1].Supersedes = []string{entries[0].ID}
 	file := writeRulingImportIndex(t, root, 1, entries)
-	code, stdout, stderr := runRulingCLI(t, home, root, server.URL, nil, "rulings", "import", "--file", file, "--decision", "event:ask-1")
+	code, stdout, stderr := runRulingCLI(t, home, root, server.URL, nil, "--text", "rulings", "import", "--file", file, "--decision", "event:ask-1")
 	if code != 0 || len(writes) != 2 {
 		t.Fatalf("exit=%d writes=%d stdout=%s stderr=%s", code, len(writes), stdout, stderr)
 	}
@@ -255,8 +255,8 @@ func TestRulingsImportDryRunPreviewsEachTargetWithoutWrites(t *testing.T) {
 		}
 		delete(wantCounts, target.Workspace)
 	}
-	code, stdout, stderr = runRulingCLI(t, home, root, primary.URL, nil, "--as", "reviewer", "rulings", "import", "--dry-run", "--file", file)
-	if code != 0 || !strings.Contains(stdout, "result.targets.1.count=4") || !strings.Contains(stdout, "result.targets.1.workspace_url="+secondary.URL) || strings.Count(stdout, ".ruling_id=") != 5 {
+	code, stdout, stderr = runRulingCLI(t, home, root, primary.URL, nil, "--as", "reviewer", "--text", "rulings", "import", "--dry-run", "--file", file)
+	if code != 0 || !strings.Contains(stdout, `"count":4`) || !strings.Contains(stdout, `"workspace_url":"`+secondary.URL) || strings.Count(stdout, `"ruling_id":`) != 5 {
 		t.Fatalf("text preview exit=%d stdout=%s stderr=%s", code, stdout, stderr)
 	}
 	if len(primaryWrites) != 0 || len(secondaryWrites) != 0 {
@@ -441,7 +441,7 @@ func TestRulingsImportDeduplicatesProjectionWarnings(t *testing.T) {
 	entries[1].Scope = "workspace:team"
 	file := writeRulingImportIndex(t, root, 2, entries)
 	for _, flags := range [][]string{{"--dry-run"}} {
-		args := append([]string{"--as", "reviewer", "rulings", "import", "--file", file}, flags...)
+		args := append([]string{"--text", "--as", "reviewer", "rulings", "import", "--file", file}, flags...)
 		code, stdout, stderr := runRulingCLI(t, home, root, primary.URL, nil, args...)
 		if code != 0 || strings.Count(stdout, "warning code=rulings_projection_unavailable") != 1 ||
 			strings.Count(stdout, "warning code=ruling_name_collision") != 1 {

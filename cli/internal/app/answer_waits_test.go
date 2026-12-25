@@ -111,7 +111,7 @@ func answerWaitApp(t *testing.T, fake *answerWaitFake) func(session string) (*Ap
 func runAwaitAnswersForTest(t *testing.T, a *App, out *bytes.Buffer, args ...string) (int, map[string]any) {
 	t.Helper()
 	out.Reset()
-	exit := a.Run(append([]string{"--json", "--as", "worker", "await", "--answers"}, args...))
+	exit := a.Run(append([]string{"--json", "--verbose", "--as", "worker", "await", "--answers"}, args...))
 	return exit, dailyJSON(t, out)
 }
 
@@ -193,7 +193,7 @@ func TestAwaitAnswersLeavesOtherSessionsAnswersAlone(t *testing.T) {
 	if exit != 8 {
 		t.Fatalf("session B must not receive session A's answer: exit=%d %v", exit, doc)
 	}
-	if details := asMap(asMap(doc["error"])["details"]); details["other_session_unread"] != float64(1) {
+	if message := anyString(asMap(doc["error"])["message"]); !strings.Contains(message, "1 unread in this agent's other sessions") {
 		t.Fatalf("timeout must count what other sessions have unread: %v", doc)
 	}
 	exit, doc = runAwaitAnswersForTest(t, b, outB, "--timeout", "2s", "--all", "--settle", "0")

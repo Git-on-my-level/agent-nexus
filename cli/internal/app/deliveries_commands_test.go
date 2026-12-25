@@ -14,7 +14,7 @@ import (
 
 func TestDeliveriesUsageBeforeHostResolution(t *testing.T) {
 	for _, args := range [][]string{
-		{"deliveries"}, {"deliveries", "bogus"}, {"deliveries", "claim"},
+		{"deliveries", "bogus"}, {"deliveries", "claim"},
 		{"deliveries", "claim", "--channel", "chat", "--limit", "0"},
 		{"deliveries", "receipt", "--claim-token", "t", "--outcome", "delivered"},
 		{"deliveries", "receipt", "d1", "--claim-token", "t", "--outcome", "maybe"},

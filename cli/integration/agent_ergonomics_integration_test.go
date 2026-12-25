@@ -66,7 +66,7 @@ func TestAgentErgonomicsAgainstCore(t *testing.T) {
 		t.Logf("argv=%q exit=%d stdout_bytes=%d stderr_bytes=%d\nstdout:\n%sstderr:\n%s", args, code, stdout.Len(), stderr.Len(), stdout.String(), stderr.String())
 		res := cliResult{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: code}
 		if jsonMode {
-			res.Payload = mustParseJSON(t, res.Stdout)
+			res = newCLIResult(t, res.Stdout, res.Stderr, code)
 		}
 		return res
 	}
@@ -113,7 +113,7 @@ func TestAgentErgonomicsAgainstCore(t *testing.T) {
 		t.Fatalf("note suggestion: %s", noNext.Stdout)
 	}
 	card := ok(false, nil, "cards", "create", "--board", mustStringPath(t, created.Payload, "result.work.board_ref"), "--title", "Ergonomics extra card", "--body", "Details", "--handle", "ergonomics-extra")
-	if !strings.Contains(card.Stdout, "created ref=card:ergonomics-extra handle=ergonomics-extra url=") || strings.Contains(card.Stdout, "result.board.card_refs") {
+	if !strings.Contains(card.Stdout, "created ref=card:ergonomics-extra handle=ergonomics-extra url=") || strings.Contains(card.Stdout, "card_refs") {
 		t.Fatalf("create confirmation: %s", card.Stdout)
 	}
 	conflict := run(true, map[string]any{"title": "Duplicate"}, "work", "create", "--from-file", "-", "--handle", "ergonomics-task")

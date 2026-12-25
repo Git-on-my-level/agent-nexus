@@ -20,7 +20,7 @@ func TestReportSchemaAndValidateAreLocalCommands(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 
-	payload := assertEnvelopeOK(t, runCLIForTest(t, home, nil, nil, []string{"--json", "report", "schema"}))
+	payload := assertEnvelopeOK(t, runCLIForTest(t, home, nil, nil, []string{"--json", "--verbose", "report", "schema"}))
 	result := asMap(payload["result"])
 	if got := anyStringValue(result["kind"]); got != "anx.visual-report" {
 		t.Fatalf("unexpected schema kind %q", got)
@@ -46,28 +46,28 @@ func TestReportSchemaAndValidateAreLocalCommands(t *testing.T) {
 	for _, tc := range []struct{ typ, path string }{
 		{"evidence-table", "data.rows[]"}, {"chart", "data.option.series[type=line]"}, {"chart", "data.option.xAxis[]"}, {"chart", "data.option.legend"},
 	} {
-		panel := asMap(asMap(assertEnvelopeOK(t, runCLIForTest(t, home, nil, nil, []string{"--json", "report", "schema", "--type", tc.typ}))["result"])["panel"])
+		panel := asMap(asMap(assertEnvelopeOK(t, runCLIForTest(t, home, nil, nil, []string{"--json", "--verbose", "report", "schema", "--type", tc.typ}))["result"])["panel"])
 		if asMap(asMap(panel["shapes"])[tc.path]) == nil {
 			t.Fatalf("%s schema omits %s: %#v", tc.typ, tc.path, panel)
 		}
 		assertExampleValidates(t, panel["example"])
 	}
-	asks := asMap(asMap(assertEnvelopeOK(t, runCLIForTest(t, home, nil, nil, []string{"--json", "report", "schema", "--type=live-asks"}))["result"])["panel"])
+	asks := asMap(asMap(assertEnvelopeOK(t, runCLIForTest(t, home, nil, nil, []string{"--json", "--verbose", "report", "schema", "--type=live-asks"}))["result"])["panel"])
 	if asMap(asks["query_fields"])["answered_within_hours"] == nil || asks["live"] != true {
 		t.Fatalf("live-asks schema omits query fields: %#v", asks)
 	}
 	assertExampleValidates(t, asks["example"])
-	unknown := assertEnvelopeError(t, runCLIForTest(t, home, nil, nil, []string{"--json", "report", "schema", "--type", "tooltip"}))
+	unknown := assertEnvelopeError(t, runCLIForTest(t, home, nil, nil, []string{"--json", "--verbose", "report", "schema", "--type", "tooltip"}))
 	if !strings.Contains(anyStringValue(asMap(unknown["error"])["message"]), "live-asks") {
 		t.Fatalf("unknown type should list panel types: %#v", unknown)
 	}
 
-	valid := assertEnvelopeOK(t, runCLIForTest(t, home, nil, strings.NewReader(minimalVisualReport), []string{"--json", "report", "validate", "-"}))
+	valid := assertEnvelopeOK(t, runCLIForTest(t, home, nil, strings.NewReader(minimalVisualReport), []string{"--json", "--verbose", "report", "validate", "-"}))
 	if asMap(valid["result"])["valid"] != true {
 		t.Fatalf("expected valid report: %#v", valid)
 	}
 
-	invalid := assertEnvelopeError(t, runCLIForTest(t, home, nil, strings.NewReader(`{"kind":"anx.visual-report","schema_version":1}`), []string{"--json", "report", "validate", "-"}))
+	invalid := assertEnvelopeError(t, runCLIForTest(t, home, nil, strings.NewReader(`{"kind":"anx.visual-report","schema_version":1}`), []string{"--json", "--verbose", "report", "validate", "-"}))
 	details := asMap(asMap(invalid["error"])["details"])
 	if len(asSlice(details["errors"])) == 0 {
 		t.Fatalf("invalid report should return bounded diagnostics: %#v", invalid)
@@ -137,7 +137,7 @@ func TestDocsCreateRefusesInvalidVisualReportBeforeWrite(t *testing.T) {
 	}
 	args := []string{"--base-url", server.URL, "docs", "create", "--topic", "topic:launch", "--title", "Broken report", "--body-file", file}
 
-	jsonOutput := assertEnvelopeError(t, runCLIForTest(t, home, nil, nil, append([]string{"--json"}, args...)))
+	jsonOutput := assertEnvelopeError(t, runCLIForTest(t, home, nil, nil, append([]string{"--json", "--verbose"}, args...)))
 	errObj := asMap(jsonOutput["error"])
 	if posts != 0 || anyStringValue(errObj["code"]) != "invalid_visual_report" || len(asSlice(asMap(errObj["details"])["errors"])) == 0 || !strings.Contains(anyStringValue(errObj["message"]), "required fields") {
 		t.Fatalf("expected local refusal before write, posts=%d payload=%#v", posts, jsonOutput)
@@ -315,7 +315,7 @@ func TestReportPublishExplicitArchivedDocRequiresUnarchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := assertEnvelopeError(t, runCLIForTest(t, home, nil, nil, []string{
-		"--json", "--base-url", server.URL, "report", "publish", file, "--topic", "topic:topic_1", "--doc", "document:release-report",
+		"--json", "--verbose", "--base-url", server.URL, "report", "publish", file, "--topic", "topic:topic_1", "--doc", "document:release-report",
 	}))
 	err := asMap(response["error"])
 	command := "anx docs unarchive document:release-report"
@@ -325,17 +325,8 @@ func TestReportPublishExplicitArchivedDocRequiresUnarchive(t *testing.T) {
 		!strings.Contains(anyStringValue(details["hint"]), command) || reads != 0 || writes != 0 {
 		t.Fatalf("expected explicit archived-doc repair without read/write: response=%#v reads=%d writes=%d", response, reads, writes)
 	}
-	actions := asSlice(err["next_actions"])
-	if len(actions) != 1 {
-		t.Fatalf("expected exact unarchive repair action %q, got %#v", command, actions)
-	}
-	argv := asSlice(asMap(actions[0])["argv"])
-	argvText := make([]string, 0, len(argv))
-	for _, arg := range argv {
-		argvText = append(argvText, anyStringValue(arg))
-	}
-	if strings.Join(argvText, " ") != command {
-		t.Fatalf("expected exact unarchive repair action %q, got %#v", command, actions)
+	if err["next"] != command {
+		t.Fatalf("expected exact unarchive repair action %q, got %#v", command, err["next"])
 	}
 }
 
@@ -584,7 +575,7 @@ func TestDocsReviseValidatesVisualReportBeforeWrite(t *testing.T) {
 		posts = 0
 		lastBody = ""
 		payload, _ := json.Marshal(map[string]any{"actor_id": "actor_test", "if_base_revision": "rev_1", "content": content, "content_type": "text"})
-		args := []string{"--json", "--base-url", server.URL, "docs", "revise", "--document-id", "doc_1"}
+		args := []string{"--json", "--verbose", "--base-url", server.URL, "docs", "revise", "--document-id", "doc_1"}
 		if apply {
 			args = append(args, "--apply")
 		}
@@ -669,7 +660,7 @@ func TestDocsCreateValidatesVisualReportBeforeWrite(t *testing.T) {
 	create := func(content string) string {
 		posts = 0
 		payload, _ := json.Marshal(map[string]any{"document": map[string]any{"title": "Report"}, "content": content, "content_type": "text"})
-		return runCLIForTest(t, home, nil, strings.NewReader(string(payload)), []string{"--json", "--base-url", server.URL, "docs", "create"})
+		return runCLIForTest(t, home, nil, strings.NewReader(string(payload)), []string{"--json", "--verbose", "--base-url", server.URL, "docs", "create"})
 	}
 	invalid := assertEnvelopeError(t, create(invalidVisualReport))
 	invalidErr := asMap(invalid["error"])

@@ -56,12 +56,6 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 	if isDiagnosticGroup(args[0]) && !debug {
 		return args[0], nil, errnorm.Usage("unknown_command", "unknown command "+args[0]+"; use anx debug "+args[0])
 	}
-	if len(args) >= 2 && isHelpToken(args[len(args)-1]) {
-		topic := strings.Join(args[:len(args)-1], " ")
-		if text, ok := helpTopicText(topic); ok {
-			return "help", &commandResult{Text: text, Data: helpEnvelopeResult(topic, text)}, nil
-		}
-	}
 	if isWorkTreeCommand(args) {
 		r, name, err := a.runWorkTreeCommand(ctx, args, cfg)
 		return name, r, err
@@ -295,20 +289,6 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 		}
 		result, err := a.runAPICall(ctx, args[2:], cfg)
 		return "api call", result, err
-	case "help", "--help", "-h":
-		if len(args) > 1 {
-			if len(args) == 2 && args[1] == "--all" {
-				text := a.rootUsageTextAll()
-				return "help", &commandResult{Text: text, Data: helpEnvelopeResult("", text)}, nil
-			}
-			topic := strings.Join(args[1:], " ")
-			if text, ok := helpTopicText(topic); ok {
-				return "help", &commandResult{Text: text, Data: helpEnvelopeResult(topic, text)}, nil
-			}
-			return "help", nil, errnorm.Usage("unknown_command", unknownHelpTopicMessage(topic))
-		}
-		text := a.rootUsageText()
-		return "help", &commandResult{Text: text, Data: helpEnvelopeResult("", text)}, nil
 	default:
 		return args[0], nil, errnorm.Usage("unknown_command", fmt.Sprintf("unknown command %q", args[0]))
 	}

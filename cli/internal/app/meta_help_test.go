@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -24,7 +23,7 @@ func TestRunJSONHelpCatalogUsesStableTopicKeys(t *testing.T) {
 	cli.ReadFile = func(path string) ([]byte, error) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
-	if code := cli.Run([]string{"--json", "help"}); code != 0 {
+	if code := cli.Run([]string{"help", "--all", "--json"}); code != 0 {
 		t.Fatalf("help exit=%d stderr=%s", code, stderr.String())
 	}
 	var envelope struct {
@@ -150,7 +149,7 @@ func TestRunGeneratedHelpTopic(t *testing.T) {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	output := stdout.String()
+	output := referenceFor(t, []string{"help", "debug", "threads"}, stdout.String())
 	if !strings.Contains(output, "Generated Help: threads") {
 		t.Fatalf("expected generated help header output=%s", output)
 	}
@@ -205,7 +204,7 @@ func TestRunGeneratedTopicsHelpMentionsPrimaryCoordination(t *testing.T) {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	output := stdout.String()
+	output := referenceFor(t, []string{"help", "topics"}, stdout.String())
 	if !strings.Contains(output, "Agent-facing topic surface:") {
 		t.Fatalf("expected topics group supplement in topics group help output=%s", output)
 	}
@@ -235,7 +234,7 @@ func TestRunGeneratedAuthHelpTopics(t *testing.T) {
 		if exitCode != 0 {
 			t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 		}
-		return stdout.String()
+		return referenceFor(t, args, stdout.String())
 	}
 
 	authOutput := run([]string{"help", "auth"})
@@ -291,7 +290,7 @@ func TestRunGeneratedHelpTopicSupportsPacketsReceiptsCreatePath(t *testing.T) {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	output := stdout.String()
+	output := referenceFor(t, []string{"help", "packets", "receipts", "create"}, stdout.String())
 	if !strings.Contains(output, "Generated Help: packets receipts create") {
 		t.Fatalf("expected registry topic output=%s", output)
 	}
@@ -386,7 +385,7 @@ func TestRunEventsHelpMentionsLocalExplainAcrossEntryPoints(t *testing.T) {
 		if exitCode != 0 {
 			t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 		}
-		return stdout.String()
+		return referenceFor(t, args, stdout.String())
 	}
 
 	fromTopic := run([]string{"help", "debug", "events"})
@@ -436,7 +435,7 @@ func TestRunLocalHelperHelpTopicsResolveAcrossEntryPoints(t *testing.T) {
 		if exitCode != 0 {
 			t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 		}
-		return stdout.String()
+		return referenceFor(t, args, stdout.String())
 	}
 
 	eventsFromTopic := run([]string{"help", "debug", "events", "list"})
@@ -507,7 +506,7 @@ func TestJSONModeTrailingHelpShowsHelpEnvelope(t *testing.T) {
 	}
 	data, _ := payload["result"].(map[string]any)
 	txt := anyString(data["help_text"])
-	if txt == "" || !strings.Contains(txt, "inbox.respond") {
+	if txt == "" || !strings.Contains(txt, "Usage: anx inbox respond") {
 		t.Fatalf("expected help_text with inbox respond help, got %q", txt)
 	}
 }
@@ -575,7 +574,7 @@ func TestHelpResolvesRuntimeAliasesThreadsGetInboxAck(t *testing.T) {
 		if exitCode != 0 {
 			t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 		}
-		return stdout.String()
+		return referenceFor(t, args, stdout.String())
 	}
 
 	threadsGet := run([]string{"help", "debug", "threads", "get"})
@@ -611,7 +610,7 @@ func TestRunDocsHelpMentionsCanonicalRevise(t *testing.T) {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	output := stdout.String()
+	output := referenceFor(t, []string{"help", "docs"}, stdout.String())
 	if !strings.Contains(output, "docs content") {
 		t.Fatalf("expected docs content helper output=%s", output)
 	}
@@ -754,7 +753,7 @@ func TestRunProvenanceHelpTopic(t *testing.T) {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	output := stdout.String()
+	output := referenceFor(t, []string{"help", "provenance"}, stdout.String())
 	if !strings.Contains(output, "anx provenance walk") || !strings.Contains(output, "--from <typed-ref>") {
 		t.Fatalf("expected provenance help text, got: %s", output)
 	}
@@ -803,7 +802,7 @@ func TestRunSubcommandHelpToken(t *testing.T) {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "Generated Help: threads") {
+	if !strings.Contains(referenceFor(t, []string{"debug", "threads", "--help"}, stdout.String()), "Generated Help: threads") {
 		t.Fatalf("expected generated threads help output=%s", stdout.String())
 	}
 }
@@ -827,13 +826,13 @@ func TestRunRootHelpMentionsOnboardingTopic(t *testing.T) {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "anx help onboarding") {
+	if !strings.Contains(referenceFor(t, []string{"help"}, stdout.String()), "anx help onboarding") {
 		t.Fatalf("expected onboarding hint output=%s", stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "Loop (stable)") || !strings.Contains(stdout.String(), "orient ") {
+	if !strings.Contains(referenceFor(t, []string{"help"}, stdout.String()), "Core loop:") || !strings.Contains(referenceFor(t, []string{"help"}, stdout.String()), "orient ") {
 		t.Fatalf("expected orient command output=%s", stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "anx install skill --path ./SKILL.md") {
+	if !strings.Contains(referenceFor(t, []string{"help"}, stdout.String()), "anx install skill --path ./SKILL.md") {
 		t.Fatalf("expected skill export hint output=%s", stdout.String())
 	}
 }
@@ -857,7 +856,7 @@ func TestRunOnboardingHelpTopic(t *testing.T) {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	output := stdout.String()
+	output := referenceFor(t, []string{"help", "onboarding"}, stdout.String())
 	if !strings.Contains(output, "Onboarding: daily loop") {
 		t.Fatalf("expected onboarding header output=%s", output)
 	}
@@ -1078,7 +1077,7 @@ func TestGeneratedCommandHelpIncludesBodySchemaAndEnums(t *testing.T) {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	output := stdout.String()
+	output := referenceFor(t, []string{"help", "debug", "events", "create"}, stdout.String())
 	if !strings.Contains(output, "Inputs:") {
 		t.Fatalf("expected input block output=%s", output)
 	}
@@ -1133,7 +1132,7 @@ func TestGeneratedCommandHelpIncludesCLIInputAffordance(t *testing.T) {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	output := stdout.String()
+	output := referenceFor(t, []string{"help", "topics", "trash"}, stdout.String())
 	if !strings.Contains(output, "- Input mode: `flags`") {
 		t.Fatalf("expected effective CLI input mode output=%s", output)
 	}
@@ -1266,19 +1265,7 @@ func runHelpCommand(t *testing.T, args ...string) string {
 	if exitCode != 0 {
 		t.Fatalf("unexpected exit code: %d stderr=%s stdout=%s", exitCode, stderr.String(), stdout.String())
 	}
-	for _, key := range []string{"help_text", "markdown", "text", "content"} {
-		for _, line := range strings.Split(stdout.String(), "\n") {
-			prefix := "fact result." + key + "="
-			if strings.HasPrefix(line, prefix) {
-				value := strings.TrimPrefix(line, prefix)
-				if decoded, err := strconv.Unquote(value); err == nil {
-					return decoded
-				}
-				return value
-			}
-		}
-	}
-	return stdout.String()
+	return referenceFor(t, args, stdout.String())
 }
 
 func expectedRuntimeSupportedCommandIDs(meta registry.MetaRegistry) map[string]struct{} {

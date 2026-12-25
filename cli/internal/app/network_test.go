@@ -138,7 +138,7 @@ func TestGeneratedReadRetriesAndRendersFailure(t *testing.T) {
 			}
 			for _, jsonMode := range []bool{false, true} {
 				var out bytes.Buffer
-				a.Stdout, a.Stderr = &out, &out
+				a.Stdout, a.Stderr, a.detailedErrors = nil, &out, true
 				gotExit := a.renderError(machineCommandIdentity{Command: "cards get", CommandID: "cards.get"}, jsonMode, err)
 				validCalls := calls.Load() == wantCalls
 				if gotExit != exit || !validCalls || strings.Contains(out.String(), "never-print-this-token") {
@@ -149,14 +149,14 @@ func TestGeneratedReadRetriesAndRendersFailure(t *testing.T) {
 					if e := json.Unmarshal(out.Bytes(), &envelope); e != nil {
 						t.Fatal(e)
 					}
-					failure := asMap(envelope["error"])
-					for _, field := range []string{"code", "message", "retryable", "exit_code", "details", "next_actions"} {
+					failure := envelope
+					for _, field := range []string{"code", "message", "retryable", "exit_code", "details", "write_sent"} {
 						if _, ok := failure[field]; !ok {
 							t.Fatalf("missing envelope field %s", field)
 						}
 					}
 					details := asMap(failure["details"])
-					if details["failure_class"] != class || envelope["schema_version"] != float64(2) {
+					if details["failure_class"] != class {
 						t.Fatalf("output=%s", out.String())
 					}
 					if scenario == "timeout" && (details["phase"] != "response_headers" || details["attempts"] != float64(calls.Load())) {

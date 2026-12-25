@@ -19,7 +19,7 @@ func personaTestApp(t *testing.T, handler http.HandlerFunc) (*App, *bytes.Buffer
 	t.Cleanup(server.Close)
 	a, out := dailyTestApp(t, server.URL)
 	stderr := &bytes.Buffer{}
-	a.Stderr = stderr
+	a.Stderr = errorsTo(out, stderr)
 	home, err := a.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestSingleNearDuplicateWarningAndTextMode(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	if exit := a.Run([]string{"--as", "codex-spkfinal-r3", "auth", "whoami"}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "codex-spkfinal-r3", "auth", "whoami"}); exit != 0 {
 		t.Fatalf("exit %d: %s", exit, out.String())
 	}
 	if !strings.Contains(stderr.String(), "! codex-spkfinal exists on this host. Reuse it, or name this persona for its purpose.") {
@@ -118,7 +118,7 @@ func TestArchivedNameErrorNamesItAndTheHostsOtherNames(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})
-	if exit := a.Run([]string{"--json", "--as", "codex-spkfinal-r2", "auth", "whoami"}); exit == 0 {
+	if exit := a.Run([]string{"--json", "--verbose", "--as", "codex-spkfinal-r2", "auth", "whoami"}); exit == 0 {
 		t.Fatalf("archived name succeeded: %s", out.String())
 	}
 	failure := asMap(dailyJSON(t, out)["error"])
@@ -320,7 +320,7 @@ func TestFirstExplicitNameOnEmptyHostRegisters(t *testing.T) {
 func TestUnresolvedIdentityRepairListsNamesOnThisHost(t *testing.T) {
 	a, out, _ := personaTestApp(t, func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	a.runtimeIdentity = nil
-	if exit := a.Run([]string{"--json", "auth", "whoami"}); exit == 0 {
+	if exit := a.Run([]string{"--json", "--verbose", "auth", "whoami"}); exit == 0 {
 		t.Fatalf("expected unresolved identity: %s", out.String())
 	}
 	failure := asMap(dailyJSON(t, out)["error"])

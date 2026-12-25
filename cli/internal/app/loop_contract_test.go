@@ -22,7 +22,7 @@ func TestCreateCommandsPrintRefFirst(t *testing.T) {
 	server := noteServer(t, rec)
 	defer server.Close()
 	a, out := dailyTestApp(t, server.URL)
-	if exit := a.Run([]string{"--as", "worker", "note", "card:x", "Progress", "--next", "1d", "checkpoint"}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "worker", "note", "card:x", "Progress", "--next", "1d", "checkpoint"}); exit != 0 {
 		t.Fatalf("exit=%d %s", exit, out.String())
 	}
 	if first := strings.SplitN(out.String(), "\n", 2)[0]; first != "event:evt-9" {
@@ -49,7 +49,7 @@ func errorEnvelope(t *testing.T, raw []byte) map[string]any {
 }
 
 func TestErrorPhasePreflight(t *testing.T) {
-	raw := runCLIForTest(t, t.TempDir(), nil, nil, []string{"--json", "note", "card:x", "text", "--next", "soon"})
+	raw := runCLIForTest(t, t.TempDir(), nil, nil, []string{"--json", "--verbose", "note", "card:x", "text", "--next", "soon"})
 	e := errorEnvelope(t, []byte(raw))
 	if e["phase"] != "preflight" || e["write_sent"] != false {
 		t.Fatalf("error=%#v", e)
@@ -79,7 +79,7 @@ func TestErrorPhaseWriteAndPostflight(t *testing.T) {
 			}))
 			defer server.Close()
 			a, out := dailyTestApp(t, server.URL)
-			if exit := a.Run([]string{"--json", "--as", "worker", "note", "card:x", "text", "--next", "1d"}); exit == 0 {
+			if exit := a.Run([]string{"--json", "--verbose", "--as", "worker", "note", "card:x", "text", "--next", "1d"}); exit == 0 {
 				t.Fatalf("expected failure: %s", out.String())
 			}
 			e := errorEnvelope(t, out.Bytes())

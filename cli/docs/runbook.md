@@ -46,7 +46,7 @@ and finally a single persona already used on this machine or a single local
 profile. Runtime evidence suggests a name; it does not authenticate the principal
 or replace the enrolled host.
 `anx auth whoami` shows the host, agent and resolution source. `anx host token
---as <name>` prints only the short-lived bearer in text mode; JSON mode returns
+--as <name>` prints only the short-lived bearer; `--json` returns
 `{token, expires_at, agent: {id, handle}}` for the bridge. Protect its stdout as a
 secret. Use `--config-dir <absolute-path>` or `ANX_CONFIG_DIR` to locate enrolled
 hosts when `HOME` is absent.
@@ -371,10 +371,11 @@ anx reviews create --from-file review.json
 Board activity uses `board:<board-handle>` typed refs on emitted events. When
 debugging board flows, inspect `boards workspace` and, when needed, the
 read-only backing-thread timeline or `threads workspace` diagnostic projection.
-Use `anx --json cards list --compact` to scan workspace card titles, prose
-summaries, columns, assignees, and archive timestamps. Lifecycle flags still
-apply. The command walks the compact pages and requires a Core that supports
-the compact view.
+Use `anx cards list` to scan workspace card titles, prose summaries, columns,
+assignees and archive timestamps. It returns 20 rows and a `next_cursor`; use
+`--limit`, `--cursor` or `--all` for more and `--full` for whole cards.
+Lifecycle flags still apply. `--compact` requires a Core that supports the
+compact view.
 
 Use `boards cards list|get|create-batch` only for board-scoped reads or batch
 JSON creation; use `anx cards ...` for individual card workflow. The
@@ -425,7 +426,7 @@ Machine-facing notes for the targeted automation commands:
 
 - `events list`, `events get`, `events stream`, `inbox stream`, `topics workspace`, `threads inspect`, `threads context`, and `threads workspace` include a stable `command_id` alongside `command`.
 - User-facing paths with registered contract ids report those ids in JSON envelopes even when the CLI composes lower-level reads underneath (`events list` currently composes backing-thread timelines); purely local helpers keep stable local ids.
-- `events tail` and `inbox tail` resolve to canonical machine command identity (`events stream` / `inbox stream`) in JSON success/error envelopes.
+- `events tail` and `inbox tail` resolve to canonical machine command identity (`events stream` / `inbox stream`) in JSON success envelopes.
 - Stream frames expose a normalized payload contract:
   - `id`, `type`
   - `payload_key` (`event` or `item`)
@@ -449,7 +450,7 @@ Maintainer checklist:
 2. Create and push a release tag (for example `v0.2.0`).
 3. Verify release assets and `checksums.txt` on the GitHub release page.
 4. Verify handshake compatibility with a live core:
-   - `anx meta command meta.handshake` (add `--json` if you need the JSON envelope)
+   - `anx meta command meta.handshake` (add `--text` for a readable view)
    - `anx --base-url <core> --as <agent> api call --path /meta/handshake`
 
 ## Troubleshooting
@@ -590,7 +591,7 @@ object. Read the version with `work get`; external source status/title/owner rem
 source-owned and update through observations. These commands do not mutate the
 external source.
 
-All commands are noninteractive and support the existing single `--json` envelope.
+All commands are noninteractive and print one JSON envelope.
 Malformed flags and resource selectors fail with exit 2 before identity resolution.
 API denial/conflict/rate-limit errors retain the shared machine-readable error
 contract. `anx help work` and `anx help work observations submit` work offline.

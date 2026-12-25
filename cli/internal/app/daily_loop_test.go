@@ -18,7 +18,7 @@ func dailyTestApp(t *testing.T, serverURL string) (*App, *bytes.Buffer) {
 	out := &bytes.Buffer{}
 	a := newTestApp(t)
 	a.Stdout = out
-	a.Stderr = &bytes.Buffer{}
+	a.Stderr = errorsTo(out, &bytes.Buffer{})
 	a.UserHomeDir = func() (string, error) { return home, nil }
 	a.Getenv = func(k string) string {
 		if k == "HOME" {
@@ -92,7 +92,7 @@ func TestAwaitOutcomesTimeoutAndReconnect(t *testing.T) {
 			}))
 			defer server.Close()
 			a, out := dailyTestApp(t, server.URL)
-			exit := a.Run([]string{"--json", "--as", "worker", "await", "event:ask-1", "--timeout", "700ms"})
+			exit := a.Run([]string{"--json", "--verbose", "--as", "worker", "await", "event:ask-1", "--timeout", "700ms"})
 			if exit != tc.wantExit {
 				t.Fatalf("exit=%d want=%d output=%s", exit, tc.wantExit, out.String())
 			}

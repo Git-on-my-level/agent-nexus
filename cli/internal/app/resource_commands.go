@@ -46,7 +46,11 @@ var (
 		{name: "inbox-item-id", kind: preflightFlagString, usage: "Inbox item id or alias"},
 	}
 	cardsListRuntimeFlags = []runtimeCommandFlagSpec{
-		{name: "compact", kind: preflightFlagBool, usage: "Return stored summary and basic card fields (workspace-wide)"},
+		{name: "limit", kind: preflightFlagString, usage: "Cards to return (default 20)"},
+		{name: "all", kind: preflightFlagBool, usage: "Return every card"},
+		{name: "cursor", kind: preflightFlagString, usage: "Continue from next_cursor"},
+		{name: "full", kind: preflightFlagBool, usage: "Complete records instead of summary rows"},
+		{name: "compact", kind: preflightFlagBool, usage: "Require Core's compact view (summary rows are the default)"},
 		{name: "board", kind: preflightFlagString, usage: "Board ref, handle, or id; uses the board-scoped card list"},
 		{name: "board-id", kind: preflightFlagString, usage: "Board id; equivalent to --board for scripts"},
 		{name: "include-archived", kind: preflightFlagBool, usage: "Include archived cards"},

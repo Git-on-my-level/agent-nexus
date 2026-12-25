@@ -19,7 +19,7 @@ func workspaceTestApp(t *testing.T, home, cwd string, env map[string]string) (*A
 	stdout := &bytes.Buffer{}
 	a := newTestApp(t)
 	a.Stdout = stdout
-	a.Stderr = &bytes.Buffer{}
+	a.Stderr = errorsTo(stdout, &bytes.Buffer{})
 	a.UserHomeDir = func() (string, error) { return home, nil }
 	a.Getwd = func() (string, error) { return cwd, nil }
 	a.Getenv = func(key string) string {
@@ -121,7 +121,7 @@ func TestWorkspaceConfigCommandsAreGlobalAndRepairAmbiguity(t *testing.T) {
 		return asMap(payload["result"])
 	}
 	listed := run("config", "workspaces")
-	if listed["base_url"] != "" || listed["source"] != "unresolved:ambiguous" || !strings.Contains(anyString(listed["selection_error"]), "config use") {
+	if listed["base_url"] != nil || listed["source"] != "unresolved:ambiguous" || !strings.Contains(anyString(listed["selection_error"]), "config use") {
 		t.Fatalf("list=%#v", listed)
 	}
 	if _, err := os.Stat(filepath.Join(dir, workspaceconfig.Filename)); !os.IsNotExist(err) {

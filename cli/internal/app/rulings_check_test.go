@@ -71,7 +71,7 @@ func TestRulingsCheckCitationCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, out, stderr := runRulingCLI(t, t.TempDir(), cwd, server.URL, nil, "rulings", "check", "boundaries.txt", "guide.md")
+	code, out, stderr := runRulingCLI(t, t.TempDir(), cwd, server.URL, nil, "--text", "rulings", "check", "boundaries.txt", "guide.md")
 	t.Logf("exit %d\n%s", code, out)
 	if code != 1 {
 		t.Fatalf("exit %d: %s", code, stderr)

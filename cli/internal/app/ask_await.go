@@ -47,7 +47,7 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 	// Replies already on the ask are reported once now; only later ones are
 	// followups that --stop-on-followup returns.
 	followups := newAwaitFollowups(target, commandResultBody(current))
-	if !cfg.JSON {
+	if !explicitJSON(cfg) {
 		for _, reply := range followups.pending {
 			a.noticeAwaitFollowup(reply, true)
 		}
@@ -128,7 +128,7 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 						resp.Body.Close()
 						return awaitFollowupResult(target, pending), nil
 					}
-					if !cfg.JSON {
+					if !explicitJSON(cfg) {
 						for _, reply := range pending {
 							a.noticeAwaitFollowup(reply, false)
 						}
@@ -176,7 +176,7 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 		if stopOnFollowup {
 			return awaitFollowupResult(target, followups.pending), nil
 		}
-		if !cfg.JSON {
+		if !explicitJSON(cfg) {
 			for _, reply := range followups.pending {
 				a.noticeAwaitFollowup(reply, false)
 			}
@@ -197,6 +197,14 @@ func (a *App) ackAwaitDelivery(ctx context.Context, cfg config.Resolved, target,
 }
 
 func awaitAskOutcomeResult(target string, out map[string]any) (*commandResult, error) {
+	if strings.HasPrefix(target, "event:") && anyString(out["ask_id"]) == "" {
+		out["ask_id"] = target
+	}
+	// The human's words belong on the error line; `next` re-reads the full answer.
+	said := ""
+	if text := anyString(asMap(out["response"])["response_text"]); text != "" && !strings.HasPrefix(target, "access-request:") {
+		said = ": " + text
+	}
 	switch anyString(out["status"]) {
 	case "answered":
 		response := asMap(out["response"])
@@ -208,13 +216,13 @@ func awaitAskOutcomeResult(target string, out map[string]any) (*commandResult, e
 			if strings.HasPrefix(target, "access-request:") || anyString(out["access_request_ref"]) != "" {
 				message = "access request denied"
 			}
-			return nil, errnorm.WithDetails(errnorm.New(errnorm.KindRemote, "rejected", message), out)
+			return nil, errnorm.WithDetails(errnorm.New(errnorm.KindRemote, "rejected", message+said), out)
 		}
 		return &commandResult{Data: out}, nil
 	case "expired":
 		return nil, errnorm.WithDetails(errnorm.New(errnorm.KindRemote, "expired", "ask lapsed without an answer"), out)
 	case "needs_context", "withdrawn", "withdrawn_as_stale":
-		return nil, errnorm.WithDetails(errnorm.New(errnorm.KindRemote, anyString(out["status"]), "ask ended: "+anyString(out["status"])), out)
+		return nil, errnorm.WithDetails(errnorm.New(errnorm.KindRemote, anyString(out["status"]), "ask ended: "+anyString(out["status"])+said), out)
 	default:
 		return nil, errnorm.New(errnorm.KindRemote, "invalid_response_outcome", "unknown ask state")
 	}

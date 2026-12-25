@@ -12,14 +12,14 @@ func TestRunImportIsConfigLenient(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"import"})
-	if !strings.Contains(raw, "result.summary=") {
+	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"--text", "import"})
+	if !strings.Contains(raw, "anx import <command>") {
 		t.Fatalf("expected import bootstrap help, got %q", raw)
 	}
 	if !strings.Contains(raw, "anx help import") {
 		t.Fatalf("expected import read order guidance, got %q", raw)
 	}
-	if !strings.Contains(raw, "result.subcommands.0=scan") || !strings.Contains(raw, "result.principles.dedupe_before_writes=true") {
+	if !strings.Contains(raw, "  scan ") || !strings.Contains(raw, "  dedupe ") {
 		t.Fatalf("expected import object model guidance, got %q", raw)
 	}
 }
@@ -29,6 +29,7 @@ func TestHelpTopicImport(t *testing.T) {
 
 	home := t.TempDir()
 	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"help", "import"})
+	raw = referenceFor(t, []string{"help", "import"}, raw)
 	if !strings.Contains(raw, "Recommended loop") {
 		t.Fatalf("expected import help text, got %q", raw)
 	}

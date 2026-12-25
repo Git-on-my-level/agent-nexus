@@ -663,7 +663,7 @@ func (h *liveCoreHarness) runCLI(t *testing.T, agent string, stdin any, args ...
 	t.Helper()
 
 	allArgs := make([]string, 0, len(args)+6)
-	allArgs = append(allArgs, "--json", "--base-url", h.baseURL)
+	allArgs = append(allArgs, "--json", "--verbose", "--base-url", h.baseURL)
 	if h.humanTokens[agent] == "" {
 		// Scenario names are intentional principals. Ordinary commands refuse
 		// an explicit name this host has not used unless registration is requested.
@@ -710,13 +710,18 @@ func (h *liveCoreHarness) runCLI(t *testing.T, agent string, stdin any, args ...
 		}
 	}
 
-	res := cliResult{
-		Stdout:   stdout.String(),
-		Stderr:   stderr.String(),
-		ExitCode: exitCode,
-		Payload:  mustParseJSON(t, stdout.String()),
+	return newCLIResult(t, stdout.String(), stderr.String(), exitCode)
+}
+
+// newCLIResult parses a JSON result. An error arrives as one line on stderr
+// with stdout empty; it is wrapped so scenarios read one document either way.
+func newCLIResult(t *testing.T, stdout, stderr string, exitCode int) cliResult {
+	t.Helper()
+	if exitCode != 0 && stdout == "" {
+		lines := strings.Split(strings.TrimSpace(stderr), "\n")
+		stdout = `{"ok":false,"error":` + lines[len(lines)-1] + "}\n"
 	}
-	return res
+	return cliResult{Stdout: stdout, Stderr: stderr, ExitCode: exitCode, Payload: mustParseJSON(t, stdout)}
 }
 
 func buildBinaries(t *testing.T) (string, string) {

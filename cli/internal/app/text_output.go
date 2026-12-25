@@ -7,11 +7,12 @@ package app
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"agent-nexus-cli/internal/output"
 )
 
 func formatTypedCommandText(commandID string, statusCode int, headers map[string][]string, body any, verbose bool, includeHeaders bool) string {
@@ -33,14 +34,10 @@ func formatArtifactContentText(statusCode int, headers map[string][]string, body
 		lines = append(lines, headerLines(statusCode, headers)...)
 	}
 	lines = append(lines, fmt.Sprintf("bytes: %d", len(body)))
-	if verbose && len(body) > 0 {
-		lines = append(lines, "")
-		if text, ok := textualBody(body); ok {
-			lines = append(lines, text)
-		} else {
-			lines = append(lines, "body_base64:")
-			lines = append(lines, base64.StdEncoding.EncodeToString(body))
-		}
+	if text, ok := textualBody(body); ok {
+		lines = append(lines, "", text)
+	} else if verbose && len(body) > 0 {
+		lines = append(lines, "", "body_base64:", base64.StdEncoding.EncodeToString(body))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -175,7 +172,7 @@ func formatCommandSummary(commandID string, body any) string {
 	case "boards.cards.remove":
 		return formatBoardCardRemoveResult(body)
 	default:
-		return formatPrettyBody(body)
+		return "" // --text prints the result as compact JSON
 	}
 }
 
@@ -318,7 +315,7 @@ func formatPrettyBody(body any) string {
 		}
 		return typed
 	default:
-		encoded, err := json.MarshalIndent(body, "", "  ")
+		encoded, err := output.CompactJSON(body)
 		if err != nil {
 			return fmt.Sprintf("%v", body)
 		}

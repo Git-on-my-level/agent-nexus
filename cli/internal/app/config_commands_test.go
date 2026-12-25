@@ -19,9 +19,12 @@ func runCLIForTestJSONError(t *testing.T, home string, env map[string]string, ar
 	cli.UserHomeDir = func() (string, error) { return home, nil }
 	cli.ReadFile = os.ReadFile
 	cli.Getenv = func(key string) string { return env[key] }
-	exit := cli.Run(args)
+	exit := cli.Run(append([]string{"--verbose"}, args...))
 	if exit == 0 {
 		t.Fatalf("expected non-zero exit, got 0 stdout=%s stderr=%s", stdout.String(), stderr.String())
 	}
-	return stdout.String()
+	if stdout.Len() != 0 {
+		t.Fatalf("failed command wrote stdout: %s", stdout.String())
+	}
+	return errorEnvelopeFrom(stderr.String())
 }

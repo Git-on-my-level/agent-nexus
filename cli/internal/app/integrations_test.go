@@ -181,7 +181,7 @@ func TestIntegrationsRunSpoolsAndRoutesCWD(t *testing.T) {
 	if err != nil || len(q.Pending) != 1 || q.Pending[0].Delivery == nil || q.Pending[0].Delivery.BaseURL != base {
 		t.Fatal(q, err)
 	}
-	if strings.Count(a.Stderr.(*bytes.Buffer).String(), "\n") > 2 {
+	if strings.Count(stderrOf(a).String(), "\n") > 2 {
 		t.Fatal("hook too noisy")
 	}
 }
@@ -196,7 +196,7 @@ func TestIntegrationsUsageBeforeConfigAndHelp(t *testing.T) {
 	a, out, _ := integrationTestApp(t)
 	for _, args := range [][]string{{"integrations", "--help"}, {"integrations", "enable", "--help"}, {"help", "integrations"}} {
 		out.Reset()
-		if code := a.Run(args); code != 0 || !strings.Contains(out.String(), "Disabled until explicitly enabled") {
+		if code := a.Run(args); code != 0 || !strings.Contains(referenceFor(t, args, out.String()), "Disabled until explicitly enabled") {
 			t.Fatal(args, code, out.String())
 		}
 	}
@@ -513,7 +513,7 @@ func TestIntegrationsMissingOrCorruptConfigKeepsEvent(t *testing.T) {
 			}
 			a.Stdin = strings.NewReader(sampleHook(home))
 			out.Reset()
-			stderr := a.Stderr.(*bytes.Buffer)
+			stderr := stderrOf(a)
 			stderr.Reset()
 			if code := a.Run([]string{"integrations", "run", suggestedIntegration}); code != 0 || out.Len() != 0 || strings.Count(stderr.String(), "\n") != 1 {
 				t.Fatal(code, out.String(), stderr.String())
@@ -558,7 +558,7 @@ func TestIntegrationsHookRecoversPanic(t *testing.T) {
 				a.Stdin = integrationPanicReader{}
 			}
 			out.Reset()
-			stderr := a.Stderr.(*bytes.Buffer)
+			stderr := stderrOf(a)
 			stderr.Reset()
 			if code := a.Run([]string{"integrations", "run", suggestedIntegration}); code != 0 || out.Len() != 0 || strings.Count(stderr.String(), "\n") != 1 || strings.Contains(stderr.String(), "private panic") {
 				t.Fatal(code, out.String(), stderr.String())
@@ -671,7 +671,7 @@ func TestIntegrationsTerminalCardFailuresDeadLetter(t *testing.T) {
 			for i := 0; i < 2; i++ {
 				a.Stdin = strings.NewReader(sampleHook(home))
 				out.Reset()
-				stderr := a.Stderr.(*bytes.Buffer)
+				stderr := stderrOf(a)
 				stderr.Reset()
 				if code := a.Run([]string{"integrations", "run", suggestedIntegration}); code != 0 || out.Len() != 0 || strings.Count(stderr.String(), "\n") > 1 || strings.Contains(stderr.String(), "upstream text") {
 					t.Fatal(code, out.String(), stderr.String())

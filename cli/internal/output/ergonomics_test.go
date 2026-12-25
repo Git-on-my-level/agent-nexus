@@ -2,26 +2,16 @@ package output
 
 import (
 	"bytes"
-	"strings"
 	"testing"
 )
 
-func TestCommandVectorsRenderTogetherWithoutMutatingJSON(t *testing.T) {
-	for _, key := range []string{"suggest", "argv", "next_argv", "workspace_next_argv"} {
-		for _, args := range []any{[]string{"anx", "note", "card:ship", "two words", "--next", "<when>"}, []any{"anx", "note", "card:ship", "two words", "--next", "<when>"}} {
-			e := Envelope{OK: true, Command: "other", Result: map[string]any{key: args}}
-			var before, after, text bytes.Buffer
-			WriteEnvelopeJSON(&before, e)
-			if err := WriteEnvelopeText(&text, e); err != nil {
-				t.Fatal(err)
-			}
-			WriteEnvelopeJSON(&after, e)
-			if strings.Contains(text.String(), key+".0") || !strings.Contains(text.String(), "anx note card:ship 'two words' --next '<when>'") {
-				t.Fatal(text.String())
-			}
-			if before.String() != after.String() {
-				t.Fatalf("renderer mutated argv: %s", after.String())
-			}
-		}
+func TestNextActionsPrintAsRunnableCommandLines(t *testing.T) {
+	var text bytes.Buffer
+	e := Envelope{OK: true, Command: "other", Result: map[string]any{"id": "x"}, Warnings: []Warning{{Code: "note_no_next", Message: "no --next", Details: map[string]any{"suggest": []string{"anx", "note", "card:ship", "--next", "<when>"}}}}, NextActions: []NextAction{{Argv: []string{"anx", "note", "card:ship", "two words", "--next", "<when>"}}}}
+	if err := WriteEnvelopeText(&text, e, false); err != nil {
+		t.Fatal(err)
+	}
+	if text.String() != "{\"id\":\"x\"}\nwarning code=note_no_next message=\"no --next\" suggest=\"anx note card:ship --next '<when>'\"\nnext anx note card:ship 'two words' --next '<when>'\n" {
+		t.Fatal(text.String())
 	}
 }

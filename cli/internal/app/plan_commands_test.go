@@ -55,13 +55,13 @@ func TestPlanReadbackModesAndErrorRecovery(t *testing.T) {
 	defer server.Close()
 	env := map[string]string{"ANX_ACCESS_TOKEN": "fixture-token"}
 	base := []string{"--base-url", server.URL}
-	for _, mode := range []string{"", "--verbose", "--json", "--headers"} {
+	for _, mode := range []string{"--text", "--verbose", "--json", "--headers"} {
 		args := append([]string{}, base...)
 		if mode != "" {
 			args = append(args, mode)
 		}
 		text := runCLIForTest(t, t.TempDir(), env, nil, append(args, "plan", "show", "card:launch"))
-		if mode == "" {
+		if mode == "--text" {
 			if !strings.Contains(text, "step id=build") || strings.Contains(text, "result.summary.owner") {
 				t.Fatal(text)
 			}
@@ -81,13 +81,8 @@ func TestPlanReadbackModesAndErrorRecovery(t *testing.T) {
 			t.Fatal(err)
 		}
 		errObj := envelope["error"].(map[string]any)
-		actions := errObj["next_actions"].([]any)
-		if len(actions) != 1 {
-			t.Fatalf("missing exact read action: %s", text)
-		}
-		a := actions[0].(map[string]any)
-		argv := stringList(a["argv"])
-		if strings.Join(argv, " ") != "anx plan show card:launch" || a["mutates"] != false {
+		argv := strings.Fields(anyString(errObj["next"]))
+		if strings.Join(argv, " ") != "anx plan show card:launch" {
 			t.Fatal(text)
 		}
 		if _, err := parsePlanCommand(argv[1:]); err != nil {
@@ -233,7 +228,7 @@ func TestSeriesRefResolvePreservesMetricOutput(t *testing.T) {
 				t.Fatal(raw)
 			}
 		} else {
-			if !strings.Contains(raw, "metric.change=-20") || !strings.Contains(raw, "metric.latest.value=80") {
+			if !strings.Contains(raw, `"change":-20`) || !strings.Contains(raw, `"latest":{"value":80}`) {
 				t.Fatal(raw)
 			}
 		}

@@ -41,6 +41,8 @@ var runtimeHelpRegistry = sync.OnceValues(registry.LoadEmbedded)
 
 var runtimeHelpManualDocTopics = []runtimeHelpDocTopic{
 	{Path: "ask", Kind: "manual", Summary: "Request a decision with a short title and Markdown body; print a decision template offline."},
+	{Path: "await", Kind: "manual", Summary: "Wait for an answer, an answer batch, a card state or an access decision."},
+	{Path: "note", Kind: "manual", Summary: "Post progress on a card and renew its promise."},
 	{Path: "onboarding", Kind: "manual", Summary: "Offline quick-start mental model and first command flow."},
 	{Path: "concepts", Kind: "manual", Summary: "Quick guide to the core ANX primitives and when to use each."},
 	{Path: "agent-guide", Kind: "manual", Summary: "Prescriptive agent guide for choosing ANX primitives, operating safely, and automating the CLI well."},
@@ -330,13 +332,4 @@ func renderRuntimeHelpDocTopicMarkdown(topic runtimeHelpDocTopic) (string, error
 	b.WriteString(strings.TrimSpace(helpText))
 	b.WriteString("\n```")
 	return b.String(), nil
-}
-
-// Help retains its prose contract and adds a machine-readable offline catalog.
-func helpEnvelopeResult(topic, text string) map[string]any {
-	data := map[string]any{"help_text": text, "topic": topic, "side_effect_class": commandSideEffectClass(topic)}
-	if topic == "" {
-		data["topics"] = runtimeHelpDocTopics()
-	}
-	return data
 }

@@ -71,6 +71,8 @@ func TestAskPreviewOfflineAndMissingFields(t *testing.T) {
 		args := []string{"--base-url", server.URL, "ask", "Approve the guard?", "--preview"}
 		if jsonMode {
 			args = append([]string{"--json"}, args...)
+		} else {
+			args = append([]string{"--text"}, args...)
 		}
 		raw := runCLIForTest(t, t.TempDir(), nil, nil, args)
 		if !strings.Contains(raw, "Missing situation") || !strings.Contains(raw, "Missing impact") || !strings.Contains(raw, "Missing recommendation") {

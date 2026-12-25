@@ -13,12 +13,7 @@ func isPlanCommand(command string) bool {
 	return false
 }
 
-func projectPlan(lines *[]string, result any) {
-	root, ok := result.(map[string]any)
-	if !ok {
-		project(lines, "result", result)
-		return
-	}
+func projectPlan(lines *[]string, root map[string]any) {
 	plan, _ := root["plan"].(map[string]any)
 	state, _ := root["plan_state"].(map[string]any)
 	health, _ := root["plan_health"].(map[string]any)
@@ -38,9 +33,9 @@ func projectPlan(lines *[]string, result any) {
 	*lines = append(*lines, line)
 	// Keep the reason and its timestamp: a compact status is not sufficient evidence.
 	for _, key := range []string{"reason", "since", "past_promise_for_seconds", "promise_moves", "last_evidence_at"} {
-		project(lines, "result.plan_health."+key, health[key])
+		addField(lines, "plan_health."+key, health[key])
 	}
-	project(lines, "result.plan_state.last_movement_at", state["last_movement_at"])
+	addField(lines, "plan_state.last_movement_at", state["last_movement_at"])
 	for _, key := range []string{"critical_path", "next_steps"} {
 		if state[key] != nil {
 			*lines = append(*lines, appendPlanField("plan", key, state[key]))
@@ -56,7 +51,7 @@ func projectPlan(lines *[]string, result any) {
 	for _, raw := range planArray(plan["steps"]) {
 		step, ok := raw.(map[string]any)
 		if !ok {
-			project(lines, "result.plan.steps", raw)
+			addField(lines, "plan.steps", raw)
 			continue
 		}
 		id, _ := step["id"].(string)
@@ -74,14 +69,14 @@ func projectPlan(lines *[]string, result any) {
 		row = appendPlanField(row, "resolvable", computed[id]["resolvable"])
 		*lines = append(*lines, row)
 	}
-	project(lines, "result.status_mismatch", root["status_mismatch"])
+	addField(lines, "status_mismatch", root["status_mismatch"])
 	if moot, ok := root["possibly_moot"].(map[string]any); ok && moot["flagged"] == true {
-		project(lines, "result.possibly_moot.reason", moot["reason"])
+		addField(lines, "possibly_moot.reason", moot["reason"])
 	}
 	// A warning on the executive summary is material even though its repeated
 	// status, owner and step digest are omitted from this plan-specific readback.
 	if summary, ok := root["summary"].(map[string]any); ok {
-		project(lines, "result.summary.attention_truncated", summary["attention_truncated"])
+		addField(lines, "summary.attention_truncated", summary["attention_truncated"])
 	}
 }
 

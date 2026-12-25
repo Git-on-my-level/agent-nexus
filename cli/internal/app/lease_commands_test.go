@@ -17,7 +17,7 @@ import (
 
 func TestLeaseUsageBeforeHostResolution(t *testing.T) {
 	for _, args := range [][]string{
-		{"lease"}, {"lease", "bogus", "card:x"},
+		{"lease", "bogus", "card:x"},
 		{"lease", "show"}, {"lease", "show", "card:x", "card:y"}, {"lease", "show", "card:x", "--owner", "a"},
 		{"lease", "acquire", "card:x", "--owner", "exec-a"},
 		{"lease", "acquire", "card:x", "--owner", "exec-a", "--ttl", "30s"},

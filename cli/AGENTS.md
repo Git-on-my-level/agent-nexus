@@ -21,7 +21,7 @@ The CLI is **for agents and automation** (LLM tooling, CI, scripts, integrations
 - Map stable command identities to contract-defined API behavior.
 - Optimize for agent and script use: no hidden interactivity and explicit side effects.
 - Preserve deterministic I/O across flags, env vars, host credentials, stdin, stdout, stderr, and exit codes.
-- Provide dual output modes: concise **text by default** (direct consumption, including LLM tool output) and strict **`--json` envelopes** for programmatic use (scripts, services, `jq`).
+- Default to compact single-line **JSON**; `--text` (or `--output text`, `ANX_JSON=false`) selects a short readable view. `--json` is accepted anywhere and forces an envelope.
 - Normalize transport and API errors into stable local behavior that orchestrators can reason about.
 
 ## Domain Model And Verbs
@@ -62,16 +62,16 @@ If an old command path conflicts with this model, prefer a clean replacement and
 
 ## Output And Runtime Invariants
 
-- Non-interactive by default.
-- In `--json` mode, non-streaming commands emit exactly one JSON envelope to stdout.
+- Non-interactive by default. Non-streaming commands print exactly one JSON envelope to stdout by default. Help, bundled guides and single values (`url`, `link`, `host token`, `work receipt`, `secret get --reveal`) print bare text unless `--json` is explicit.
 - Streaming commands emit one envelope v2 per event and preserve resume behavior.
-- JSON output uses envelope v2: success `{ok, schema_version:2, command, result, warnings:[], next_actions:[]}` and errors `{ok:false, schema_version:2, error:{code,message,retryable,exit_code,details,next_actions}, warnings:[], next_actions:[]}`.
-- `orient --json` keeps `result` as the verbatim `brief.v1` response. Its optional top-level `workspace` field carries CLI-local alias, base URL, selection source and other aliases; it is separate from the brief. Other commands omit it.
+- Success is envelope v2 `{ok, schema_version:2, command, result}` plus `warnings` and `next_actions` when non-empty. Null and empty fields are omitted, except with `--verbose` or `anx api`. A check that reports findings (`rulings check`) prints its result with `ok:false` and a nonzero exit.
+- Errors leave stdout empty and print one line of at most 300 bytes on **stderr**: `{code, message, retryable, write_sent, next}`. `next` is one command that runs as printed. `retryable` is true only for transient failures. `--verbose` adds `exit_code`, `phase` and `details` (`hint`, `anx_cli_recovery`, raw API `parsed`) without the size cap; `--text` prints a plain line.
+- Help is raw text on stdout, exit 0, with no state or network access: root at most 2 KB, a topic at most 1.5 KB, `--json --help` at most 4 KB. The full catalog is only behind `anx help --all --json`; the long reference is `anx debug meta doc <topic>`.
+- Lists return 20 rows by default. Add a new list to `boundedLists` in `internal/app/list_bounds.go` so it gets `--limit`, `--all` and a truncation marker or `next_cursor`.
+- `orient` keeps `result` as the `brief.v1` response, minus empty fields. Its optional top-level `workspace` field carries CLI-local alias, base URL, selection source and other aliases; other commands omit it.
 - Exit codes are 0 success, 2 usage, 3 not found, 4 conflict, 5 auth, 6 network/unavailable, 7 outdated, 8 timeout, 9 rejected, 10 needs_context, 11 withdrawn, 12 expired (including `lease_expired`), 13 lease_held (another owner holds the card's work lease), and 1 other.
-- Default text is a projection of the same document: one fact per line with a lead token and `key=value` fields, plus `warning code=…` and runnable `next <argv>` lines.
-- Default text output is the preferred agent readback mode. Use JSON for code/script parsing, CI, or `jq`, not as the default way to inspect state.
+- `--text` views are written per command, followed by `warning code=…` and runnable `next <argv>` lines. A command without its own view prints compact JSON; do not add a generic field dump.
 - Public refs/handles are the primary identity contract. Board-card text rows lead with the card ref/title and show assignees; backing `thread_ref` or `thread_id` is available in JSON.
-- Remote API failures use the same renderer as success. `error.details.hint` carries supplementary human guidance; runnable repairs belong in `error.next_actions`. `error.details` may include `anx_cli_recovery` with a typed `kind` and fields for the specific repair. Deeper fields under `error.details.parsed` mirror the raw API payload.
 - Usage and command-shape errors must beat host/config resolution whenever they can be detected without side effects. When adding a command or flag, update `internal/app/command_usage_preflight.go` alongside the real parser/help so unenrolled hosts see `invalid_flags` or `unknown_subcommand` instead of a misleading identity error.
 
 ## What CLI Does Not Own
@@ -93,7 +93,7 @@ If an old command path conflicts with this model, prefer a clean replacement and
 
 - Shared API or schema changes start in [../contracts/AGENTS.md](../contracts/AGENTS.md).
 - Command behavior changes should preserve command identity, compatibility expectations, and output invariants unless an intentional contract change is being made.
-- Auth, host identity, transport, output, and streaming changes should be reviewed for automation safety first, then for default text clarity.
+- Auth, host identity, transport, output, and streaming changes should be reviewed for automation safety first, then for `--text` clarity.
 - Dogfood-only workflow rules belong in narrower local guides such as [dogfood/pi/AGENTS.md](dogfood/pi/AGENTS.md).
 - Adding result actions: add command side effect classification in `internal/app/output_side_effects.go` and generated command classification in `internal/registry/registry.go`. Add bounded, concrete result-state rules to `deriveNextActions`: inspect the flattened result, require a real ref or cursor, and construct exact argv accepted by the parser. Include `mutates` and `side_effect_class` through the shared `action` constructor. Add error repairs to `deriveErrorActions`, warnings to `resultWarnings`, and verify both JSON and text projection. Never infer a target from a title or a partial ref.
 

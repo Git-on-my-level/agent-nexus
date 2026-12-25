@@ -44,7 +44,7 @@ func TestWorkUsageBeforeProfileResolution(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			a := newTestApp(t)
 			a.Stdout = &stdout
-			a.Stderr = &stderr
+			a.Stderr = errorsTo(&stdout, &stderr)
 			a.Stdin = strings.NewReader("")
 			a.UserHomeDir = func() (string, error) { return home, nil }
 			a.ReadFile = os.ReadFile
@@ -74,7 +74,7 @@ func TestWorkListBoardFlagShowsRepairCommandBeforeProfileResolution(t *testing.T
 	var stdout, stderr bytes.Buffer
 	a := newTestApp(t)
 	a.Stdout = &stdout
-	a.Stderr = &stderr
+	a.Stderr = errorsTo(&stdout, &stderr)
 	a.Stdin = strings.NewReader("")
 	a.UserHomeDir = func() (string, error) { return t.TempDir(), nil }
 	a.ReadFile = os.ReadFile
@@ -217,9 +217,6 @@ func TestWorkRemoteErrorsAndInvalidBodies(t *testing.T) {
 			}))
 			defer server.Close()
 			payload := assertEnvelopeError(t, runCLIForTest(t, t.TempDir(), map[string]string{"ANX_ACCESS_TOKEN": "fixture"}, strings.NewReader(`{"observation":{}}`), []string{"--json", "--base-url", server.URL, "work", "observations", "submit", "card:launch", "--from-file", "-"}))
-			if machineEnvelopeCommandID(payload) != "work.observations.submit" {
-				t.Errorf("identity lost: %v", payload)
-			}
 			if !strings.Contains(fmt.Sprint(payload["error"]), "fixture denial") {
 				t.Errorf("remote failure lost: %v", payload)
 			}

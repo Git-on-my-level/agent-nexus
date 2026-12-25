@@ -27,7 +27,7 @@ func preflightConfigIndependentUsageWithDebug(args []string, debug bool) (string
 	}
 
 	if len(args) >= 2 && args[0] == "cards" && cardsSubcommandSpec.normalize(args[1]) == "list" {
-		_, _, err := parseCardsList(args[2:])
+		_, err := parseCardsList(args[2:])
 		return "cards list", err
 	}
 	if len(args) >= 2 && args[0] == "agent" && args[1] == "handoffs" {

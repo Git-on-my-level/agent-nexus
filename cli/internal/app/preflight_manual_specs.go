@@ -326,7 +326,7 @@ func manualPreflightFlagSpecs() map[string]map[string]preflightFlagSpec {
 		"work ls":                   {"include-done": boolFlag},
 		"where":                     {},
 		"boards cards create-batch": {"top-level": boolFlag, "under": valueFlag, "board-id": valueFlag, "from-file": valueFlag, "actor-id": valueFlag, "request-key": valueFlag, "if-board-updated-at": valueFlag},
-		"boards cards list":         {"board-id": valueFlag},
+		"boards cards list":         {"board-id": valueFlag, "full-id": boolFlag, "limit": valueFlag, "cursor": valueFlag, "all": boolFlag, "full": boolFlag},
 		"workspace summary":         {"full-id": boolFlag},
 		"attention place":           {"for": valueFlag, "to": valueFlag, "reason": valueFlag, "rank": valueFlag, "request-key": valueFlag},
 		"attention items":           {"for": valueFlag, "surface": valueFlag, "since": valueFlag, "scope-ref": valueFlag, "cursor": valueFlag},

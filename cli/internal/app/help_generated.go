@@ -321,6 +321,11 @@ var localHelperTopics = []localHelperTopic{
 			"anx cards list --include-archived",
 		},
 		Flags: []localHelperFlag{
+			{Name: "--limit <n>", Description: "Cards to return (default 20)."},
+			{Name: "--all", Description: "Return every card."},
+			{Name: "--cursor <cursor>", Description: "Continue from next_cursor of the previous page."},
+			{Name: "--full", Description: "Complete card records instead of summary rows."},
+			{Name: "--compact", Description: "Fail unless Core serves its compact view."},
 			{Name: "--board <board-ref-or-handle>", Description: "List cards on one board."},
 			{Name: "--board-id <board-id>", Description: "Board id/ref/handle; equivalent to --board for scripts."},
 			{Name: "--include-archived", Description: "Include archived cards in global list output."},
@@ -923,6 +928,9 @@ var localHelperTopics = []localHelperTopic{
 		},
 		Flags: []localHelperFlag{
 			{Name: "<board-ref-or-handle>", Description: "Board typed ref or handle to list cards for."},
+			{Name: "--limit <n>", Description: "Cards to return (default 20); --all returns every card."},
+			{Name: "--cursor <cursor>", Description: "Continue from next_cursor of the previous page."},
+			{Name: "--full", Description: "Complete card records instead of summary rows."},
 			{Name: "--full-id", Description: "(debug/admin) Render full card ids in default text output."},
 		},
 	},
@@ -1062,42 +1070,13 @@ func isHelpToken(value string) bool {
 	}
 }
 
-func (a *App) rootUsageText() string {
-	return strings.TrimSpace(`anx - Agent Nexus CLI
-
-Usage: anx [global flags] <command>
-
-Loop (stable):
-  orient                  Your brief: answers, asks waiting on a human, initiatives vs promises, next (read_only)
-  context <card> [--brief] Everything about one initiative (read_only)
-  note <card> ["<text>"] [--next <when> "<what>"] [--evidence <ref>]  Post progress and renew the promise (remote_coordination_write)
-  ask <title> --situation <text> --impact <text> --recommend <text> --why <text> [--thread-id thread:<handle>] [--preview]  Request a human decision (remote_coordination_write)
-  thread <thread-ref>     Read one inbox thread (read_only)
-  reply <thread-ref> "<message>" `+inboxReplyFlags+` [--to <actor>]  Agent reply on an inbox thread (remote_coordination_write)
-  inbox [--mailbox inbox|waiting|snoozed|done] [--q <query>]  List inbox threads (read_only)
-  tell <card> "<headline>" [--body <text>]  Tell a human something that wants no answer; shows on Watch (remote_coordination_write)
-  rulings                Read, check and propose standing rulings
-  policy                 Read or propose the workspace ask policy
-  await <ask-id|card-ref|access-request:<id>>  Wait for an answer or access decision (read_only)
-  done [card] --evidence <url|ref>  Resolve with evidence (remote_coordination_write)
-  link <ref>...           Browser link to share with a human (read_only)
-  plan show|set|step <card>  Read or change an initiative's plan (remote_coordination_write)
-  series push <name> <value>  Push one live data point (remote_coordination_write)
-
-Setup: anx integrations list; anx help enroll|tokens|secrets|adapters|bridge; anx doctor; anx install skill --path ./SKILL.md
-Scripts: anx api <operationId|command-id> [--param k=v] [--json-body <json>]
-Help: anx help onboarding; anx help <command>; anx help --all
-Global flags: --json, --base-url, --workspace, --as, --timeout
-Exit 6 indicates a transport or service failure, including outcome_unknown after a write may have landed.
-Exit 8 indicates a request or wait timeout. Inspect the JSON error code for the specific failure.`) + "\n"
-}
-
 func (a *App) rootUsageTextAll() string {
 	var b strings.Builder
 	b.WriteString(strings.TrimSpace(`anx - Agent Nexus CLI
 
 Domain model:
   topics   Discuss and coordinate around a topic.
+  work     Commitments and their evidence. Each one is a card; "cards" is the older name.
   boards   Track active work with columns and cards.
   docs     Maintain durable context and institutional knowledge.
   report   Validate and publish human-readable visual reports.
@@ -1130,6 +1109,7 @@ Core Commands:
   read          Read an ANX resource from a URL or typed ref
   url           Print a resource's API locator for scripts (use link for humans)
   link          Print the workspace web UI link for typed refs
+  api <operationId>  Call any contract operation by name (anx debug meta commands lists them)
   api call      Perform an arbitrary HTTP API request
   debug         Inspect diagnostic resource groups
   help [topic]  Show onboarding help or generated command help
@@ -1167,7 +1147,8 @@ Onboarding:
   `+"`anx skills sync --dry-run`"+` to inspect cross-harness skill delivery.
 
 Global Flags:
-  --json
+  --json                Compact JSON on one line (the default)
+  --text                Short human view (same as --output text)
   --base-url <url>
   --workspace <alias>
   --as <name>
@@ -1261,7 +1242,7 @@ func helpTopicTextRaw(topic string) (string, bool) {
 		return "anx context <card> [--brief] [--limit N] [--cursor C]: by default, read the card, a bounded observation page and refresh state. With --brief, read one bounded portable briefing instead (read_only). The fixed briefing cannot be combined with --limit or --cursor.\n", true
 	}
 	if topic == "api" {
-		return "anx api <operationId|command-id> [--param name=value]... [--json-body <json>|@<file>|-]: call any contract operation by name. Path parameters are filled from --param; other params become query parameters. Operation names: anx debug meta commands. Raw form: anx api call --method <M> --path <P>.\n", true
+		return "anx api <operationId> [--param name=value]... [--json-body <json>|@<file>|-]: call any contract operation by name. Path parameters are filled from --param; other params become query parameters. Example: anx api listTopics --param limit=5. Operation names: anx debug meta commands. Raw form: anx api call --method <M> --path <P>.\n", true
 	}
 	if strings.HasPrefix(topic, "work ") && isDailyWorkVerb(strings.TrimPrefix(topic, "work ")) {
 		return "anx " + topic + " [card]: use anx help work for the daily loop.\n", true
@@ -1284,7 +1265,7 @@ func helpTopicTextRaw(topic string) (string, bool) {
 		return draftUsageText(), true
 	}
 	if topic == "orient" {
-		return "anx orient: your brief (brief.v1 from GET /brief): who you are, answers for you, asks waiting on a human, your initiatives against their promises, and one next command (read_only). --json requests rollup=summary unless --full and keeps the brief.v1 object verbatim in result; the separate top-level workspace field reports alias, base_url, selection source and other_aliases. Text mode omits rollup.\n", true
+		return "anx orient: your brief (brief.v1 from GET /brief): who you are, answers for you, asks waiting on a human, your initiatives against their promises, and one next command (read_only). --json requests rollup=summary unless --full and keeps the brief.v1 object verbatim in result; the separate top-level workspace field reports alias, base_url, selection source and other_aliases. --text omits rollup.\n", true
 	}
 	if topic == "await" {
 		return "anx await <ask-id|card-ref|access-request:<id>> [--until answered|state=<phase>] [--timeout <dur>] [--stop-on-followup]: wait on a single indexed ask stream (only the requester can create an await subscription); exits 0 answered or approved (outcome skipped also exits 0: the human cleared it without deciding, so nothing was ruled; continue on your stated default or ask again later), 9 rejected or denied, 10 needs_context, 11 withdrawn, 12 expired, 8 timeout. A card target defaults to --until state=done and, when the card was resolved with evidence (anx cards resolve --body), returns it as resolution {event_ref, actor_id, text}: ask another agent by creating a card assigned to it, then await the card to receive its answer. While the ask is open, a human reply on its inbox thread prints a followup notice on stderr (text mode; JSON stays one envelope) and the wait continues; add --stop-on-followup to return it instead (exit 0, status open, followup {event_id, actor_id, actor_display, text, at}); answer with " + agentReplyUsage("<inbox_thread_ref>") + ".\n  anx await --answers [--timeout <dur>] [--settle <dur>] [--all]: block until this session has answers it has not been handed yet, then re-arm (read_only on the server; keeps a local per-session cursor and never marks anything read). Returns answers to asks this session filed, plus answers to asks of unknown origin that arrive after its first wait. It skips asks filed by another session of this agent unless --all. After the first answer it keeps collecting for --settle (default 20s) while in-scope asks stay open, and returns at once when none do. Session: ANX_SESSION, else the harness session id; with neither, one cursor per agent. Exit 8 on timeout; a withdrawn or expired ask of yours also ends the wait, with a null answer.\n  --deadline <when> (either form, instead of --timeout): wait until an absolute time (RFC3339, or YYYY-MM-DD for the whole UTC day). A relative value such as 8h is refused with the absolute time to pass instead, because it would move on every re-arm. Hours-long waits are one command; network outages are retried. Reaching the deadline with no answer exits 14 deadline_reached (never 8). Re-arm by rerunning the same command with the same absolute time; it never extends the wait.\n", true
@@ -1455,7 +1436,7 @@ Core commands:
   workspace dashboard list             Read validated report choices.
   workspace dashboard set <doc|none>    Pin a dashboard or return to newest report.
 
-Tip: default text is intended for quick agent readbacks. Use `+"`--json`"+` only when code or scripts need to parse the summary.`) + "\n", true
+Tip: add `+"`--text`"+` for a short readable summary.`) + "\n", true
 	}
 	if topic == "meta" {
 		return strings.TrimSpace(`Metadata and shipped reference surface
@@ -1868,8 +1849,8 @@ func formatGlobalFlagUsage(topic string) string {
 	}
 	return strings.TrimSpace(fmt.Sprintf(`Global flags:
   Global flags can appear before or after the command path.
-  Examples: anx %s ... ; anx --json %s ... ; anx %s ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>`, path, path, path))
+  Examples: anx %s ... ; anx --json %s ... ; anx %s ... --json (JSON is the default; add --text for a short human view)
+  Available: --json, --text, --output json|text, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>`, path, path, path))
 }
 
 func formatInputSchemaBlock(cmd registry.Command) string {

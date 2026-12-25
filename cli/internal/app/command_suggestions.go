@@ -2,6 +2,8 @@
 
 package app
 
+import "strings"
+
 func closestCommand(input string, candidates []string) string {
 	best, distance := "", 3
 	for _, candidate := range candidates {
@@ -75,6 +77,14 @@ func validSubcommands(group string) []string {
 		return authPrincipalsSubcommandSpec.valid
 	case "auth audit":
 		return authAuditSubcommandSpec.valid
+	case "work":
+		var names []string
+		for name := range workCommands {
+			if rest, ok := strings.CutPrefix(name, "work "); ok && !strings.Contains(rest, " ") && !isInternalWorkCommand(name) {
+				names = append(names, rest)
+			}
+		}
+		return append(names, "start", "block", "move", "tree")
 	}
 	return nil
 }

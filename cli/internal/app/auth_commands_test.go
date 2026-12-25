@@ -104,6 +104,12 @@ func runCLIForTest(t *testing.T, home string, env map[string]string, stdin io.Re
 
 	exitCode := cli.Run(args)
 	if exitCode != 0 {
+		if envelope := errorEnvelopeFrom(stderr.String()); envelope != "" {
+			if stdout.Len() != 0 {
+				t.Fatalf("failed command wrote stdout: %s", stdout.String())
+			}
+			return envelope
+		}
 		if stdout.Len() == 0 {
 			t.Fatalf("cli run failed: exit=%d stderr=%s", exitCode, stderr.String())
 		}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -249,12 +250,16 @@ func renderUnifiedDiff(beforeLabel string, beforeText string, afterLabel string,
 	return strings.TrimSpace(text)
 }
 
+// prettyProposalJSON indents, because the diff compares line by line.
 func prettyProposalJSON(value any) string {
-	text := strings.TrimSpace(formatPrettyBody(value))
-	if text == "" {
+	if value == nil {
 		return "{}"
 	}
-	return text
+	encoded, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return fmt.Sprint(value)
+	}
+	return string(encoded)
 }
 
 func cloneStringMap(in map[string]string) map[string]string {

@@ -49,7 +49,7 @@ func TestDoctorCLIVersionAgainstHandshake(t *testing.T) {
 			stdout := &strings.Builder{}
 			cli := newTestApp(t)
 			cli.Stdout = stdout
-			cli.Stderr = &strings.Builder{}
+			cli.Stderr = errorsTo(stdout, &strings.Builder{})
 			cli.Getenv = func(string) string { return "" }
 			cli.UserHomeDir = func() (string, error) { return t.TempDir(), nil }
 			exitCode := cli.Run([]string{"--json", "--base-url", server.URL, "doctor"})
@@ -83,8 +83,10 @@ func TestDoctorCLIVersionAgainstHandshake(t *testing.T) {
 				if !strings.Contains(anyString(errObj["message"]), "anx update --version") {
 					t.Fatalf("message=%s", anyString(errObj["message"]))
 				}
-				checks = asSlice(asMap(errObj["details"])["checks"])
-				actions = asSlice(errObj["next_actions"])
+				if errObj["next"] != tc.wantNext {
+					t.Fatalf("next=%v want %s", errObj["next"], tc.wantNext)
+				}
+				return
 			}
 			if !doctorStatus(checks, "cli_version", tc.wantStatus) {
 				t.Fatalf("cli_version status want %s checks=%#v", tc.wantStatus, checks)
@@ -131,7 +133,7 @@ func TestDoctorDoesNotGuessFromOneInstalledAdapter(t *testing.T) {
 	cli := newTestApp(t)
 	stdout := &strings.Builder{}
 	cli.Stdout = stdout
-	cli.Stderr = &strings.Builder{}
+	cli.Stderr = errorsTo(stdout, &strings.Builder{})
 	cli.Getenv = func(string) string { return "" }
 	cli.UserHomeDir = func() (string, error) { return t.TempDir(), nil }
 	cli.runtimeIdentity = func() (*runtimeIdentityReport, error) {
@@ -203,7 +205,7 @@ func TestBareInvocationUsesSingleEnrolledHostBaseURL(t *testing.T) {
 	stdout := &strings.Builder{}
 	cli := newTestApp(t)
 	cli.Stdout = stdout
-	cli.Stderr = &strings.Builder{}
+	cli.Stderr = errorsTo(stdout, &strings.Builder{})
 	cli.Getenv = func(key string) string {
 		if key == "HOME" {
 			return home
@@ -265,7 +267,7 @@ func TestBareInvocationFailsWhenSeveralHostsAreEnrolled(t *testing.T) {
 	stdout := &strings.Builder{}
 	cli := newTestApp(t)
 	cli.Stdout = stdout
-	cli.Stderr = &strings.Builder{}
+	cli.Stderr = errorsTo(stdout, &strings.Builder{})
 	cli.Getenv = func(key string) string {
 		if key == "HOME" {
 			return home
@@ -298,7 +300,7 @@ func TestBareInvocationFailsWhenSeveralHostsAreEnrolled(t *testing.T) {
 				t.Fatalf("message=%s missing %s", message, repair)
 			}
 		}
-		if len(asSlice(errorData["next_actions"])) != 3 {
+		if errorData["next"] != "anx config workspaces" {
 			t.Fatalf("repairs=%#v", errorData)
 		}
 	}
@@ -396,7 +398,7 @@ func TestDoctorSeparatesLivenessFromRestrictedReadiness(t *testing.T) {
 			stdout := &strings.Builder{}
 			cli := newTestApp(t)
 			cli.Stdout = stdout
-			cli.Stderr = &strings.Builder{}
+			cli.Stderr = errorsTo(stdout, &strings.Builder{})
 			cli.Getenv = func(string) string { return "" }
 			cli.UserHomeDir = func() (string, error) { return t.TempDir(), nil }
 			_ = cli.Run([]string{"--json", "--base-url", server.URL, "--as", "codex", "doctor"})

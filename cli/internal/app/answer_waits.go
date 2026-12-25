@@ -430,14 +430,18 @@ func (a *App) runAwaitAnswers(ctx context.Context, cfg config.Resolved, opts ans
 	}
 	timedOut := func(cause error) error {
 		details := map[string]any{"target": "answers", "timeout": opts.timeout.String(), "scope": scope, "continuation": "anx inbox list --unread shows every unread answer for this agent"}
+		message := "await timed out waiting for answers"
 		if last != nil {
 			details["open_asks"] = len(last.open)
 			details["other_session_unread"] = last.otherUnread
+			if last.otherUnread > 0 {
+				message += fmt.Sprintf("; %d unread in this agent's other sessions, add --all to see them", last.otherUnread)
+			}
 		}
 		if cause != nil {
 			details["last_error"] = cause.Error()
 		}
-		return errnorm.WithDetails(errnorm.New(errnorm.KindNetwork, "timeout", "await timed out waiting for answers"), details)
+		return errnorm.WithDetails(errnorm.New(errnorm.KindNetwork, "timeout", message), details)
 	}
 	var quietUntil time.Time
 	seenCount := 0

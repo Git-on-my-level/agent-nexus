@@ -1,6 +1,7 @@
 package app
 
 import (
+	"agent-nexus-cli/internal/output"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -197,7 +198,7 @@ func TestOrientTextOmitsSummaryRollup(t *testing.T) {
 	server := briefServer(t, raw, &rollup)
 	defer server.Close()
 	a, out := dailyTestApp(t, server.URL)
-	if exit := a.Run([]string{"--as", "worker", "orient"}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "worker", "orient"}); exit != 0 {
 		t.Fatalf("exit=%d %s", exit, out.String())
 	}
 	if rollup != "" {
@@ -226,7 +227,9 @@ func assertBriefVerbatim(t *testing.T, raw []byte, out *bytes.Buffer, baseURL st
 		t.Fatalf("workspace=%#v", workspace)
 	}
 	gotJSON, _ := json.Marshal(doc["result"])
-	wantJSON, _ := json.Marshal(want)
+	var pruned bytes.Buffer
+	_ = output.WriteEnvelopeJSON(&pruned, output.Envelope{OK: true, Result: want})
+	wantJSON, _ := json.Marshal(dailyJSON(t, &pruned)["result"])
 	if string(gotJSON) != string(wantJSON) {
 		t.Fatalf("result is not the brief verbatim:\n%s\n%s", gotJSON, wantJSON)
 	}

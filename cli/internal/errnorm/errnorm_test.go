@@ -17,8 +17,8 @@ func TestFromHTTPFailureParsesRecoverableHint(t *testing.T) {
 	if err.Code != "not_found" {
 		t.Fatalf("unexpected code: %s", err.Code)
 	}
-	if err.Recoverable == nil || !*err.Recoverable {
-		t.Fatalf("expected recoverable=true, got %#v", err.Recoverable)
+	if RecoverableValue(err) {
+		t.Fatalf("not_found must not be retryable, got %#v", err.Recoverable)
 	}
 	if err.Hint != "check id" {
 		t.Fatalf("unexpected hint: %q", err.Hint)
@@ -317,11 +317,8 @@ func TestNormalizeAppliesMetadataDefaults(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected normalized error")
 	}
-	if err.Recoverable == nil || !*err.Recoverable {
-		t.Fatalf("expected recoverable=true for invalid_request, got %#v", err.Recoverable)
-	}
-	if err.Hint == "" {
-		t.Fatal("expected non-empty hint")
+	if RecoverableValue(err) {
+		t.Fatalf("invalid_request must not be retryable, got %#v", err.Recoverable)
 	}
 }
 
@@ -360,5 +357,22 @@ func TestRetiredPMCommandsDoNotSuggestAnxPM(t *testing.T) {
 	EnrichForCommand(card, "cards.patch")
 	if !strings.Contains(card.Hint, "if_updated_at") {
 		t.Fatalf("card commands should keep if_updated_at wording, got %q", card.Hint)
+	}
+}
+
+func TestOnlyTransientErrorsAreRetryable(t *testing.T) {
+	t.Parallel()
+	for _, err := range []*Error{
+		Usage("unknown_command", "x"), Usage("invalid_flags", "x"), Usage("unknown_subcommand", "x"), Usage("never_seen", "x"),
+		Local("not_found", "x"), Local("conflict", "x"),
+	} {
+		if RecoverableValue(Normalize(err)) {
+			t.Errorf("%s is retryable", err.Code)
+		}
+	}
+	for _, code := range []string{"network_error", "timeout", "busy"} {
+		if !RecoverableValue(Normalize(Local(code, "x"))) {
+			t.Errorf("%s is not retryable", code)
+		}
 	}
 }

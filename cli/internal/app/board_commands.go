@@ -161,18 +161,11 @@ func (a *App) runBoardCardsCommand(ctx context.Context, args []string, cfg confi
 	sub := boardsCardsSubcommandSpec.normalize(args[0])
 	switch sub {
 	case "list":
-		boardID, fullID, err := parseBoardCardsListInput(args[1:])
+		parsed, fullID, err := parseBoardCardsListInput(args[1:])
 		if err != nil {
 			return nil, "boards cards list", err
 		}
-		result, callErr := a.collectPagedCards(
-			ctx,
-			cfg,
-			"boards cards list",
-			"boards.cards.list",
-			map[string]string{"board_id": boardID},
-			nil,
-		)
+		result, callErr := a.listCards(ctx, cfg, "boards cards list", parsed)
 		if callErr == nil && fullID {
 			data := asMap(result.Data)
 			body := asMap(data["body"])

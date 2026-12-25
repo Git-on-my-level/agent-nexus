@@ -18,7 +18,7 @@ type subcommandSpec struct {
 var apiSubcommandSpec = subcommandSpec{
 	command:  "api",
 	valid:    []string{"call"},
-	examples: []string{"anx api call --method GET --path /health"},
+	examples: []string{"anx api <operationId> [--param name=value]", "anx api call --method GET --path /health"},
 }
 
 var bridgeSubcommandSpec = subcommandSpec{
@@ -314,6 +314,9 @@ func (s subcommandSpec) normalize(raw string) string {
 }
 
 func (s subcommandSpec) requiredError() *errnorm.Error {
+	if s.command == "api" {
+		return errnorm.Usage("subcommand_required", apiOperationUsage())
+	}
 	message := fmt.Sprintf("expected one of: %s; examples: %s", strings.Join(s.valid, ", "), joinExamples(s.examples))
 	return errnorm.Usage("subcommand_required", message)
 }

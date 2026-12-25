@@ -49,22 +49,8 @@ func TestPrivateAccessIndexCLI(t *testing.T) {
 		}
 		return out.String()
 	}
-	text := run(args)
-	want := "ok command=\"access index status\"\n" +
-		"fact result.compare.decisions=10\n" +
-		"fact result.compare.mismatches_by_kind.event=2\n" +
-		"fact result.compare.mismatches_by_kind.thread=1\n" +
-		"fact result.mode=compare\n" +
-		"fact result.pending_generation=2\n" +
-		"fact result.ready.closure=true\n" +
-		"fact result.ready.provenance=true\n" +
-		"fact result.ready.roots=true\n" +
-		"fact result.ready.scan=false\n" +
-		"fact result.scan.batches_completed=17\n" +
-		"fact result.scan.cursor_started=true\n" +
-		"fact result.scan.phase=2\n" +
-		"fact result.scan.provenance_phase=3\n" +
-		"fact result.scan.target_stage=4\n"
+	text := run(append([]string{"--text"}, args...))
+	want := `{"compare":{"decisions":10,"mismatches_by_kind":{"event":2,"thread":1}},"mode":"compare","pending_generation":2,"ready":{"closure":true,"provenance":true,"roots":true,"scan":false},"scan":{"batches_completed":17,"cursor_started":true,"phase":2,"provenance_phase":3,"target_stage":4}}` + "\n"
 	if text != want {
 		t.Fatalf("text output:\n%s\nwant:\n%s", text, want)
 	}
@@ -117,8 +103,9 @@ func TestPrivateAccessIndexCLIRemovedSetMode(t *testing.T) {
 	a.Getenv = func(string) string { return "" }
 	var out bytes.Buffer
 	a.Stdout = &out
+	a.Stderr = errorsTo(&out, io.Discard)
 	exit := a.Run([]string{"--json", "access", "index", "set-mode", "compare"})
-	if exit != 2 || !strings.Contains(out.String(), `"code": "unknown_subcommand"`) {
+	if exit != 2 || !strings.Contains(out.String(), `"code":"unknown_subcommand"`) {
 		t.Fatalf("exit=%d stdout=%s", exit, &out)
 	}
 	if help, ok := helpTopicText("access index set-mode"); ok {

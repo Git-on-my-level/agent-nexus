@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,8 +27,8 @@ func TestHostIdentityErrorsOfferNextActions(t *testing.T) {
 		code    string
 		command string
 	}{
-		{name: "unresolved", args: []string{"--json", "auth", "whoami"}, code: "identity_unresolved", command: "--as"},
-		{name: "unenrolled", args: []string{"--json", "--as", "codex", "auth", "whoami"}, code: "host_not_enrolled", command: "enroll"},
+		{name: "unresolved", args: []string{"--json", "--verbose", "auth", "whoami"}, code: "identity_unresolved", command: "--as"},
+		{name: "unenrolled", args: []string{"--json", "--verbose", "--as", "codex", "auth", "whoami"}, code: "host_not_enrolled", command: "enroll"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := newTestApp(t)
@@ -41,6 +42,7 @@ func TestHostIdentityErrorsOfferNextActions(t *testing.T) {
 			}
 			var stdout bytes.Buffer
 			a.Stdout = &stdout
+			a.Stderr = errorsTo(&stdout, io.Discard)
 			if code := a.Run(tc.args); code == 0 {
 				t.Fatalf("expected failure: %s", stdout.String())
 			}
@@ -53,7 +55,7 @@ func TestHostIdentityErrorsOfferNextActions(t *testing.T) {
 				t.Fatalf("unexpected error: %#v", failure)
 			}
 			if tc.name == "unresolved" {
-				if len(asSlice(failure["next_actions"])) != 0 {
+				if failure["next"] != "anx doctor" {
 					t.Fatalf("unresolved identity guessed a next action: %#v", failure)
 				}
 				message := anyString(failure["message"])
@@ -62,7 +64,7 @@ func TestHostIdentityErrorsOfferNextActions(t *testing.T) {
 				}
 				return
 			}
-			if !strings.Contains(fmt.Sprint(failure["next_actions"]), tc.command) {
+			if !strings.Contains(anyString(failure["next"]), tc.command) {
 				t.Fatalf("missing next action: %#v", failure)
 			}
 		})

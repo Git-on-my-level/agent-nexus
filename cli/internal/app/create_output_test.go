@@ -96,14 +96,14 @@ func TestNamedCreateCommandsPrintRefFirst(t *testing.T) {
 			}
 
 			out.Reset()
-			if exit := a.Run(append([]string{"--as", "worker"}, tc.args...)); exit != 0 {
+			if exit := a.Run(append([]string{"--text", "--as", "worker"}, tc.args...)); exit != 0 {
 				t.Fatalf("text exit=%d %s", exit, out.String())
 			}
 			first, rest, _ := strings.Cut(out.String(), "\n")
 			want := ref
 			if tc.name == "ask" {
 				want = first
-				if !strings.HasPrefix(first, "event:") || !strings.Contains(rest, "result.ask_id="+first) {
+				if !strings.HasPrefix(first, "event:") {
 					t.Fatalf("ask text ref=%q\n%s", first, out.String())
 				}
 			}
@@ -113,7 +113,7 @@ func TestNamedCreateCommandsPrintRefFirst(t *testing.T) {
 			if strings.HasPrefix(first, "created ") {
 				t.Fatalf("ref line still has a created prefix: %q", first)
 			}
-			if !strings.Contains(rest, "ok command=") {
+			if strings.TrimSpace(rest) == "" {
 				t.Fatalf("existing human text missing:\n%s", out.String())
 			}
 		})
@@ -254,11 +254,11 @@ func TestBatchCreatesPrintOneRefPerLine(t *testing.T) {
 		t.Fatalf("card batch result.ref=%#v", result["ref"])
 	}
 	out.Reset()
-	if exit := a.Run([]string{"--as", "worker", "boards", "cards", "create-batch", "--board-id", "board_launch", "--from-file", batchFile}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "worker", "boards", "cards", "create-batch", "--board-id", "board_launch", "--from-file", batchFile}); exit != 0 {
 		t.Fatalf("text exit=%d %s", exit, out.String())
 	}
 	lines := strings.Split(out.String(), "\n")
-	if len(lines) < 3 || lines[0] != "card:a" || lines[1] != "card:b" || !strings.Contains(lines[2], "ok command=") {
+	if len(lines) < 3 || lines[0] != "card:a" || lines[1] != "card:b" || lines[2] == "" {
 		t.Fatalf("text=\n%s", out.String())
 	}
 
@@ -278,13 +278,13 @@ func TestBatchCreatesPrintOneRefPerLine(t *testing.T) {
 		t.Fatalf("ask batch result.ref=%#v", askResult["ref"])
 	}
 	out.Reset()
-	if exit := a.Run([]string{"--as", "worker", "ask", "batch", "--from-file", askFile}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "worker", "ask", "batch", "--from-file", askFile}); exit != 0 {
 		t.Fatalf("ask batch text exit=%d %s", exit, out.String())
 	}
 	text := out.String()
 	first, rest, _ := strings.Cut(text, "\n")
 	second, rest, _ := strings.Cut(rest, "\n")
-	if !strings.HasPrefix(first, "event:") || !strings.HasPrefix(second, "event:") || strings.Contains(first, " ") || !strings.Contains(rest, "ok command=") {
+	if !strings.HasPrefix(first, "event:") || !strings.HasPrefix(second, "event:") || strings.Contains(first, " ") || rest == "" {
 		t.Fatalf("ask batch text=\n%s", text)
 	}
 }

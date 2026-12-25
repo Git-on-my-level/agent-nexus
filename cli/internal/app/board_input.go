@@ -208,14 +208,16 @@ func (a *App) normalizeBoardMutationCardAnchorField(ctx context.Context, cfg con
 	return nil
 }
 
-func parseBoardCardsListInput(args []string) (string, bool, error) {
+func parseBoardCardsListInput(args []string) (cardsListArgs, bool, error) {
 	fs := newSilentFlagSet("boards cards list")
+	var paging cardPageFlags
+	paging.register(fs)
 	var boardIDFlag trackedString
 	var fullIDFlag trackedBool
 	fs.Var(&boardIDFlag, "board-id", "Board id")
 	fs.Var(&fullIDFlag, "full-id", "(debug/admin) Render full card ids in default text output (non-JSON)")
 	if err := fs.Parse(args); err != nil {
-		return "", false, errnorm.Usage("invalid_flags", err.Error())
+		return cardsListArgs{}, false, errnorm.Usage("invalid_flags", err.Error())
 	}
 	positionals := fs.Args()
 	boardID := strings.TrimSpace(boardIDFlag.value)
@@ -224,12 +226,14 @@ func parseBoardCardsListInput(args []string) (string, bool, error) {
 		positionals = positionals[1:]
 	}
 	if len(positionals) > 0 {
-		return "", false, errnorm.Usage("invalid_args", "unexpected positional arguments for `anx boards cards list`")
+		return cardsListArgs{}, false, errnorm.Usage("invalid_args", "unexpected positional arguments for `anx boards cards list`")
 	}
 	if err := validateID(boardID, "board id"); err != nil {
-		return "", false, err
+		return cardsListArgs{}, false, err
 	}
-	return boardID, fullIDFlag.set && fullIDFlag.value, nil
+	out, err := paging.args()
+	out.board = boardID
+	return out, fullIDFlag.set && fullIDFlag.value, err
 }
 
 func validatePlacementFlags(before string, after string, commandName string) error {

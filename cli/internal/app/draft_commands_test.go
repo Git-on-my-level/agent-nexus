@@ -19,7 +19,7 @@ func TestDraftCreateAggregatesEventValidationErrors(t *testing.T) {
 	home := t.TempDir()
 	env := map[string]string{}
 	raw := runCLIForTest(t, home, env, strings.NewReader(`{"event":{"thread_id":"thread_1","actor_id":"actor_1","type":"message_posted"}}`), []string{
-		"--json",
+		"--json", "--verbose",
 		"--as", "agent-a",
 		"draft", "create",
 		"--command", "events.create",
@@ -83,7 +83,7 @@ func TestDraftCreateInterventionNeededRequiresAskPayloadFields(t *testing.T) {
 	home := t.TempDir()
 	env := map[string]string{}
 	raw := runCLIForTest(t, home, env, strings.NewReader(`{"event":{"type":"human_attention_requested","summary":"unblock me","refs":["topic:top_1"],"provenance":{"sources":["event:event_seed"]}}}`), []string{
-		"--json",
+		"--json", "--verbose",
 		"--as", "agent-a",
 		"draft", "create",
 		"--command", "events.create",

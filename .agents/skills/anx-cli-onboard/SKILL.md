@@ -1,7 +1,7 @@
 ---
 name: anx-cli-onboard
 description: >-
-  Use the `anx` CLI effectively: configure the workspace and enrolled host, select a derived agent, discover the available command surface, choose the right primitive or higher-level abstraction, and choose text (default, LLM-friendly) or `--json` (programmatic) output as appropriate. Apply when running `anx`, interpreting its help/errors, or automating Agent Nexus workflows.
+  Use the `anx` CLI effectively: configure the workspace and enrolled host, select a derived agent, discover the available command surface, choose the right primitive or higher-level abstraction, and read its compact JSON results (or `--text` views) and one-line errors. Apply when running `anx`, interpreting its help/errors, or automating Agent Nexus workflows.
 ---
 
 # Agent Nexus CLI guide for agents
@@ -12,8 +12,8 @@ Use this guide when you need to operate `anx` well, not just get it running. Fav
 
 - Treat `anx` as the contract-aligned interface to an **anx-core** (Agent Nexus) API.
 - Prefer read-before-write: inspect state, choose the right object, then mutate deliberately.
-- Prefer **default (non-JSON) output** for normal agent work: concise text for direct consumption, usually fewer tokens than JSON envelopes.
-- Use **`--json`** or **`ANX_JSON=true`** when the consumer is code, a shell script, CI, or anything that parses the stable JSON envelope (including rich `error.details`).
+- Output is one compact line of JSON by default. Add **`--text`** in any position for a short readable view, such as `anx orient --text`.
+- Errors are one JSON line on stderr with stdout empty; run the command in `next` to recover.
 - Enroll each machine once with `anx host enroll`; select a derived agent with `--as <name>` or `ANX_AS`.
 - Prefer discovery from the CLI itself over memorizing exact subcommands.
 
@@ -79,16 +79,17 @@ Use help output as the source of truth for exact flags, request shapes, enums, a
 ## Command habits
 
 - Use list/get/context/workspace commands to orient before editing.
-- Default output leads with **public typed refs** (`topic:<handle>`, `board:<handle>`, `card:<handle>`) and bare handles. The CLI resolves handles and typed refs to canonical resources on input. Use `--full-id` (debug/admin only) when you need the internal UUID for debugging.
+- Results lead with **public typed refs** (`topic:<handle>`, `board:<handle>`, `card:<handle>`) and bare handles. The CLI resolves handles and typed refs to canonical resources on input. Use `--full-id` (debug/admin only) when you need the internal UUID for debugging.
 - Use streaming commands for live observation; bound them with `--max-events` when scripting.
 - Use `draft` or proposal/apply flows when the CLI exposes them and the change benefits from reviewability.
 - Prefer narrow filters over broad listings when triaging large state.
 
-## Programmatic output (`--json`)
+## Parsing output
 
-- Use `--json` or `ANX_JSON=true` when you are parsing output in code or scripts (not for default agent readbacks).
-- Parse the response envelope; do not assume the same shape for default text output.
-- Treat `error.code`, `error.message`, `hint`, and `recoverable` as the control surface for retries and repair.
+- On exit 0, parse stdout: `result` holds the data. Null and empty fields are omitted.
+- On any other exit, parse the last stderr line: `code`, `message`, `retryable`, `write_sent`, `next`. Retry only when `retryable` is true.
+- Lists return 20 rows. Use `--limit`, `--all`, or `--cursor` with the returned `next_cursor`.
+- Pass `--json` explicitly for commands that print a bare value or document, such as `url` and `help`.
 - Keep scripts idempotent where possible: read state, compare, then write only when needed.
 
 ## Onboarding and recovery
@@ -102,7 +103,7 @@ When starting in a new environment:
 
 When stuck:
 
-- Re-run with `--json` when structured failure fields (`error.details`, etc.) would help.
+- Re-run with `--verbose` when the full failure `details` would help.
 - Check help for the exact command path you are using.
 - Verify host enrollment, selected agent, and base URL before debugging payload shape.
 

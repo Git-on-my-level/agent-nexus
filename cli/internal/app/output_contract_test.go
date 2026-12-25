@@ -30,28 +30,20 @@ func TestEnvelopeV2AndUnknownCommandRepair(t *testing.T) {
 			t.Fatalf("%v exit=%d stderr=%s", tc.args, got, stderr.String())
 		}
 		var doc map[string]any
-		if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
+		if tc.ok {
+			if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
+				t.Fatal(err)
+			}
+			if doc["schema_version"] != float64(2) || doc["ok"] != true || asMap(doc["result"]) == nil || stderr.Len() != 0 {
+				t.Fatalf("%v: %#v", tc.args, doc)
+			}
+			continue
+		}
+		if err := json.Unmarshal(stderr.Bytes(), &doc); err != nil {
 			t.Fatal(err)
 		}
-		if doc["schema_version"] != float64(2) || doc["ok"] != tc.ok {
-			t.Fatalf("%v: %#v", tc.args, doc)
-		}
-		if _, ok := doc["warnings"].([]any); !ok {
-			t.Fatalf("warnings missing: %#v", doc)
-		}
-		if tc.ok {
-			if _, ok := doc["result"].(map[string]any); !ok {
-				t.Fatalf("result missing: %#v", doc)
-			}
-		} else {
-			errorDoc := doc["error"].(map[string]any)
-			if errorDoc["code"] != tc.code || errorDoc["exit_code"] != float64(tc.exit) {
-				t.Fatalf("error: %#v", errorDoc)
-			}
-			actions := errorDoc["next_actions"].([]any)
-			if len(actions) == 0 || actions[0].(map[string]any)["argv"].([]any)[1] != tc.next {
-				t.Fatalf("repair: %#v", actions)
-			}
+		if stdout.Len() != 0 || doc["code"] != tc.code || doc["next"] != "anx "+tc.next {
+			t.Fatalf("error: %#v stdout=%s", doc, stdout.String())
 		}
 	}
 }
@@ -171,23 +163,18 @@ func TestOutdatedRepairAndExitCode(t *testing.T) {
 	t.Parallel()
 	var stdout bytes.Buffer
 	a := newTestApp(t)
-	a.Stdout = &stdout
+	a.Stderr = &stdout
 	if got := a.renderError(resolveMachineCommandIdentity("work list"), true, errnorm.Local("cli_outdated", "upgrade required")); got != 7 {
 		t.Fatalf("exit=%d", got)
 	}
 	var doc struct {
-		Error struct {
-			ExitCode    int `json:"exit_code"`
-			NextActions []struct {
-				Argv []string `json:"argv"`
-			} `json:"next_actions"`
-		} `json:"error"`
+		Next string `json:"next"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.Error.ExitCode != 7 || len(doc.Error.NextActions) != 1 || strings.Join(doc.Error.NextActions[0].Argv, " ") != "anx update" {
-		t.Fatalf("repair: %#v", doc.Error)
+	if doc.Next != "anx update" {
+		t.Fatalf("repair: %s", stdout.String())
 	}
 }
 

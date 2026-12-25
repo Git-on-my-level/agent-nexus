@@ -1,9 +1,11 @@
 """Offline checks for delivery channel adapters; no network or ANX credentials."""
 import smtplib
+import subprocess
 import sys
 import unittest
 import urllib.error
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 import common
@@ -106,6 +108,12 @@ class ChannelsTest(unittest.TestCase):
         email_adapter.make_sender(got.append, "from@example.com")("a@example.com", "Subj", "Body")
         self.assertEqual(got[0]["To"], "a@example.com")
         self.assertEqual(got[0]["Subject"], "Subj")
+
+    def test_failed_call_names_the_code_from_stderr(self):
+        failed = subprocess.CompletedProcess([], 6, "", '{"code":"network_error","message":"m","retryable":true}\n')
+        with mock.patch.object(common.subprocess, "run", return_value=failed):
+            with self.assertRaisesRegex(RuntimeError, "network_error"):
+                common.claim("email")
 
 
 if __name__ == "__main__":
