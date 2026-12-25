@@ -198,8 +198,8 @@ Run `anx rulings check <path>` for an explicit scan. Checking without paths
 requires a tracked `rulings/surfaces.json` with a non-empty `include` array.
 A surface configuration matching no tracked regular files exits 2.
 `anx rulings check` reports obsolete references and allows the direct superseder
-on the same line. A report with findings exits 1. JSON uses the
-`rulings_check_findings` error code and stores the report in `error.details`.
+on the same line. A report with findings exits 1; the report itself is the
+result on stdout, with `finding_count` and `findings`.
 
 `anx rulings import --file index.json` preserves IDs, aliases, source locations
 and lifecycle hints. It validates the entire index before submitting proposals

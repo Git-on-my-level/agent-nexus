@@ -147,7 +147,7 @@ func TestRunParentCreateSurfaces(t *testing.T) {
 				out.Reset()
 				out.WriteString(saved)
 			}
-			doc := dailyJSON(t, out)
+			doc := commandDoc(t, a, out)
 			result := asMap(doc["result"])
 			if tt.want == "card:parent" {
 				if !strings.Contains(anyString(asMap(result["run_parent_default"])["message"]), "Created under card:parent (from run label anx.card.parent); pass --top-level to opt out") {
@@ -280,7 +280,7 @@ func TestRunParentDryRun(t *testing.T) {
 				if exit := a.Run(args); exit != 0 {
 					t.Fatalf("exit=%d %s", exit, out.String())
 				}
-				data := asMap(dailyJSON(t, out)["result"])
+				data := asMap(commandDoc(t, a, out)["result"])
 				if surface == "cards" {
 					data = asMap(data["body"])
 				}

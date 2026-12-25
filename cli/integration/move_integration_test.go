@@ -314,8 +314,8 @@ func TestMoveTopicRealCoreRejectsLifecycleRoundTripAfterJournalArchive(t *testin
 			}
 			changed := pair.source.getCore(t, "/work/"+url.PathEscape(fixture.cardA))
 			resumed := pair.source.runCLI(t, "move-agent", nil, "move", "topic", fixture.topic, "--to", "destination")
-			if resumed.ExitCode == 0 || !strings.Contains(resumed.Stdout, "source_changed") {
-				t.Fatalf("foreign lifecycle transition was accepted: %s", resumed.Stdout)
+			if resumed.ExitCode == 0 || !strings.Contains(resumed.Stderr, "source_changed") {
+				t.Fatalf("foreign lifecycle transition was accepted: %s", resumed.Stderr)
 			}
 			after := pair.source.getCore(t, "/work/"+url.PathEscape(fixture.cardA))
 			if moveIntegrationState(changed, "work") != moveIntegrationState(after, "work") || fmt.Sprint(integrationMap(changed["work"])["version"]) != fmt.Sprint(integrationMap(after["work"])["version"]) {
@@ -344,8 +344,8 @@ func TestMoveTopicRealCoreDryRunListsInaccessibleLinkedDocument(t *testing.T) {
 		t.Fatalf("dry run did not explicitly list the inaccessible document: %s", preview.Stdout)
 	}
 	failed := pair.source.runCLI(t, "move-agent", nil, "move", "topic", topic, "--to", "destination")
-	if failed.ExitCode == 0 || !strings.Contains(failed.Stdout, "move_source_unavailable") {
-		t.Fatalf("move did not fail explicitly for its inaccessible linked document: %s", failed.Stdout)
+	if failed.ExitCode == 0 || !strings.Contains(failed.Stderr, "move_source_unavailable") {
+		t.Fatalf("move did not fail explicitly for its inaccessible linked document: %s", failed.Stderr)
 	}
 	if got := moveIntegrationState(pair.source.getCore(t, "/topics/"+url.PathEscape(topic)), "topic"); got != "active" {
 		t.Fatalf("dry run changed the source topic: %q", got)
@@ -391,8 +391,8 @@ func TestMoveCardRealCoreRejectsConflictingIdentityAndMissingDestinationGrant(t 
 			"source": map[string]any{"authority": "github", "connection_id": "destination-connection", "native_id": "issue-603"},
 		}, "work", "create", "--from-file", "-")
 		result := pair.source.runCLI(t, "move-agent", nil, "move", "card", sourceCard, "--to", "destination", "--connection-map", "source-connection=destination-connection")
-		if result.ExitCode == 0 || !strings.Contains(result.Stdout, "destination_source_identity_conflict") {
-			t.Fatalf("conflicting mapped identity was not rejected: %s", result.Stdout)
+		if result.ExitCode == 0 || !strings.Contains(result.Stderr, "destination_source_identity_conflict") {
+			t.Fatalf("conflicting mapped identity was not rejected: %s", result.Stderr)
 		}
 		work := pair.source.getCore(t, "/work/"+url.PathEscape(sourceCard))
 		if moveIntegrationState(work, "work") != "active" {
@@ -426,8 +426,8 @@ func TestMoveCardRealCoreCompletedJournalFencesRearchive(t *testing.T) {
 	pair.source.runCLIExpectOK(t, "move-agent", nil, "cards", "archive", card)
 	before := pair.source.getCore(t, "/work/"+url.PathEscape(card))
 	resumed := pair.source.runCLI(t, "move-agent", nil, "move", "card", card, "--to", "destination")
-	if resumed.ExitCode == 0 || !strings.Contains(resumed.Stdout, "source_changed") {
-		t.Fatalf("completed journal accepted a foreign rearchive: %s", resumed.Stdout)
+	if resumed.ExitCode == 0 || !strings.Contains(resumed.Stderr, "source_changed") {
+		t.Fatalf("completed journal accepted a foreign rearchive: %s", resumed.Stderr)
 	}
 	after := pair.source.getCore(t, "/work/"+url.PathEscape(card))
 	if fmt.Sprint(integrationMap(before["work"])["version"]) != fmt.Sprint(integrationMap(after["work"])["version"]) {
@@ -449,8 +449,8 @@ func TestMoveCardRealCoreFencesSourceEditMidTransfer(t *testing.T) {
 		t.Fatalf("injected post-create source edit did not interrupt the transfer: %s", first.Stdout)
 	}
 	resume := pair.source.runCLI(t, "move-agent", nil, "move", "card", card, "--to", "destination")
-	if resume.ExitCode == 0 || !strings.Contains(resume.Stdout, "source_changed") {
-		t.Fatalf("source edit was not reported on resume: %s", resume.Stdout)
+	if resume.ExitCode == 0 || !strings.Contains(resume.Stderr, "source_changed") {
+		t.Fatalf("source edit was not reported on resume: %s", resume.Stderr)
 	}
 	if state := moveIntegrationState(pair.source.getCore(t, "/work/"+url.PathEscape(card)), "work"); state != "active" {
 		t.Fatalf("source edit was archived instead of fenced: %q", state)

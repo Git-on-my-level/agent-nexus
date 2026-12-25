@@ -46,7 +46,7 @@ func TestAwaitRecoversTerminalAnswerAfterStreamStarvation(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "await", "event:ask-1", "--timeout", "300ms"}); exit != 0 {
 		t.Fatalf("exit=%d want=0; the durable answer must beat the starved stream: %s", exit, out.String())
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	if result["answer"] != "Late answer" || result["responder"] != "human-1" {
 		t.Fatalf("lost terminal response: %s", out.String())
 	}
@@ -110,7 +110,7 @@ func TestAwaitFinalReadFailureSurfacesRealError(t *testing.T) {
 	if exit == 8 {
 		t.Fatalf("exit=8; a failed final read must not look like a timeout: %s", out.String())
 	}
-	doc := dailyJSON(t, out)
+	doc := commandDoc(t, a, out)
 	errBody := asMap(doc["error"])
 	if code := anyString(errBody["code"]); code != "internal_error" {
 		t.Fatalf("error code=%q want internal_error: %s", code, out.String())

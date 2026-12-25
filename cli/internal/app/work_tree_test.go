@@ -176,7 +176,7 @@ func TestWorkTreeJSONAliases(t *testing.T) {
 		if code := a.Run(append([]string{"--json", "--as", "worker"}, args...)); code != 0 {
 			t.Fatalf("%v code=%d %s", args, code, out.String())
 		}
-		doc := dailyJSON(t, out)
+		doc := commandDoc(t, a, out)
 		wantID := map[string]string{"mv": "work.move", "tree": "work.tree", "where": "work.where"}[args[0]]
 		if machineEnvelopeCommandID(doc) != wantID {
 			t.Fatalf("identity=%v want=%s", doc, wantID)

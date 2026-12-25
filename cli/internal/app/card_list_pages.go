@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"agent-nexus-cli/internal/config"
@@ -11,12 +13,33 @@ import (
 	"agent-nexus-cli/internal/output"
 )
 
-const cardListPageSize = "50"
+const cardListPageSize = 50
 const cardListPageCap = 200
 
-func parseCardsList(args []string) (string, []queryParam, error) {
+// cardPage selects part of a card list: at most limit cards after cursor. A
+// zero limit reads the whole inventory.
+type cardPage struct {
+	limit  trackedInt
+	cursor trackedString
+}
+
+func (p *cardPage) register(fs *flag.FlagSet) {
+	fs.Var(&p.limit, "limit", "Return at most N cards")
+	fs.Var(&p.cursor, "cursor", "Continue from next_cursor of the previous page")
+}
+
+func (p *cardPage) validate() error {
+	if p.limit.set && p.limit.value < 1 {
+		return errnorm.Usage("invalid_flags", "--limit must be at least 1; use --all for every card")
+	}
+	return nil
+}
+
+func parseCardsList(args []string) (string, []queryParam, cardPage, error) {
 	fs := newSilentFlagSet("cards list")
 	var includeArchived, archivedOnly, includeTrashed, trashedOnly, compact bool
+	var page cardPage
+	page.register(fs)
 	var boardFlag trackedString
 	var boardIDFlag trackedString
 	fs.BoolVar(&compact, "compact", false, "Return stored summary and basic card fields")
@@ -27,51 +50,62 @@ func parseCardsList(args []string) (string, []queryParam, error) {
 	fs.BoolVar(&includeTrashed, "include-trashed", false, "Include trashed cards")
 	fs.BoolVar(&trashedOnly, "trashed-only", false, "Show only trashed cards")
 	if err := fs.Parse(args); err != nil {
-		return "", nil, errnorm.Usage("invalid_flags", err.Error())
+		return "", nil, page, errnorm.Usage("invalid_flags", err.Error())
+	}
+	if err := page.validate(); err != nil {
+		return "", nil, page, err
 	}
 	if err := validateLifecycleFilterFlags(includeArchived, archivedOnly, includeTrashed, trashedOnly); err != nil {
-		return "", nil, err
+		return "", nil, page, err
 	}
 	if len(fs.Args()) > 0 {
-		return "", nil, errnorm.Usage("invalid_args", "unexpected positional arguments for `anx cards list`")
+		return "", nil, page, errnorm.Usage("invalid_args", "unexpected positional arguments for `anx cards list`")
 	}
 	boardID := strings.TrimSpace(boardIDFlag.value)
 	if strings.TrimSpace(boardFlag.value) != "" {
 		if boardID != "" {
-			return "", nil, errnorm.Usage("invalid_flags", "`--board` and `--board-id` cannot be combined")
+			return "", nil, page, errnorm.Usage("invalid_flags", "`--board` and `--board-id` cannot be combined")
 		}
 		boardID = strings.TrimSpace(boardFlag.value)
 	}
 	if boardID != "" {
 		if compact {
-			return "", nil, errnorm.Usage("invalid_flags", "`--compact` requires the workspace-wide card list")
+			return "", nil, page, errnorm.Usage("invalid_flags", "`--compact` requires the workspace-wide card list")
 		}
 		if includeArchived || archivedOnly || includeTrashed || trashedOnly {
-			return "", nil, errnorm.Usage("invalid_flags", "lifecycle filters are not supported with `anx cards list --board`; use global `anx cards list` for lifecycle filtering")
+			return "", nil, page, errnorm.Usage("invalid_flags", "lifecycle filters are not supported with `anx cards list --board`; use global `anx cards list` for lifecycle filtering")
 		}
-		return boardID, nil, nil
+		return boardID, nil, page, nil
 	}
 	query := make([]queryParam, 0, 4)
 	if err := appendLifecycleStatesForHTTPList(&query, "", includeArchived, archivedOnly, includeTrashed, trashedOnly); err != nil {
-		return "", nil, err
+		return "", nil, page, err
 	}
 	if compact {
 		query = withQueryValue(query, "view", "compact")
 	}
-	return "", query, nil
+	return "", query, page, nil
 }
 
-// collectPagedCards reads a card collection one bounded page at a time and
-// combines the inventory into one command result.
-func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, commandName, commandID string, pathParams map[string]string, query []queryParam) (*commandResult, error) {
+// collectPagedCards reads a card collection one bounded server page at a time
+// and combines the selected cards into one command result.
+func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, commandName, commandID string, pathParams map[string]string, query []queryParam, selected cardPage) (*commandResult, error) {
 	compact := url.Values(queryValuesFromParams(query)).Get("view") == "compact"
-	query = withQueryValue(query, "limit", cardListPageSize)
+	limit := selected.limit.value
+	if cursor := strings.TrimSpace(selected.cursor.value); cursor != "" {
+		query = withQueryValue(query, "cursor", cursor)
+	}
 	var first *commandResult
 	var cards []any
 	seen := map[string]struct{}{}
 	resume := ""
 	capped := false
 	for page := 0; page < cardListPageCap; page++ {
+		pageSize := cardListPageSize
+		if limit > 0 {
+			pageSize = min(pageSize, limit-len(cards))
+		}
+		query = withQueryValue(query, "limit", strconv.Itoa(pageSize))
 		result, err := a.invokeTypedJSON(ctx, cfg, commandName, commandID, pathParams, query, nil)
 		if err != nil {
 			return result, err
@@ -101,6 +135,9 @@ func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, comman
 		}
 		seen[cursor] = struct{}{}
 		resume = cursor
+		if limit > 0 && len(cards) >= limit {
+			break
+		}
 		query = withQueryValue(query, "cursor", cursor)
 		if page == cardListPageCap-1 {
 			capped = true
@@ -111,11 +148,13 @@ func (a *App) collectPagedCards(ctx context.Context, cfg config.Resolved, comman
 		return first, nil
 	}
 	body["cards"] = cards
-	// Card list commands do not accept --cursor, so never emit next_cursor
-	// (which would synthesize an unrunnable `--cursor` next_action). When the
-	// page cap is reached with more pages remaining, surface list_truncated
-	// and a warning instead of making the inventory look complete.
+	// Report the last page's position, not the first page's. When the page cap
+	// stops a full read early, also surface list_truncated and a warning so the
+	// inventory never looks complete.
 	delete(body, "next_cursor")
+	if resume != "" {
+		body["next_cursor"] = resume
+	}
 	if capped && resume != "" {
 		body["list_truncated"] = true
 		first.Warnings = append(first.Warnings, output.Warning{

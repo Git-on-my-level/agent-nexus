@@ -52,7 +52,7 @@ func TestNewPersonaNearDuplicateWarnsWithoutBlocking(t *testing.T) {
 	if !strings.Contains(stderr.String(), want) {
 		t.Fatalf("stderr warning missing: %q", stderr.String())
 	}
-	payload := dailyJSON(t, out)
+	payload := commandDoc(t, a, out)
 	found := false
 	for _, raw := range asSlice(payload["warnings"]) {
 		warning := asMap(raw)
@@ -79,7 +79,7 @@ func TestSingleNearDuplicateWarningAndTextMode(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	if exit := a.Run([]string{"--as", "codex-spkfinal-r3", "auth", "whoami"}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "codex-spkfinal-r3", "auth", "whoami"}); exit != 0 {
 		t.Fatalf("exit %d: %s", exit, out.String())
 	}
 	if !strings.Contains(stderr.String(), "! codex-spkfinal exists on this host. Reuse it, or name this persona for its purpose.") {
@@ -121,7 +121,7 @@ func TestArchivedNameErrorNamesItAndTheHostsOtherNames(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "codex-spkfinal-r2", "auth", "whoami"}); exit == 0 {
 		t.Fatalf("archived name succeeded: %s", out.String())
 	}
-	failure := asMap(dailyJSON(t, out)["error"])
+	failure := asMap(commandDoc(t, a, out)["error"])
 	message := anyString(failure["message"])
 	if anyString(failure["code"]) != "agent_archived" || !strings.Contains(message, `"codex-spkfinal-r2" was archived by a human`) || !strings.Contains(message, "names known on this machine: codex-spkfinal") || !strings.Contains(message, "restore it on the Access page") {
 		t.Fatalf("archived error: %#v", failure)
@@ -152,7 +152,7 @@ func TestSingleConfiguredPersonaInfersIdentity(t *testing.T) {
 	if exit := a.Run([]string{"--json", "auth", "whoami"}); exit != 0 {
 		t.Fatalf("single persona should infer: %s", out.String())
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	if anyString(result["resolution"]) != "config:host-persona" || grants != 0 {
 		t.Fatalf("resolution=%#v grants=%d", result, grants)
 	}
@@ -191,7 +191,7 @@ func TestExplicitUnknownPersonaRequiresCreateFlag(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "brand-new", "topics", "list"}); exit == 0 {
 		t.Fatalf("unknown persona was created: %s", out.String())
 	}
-	failure := asMap(dailyJSON(t, out)["error"])
+	failure := asMap(commandDoc(t, a, out)["error"])
 	if create == nil || *create || anyString(failure["code"]) != "persona_unknown" || !strings.Contains(anyString(failure["message"]), "--create-persona") {
 		t.Fatalf("create=%v failure=%#v", create, failure)
 	}
@@ -205,7 +205,7 @@ func TestExplicitUnknownPersonaRequiresCreateFlag(t *testing.T) {
 	if create != nil {
 		t.Fatalf("auth whoami sent create=%v", *create)
 	}
-	if anyString(asMap(dailyJSON(t, out)["result"])["resolution"]) != "flag:--as" {
+	if anyString(asMap(commandDoc(t, a, out)["result"])["resolution"]) != "flag:--as" {
 		t.Fatalf("whoami persona: %s", out.String())
 	}
 	out.Reset()
@@ -254,7 +254,7 @@ func TestHostTokenRegistersExplicitNameWhenPersonaExists(t *testing.T) {
 	if create != nil || agentName != "hosted-agent-3" {
 		t.Fatalf("host token create=%v agent=%q body=%s", create, agentName, out.String())
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	if anyString(result["token"]) != "minted-token" || anyString(asMap(result["agent"])["handle"]) != "hosted-agent-3.host" {
 		t.Fatalf("host token result: %s", out.String())
 	}
@@ -265,7 +265,7 @@ func TestHostTokenRegistersExplicitNameWhenPersonaExists(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "hosted-agent-9", "topics", "list"}); exit == 0 {
 		t.Fatalf("ordinary command registered an unknown persona: %s", out.String())
 	}
-	failure := asMap(dailyJSON(t, out)["error"])
+	failure := asMap(commandDoc(t, a, out)["error"])
 	if create == nil || *create || anyString(failure["code"]) != "persona_unknown" || !strings.Contains(anyString(failure["message"]), "--create-persona") {
 		t.Fatalf("ordinary create=%v failure=%#v", create, failure)
 	}
@@ -323,7 +323,7 @@ func TestUnresolvedIdentityRepairListsNamesOnThisHost(t *testing.T) {
 	if exit := a.Run([]string{"--json", "auth", "whoami"}); exit == 0 {
 		t.Fatalf("expected unresolved identity: %s", out.String())
 	}
-	failure := asMap(dailyJSON(t, out)["error"])
+	failure := asMap(commandDoc(t, a, out)["error"])
 	message := anyString(failure["message"])
 	if anyString(failure["code"]) != "identity_unresolved" || !strings.Contains(message, "reuse a name already used on this host (names known on this machine: codex-spkfinal") || !strings.Contains(message, "never invent one per task") {
 		t.Fatalf("repair does not point at existing names: %#v", failure)

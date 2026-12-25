@@ -105,10 +105,16 @@ func runCLIForTest(t *testing.T, home string, env map[string]string, stdin io.Re
 	exitCode := cli.Run(args)
 	if exitCode != 0 {
 		if stdout.Len() == 0 {
-			t.Fatalf("cli run failed: exit=%d stderr=%s", exitCode, stderr.String())
+			return lastLine(stderr.String())
 		}
 	}
 	return stdout.String()
+}
+
+// lastLine returns the error line a failed command ends its stderr with.
+func lastLine(text string) string {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	return lines[len(lines)-1]
 }
 
 func assertEnvelopeOK(t *testing.T, raw string) map[string]any {
@@ -123,14 +129,15 @@ func assertEnvelopeOK(t *testing.T, raw string) map[string]any {
 	return payload
 }
 
+// assertEnvelopeError decodes one stderr error line and returns it under "error".
 func assertEnvelopeError(t *testing.T, raw string) map[string]any {
 	t.Helper()
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
-		t.Fatalf("decode envelope json: %v raw=%s", err, raw)
+	var line map[string]any
+	if err := json.Unmarshal([]byte(lastLine(raw)), &line); err != nil {
+		t.Fatalf("decode error line: %v raw=%s", err, raw)
 	}
-	if payload["ok"] != false {
-		t.Fatalf("expected ok=false payload=%#v", payload)
+	if anyString(line["code"]) == "" || line["ok"] != nil {
+		t.Fatalf("expected an error line, got %#v", line)
 	}
-	return payload
+	return map[string]any{"error": line, "command": line["command"]}
 }

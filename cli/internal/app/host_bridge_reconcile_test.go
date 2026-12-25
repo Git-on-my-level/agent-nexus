@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -85,11 +86,7 @@ func (f *reconcileFixture) run(wantCode int, args ...string) map[string]any {
 	if code := f.app.Run(argv); code != wantCode {
 		f.t.Fatalf("%v exit=%d want %d: %s", args, code, wantCode, f.read())
 	}
-	var doc map[string]any
-	if e := json.Unmarshal(f.read(), &doc); e != nil {
-		f.t.Fatal(e, string(f.read()))
-	}
-	return asMap(doc["result"])
+	return asMap(commandDoc(f.t, f.app, bytes.NewBuffer(f.read()))["result"])
 }
 
 func readReceipt(t *testing.T, path string) runtimeWakeReceipt {

@@ -60,15 +60,7 @@ func skillCommand(t *testing.T, args ...string) (int, map[string]any) {
 		return nil, nil
 	}
 	code := a.Run(append([]string{"--json"}, args...))
-	var payload map[string]any
-	decoder := json.NewDecoder(out)
-	if err := decoder.Decode(&payload); err != nil {
-		t.Fatalf("bad JSON: %v; %s", err, out.String())
-	}
-	if out.Len() != 1 && strings.TrimSpace(out.String()) != "" {
-		t.Fatalf("more than one output envelope: %s", out.String())
-	}
-	return code, payload
+	return code, commandDoc(t, a, out)
 }
 
 func TestManagedSkillsConfigureVerifyIdempotent(t *testing.T) {

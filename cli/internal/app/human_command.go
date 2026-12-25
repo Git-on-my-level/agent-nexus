@@ -99,7 +99,8 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		if err := validateAskTemplate(args); err != nil {
 			return nil, err
 		}
-		if !cfg.JSON {
+		// Raw unless JSON was requested explicitly: `anx ask --template decision > ask.md`.
+		if !explicitJSON(cfg) {
 			a.writeOutput(a.Stdout, askDecisionTemplate)
 			return &commandResult{RawWritten: true}, nil
 		}

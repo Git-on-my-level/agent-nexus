@@ -321,6 +321,10 @@ var localHelperTopics = []localHelperTopic{
 			"anx cards list --include-archived",
 		},
 		Flags: []localHelperFlag{
+			{Name: "--limit <n>", Description: "Return at most n cards (default 20)."},
+			{Name: "--all", Description: "Return every card."},
+			{Name: "--cursor <cursor>", Description: "Continue from next_cursor."},
+			{Name: "--compact", Description: "Add the stored summary to each row."},
 			{Name: "--board <board-ref-or-handle>", Description: "List cards on one board."},
 			{Name: "--board-id <board-id>", Description: "Board id/ref/handle; equivalent to --board for scripts."},
 			{Name: "--include-archived", Description: "Include archived cards in global list output."},
@@ -1062,36 +1066,6 @@ func isHelpToken(value string) bool {
 	}
 }
 
-func (a *App) rootUsageText() string {
-	return strings.TrimSpace(`anx - Agent Nexus CLI
-
-Usage: anx [global flags] <command>
-
-Loop (stable):
-  orient                  Your brief: answers, asks waiting on a human, initiatives vs promises, next (read_only)
-  context <card> [--brief] Everything about one initiative (read_only)
-  note <card> ["<text>"] [--next <when> "<what>"] [--evidence <ref>]  Post progress and renew the promise (remote_coordination_write)
-  ask <title> --situation <text> --impact <text> --recommend <text> --why <text> [--thread-id thread:<handle>] [--preview]  Request a human decision (remote_coordination_write)
-  thread <thread-ref>     Read one inbox thread (read_only)
-  reply <thread-ref> "<message>" `+inboxReplyFlags+` [--to <actor>]  Agent reply on an inbox thread (remote_coordination_write)
-  inbox [--mailbox inbox|waiting|snoozed|done] [--q <query>]  List inbox threads (read_only)
-  tell <card> "<headline>" [--body <text>]  Tell a human something that wants no answer; shows on Watch (remote_coordination_write)
-  rulings                Read, check and propose standing rulings
-  policy                 Read or propose the workspace ask policy
-  await <ask-id|card-ref|access-request:<id>>  Wait for an answer or access decision (read_only)
-  done [card] --evidence <url|ref>  Resolve with evidence (remote_coordination_write)
-  link <ref>...           Browser link to share with a human (read_only)
-  plan show|set|step <card>  Read or change an initiative's plan (remote_coordination_write)
-  series push <name> <value>  Push one live data point (remote_coordination_write)
-
-Setup: anx integrations list; anx help enroll|tokens|secrets|adapters|bridge; anx doctor; anx install skill --path ./SKILL.md
-Scripts: anx api <operationId|command-id> [--param k=v] [--json-body <json>]
-Help: anx help onboarding; anx help <command>; anx help --all
-Global flags: --json, --base-url, --workspace, --as, --timeout
-Exit 6 indicates a transport or service failure, including outcome_unknown after a write may have landed.
-Exit 8 indicates a request or wait timeout. Inspect the JSON error code for the specific failure.`) + "\n"
-}
-
 func (a *App) rootUsageTextAll() string {
 	var b strings.Builder
 	b.WriteString(strings.TrimSpace(`anx - Agent Nexus CLI
@@ -1230,6 +1204,9 @@ func helpTopicTextRaw(topic string) (string, bool) {
 	if strings.HasPrefix(topic, "debug ") {
 		topic = strings.TrimPrefix(topic, "debug ")
 	}
+	if topic == "debug" {
+		return "anx debug <group> <command>: inspect diagnostic records that are not part of daily work.\n\nGroups: " + strings.Join(debugGroups, ", ") + "\n\nExample: anx debug meta commands\n\nCommands in a group: anx help debug <group>\n", true
+	}
 	if topic == "move" || topic == "move card" || topic == "move topic" {
 		return "anx move card <ref> --to <workspace-alias> [--connection-map <source-id>=<destination-id>] [--dry-run]; anx move topic <ref> --to <workspace-alias> [--connection-map <source-id>=<destination-id>] [--dry-run]. Topic moves journal source revisions, rewrite refs, verify every destination resource, and only then archive or tombstone the source.\n", true
 	}
@@ -1348,7 +1325,7 @@ func helpTopicTextRaw(topic string) (string, bool) {
 		return "Config forge list: show registered forge hosts for one workspace, or every workspace with entries when no argument is given.\n\nUsage:\n  anx config forge list [<alias|url>]\n", true
 	}
 	if topic == "auth" {
-		return "Auth: anx auth whoami reports the enrolled host, derived agent and resolution source. Enroll with anx host enroll.\n", true
+		return "Auth: anx auth whoami reports the enrolled host, derived agent and resolution source. Enroll with anx host enroll.\nGroups: anx auth principals|invites|audit|admins|grants|access-requests|bootstrap (see anx help auth <group>).\n", true
 	}
 
 	if topic == "auth principals" {
@@ -1453,9 +1430,7 @@ Core commands:
   workspace dashboard pins list        Read your dashboard tabs.
   workspace dashboard pins set <doc>... Set ordered tabs (up to 12); none clears.
   workspace dashboard list             Read validated report choices.
-  workspace dashboard set <doc|none>    Pin a dashboard or return to newest report.
-
-Tip: default text is intended for quick agent readbacks. Use `+"`--json`"+` only when code or scripts need to parse the summary.`) + "\n", true
+  workspace dashboard set <doc|none>    Pin a dashboard or return to newest report.`) + "\n", true
 	}
 	if topic == "meta" {
 		return strings.TrimSpace(`Metadata and shipped reference surface
@@ -1868,8 +1843,8 @@ func formatGlobalFlagUsage(topic string) string {
 	}
 	return strings.TrimSpace(fmt.Sprintf(`Global flags:
   Global flags can appear before or after the command path.
-  Examples: anx %s ... ; anx --json %s ... ; anx %s ... --json (last two: JSON envelope on stdout)
-  Available: --json, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>`, path, path, path))
+  Example: anx %s ... --text (a short text view; compact JSON is the default)
+  Available: --json, --text, --base-url <url>, --workspace <alias>, --as <name>, --create-persona, --config-dir <absolute-path>, --no-color, --verbose, --headers, --timeout <duration>`, path))
 }
 
 func formatInputSchemaBlock(cmd registry.Command) string {

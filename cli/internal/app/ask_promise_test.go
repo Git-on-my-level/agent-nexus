@@ -91,7 +91,7 @@ func TestAskWarningOvertakenSubject(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "ask", "Pick label scheme?", "--body", "Context", "--situation", "A launch decision is waiting.", "--impact", "The team cannot finish until we choose.", "--why", "This is the quickest safe approach.", "--recommend", "Short", "--subject-ref", "card:labels", "--by", "1d"}); exit != 0 {
 		t.Fatalf("exit=%d %s", exit, out.String())
 	}
-	doc := dailyJSON(t, out)
+	doc := commandDoc(t, a, out)
 	msg := warningCodes(doc)["ask_overtaken_subject"]
 	if !strings.Contains(msg, "since the subject last moved") || !strings.Contains(msg, "anx ask withdraw event:") || !strings.Contains(msg, "--reason overtaken") {
 		t.Fatalf("warnings=%#v", doc["warnings"])

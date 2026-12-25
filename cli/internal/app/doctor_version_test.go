@@ -56,10 +56,7 @@ func TestDoctorCLIVersionAgainstHandshake(t *testing.T) {
 			if exitCode != tc.wantExit {
 				t.Fatalf("exit %d want %d stdout=%s", exitCode, tc.wantExit, stdout.String())
 			}
-			var payload map[string]any
-			if err := json.Unmarshal([]byte(stdout.String()), &payload); err != nil {
-				t.Fatalf("decode: %v raw=%s", err, stdout.String())
-			}
+			payload := commandDoc(t, cli, stdout)
 			var checks []any
 			var actions []any
 			if tc.wantExit == 0 {
@@ -83,8 +80,13 @@ func TestDoctorCLIVersionAgainstHandshake(t *testing.T) {
 				if !strings.Contains(anyString(errObj["message"]), "anx update --version") {
 					t.Fatalf("message=%s", anyString(errObj["message"]))
 				}
-				checks = asSlice(asMap(errObj["details"])["checks"])
-				actions = asSlice(errObj["next_actions"])
+				if checks := asSlice(asMap(errObj["details"])["checks"]); !doctorStatus(checks, "cli_version", tc.wantStatus) {
+					t.Fatalf("cli_version status want %s checks=%#v", tc.wantStatus, checks)
+				}
+				if errObj["next"] != tc.wantNext {
+					t.Fatalf("next=%v want %s", errObj["next"], tc.wantNext)
+				}
+				return
 			}
 			if !doctorStatus(checks, "cli_version", tc.wantStatus) {
 				t.Fatalf("cli_version status want %s checks=%#v", tc.wantStatus, checks)
@@ -284,10 +286,7 @@ func TestBareInvocationFailsWhenSeveralHostsAreEnrolled(t *testing.T) {
 		if exitCode := cli.Run(args); exitCode != 2 {
 			t.Fatalf("exit %d stdout=%s", exitCode, stdout.String())
 		}
-		var payload map[string]any
-		if err := json.Unmarshal([]byte(stdout.String()), &payload); err != nil {
-			t.Fatal(err)
-		}
+		payload := commandDoc(t, cli, stdout)
 		errorData := asMap(payload["error"])
 		if errorData["code"] != "workspace_ambiguous" {
 			t.Fatalf("error=%#v", errorData)
@@ -298,7 +297,7 @@ func TestBareInvocationFailsWhenSeveralHostsAreEnrolled(t *testing.T) {
 				t.Fatalf("message=%s missing %s", message, repair)
 			}
 		}
-		if len(asSlice(errorData["next_actions"])) != 3 {
+		if errorData["next"] != "anx config workspaces" {
 			t.Fatalf("repairs=%#v", errorData)
 		}
 	}

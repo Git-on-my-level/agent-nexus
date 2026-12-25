@@ -320,6 +320,9 @@ func (s subcommandSpec) requiredError() *errnorm.Error {
 
 func (s subcommandSpec) unknownError(raw string) *errnorm.Error {
 	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return s.requiredError()
+	}
 	parts := []string{
 		fmt.Sprintf("unknown %s subcommand %q", strings.TrimSpace(s.command), raw),
 		"valid subcommands: " + strings.Join(s.valid, ", "),
@@ -327,7 +330,6 @@ func (s subcommandSpec) unknownError(raw string) *errnorm.Error {
 	if suggestion := s.suggestion(raw); suggestion != "" {
 		parts = append(parts, "did you mean `"+suggestion+"`?")
 	}
-	parts = append(parts, "examples: "+joinExamples(s.examples))
 	return errnorm.Usage("unknown_subcommand", strings.Join(parts, "; "))
 }
 

@@ -52,7 +52,7 @@ func TestFeedbackCreatesTheFeedbackCardOnceAndPostsTheNote(t *testing.T) {
 			t.Fatalf("exit=%d %s", exit, out.String())
 		}
 	}
-	doc := dailyJSON(t, out)
+	doc := commandDoc(t, a, out)
 	result := asMap(doc["result"])
 	if creates != 1 || notes != 2 || result["card_ref"] != "card:anx-feedback" || result["note_ref"] != "event:evt-fb" {
 		t.Fatalf("creates=%d notes=%d result=%v", creates, notes, result)

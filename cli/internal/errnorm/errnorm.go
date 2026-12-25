@@ -331,7 +331,7 @@ var defaultMetadataByCode = map[string]Metadata{
 	"draft_not_found":               {Recoverable: true, Hint: "Run `anx draft list` to discover valid draft ids."},
 	"draft_validation_failed":       {Recoverable: true, Hint: "Fix the validation errors in the payload, then run `anx draft create` again."},
 	"file_read_failed":              {Recoverable: true, Hint: "Verify the file path and permissions, then retry."},
-	"invalid_flags":                 {Recoverable: true, Hint: "Run `anx help` for supported flags and usage."},
+	"invalid_flags":                 {},
 	"invalid_header":                {Recoverable: true, Hint: "Use `--header key:value` with a non-empty key."},
 	"invalid_json":                  {Recoverable: true, Hint: "Provide valid JSON input and retry."},
 	"invalid_request":               {Recoverable: true, Hint: "Review required fields and request shape, then retry."},
@@ -347,7 +347,7 @@ var defaultMetadataByCode = map[string]Metadata{
 	"stream_read_failed":            {Recoverable: true, Hint: "Retry with `--follow` or use `--last-event-id` to resume."},
 	"timeout_exceeded":              {Recoverable: true, Hint: "Increase `--timeout` or reduce request scope."},
 	"unknown_actor_id":              {Recoverable: true, Hint: "Register/select a valid actor id before issuing writes."},
-	"unknown_command":               {Recoverable: true, Hint: "Run `anx help` to list available commands."},
+	"unknown_command":               {},
 	"username_taken":                {Recoverable: true, Hint: "Choose a different username and retry."},
 	"wake_proof_required":           {Recoverable: true, Hint: "Hosted workspace wake requires a recoverable auth token exchange or a control-plane session. Run `anx auth token-status`, then `anx auth whoami` or `anx auth rotate` for this profile."},
 	"quota_exceeded":                {Recoverable: false, Hint: "Remove content or raise the configured workspace limit."},
@@ -360,14 +360,7 @@ var defaultMetadataByCode = map[string]Metadata{
 }
 
 func MetadataForCode(code string) Metadata {
-	code = strings.TrimSpace(code)
-	if code == "" {
-		return Metadata{Recoverable: false, Hint: "Review the error details and command help, then retry if appropriate."}
-	}
-	if metadata, ok := defaultMetadataByCode[code]; ok {
-		return metadata
-	}
-	return Metadata{Recoverable: false, Hint: "Review the error details and command help, then retry if appropriate."}
+	return defaultMetadataByCode[strings.TrimSpace(code)]
 }
 
 func applyErrorMetadata(err *Error) {
@@ -389,4 +382,24 @@ func RecoverableValue(err *Error) bool {
 		return false
 	}
 	return *err.Recoverable
+}
+
+// Retryable reports whether rerunning the same command unchanged may succeed.
+// Recoverable is wider: it also covers errors the caller must fix first.
+func Retryable(err *Error) bool {
+	if err == nil || err.Kind == KindUsage || err.Code == "outcome_unknown" {
+		return false
+	}
+	switch err.Code {
+	case "timeout", "timeout_exceeded", "deadline_reached":
+		return true
+	case "request_failed", "network_error", "stream_connect_failed", "stream_read_failed", "busy", "storage_unavailable", "auth_registration_unavailable":
+		return RecoverableValue(err)
+	}
+	if err.Kind == KindNetwork {
+		return RecoverableValue(err)
+	}
+	details, _ := err.Details.(map[string]any)
+	status, _ := details["status"].(int)
+	return RecoverableValue(err) && (status == 429 || status >= 500)
 }

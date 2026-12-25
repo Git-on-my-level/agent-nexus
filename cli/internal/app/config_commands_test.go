@@ -23,5 +23,8 @@ func runCLIForTestJSONError(t *testing.T, home string, env map[string]string, ar
 	if exit == 0 {
 		t.Fatalf("expected non-zero exit, got 0 stdout=%s stderr=%s", stdout.String(), stderr.String())
 	}
-	return stdout.String()
+	if stdout.Len() != 0 {
+		t.Fatalf("a failed command wrote to stdout: %s", stdout.String())
+	}
+	return lastLine(stderr.String())
 }
