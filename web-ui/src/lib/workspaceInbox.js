@@ -6,7 +6,6 @@
  * to be on screen later.
  */
 import { createInboxThreadsClient } from "$lib/api/inboxThreads.js";
-import { canUseLocalWorkScope } from "./localWorkScope.js";
 import { forgetOwners } from "$lib/inboxComposerGuard.js";
 import { buildCoreWorkspaceRoutingHeadersFromSlugs } from "$lib/coreWorkspaceHeadersShared";
 import {
@@ -51,6 +50,17 @@ function parseScope(scope) {
   }
 }
 
+function workspaceLocalWorkPersistence() {
+  let usableFn = null;
+  const ready = import("./localWorkScope.js").then((mod) => {
+    usableFn = mod.canUseLocalWorkScope;
+  });
+  return {
+    ...localWorkPersistence((scope) => Boolean(usableFn?.(scope))),
+    ready: () => ready,
+  };
+}
+
 /**
  * @param {{ scope: string, label?: string, onSelect?: (key: string) => void }} options
  * @returns {InboxThreadsStore}
@@ -79,7 +89,7 @@ export function workspaceInboxStore({ scope, label = "", onSelect }) {
       }),
       {
         journal: createSendJournal({
-          persistence: localWorkPersistence(canUseLocalWorkScope),
+          persistence: workspaceLocalWorkPersistence(),
         }),
       },
     );
