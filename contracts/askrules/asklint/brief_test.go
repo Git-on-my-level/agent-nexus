@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-askrules/askpolicy"
 )
 
 func briefFinding(result Result, code string) (Finding, bool) {

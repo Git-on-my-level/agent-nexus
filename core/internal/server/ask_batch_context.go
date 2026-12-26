@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"agent-nexus-core/internal/askpresentation"
+	"agent-nexus-askrules/askpresentation"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-reviewlinks"
 )

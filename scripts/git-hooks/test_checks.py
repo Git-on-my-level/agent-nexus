@@ -244,9 +244,9 @@ class RepoTest(unittest.TestCase):
     def test_prepush_contract_and_hook_changes_keep_focused_checks(self):
         changed = {"contracts/visualreport/chart.go", "scripts/git-hooks/checks.py",
                    "web-ui/src/lib/visualReportCharts.js", "Makefile"}
-        # Contract changes also format-check reviewlinks. The fixture is not a
-        # checkout, so give that direct gofmt call a real directory.
-        self.write("contracts/reviewlinks/doc.go", "package reviewlinks\n")
+        # The direct gofmt calls need real directories in the fixture.
+        for module in ("askrules", "reviewlinks", "safehttp"):
+            self.write(f"contracts/{module}/doc.go", f"package {module}\n")
         with patch.object(checks, "run") as run, patch.object(checks, "contract_drift") as drift, \
                 patch.object(checks, "go_module_dirs", return_value=["core", "cli",
                                                                        "contracts/visualreport"]), \

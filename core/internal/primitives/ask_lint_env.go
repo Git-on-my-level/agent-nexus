@@ -3,7 +3,7 @@ package primitives
 import (
 	"os"
 
-	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-askrules/askpolicy"
 )
 
 func askLintEnvCap() askpolicy.Level {

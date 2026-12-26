@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-nexus-core/internal/asklint"
+	"agent-nexus-askrules/asklint"
 )
 
 // Read the policy revision with the bounded, scoped sections that accompany it.

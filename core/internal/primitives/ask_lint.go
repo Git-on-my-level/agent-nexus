@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agent-nexus-core/internal/asklint"
-	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-askrules/asklint"
+	"agent-nexus-askrules/askpolicy"
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-core/internal/plans"
 	"agent-nexus-core/internal/schema"

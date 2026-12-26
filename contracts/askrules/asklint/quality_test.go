@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-askrules/askpolicy"
 )
 
 var qualityNow = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)

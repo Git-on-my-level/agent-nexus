@@ -1,8 +1,17 @@
+<script module>
+  let workspaceClient;
+  function workspaceRefs(batch) {
+    workspaceClient ??= import("$lib/coreClient");
+    return workspaceClient.then(({ coreClient }) =>
+      coreClient.resolveRefs(batch),
+    );
+  }
+</script>
+
 <script>
   import { goto } from "$app/navigation";
   import { page } from "$app/stores";
   import { onMount, untrack } from "svelte";
-  import { coreClient, createWorkspaceReadClient } from "$lib/coreClient";
   import {
     isLivePanel,
     readWithDeadline,
@@ -30,6 +39,8 @@
 
   let {
     report,
+    /** @type {import("$lib/reportSources.js").ResolveRefs} */
+    resolveRefs = workspaceRefs,
     documentId = "",
     revisionRef = "",
     compact = false,
@@ -95,7 +106,7 @@
    * exactly, overwriting the titles and statuses the second A just read. Only
    * the newest request may write.
    */
-  const resolving = { key: "", generation: 0 };
+  const resolving = { resolver: null, key: "", generation: 0 };
   $effect(() => {
     const refs = collectPageRefs(reportRefStrings(observedPanels));
     if (!refs.length) {
@@ -111,12 +122,14 @@
     // both re-asks and supersedes the answer already on its way — with a slow
     // resolver, every answer in turn.
     const key = [...refs].sort().join("\u0000");
-    if (key === resolving.key) return;
+    if (key === resolving.key && resolving.resolver === resolveRefs) return;
+    if (resolving.resolver !== resolveRefs) resolvedRefs = new Map();
+    resolving.resolver = resolveRefs;
     resolving.key = key;
     const generation = ++resolving.generation;
     // Batched: a report may name more refs than one request accepts, and an
     // oversized request is rejected whole.
-    void resolveRefsInBatches(refs, (batch) => coreClient.resolveRefs(batch))
+    void resolveRefsInBatches(refs, resolveRefs)
       .then((result) => {
         if (resolving.generation !== generation) return;
         resolvedRefs = keepReadableRefs(resolvedRefs, result);
@@ -254,6 +267,8 @@
         // the shared renderer draws.
         // Bounded: a read that never answers must not hold the panels on
         // "Reading workspace…" or block the next poll behind `inFlight`.
+        const { createWorkspaceReadClient } = await import("$lib/coreClient");
+        if (disposed) return;
         const response = await readWithDeadline(
           (signal) =>
             createWorkspaceReadClient(signal).renderReport(id, { summary: 1 }),

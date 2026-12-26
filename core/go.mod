@@ -69,13 +69,19 @@ require agent-nexus-contracts-go-client v0.0.0
 replace agent-nexus-contracts-go-client => ../contracts/gen/go
 
 require (
+	agent-nexus-askrules v0.0.0
 	agent-nexus-markdownhygiene v0.0.0
 	agent-nexus-reviewlinks v0.0.0
+	agent-nexus-safehttp v0.0.0
 	filippo.io/age v1.2.1
 	github.com/klauspost/compress v1.18.0
 	golang.org/x/sys v0.34.0
 )
 
+replace agent-nexus-askrules => ../contracts/askrules
+
 replace agent-nexus-markdownhygiene => ../contracts/markdownhygiene
 
 replace agent-nexus-reviewlinks => ../contracts/reviewlinks
+
+replace agent-nexus-safehttp => ../contracts/safehttp

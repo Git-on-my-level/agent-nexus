@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-askrules/askpolicy"
 )
 
 func newRulingTopicStore(t *testing.T) (*Store, func(string, ...OperatingRulingRelation) string, time.Time) {

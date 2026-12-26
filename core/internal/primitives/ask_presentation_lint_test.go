@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agent-nexus-core/internal/asklint"
+	"agent-nexus-askrules/asklint"
 )
 
 func TestBaselinePresentationLintAndOptOut(t *testing.T) {

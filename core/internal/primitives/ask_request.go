@@ -1,7 +1,7 @@
 package primitives
 
 import (
-	"agent-nexus-core/internal/asklint"
+	"agent-nexus-askrules/asklint"
 	"agent-nexus-core/internal/plans"
 	"agent-nexus-core/internal/schema"
 	"context"

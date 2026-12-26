@@ -2,98 +2,35 @@ package primitives
 
 import (
 	"agent-nexus-core/internal/loopstats"
+	"agent-nexus-safehttp"
 	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"strconv"
-	"strings"
 	"time"
 )
 
-// An optional allowlist narrows permitted DNS names. It never disables address
-// validation. Resolve inside DialContext and dial that exact validated IP, so a
-// second lookup cannot rebind a public validation result to a private address.
 func ValidateAskWebhookURL(raw string, allow []string) error {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || len(raw) > 2048 {
-		return workInvalid("webhook requires an HTTPS URL without credentials or fragment")
-	}
-	if u.Port() != "" && u.Port() != "443" {
-		return workInvalid("webhook port must be 443")
-	}
-	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	if len(allow) > 0 {
-		found := false
-		for _, h := range allow {
-			if strings.EqualFold(strings.TrimSpace(h), host) {
-				found = true
-			}
-		}
-		if !found {
-			return workInvalid("webhook host is not allowlisted")
-		}
-	}
-	if ip, err := netip.ParseAddr(host); err == nil && !publicWebhookIP(ip) {
-		return workInvalid("webhook address is not public")
-	}
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
-		return workInvalid("webhook host is not public")
+	if err := safehttp.ValidateWebhookURL(raw, allow); err != nil {
+		return workInvalid("%s", err)
 	}
 	return nil
 }
+
 func publicWebhookIP(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	if ip.Is6() && !netip.MustParsePrefix("2000::/3").Contains(ip) {
-		return false
-	}
-	if !ip.IsValid() || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
-		return false
-	}
-	for _, cidr := range []string{"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4", "2001:db8::/32", "2001::/23", "64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "3fff::/20", "100::/64"} {
-		if netip.MustParsePrefix(cidr).Contains(ip) {
-			return false
-		}
-	}
-	return true
+	return safehttp.IsPublicIP(ip)
 }
+
 func webhookHTTPClient() *http.Client {
-	return webhookHTTPClientWithDial(net.DefaultResolver.LookupNetIP, (&net.Dialer{Timeout: 3 * time.Second}).DialContext)
+	return safehttp.NewWebhookClient()
 }
-func webhookHTTPClientWithDial(resolve func(context.Context, string, string) ([]netip.Addr, error), dial func(context.Context, string, string) (net.Conn, error)) *http.Client {
-	transport := &http.Transport{Proxy: nil, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, TLSHandshakeTimeout: 3 * time.Second, ResponseHeaderTimeout: 5 * time.Second, MaxResponseHeaderBytes: 16 << 10, DisableKeepAlives: true}
-	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(address)
-		if err != nil {
-			return nil, err
-		}
-		ips, err := resolve(ctx, "ip", host)
-		if err != nil {
-			return nil, fmt.Errorf("DNS resolution failed")
-		}
-		if len(ips) == 0 {
-			return nil, fmt.Errorf("DNS returned no addresses")
-		}
-		for _, ip := range ips {
-			if !publicWebhookIP(ip) {
-				return nil, fmt.Errorf("DNS address is not public")
-			}
-		}
-		// DNS is evaluated anew for each retry and never again between validation
-		// and connect. TLS still verifies the original hostname through Transport.
-		return dial(ctx, network, net.JoinHostPort(ips[0].String(), port))
-	}
-	return &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-}
+
 func WithAskWebhookAllowHosts(hosts []string) Option {
 	return func(s *Store) { s.askWebhookAllowHosts = append([]string(nil), hosts...) }
 }

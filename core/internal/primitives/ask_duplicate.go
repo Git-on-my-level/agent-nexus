@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"agent-nexus-core/internal/asklint"
+	"agent-nexus-askrules/asklint"
 )
 
 // askDuplicateScan bounds the open asks one requester's new ask is compared

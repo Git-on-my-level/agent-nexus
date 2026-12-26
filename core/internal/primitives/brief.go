@@ -1,7 +1,7 @@
 package primitives
 
 import (
-	"agent-nexus-core/internal/askpresentation"
+	"agent-nexus-askrules/askpresentation"
 	"context"
 	"encoding/json"
 	"strings"

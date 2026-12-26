@@ -239,7 +239,7 @@ func assertBriefMatchesFixture(t *testing.T, body map[string]any) {
 	if err = json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	// Additive canonical AskPresentation fields projected by core/internal/askpresentation
+	// Additive canonical AskPresentation fields projected by contracts/askrules/askpresentation
 	// are allowed alongside legacy fixture keys so existing web-ui/CLI goldens stay stable.
 	optional := map[string]bool{
 		"body": true, "priority": true, "subject": true, "outcome": true,

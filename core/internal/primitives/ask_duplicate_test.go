@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"agent-nexus-core/internal/asklint"
-	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-askrules/asklint"
+	"agent-nexus-askrules/askpolicy"
 )
 
 func TestAskTitleKeyIgnoresCasePunctuationAndInvisibleCharacters(t *testing.T) {

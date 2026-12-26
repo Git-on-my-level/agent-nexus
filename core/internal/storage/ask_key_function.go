@@ -3,7 +3,7 @@ package storage
 import (
 	"database/sql/driver"
 
-	"agent-nexus-core/internal/asklint"
+	"agent-nexus-askrules/asklint"
 	"modernc.org/sqlite"
 )
 

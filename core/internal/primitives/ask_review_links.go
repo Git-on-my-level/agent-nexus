@@ -6,9 +6,9 @@ import (
 	"os"
 	"strings"
 
-	"agent-nexus-core/internal/asklint"
-	"agent-nexus-core/internal/askpolicy"
-	"agent-nexus-core/internal/askpresentation"
+	"agent-nexus-askrules/asklint"
+	"agent-nexus-askrules/askpolicy"
+	"agent-nexus-askrules/askpresentation"
 	"agent-nexus-reviewlinks"
 )
 
