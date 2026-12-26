@@ -111,7 +111,7 @@ func TestTerminalNetworkFailures(t *testing.T) {
 			}
 			c, _ := New(config.Resolved{BaseURL: srv.URL, Timeout: 300 * time.Millisecond})
 			if scenario == "tls-handshake" {
-				transport := networkTransport.Clone()
+				transport := newNetworkTransport()
 				transport.TLSClientConfig = &tls.Config{MaxVersion: tls.VersionTLS11}
 				c.httpClient.Transport = noWriteReplay{base: transport}
 				defer transport.CloseIdleConnections()

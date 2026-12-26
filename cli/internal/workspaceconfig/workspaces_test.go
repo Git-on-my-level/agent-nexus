@@ -251,6 +251,12 @@ func TestForgeRegistry(t *testing.T) {
 	if removed, err := f.RemoveForge("ws", "forge.example.test"); err != nil || removed {
 		t.Fatal("removed unknown host", removed, err)
 	}
+	if err := f.SetForge("ws", "trim.example.test", "forgejo"); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := f.RemoveForge("ws", "  TRIM.Example.Test  "); err != nil || !removed {
+		t.Fatalf("RemoveForge did not trim whitespace: removed=%v err=%v", removed, err)
+	}
 	for _, tc := range []struct{ workspace, host, kind string }{
 		{"ws", "", "github"},
 		{"ws", "https://not-a-host", "github"},

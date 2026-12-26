@@ -544,11 +544,11 @@ upsert_env_var() {
   local key="$2"
   local value="$3"
   local tmp_file
-  tmp_file="$(mktemp)"
+  tmp_file="$(mktemp "$(dirname "$file")/.anx-env.XXXXXX")"
   local quoted_value
   quoted_value="$(shell_quote_env_value "$value")"
   # Avoid awk -v for the value: -v interprets backslashes and corrupts shell-quoted strings.
-  _ANX_HOSTED_UPSERT_QUOTED_VALUE="$quoted_value" awk -F= -v key="$key" '
+  if ! _ANX_HOSTED_UPSERT_QUOTED_VALUE="$quoted_value" awk -F= -v key="$key" '
     BEGIN {
       replaced = 0
       value = ENVIRON["_ANX_HOSTED_UPSERT_QUOTED_VALUE"]
@@ -564,7 +564,10 @@ upsert_env_var() {
         print key "=" value
       }
     }
-  ' "$file" >"$tmp_file"
+  ' "$file" >"$tmp_file"; then
+    rm -f "$tmp_file"
+    return 1
+  fi
   mv "$tmp_file" "$file"
 }
 
@@ -572,6 +575,7 @@ verify_backup_checksums() {
   local backup_dir="$1"
   local checksum_file="${backup_dir}/SHA256SUMS"
   local line expected_hash relative_path actual_hash
+  local verified_count=0
 
   [[ -f "$checksum_file" ]] || die "backup checksum file not found: ${checksum_file}"
 
@@ -584,14 +588,23 @@ verify_backup_checksums() {
     relative_path="${line#*  }"
     [[ "$expected_hash" =~ ^[0-9a-fA-F]{64}$ ]] || die "invalid checksum hash in ${checksum_file}: ${line}"
     [[ -n "$relative_path" ]] || die "invalid checksum entry in ${checksum_file}: ${line}"
+    if [[ "$relative_path" == /* || "$relative_path" == ".." || "$relative_path" == "../"* || "$relative_path" == *"/../"* || "$relative_path" == *"/.." ]]; then
+      die "unsafe checksum path in ${checksum_file}: ${relative_path}"
+    fi
     if [[ ! -f "${backup_dir}/${relative_path}" ]]; then
       die "checksum verification failed for ${relative_path}: file is missing from backup bundle"
     fi
-    actual_hash="$(sha256_file "${backup_dir}/${relative_path}")"
+    expected_hash="$(printf '%s' "$expected_hash" | tr '[:upper:]' '[:lower:]')"
+    actual_hash="$(sha256_file "${backup_dir}/${relative_path}" | tr '[:upper:]' '[:lower:]')"
     if [[ "$actual_hash" != "$expected_hash" ]]; then
       die "checksum verification failed for ${relative_path}: expected ${expected_hash}, got ${actual_hash}"
     fi
+    verified_count=$((verified_count + 1))
   done <"$checksum_file"
+
+  if (( verified_count == 0 )); then
+    die "backup checksum file contains no entries: ${checksum_file}"
+  fi
 }
 
 bootstrap_token_configured_state() {

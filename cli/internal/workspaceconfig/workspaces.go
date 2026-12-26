@@ -275,18 +275,20 @@ func (f File) ForgesFor(baseURL string) []Forge {
 	return out
 }
 
+func (f File) resolveTarget(target string) (string, error) {
+	if base, ok := f.Aliases[target]; ok {
+		return base, nil
+	}
+	if err := ValidateURL(target); err != nil {
+		return "", fmt.Errorf("unknown workspace %q; run anx config workspaces to list aliases", target)
+	}
+	return strings.TrimRight(target, "/"), nil
+}
+
 // SetForge registers or replaces one forge host on a workspace. The workspace
 // must already be an alias or an absolute base URL.
 func (f *File) SetForge(workspace, host, kind string) error {
-	base, err := func() (string, error) {
-		if base, ok := f.Aliases[workspace]; ok {
-			return base, nil
-		}
-		if err := ValidateURL(workspace); err != nil {
-			return "", fmt.Errorf("unknown workspace %q; run anx config workspaces to list aliases", workspace)
-		}
-		return strings.TrimRight(workspace, "/"), nil
-	}()
+	base, err := f.resolveTarget(workspace)
 	if err != nil {
 		return err
 	}
@@ -322,18 +324,11 @@ func (f *File) SetForge(workspace, host, kind string) error {
 // RemoveForge drops every entry for one host on a workspace and reports
 // not_found when nothing was registered.
 func (f *File) RemoveForge(workspace, host string) (bool, error) {
-	base, err := func() (string, error) {
-		if base, ok := f.Aliases[workspace]; ok {
-			return base, nil
-		}
-		if err := ValidateURL(workspace); err != nil {
-			return "", fmt.Errorf("unknown workspace %q; run anx config workspaces to list aliases", workspace)
-		}
-		return strings.TrimRight(workspace, "/"), nil
-	}()
+	base, err := f.resolveTarget(workspace)
 	if err != nil {
 		return false, err
 	}
+	host = strings.TrimSpace(host)
 	entries := f.Forges[base]
 	kept := entries[:0:0]
 	removed := false
@@ -356,13 +351,7 @@ func (f *File) RemoveForge(workspace, host string) (bool, error) {
 }
 
 func (c Catalog) Target(target string) (string, error) {
-	if base, ok := c.File.Aliases[target]; ok {
-		return base, nil
-	}
-	if err := ValidateURL(target); err != nil {
-		return "", fmt.Errorf("unknown workspace %q; run anx config workspaces to list aliases", target)
-	}
-	return strings.TrimRight(target, "/"), nil
+	return c.File.resolveTarget(target)
 }
 
 // Update serializes local preference writes and replaces the file atomically.
@@ -397,6 +386,10 @@ func Update(configDir string, change func(*Catalog) error) error {
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
 		tmp.Close()
 		return err
 	}

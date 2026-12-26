@@ -13,8 +13,6 @@ same set.
 import argparse
 import importlib.util
 import re
-import subprocess
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]

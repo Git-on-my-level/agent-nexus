@@ -60,20 +60,5 @@ func principalMetadataJSON(kind PrincipalKind, authMethod string, extra map[stri
 }
 
 func actorMetadataJSON(kind PrincipalKind, authMethod string, extra map[string]any) (string, error) {
-	payload := map[string]any{
-		"principal_kind": string(kind),
-		"auth_method":    strings.TrimSpace(authMethod),
-	}
-	for key, value := range extra {
-		key = strings.TrimSpace(key)
-		if key == "" {
-			continue
-		}
-		payload[key] = value
-	}
-	encoded, err := json.Marshal(payload)
-	if err != nil {
-		return "", err
-	}
-	return string(encoded), nil
+	return principalMetadataJSON(kind, authMethod, extra)
 }
