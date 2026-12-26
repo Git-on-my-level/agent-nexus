@@ -152,10 +152,10 @@ it("uses an injected resolver even when only the resolver changes", async () => 
   const { rerender } = render(VisualReport, {
     report,
     previewObservations: [],
-    resolveRefs: first,
+    refResolver: first,
   });
   expect(first).toHaveBeenCalledWith(["card:release"]);
-  await rerender({ resolveRefs: second });
+  await rerender({ refResolver: second });
   expect(second).toHaveBeenCalledWith(["card:release"]);
   expect(fetch).not.toHaveBeenCalled();
 });
