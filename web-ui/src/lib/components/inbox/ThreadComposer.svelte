@@ -1,7 +1,6 @@
 <script>
   import { tick, untrack } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { durableDraft } from "$lib/actions/durableDraft.js";
   import { replyDraftTarget } from "$lib/inboxThreadSend.js";
   import HostTag from "$lib/components/page/HostTag.svelte";
   import {
@@ -46,7 +45,8 @@
     input = $bindable(null),
   } = $props();
 
-  const { store, actions, openMenu, closeMenu, ui } = inboxContext();
+  const { durableDraft, store, actions, openMenu, closeMenu, ui } =
+    inboxContext();
 
   const key = $derived(row.key);
   const draft = $derived(store.drafts[key] ?? "");

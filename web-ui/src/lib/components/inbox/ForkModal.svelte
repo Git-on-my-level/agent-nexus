@@ -1,6 +1,5 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { durableDraft } from "$lib/actions/durableDraft.js";
   import { parseAgentIdentity } from "$lib/agentIdentity.js";
   import { presenceOf } from "$lib/inboxThreadModel.js";
   import InboxModal from "./InboxModal.svelte";
@@ -13,7 +12,7 @@
    */
   let { onClose } = $props();
 
-  const { store, actions } = inboxContext();
+  const { durableDraft, store, actions } = inboxContext();
 
   const parent = store.selectedRow;
   const agents = $derived(parent ? store.agentsFor(parent.workspaceKey) : []);

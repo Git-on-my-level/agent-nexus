@@ -188,7 +188,7 @@
           <p class="reader-note is-moot" role="note" data-possibly-moot>
             <strong>Possibly moot:</strong>
             {moot.reason}.
-            {#if moot.ref && links?.subject}
+            {#if moot.ref && links?.subject?.(moot.ref, row?.workspaceKey)}
               <a href={links.subject(moot.ref, row?.workspaceKey)}
                 >See {moot.label}</a
               >

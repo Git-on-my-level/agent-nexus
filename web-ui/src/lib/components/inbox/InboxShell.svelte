@@ -14,6 +14,12 @@
   import { openProposal } from "$lib/inboxThreadModel.js";
   import { decisionNote } from "$lib/decisionDraftNote.svelte.js";
   import { decisionOptions } from "$lib/inboxDecisionModel.js";
+  import AgentPicker from "./AgentPicker.svelte";
+  import LoopFactsCard from "./LoopFactsCard.svelte";
+  import HandoffPicker from "./HandoffPicker.svelte";
+  import { draftFromTimeline } from "$lib/promoteRuling.js";
+  import { durableDraft } from "$lib/actions/durableDraft.js";
+  import { localWorkScope, canUseLocalWorkScope } from "$lib/localWorkScope.js";
   import ComposeModal from "./ComposeModal.svelte";
   import ContextDrawer from "./ContextDrawer.svelte";
   import ForkModal from "./ForkModal.svelte";
@@ -72,6 +78,15 @@
   }
 
   setInboxContext({
+    AgentPicker,
+    LoopFactsCard,
+    HandoffPicker,
+    draftFromTimeline,
+    durableDraft: (node, target) =>
+      durableDraft(node, target, {
+        scopeStore: localWorkScope,
+        usable: canUseLocalWorkScope,
+      }),
     get store() {
       return store;
     },

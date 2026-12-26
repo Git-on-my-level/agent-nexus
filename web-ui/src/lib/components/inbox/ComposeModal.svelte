@@ -1,6 +1,5 @@
 <script>
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { durableDraft } from "$lib/actions/durableDraft.js";
   import HostTag from "$lib/components/page/HostTag.svelte";
   import { compactHostLabels, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { presenceOf } from "$lib/inboxThreadModel.js";
@@ -15,7 +14,7 @@
    */
   let { onClose } = $props();
 
-  const { store, actions, openMenu } = inboxContext();
+  const { durableDraft, store, actions, openMenu } = inboxContext();
 
   const multi = store.workspaces.length > 1;
   const saved = store.drafts.__compose ?? {};
