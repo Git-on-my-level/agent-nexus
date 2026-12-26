@@ -72,7 +72,7 @@ func (s *Server) Handle(ctx context.Context, input []byte) ([]byte, error) {
 	if req.JSONRPC != jsonRPCVersion || req.Method == "" {
 		return marshalResponse(response{JSONRPC: jsonRPCVersion, ID: req.ID, Error: rpcError(ErrInvalidRequest, "invalid_request", "invalid JSON-RPC request", nil)})
 	}
-	if req.isNotification() {
+	if !req.HasID {
 		return nil, nil
 	}
 
@@ -114,10 +114,6 @@ func (r *request) UnmarshalJSON(input []byte) error {
 	*r = request(decoded)
 	_, r.HasID = raw["id"]
 	return nil
-}
-
-func (r request) isNotification() bool {
-	return !r.HasID
 }
 
 type response struct {

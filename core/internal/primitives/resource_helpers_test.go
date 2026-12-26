@@ -61,15 +61,11 @@ func TestTypedRefHelpersLifecycleAndConcurrency(t *testing.T) {
 		}
 	}
 
-	provenance, provenanceJSON, err := marshalProvenance(map[string]any{
+	_, provenanceJSON, err := marshalProvenance(map[string]any{
 		"sources": []string{"inferred"},
 	}, "test marshal")
 	if err != nil {
 		t.Fatalf("marshalProvenance: %v", err)
-	}
-	provenance = setProvenanceFieldLabels(provenance, "status", []string{"decision:event-1"})
-	if got := provenance["by_field"].(map[string]any)["status"]; !reflect.DeepEqual(got, []string{"decision:event-1"}) {
-		t.Fatalf("setProvenanceFieldLabels status: %#v", got)
 	}
 	if provenanceJSON == "" {
 		t.Fatal("marshalProvenance returned empty JSON")

@@ -138,7 +138,7 @@ func formatCommandSummary(commandID string, body any) string {
 	case "docs.message", "docs.reply":
 		return messageWriteText(body, "Document")
 	case "docs.messages":
-		return formatDocMessages(body)
+		return formatSubjectMessages(body, "Document")
 	case "docs.comments.list":
 		return formatDocsComments(body)
 	case "docs.comments.create", "docs.comments.reply":
@@ -146,7 +146,7 @@ func formatCommandSummary(commandID string, body any) string {
 	case "topics.message", "topics.reply":
 		return messageWriteText(body, "Topic")
 	case "topics.messages":
-		return formatTopicMessages(body)
+		return formatSubjectMessages(body, "Topic")
 	case "docs.revision.get", "docs.revisions.get":
 		return formatRevisionRecord(extractNestedMap(body, "revision"))
 	case "provenance.walk":
@@ -338,14 +338,6 @@ func textualBody(body []byte) (string, bool) {
 		return "", false
 	}
 	return text, true
-}
-
-func displayID(item map[string]any) string {
-	return displayIDWithMode(item, false)
-}
-
-func displayIDWithMode(item map[string]any, fullID bool) string {
-	return displayCompactIDWithMode(item, fullID)
 }
 
 func displayCompactIDWithMode(item map[string]any, fullID bool) string {

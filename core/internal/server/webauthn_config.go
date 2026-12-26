@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/go-webauthn/webauthn/protocol"
@@ -74,7 +75,7 @@ func (c WebAuthnConfig) resolveOrigin(requestedOrigin string) (string, error) {
 		if requestedOrigin == "" {
 			return "", fmt.Errorf("determine WebAuthn origin from request")
 		}
-		if !containsOrigin(allowedOrigins, requestedOrigin) {
+		if !slices.Contains(allowedOrigins, requestedOrigin) {
 			return "", fmt.Errorf(
 				"browser origin %q is not in configured WebAuthn allowed origins",
 				requestedOrigin,
@@ -155,15 +156,6 @@ func normalizeOrigins(rawOrigins []string) ([]string, error) {
 		origins = append(origins, origin)
 	}
 	return origins, nil
-}
-
-func containsOrigin(origins []string, target string) bool {
-	for _, origin := range origins {
-		if origin == target {
-			return true
-		}
-	}
-	return false
 }
 
 func validateRPIDAgainstHost(rpID string, host string) error {

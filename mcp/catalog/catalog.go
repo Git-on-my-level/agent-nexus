@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -17,11 +19,7 @@ const (
 	ClassificationGatedAdmin               = "gated_admin"
 	ClassificationGatedSensitive           = "gated_sensitive"
 	ClassificationAdapted                  = "adapted"
-	ClassificationUnsupportedInteractive   = "unsupported_interactive"
-	ClassificationUnsupportedStreaming     = "unsupported_streaming"
 	ClassificationUnsupportedBootstrapAuth = "unsupported_bootstrap_auth"
-	ClassificationUnsupportedShellShaped   = "unsupported_shell_shaped"
-	ClassificationUnsupportedOther         = "unsupported_other"
 )
 
 var defaultAllowedClassifications = map[string]bool{
@@ -201,7 +199,7 @@ func Build(registry CommandRegistry, policy Policy, opts BuildOptions) (*Catalog
 }
 
 func DefaultAllowedClassifications() map[string]bool {
-	return copyBoolMap(defaultAllowedClassifications)
+	return maps.Clone(defaultAllowedClassifications)
 }
 
 func HostedDefaultCommandIDs(policy Policy) map[string]bool {
@@ -242,14 +240,14 @@ func (c *Catalog) KnowsToolName(name string) bool {
 }
 
 func toolDescription(command Command) string {
-	switch {
-	case strings.TrimSpace(command.Summary) != "" && strings.TrimSpace(command.Why) != "":
-		return strings.TrimSpace(command.Summary) + ". " + strings.TrimSpace(command.Why)
-	case strings.TrimSpace(command.Summary) != "":
-		return strings.TrimSpace(command.Summary)
-	default:
+	summary := strings.TrimSpace(command.Summary)
+	if summary == "" {
 		return command.CommandID
 	}
+	if why := strings.TrimSpace(command.Why); why != "" {
+		return summary + ". " + why
+	}
+	return summary
 }
 
 func inputSchema(command Command) map[string]any {
@@ -405,14 +403,6 @@ func riskClass(classification string) string {
 	}
 }
 
-func copyBoolMap(in map[string]bool) map[string]bool {
-	out := make(map[string]bool, len(in))
-	for key, value := range in {
-		out[key] = value
-	}
-	return out
-}
-
 // SupportsIdempotencyKey describes the request-key contract, not a promise of
 // exactly-once source execution. Versioned/receipt mutations use their own CAS.
 func SupportsIdempotencyKey(id, method string) bool {
@@ -448,13 +438,7 @@ func addBodyField(schema map[string]any, path []string, field map[string]any, re
 	key := path[0]
 	if required {
 		keys, _ := schema["required"].([]string)
-		found := false
-		for _, existing := range keys {
-			if existing == key {
-				found = true
-			}
-		}
-		if !found {
+		if !slices.Contains(keys, key) {
 			schema["required"] = append(keys, key)
 		}
 	}

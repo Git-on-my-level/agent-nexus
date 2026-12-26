@@ -276,7 +276,11 @@ func (e *WorkspaceExecutor) CallTool(ctx context.Context, req protocol.ToolCallR
 			}
 		}
 	}
-	result := redactToolResult(req.Tool.Metadata.CommandID, parsed)
+	switch strings.TrimSpace(req.Tool.Metadata.CommandID) {
+	case "secrets.reveal", "secrets.reveal-batch":
+		parsed = redactSecretValueKeys(parsed)
+	}
+	result := redaction.Value(parsed)
 	return protocol.ToolCallResult{
 		CommandID:  req.Tool.Metadata.CommandID,
 		Status:     "ok",
@@ -284,22 +288,6 @@ func (e *WorkspaceExecutor) CallTool(ctx context.Context, req protocol.ToolCallR
 		Pagination: paginationFrom(result),
 		Warnings:   warnings,
 	}, nil
-}
-
-func redactToolResult(commandID string, parsed any) any {
-	if isSecretRevealCommand(commandID) {
-		return redaction.Value(redactSecretValueKeys(parsed))
-	}
-	return redaction.Value(parsed)
-}
-
-func isSecretRevealCommand(commandID string) bool {
-	switch strings.TrimSpace(commandID) {
-	case "secrets.reveal", "secrets.reveal-batch":
-		return true
-	default:
-		return false
-	}
 }
 
 func redactSecretValueKeys(value any) any {

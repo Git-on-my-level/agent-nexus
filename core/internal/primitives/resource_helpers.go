@@ -527,23 +527,6 @@ func marshalProvenance(raw any, operation string) (map[string]any, string, error
 	return provenance, string(provenanceJSON), nil
 }
 
-func setProvenanceFieldLabels(provenance map[string]any, field string, labels []string) map[string]any {
-	if len(labels) == 0 {
-		return provenance
-	}
-	if provenance == nil {
-		provenance = map[string]any{}
-	}
-
-	byField := map[string]any{}
-	if rawByField, ok := provenance["by_field"].(map[string]any); ok {
-		byField = cloneMap(rawByField)
-	}
-	byField[strings.TrimSpace(field)] = labels
-	provenance["by_field"] = byField
-	return provenance
-}
-
 func inferredProvenanceJSON() string {
 	return `{"sources":["inferred"]}`
 }

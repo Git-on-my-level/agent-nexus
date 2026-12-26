@@ -1,22 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  closeConfirmModal,
   emptyConfirmModal,
   emptyMessageEventConfirmModal,
   emptyTimelineConfirmModal,
-  openConfirmModal,
 } from "../../src/lib/confirmModal.js";
 
 describe("confirmModal helpers", () => {
-  it("emptyConfirmModal matches closeConfirmModal cleared shape", () => {
-    const opened = openConfirmModal(emptyConfirmModal(), {
-      open: true,
-      action: "trash",
-      entityId: "x",
-      bulkIds: ["a"],
+  it("emptyConfirmModal returns cleared shape", () => {
+    expect(emptyConfirmModal()).toEqual({
+      open: false,
+      action: "",
+      entityId: "",
+      bulkIds: null,
     });
-    expect(closeConfirmModal(opened)).toEqual(emptyConfirmModal());
   });
 
   it("emptyTimelineConfirmModal carries event fields", () => {

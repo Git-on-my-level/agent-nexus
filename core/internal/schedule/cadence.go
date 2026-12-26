@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const (
@@ -18,8 +17,6 @@ const (
 	CanonicalWeeklyCron  = "0 9 * * 1"
 	CanonicalMonthlyCron = "0 9 1 * *"
 )
-
-const cronPreviousRunLookback = 6 * 366 * 24 * time.Hour
 
 type parsedCron struct {
 	minute cronField
@@ -68,86 +65,6 @@ func ValidateCadence(value string) error {
 		return fmt.Errorf("must be \"reactive\", a legacy preset (daily/weekly/monthly/custom), or a valid 5-field cron expression")
 	}
 	return nil
-}
-
-func CadencePreset(value string) string {
-	normalized := NormalizeCadence(value)
-	switch normalized {
-	case "", CadenceReactive:
-		return CadenceReactive
-	case CadenceDaily, CanonicalDailyCron:
-		return CadenceDaily
-	case CadenceWeekly, CanonicalWeeklyCron:
-		return CadenceWeekly
-	case CadenceMonthly, CanonicalMonthlyCron:
-		return CadenceMonthly
-	case CadenceCustom:
-		return CadenceCustom
-	default:
-		if IsCronCadence(normalized) {
-			return CadenceCustom
-		}
-		return ""
-	}
-}
-
-func CadenceMatchesFilter(threadCadence string, filterCadence string) bool {
-	filter := NormalizeCadence(filterCadence)
-	if filter == "" {
-		return true
-	}
-
-	threadValue := NormalizeCadence(threadCadence)
-
-	if filter == CadenceCustom {
-		return CadencePreset(threadValue) == CadenceCustom
-	}
-
-	if IsCronCadence(filter) {
-		if threadValue == filter {
-			return true
-		}
-		filterPreset := CadencePreset(filter)
-		if filterPreset == CadenceCustom {
-			return false
-		}
-		return CadencePreset(threadValue) == filterPreset
-	}
-
-	filterPreset := CadencePreset(filter)
-	if filterPreset == "" {
-		return false
-	}
-
-	return CadencePreset(threadValue) == filterPreset
-}
-
-func PreviousCronRun(value string, now time.Time) (time.Time, bool) {
-	cadence := NormalizeCadence(value)
-	if !IsCronCadence(cadence) {
-		return time.Time{}, false
-	}
-
-	parsed, err := parseCronExpression(cadence)
-	if err != nil {
-		return time.Time{}, false
-	}
-
-	nowUTC := now.UTC()
-	candidate := nowUTC.Truncate(time.Minute)
-	if !candidate.Before(nowUTC) {
-		candidate = candidate.Add(-time.Minute)
-	}
-
-	earliest := candidate.Add(-cronPreviousRunLookback)
-	for !candidate.Before(earliest) {
-		if parsed.matches(candidate) {
-			return candidate, true
-		}
-		candidate = candidate.Add(-time.Minute)
-	}
-
-	return time.Time{}, false
 }
 
 func parseCronExpression(expr string) (*parsedCron, error) {
@@ -277,23 +194,4 @@ func parseCronField(field string, minValue int, maxValue int, mapSevenToZero boo
 	}
 
 	return result, nil
-}
-
-func (c *parsedCron) matches(ts time.Time) bool {
-	domMatches := c.dom.matches(ts.Day())
-	dowMatches := c.dow.matches(int(ts.Weekday()))
-	dayMatches := domMatches && dowMatches
-	if !c.dom.wildcard && !c.dow.wildcard {
-		dayMatches = domMatches || dowMatches
-	}
-
-	return c.minute.matches(ts.Minute()) &&
-		c.hour.matches(ts.Hour()) &&
-		c.month.matches(int(ts.Month())) &&
-		dayMatches
-}
-
-func (f cronField) matches(value int) bool {
-	_, ok := f.allowed[value]
-	return ok
 }

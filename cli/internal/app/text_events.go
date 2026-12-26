@@ -105,5 +105,5 @@ func displayEventID(item map[string]any, fullID bool) string {
 	if fullID && id != "" {
 		return id
 	}
-	return displayID(item)
+	return displayCompactIDWithMode(item, false)
 }

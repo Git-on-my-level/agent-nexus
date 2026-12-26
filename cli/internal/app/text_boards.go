@@ -256,10 +256,6 @@ func formatBoardCardsList(body any) string {
 	return strings.Join(lines, "\n")
 }
 
-func renderBoardCardListItem(card map[string]any) string {
-	return renderBoardCardListItemWithMode(card, false)
-}
-
 func renderBoardCardListItemWithMode(card map[string]any, fullID bool) string {
 	threadID := threadRefFromCard(card)
 	columnKey := anyString(card["column_key"])
@@ -321,8 +317,7 @@ func formatBoardCardGetResult(body any) string {
 	if card == nil {
 		return formatPrettyBody(body)
 	}
-	lines := []string{"Board card:"}
-	lines = append(lines, renderBoardCardListItem(card))
+	lines := []string{"Board card:", renderBoardCardListItemWithMode(card, false)}
 	return strings.Join(lines, "\n")
 }
 
