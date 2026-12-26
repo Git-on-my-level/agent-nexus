@@ -147,10 +147,6 @@ export function effectLabel(matcher) {
 /** Shadow until a person turns it on. */
 export const isShadow = (matcher) => text(matcher?.mode || "shadow") !== "live";
 
-/** Effects that act without the reader. Only a person can confirm them. */
-export const actsForYou = (matcher) =>
-  ["tell", "answer"].includes(text(matcher?.effect));
-
 /**
  * Whether the workspace policy lets this matcher go live, and why not. Core
  * refuses a live tell unless `rulings.auto_resolve` is tell or

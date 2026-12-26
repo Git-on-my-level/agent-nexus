@@ -15,10 +15,7 @@ import (
 	"agent-nexus-cli/internal/registry"
 )
 
-const (
-	maxRootHelpBytes = 2048
-	maxLeafHelpBytes = 1500
-)
+const maxLeafHelpBytes = 1500
 
 // renderHelp prints help and never runs the command. JSON is written only when
 // it was requested; jsonErrors selects the format of an unknown-topic error.

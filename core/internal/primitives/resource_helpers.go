@@ -14,13 +14,11 @@ import (
 )
 
 const (
-	refEdgeTypeRef                  = "ref"
-	refEdgeTypeBoardCard            = "board_card"
-	refEdgeTypeBoardPrimaryDocument = "primary_document"
-	refEdgeTypeBoardPinnedRef       = "pinned_ref"
-	refEdgeTypeCardParentThread     = "parent_thread"
-	refEdgeTypeCardPinnedDocument   = "pinned_document"
-	refEdgeTypeDocumentThread       = "thread"
+	refEdgeTypeRef                = "ref"
+	refEdgeTypeBoardCard          = "board_card"
+	refEdgeTypeCardParentThread   = "parent_thread"
+	refEdgeTypeCardPinnedDocument = "pinned_document"
+	refEdgeTypeDocumentThread     = "thread"
 )
 
 type refEdgeTarget struct {

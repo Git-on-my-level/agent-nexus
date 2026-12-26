@@ -2,13 +2,6 @@ package app
 
 import "strings"
 
-type cliEnvironmentVariable struct {
-	Name      string
-	Overrides string
-	Summary   string
-	Example   string
-}
-
 func envDocText() string {
 	return strings.TrimSpace(`ANX environment variables
 

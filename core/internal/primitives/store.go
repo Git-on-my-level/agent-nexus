@@ -34,8 +34,6 @@ var ErrNotArchived = errors.New("entity is not archived")
 
 var ErrAlreadyTrashed = errors.New("entity is trashed")
 
-var ErrArtifactInUse = errors.New("artifact is referenced by document revisions")
-
 var ErrOwnedArtifactLifecycle = errors.New("artifact lifecycle is owned by its parent resource")
 
 var ErrInvalidArtifactID = errors.New("invalid artifact id")

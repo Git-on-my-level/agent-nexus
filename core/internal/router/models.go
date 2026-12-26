@@ -18,7 +18,6 @@ const (
 	MessagePostedEvent = "message_posted"
 )
 
-type WorkspaceBinding = auth.AgentRegistrationWorkspaceBinding
 type AgentRegistration = auth.AgentRegistration
 
 type AgentBridgeCheckin struct {

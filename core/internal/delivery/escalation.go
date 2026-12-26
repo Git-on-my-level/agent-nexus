@@ -31,12 +31,8 @@ const (
 	digestReadableCap = 50
 	digestPage        = 50
 	digestScanHardCap = 500
-	// deadlinePage is the primary-key page while walking the open-ask ledger.
-	// The walk continues until the ledger is exhausted, so unreadable rows
-	// cannot fill the page and hide a later readable ask from a count.
-	deadlinePage    = 500
-	EscalationPush  = "push"
-	EscalationQueue = "digest"
+	EscalationPush    = "push"
+	EscalationQueue   = "digest"
 )
 
 // ResolveBy resolves the review_by grammar (UTC date, zoned timestamp or a

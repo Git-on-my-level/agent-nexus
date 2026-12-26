@@ -182,53 +182,6 @@ func BoardCardIsOpenWorkItem(columnKey, resolution string) bool {
 	return res != "done"
 }
 
-func boardCardRowCountsAsOpenWorkItem(card boardCardRow) bool {
-	if card.TrashedAt.Valid && strings.TrimSpace(card.TrashedAt.String) != "" {
-		return false
-	}
-	if card.ArchivedAt.Valid && strings.TrimSpace(card.ArchivedAt.String) != "" {
-		return false
-	}
-	res := ""
-	if card.Resolution.Valid {
-		res = card.Resolution.String
-	}
-	return BoardCardIsOpenWorkItem(card.ColumnKey, res)
-}
-
-func boardCardRowRiskState(card boardCardRow, now time.Time, riskHorizon time.Duration) string {
-	if !boardCardRowCountsAsOpenWorkItem(card) {
-		return ""
-	}
-	if strings.TrimSpace(card.ColumnKey) == "blocked" {
-		if dueAt, ok := parseBoardCardRowDueAt(card); ok && !dueAt.After(now.Add(riskHorizon)) && dueAt.Before(now) {
-			return "overdue"
-		}
-		return "blocked"
-	}
-	dueAt, ok := parseBoardCardRowDueAt(card)
-	if !ok || dueAt.After(now.Add(riskHorizon)) {
-		return ""
-	}
-	if dueAt.Before(now) {
-		return "overdue"
-	}
-	return "due_soon"
-}
-
-func parseBoardCardRowDueAt(card boardCardRow) (time.Time, bool) {
-	if !card.DueAt.Valid || strings.TrimSpace(card.DueAt.String) == "" {
-		return time.Time{}, false
-	}
-	if parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(card.DueAt.String)); err == nil {
-		return parsed, true
-	}
-	if parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(card.DueAt.String)); err == nil {
-		return parsed, true
-	}
-	return time.Time{}, false
-}
-
 func maxRFC3339Timestamp(values ...string) string {
 	var best time.Time
 	bestSet := false

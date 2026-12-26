@@ -347,13 +347,6 @@ export function rowStatus(row, now = Date.now()) {
   }
 }
 
-/** "21 children", "1 child", "No children". */
-export function childrenCount(row) {
-  const total = row.rollup?.total ?? 0;
-  if (!total) return "No children";
-  return `${total} ${total === 1 ? "child" : "children"}`;
-}
-
 /** The quiet badge beside a title: "7 sub-tasks", or "" with none. */
 export function subtaskBadge(row) {
   const total = Math.max(0, row.rollup?.total ?? 0);
