@@ -242,10 +242,10 @@ Hand-written files over the 800-line ratchet (scripts/check-file-sizes.py keeps 
 | 926   | web-ui/scripts/qa-capture.mjs                              |
 | 909   | cli/internal/app/host_bridge_install.go                    |
 | 908   | core/internal/primitives/watch_trends.go                   |
-| 887   | web-ui/src/lib/visualReports.js                            |
 | 884   | web-ui/src/lib/workSummary.js                              |
 | 854   | cli/internal/app/skills_sync.go                            |
 | 829   | core/internal/primitives/card_leases.go                    |
 | 823   | web-ui/src/lib/components/reports/LiveReportPanel.svelte   |
 | 822   | web-ui/src/lib/components/onboarding/SpotlightTour.svelte  |
+| 804   | web-ui/src/lib/visualReports.js                            |
 | 802   | web-ui/src/lib/components/reports/VisualReportPanel.svelte |

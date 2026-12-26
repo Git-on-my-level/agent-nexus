@@ -68,6 +68,15 @@ func jsPrefix(content []byte, units int) []byte {
 // Validate parses raw document content using the same recognition behavior as
 // parseVisualReport, then validates the report's bounded schema.
 func Validate(content []byte) Result {
+	return validate(content, false)
+}
+
+// ValidateSnapshot accepts only data panels and named Shared Context views.
+func ValidateSnapshot(raw []byte) Result {
+	return validate(raw, true)
+}
+
+func validate(content []byte, snapshot bool) Result {
 	looksLike := bytes.HasPrefix(bytes.TrimLeftFunc(content, jsWhitespace), []byte("{")) && reportKindPattern.Match(jsPrefix(content, MaxBytes))
 	if len(content) > MaxBytes {
 		if looksLike {
@@ -91,7 +100,7 @@ func Validate(content []byte) Result {
 		return Result{Errors: []string{}}
 	}
 	v := validator{}
-	v.report(root)
+	v.report(root, snapshot)
 	return Result{Recognized: true, Valid: len(v.errors) == 0, Errors: v.errors, Report: report}
 }
 
@@ -362,7 +371,7 @@ func numeric(value any) (float64, bool) {
 	return n, ok && !math.IsNaN(n) && !math.IsInf(n, 0)
 }
 
-func (v *validator) report(r map[string]any) {
+func (v *validator) report(r map[string]any, snapshot bool) {
 	root, ok := object(r, "report", reportShape, v.add)
 	if !ok {
 		return
@@ -470,7 +479,11 @@ func (v *validator) report(r map[string]any) {
 		v.text(item["title"], p+".title", 200, false)
 		v.text(item["author"], p+".author", 200, false)
 		v.review(item, p, root["generated_at"])
-		v.enum(item["type"], p+".type", panelTypes...)
+		if snapshot {
+			v.enum(item["type"], p+".type", snapshotTypes...)
+		} else {
+			v.enum(item["type"], p+".type", panelTypes...)
+		}
 		v.enum(item["provenance"], p+".provenance", panelShape.values("provenance")...)
 		v.enum(item["freshness"], p+".freshness", panelShape.values("freshness")...)
 		v.timestamp(item["observed_at"], p+".observed_at", true)
@@ -491,13 +504,24 @@ func (v *validator) report(r map[string]any) {
 				v.add(p+".source_ids", "verified panels require evidence sources")
 			}
 		}
-		if _, bound := item["source"]; bound {
-			v.seriesBinding(item, p, panelSources, reference)
-		} else {
-			if _, exists := item["fallback"]; exists {
-				v.add(p+".fallback", "requires a series source")
+		source, bound := item["source"]
+		if bound {
+			m, _ := source.(map[string]any)
+			if _, ctx := m["ctx"]; ctx || snapshot {
+				v.ctxBinding(item, p)
+			} else {
+				v.seriesBinding(item, p)
 			}
+		}
+		_, fallback := item["fallback"]
+		data, objectData := item["data"].(map[string]any)
+		if !bound && !(snapshot && fallback && objectData && len(data) == 0) {
 			v.panelData(item, p, panelSources, reference)
+		}
+		if bound || (snapshot && fallback) {
+			v.bindingData(item, p, panelSources, reference)
+		} else if fallback {
+			v.add(p+".fallback", "requires a source")
 		}
 	}
 }

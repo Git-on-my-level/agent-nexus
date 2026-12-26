@@ -13,7 +13,7 @@ func (s *scope) Put(ctx context.Context, d DashboardSnapshot) error {
 	if !s.agent() {
 		return Forbidden
 	}
-	if !slug.MatchString(d.Slug) || len(d.Report) > 128<<10 || !visualreport.Validate(d.Report).Valid {
+	if !slug.MatchString(d.Slug) || len(d.Report) > 128<<10 || !visualreport.ValidateSnapshot(d.Report).Valid {
 		return Invalid
 	}
 	return checked(s.db.ExecContext(ctx, `INSERT INTO desk_dashboards VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id,slug) DO UPDATE SET generation=excluded.generation,valid_until=excluded.valid_until,observed_at=excluded.observed_at,report=excluded.report WHERE excluded.generation>generation`, s.w, d.Slug, d.Generation, d.ValidUntil.Format(time.RFC3339Nano), d.ObservedAt.Format(time.RFC3339Nano), []byte(d.Report)))

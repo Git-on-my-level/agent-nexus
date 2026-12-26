@@ -25,7 +25,7 @@
   "web-ui/src/lib/mutationOutbox.js": 1152,
   "web-ui/src/lib/server/authSession.js": 1251,
   "web-ui/src/lib/visualReportCharts.js": 1074,
-  "web-ui/src/lib/visualReports.js": 887,
+  "web-ui/src/lib/visualReports.js": 804,
   "web-ui/src/lib/workSummary.js": 884,
   "web-ui/src/routes/+layout.svelte": 1347,
   "web-ui/tests/fixtures/devWorkspaceFixtures.js": 2838

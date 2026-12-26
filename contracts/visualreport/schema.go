@@ -42,10 +42,11 @@ var (
 			"data":        "the panel type's data object; live panels may name it query instead",
 			"source_ids":  "ids from report sources; verified panels need at least one",
 			"observed_at": "timestamp or null; current and stale freshness need a timestamp",
-			"source":      "series binding for series-bindable types; data must then be {}",
+			"source":      "series or named Shared Context view binding; data must then be {}",
 			"review_by":   "UTC date, zoned timestamp or duration such as 7d; required with authored_at on authored panels",
 		},
 	}
+	ctxShape          = Shape{Required: []string{"circle", "view"}, Notes: map[string]string{"circle": "lowercase circle path", "view": "plain lowercase view identifier"}}
 	seriesSourceShape = Shape{Required: []string{"series"}, Optional: []string{"labels", "range", "agg"}, Enums: map[string][]string{"agg": {"last", "avg", "sum", "min", "max", "count"}}, Notes: map[string]string{"series": "series name", "range": "duration such as 30d", "labels": "at most 8 label filters"}}
 	fallbackShape     = Shape{Required: []string{"as_of", "data"}, Notes: map[string]string{"data": "a static snapshot in the panel type's data shape"}}
 )
@@ -217,7 +218,8 @@ type PanelSchema struct {
 func DocumentShapes() map[string]Shape {
 	shapes := map[string]Shape{
 		"report": reportShape, "projects[]": projectShape, "sources[]": sourceShape,
-		"panels[]": withEnum(panelShape, "type", panelTypes), "panels[].source": seriesSourceShape, "panels[].fallback": fallbackShape,
+		"panels[]": withEnum(panelShape, "type", panelTypes), "panels[].source": {Optional: []string{"ctx", "series", "labels", "range", "agg"}, Enums: seriesSourceShape.Enums, Notes: seriesSourceShape.Notes},
+		"panels[].source.ctx": ctxShape, "panels[].fallback": fallbackShape,
 		"layout tabs.items[]": layoutTabItem,
 	}
 	for _, typ := range layoutNodeTypes {
@@ -256,7 +258,7 @@ func DescribePanel(typ string) (PanelSchema, bool) {
 		schema.Notes = append(schema.Notes, "Series types: "+strings.Join(chartTypes, ", ")+". Each is described at data.option.series[type=<type>]. Graph, sankey, treemap and heatmap need a single series; pie cannot share a plot.")
 	}
 	if schema.SeriesBindable {
-		schema.Notes = append(schema.Notes, "May bind a source series instead: set source, data {}, and an optional fallback {as_of, data} in this data shape.")
+		schema.Notes = append(schema.Notes, "May bind source.series or source.ctx instead: set source, data {}, and an optional fallback {as_of, data} in this data shape.")
 	}
 	return schema, true
 }
