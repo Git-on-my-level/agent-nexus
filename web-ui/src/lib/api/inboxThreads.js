@@ -11,13 +11,6 @@
  * key before sending and reuses it on retry, so a resend is idempotent.
  */
 
-export const MAILBOXES = /** @type {const} */ ([
-  "inbox",
-  "waiting",
-  "snoozed",
-  "done",
-]);
-
 export class InboxApiError extends Error {
   /**
    * @param {string} message

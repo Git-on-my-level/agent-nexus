@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -149,9 +150,17 @@ func readEnrollment(row *sql.Row, admin bool) (HostEnrollment, error) {
 	if err != nil {
 		return e, err
 	}
-	json.Unmarshal([]byte(adapters), &e.DiscoveredAdapters)
+	if strings.TrimSpace(adapters) != "" {
+		if err := json.Unmarshal([]byte(adapters), &e.DiscoveredAdapters); err != nil {
+			return HostEnrollment{}, fmt.Errorf("decode host enrollment adapters: %w", err)
+		}
+	}
 	var proofs []AdoptionProof
-	json.Unmarshal([]byte(adoptions), &proofs)
+	if strings.TrimSpace(adoptions) != "" {
+		if err := json.Unmarshal([]byte(adoptions), &proofs); err != nil {
+			return HostEnrollment{}, fmt.Errorf("decode host enrollment adoptions: %w", err)
+		}
+	}
 	e.AdoptionNames = []string{}
 	for _, p := range proofs {
 		e.AdoptionNames = append(e.AdoptionNames, p.AgentName)

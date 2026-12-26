@@ -254,3 +254,72 @@ func assertErrorCode(t *testing.T, resp map[string]any, want string) {
 		t.Fatalf("error code = %#v, want %q; response=%#v", data["code"], want, resp)
 	}
 }
+
+func TestToolsCallTopLevelEnvelopeValidation(t *testing.T) {
+	cat, err := catalog.Build(catalog.CommandRegistry{Commands: []catalog.Command{
+		{CommandID: "cards.get", Group: "cards", Method: "GET", Path: "/cards/{card_id}", PathParams: []string{"card_id"}},
+		{CommandID: "work.create", Group: "work", Method: "POST", Path: "/work", InputMode: "json-body"},
+	}}, catalog.Policy{
+		ValidClassifications: []string{catalog.ClassificationExposedRead, catalog.ClassificationExposedWrite},
+		Commands: map[string]catalog.PolicyEntry{
+			"cards.get":   {Classification: catalog.ClassificationExposedRead},
+			"work.create": {Classification: catalog.ClassificationExposedWrite},
+		},
+	}, catalog.BuildOptions{})
+	if err != nil {
+		t.Fatalf("catalog.Build() error = %v", err)
+	}
+
+	var got ToolCallRequest
+	server := NewServer(cat, executorFunc(func(_ context.Context, req ToolCallRequest) (ToolCallResult, error) {
+		got = req
+		return ToolCallResult{Result: map[string]any{"work": map[string]any{"ref": "card:top"}}}, nil
+	}), Options{})
+
+	resp := handleJSON(t, server, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      101,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "anx_work_create",
+			"arguments": map[string]any{
+				"top_level": true,
+				"body":      map[string]any{"title": "Top level initiative"},
+			},
+		},
+	})
+	if resp["error"] != nil {
+		t.Fatalf("unexpected error for create tool with boolean top_level: %#v", resp["error"])
+	}
+	if got.Tool.Metadata.CommandID != "work.create" || got.Arguments["top_level"] != true {
+		t.Fatalf("executor did not receive top_level=true: %#v", got)
+	}
+
+	resp = handleJSON(t, server, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      102,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "anx_work_create",
+			"arguments": map[string]any{
+				"top_level": "yes",
+				"body":      map[string]any{"title": "Bad type"},
+			},
+		},
+	})
+	assertErrorCode(t, resp, "invalid_arguments")
+
+	resp = handleJSON(t, server, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      103,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "anx_cards_get",
+			"arguments": map[string]any{
+				"path":      map[string]any{"card_id": "card-1"},
+				"top_level": true,
+			},
+		},
+	})
+	assertErrorCode(t, resp, "invalid_arguments")
+}

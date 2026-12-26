@@ -71,6 +71,7 @@ func (w *JSONLWriter) Write(entry Entry) error {
 }
 
 type LimitedBuffer struct {
+	mu        sync.Mutex
 	limit     int64
 	buf       bytes.Buffer
 	truncated bool
@@ -81,36 +82,42 @@ func NewLimitedBuffer(limit int64) *LimitedBuffer {
 }
 
 func (b *LimitedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	origLen := len(p)
 	if b.limit <= 0 {
-		if len(p) > 0 {
+		if origLen > 0 {
 			b.truncated = true
 		}
-		return len(p), nil
+		return origLen, nil
 	}
 	if int64(b.buf.Len()) >= b.limit {
-		if len(p) > 0 {
+		if origLen > 0 {
 			b.truncated = true
 		}
-		return len(p), nil
+		return origLen, nil
 	}
 
 	remaining := int(b.limit - int64(b.buf.Len()))
 	if remaining <= 0 {
-		b.truncated = b.truncated || len(p) > 0
-		return len(p), nil
+		b.truncated = b.truncated || origLen > 0
+		return origLen, nil
 	}
-	if len(p) > remaining {
+	if origLen > remaining {
 		b.truncated = true
 		p = p[:remaining]
 	}
 	_, _ = b.buf.Write(p)
-	return len(p), nil
+	return origLen, nil
 }
 
 func (b *LimitedBuffer) Bytes() []byte {
 	if b == nil {
 		return nil
 	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return append([]byte(nil), b.buf.Bytes()...)
 }
 
@@ -118,6 +125,8 @@ func (b *LimitedBuffer) Truncated() bool {
 	if b == nil {
 		return false
 	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return b.truncated
 }
 

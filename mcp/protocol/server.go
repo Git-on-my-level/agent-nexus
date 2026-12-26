@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strconv"
 
 	"github.com/Git-on-my-level/agent-nexus/mcp/catalog"
@@ -230,7 +229,7 @@ func (s *Server) handleToolsCall(ctx context.Context, req request) ([]byte, erro
 	if params.Arguments == nil {
 		params.Arguments = map[string]any{}
 	}
-	if err := validateEnvelope(params.Arguments); err != nil {
+	if err := validateEnvelope(tool, params.Arguments); err != nil {
 		return marshalResponse(response{JSONRPC: jsonRPCVersion, ID: req.ID, Error: rpcError(ErrInvalidParams, "invalid_arguments", err.Error(), nil)})
 	}
 
@@ -273,8 +272,13 @@ func (s *Server) handleToolsCall(ctx context.Context, req request) ([]byte, erro
 	return marshalResponse(response{JSONRPC: jsonRPCVersion, ID: req.ID, Result: mcpResult})
 }
 
-func validateEnvelope(args map[string]any) error {
+func validateEnvelope(tool catalog.Tool, args map[string]any) error {
 	allowed := map[string]bool{"path": true, "query": true, "body": true, "idempotency_key": true}
+	if props, ok := tool.InputSchema["properties"].(map[string]any); ok {
+		if _, hasTopLevel := props["top_level"]; hasTopLevel {
+			allowed["top_level"] = true
+		}
+	}
 	for key := range args {
 		if !allowed[key] {
 			return fmt.Errorf("unknown top-level argument key %q", key)
@@ -298,6 +302,11 @@ func validateEnvelope(args map[string]any) error {
 	if v, ok := args["idempotency_key"]; ok {
 		if _, ok := v.(string); !ok {
 			return errors.New("idempotency_key must be a string")
+		}
+	}
+	if v, ok := args["top_level"]; ok {
+		if _, ok := v.(bool); !ok {
+			return errors.New("top_level must be a boolean")
 		}
 	}
 	return nil
@@ -340,14 +349,4 @@ func (e ToolError) Error() string {
 
 func marshalResponse(resp response) ([]byte, error) {
 	return json.Marshal(resp)
-}
-
-func SortedToolNames(cat *catalog.Catalog) []string {
-	tools := cat.Tools()
-	names := make([]string, 0, len(tools))
-	for _, tool := range tools {
-		names = append(names, tool.Name)
-	}
-	sort.Strings(names)
-	return names
 }

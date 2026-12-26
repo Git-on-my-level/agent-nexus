@@ -114,6 +114,7 @@ export function watchWorkspaceInbox(store, coreClient) {
   }
   entry.count += 1;
   return () => {
+    if (watchers.get(store) !== entry) return;
     entry.count -= 1;
     if (entry.count > 0) return;
     for (const stop of entry.stops) stop();
@@ -121,8 +122,37 @@ export function watchWorkspaceInbox(store, coreClient) {
   };
 }
 
-/** Forget every store (sign-out or a principal switch). */
-export function resetWorkspaceInboxes() {
+/**
+ * Forget cached inbox stores (all on full reset, or only the matching
+ * `{ organizationSlug, workspaceSlug }` when a single workspace's session
+ * changes so other open workspaces keep their live stores and watchers).
+ * @param {{ organizationSlug?: string, workspaceSlug?: string } | null} [filter]
+ */
+export function resetWorkspaceInboxes(filter = null) {
+  if (
+    filter &&
+    (filter.organizationSlug != null || filter.workspaceSlug != null)
+  ) {
+    const targetOrg = String(filter.organizationSlug ?? "").trim();
+    const targetWs = String(filter.workspaceSlug ?? "").trim();
+    for (const [scope, store] of Array.from(stores.entries())) {
+      const { organization, workspace } = parseScope(scope);
+      if (organization !== targetOrg || workspace !== targetWs) continue;
+      const entry = watchers.get(store);
+      if (entry) {
+        for (const stop of entry.stops) stop();
+        watchers.delete(store);
+      }
+      store.dispose();
+      forgetOwners(store);
+      stores.delete(scope);
+    }
+    return;
+  }
+  for (const entry of watchers.values()) {
+    for (const stop of entry.stops) stop();
+  }
+  watchers.clear();
   for (const store of stores.values()) store.dispose();
   stores.clear();
   forgetOwners();
