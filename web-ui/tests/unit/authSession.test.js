@@ -13,6 +13,11 @@ import {
   logoutAuthSession,
   sessionEndedByAccountStatus,
 } from "../../src/lib/authSession.js";
+import {
+  recallOwner,
+  rememberOwner,
+} from "../../src/lib/inboxComposerGuard.js";
+import { workspaceInboxStore } from "../../src/lib/workspaceInbox.js";
 import { WORKSPACE_HEADER } from "../../src/lib/workspacePaths.js";
 import { setCurrentWorkspaceSlug } from "../../src/lib/workspaceContext.js";
 import {
@@ -577,5 +582,38 @@ describe("authSession", () => {
     expect(calls[0].method).toBe("DELETE");
     expect(calls[0].headers.get(WORKSPACE_HEADER)).toBe("alpha");
     expect(isAuthenticated("alpha")).toBe(false);
+  });
+
+  it("resets cached workspace inbox stores and composer owner memory on sign-out and principal switch", () => {
+    const scope = JSON.stringify(["local", "alpha", "agent-1", "actor-1"]);
+    const firstStore = workspaceInboxStore({ scope, label: "alpha" });
+    rememberOwner(firstStore, "alpha/thread-1", "actor-owner-1", {
+      actor_id: "actor-owner-1",
+    });
+    expect(recallOwner(firstStore, "alpha/thread-1").owner).toBe(
+      "actor-owner-1",
+    );
+
+    clearAuthSession("alpha");
+
+    const afterSignOut = workspaceInboxStore({ scope, label: "alpha" });
+    expect(afterSignOut).not.toBe(firstStore);
+    expect(recallOwner(firstStore, "alpha/thread-1").owner).toBe("");
+
+    completeAuthSession(
+      { agent_id: "agent-1", actor_id: "actor-1", username: "user-1" },
+      "alpha",
+    );
+    rememberOwner(afterSignOut, "alpha/thread-2", "actor-owner-2", {
+      actor_id: "actor-owner-2",
+    });
+    completeAuthSession(
+      { agent_id: "agent-2", actor_id: "actor-2", username: "user-2" },
+      "alpha",
+    );
+
+    const afterSwitch = workspaceInboxStore({ scope, label: "alpha" });
+    expect(afterSwitch).not.toBe(afterSignOut);
+    expect(recallOwner(afterSignOut, "alpha/thread-2").owner).toBe("");
   });
 });

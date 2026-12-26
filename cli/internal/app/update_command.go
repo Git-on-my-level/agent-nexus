@@ -170,6 +170,7 @@ func resolveLatestReleaseTag(ctx context.Context, timeout time.Duration) (string
 			return normalizeReleaseTag(release.Tag), nil
 		}
 		status := resp.StatusCode
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 		_ = resp.Body.Close()
 		if status != http.StatusForbidden && status != http.StatusTooManyRequests {
 			return "", updateHTTPStatusError{status: status}
@@ -188,13 +189,15 @@ func resolveLatestReleaseTag(ctx context.Context, timeout time.Duration) (string
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		_ = resp.Body.Close()
+	}()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", updateHTTPStatusError{status: resp.StatusCode}
 	}
 	// The final path must be a release tag on the same origin.
-	base, _ := http.NewRequest(http.MethodGet, entry, nil)
-	prefix := strings.TrimSuffix(base.URL.Path, "latest") + "tag/"
+	prefix := strings.TrimSuffix(req.URL.Path, "latest") + "tag/"
 	if !strings.HasPrefix(resp.Request.URL.Path, prefix) {
 		return "", errnorm.New(errnorm.KindRemote, "invalid_response", "latest release page did not resolve a version tag")
 	}

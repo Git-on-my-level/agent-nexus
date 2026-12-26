@@ -168,10 +168,6 @@ func Build(registry CommandRegistry, policy Policy, opts BuildOptions) (*Catalog
 			continue
 		}
 
-		if existing, ok := toolsByName[name]; ok {
-			return nil, fmt.Errorf("tool name collision %q for %s and %s", name, existing.Metadata.CommandID, command.CommandID)
-		}
-
 		tool := Tool{
 			Name:         name,
 			Description:  toolDescription(command),

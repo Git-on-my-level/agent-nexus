@@ -24,6 +24,7 @@ import {
 } from "./localWorkStore.js";
 
 import { clearWorkCache } from "./workCache.js";
+import { resetWorkspaceInboxes } from "./workspaceInbox.js";
 import { clearWorkspaceViews } from "./workspaceViewCache.js";
 
 import { AuthErrorCode } from "./authErrorCodes.js";
@@ -305,6 +306,7 @@ export function completeAuthSession(
   if (state.authenticatedAgent && !sameAgent(state.authenticatedAgent, agent)) {
     clearWorkspaceViews();
     clearWorkCache();
+    resetWorkspaceInboxes();
   }
   state.authenticatedAgent = agent ?? null;
   state.ready = true;
@@ -332,6 +334,7 @@ export function clearAuthSession(
   // the identity that was allowed to read it.
   clearWorkspaceViews();
   clearWorkCache();
+  resetWorkspaceInboxes();
   const clearActor = Boolean(options.clearActor);
   const organizationSlug =
     options.organizationSlug ?? getCurrentOrganizationSlug();
@@ -471,6 +474,7 @@ async function runInitializeAuthSession({
       if (agentChanged && previousAgent) {
         clearWorkspaceViews();
         clearWorkCache();
+        resetWorkspaceInboxes();
       }
       state.authenticatedAgent = nextAgent;
       state.ready = true;
@@ -521,6 +525,7 @@ async function runInitializeAuthSession({
       if (agentChanged && previousAgent) {
         clearWorkspaceViews();
         clearWorkCache();
+        resetWorkspaceInboxes();
       }
       state.authenticatedAgent = nextAgent;
       state.ready = true;

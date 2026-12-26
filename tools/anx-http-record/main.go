@@ -19,19 +19,29 @@ import (
 )
 
 func main() {
-	cfg, err := parseFlags()
-	if err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		log.Fatal(err)
+	}
+}
+
+func run(args []string) (retErr error) {
+	cfg, err := parseFlags(args)
+	if err != nil {
+		return err
 	}
 
 	if err := os.MkdirAll(filepath.Dir(cfg.outputPath), 0o755); err != nil {
-		log.Fatalf("create output directory: %v", err)
+		return fmt.Errorf("create output directory: %w", err)
 	}
 	outputFile, err := os.Create(cfg.outputPath)
 	if err != nil {
-		log.Fatalf("open output file: %v", err)
+		return fmt.Errorf("open output file: %w", err)
 	}
-	defer outputFile.Close()
+	defer func() {
+		if closeErr := outputFile.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close output file: %w", closeErr)
+		}
+	}()
 
 	jsonl := recorder.NewJSONLWriter(outputFile)
 	handler, err := proxy.NewHandler(proxy.Options{
@@ -42,7 +52,7 @@ func main() {
 		Logger:        log.Default(),
 	})
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	server := &http.Server{
@@ -61,6 +71,7 @@ func main() {
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
 
 	select {
 	case sig := <-sigCh:
@@ -68,13 +79,14 @@ func main() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Fatalf("shutdown server: %v", err)
+			return fmt.Errorf("shutdown server: %w", err)
 		}
 	case err := <-errCh:
 		if !errors.Is(err, http.ErrServerClosed) {
-			log.Fatal(err)
+			return err
 		}
 	}
+	return nil
 }
 
 type config struct {
@@ -85,16 +97,19 @@ type config struct {
 	mutationsOnly bool
 }
 
-func parseFlags() (config, error) {
+func parseFlags(args []string) (config, error) {
 	var cfg config
 	var upstreamRaw string
 
-	flag.StringVar(&cfg.listenAddr, "listen", "127.0.0.1:8010", "listen address for the recording proxy")
-	flag.StringVar(&upstreamRaw, "upstream", "", "required upstream base URL, for example http://127.0.0.1:8000")
-	flag.StringVar(&cfg.outputPath, "output", "", "required JSONL output path")
-	flag.Int64Var(&cfg.maxBodyBytes, "max-body-bytes", 1<<20, "max bytes of request or response body to retain per exchange")
-	flag.BoolVar(&cfg.mutationsOnly, "mutations-only", false, "record only POST, PUT, PATCH, and DELETE exchanges")
-	flag.Parse()
+	fs := flag.NewFlagSet("anx-http-record", flag.ContinueOnError)
+	fs.StringVar(&cfg.listenAddr, "listen", "127.0.0.1:8010", "listen address for the recording proxy")
+	fs.StringVar(&upstreamRaw, "upstream", "", "required upstream base URL, for example http://127.0.0.1:8000")
+	fs.StringVar(&cfg.outputPath, "output", "", "required JSONL output path")
+	fs.Int64Var(&cfg.maxBodyBytes, "max-body-bytes", 1<<20, "max bytes of request or response body to retain per exchange")
+	fs.BoolVar(&cfg.mutationsOnly, "mutations-only", false, "record only POST, PUT, PATCH, and DELETE exchanges")
+	if err := fs.Parse(args); err != nil {
+		return cfg, err
+	}
 
 	if upstreamRaw == "" {
 		return cfg, fmt.Errorf("--upstream is required")

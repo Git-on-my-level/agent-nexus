@@ -114,6 +114,7 @@ export function watchWorkspaceInbox(store, coreClient) {
   }
   entry.count += 1;
   return () => {
+    if (watchers.get(store) !== entry) return;
     entry.count -= 1;
     if (entry.count > 0) return;
     for (const stop of entry.stops) stop();
@@ -123,6 +124,10 @@ export function watchWorkspaceInbox(store, coreClient) {
 
 /** Forget every store (sign-out or a principal switch). */
 export function resetWorkspaceInboxes() {
+  for (const entry of watchers.values()) {
+    for (const stop of entry.stops) stop();
+  }
+  watchers.clear();
   for (const store of stores.values()) store.dispose();
   stores.clear();
   forgetOwners();

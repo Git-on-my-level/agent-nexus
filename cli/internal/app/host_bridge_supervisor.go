@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -143,6 +144,7 @@ func (a *App) runHostSupervisor(ctx context.Context, requestCfg config.Resolved)
 	sequences := map[string]int64{}
 	var seqMu sync.Mutex
 	var logMu sync.Mutex
+	syncStderr := &lockedWriter{mu: &logMu, w: a.Stderr}
 	report := func(ctx context.Context, r hostbridge.Registry) {
 		var reports sync.WaitGroup
 		for _, w := range r.Workspaces {
@@ -151,6 +153,7 @@ func (a *App) runHostSupervisor(ctx context.Context, requestCfg config.Resolved)
 			go func() {
 				defer reports.Done()
 				child := *a
+				child.Stderr = syncStderr
 				child.writes = writeTracker{}
 				cfg := config.Resolved{BaseURL: w.BaseURL, ConfigDir: w.ConfigDir, Timeout: bridgeHeartbeatTimeout, Sources: map[string]string{"base_url": "bridge"}}
 				snap := health.snapshot()
@@ -217,6 +220,7 @@ func (a *App) runHostSupervisor(ctx context.Context, requestCfg config.Resolved)
 			return nil
 		}
 		child := *a
+		child.Stderr = syncStderr
 		inheritedGetenv := a.Getenv
 		child.Getenv = func(key string) string {
 			if strings.HasPrefix(key, "AGENTCTL_") {
@@ -539,4 +543,15 @@ func (a *App) serveHostWakes(ctx context.Context, cfg config.Resolved, w hostbri
 			return err
 		}
 	}
+}
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
