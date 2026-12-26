@@ -122,6 +122,91 @@ class HostedRestoreInvariantsTest(unittest.TestCase):
             self.assertEqual(integrity, "ok")
             self.assertEqual(rows, [(1, "from-backup")])
 
+    def test_force_restore_refuses_when_target_sqlite_is_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            backup = root / "backup"
+            (backup / "workspace" / "blob-store").mkdir(parents=True)
+            backup_db = backup / "workspace" / "state.sqlite"
+
+            conn = sqlite3.connect(backup_db)
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, val TEXT NOT NULL);")
+            conn.execute("INSERT INTO items (id, val) VALUES (1, 'from-backup');")
+            conn.commit()
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            conn.close()
+
+            manifest = backup / "manifest.env"
+            manifest.write_text(
+                "\n".join(
+                    [
+                        "FORMAT_VERSION='hosted-ops-backup/v1'",
+                        "INSTANCE_NAME='src'",
+                        f"SOURCE_INSTANCE_ROOT='{root / 'src'}'",
+                        f"SOURCE_WORKSPACE_ROOT='{root / 'src' / 'workspace'}'",
+                        "PUBLIC_ORIGIN='https://src.example.test'",
+                        "BOOTSTRAP_STATE='consumed'",
+                        "CONFIG_INCLUDED='false'",
+                        "BLOB_BACKEND='filesystem'",
+                        "BLOB_STORAGE_MODE='local'",
+                        "BLOB_BACKUP_MODE='copy'",
+                        "BLOB_BUNDLE_PATH='workspace/blob-store'",
+                        "",
+                    ]
+                )
+            )
+            checksums = backup / "SHA256SUMS"
+            checksums.write_text(
+                f"{sha256_hex(backup_db)}  workspace/state.sqlite\n"
+                f"{sha256_hex(manifest)}  manifest.env\n"
+            )
+
+            target = root / "target"
+            target_ws = target / "workspace"
+            target_ws.mkdir(parents=True)
+            target_db = target_ws / "state.sqlite"
+            live = sqlite3.connect(target_db)
+            try:
+                live.execute("PRAGMA journal_mode=WAL;")
+                live.execute("PRAGMA wal_autocheckpoint=0;")
+                live.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, val TEXT NOT NULL);")
+                live.execute("INSERT INTO items (id, val) VALUES (1, 'live-active');")
+                live.commit()
+                self.assertTrue(Path(str(target_db) + "-wal").exists())
+
+                result = subprocess.run(
+                    [
+                        "bash",
+                        str(RESTORE_SH),
+                        "--backup-dir",
+                        str(backup),
+                        "--target-instance-root",
+                        str(target),
+                        "--instance",
+                        "restored",
+                        "--public-origin",
+                        "https://restored.example.test",
+                        "--listen-port",
+                        "18100",
+                        "--web-ui-port",
+                        "13100",
+                        "--bootstrap-token-mode",
+                        "clear",
+                        "--force",
+                    ],
+                    cwd=REPO,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(result.returncode, 0, msg="expected refusal while target DB is open")
+                self.assertIn("stop anx-core", result.stderr)
+                self.assertTrue(Path(str(target_db) + "-wal").exists(), "WAL sidecar must not be unlinked on refusal")
+                rows = live.execute("SELECT id, val FROM items ORDER BY id;").fetchall()
+                self.assertEqual(rows, [(1, "live-active")])
+            finally:
+                live.close()
+
     def test_verify_backup_checksums_rejects_empty_and_path_traversal(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
