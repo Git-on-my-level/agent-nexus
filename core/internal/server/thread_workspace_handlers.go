@@ -254,13 +254,6 @@ func buildThreadWorkspaceInboxSection(ctx context.Context, opts handlerOptions, 
 	}, filtered, nil
 }
 
-func buildThreadWorkspaceCollaborationSummary(contextBody map[string]any) map[string]any {
-	return map[string]any{
-		"artifact_count":  workspaceSliceLen(contextBody["key_artifacts"]),
-		"open_card_count": workspaceSliceLen(contextBody["open_cards"]),
-	}
-}
-
 func buildThreadWorkspaceRelatedThreadReview(ctx context.Context, opts handlerOptions, rootThreadID string, rootContextBody map[string]any, options threadWorkspaceOptions) (map[string]any, error) {
 	relatedThreadIDs := relatedThreadRefIDs(ctx, opts, rootThreadID, rootContextBody)
 	items := make([]map[string]any, 0, len(relatedThreadIDs))

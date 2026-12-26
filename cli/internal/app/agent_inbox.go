@@ -120,11 +120,6 @@ func (a *App) runAgentInboxList(ctx context.Context, args []string, cfg config.R
 	return &commandResult{Data: data, Text: strings.Join(lines, "\n"), Warnings: askFollowupWarnings(filtered)}, nil
 }
 
-// ownAsksLoadBound caps how many pages the caller may accumulate implicitly.
-// Every read is one server page of at most 200 rows, so the bound is on
-// client-side accumulation, never on a single request.
-const ownAsksLoadBound = 5
-
 // maxOwnAsksLookupPages caps `inbox read`, which scans until it finds its ask.
 // Ten pages cover the 2000 most recent asks; older asks surface through the
 // paginated list instead of an unbounded client loop.

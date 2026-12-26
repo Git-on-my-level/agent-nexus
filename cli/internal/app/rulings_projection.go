@@ -26,7 +26,6 @@ import (
 const rulingProjectionStale = "rulings_projection_stale"
 const rulingProjectionSize = 64 << 20
 const rulingRevisionLegacy = "legacy"
-const rulingLegacyPageTTL = 5 * time.Second
 
 type rulingProjection struct {
 	FetchedAt time.Time        `json:"fetched_at"`

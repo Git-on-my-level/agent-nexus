@@ -17,11 +17,6 @@ export const MAILBOXES = /** @type {const} */ ([
   "snoozed",
   "done",
 ]);
-export const THREAD_FILTERS = /** @type {const} */ ([
-  "unread",
-  "proposal",
-  "blocked",
-]);
 
 export class InboxApiError extends Error {
   /**

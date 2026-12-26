@@ -35,19 +35,6 @@ type RefreshHealth struct {
 	LastGood    *Report    `json:"last_good,omitempty"`
 }
 
-func (h RefreshHealth) Freshness(now time.Time, staleAfter time.Duration) string {
-	if h.LastError != nil {
-		return "error"
-	}
-	if h.LastGood == nil {
-		return "unknown"
-	}
-	if !now.Before(h.LastGood.ObservedAt.Add(staleAfter)) {
-		return "stale"
-	}
-	return "fresh"
-}
-
 type RefreshResult struct {
 	Health    RefreshHealth `json:"health"`
 	Skipped   bool          `json:"skipped"`

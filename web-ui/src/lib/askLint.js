@@ -140,8 +140,3 @@ export function findingRows(
     };
   });
 }
-
-/** A readable summary for a title attribute or a screen reader. */
-export function lintSummaryText(lint) {
-  return (lint?.findings ?? []).map(findingText).join(" ");
-}

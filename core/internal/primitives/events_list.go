@@ -59,8 +59,6 @@ var BackingEventTypes = []string{
 	"card_resolved",
 }
 
-var BackingArtifactKinds = []string{"doc", "card"}
-
 func (s *Store) ListEvents(ctx context.Context, filter EventListFilter) ([]map[string]any, error) {
 	// State-derivation and replay callers use ListEvents without a limit and expect every
 	// matching row. HTTP and UI pagination use ListEventsPage (or ListEvents with Limit set).

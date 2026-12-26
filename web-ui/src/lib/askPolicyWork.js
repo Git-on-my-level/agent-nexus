@@ -14,17 +14,11 @@ import { localWorkScope } from "$lib/localWorkScope.js";
 import { enqueueLocalMutation } from "$lib/mutationOutbox.js";
 import { randomUUID } from "$lib/replayPolicy.js";
 import { editBody } from "$lib/askPolicy.js";
-import {
-  POLICY_CONFIRM,
-  POLICY_EDIT,
-  POLICY_OPERATIONS,
-  POLICY_REJECT,
-} from "$lib/askPolicySend.js";
+import { POLICY_EDIT, POLICY_OPERATIONS } from "$lib/askPolicySend.js";
 
 /** The settings draft and its save share this device target. */
 export const ASK_POLICY_TARGET = "ask-policy:settings";
 export const restoreTarget = (version) => `ask-policy:restore:${version}`;
-export const decisionTarget = (version) => `ask-policy:decision:${version}`;
 
 /** `{ state: idle|loading|ready|failed, scope, data }` */
 export const askPolicy = writable({ state: "idle", scope: "", data: null });
@@ -114,18 +108,5 @@ export function enqueuePolicyRestore(version, active, { href = "" } = {}) {
     href: href ? `${href}#ask-policy-history` : href,
     title: `Restore version ${version.version}`,
     preview: preview(body),
-  });
-}
-
-/** Confirm or reject a proposed version, directly as a person. */
-export function enqueuePolicyDecision(version, confirm, { href = "" } = {}) {
-  return enqueueLocalMutation({
-    key: randomUUID(),
-    operation: confirm ? POLICY_CONFIRM : POLICY_REJECT,
-    target: decisionTarget(version.version),
-    request: { version: Number(version.version), body: {} },
-    href,
-    title: `${confirm ? "Confirm" : "Reject"} preferences change v${version.version}`,
-    preview: version.change_note || `Version ${version.version}`,
   });
 }
