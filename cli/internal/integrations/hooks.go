@@ -1,14 +1,12 @@
 package integrations
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -198,19 +196,24 @@ func ResolveHookCard(s HookSettings, i HookInstallation, e HookEvent, workspace,
 	}
 	best := ""
 	card := ""
+	ambiguous := false
 	for _, r := range s.Rules {
 		if r.Workspace != workspace || r.Actor != actor {
 			continue
 		}
-		rel, err := filepath.Rel(r.Directory, e.CWD)
+		dir := filepath.Clean(r.Directory)
+		rel, err := filepath.Rel(dir, e.CWD)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}
-		if len(r.Directory) > len(best) {
-			best, card = r.Directory, r.Card
-		} else if len(r.Directory) == len(best) && r.Card != card {
-			return "", fmt.Errorf("ambiguous_card_rule")
+		if len(dir) > len(best) {
+			best, card, ambiguous = dir, r.Card, false
+		} else if len(dir) == len(best) && r.Card != card {
+			ambiguous = true
 		}
+	}
+	if ambiguous {
+		return "", fmt.Errorf("ambiguous_card_rule")
 	}
 	return card, nil
 }
@@ -290,14 +293,7 @@ func MergeHook(raw []byte, harness, recipe, command, previous string, enable boo
 			root["hooks"] = encode(hooks)
 			next = JSON(root)
 		}
-		var a, b any
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		_ = decoder.Decode(&a)
-		decoder = json.NewDecoder(bytes.NewReader(next))
-		decoder.UseNumber()
-		_ = decoder.Decode(&b)
-		if reflect.DeepEqual(a, b) {
+		if jsonEquivalent(raw, next) {
 			return raw, false, nil
 		}
 		return next, true, nil
@@ -338,10 +334,7 @@ func MergeHook(raw []byte, harness, recipe, command, previous string, enable boo
 	hooks[event] = encode(kept)
 	root["hooks"] = encode(hooks)
 	next := JSON(root)
-	var a, b any
-	_ = json.Unmarshal(raw, &a)
-	_ = json.Unmarshal(next, &b)
-	if string(encode(a)) == string(encode(b)) {
+	if jsonEquivalent(raw, next) {
 		return raw, false, nil
 	}
 	return next, true, nil

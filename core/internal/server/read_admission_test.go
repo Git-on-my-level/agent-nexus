@@ -56,6 +56,33 @@ func TestReadAdmissionPrioritizesAnswersAndCancelsWaiters(t *testing.T) {
 	release()
 }
 
+func TestHotProjectionReadClassification(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		method string
+		path   string
+		want   bool
+	}{
+		{http.MethodGet, "/inbox", true},
+		{http.MethodGet, "/inbox/summary", true},
+		{http.MethodGet, "/home/unread", true},
+		{http.MethodGet, "/events", true},
+		{http.MethodGet, "/work", true},
+		{http.MethodGet, "/topics/t-1/workspace", true},
+		{http.MethodPost, "/inbox", false},
+		{http.MethodPut, "/work", false},
+		{http.MethodGet, "/topics/t-1", false},
+		{http.MethodGet, "/readyz", false},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		if got := hotProjectionRead(req); got != tc.want {
+			t.Errorf("hotProjectionRead(%s %s) = %t, want %t", tc.method, tc.path, got, tc.want)
+		}
+	}
+}
+
 type slowProjectionBody struct {
 	started, release chan struct{}
 	once             sync.Once

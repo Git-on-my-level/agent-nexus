@@ -146,6 +146,12 @@ export function saveSelectedActorId(
   return actorId;
 }
 
+function syncIfCurrentWorkspace(workspaceSlug = getCurrentWorkspaceSlug()) {
+  if (String(workspaceSlug ?? "").trim() === getCurrentWorkspaceSlug()) {
+    syncCurrentWorkspaceStores(workspaceSlug);
+  }
+}
+
 export function initializeActorSession(
   storage = localStorage,
   workspaceSlug = getCurrentWorkspaceSlug(),
@@ -153,7 +159,7 @@ export function initializeActorSession(
   const state = ensureActorState(workspaceSlug);
   state.selectedActorId = loadStoredActorId(storage, workspaceSlug);
   state.ready = true;
-  syncCurrentWorkspaceStores(workspaceSlug);
+  syncIfCurrentWorkspace(workspaceSlug);
   return state.selectedActorId;
 }
 
@@ -167,7 +173,7 @@ export function chooseActor(
   }
   const state = ensureActorState(workspaceSlug);
   state.selectedActorId = saveSelectedActorId(actorId, storage, workspaceSlug);
-  syncCurrentWorkspaceStores(workspaceSlug);
+  syncIfCurrentWorkspace(workspaceSlug);
   return state.selectedActorId;
 }
 
@@ -185,7 +191,7 @@ export function replaceActorRegistry(
   const state = ensureActorState(workspaceSlug);
   state.actorRegistry = [...(actors ?? [])];
   state.actorDirectoryLoaded = true;
-  syncCurrentWorkspaceStores(workspaceSlug);
+  syncIfCurrentWorkspace(workspaceSlug);
   return state.actorRegistry;
 }
 
@@ -195,7 +201,7 @@ export function setActorDirectoryIncomplete(
 ) {
   const state = ensureActorState(workspaceSlug);
   state.actorDirectoryIncomplete = Boolean(incomplete);
-  syncCurrentWorkspaceStores(workspaceSlug);
+  syncIfCurrentWorkspace(workspaceSlug);
 }
 
 export function setPrincipalDirectoryIncomplete(
@@ -204,7 +210,7 @@ export function setPrincipalDirectoryIncomplete(
 ) {
   const state = ensureActorState(workspaceSlug);
   state.principalDirectoryIncomplete = Boolean(incomplete);
-  syncCurrentWorkspaceStores(workspaceSlug);
+  syncIfCurrentWorkspace(workspaceSlug);
 }
 
 export function replacePrincipalRegistry(
@@ -213,7 +219,7 @@ export function replacePrincipalRegistry(
 ) {
   const state = ensureActorState(workspaceSlug);
   state.principalRegistry = [...(principals ?? [])];
-  syncCurrentWorkspaceStores(workspaceSlug);
+  syncIfCurrentWorkspace(workspaceSlug);
   return state.principalRegistry;
 }
 
@@ -228,9 +234,7 @@ export function replaceAgentRegistry(
   const state = ensureActorState(workspaceSlug);
   state.agentRegistry = [...(agents ?? [])];
   state.agentDirectoryLoaded = true;
-  if (String(workspaceSlug ?? "").trim() === getCurrentWorkspaceSlug()) {
-    syncCurrentWorkspaceStores(workspaceSlug);
-  }
+  syncIfCurrentWorkspace(workspaceSlug);
   return state.agentRegistry;
 }
 
@@ -244,9 +248,7 @@ export function markAgentDirectoryRead(
 ) {
   const state = ensureActorState(workspaceSlug);
   state.agentDirectoryLoaded = true;
-  if (String(workspaceSlug ?? "").trim() === getCurrentWorkspaceSlug()) {
-    syncCurrentWorkspaceStores(workspaceSlug);
-  }
+  syncIfCurrentWorkspace(workspaceSlug);
 }
 
 /** The roster entry for an actor id, agent id or handle, or null. */

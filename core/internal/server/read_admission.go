@@ -51,13 +51,10 @@ func (a *readAdmission) read(ctx context.Context) (func(), error) {
 }
 
 func hotProjectionRead(r *http.Request) bool {
-	path := r.URL.Path
-	if r.Method == http.MethodPost {
-		return false
-	}
 	if r.Method != http.MethodGet {
 		return false
 	}
+	path := r.URL.Path
 	switch path {
 	case "/inbox", "/inbox/summary", "/home/unread", "/events", "/work":
 		return true

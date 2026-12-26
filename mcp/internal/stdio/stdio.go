@@ -19,6 +19,15 @@ func Serve(ctx context.Context, server *protocol.Server, stdin io.Reader, stdout
 	if server == nil {
 		return fmt.Errorf("server is required")
 	}
+	if stdin == nil {
+		return fmt.Errorf("stdin is required")
+	}
+	if stdout == nil {
+		return fmt.Errorf("stdout is required")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	logger := opts.Logger
 	if logger == nil {
 		logger = log.New(io.Discard, "", 0)
@@ -26,7 +35,6 @@ func Serve(ctx context.Context, server *protocol.Server, stdin io.Reader, stdout
 	scanner := bufio.NewScanner(stdin)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	writer := bufio.NewWriter(stdout)
-	defer writer.Flush()
 
 	for scanner.Scan() {
 		select {

@@ -86,6 +86,76 @@ func TestSupervisorOfflineJobCannotBlockOthersOrHeartbeat(t *testing.T) {
 	}
 }
 
+func TestSupervisorDoesNotRestartSiblingAgentWhenWorkspaceAddsAnotherAgent(t *testing.T) {
+	root := Root(t.TempDir())
+	w := Workspace{ID: "ws", BaseURL: "http://fixture.test", HostID: "host", ConfigDir: filepath.Dir(root)}
+	first := Agent{Name: "alpha", ActorID: "actor-alpha", Jobs: map[string]bool{"answers": true}, Policy: Policy{5, time.Minute}}
+	second := Agent{Name: "beta", ActorID: "actor-beta", Jobs: map[string]bool{"answers": true}, Policy: Policy{5, time.Minute}}
+	if err := Update(context.Background(), root, func(r *Registry) error { return Register(r, w, first) }); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var alphaStarts atomic.Int32
+	var alphaCancelledEarly atomic.Bool
+	alphaStarted := make(chan struct{}, 1)
+	betaStarted := make(chan struct{}, 1)
+
+	errCh := make(chan error, 1)
+	go func() {
+		// Also verify nil reporter does not panic.
+		errCh <- Supervise(ctx, root, func(jobCtx context.Context, _ Workspace, a Agent, _ string) error {
+			switch a.ActorID {
+			case "actor-alpha":
+				alphaStarts.Add(1)
+				select {
+				case alphaStarted <- struct{}{}:
+				default:
+				}
+				<-jobCtx.Done()
+				if ctx.Err() == nil {
+					alphaCancelledEarly.Store(true)
+				}
+				return jobCtx.Err()
+			case "actor-beta":
+				select {
+				case betaStarted <- struct{}{}:
+				default:
+				}
+				<-jobCtx.Done()
+				return jobCtx.Err()
+			}
+			return nil
+		}, nil)
+	}()
+
+	select {
+	case <-alphaStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("alpha job did not start")
+	}
+
+	if err := Update(context.Background(), root, func(r *Registry) error { return Register(r, w, second) }); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-betaStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("beta job did not start after registry update")
+	}
+
+	cancel()
+	if err := <-errCh; err != nil {
+		t.Fatalf("Supervise returned error: %v", err)
+	}
+	if alphaCancelledEarly.Load() || alphaStarts.Load() != 1 {
+		t.Fatalf("sibling agent alpha was restarted when beta was registered (starts=%d, cancelledEarly=%t)", alphaStarts.Load(), alphaCancelledEarly.Load())
+	}
+}
+
 func TestStoppedSystemdUnitPreservesHomeWorkingDirectory(t *testing.T) {
 	home := t.TempDir()
 	exe := filepath.Join(home, "anx")

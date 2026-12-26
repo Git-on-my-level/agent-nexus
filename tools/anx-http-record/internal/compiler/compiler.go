@@ -37,7 +37,8 @@ func CompileEntries(entries []recorder.Entry, opts Options) (compiled.Run, error
 		SourceRecording: opts.SourceRecording,
 	}
 
-	slices.SortFunc(entries, func(left, right recorder.Entry) int {
+	sorted := slices.Clone(entries)
+	slices.SortFunc(sorted, func(left, right recorder.Entry) int {
 		switch {
 		case left.Seq < right.Seq:
 			return -1
@@ -48,7 +49,7 @@ func CompileEntries(entries []recorder.Entry, opts Options) (compiled.Run, error
 		}
 	})
 
-	for _, entry := range entries {
+	for _, entry := range sorted {
 		if !shouldCompileEntry(entry) {
 			continue
 		}
@@ -87,17 +88,18 @@ func shouldCompileEntry(entry recorder.Entry) bool {
 }
 
 func compileEntry(entry recorder.Entry, state *compileState) (compiled.Exchange, error) {
-	body, bodyKind, err := parseRequestBody(entry)
+	rawBody, bodyKind, err := parseRequestBody(entry)
 	if err != nil {
 		return compiled.Exchange{}, err
 	}
 	path := state.replacePath(entry.Path)
 	query := state.replaceQuery(entry.Query)
-	if body != nil {
-		body = state.replaceValue(body)
+	var body any
+	if rawBody != nil {
+		body = state.replaceValue(rawBody)
 	}
 
-	captures, err := inferCaptures(entry, path, state)
+	captures, err := inferCaptures(entry, rawBody, path, state)
 	if err != nil {
 		return compiled.Exchange{}, err
 	}
@@ -109,7 +111,9 @@ func compileEntry(entry recorder.Entry, state *compileState) (compiled.Exchange,
 		if !ok || strings.TrimSpace(value) == "" {
 			return compiled.Exchange{}, fmt.Errorf("response pointer %s missing", capture.ResponsePointer)
 		}
-		state.bind(capture.Alias, value)
+		if err := state.bind(capture.Alias, value); err != nil {
+			return compiled.Exchange{}, err
+		}
 	}
 
 	headers := filterReplayHeaders(entry.RequestHeaders)
@@ -178,13 +182,9 @@ func responseValue(entry recorder.Entry, pointer string) (string, bool, error) {
 	}
 }
 
-func inferCaptures(entry recorder.Entry, compiledPath string, state *compileState) ([]compiled.Capture, error) {
+func inferCaptures(entry recorder.Entry, requestBody any, compiledPath string, state *compileState) ([]compiled.Capture, error) {
 	if entry.TruncatedResponseBody {
 		return nil, fmt.Errorf("truncated response body is not supported for capture inference")
-	}
-	requestBody, _, err := parseRequestBody(entry)
-	if err != nil {
-		return nil, err
 	}
 	bodyMap, _ := requestBody.(map[string]any)
 	method := strings.ToUpper(strings.TrimSpace(entry.Method))
@@ -357,15 +357,16 @@ func newState() *compileState {
 	}
 }
 
-func (s *compileState) bind(alias string, actual string) {
+func (s *compileState) bind(alias string, actual string) error {
 	if alias == "" || actual == "" {
-		return
+		return nil
 	}
 	if current := s.bindings[alias]; current != "" && current != actual {
-		panic(fmt.Sprintf("compiler alias %s rebound from %s to %s", alias, current, actual))
+		return fmt.Errorf("compiler alias %s rebound from %s to %s", alias, current, actual)
 	}
 	s.bindings[alias] = actual
 	s.reverse[actual] = alias
+	return nil
 }
 
 func (s *compileState) nextRevisionIndex(docAlias string) int {
@@ -394,11 +395,21 @@ func (s *compileState) replacePath(path string) string {
 }
 
 func (s *compileState) replaceQuery(query string) string {
-	if query == "" {
-		return ""
+	if query == "" || len(s.reverse) == 0 {
+		return query
 	}
-	for actual, alias := range s.reverse {
-		query = strings.ReplaceAll(query, actual, "{{"+alias+"}}")
+	actuals := make([]string, 0, len(s.reverse))
+	for actual := range s.reverse {
+		actuals = append(actuals, actual)
+	}
+	slices.SortFunc(actuals, func(left, right string) int {
+		if len(left) != len(right) {
+			return len(right) - len(left)
+		}
+		return strings.Compare(left, right)
+	})
+	for _, actual := range actuals {
+		query = strings.ReplaceAll(query, actual, "{{"+s.reverse[actual]+"}}")
 	}
 	return query
 }
