@@ -9,6 +9,7 @@ source "${SCRIPT_DIR}/common.sh"
 
 require_command curl grep awk cp find python3
 python3 -B "${REPO_ROOT}/scripts/tests/test_backup_sqlite_tmpdir.py"
+python3 -B "${REPO_ROOT}/scripts/tests/test_hosted_restore_invariants.py"
 
 assert_file_exists() {
   [[ -f "$1" ]] || die "expected file to exist: $1"

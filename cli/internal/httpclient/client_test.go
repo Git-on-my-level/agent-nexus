@@ -129,3 +129,31 @@ func TestRunAttributionHeaderOnWrites(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveURLPreservesEscapedPathSegments(t *testing.T) {
+	t.Parallel()
+
+	var gotEscapedPath, gotRawQuery string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotEscapedPath = r.URL.EscapedPath()
+		gotRawQuery = r.URL.RawQuery
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client, err := New(config.Resolved{BaseURL: server.URL + "/ws/acme/demo", Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+	_, err = client.RawCall(context.Background(), RawRequest{
+		Method: http.MethodPost,
+		Path:   "/auth/invites/..%2Fprincipals%2Fid%3Fx=1/revoke?dry=1",
+	})
+	if err != nil {
+		t.Fatalf("raw call: %v", err)
+	}
+	want := "/ws/acme/demo/auth/invites/..%2Fprincipals%2Fid%3Fx=1/revoke"
+	if gotEscapedPath != want || gotRawQuery != "dry=1" {
+		t.Fatalf("got escapedPath=%q query=%q, want %q query=%q", gotEscapedPath, gotRawQuery, want, "dry=1")
+	}
+}

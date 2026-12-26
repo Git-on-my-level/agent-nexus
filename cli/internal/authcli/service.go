@@ -140,11 +140,14 @@ func (s *Service) RevokePrincipal(ctx context.Context, agentID string, opts Revo
 	if err != nil {
 		return RevokePrincipalResult{}, errnorm.Wrap(errnorm.KindLocal, "http_client_init_failed", "failed to initialize HTTP client", err)
 	}
-	body, _ := json.Marshal(map[string]any{
+	body, err := json.Marshal(map[string]any{
 		"allow_human_lockout":  opts.AllowHumanLockout,
 		"human_lockout_reason": strings.TrimSpace(opts.HumanLockoutReason),
 	})
-	path := "/auth/principals/" + agentID + "/revoke"
+	if err != nil {
+		return RevokePrincipalResult{}, errnorm.Wrap(errnorm.KindLocal, "marshal_failed", "failed to encode revoke principal request", err)
+	}
+	path := "/auth/principals/" + url.PathEscape(agentID) + "/revoke"
 	resp, err := client.RawCall(ctx, httpclient.RawRequest{Method: http.MethodPost, Path: path, Body: body})
 	if err != nil {
 		return RevokePrincipalResult{}, errnorm.Wrap(errnorm.KindNetwork, "request_failed", "revoke principal request failed", err)
@@ -196,9 +199,12 @@ func (s *Service) CreateInvite(ctx context.Context, kind string) (CreateInviteRe
 	if err != nil {
 		return CreateInviteResult{}, errnorm.Wrap(errnorm.KindLocal, "http_client_init_failed", "failed to initialize HTTP client", err)
 	}
-	body, _ := json.Marshal(map[string]any{
+	body, err := json.Marshal(map[string]any{
 		"kind": kind,
 	})
+	if err != nil {
+		return CreateInviteResult{}, errnorm.Wrap(errnorm.KindLocal, "marshal_failed", "failed to encode create invite request", err)
+	}
 	resp, err := client.RawCall(ctx, httpclient.RawRequest{Method: http.MethodPost, Path: "/auth/invites", Body: body})
 	if err != nil {
 		return CreateInviteResult{}, errnorm.Wrap(errnorm.KindNetwork, "request_failed", "create invite request failed", err)
@@ -229,7 +235,7 @@ func (s *Service) RevokeInvite(ctx context.Context, inviteID string) (RevokeInvi
 	if err != nil {
 		return RevokeInviteResult{}, errnorm.Wrap(errnorm.KindLocal, "http_client_init_failed", "failed to initialize HTTP client", err)
 	}
-	path := "/auth/invites/" + inviteID + "/revoke"
+	path := "/auth/invites/" + url.PathEscape(inviteID) + "/revoke"
 	resp, err := client.RawCall(ctx, httpclient.RawRequest{Method: http.MethodPost, Path: path, Body: []byte("{}")})
 	if err != nil {
 		return RevokeInviteResult{}, errnorm.Wrap(errnorm.KindNetwork, "request_failed", "revoke invite request failed", err)

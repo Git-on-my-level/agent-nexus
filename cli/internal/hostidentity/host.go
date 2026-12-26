@@ -42,7 +42,33 @@ func DirAt(configDir, workspaceID, baseURL string) string {
 func Save(home string, host Host, key ed25519.PrivateKey) error {
 	return SaveAt(filepath.Join(home, ".config", "anx"), host, key)
 }
+func writeExclusivePrivateFile(path string, content []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(content)
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+		return err
+	}
+	return nil
+}
+
 func SaveAt(configDir string, host Host, key ed25519.PrivateKey) error {
+	if strings.TrimSpace(host.ID) == "" || strings.TrimSpace(host.BaseURL) == "" {
+		return fmt.Errorf("host id and base_url are required")
+	}
+	if len(key) != ed25519.PrivateKeySize {
+		return fmt.Errorf("invalid host key length")
+	}
 	dir := DirAt(configDir, host.WorkspaceID, host.BaseURL)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -51,30 +77,19 @@ func SaveAt(configDir string, host Host, key ed25519.PrivateKey) error {
 		return err
 	}
 	host.PrivateKeyPath = filepath.Join(dir, "host.ed25519")
-	keyFile, err := os.OpenFile(host.PrivateKeyPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return err
-	}
-	if _, err = keyFile.WriteString(base64.StdEncoding.EncodeToString(key) + "\n"); err != nil {
-		keyFile.Close()
-		return err
-	}
-	if err = keyFile.Close(); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(host, "", "  ")
 	if err != nil {
 		return err
 	}
-	file, err := os.OpenFile(filepath.Join(dir, "host.json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
+	keyPayload := []byte(base64.StdEncoding.EncodeToString(key) + "\n")
+	if err := writeExclusivePrivateFile(host.PrivateKeyPath, keyPayload); err != nil {
 		return err
 	}
-	if _, err = file.Write(append(data, '\n')); err != nil {
-		file.Close()
+	if err := writeExclusivePrivateFile(filepath.Join(dir, "host.json"), append(data, '\n')); err != nil {
+		_ = os.Remove(host.PrivateKeyPath)
 		return err
 	}
-	return file.Close()
+	return nil
 }
 
 func Load(home, baseURL string) (Host, bool, error) {

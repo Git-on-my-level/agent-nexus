@@ -245,6 +245,10 @@ esac
 [[ -f "$TARGET_ENV_FILE" ]] || die "provisioning did not produce ${TARGET_ENV_FILE}"
 [[ -f "$TARGET_INSTANCE_METADATA_FILE" ]] || die "provisioning did not produce ${TARGET_INSTANCE_METADATA_FILE}"
 
+rm -f \
+  "${TARGET_WORKSPACE_ROOT}/state.sqlite-wal" \
+  "${TARGET_WORKSPACE_ROOT}/state.sqlite-shm" \
+  "${TARGET_WORKSPACE_ROOT}/state.sqlite-journal"
 cp "${BACKUP_DIR}/workspace/state.sqlite" "${TARGET_WORKSPACE_ROOT}/state.sqlite"
 
 TARGET_EFFECTIVE_BLOB_LOCATION="$(blob_effective_location "$TARGET_WORKSPACE_ROOT" "$SOURCE_BLOB_BACKEND" "$TARGET_BLOB_ROOT" "$SOURCE_BLOB_S3_BUCKET" "$SOURCE_BLOB_S3_PREFIX")"

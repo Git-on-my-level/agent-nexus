@@ -114,6 +114,9 @@ func (s *pendingNoteStore) claim(fingerprint string, p pendingNote) error {
 		return err
 	}
 	_, err = tmp.Write(raw)
+	if err == nil {
+		err = tmp.Sync()
+	}
 	if closeErr := tmp.Close(); err == nil {
 		err = closeErr
 	}

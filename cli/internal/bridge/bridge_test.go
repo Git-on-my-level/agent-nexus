@@ -266,8 +266,11 @@ func TestMigrationIgnoresUnrelatedAnxMentioningUnitsAndSymlinks(t *testing.T) {
 			t.Fatal(err)
 		}
 		units, err := ReadUnits(home, "linux")
-		if err != nil {
-			t.Fatal(err)
+		if err != nil || len(units) != 1 {
+			t.Fatalf("units=%+v err=%v", units, err)
+		}
+		if units[0].Label != "anx-bridge" {
+			t.Fatalf("linux unresolved unit label = %q, want anx-bridge", units[0].Label)
 		}
 		if p := PlanMigration(home, exe, os.Getuid(), units, nil); len(p.Blockers) == 0 {
 			t.Fatalf("expected anx-bridge symlink to block cutover")
