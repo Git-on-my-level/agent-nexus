@@ -132,3 +132,58 @@ func TestCompileEntriesRejectsTruncatedRequestBody(t *testing.T) {
 		t.Fatalf("expected truncated request body error, got %v", err)
 	}
 }
+
+func TestCompileEntriesReturnsErrorOnAliasRebindAndPreservesCallerSlice(t *testing.T) {
+	t.Parallel()
+
+	entries := []recorder.Entry{
+		{
+			Seq:                  2,
+			Method:               "POST",
+			Path:                 "/topics",
+			RequestBodyEncoding:  "json",
+			RequestBody:          `{"topic":{"id":"dup","title":"Second"}}`,
+			StatusCode:           201,
+			ResponseBodyEncoding: "json",
+			ResponseBody:         `{"topic":{"id":"topic_second","thread_id":"thread_second"}}`,
+		},
+		{
+			Seq:                  1,
+			Method:               "POST",
+			Path:                 "/topics",
+			RequestBodyEncoding:  "json",
+			RequestBody:          `{"topic":{"id":"dup","title":"First"}}`,
+			StatusCode:           201,
+			ResponseBodyEncoding: "json",
+			ResponseBody:         `{"topic":{"id":"topic_first","thread_id":"thread_first"}}`,
+		},
+	}
+
+	_, err := CompileEntries(entries, Options{})
+	if err == nil || !strings.Contains(err.Error(), "rebound") {
+		t.Fatalf("expected alias rebind error instead of panic, got %v", err)
+	}
+	if entries[0].Seq != 2 || entries[1].Seq != 1 {
+		t.Fatalf("CompileEntries mutated caller entries slice order: %+v", entries)
+	}
+}
+
+func TestReplaceQuerySubstitutesLongestIDsDeterministically(t *testing.T) {
+	t.Parallel()
+
+	state := newState()
+	if err := state.bind("topic_short", "id_1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.bind("topic_long", "id_10"); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 50; i++ {
+		got := state.replaceQuery("first=id_10&second=id_1")
+		want := "first={{topic_long}}&second={{topic_short}}"
+		if got != want {
+			t.Fatalf("iteration %d: replaceQuery() = %q, want %q", i, got, want)
+		}
+	}
+}

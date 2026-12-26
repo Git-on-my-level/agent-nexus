@@ -50,6 +50,12 @@ func Apply(opts ApplyOptions, createFn CreateFunc) (ApplyReport, error) {
 				return ApplyReport{}, fmt.Errorf("plan object %s still contains unresolved refs after pruning: %s", obj.Key, strings.Join(unresolved, ", "))
 			}
 		}
+		if err := validateSafePathSegment("kind", obj.Kind); err != nil {
+			return ApplyReport{}, err
+		}
+		if err := validateSafePathSegment("key", obj.Key); err != nil {
+			return ApplyReport{}, err
+		}
 		payload, _ := payloadValue.(map[string]any)
 		payloadPath := filepath.Join(previewDir, obj.Kind, obj.Key+".json")
 		if err := writeJSON(payloadPath, payload); err != nil {
@@ -302,6 +308,13 @@ func uniqueStrings(values []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func validateSafePathSegment(label, value string) error {
+	if value == "" || value == "." || value == ".." || strings.ContainsAny(value, "/\\\x00") {
+		return fmt.Errorf("invalid plan object %s %q", label, value)
+	}
+	return nil
 }
 
 func joinNotes(parts ...string) string {

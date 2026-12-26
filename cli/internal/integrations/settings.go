@@ -75,6 +75,21 @@ func settings(raw []byte, event string) (map[string]json.RawMessage, map[string]
 	}
 	return root, hooks, groups, nil
 }
+func jsonEquivalent(left, right []byte) bool {
+	var a, b any
+	decLeft := json.NewDecoder(bytes.NewReader(left))
+	decLeft.UseNumber()
+	if decLeft.Decode(&a) != nil {
+		return false
+	}
+	decRight := json.NewDecoder(bytes.NewReader(right))
+	decRight.UseNumber()
+	if decRight.Decode(&b) != nil {
+		return false
+	}
+	return reflect.DeepEqual(a, b)
+}
+
 func encode(v any) json.RawMessage { b, _ := json.Marshal(v); return b }
 func expectedHook(command string) json.RawMessage {
 	return encode(map[string]any{"type": "command", "command": command, "timeout": 10})
@@ -153,11 +168,8 @@ func (ClaudeCode) Merge(raw []byte, r Recipe, command, previous string, enable b
 		return nil, false, err
 	}
 	next = append(next, '\n')
-	var before, after any
-	_ = json.Unmarshal(raw, &before)
-	_ = json.Unmarshal(next, &after)
 	// Same installation must be byte-for-byte unchanged on repeated enable.
-	if reflect.DeepEqual(before, after) {
+	if jsonEquivalent(raw, next) {
 		return raw, false, nil
 	}
 	return next, true, nil

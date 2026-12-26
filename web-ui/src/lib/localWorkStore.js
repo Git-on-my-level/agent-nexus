@@ -159,7 +159,10 @@ function openDatabase() {
         database = undefined;
         reject(request.error);
       };
-      request.onblocked = () => reject(new Error("Local database is blocked"));
+      request.onblocked = () => {
+        database = undefined;
+        reject(new Error("Local database is blocked"));
+      };
     });
   }
   return database;

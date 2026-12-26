@@ -74,6 +74,24 @@ func TestHookWireAndResolution(t *testing.T) {
 	if got, _ := ResolveHookCard(s, i, e, "other", "actor"); got != "" {
 		t.Fatal("cross-workspace target", got)
 	}
+
+	// More specific child directory rules must win regardless of whether an
+	// ambiguous pair of parent rules appears earlier or later in Rules.
+	ambiguousParentsWithChild := HookSettings{
+		Rules: []HookRule{
+			{Workspace: "ws", Actor: "actor", Directory: "/repo", Card: "card:parent-a"},
+			{Workspace: "ws", Actor: "actor", Directory: "/repo/", Card: "card:parent-b"},
+			{Workspace: "ws", Actor: "actor", Directory: "/repo/sub", Card: "card:child"},
+		},
+	}
+	got, err := ResolveHookCard(ambiguousParentsWithChild, HookInstallation{Harness: "generic"}, HookEvent{CWD: "/repo/sub/pkg"}, "ws", "actor")
+	if err != nil || got != "card:child" {
+		t.Fatalf("expected child rule to resolve regardless of earlier parent ambiguity, got (%q, %v)", got, err)
+	}
+	// Trailing-slash normalization must treat /repo/ and /repo as equal specificity.
+	if _, err := ResolveHookCard(ambiguousParentsWithChild, HookInstallation{Harness: "generic"}, HookEvent{CWD: "/repo/other"}, "ws", "actor"); err == nil {
+		t.Fatal("expected ambiguous_card_rule for /repo and /repo/ mapping to distinct cards")
+	}
 }
 func TestHookAdapterPreservesSettings(t *testing.T) {
 	for _, h := range []string{"claude-code", "codex", "cursor"} {

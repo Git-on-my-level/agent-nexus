@@ -94,7 +94,6 @@ type exchangeState struct {
 	responseHeader      http.Header
 	requestCapture      *recorder.LimitedBuffer
 	responseCapture     *recorder.LimitedBuffer
-	requestBodyOmitted  bool
 	responseBodyOmitted bool
 	statusCode          int
 	skip                bool
@@ -165,7 +164,7 @@ func (s *exchangeState) finish(opts Options, recordErr string) {
 			StatusCode:            s.statusCode,
 			TruncatedRequestBody:  s.requestCapture.Truncated(),
 			TruncatedResponseBody: s.responseCapture.Truncated(),
-			RequestBodyOmitted:    s.requestBodyOmitted || requestBody.Omitted,
+			RequestBodyOmitted:    requestBody.Omitted,
 			ResponseBodyOmitted:   s.responseBodyOmitted || responseBody.Omitted,
 			RequestBodyRedacted:   requestBody.Redacted,
 			ResponseBodyRedacted:  responseBody.Redacted,

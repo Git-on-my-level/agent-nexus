@@ -41,8 +41,14 @@ func (h *agentChangeHub) publish() {
 		select {
 		case ch <- h.revision:
 		default:
-			<-ch
-			ch <- h.revision
+			select {
+			case <-ch:
+			default:
+			}
+			select {
+			case ch <- h.revision:
+			default:
+			}
 		}
 	}
 	h.mu.Unlock()

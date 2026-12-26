@@ -87,3 +87,18 @@ func TestServeLogsTransportErrorsToStderrOnly(t *testing.T) {
 		t.Fatal("expected nil server error")
 	}
 }
+
+func TestServeValidatesStreamsAndPreCanceledContext(t *testing.T) {
+	server := protocol.NewServer(nil, nil, protocol.Options{})
+	if err := Serve(context.Background(), server, nil, io.Discard, Options{}); err == nil {
+		t.Fatal("expected nil stdin error")
+	}
+	if err := Serve(context.Background(), server, strings.NewReader(""), nil, Options{}); err == nil {
+		t.Fatal("expected nil stdout error")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := Serve(ctx, server, strings.NewReader(""), io.Discard, Options{}); err != context.Canceled {
+		t.Fatalf("Serve(canceled) = %v, want context.Canceled", err)
+	}
+}

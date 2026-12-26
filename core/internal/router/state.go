@@ -34,6 +34,9 @@ func NewStateStore(path string) (*StateStore, error) {
 	if err := json.Unmarshal(payload, &store.values); err != nil {
 		return nil, fmt.Errorf("decode router state: %w", err)
 	}
+	if store.values == nil {
+		store.values = map[string]any{}
+	}
 	return store, nil
 }
 
@@ -63,13 +66,24 @@ func (s *StateStore) SetLastEventCursor(ts string, id string) error {
 func (s *StateStore) Update(updates map[string]any) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.values == nil {
+		s.values = map[string]any{}
+	}
+	next := make(map[string]any, len(s.values)+len(updates))
+	for key, value := range s.values {
+		next[key] = value
+	}
 	for key, value := range updates {
 		if value == nil {
 			continue
 		}
-		s.values[key] = value
+		next[key] = value
 	}
-	return s.saveLocked()
+	if err := s.saveLocked(next); err != nil {
+		return err
+	}
+	s.values = next
+	return nil
 }
 
 func (s *StateStore) Snapshot() map[string]any {
@@ -82,11 +96,11 @@ func (s *StateStore) Snapshot() map[string]any {
 	return out
 }
 
-func (s *StateStore) saveLocked() error {
+func (s *StateStore) saveLocked(values map[string]any) error {
 	if strings.TrimSpace(s.path) == "" {
 		return nil
 	}
-	content, err := json.MarshalIndent(s.values, "", "  ")
+	content, err := json.MarshalIndent(values, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal router state: %w", err)
 	}

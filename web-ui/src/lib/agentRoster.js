@@ -44,8 +44,9 @@ const ASK_EVENT_TYPES = [
 /** @type {null | { workspace: string, users: number, stop: () => void, refresh: () => Promise<void> }} */
 let controller = null;
 
-async function fetchRoster(workspace) {
+async function fetchRoster(workspace, isStopped) {
   const response = await coreClient.listAgents();
+  if (isStopped()) return;
   const agents = Array.isArray(response?.agents) ? response.agents : [];
   replaceAgentRegistry(agents, workspace);
   agentRoster.set({
@@ -84,8 +85,9 @@ export function startAgentRoster(workspace) {
       }
       inflight = (async () => {
         try {
-          await fetchRoster(key);
+          await fetchRoster(key, () => stopped);
         } catch (error) {
+          if (stopped) return;
           // The read answered, badly. Lists that hold a placeholder for an
           // agent name should stop holding it.
           markAgentDirectoryRead(key);

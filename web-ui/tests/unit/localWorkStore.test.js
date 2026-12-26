@@ -613,3 +613,79 @@ it("does not clobber a newer draft written while a conditional delete is queued"
     "Newer draft in tab B",
   );
 });
+
+it("clears cached IndexedDB promise after onblocked so subsequent opens recover", async () => {
+  vi.resetModules();
+  let attempts = 0;
+  const savedRecords = new Map();
+  const fakeDB = {
+    close() {},
+    transaction() {
+      const tx = {
+        oncomplete: null,
+        onerror: null,
+        onabort: null,
+        objectStore() {
+          return {
+            put(record) {
+              savedRecords.set(record.key, record);
+              queueMicrotask(() => tx.oncomplete?.());
+            },
+            get(key) {
+              const req = { result: savedRecords.get(key), onsuccess: null };
+              queueMicrotask(() => {
+                req.onsuccess?.();
+                tx.oncomplete?.();
+              });
+              return req;
+            },
+          };
+        },
+      };
+      return tx;
+    },
+  };
+
+  const originalIDB = globalThis.indexedDB;
+  globalThis.indexedDB = {
+    open() {
+      attempts += 1;
+      const req = {};
+      queueMicrotask(() => {
+        if (attempts === 1) {
+          req.onblocked?.();
+        } else {
+          req.result = fakeDB;
+          req.onsuccess?.();
+        }
+      });
+      return req;
+    },
+  };
+
+  try {
+    const fresh = await import("../../src/lib/localWorkStore.js");
+    // Block localStorage so saveLocalWork relies on IndexedDB.
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    await expect(
+      fresh.saveLocalWork(scope, "draft", "inbox:blocked:1", "first attempt"),
+    ).rejects.toMatchObject({ localPersistence: true });
+    expect(attempts).toBe(1);
+
+    // Next attempt must re-open IndexedDB instead of reusing the stuck rejected promise.
+    await fresh.saveLocalWork(
+      scope,
+      "draft",
+      "inbox:blocked:2",
+      "recovered draft",
+    );
+    expect(attempts).toBe(2);
+    expect(await fresh.loadLocalWork(scope, "draft", "inbox:blocked:2")).toBe(
+      "recovered draft",
+    );
+  } finally {
+    globalThis.indexedDB = originalIDB;
+  }
+});

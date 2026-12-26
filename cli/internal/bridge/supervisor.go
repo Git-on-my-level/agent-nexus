@@ -44,7 +44,9 @@ func Supervise(parent context.Context, root string, run Runner, report Reporter)
 			case <-ctx.Done():
 				return
 			case r := <-reports:
-				report(ctx, r)
+				if report != nil {
+					report(ctx, r)
+				}
 			}
 		}
 	}()
@@ -64,9 +66,12 @@ func Supervise(parent context.Context, root string, run Runner, report Reporter)
 					k := AgentKey(w, a) + "\x00" + kind
 					desired[k] = true
 					raw, _ := json.Marshal(struct {
-						W Workspace
-						A Agent
-					}{w, a})
+						ID        string
+						BaseURL   string
+						HostID    string
+						ConfigDir string
+						A         Agent
+					}{w.ID, w.BaseURL, w.HostID, w.ConfigDir, a})
 					fingerprint := string(raw)
 					if old, ok := children[k]; ok {
 						if old.config == fingerprint {
