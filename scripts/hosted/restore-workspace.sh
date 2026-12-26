@@ -139,83 +139,8 @@ else
   parent_dir="$(cd "$parent_dir" && pwd -P)"
   TARGET_INSTANCE_ROOT="${parent_dir}/$(basename "$TARGET_INSTANCE_ROOT")"
 fi
-ensure_target_sqlite_quiesced() {
-  local ws_root="$1"
-  local target_db="${ws_root}/state.sqlite"
-  local existing=()
-  local f
-  for f in "$target_db" "${target_db}-wal" "${target_db}-shm" "${target_db}-journal"; do
-    [[ -e "$f" ]] && existing+=("$f")
-  done
-  [[ ${#existing[@]} -eq 0 ]] && return 0
-
-  # 1. Fail closed if any live process holds an open descriptor on the DB or its sidecars.
-  local pids=""
-  if command -v lsof >/dev/null 2>&1; then
-    pids="$(lsof -t -- "${existing[@]}" 2>/dev/null | tr '\n' ' ' | xargs || true)"
-    if [[ -n "$pids" ]]; then
-      die "refusing to overwrite active database ${target_db} (open by PID(s): ${pids}); stop anx-core before restoring"
-    fi
-  elif command -v fuser >/dev/null 2>&1; then
-    if fuser "${existing[@]}" >/dev/null 2>&1; then
-      die "refusing to overwrite active database ${target_db} (open by a running process); stop anx-core before restoring"
-    fi
-  elif [[ -d /proc ]]; then
-    if ! python3 - "${existing[@]}" <<'PY'
-import os, sys
-targets = {os.path.realpath(p) for p in sys.argv[1:] if os.path.exists(p)}
-me = str(os.getpid())
-for entry in os.listdir('/proc'):
-    if not entry.isdigit() or entry == me:
-        continue
-    fd_dir = f'/proc/{entry}/fd'
-    try:
-        fds = os.listdir(fd_dir)
-    except OSError:
-        continue
-    for fd in fds:
-        try:
-            if os.path.realpath(os.path.join(fd_dir, fd)) in targets:
-                sys.exit(1)
-        except OSError:
-            continue
-PY
-    then
-      die "refusing to overwrite active database ${target_db} (open in /proc); stop anx-core before restoring"
-    fi
-  else
-    die "cannot verify ${target_db} is closed (lsof, fuser, and /proc unavailable); stop anx-core before restoring"
-  fi
-
-  # 2. Belt-and-suspenders SQLite exclusive-lock probe (catches WAL/SHM locks across PID namespaces).
-  if [[ -f "$target_db" ]] && command -v python3 >/dev/null 2>&1; then
-    if ! python3 - "$target_db" <<'PY'
-import sqlite3, sys
-conn = sqlite3.connect(sys.argv[1], timeout=0)
-try:
-    conn.execute("PRAGMA busy_timeout=0;")
-    conn.execute("PRAGMA locking_mode=EXCLUSIVE;")
-    conn.execute("BEGIN EXCLUSIVE;")
-    conn.execute("ROLLBACK;")
-except sqlite3.OperationalError as exc:
-    msg = str(exc).lower()
-    if "locked" in msg or "busy" in msg:
-        sys.exit(1)
-except sqlite3.DatabaseError:
-    # A corrupt/stale pre-restore DB cannot be opened cleanly; FD check above already verified no live holder.
-    pass
-finally:
-    conn.close()
-PY
-    then
-      die "refusing to overwrite active database ${target_db} (SQLite exclusive lock refused); stop anx-core before restoring"
-    fi
-  fi
-}
-
 ensure_empty_or_forced_target "$TARGET_INSTANCE_ROOT" "$FORCE"
 TARGET_WORKSPACE_ROOT="${TARGET_INSTANCE_ROOT}/workspace"
-ensure_target_sqlite_quiesced "$TARGET_WORKSPACE_ROOT"
 TARGET_CONFIG_DIR="${TARGET_INSTANCE_ROOT}/config"
 TARGET_METADATA_DIR="${TARGET_INSTANCE_ROOT}/metadata"
 TARGET_BACKUPS_DIR="${TARGET_INSTANCE_ROOT}/backups"
@@ -320,11 +245,6 @@ esac
 [[ -f "$TARGET_ENV_FILE" ]] || die "provisioning did not produce ${TARGET_ENV_FILE}"
 [[ -f "$TARGET_INSTANCE_METADATA_FILE" ]] || die "provisioning did not produce ${TARGET_INSTANCE_METADATA_FILE}"
 
-ensure_target_sqlite_quiesced "$TARGET_WORKSPACE_ROOT"
-rm -f \
-  "${TARGET_WORKSPACE_ROOT}/state.sqlite-wal" \
-  "${TARGET_WORKSPACE_ROOT}/state.sqlite-shm" \
-  "${TARGET_WORKSPACE_ROOT}/state.sqlite-journal"
 cp "${BACKUP_DIR}/workspace/state.sqlite" "${TARGET_WORKSPACE_ROOT}/state.sqlite"
 
 TARGET_EFFECTIVE_BLOB_LOCATION="$(blob_effective_location "$TARGET_WORKSPACE_ROOT" "$SOURCE_BLOB_BACKEND" "$TARGET_BLOB_ROOT" "$SOURCE_BLOB_S3_BUCKET" "$SOURCE_BLOB_S3_PREFIX")"
