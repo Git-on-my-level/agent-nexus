@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"strings"
 	"testing"
 )
@@ -25,5 +27,8 @@ func TestParseFlagsValidation(t *testing.T) {
 	}
 	if cfg.listenAddr != "127.0.0.1:9000" || cfg.outputPath != "/tmp/rec.jsonl" || !cfg.mutationsOnly || cfg.upstream.Host != "127.0.0.1:8000" {
 		t.Fatalf("unexpected parsed config: %+v", cfg)
+	}
+	if err := run([]string{"--help"}); !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("run(--help) = %v, want flag.ErrHelp", err)
 	}
 }

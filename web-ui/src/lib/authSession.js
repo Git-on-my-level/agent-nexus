@@ -306,7 +306,7 @@ export function completeAuthSession(
   if (state.authenticatedAgent && !sameAgent(state.authenticatedAgent, agent)) {
     clearWorkspaceViews();
     clearWorkCache();
-    resetWorkspaceInboxes();
+    resetWorkspaceInboxes({ organizationSlug, workspaceSlug });
   }
   state.authenticatedAgent = agent ?? null;
   state.ready = true;
@@ -332,12 +332,12 @@ export function clearAuthSession(
   // Both display caches go with the session: a card's title and body are as
   // much of the workspace as a page snapshot is, and neither should outlive
   // the identity that was allowed to read it.
-  clearWorkspaceViews();
-  clearWorkCache();
-  resetWorkspaceInboxes();
   const clearActor = Boolean(options.clearActor);
   const organizationSlug =
     options.organizationSlug ?? getCurrentOrganizationSlug();
+  clearWorkspaceViews();
+  clearWorkCache();
+  resetWorkspaceInboxes({ organizationSlug, workspaceSlug });
   const state = ensureAuthState(workspaceSlug, organizationSlug);
   state.accessToken = "";
   state.authenticatedAgent = null;
@@ -474,7 +474,7 @@ async function runInitializeAuthSession({
       if (agentChanged && previousAgent) {
         clearWorkspaceViews();
         clearWorkCache();
-        resetWorkspaceInboxes();
+        resetWorkspaceInboxes({ organizationSlug, workspaceSlug });
       }
       state.authenticatedAgent = nextAgent;
       state.ready = true;
@@ -525,7 +525,7 @@ async function runInitializeAuthSession({
       if (agentChanged && previousAgent) {
         clearWorkspaceViews();
         clearWorkCache();
-        resetWorkspaceInboxes();
+        resetWorkspaceInboxes({ organizationSlug, workspaceSlug });
       }
       state.authenticatedAgent = nextAgent;
       state.ready = true;

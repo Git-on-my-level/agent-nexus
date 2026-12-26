@@ -584,25 +584,40 @@ describe("authSession", () => {
     expect(isAuthenticated("alpha")).toBe(false);
   });
 
-  it("resets cached workspace inbox stores and composer owner memory on sign-out and principal switch", () => {
-    const scope = JSON.stringify(["local", "alpha", "agent-1", "actor-1"]);
+  it("resets cached workspace inbox stores and composer owner memory on sign-out and principal switch without disturbing other workspaces", () => {
+    const scope = JSON.stringify(["acme", "alpha", "agent-1", "actor-1"]);
+    const otherScope = JSON.stringify(["acme", "beta", "agent-1", "actor-1"]);
     const firstStore = workspaceInboxStore({ scope, label: "alpha" });
+    const otherStore = workspaceInboxStore({
+      scope: otherScope,
+      label: "beta",
+    });
     rememberOwner(firstStore, "alpha/thread-1", "actor-owner-1", {
       actor_id: "actor-owner-1",
+    });
+    rememberOwner(otherStore, "beta/thread-1", "actor-owner-beta", {
+      actor_id: "actor-owner-beta",
     });
     expect(recallOwner(firstStore, "alpha/thread-1").owner).toBe(
       "actor-owner-1",
     );
 
-    clearAuthSession("alpha");
+    clearAuthSession("alpha", { organizationSlug: "acme" });
 
     const afterSignOut = workspaceInboxStore({ scope, label: "alpha" });
     expect(afterSignOut).not.toBe(firstStore);
     expect(recallOwner(firstStore, "alpha/thread-1").owner).toBe("");
+    expect(workspaceInboxStore({ scope: otherScope, label: "beta" })).toBe(
+      otherStore,
+    );
+    expect(recallOwner(otherStore, "beta/thread-1").owner).toBe(
+      "actor-owner-beta",
+    );
 
     completeAuthSession(
       { agent_id: "agent-1", actor_id: "actor-1", username: "user-1" },
       "alpha",
+      { organizationSlug: "acme" },
     );
     rememberOwner(afterSignOut, "alpha/thread-2", "actor-owner-2", {
       actor_id: "actor-owner-2",
@@ -610,10 +625,19 @@ describe("authSession", () => {
     completeAuthSession(
       { agent_id: "agent-2", actor_id: "actor-2", username: "user-2" },
       "alpha",
+      { organizationSlug: "acme" },
     );
 
     const afterSwitch = workspaceInboxStore({ scope, label: "alpha" });
     expect(afterSwitch).not.toBe(afterSignOut);
     expect(recallOwner(afterSignOut, "alpha/thread-2").owner).toBe("");
+    expect(workspaceInboxStore({ scope: otherScope, label: "beta" })).toBe(
+      otherStore,
+    );
+    expect(recallOwner(otherStore, "beta/thread-1").owner).toBe(
+      "actor-owner-beta",
+    );
+    clearAuthSession("alpha", { organizationSlug: "acme" });
+    clearAuthSession("beta", { organizationSlug: "acme" });
   });
 });
