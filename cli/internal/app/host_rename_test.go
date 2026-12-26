@@ -99,7 +99,7 @@ func TestHostRenameSelfUsesHostProof(t *testing.T) {
 	}))
 	defer server.Close()
 	out := runCLIForTest(t, t.TempDir(), map[string]string{"ANX_BASE_URL": server.URL}, nil, []string{"--json", "--as", "generic", "host", "rename", "host-test", "build-box"})
-	if !seen || !strings.Contains(out, `"ok": true`) {
+	if !seen || !strings.Contains(out, `"ok":true`) {
 		t.Fatalf("self rename failed: %s", out)
 	}
 }

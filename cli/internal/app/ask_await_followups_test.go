@@ -85,7 +85,7 @@ func TestAwaitFollowupJSONStaysQuiet(t *testing.T) {
 	if stderr := a.Stderr.(*bytes.Buffer).String(); strings.Contains(stderr, "followup") {
 		t.Fatalf("json mode printed a notice: %q", stderr)
 	}
-	if asMap(dailyJSON(t, out)["result"])["answer"] != "Go" {
+	if asMap(commandDoc(t, a, out)["result"])["answer"] != "Go" {
 		t.Fatalf("answer lost: %s", out.String())
 	}
 }
@@ -98,7 +98,7 @@ func TestAwaitStopOnFollowupReturnsTheReply(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "await", "event:ask-1", "--stop-on-followup", "--timeout", "2s"}); exit != 0 {
 		t.Fatalf("exit=%d: %s", exit, out.String())
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	followup := asMap(result["followup"])
 	if result["status"] != "open" || result["stopped_on"] != "followup" || followup["text"] != "Use eu-west instead." || result["inbox_thread_ref"] != "thread:ask-1" {
 		t.Fatalf("stop-on-followup result: %s", out.String())
@@ -113,7 +113,7 @@ func TestAwaitStopOnFollowupTextModePrintsReplyAndNext(t *testing.T) {
 	server := followupAskServer(t, "", &acks)
 	defer server.Close()
 	a, out := dailyTestApp(t, server.URL)
-	if exit := a.Run([]string{"--as", "worker", "await", "event:ask-1", "--stop-on-followup", "--timeout", "2s"}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "worker", "await", "event:ask-1", "--stop-on-followup", "--timeout", "2s"}); exit != 0 {
 		t.Fatalf("exit=%d: %s", exit, out.String())
 	}
 	text := out.String()

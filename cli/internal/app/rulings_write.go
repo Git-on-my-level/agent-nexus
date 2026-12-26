@@ -359,6 +359,16 @@ func (a *App) withdrawRulings(ctx context.Context, cfg config.Resolved, ids []st
 // checks that the ask names each ruling ID and that a human answered Confirm.
 // A human confirms in Decide instead.
 func (a *App) confirmRulings(ctx context.Context, cfg config.Resolved, ids []string, decision string, suppliedMode ...string) (*commandResult, error) {
+	rulings, lines, err := a.confirmRulingIDs(ctx, cfg, ids, decision, suppliedMode...)
+	if err != nil {
+		return nil, err
+	}
+	// The writes have landed; a failed refresh only warns.
+	snapshot := a.refreshAfterRulingWrite(ctx, cfg, rulingCollection{})
+	return a.rulingsOutput(cfg, map[string]any{"rulings": rulings}, lines, snapshot), nil
+}
+
+func (a *App) confirmRulingIDs(ctx context.Context, cfg config.Resolved, ids []string, decision string, suppliedMode ...string) ([]map[string]any, []string, error) {
 	rulings := []map[string]any{}
 	lines := []string{}
 	for _, id := range ids {
@@ -372,18 +382,17 @@ func (a *App) confirmRulings(ctx context.Context, cfg config.Resolved, ids []str
 		result, err := a.invokeRawJSON(ctx, cfg, "rulings confirm", http.MethodPost, "/rulings/"+id+"/confirm", body)
 		if err != nil {
 			// Confirmations replay by request key, so rerunning is safe.
-			return nil, err
+			// The rulings confirmed before the failure are returned with it.
+			return rulings, nil, err
 		}
 		ruling := asMap(commandResultBody(result)["ruling"])
 		if ruling == nil {
-			return nil, errnorm.Local("rulings_confirm_invalid", "confirmation response is missing the ruling")
+			return nil, nil, errnorm.Local("rulings_confirm_invalid", "confirmation response is missing the ruling")
 		}
 		rulings = append(rulings, ruling)
 		lines = append(lines, formatRuling(ruling, false))
 	}
-	// The writes have landed; a failed refresh only warns.
-	snapshot := a.refreshAfterRulingWrite(ctx, cfg, rulingCollection{})
-	return a.rulingsOutput(cfg, map[string]any{"rulings": rulings}, lines, snapshot), nil
+	return rulings, lines, nil
 }
 
 // refreshAfterRulingWrite re-reads the projection after a committed write.

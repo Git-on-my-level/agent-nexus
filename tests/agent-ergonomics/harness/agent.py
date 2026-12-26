@@ -214,15 +214,16 @@ def _command_of(args: list[str]) -> str:
     return ""
 
 
-_TEXT_ERROR = re.compile(r'^error code=(\S+)', re.MULTILINE)
+_TEXT_ERROR = re.compile(r'^error (\S+): ', re.MULTILINE)
 
 
 def _error_of(body: str) -> tuple[str, str]:
     """Pull the error code and first line out of text or JSON CLI output."""
-    stripped = body.lstrip()
+    stripped = body.rsplit("[stderr]\n", 1)[-1].strip().rsplit("\n", 1)[-1]
     if stripped.startswith("{"):
         try:
-            error = json.loads(stripped).get("error") or {}
+            doc = json.loads(stripped)
+            error = doc.get("error") or doc
             return str(error.get("code") or ""), str(error.get("message") or "")[:200]
         except json.JSONDecodeError:
             pass

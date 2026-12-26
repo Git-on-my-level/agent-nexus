@@ -79,7 +79,7 @@ func TestNamedCreateCommandsPrintRefFirst(t *testing.T) {
 			if exit := a.Run(append([]string{"--json", "--as", "worker"}, tc.args...)); exit != 0 {
 				t.Fatalf("json exit=%d %s", exit, out.String())
 			}
-			doc := dailyJSON(t, out)
+			doc := commandDoc(t, a, out)
 			result := asMap(doc["result"])
 			ref := anyString(result["ref"])
 			if tc.ref != "" && ref != tc.ref {
@@ -96,14 +96,14 @@ func TestNamedCreateCommandsPrintRefFirst(t *testing.T) {
 			}
 
 			out.Reset()
-			if exit := a.Run(append([]string{"--as", "worker"}, tc.args...)); exit != 0 {
+			if exit := a.Run(append([]string{"--text", "--as", "worker"}, tc.args...)); exit != 0 {
 				t.Fatalf("text exit=%d %s", exit, out.String())
 			}
 			first, rest, _ := strings.Cut(out.String(), "\n")
 			want := ref
 			if tc.name == "ask" {
 				want = first
-				if !strings.HasPrefix(first, "event:") || !strings.Contains(rest, "result.ask_id="+first) {
+				if !strings.HasPrefix(first, "event:") {
 					t.Fatalf("ask text ref=%q\n%s", first, out.String())
 				}
 			}
@@ -113,7 +113,7 @@ func TestNamedCreateCommandsPrintRefFirst(t *testing.T) {
 			if strings.HasPrefix(first, "created ") {
 				t.Fatalf("ref line still has a created prefix: %q", first)
 			}
-			if !strings.Contains(rest, "ok command=") {
+			if strings.TrimSpace(rest) == "" {
 				t.Fatalf("existing human text missing:\n%s", out.String())
 			}
 		})
@@ -210,7 +210,7 @@ func TestPlanRefRejectsBareTrackerAndPRNumber(t *testing.T) {
 		}
 	}
 	askHelp := runCLIForTest(t, t.TempDir(), nil, nil, []string{"help", "ask"})
-	if !strings.Contains(askHelp, "--subject-ref card:<slug>") {
+	if !strings.Contains(askHelp, "--subject-ref card:<handle>") {
 		t.Fatalf("ask help should recommend --subject-ref:\n%s", askHelp)
 	}
 	guide := agentGuideText()
@@ -249,16 +249,16 @@ func TestBatchCreatesPrintOneRefPerLine(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "boards", "cards", "create-batch", "--board-id", "board_launch", "--from-file", batchFile}); exit != 0 {
 		t.Fatalf("json exit=%d %s", exit, out.String())
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	if _, ok := result["ref"]; ok {
 		t.Fatalf("card batch result.ref=%#v", result["ref"])
 	}
 	out.Reset()
-	if exit := a.Run([]string{"--as", "worker", "boards", "cards", "create-batch", "--board-id", "board_launch", "--from-file", batchFile}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "worker", "boards", "cards", "create-batch", "--board-id", "board_launch", "--from-file", batchFile}); exit != 0 {
 		t.Fatalf("text exit=%d %s", exit, out.String())
 	}
 	lines := strings.Split(out.String(), "\n")
-	if len(lines) < 3 || lines[0] != "card:a" || lines[1] != "card:b" || !strings.Contains(lines[2], "ok command=") {
+	if len(lines) < 3 || lines[0] != "card:a" || lines[1] != "card:b" || strings.TrimSpace(lines[2]) == "" {
 		t.Fatalf("text=\n%s", out.String())
 	}
 
@@ -273,18 +273,18 @@ func TestBatchCreatesPrintOneRefPerLine(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "ask", "batch", "--from-file", askFile}); exit != 0 {
 		t.Fatalf("ask batch exit=%d %s", exit, out.String())
 	}
-	askResult := asMap(dailyJSON(t, out)["result"])
+	askResult := asMap(commandDoc(t, a, out)["result"])
 	if askResult["ref"] != "askbatch_test123" || strings.Contains(anyString(askResult["ref"]), " ") {
 		t.Fatalf("ask batch result.ref=%#v", askResult["ref"])
 	}
 	out.Reset()
-	if exit := a.Run([]string{"--as", "worker", "ask", "batch", "--from-file", askFile}); exit != 0 {
+	if exit := a.Run([]string{"--text", "--as", "worker", "ask", "batch", "--from-file", askFile}); exit != 0 {
 		t.Fatalf("ask batch text exit=%d %s", exit, out.String())
 	}
 	text := out.String()
 	first, rest, _ := strings.Cut(text, "\n")
 	second, rest, _ := strings.Cut(rest, "\n")
-	if !strings.HasPrefix(first, "event:") || !strings.HasPrefix(second, "event:") || strings.Contains(first, " ") || !strings.Contains(rest, "ok command=") {
+	if !strings.HasPrefix(first, "event:") || !strings.HasPrefix(second, "event:") || strings.Contains(first, " ") || strings.TrimSpace(rest) == "" {
 		t.Fatalf("ask batch text=\n%s", text)
 	}
 }

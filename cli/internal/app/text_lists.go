@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-const textListScanTailRunes = 10
-
 func listItemIdentityForScan(item map[string]any, kind string) map[string]any {
 	if item == nil {
 		return nil

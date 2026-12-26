@@ -91,7 +91,7 @@ func TestAskWithoutSubjectLeavesHomesToCore(t *testing.T) {
 	if anyString(asMap(event["payload"])["subject_ref"]) != "" {
 		t.Fatalf("expected omitted subject, got %#v", event)
 	}
-	doc := dailyJSON(t, out)
+	doc := commandDoc(t, a, out)
 	result := asMap(doc["result"])
 	subject := result["subject_ref"]
 	if subject == nil {

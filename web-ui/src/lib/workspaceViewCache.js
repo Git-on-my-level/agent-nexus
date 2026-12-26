@@ -7,7 +7,6 @@ const MAX_ENTRIES = 12;
 const MAX_BYTES = 2_000_000;
 let hydrated = false;
 let revision = 0;
-const listeners = new Set();
 const deniedListeners = new Map();
 
 export function onWorkspaceViewsDenied(scope, listener) {
@@ -31,13 +30,6 @@ export function reviseWorkspaceView(key, transform) {
   else {
     entries.delete(key);
     persist();
-  }
-  for (const listener of listeners) {
-    try {
-      listener(key, next);
-    } catch {
-      /* A display subscriber cannot undo confirmation. */
-    }
   }
 }
 

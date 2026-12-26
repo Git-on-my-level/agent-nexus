@@ -12,6 +12,17 @@ def timestamp(seconds=None):
     return value.isoformat().replace("+00:00", "Z")
 
 
+def error_code(result):
+    """Code of a failed anx call: one JSON line on stderr, or, before that, an envelope on stdout."""
+    for text in (result.stderr.strip().rsplit("\n", 1)[-1], result.stdout):
+        try:
+            doc = json.loads(text)
+            return doc.get("code") or doc["error"]["code"]
+        except (ValueError, AttributeError, KeyError, TypeError):
+            continue
+    return ""
+
+
 def push(series, value, labels=None, ts=None):
     if not math.isfinite(float(value)):
         raise ValueError("non-finite source sample")
@@ -23,10 +34,7 @@ def push(series, value, labels=None, ts=None):
         result = subprocess.run(argv, capture_output=True, text=True, timeout=90)
         if result.returncode == 0:
             return
-        try:
-            code = json.loads(result.stdout).get("error", {}).get("code", "")
-        except (ValueError, AttributeError):
-            code = ""
+        code = error_code(result)
         if code == "series_rate_limited" and attempt < 3:
             # Retry the same observation, with a full UTC-minute delay. Never
             # retry cardinality/daily caps, auth failures or provider commands.

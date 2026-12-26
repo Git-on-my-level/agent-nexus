@@ -33,30 +33,6 @@ export function requestedGrants(request) {
   return [...known, ...unknown];
 }
 
-/**
- * The access facts carried by an inbox item, or null when it is an ordinary
- * review. Core enriches access-backed items with `access_request_id`; nothing
- * else distinguishes them, and guessing from the id or the title would make
- * an ordinary review inherit grant controls.
- *
- * @param {object} item raw inbox item
- */
-export function accessRequestFromInboxItem(item) {
-  const requestId = text(item?.access_request_id);
-  if (!requestId) return null;
-  const grants = requestedGrants({
-    grants: item?.requested_grants,
-    grant: item?.requested_grant,
-  });
-  return {
-    requestId,
-    grant: grants[0] ?? "",
-    grants,
-    requesterPrincipalId: text(item?.requester_principal_id),
-    requesterLabel: text(item?.requester_label),
-  };
-}
-
 /** "Triage and revise asks and Answer asks under a ruling". */
 export function grantPhrase(grants = []) {
   const labels = grants.map((grant) => grantInfo(grant).label);
@@ -94,18 +70,4 @@ export function describeGrantAuthority({
   ]
     .filter(Boolean)
     .join(" ");
-}
-
-/**
- * The question above the confirmation.
- *
- * @param {{ who?: string, grant?: string, grants?: string[] }} input
- */
-export function grantConfirmTitle({
-  who = "This agent",
-  grant = "",
-  grants = undefined,
-} = {}) {
-  const subject = text(who) || "This agent";
-  return `Give ${subject} ${grantPhrase(requestedGrants({ grants, grant }))}?`;
 }

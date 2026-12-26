@@ -108,31 +108,11 @@ func Save(path string, profile Profile) error {
 	}
 	profile.UpdatedAt = now
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("mkdir profile dir: %w", err)
-	}
 	encoded, err := json.MarshalIndent(profile, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal profile: %w", err)
 	}
-	encoded = append(encoded, '\n')
-
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, encoded, 0o600); err != nil {
-		return fmt.Errorf("write profile temp file: %w", err)
-	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("chmod profile temp file: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("rename profile file: %w", err)
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		return fmt.Errorf("chmod profile file: %w", err)
-	}
-	return nil
+	return writePrivateFileAtomic(path, append(encoded, '\n'), "profile")
 }
 
 func Load(path string) (Profile, bool, error) {
@@ -193,30 +173,50 @@ func GenerateEd25519KeyPair() (publicKeyBase64 string, privateKey ed25519.Privat
 	return base64.StdEncoding.EncodeToString(pub), priv, nil
 }
 
+func writePrivateFileAtomic(path string, data []byte, label string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("mkdir %s dir: %w", label, err)
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("create %s temp file: %w", label, err)
+	}
+	tmp := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("chmod %s temp file: %w", label, err)
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("write %s temp file: %w", label, err)
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("sync %s temp file: %w", label, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close %s temp file: %w", label, err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return fmt.Errorf("rename %s file: %w", label, err)
+	}
+	cleanup = false
+	return nil
+}
+
 func SavePrivateKey(path string, privateKey ed25519.PrivateKey) error {
 	if len(privateKey) != ed25519.PrivateKeySize {
 		return fmt.Errorf("invalid private key length: %d", len(privateKey))
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("mkdir key dir: %w", err)
-	}
 	payload := base64.StdEncoding.EncodeToString(privateKey)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(payload+"\n"), 0o600); err != nil {
-		return fmt.Errorf("write key temp file: %w", err)
-	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("chmod key temp file: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("rename key file: %w", err)
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		return fmt.Errorf("chmod key file: %w", err)
-	}
-	return nil
+	return writePrivateFileAtomic(path, []byte(payload+"\n"), "key")
 }
 
 func LoadPrivateKey(path string) (ed25519.PrivateKey, error) {

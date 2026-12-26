@@ -13,14 +13,12 @@ func TestRunImportIsConfigLenient(t *testing.T) {
 
 	home := t.TempDir()
 	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"import"})
-	if !strings.Contains(raw, "result.summary=") {
-		t.Fatalf("expected import bootstrap help, got %q", raw)
+	if !strings.HasPrefix(raw, "Import guide\n") || !strings.Contains(raw, "anx help import --all") {
+		t.Fatalf("expected the short import guide, got %q", raw)
 	}
-	if !strings.Contains(raw, "anx help import") {
-		t.Fatalf("expected import read order guidance, got %q", raw)
-	}
-	if !strings.Contains(raw, "result.subcommands.0=scan") || !strings.Contains(raw, "result.principles.dedupe_before_writes=true") {
-		t.Fatalf("expected import object model guidance, got %q", raw)
+	result := asMap(assertEnvelopeOK(t, runCLIForTest(t, home, map[string]string{}, nil, []string{"--json", "import"}))["result"])
+	if asSlice(result["subcommands"])[0] != "scan" || asMap(result["principles"])["dedupe_before_writes"] != true {
+		t.Fatalf("expected import object model guidance, got %#v", result)
 	}
 }
 
@@ -28,7 +26,7 @@ func TestHelpTopicImport(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"help", "import"})
+	raw := runCLIForTest(t, home, map[string]string{}, nil, []string{"help", "import", "--all"})
 	if !strings.Contains(raw, "Recommended loop") {
 		t.Fatalf("expected import help text, got %q", raw)
 	}

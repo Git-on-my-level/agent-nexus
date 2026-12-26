@@ -14,10 +14,12 @@ import (
 )
 
 var (
-	frontMatterRE = regexp.MustCompile(`\A---\n(.*?)\n---\n`)
-	codeFenceRE   = regexp.MustCompile("(?s)```.*?```")
-	spaceRE       = regexp.MustCompile(`\s+`)
-	wordRE        = regexp.MustCompile(`[A-Za-z0-9_]+`)
+	frontMatterRE   = regexp.MustCompile(`\A---\n(.*?)\n---\n`)
+	codeFenceRE     = regexp.MustCompile("(?s)```.*?```")
+	spaceRE         = regexp.MustCompile(`\s+`)
+	wordRE          = regexp.MustCompile(`[A-Za-z0-9_]+`)
+	nonAlnumRE      = regexp.MustCompile(`[^a-z0-9]+`)
+	nonAlnumSpaceRE = regexp.MustCompile(`[^a-z0-9 ]+`)
 )
 
 func utcNow() string {
@@ -52,6 +54,9 @@ func normalizeText(text string) string {
 }
 
 func contentPreview(text string, limit int) string {
+	if limit <= 0 {
+		return ""
+	}
 	text = strings.ReplaceAll(text, "\x00", "")
 	if len(text) <= limit {
 		return text
@@ -61,7 +66,7 @@ func contentPreview(text string, limit int) string {
 
 func slugify(value string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
-	value = regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(value, "-")
+	value = nonAlnumRE.ReplaceAllString(value, "-")
 	value = strings.Trim(value, "-")
 	if value == "" {
 		return "import"
@@ -71,7 +76,7 @@ func slugify(value string) string {
 
 func canonicalTitle(value string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
-	value = regexp.MustCompile(`[^a-z0-9 ]+`).ReplaceAllString(value, " ")
+	value = nonAlnumSpaceRE.ReplaceAllString(value, " ")
 	value = spaceRE.ReplaceAllString(value, " ")
 	return strings.TrimSpace(value)
 }
@@ -121,20 +126,42 @@ func loadInventory(path string) ([]InventoryRecord, error) {
 }
 
 func writeInventory(path string, items []InventoryRecord) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	f, err := os.Create(path)
+	f, err := os.CreateTemp(dir, ".inventory-*.tmp")
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	tmp := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmp)
+		}
+	}()
 	enc := json.NewEncoder(f)
 	for _, item := range items {
 		if err := enc.Encode(item); err != nil {
+			_ = f.Close()
 			return err
 		}
 	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	cleanup = false
 	return nil
 }
 

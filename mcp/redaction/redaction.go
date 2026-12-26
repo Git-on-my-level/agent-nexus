@@ -1,7 +1,6 @@
 package redaction
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 )
@@ -116,11 +115,4 @@ func normalizeKey(key string) string {
 	key = strings.ToLower(strings.TrimSpace(key))
 	key = strings.NewReplacer("_", "", "-", "", ".", "", " ", "").Replace(key)
 	return key
-}
-
-func SafeError(err error) string {
-	if err == nil {
-		return ""
-	}
-	return String(fmt.Sprint(err))
 }

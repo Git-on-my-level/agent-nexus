@@ -59,15 +59,6 @@ For agents:
 	}
 }
 
-func preferInboxThreadText(command string) bool {
-	switch command {
-	case "thread", "reply", "inbox threads", "inbox settings", "inbox settings set":
-		return true
-	default:
-		return false
-	}
-}
-
 func inboxThreadListInvocation(args []string) bool {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return true

@@ -1,30 +1,5 @@
 import { coreClient } from "./coreClient.js";
 import { filterTopLevelDocuments } from "./documentVisibility.js";
-import { resourceRouteSegment } from "./resourceIdentity.js";
-
-/**
- * Resolves the backing collaboration thread id for topic search results.
- * Topic primary key (`id`) may differ from `thread_id`; board and document
- * flows that attach to a backing thread must prefer `thread_id` when set.
- */
-export function backingThreadIdFromTopicRecord(topic) {
-  if (!topic || typeof topic !== "object") {
-    return "";
-  }
-  const fromThread = String(topic.thread_id ?? "").trim();
-  if (fromThread) {
-    return fromThread;
-  }
-  return String(topic.id ?? "").trim();
-}
-
-export async function searchTopics(query, limit = 20) {
-  const response = await coreClient.listTopics({
-    q: query,
-    limit,
-  });
-  return response.topics || [];
-}
 
 export async function searchDocuments(query, limit = 20) {
   const response = await coreClient.listDocuments({
@@ -44,32 +19,6 @@ export async function searchWork(query, limit = 20) {
   return Array.isArray(response.work) ? response.work : [];
 }
 
-/** Subtitle line for document rows in search pickers (state, summary, backing thread). */
-export function documentSearchPickerSubtitle(document) {
-  if (!document || typeof document !== "object") {
-    return "";
-  }
-  const parts = [];
-  if (document.state) {
-    parts.push(String(document.state));
-  }
-  const summary = String(document.summary ?? "").trim();
-  if (summary) {
-    parts.push(summary);
-  }
-  // The row's title already names the document; its ref is an identifier
-  // for machines, not a subtitle for readers.
-  return parts.join(" · ");
-}
-
-export async function searchActors(query, limit = 20) {
-  const response = await coreClient.listActors({
-    q: query,
-    limit,
-  });
-  return response.actors || [];
-}
-
 /**
  * boards.list returns rows shaped as `{ board, summary }` where `summary` is list
  * projection / stats (not `board.summary`). Callers that need a flat board record
@@ -83,45 +32,4 @@ export function boardRecordFromBoardsListRow(row) {
     return row.board;
   }
   return row;
-}
-
-/** Subtitle line for board rows in search pickers (state, resource summary, backing thread). */
-export function boardSearchPickerSubtitle(board) {
-  if (!board || typeof board !== "object") {
-    return "";
-  }
-  const parts = [];
-  if (board.state) {
-    parts.push(String(board.state));
-  }
-  const summary = String(board.summary ?? "").trim();
-  if (summary) {
-    parts.push(summary);
-  }
-  const publicRef =
-    String(board.ref ?? "").trim() ||
-    (resourceRouteSegment(board, "board")
-      ? `board:${resourceRouteSegment(board, "board")}`
-      : "");
-  if (publicRef) {
-    parts.push(publicRef);
-  }
-  return parts.join(" · ");
-}
-
-export async function searchBoards(query, limit = 20) {
-  const response = await coreClient.listBoards({
-    q: query,
-    limit,
-  });
-  const rows = response.boards || [];
-  return rows.map(boardRecordFromBoardsListRow);
-}
-
-export async function searchArtifacts(query, limit = 20) {
-  const response = await coreClient.listArtifacts({
-    q: query,
-    limit,
-  });
-  return response.artifacts || [];
 }

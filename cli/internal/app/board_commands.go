@@ -161,7 +161,7 @@ func (a *App) runBoardCardsCommand(ctx context.Context, args []string, cfg confi
 	sub := boardsCardsSubcommandSpec.normalize(args[0])
 	switch sub {
 	case "list":
-		boardID, fullID, err := parseBoardCardsListInput(args[1:])
+		boardID, fullID, page, err := parseBoardCardsListInput(args[1:])
 		if err != nil {
 			return nil, "boards cards list", err
 		}
@@ -172,6 +172,7 @@ func (a *App) runBoardCardsCommand(ctx context.Context, args []string, cfg confi
 			"boards.cards.list",
 			map[string]string{"board_id": boardID},
 			nil,
+			page,
 		)
 		if callErr == nil && fullID {
 			data := asMap(result.Data)

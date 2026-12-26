@@ -194,6 +194,9 @@ func extractZip(zipPath string, outDir string) error {
 		if cleanTarget != rootClean && !strings.HasPrefix(cleanTarget, prefix) {
 			return fmt.Errorf("zip entry escapes target root: %s", file.Name)
 		}
+		if file.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("zip archive contains unsupported symlink entry: %s", file.Name)
+		}
 		if file.FileInfo().IsDir() {
 			if err := os.MkdirAll(cleanTarget, 0o755); err != nil {
 				return err
@@ -207,18 +210,20 @@ func extractZip(zipPath string, outDir string) error {
 		if err != nil {
 			return err
 		}
-		out, err := os.OpenFile(cleanTarget, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, file.Mode())
+		out, err := os.OpenFile(cleanTarget, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, file.Mode().Perm())
 		if err != nil {
-			rc.Close()
+			_ = rc.Close()
 			return err
 		}
-		if _, err := io.Copy(out, rc); err != nil {
-			out.Close()
-			rc.Close()
-			return err
-		}
-		_ = out.Close()
+		_, copyErr := io.Copy(out, rc)
+		closeErr := out.Close()
 		_ = rc.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
 	}
 	return nil
 }
@@ -429,7 +434,7 @@ func decodeText(data []byte) (string, string, bool) {
 	if bytes.IndexByte(data, 0) >= 0 {
 		return "", "", false
 	}
-	if utf8Valid(data) {
+	if utf8.Valid(data) {
 		return string(data), "utf-8", true
 	}
 	trimmed := strings.ToValidUTF8(string(data), "")
@@ -437,10 +442,6 @@ func decodeText(data []byte) (string, string, bool) {
 		return "", "", false
 	}
 	return trimmed, "utf-8-ignore", true
-}
-
-func utf8Valid(data []byte) bool {
-	return utf8.Valid(data)
 }
 
 func extractTitle(relPath string, preview string) string {

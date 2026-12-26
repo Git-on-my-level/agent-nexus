@@ -26,27 +26,6 @@ func latestThreadActivityFromEvents(events []map[string]any) map[string]time.Tim
 	return out
 }
 
-func latestThreadActivityFromCards(cards []map[string]any) map[string]time.Time {
-	out := make(map[string]time.Time)
-	for _, card := range cards {
-		threadID := strings.TrimSpace(primaryRelatedThreadID(card))
-		if threadID == "" {
-			threadID = strings.TrimSpace(anyString(card["thread_id"]))
-		}
-		if threadID == "" {
-			continue
-		}
-		updatedAt, ok := parseTimestamp(card["updated_at"])
-		if !ok {
-			continue
-		}
-		if current, exists := out[threadID]; !exists || updatedAt.After(current) {
-			out[threadID] = updatedAt
-		}
-	}
-	return out
-}
-
 func isMeaningfulThreadActivityEvent(event map[string]any) bool {
 	eventType, _ := event["type"].(string)
 	eventType = strings.TrimSpace(eventType)
@@ -69,8 +48,6 @@ func isMeaningfulThreadActivityEvent(event map[string]any) bool {
 		"document_trashed",
 		"document_restored":
 		return true
-	case "human_attention_requested", "human_attention_responded", "human_attention_withdrawn", "human_attention_retired", "human_attention_reopened", "exception_raised":
-		return false
 	default:
 		return false
 	}

@@ -13,12 +13,17 @@ class SendError(Exception):
 
 def _anx(argv):
     result = subprocess.run(argv, capture_output=True, text=True, timeout=90)
+    # Errors are one JSON line on stderr; older CLIs put an envelope on stdout.
+    output = result.stdout
+    if result.returncode != 0 and not output:
+        output = (result.stderr or "").strip().rsplit("\n", 1)[-1]
     try:
-        doc = json.loads(result.stdout or "{}")
+        doc = json.loads(output or "{}")
     except ValueError:
         doc = {}
     if result.returncode != 0:
-        code = (doc.get("error") or {}).get("code", "") if isinstance(doc, dict) else ""
+        error = doc.get("error") or doc if isinstance(doc, dict) else {}
+        code = error.get("code", "")
         raise RuntimeError(f"ANX call failed: {code or result.returncode}")
     return doc.get("result", doc) if isinstance(doc, dict) else {}
 

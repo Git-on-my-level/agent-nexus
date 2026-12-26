@@ -164,121 +164,9 @@ export function workFreshness(work, now = Date.now()) {
   );
 }
 
-const RECEIPT_PRIMARY = {
-  awaiting_answer: ["Needs you", "warn", "needs_you"],
-  delivered: ["Delivered", "neutral", "delivered"],
-  verified: ["Done", "ok", "done"],
-  failed: ["Failed", "danger", "failed"],
-};
-
-const RECEIPT_FOLDED = {
-  answered: "Answered",
-  pending_delivery: "Pending delivery",
-  acknowledged: "Acknowledged failure",
-  closed: "Closed, nothing delivered",
-  source_reported: "Reported, not verified",
-  sending: "Delivery in progress",
-  unknown: "Delivery uncertain",
-  superseded: "Replaced",
-  declined: "Declined",
-};
-
-export function receiptSignal(state) {
-  const primary = RECEIPT_PRIMARY[state];
-  if (primary) {
-    const [display, tone, key] = primary;
-    return {
-      label: display,
-      tone,
-      key,
-      primary: true,
-      verified: state === "verified",
-    };
-  }
-  return {
-    label: RECEIPT_FOLDED[state] || String(state || "Unknown"),
-    tone: "neutral",
-    key: "other",
-    primary: false,
-    verified: false,
-  };
-}
-
-const DECISION_SUMMARY_KEYS = [
-  "summary",
-  "title",
-  "question",
-  "next_action",
-  "action",
-  "instruction",
-  "message",
-  "reason",
-];
-
-function parseStructuredInstruction(text) {
-  const trimmed = String(text ?? "").trim();
-  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null;
-  try {
-    const value = JSON.parse(trimmed);
-    return typeof value === "object" && value !== null ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Human title for a decision. Agent harnesses sometimes file the instruction as
- * a JSON payload (`{"next_action":"…"}`); a JSON blob is never a title —
- * prefer an instruction summary field, then the task title, then a generic.
- */
 function sentenceCase(text) {
   const s = String(text ?? "").trim();
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
-}
-
-export function decisionTitle(item, taskTitle = "") {
-  return sentenceCase(decisionTitleRaw(item, taskTitle));
-}
-
-function decisionTitleRaw(item, taskTitle = "") {
-  const instruction = String(item?.instruction ?? "").trim();
-  const structured = parseStructuredInstruction(instruction);
-  if (structured) {
-    if (!Array.isArray(structured)) {
-      // A note names the field it sets: "Priority: high", not "High".
-      if (String(item?.scope ?? "") === "work.annotate") {
-        for (const [key, value] of Object.entries(structured)) {
-          if (["string", "number", "boolean"].includes(typeof value)) {
-            const text = String(value).trim();
-            if (text) return `${key.replace(/_/g, " ")}: ${text}`;
-          }
-        }
-      }
-      for (const key of DECISION_SUMMARY_KEYS) {
-        const value = structured[key];
-        if (typeof value === "string" && value.trim()) return value.trim();
-      }
-      for (const value of Object.values(structured)) {
-        if (typeof value === "string" && value.trim()) return value.trim();
-      }
-    }
-    return taskTitle || "Proposed decision";
-  }
-  return stripDecisionPrefix(instruction) || taskTitle || "Decision";
-}
-
-/**
- * Structured instruction payload to show under a disclosure. Empty for
- * plain-text instructions — the text itself is the title, not a payload.
- */
-export function decisionPayload(item) {
-  const structured = parseStructuredInstruction(item?.instruction);
-  if (!structured) return "";
-  try {
-    return JSON.stringify(structured, null, 2);
-  } catch {
-    return String(item?.instruction ?? "").trim();
-  }
 }
 
 export function isNexusOwned(work) {
@@ -310,22 +198,6 @@ export function sortWorkBoardItems(items) {
     if (rank) return rank;
     return String(workKey(a) ?? "").localeCompare(String(workKey(b) ?? ""));
   });
-}
-
-/**
- * The revision a proposal must fence on. Core publishes it as
- * `decision_revision` (source.revision for a known external revision,
- * otherwise the Nexus work version); the fallback mirrors that rule for an
- * older core that omits the field.
- */
-export function workTargetRevision(work) {
-  const published = String(work?.decision_revision ?? "").trim();
-  if (published) return published;
-  const external =
-    String(work?.source?.authority ?? "").toLowerCase() !== "nexus";
-  const sourceRevision = String(work?.source?.revision ?? "").trim();
-  if (external && sourceRevision) return sourceRevision;
-  return String(work?.version ?? "0");
 }
 
 /**
@@ -456,35 +328,6 @@ export function phaseGroups(records) {
   }));
 }
 
-export function filterWork(records, filters = {}, now = Date.now()) {
-  const query = String(filters.q || "")
-    .toLowerCase()
-    .trim();
-  return records.filter(
-    (work) =>
-      (!query ||
-        [
-          work.title,
-          // Prose only: `summary=1` puts the computed object here, and
-          // stringifying it matched every query against "[object Object]".
-          typeof work.summary === "string" ? work.summary : work.summary_text,
-          work.ref,
-          work.source?.native_id,
-          work.next_action,
-        ].some((value) =>
-          String(value || "")
-            .toLowerCase()
-            .includes(query),
-        )) &&
-      (!filters.source || work.source?.authority === filters.source) &&
-      (!filters.project_ref || work.project_ref === filters.project_ref) &&
-      (!filters.owner || work.owner === filters.owner) &&
-      (!filters.phase || work.phase === filters.phase) &&
-      (!filters.freshness ||
-        workFreshness(work, now).key === filters.freshness),
-  );
-}
-
 export function workKey(work) {
   return work.ref || work.handle;
 }
@@ -546,119 +389,6 @@ export function errorMessage(error) {
   if (transport && transport[1].trim())
     return sentenceCase(transport[1].trim());
   return raw;
-}
-
-const DECISION_KIND_PREFIX =
-  /^\s*(?:[A-Za-z][\w /-]{0,40}\s+)?decision\s*:\s*/i;
-
-/**
- * The instruction without a "Producer decision:" style prefix. The agent writes
- * every proposal in the same voice, so the prefix is noise in a list where
- * every row would otherwise start with the same three words.
- */
-function stripDecisionPrefix(text) {
-  return String(text ?? "")
-    .trim()
-    .replace(DECISION_KIND_PREFIX, "");
-}
-
-function firstSentence(text) {
-  const s = String(text ?? "").trim();
-  if (!s) return "";
-  const match = s.match(/^.+?[.!?](?=\s|$)/);
-  return (match ? match[0] : s).trim();
-}
-
-/**
- * Two lines for a decision: what it is about (the task) and what is being
- * asked (the first sentence of the proposal). Structured JSON instructions
- * fall back to the existing summary-field logic.
- */
-const FIELD_LABELS = {
-  next_action: "Next action",
-  next_actor: "Next actor",
-  owner: "Owner",
-  accountable_owner: "Accountable owner",
-  acceptance_criteria: "Acceptance criteria",
-  due_at: "Due",
-  priority: "Priority",
-  summary: "Summary",
-  title: "Title",
-  question: "Question",
-  reason: "Reason",
-  message: "Message",
-  action: "Action",
-  instruction: "Instruction",
-  blockers: "Blockers",
-  phase: "Phase",
-};
-
-function fieldLabel(key) {
-  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
-  return sentenceCase(String(key).replace(/[_-]+/g, " "));
-}
-
-/**
- * A structured instruction as readable rows: {label, value} for every scalar
- * or list field, in a stable order (known fields first). Empty for prose.
- */
-export function decisionFields(item) {
-  const structured = parseStructuredInstruction(item?.instruction);
-  if (!structured || Array.isArray(structured)) return [];
-  const known = Object.keys(FIELD_LABELS).filter((key) => key in structured);
-  const rest = Object.keys(structured).filter((key) => !(key in FIELD_LABELS));
-  const rows = [];
-  for (const key of [...known, ...rest]) {
-    const value = structured[key];
-    if (value == null || value === "") continue;
-    if (Array.isArray(value)) {
-      const items = value
-        .map((entry) => String(entry ?? "").trim())
-        .filter(Boolean);
-      if (items.length)
-        rows.push({ label: fieldLabel(key), value: items.join("; ") });
-    } else if (typeof value !== "object") {
-      rows.push({ label: fieldLabel(key), value: String(value) });
-    }
-  }
-  return rows;
-}
-
-export function decisionSummary(item, taskTitle = "") {
-  const structured = parseStructuredInstruction(item?.instruction);
-  if (structured) {
-    const fields = decisionFields(item);
-    const lead = fields.find((row) =>
-      ["Next action", "Summary", "Question", "Action", "Instruction"].includes(
-        row.label,
-      ),
-    );
-    const ask = lead
-      ? sentenceCase(
-          lead.label === "Next action"
-            ? `Sets next action to “${lead.value}”`
-            : lead.value,
-        )
-      : "";
-    const title = String(taskTitle ?? "").trim() || ask || "Proposed decision";
-    return { title, ask: title === ask ? "" : ask };
-  }
-  const body = stripDecisionPrefix(item?.instruction);
-  const ask = phaseAsk(item, body) || sentenceCase(firstSentence(body));
-  const title = String(taskTitle ?? "").trim() || ask || "Decision";
-  return { title, ask: title === ask ? "" : ask };
-}
-
-/**
- * A phase change says where it goes first: two "Request status change at
- * Nexus to…" rows truncated at the same width are indistinguishable.
- */
-function phaseAsk(item, body) {
-  if (String(item?.scope ?? "") !== "work.phase") return "";
-  const phase = String(item?.payload?.phase ?? "").trim();
-  if (!phase) return "";
-  const at = body.match(/\bat\s+(.+?)\s+to\s+\S+/i)?.[1]?.trim() ?? "";
-  return at ? `Move to ${label(phase)} at ${at}` : `Move to ${label(phase)}`;
 }
 
 /**

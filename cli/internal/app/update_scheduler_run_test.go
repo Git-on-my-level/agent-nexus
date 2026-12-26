@@ -71,7 +71,7 @@ func TestUpdateFollowUpWarningUsesLeadTokenText(t *testing.T) {
 	a.runScheduledMaintenanceInTests = true
 	a.startUpdateWorker = nil
 	a.startServerUpdateWorker = nil
-	if code := a.Run([]string{"--config-dir", cfg.ConfigDir, "--as", "worker", "version"}); code != 0 {
+	if code := a.Run([]string{"--text", "--config-dir", cfg.ConfigDir, "--as", "worker", "version"}); code != 0 {
 		t.Fatalf("exit=%d output=%s", code, stdout.String())
 	}
 	if !strings.Contains(stdout.String(), "warning code=cli_update_follow_up") || !strings.Contains(stdout.String(), "reload the anx skill") {

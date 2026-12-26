@@ -133,7 +133,9 @@ func TestPrivateAccessFastColdBundleRefusesNonCold(t *testing.T) {
 				scopeMust(t, err)
 				scopeMust(t, db.Close())
 			case "raw":
-				bundle = filepath.Join(t.TempDir(), "raw")
+				dir, err := filepath.EvalSymlinks(t.TempDir())
+				scopeMust(t, err)
+				bundle = filepath.Join(dir, "raw")
 				writePinBundleFile(t, root, bundle, path, false)
 			default:
 				manifest := filepath.Join(bundle, "manifest.env")

@@ -62,6 +62,7 @@ type Environment struct {
 
 func Defaults(overrides Overrides) Resolved {
 	r := Resolved{
+		JSON:    true,
 		BaseURL: DefaultBaseURL,
 		Agent:   DefaultAgent,
 		Timeout: DefaultTimeout,
@@ -98,7 +99,7 @@ func Resolve(overrides Overrides, env Environment) (Resolved, error) {
 		getenv = os.Getenv
 	}
 	resolved := Resolved{
-		JSON:    false,
+		JSON:    true,
 		BaseURL: DefaultBaseURL,
 		Agent:   DefaultAgent,
 		NoColor: false,

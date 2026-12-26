@@ -42,7 +42,7 @@ func TestAwaitAskSurvivesServerRestart(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "await", "event:ask-1", "--timeout", "10s"}); exit != 0 {
 		t.Fatalf("exit=%d want=0 after restart: %s", exit, out.String())
 	}
-	if result := asMap(dailyJSON(t, out)["result"]); result["answer"] != "Approve" {
+	if result := asMap(commandDoc(t, a, out)["result"]); result["answer"] != "Approve" {
 		t.Fatalf("lost answer after restart: %s", out.String())
 	}
 	if opens.Load() < 3 {
@@ -136,7 +136,7 @@ func TestAwaitCardPicksTheNewestResolutionMessage(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "await", "card:ask", "--timeout", "5s"}); exit != 0 {
 		t.Fatalf("exit=%d %s", exit, out.String())
 	}
-	if got := asMap(asMap(dailyJSON(t, out)["result"])["resolution"]); got["text"] != "ANSWER: yes" {
+	if got := asMap(asMap(commandDoc(t, a, out)["result"])["resolution"]); got["text"] != "ANSWER: yes" {
 		t.Fatalf("resolution=%#v, want the newest message", got)
 	}
 }

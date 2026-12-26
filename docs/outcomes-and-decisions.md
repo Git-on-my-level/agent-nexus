@@ -198,13 +198,24 @@ Run `anx rulings check <path>` for an explicit scan. Checking without paths
 requires a tracked `rulings/surfaces.json` with a non-empty `include` array.
 A surface configuration matching no tracked regular files exits 2.
 `anx rulings check` reports obsolete references and allows the direct superseder
-on the same line. A report with findings exits 1. JSON uses the
-`rulings_check_findings` error code and stores the report in `error.details`.
+on the same line. A report with findings exits 1; the report itself is the
+result on stdout, with `finding_count` and `findings`.
 
 `anx rulings import --file index.json` preserves IDs, aliases, source locations
 and lifecycle hints. It validates the entire index before submitting proposals
 and accepts up to 1,000 entries by default. Set `--max-entries` to use a larger
 explicit bound.
+
+An import reaches Decide as one ask, never one card per ruling. Only active
+rows are imported; spent, superseded, revoked and historical rows need no
+decision and are skipped. `--dry-run` prints each active row's `content_digest`
+and a `confirm_ask` text: file it as one `anx ask` with the proposals
+`Confirm all` and `Hold`, then rerun with `--decision event:<ask-id>` once the
+human answers. The import proposes the active rows not yet in the workspace
+and confirms every row on that answer. One ask covers one workspace, so split
+an index whose rows target several, and keep each to at most 200 active rows.
+If a confirmation is refused, the import withdraws this run's unconfirmed
+proposals together, or names them if core refuses that.
 
 Both versions use a non-empty `generated_from` array and a `rulings` array.
 Each row includes `id`, `date` matching the ID, `aliases` (which can be empty),

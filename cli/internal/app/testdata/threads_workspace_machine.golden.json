@@ -88,7 +88,7 @@
         "anx events get --event-id event_ctx_1 --json",
         "anx events get --event-id event_ctx_2 --json"
       ],
-      "events_get_template": "anx events get --event-id \u003cevent-id\u003e --json"
+      "events_get_template": "anx events get --event-id <event-id> --json"
     },
     "full_id": false,
     "inbox": {
@@ -118,10 +118,7 @@
       ],
       "thread_id": "thread_123"
     },
-    "related_threads": {
-      "count": 0,
-      "items": []
-    },
+    "related_threads": { "count": 0 },
     "thread": {
       "handle": "machine-facing-consistency",
       "id": "thread_123",
@@ -129,7 +126,5 @@
       "title": "Machine-facing consistency"
     },
     "total_review_items": 1
-  },
-  "warnings": [],
-  "next_actions": []
+  }
 }

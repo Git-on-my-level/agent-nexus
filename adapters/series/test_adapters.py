@@ -16,7 +16,7 @@ ROOT = Path(__file__).parent
 
 class AdaptersTest(unittest.TestCase):
     def test_rate_backoff_retries_the_same_observation_only(self):
-        limited = subprocess.CompletedProcess([], 1, json.dumps({"error": {"code": "series_rate_limited"}}), "")
+        limited = subprocess.CompletedProcess([], 1, "", json.dumps({"code": "series_rate_limited"}) + "\n")
         accepted = subprocess.CompletedProcess([], 0, "{}", "")
         with patch.dict("os.environ", {"ANX_ADAPTER": "collector"}), patch("subprocess.run", side_effect=[limited, accepted]) as run, patch.object(common.time, "sleep") as sleep:
             common.push("builds", 2, {"initiative": "launch"}, "2026-10-05T00:00:00Z")

@@ -102,7 +102,7 @@ func TestAwaitKnownAskAcrossSessionsAndReaders(t *testing.T) {
 			if streamed.Load() != (tc.subscriptionStatus != 401) || acknowledged.Load() != (tc.subscriptionStatus == 201) {
 				t.Fatalf("streamed=%v acknowledged=%v", streamed.Load(), acknowledged.Load())
 			}
-			if tc.exit == 0 && asMap(dailyJSON(t, out)["result"])["answer"] != "Recorded answer" {
+			if tc.exit == 0 && asMap(commandDoc(t, a, out)["result"])["answer"] != "Recorded answer" {
 				t.Fatalf("lost answer: %s", out.String())
 			}
 			if len(origin.pending()) != 1 || len(reader.pending()) != 0 || origin.loadSeen().Baselined || reader.loadSeen().Baselined {
@@ -198,7 +198,7 @@ func TestAwaitStopOnFollowupForAuthorizedReader(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "await", "event:ask-1", "--stop-on-followup", "--timeout", "2s"}); exit != 0 {
 		t.Fatalf("exit=%d: %s", exit, out.String())
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	if result["stopped_on"] != "followup" || asMap(result["followup"])["text"] != "Use eu-west instead." {
 		t.Fatalf("reader stop-on-followup result: %s", out.String())
 	}

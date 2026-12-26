@@ -47,11 +47,6 @@ func HumanAttentionInboxItemID(category, threadID, subjectID, sourceEventID stri
 	return "inbox:" + category + ":" + threadID + ":" + subjectID + ":" + sourceEventID
 }
 
-// CurationBatchInboxItemID is the brief decision id for an accepted curation batch.
-func CurationBatchInboxItemID(key string) string {
-	return CurationBatchInboxPrefix + strings.TrimSpace(key)
-}
-
 // CurationBatchClaimID keys the atomic answer claim for a curation batch.
 // It does not collide with filed batch ids (askbatch_…).
 func CurationBatchClaimID(key string) string {

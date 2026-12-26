@@ -50,7 +50,7 @@ func TestWorkBlockAskValidationBeforeMutation(t *testing.T) {
 			if exit != wantExit {
 				t.Fatalf("exit=%d output=%s", exit, out.String())
 			}
-			doc := assertEnvelopeError(t, out.String())
+			doc := commandDoc(t, a, out)
 			if anyString(asMap(doc["error"])["code"]) != tc.code {
 				t.Fatalf("%s", out.String())
 			}

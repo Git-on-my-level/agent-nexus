@@ -256,10 +256,6 @@ func formatBoardCardsList(body any) string {
 	return strings.Join(lines, "\n")
 }
 
-func renderBoardCardListItem(card map[string]any) string {
-	return renderBoardCardListItemWithMode(card, false)
-}
-
 func renderBoardCardListItemWithMode(card map[string]any, fullID bool) string {
 	threadID := threadRefFromCard(card)
 	columnKey := anyString(card["column_key"])
@@ -321,8 +317,7 @@ func formatBoardCardGetResult(body any) string {
 	if card == nil {
 		return formatPrettyBody(body)
 	}
-	lines := []string{"Board card:"}
-	lines = append(lines, renderBoardCardListItem(card))
+	lines := []string{"Board card:", renderBoardCardListItemWithMode(card, false)}
 	return strings.Join(lines, "\n")
 }
 
@@ -363,8 +358,7 @@ func formatBoardCardBoardAndCardSummary(body any, headline string) string {
 				lines = append(lines, "  thread: "+threadID)
 			}
 		}
-		lines = append(lines, "  column: "+anyString(card["column_key"]))
-		lines = append(lines, "  rank: "+anyString(card["rank"]))
+		lines = appendCardPlacement(lines, card)
 		if documentRef := firstNonEmpty(anyString(card["document_ref"]), anyString(card["pinned_document_id"])); documentRef != "" {
 			lines = append(lines, "  document_ref: "+documentRef)
 		}
@@ -407,9 +401,17 @@ func formatBoardCardCreateResult(body any) string {
 	if threadID := threadRefFromCard(card); threadID != "" && threadID != cardID {
 		lines = append(lines, "  "+threadID)
 	}
-	lines = append(lines, "  column: "+anyString(card["column_key"]))
-	lines = append(lines, "  rank: "+anyString(card["rank"]))
+	lines = appendCardPlacement(lines, card)
 	return strings.Join(lines, "\n")
+}
+
+func appendCardPlacement(lines []string, card map[string]any) []string {
+	for _, field := range [][2]string{{"column", "column_key"}, {"rank", "rank"}} {
+		if value := anyString(card[field[1]]); value != "" {
+			lines = append(lines, "  "+field[0]+": "+value)
+		}
+	}
+	return lines
 }
 
 func formatBoardCardsBatchCreateResult(body any) string {

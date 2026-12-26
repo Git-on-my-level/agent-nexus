@@ -666,15 +666,6 @@ func compactTableNames(ctx context.Context, conn *sql.Conn, schema string, inclu
 	return tables, nil
 }
 
-func compactTableExists(tables []string, name string) bool {
-	for _, table := range tables {
-		if table == name {
-			return true
-		}
-	}
-	return false
-}
-
 func quoteSQLiteIdent(name string) string {
 	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }

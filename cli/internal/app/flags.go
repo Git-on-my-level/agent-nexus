@@ -85,9 +85,10 @@ type trackedInt struct {
 }
 
 func (t *trackedInt) Set(raw string) error {
-	parsed, err := strconvParseInt(strings.TrimSpace(raw))
+	trimmed := strings.TrimSpace(raw)
+	parsed, err := strconv.Atoi(trimmed)
 	if err != nil {
-		return err
+		return fmt.Errorf("invalid integer value %q", trimmed)
 	}
 	t.set = true
 	t.value = parsed
@@ -137,10 +138,6 @@ func runtimeFlagSpec(flags []runtimeCommandFlagSpec, name string) runtimeCommand
 }
 
 func registerRuntimeStringFlag(fs *flag.FlagSet, target *trackedString, spec runtimeCommandFlagSpec) {
-	fs.Var(target, spec.name, spec.usage)
-}
-
-func registerRuntimeIntFlag(fs *flag.FlagSet, target *trackedInt, spec runtimeCommandFlagSpec) {
 	fs.Var(target, spec.name, spec.usage)
 }
 
@@ -205,12 +202,4 @@ func strconvParseBool(raw string) (bool, error) {
 	default:
 		return false, fmt.Errorf("invalid boolean value %q", raw)
 	}
-}
-
-func strconvParseInt(raw string) (int, error) {
-	parsed, err := strconv.Atoi(strings.TrimSpace(raw))
-	if err != nil {
-		return 0, fmt.Errorf("invalid integer value %q", raw)
-	}
-	return parsed, nil
 }

@@ -112,7 +112,7 @@ func runAwaitAnswersForTest(t *testing.T, a *App, out *bytes.Buffer, args ...str
 	t.Helper()
 	out.Reset()
 	exit := a.Run(append([]string{"--json", "--as", "worker", "await", "--answers"}, args...))
-	return exit, dailyJSON(t, out)
+	return exit, commandDoc(t, a, out)
 }
 
 func TestAwaitAnswersBlocksPastAnswersThatAlreadyExisted(t *testing.T) {
@@ -448,8 +448,8 @@ func TestInboxReadAcceptsBriefRefAndGuardsOtherSessions(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--base-url", server.URL, "--config-dir", cfg.ConfigDir, "--as", "worker", "inbox", "read", "ask:thread:ev_a:ev_a"}); exit == 0 || marks.Load() != 0 {
 		t.Fatalf("another session's answer must not be marked: exit=%d marks=%d %s", exit, marks.Load(), out.String())
 	}
-	if !strings.Contains(out.String(), "other_session_answer") {
-		t.Fatalf("refusal must name itself: %s", out.String())
+	if !strings.Contains(fmt.Sprint(a.Stderr), "other_session_answer") {
+		t.Fatalf("refusal must name itself: %v", a.Stderr)
 	}
 	out.Reset()
 	if exit := a.Run([]string{"--json", "--base-url", server.URL, "--config-dir", cfg.ConfigDir, "--as", "worker", "inbox", "read", "ask:thread:ev_u:ev_u"}); exit != 0 || marks.Load() != 1 {

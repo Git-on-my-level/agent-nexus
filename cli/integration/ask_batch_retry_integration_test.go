@@ -56,8 +56,8 @@ func TestAskBatchRetryFindsTheFiledBatch(t *testing.T) {
 
 	h.runCLIExpectOK(t, "worker", nil, "ask", "withdraw", filed[0], "--reason", "No longer needed")
 	partial := h.runCLI(t, "worker", file, "ask", "batch", "--from-file", "-")
-	if want := "asks[1] is " + filed[1]; partial.ExitCode == 0 || !strings.Contains(partial.Stdout, want) {
-		t.Fatalf("partly repeated batch should name %s: %s", want, partial.Stdout)
+	if want := "asks[1] is " + filed[1]; partial.ExitCode == 0 || !strings.Contains(partial.Stderr, want) {
+		t.Fatalf("partly repeated batch should name %s: %s", want, partial.Stderr)
 	}
 	h.runCLIExpectOK(t, "worker", nil, "ask", "withdraw", filed[1], "--reason", "No longer needed")
 

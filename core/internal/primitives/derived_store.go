@@ -452,11 +452,5 @@ func rehydrateDerivedInboxDataFromColumns(item *DerivedInboxItem) {
 }
 
 func firstNonEmptyDerivedString(values ...string) string {
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value != "" {
-			return value
-		}
-	}
-	return ""
+	return firstNonEmpty(values...)
 }

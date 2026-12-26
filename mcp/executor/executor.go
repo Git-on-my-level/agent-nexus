@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -85,15 +86,18 @@ func NewWorkspaceExecutor(baseURL string, opts Options) *WorkspaceExecutor {
 		timeout = defaultRequestTimeout
 	}
 	return &WorkspaceExecutor{
-		client:                    contracts.New(baseURL, httpClient),
-		auth:                      opts.Auth,
+		client: contracts.New(baseURL, httpClient),
+		auth: AuthContext{
+			BearerToken: opts.Auth.BearerToken,
+			Headers:     copyStringMap(opts.Auth.Headers),
+		},
 		defaultListLimit:          defaultLimit,
 		maxListLimit:              maxLimit,
 		maxRequestBytes:           maxRequestBytes,
 		maxResponseBytes:          maxResponseBytes,
 		maxResponseBytesByCommand: copyInt64Map(opts.MaxResponseBytesByCommand),
 		requestTimeout:            timeout,
-		headers:                   opts.AdditionalHeaders,
+		headers:                   copyStringMap(opts.AdditionalHeaders),
 	}
 }
 
@@ -272,7 +276,11 @@ func (e *WorkspaceExecutor) CallTool(ctx context.Context, req protocol.ToolCallR
 			}
 		}
 	}
-	result := redactToolResult(req.Tool.Metadata.CommandID, parsed)
+	switch strings.TrimSpace(req.Tool.Metadata.CommandID) {
+	case "secrets.reveal", "secrets.reveal-batch":
+		parsed = redactSecretValueKeys(parsed)
+	}
+	result := redaction.Value(parsed)
 	return protocol.ToolCallResult{
 		CommandID:  req.Tool.Metadata.CommandID,
 		Status:     "ok",
@@ -280,22 +288,6 @@ func (e *WorkspaceExecutor) CallTool(ctx context.Context, req protocol.ToolCallR
 		Pagination: paginationFrom(result),
 		Warnings:   warnings,
 	}, nil
-}
-
-func redactToolResult(commandID string, parsed any) any {
-	if isSecretRevealCommand(commandID) {
-		return redaction.Value(redactSecretValueKeys(parsed))
-	}
-	return redaction.Value(parsed)
-}
-
-func isSecretRevealCommand(commandID string) bool {
-	switch strings.TrimSpace(commandID) {
-	case "secrets.reveal", "secrets.reveal-batch":
-		return true
-	default:
-		return false
-	}
 }
 
 func redactSecretValueKeys(value any) any {
@@ -439,7 +431,7 @@ func validateQuery(tool catalog.Tool, args map[string]any, maxListLimit int, out
 		switch v := value.(type) {
 		case string:
 			out.Query[key] = v
-		case bool, json.Number, float64, int:
+		case bool, json.Number, float64, int, int64:
 			out.Query[key] = v
 		case []any:
 			values := make([]string, 0, len(v))
@@ -451,6 +443,10 @@ func validateQuery(tool catalog.Tool, args map[string]any, maxListLimit int, out
 					values = append(values, x.String())
 				case float64:
 					values = append(values, strconv.FormatFloat(x, 'f', -1, 64))
+				case int:
+					values = append(values, strconv.Itoa(x))
+				case int64:
+					values = append(values, strconv.FormatInt(x, 10))
 				case bool:
 					values = append(values, strconv.FormatBool(x))
 				default:
@@ -635,6 +631,17 @@ func copyInt64Map(in map[string]int64) map[string]int64 {
 	return out
 }
 
+func copyStringMap(in map[string]string) map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for key, value := range in {
+		out[key] = value
+	}
+	return out
+}
+
 func integerValue(value any) (int, error) {
 	switch v := value.(type) {
 	case int:
@@ -642,7 +649,10 @@ func integerValue(value any) (int, error) {
 	case int64:
 		return int(v), nil
 	case float64:
-		if v != float64(int(v)) {
+		if math.IsNaN(v) || math.IsInf(v, 0) || math.Trunc(v) != v || v < float64(math.MinInt) || v > float64(math.MaxInt) {
+			return 0, errors.New("not an integer")
+		}
+		if float64(int(v)) != v {
 			return 0, errors.New("not an integer")
 		}
 		return int(v), nil

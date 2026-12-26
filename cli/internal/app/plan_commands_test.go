@@ -19,9 +19,7 @@ func TestPlanUsageBeforeIdentityAndHelp(t *testing.T) {
 		{"refs", "resolve"},
 	} {
 		result := runCLIForTestJSONError(t, t.TempDir(), nil, append([]string{"--json"}, args...))
-		var envelope map[string]any
-		json.Unmarshal([]byte(result), &envelope)
-		errObj, _ := envelope["error"].(map[string]any)
+		errObj := asMap(assertEnvelopeError(t, result)["error"])
 		if errObj["exit_code"] != float64(2) {
 			t.Fatalf("%v: %s", args, result)
 		}
@@ -55,13 +53,10 @@ func TestPlanReadbackModesAndErrorRecovery(t *testing.T) {
 	defer server.Close()
 	env := map[string]string{"ANX_ACCESS_TOKEN": "fixture-token"}
 	base := []string{"--base-url", server.URL}
-	for _, mode := range []string{"", "--verbose", "--json", "--headers"} {
-		args := append([]string{}, base...)
-		if mode != "" {
-			args = append(args, mode)
-		}
+	for _, mode := range []string{"--text", "--verbose", "--json", "--headers"} {
+		args := append(append([]string{}, base...), mode)
 		text := runCLIForTest(t, t.TempDir(), env, nil, append(args, "plan", "show", "card:launch"))
-		if mode == "" {
+		if mode == "--text" {
 			if !strings.Contains(text, "step id=build") || strings.Contains(text, "result.summary.owner") {
 				t.Fatal(text)
 			}
@@ -76,18 +71,8 @@ func TestPlanReadbackModesAndErrorRecovery(t *testing.T) {
 	} {
 		args := append(append([]string{"--json"}, base...), command...)
 		text := runCLIForTestJSONError(t, t.TempDir(), env, args)
-		var envelope map[string]any
-		if err := json.Unmarshal([]byte(text), &envelope); err != nil {
-			t.Fatal(err)
-		}
-		errObj := envelope["error"].(map[string]any)
-		actions := errObj["next_actions"].([]any)
-		if len(actions) != 1 {
-			t.Fatalf("missing exact read action: %s", text)
-		}
-		a := actions[0].(map[string]any)
-		argv := stringList(a["argv"])
-		if strings.Join(argv, " ") != "anx plan show card:launch" || a["mutates"] != false {
+		argv := strings.Fields(anyString(asMap(assertEnvelopeError(t, text)["error"])["next"]))
+		if strings.Join(argv, " ") != "anx plan show card:launch" {
 			t.Fatal(text)
 		}
 		if _, err := parsePlanCommand(argv[1:]); err != nil {
@@ -222,18 +207,18 @@ func TestSeriesRefResolvePreservesMetricOutput(t *testing.T) {
 	}))
 	defer server.Close()
 	for _, jsonMode := range []bool{false, true} {
-		args := []string{"--base-url", server.URL, "refs", "resolve", ref}
+		args := []string{"--text", "--base-url", server.URL, "refs", "resolve", ref}
 		if jsonMode {
-			args = append([]string{"--json"}, args...)
+			args[0] = "--json"
 		}
 		raw := runCLIForTest(t, t.TempDir(), map[string]string{"ANX_ACCESS_TOKEN": "fixture-token"}, nil, args)
 		if jsonMode {
 			assertEnvelopeOK(t, raw)
-			if !strings.Contains(raw, `"change": -20`) && !strings.Contains(raw, `"change":-20`) {
+			if !strings.Contains(raw, `"change":-20`) {
 				t.Fatal(raw)
 			}
 		} else {
-			if !strings.Contains(raw, "metric.change=-20") || !strings.Contains(raw, "metric.latest.value=80") {
+			if !strings.HasPrefix(raw, `{"items":[`) || !strings.Contains(raw, `"change":-20`) || !strings.Contains(raw, `"latest":{"value":80}`) {
 				t.Fatal(raw)
 			}
 		}

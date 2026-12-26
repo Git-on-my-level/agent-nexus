@@ -31,6 +31,20 @@ func dailyTestApp(t *testing.T, serverURL string) (*App, *bytes.Buffer) {
 	}
 	return a, out
 }
+
+// commandDoc decodes the one JSON document a command wrote: its envelope on
+// stdout, or its error line on stderr under "error" with stdout empty.
+func commandDoc(t *testing.T, a *App, out interface {
+	Len() int
+	String() string
+}) map[string]any {
+	t.Helper()
+	if stderr, ok := a.Stderr.(fmt.Stringer); ok && out.Len() == 0 {
+		return assertEnvelopeError(t, stderr.String())
+	}
+	return dailyJSON(t, bytes.NewBufferString(out.String()))
+}
+
 func dailyJSON(t *testing.T, out *bytes.Buffer) map[string]any {
 	t.Helper()
 	var v map[string]any
@@ -96,7 +110,7 @@ func TestAwaitOutcomesTimeoutAndReconnect(t *testing.T) {
 			if exit != tc.wantExit {
 				t.Fatalf("exit=%d want=%d output=%s", exit, tc.wantExit, out.String())
 			}
-			doc := dailyJSON(t, out)
+			doc := commandDoc(t, a, out)
 			if tc.wantExit == 0 && anyString(asMap(doc["result"])["answer"]) != tc.answer {
 				t.Fatalf("answer missing: %s", out.String())
 			}
@@ -156,7 +170,7 @@ func TestAwaitAccessRequestUsesTypedRefAndExitCodes(t *testing.T) {
 			if subscribed == "" || streamed == "" {
 				t.Fatalf("typed ref was rewritten: subscribed=%q streamed=%q", subscribed, streamed)
 			}
-			doc := dailyJSON(t, out)
+			doc := commandDoc(t, a, out)
 			if tc.wantExit == 0 && anyString(asMap(doc["result"])["outcome"]) != "approved" {
 				t.Fatalf("approved result: %s", out.String())
 			}
@@ -204,7 +218,7 @@ func TestInboxListFiltersOpenAnsweredAllAndUnread(t *testing.T) {
 			if exit := a.Run(args); exit != 0 {
 				t.Fatalf("inbox list exit=%d output=%s", exit, out.String())
 			}
-			result := asMap(dailyJSON(t, out)["result"])
+			result := asMap(commandDoc(t, a, out)["result"])
 			items := asSlice(result["items"])
 			if len(items) != tc.wantCount {
 				t.Fatalf("matched %d asks, want %d: %#v", len(items), tc.wantCount, result)
@@ -253,7 +267,7 @@ func TestInboxListStaysBoundedAndContinuesThroughCursor(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "inbox", "list", "--status", "answered"}); exit != 0 {
 		t.Fatalf("inbox list exit=%d output=%s", exit, out.String())
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	if len(pages) != 1 {
 		t.Fatalf("inbox list must read exactly one page, read %d: %v", len(pages), pages)
 	}
@@ -270,7 +284,7 @@ func TestInboxListStaysBoundedAndContinuesThroughCursor(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "inbox", "list", "--status", "answered", "--limit", "50", "--cursor", "older-page"}); exit != 0 {
 		t.Fatalf("continuation exit=%d output=%s", exit, out.String())
 	}
-	continued := asMap(dailyJSON(t, out)["result"])
+	continued := asMap(commandDoc(t, a, out)["result"])
 	items := asSlice(continued["items"])
 	if len(items) != 1 || anyString(asMap(items[0])["ask_id"]) != "event:old-ask" {
 		t.Fatalf("older answer behind newer activity was lost: %#v", continued)
@@ -302,7 +316,7 @@ func TestInboxReadMarksOnlyTheSelectedAnswerReadBeforeWakeDelivery(t *testing.T)
 	if exit := a.Run([]string{"--json", "--as", "worker", "inbox", "read", "event:ask-1"}); exit != 0 {
 		t.Fatalf("inbox read exit=%d output=%s", exit, out.String())
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	if readAnswer != "response-1" || result["status"] != "read" || result["ask_id"] != "event:ask-1" {
 		t.Fatalf("answer read state was not persisted individually: request=%q result=%#v", readAnswer, result)
 	}
@@ -311,7 +325,7 @@ func TestInboxReadMarksOnlyTheSelectedAnswerReadBeforeWakeDelivery(t *testing.T)
 func TestHumanGroupRemoved(t *testing.T) {
 	a, out := dailyTestApp(t, "http://127.0.0.1:1")
 	exit := a.Run([]string{"--json", "--as", "worker", "human", "ask"})
-	if exit != 2 || anyString(asMap(dailyJSON(t, out)["error"])["code"]) != "unknown_command" {
+	if exit != 2 || anyString(asMap(commandDoc(t, a, out)["error"])["code"]) != "unknown_command" {
 		t.Fatalf("old group dispatched: %s", out.String())
 	}
 }
@@ -340,7 +354,7 @@ func TestAwaitCardState(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "await", "card:task", "--until", "state=done", "--timeout", "1s"}); exit != 0 {
 		t.Fatalf("exit=%d %s", exit, out.String())
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	if result["state"] != "done" {
 		t.Fatalf("state missing: %#v", result)
 	}
@@ -363,7 +377,7 @@ func TestAwaitCardReturnsResolutionEvidence(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "await", "card:ask", "--timeout", "1s"}); exit != 0 {
 		t.Fatalf("exit=%d %s", exit, out.String())
 	}
-	resolution := asMap(asMap(dailyJSON(t, out)["result"])["resolution"])
+	resolution := asMap(asMap(commandDoc(t, a, out)["result"])["resolution"])
 	if resolution["text"] != "ANSWER: yes, ship it" || resolution["actor_id"] != "actor-lane" || resolution["event_ref"] != "event:ev-answer" {
 		t.Fatalf("resolution evidence missing: %#v", resolution)
 	}

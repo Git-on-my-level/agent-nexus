@@ -36,7 +36,7 @@ func TestAskReportsEveryViolationAtOnce(t *testing.T) {
 		t.Fatal("preview must be invalid")
 	}
 	raw := runCLIForTest(t, dir, nil, nil, []string{"--json", "ask", "--from-file", path})
-	for _, want := range []string{"recommendation.action is 300 characters", "evidence[0] must be an object", "PR #4242 has no matching evidence URL", `"forceable": false`} {
+	for _, want := range []string{"recommendation.action is 300 characters", "evidence[0] must be an object", "PR #4242 has no matching evidence URL", `"forceable":false`} {
 		if !strings.Contains(raw, want) {
 			t.Fatalf("submit missing %q in:\n%s", want, raw)
 		}
@@ -55,12 +55,12 @@ func TestAskEvidenceShapeCannotBeForced(t *testing.T) {
 	}
 	raw := runCLIForTest(t, dir, nil, nil, []string{"--json", "ask", "--from-file", path, "--force", "--reason", "the link is obvious"})
 	assertEnvelopeError(t, raw)
-	for _, want := range []string{`evidence[0] must be an object`, `"forceable": false`} {
+	for _, want := range []string{`evidence[0] must be an object`, `"forceable":false`} {
 		if !strings.Contains(raw, want) {
 			t.Fatalf("forced submit missing %q in:\n%s", want, raw)
 		}
 	}
-	if strings.Contains(raw, `"forceable": true`) {
+	if strings.Contains(raw, `"forceable":true`) {
 		t.Fatalf("a bad evidence shape must not be forceable:\n%s", raw)
 	}
 }

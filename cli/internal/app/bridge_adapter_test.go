@@ -155,7 +155,7 @@ func TestBridgeStatusSummarizesAgents(t *testing.T) {
 		t.Fatalf("status %v", status)
 	}
 	row := asMap(rows[0])
-	if row["agent"] != "worker" || row["answers"] != true || row["wake"] != false || row["adapter"] != "" || row["ready"] != false || !strings.HasPrefix(anyString(row["reason"]), "wake_off: no runtime") || anyString(row["workspace_id"]) == "" {
+	if row["agent"] != "worker" || row["answers"] != true || row["wake"] != false || row["adapter"] != nil || row["ready"] != false || !strings.HasPrefix(anyString(row["reason"]), "wake_off: no runtime") || anyString(row["workspace_id"]) == "" {
 		t.Fatalf("row %v", row)
 	}
 	f.run(t, "bridge", "add", "--as", "worker", "--adapter", "claude", "--cwd", t.TempDir())

@@ -104,7 +104,7 @@ func TestFileSyncDispatchRegistrationFrozenNotesAndOfflineDisable(t *testing.T) 
 }
 func TestSyncUsageAndMetadataBeforeEnrollment(t *testing.T) {
 	a, out, root := integrationTestApp(t)
-	if code := a.Run([]string{"--json", "sync", "status", root}); code != 0 || !strings.Contains(out.String(), `"configured": false`) {
+	if code := a.Run([]string{"--json", "sync", "status", root}); code != 0 || !strings.Contains(out.String(), `"configured":false`) {
 		t.Fatal("default-off status requires enrollment", code, out.String())
 	}
 

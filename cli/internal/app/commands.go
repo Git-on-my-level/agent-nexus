@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,12 +23,20 @@ func (a *App) runCommand(ctx context.Context, args []string, cfg config.Resolved
 	return a.runCommandWithDebug(ctx, args, cfg, false)
 }
 
+var debugGroups = []string{"threads", "events", "ref-edges", "derived", "actors", "inbox", "meta"}
+
+// isDiagnosticGroup reports groups reachable only under anx debug. inbox is
+// also a top-level command.
 func isDiagnosticGroup(group string) bool {
-	switch group {
-	case "threads", "events", "ref-edges", "derived", "actors", "meta":
-		return true
+	return group != "inbox" && slices.Contains(debugGroups, group)
+}
+
+func unknownDebugGroup(args []string) error {
+	name := ""
+	if len(args) > 0 {
+		name = args[0]
 	}
-	return false
+	return errnorm.Usage("unknown_subcommand", fmt.Sprintf("unknown debug group %q; use one of %s", name, strings.Join(debugGroups, ", ")))
 }
 
 func isDebugGroup(group string) bool {
@@ -40,7 +49,7 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 	}
 	if args[0] == "debug" {
 		if len(args) < 2 || !isDebugGroup(args[1]) {
-			return "debug", nil, errnorm.Usage("unknown_subcommand", "unknown debug group")
+			return "debug", nil, unknownDebugGroup(args[1:])
 		}
 		name, result, err := a.runCommandWithDebug(ctx, args[1:], cfg, true)
 		return "debug " + name, result, err
@@ -55,12 +64,6 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 	}
 	if isDiagnosticGroup(args[0]) && !debug {
 		return args[0], nil, errnorm.Usage("unknown_command", "unknown command "+args[0]+"; use anx debug "+args[0])
-	}
-	if len(args) >= 2 && isHelpToken(args[len(args)-1]) {
-		topic := strings.Join(args[:len(args)-1], " ")
-		if text, ok := helpTopicText(topic); ok {
-			return "help", &commandResult{Text: text, Data: helpEnvelopeResult(topic, text)}, nil
-		}
 	}
 	if isWorkTreeCommand(args) {
 		r, name, err := a.runWorkTreeCommand(ctx, args, cfg)
@@ -287,7 +290,7 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 		return name, result, err
 	case "api":
 		if len(args) < 2 {
-			return "api", nil, apiSubcommandSpec.requiredError()
+			return "api", nil, errnorm.Usage("subcommand_required", "usage: anx api <operationId> [--param k=v] [--json-body <json>]; raw HTTP: anx api call --method GET --path /health")
 		}
 		if apiSubcommandSpec.normalize(args[1]) != "call" {
 			result, err := a.runAPIOperation(ctx, args[1:], cfg)
@@ -295,20 +298,6 @@ func (a *App) runCommandWithDebug(ctx context.Context, args []string, cfg config
 		}
 		result, err := a.runAPICall(ctx, args[2:], cfg)
 		return "api call", result, err
-	case "help", "--help", "-h":
-		if len(args) > 1 {
-			if len(args) == 2 && args[1] == "--all" {
-				text := a.rootUsageTextAll()
-				return "help", &commandResult{Text: text, Data: helpEnvelopeResult("", text)}, nil
-			}
-			topic := strings.Join(args[1:], " ")
-			if text, ok := helpTopicText(topic); ok {
-				return "help", &commandResult{Text: text, Data: helpEnvelopeResult(topic, text)}, nil
-			}
-			return "help", nil, errnorm.Usage("unknown_command", unknownHelpTopicMessage(topic))
-		}
-		text := a.rootUsageText()
-		return "help", &commandResult{Text: text, Data: helpEnvelopeResult("", text)}, nil
 	default:
 		return args[0], nil, errnorm.Usage("unknown_command", fmt.Sprintf("unknown command %q", args[0]))
 	}

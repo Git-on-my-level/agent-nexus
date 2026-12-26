@@ -22,7 +22,7 @@ func runNoteAgainst(t *testing.T, server *httptest.Server, args ...string) (map[
 	t.Helper()
 	a, out := dailyTestApp(t, server.URL)
 	exit := a.Run(append([]string{"--json", "--as", "worker", "note"}, args...))
-	return dailyJSON(t, out), exit
+	return commandDoc(t, a, out), exit
 }
 
 // An agent wrote about ten promise notes on cards that stayed backlog for
@@ -89,7 +89,7 @@ func TestUnconfirmedNoteRerunReusesItsRequestKey(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "--timeout", "2s", "note", "card:x", "Progress", "--next", "1d", "next step"}); exit == 0 {
 		t.Fatalf("a note the server never confirmed must fail: %s", out.String())
 	}
-	failed := dailyJSON(t, out)
+	failed := commandDoc(t, a, out)
 	details := asMap(asMap(failed["error"])["details"])
 	if details["safe_to_rerun"] != true || !strings.HasPrefix(anyString(details["request_key"]), "note:") {
 		t.Fatalf("failure must say rerunning is safe: %v", failed)
@@ -102,7 +102,7 @@ func TestUnconfirmedNoteRerunReusesItsRequestKey(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "note", "card:x", "Progress", "--next", "1d", "next step"}); exit != 0 {
 		t.Fatalf("rerun exit=%d %s", exit, out.String())
 	}
-	rerun := dailyJSON(t, out)
+	rerun := commandDoc(t, a, out)
 	if len(rec.keys) != 1 || rec.keys[0] != first || asMap(rerun["result"])["resumed"] != true || !strings.Contains(fmt.Sprint(rerun["warnings"]), "note_resumed") {
 		t.Fatalf("rerun must resend the stored note with key %s and warn note_resumed, sent %v: %v", first, rec.keys, rerun)
 	}
@@ -130,7 +130,7 @@ func TestNoteIsNotSentWhenItsKeyCannotBeStored(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "note", "card:x", "Progress", "--next", "1d", "next step"}); exit == 0 {
 		t.Fatalf("a note with no stored key must not be sent: %s", out.String())
 	}
-	if code := anyString(asMap(dailyJSON(t, out)["error"])["code"]); code != "note_key_unsaved" || len(rec.keys) != 0 {
+	if code := anyString(asMap(commandDoc(t, a, out)["error"])["code"]); code != "note_key_unsaved" || len(rec.keys) != 0 {
 		t.Fatalf("code=%s sent=%v", code, rec.keys)
 	}
 }
@@ -147,7 +147,7 @@ func TestOldUnconfirmedNoteKeepsItsKey(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "--timeout", "2s", "note", "card:x", "Progress"}); exit == 0 {
 		t.Fatalf("unconfirmed note must fail: %s", out.String())
 	}
-	first := anyString(asMap(asMap(dailyJSON(t, out)["error"])["details"])["request_key"])
+	first := anyString(asMap(asMap(commandDoc(t, a, out)["error"])["details"])["request_key"])
 	rec.mu.Lock()
 	rec.busy, rec.keys = 0, nil
 	rec.mu.Unlock()
@@ -156,7 +156,7 @@ func TestOldUnconfirmedNoteKeepsItsKey(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "note", "card:x", "Progress"}); exit != 0 {
 		t.Fatalf("rerun exit=%d %s", exit, out.String())
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	if len(rec.keys) != 1 || rec.keys[0] != first || result["first_attempted_at"] != start.UTC().Format(time.RFC3339) {
 		t.Fatalf("three days later the rerun must resend key %s: sent %v result %v", first, rec.keys, result)
 	}
@@ -190,7 +190,7 @@ func TestCorruptPendingNoteRecordRefusesTheNote(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "note", "card:x", "Progress"}); exit == 0 || len(rec.keys) != 0 {
 		t.Fatalf("a corrupt record must refuse the note: exit=%d sent=%v %s", exit, rec.keys, out.String())
 	}
-	if code := anyString(asMap(dailyJSON(t, out)["error"])["code"]); code != "note_key_unsaved" {
+	if code := anyString(asMap(commandDoc(t, a, out)["error"])["code"]); code != "note_key_unsaved" {
 		t.Fatalf("code=%s", code)
 	}
 }
@@ -243,7 +243,7 @@ func TestLostClaimAfterWinnerSettledDoesNotResend(t *testing.T) {
 	if exit := a.Run([]string{"--json", "--as", "worker", "note", "card:x", "Progress"}); exit == 0 || len(rec.keys) != 0 {
 		t.Fatalf("must not send after losing a settled claim: exit=%d sent=%v %s", exit, rec.keys, out.String())
 	}
-	if code := anyString(asMap(dailyJSON(t, out)["error"])["code"]); code != "note_sent_concurrently" {
+	if code := anyString(asMap(commandDoc(t, a, out)["error"])["code"]); code != "note_sent_concurrently" {
 		t.Fatalf("code=%s", code)
 	}
 }

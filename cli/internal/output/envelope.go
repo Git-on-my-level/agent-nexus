@@ -1,10 +1,11 @@
 package output
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
-	"sort"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -24,34 +25,21 @@ type Warning struct {
 	Details any    `json:"details,omitempty"`
 }
 
-type ErrorPayload struct {
-	Code        string       `json:"code"`
-	Message     string       `json:"message"`
-	Retryable   bool         `json:"retryable"`
-	ExitCode    int          `json:"exit_code"`
-	Details     any          `json:"details"`
-	NextActions []NextAction `json:"next_actions"`
-	// Phase is preflight (nothing mutating was sent), write (the mutating
-	// request failed or its outcome is unknown) or postflight (a write
-	// succeeded and a later step failed). WriteSent is true when a mutating
-	// request reached the server or may have.
-	Phase     string `json:"phase,omitempty"`
-	WriteSent *bool  `json:"write_sent,omitempty"`
-}
-
 type Envelope struct {
-	OK            bool          `json:"ok"`
-	SchemaVersion int           `json:"schema_version"`
-	Command       string        `json:"command,omitempty"`
-	Result        any           `json:"result,omitempty"`
-	Workspace     any           `json:"workspace,omitempty"`
-	Warnings      []Warning     `json:"warnings"`
-	NextActions   []NextAction  `json:"next_actions"`
-	Error         *ErrorPayload `json:"error,omitempty"`
+	OK            bool         `json:"ok"`
+	SchemaVersion int          `json:"schema_version"`
+	Command       string       `json:"command,omitempty"`
+	Result        any          `json:"result,omitempty"`
+	Workspace     any          `json:"workspace,omitempty"`
+	Warnings      []Warning    `json:"warnings,omitempty"`
+	NextActions   []NextAction `json:"next_actions,omitempty"`
 	// OpenURL is the browser link already stored as result.web_url. Text
 	// renders it once as an `open url=<url>` line instead of result facts for
 	// web_url and the API-base-derived result.url, which is not for humans.
 	OpenURL string `json:"-"`
+	// Verbatim keeps null and empty fields, for results that are a contract
+	// object returned as-is.
+	Verbatim bool `json:"-"`
 }
 
 func (e *Envelope) Init() {
@@ -59,200 +47,192 @@ func (e *Envelope) Init() {
 	if e.OK && e.Result == nil {
 		e.Result = map[string]any{}
 	}
-	if e.Warnings == nil {
-		e.Warnings = []Warning{}
-	}
-	if e.NextActions == nil {
-		e.NextActions = []NextAction{}
-	}
-	if e.Error != nil && e.Error.NextActions == nil {
-		e.Error.NextActions = []NextAction{}
-	}
 }
 
+// WriteEnvelopeJSON writes the envelope as one compact line. Null and empty
+// fields are dropped; empty lists directly under result stay, so a caller can
+// tell "no rows" from "no such field".
 func WriteEnvelopeJSON(w io.Writer, envelope Envelope) error {
 	envelope.Init()
-	encoded, err := json.MarshalIndent(envelope, "", "  ")
+	if !envelope.Verbatim {
+		result, err := pruneResult(envelope.Result)
+		if err != nil {
+			return fmt.Errorf("marshal envelope: %w", err)
+		}
+		envelope.Result = result
+	}
+	encoded, err := encodeCompact(envelope)
 	if err != nil {
 		return fmt.Errorf("marshal envelope: %w", err)
 	}
-	if _, err := w.Write(append(encoded, '\n')); err != nil {
+	if _, err := w.Write(encoded); err != nil {
 		return fmt.Errorf("write envelope: %w", err)
 	}
 	return nil
 }
 
-// WriteEnvelopeText projects the same document used by JSON mode. Nested records
-// get dotted keys; lists emit one line per item and never fall back to JSON.
-func WriteEnvelopeText(w io.Writer, envelope Envelope) error {
-	return WriteEnvelopeTextDetailed(w, envelope, false)
+// encodeCompact is json.Marshal plus a newline, without HTML escaping.
+func encodeCompact(value any) ([]byte, error) {
+	var b bytes.Buffer
+	encoder := json.NewEncoder(&b)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(value)
+	return b.Bytes(), err
 }
 
-// WriteEnvelopeTextDetailed retains the complete field projection for debugging.
-// Compact command projections affect text only; JSON always retains all fields.
-func WriteEnvelopeTextDetailed(w io.Writer, envelope Envelope, detailed bool) error {
+// normalize converts typed results to plain JSON values, keeping number text.
+func normalize(value any) (any, error) {
+	encoded, err := encodeCompact(value)
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	var out any
+	err = decoder.Decode(&out)
+	return out, err
+}
+
+func pruneResult(result any) (any, error) {
+	value, err := normalize(result)
+	if err != nil {
+		return nil, err
+	}
+	root, ok := value.(map[string]any)
+	if !ok {
+		return value, nil
+	}
+	for key, item := range root {
+		if rows, isList := item.([]any); isList && len(rows) == 0 {
+			continue
+		}
+		if item = prune(item); item == nil {
+			delete(root, key)
+		} else {
+			root[key] = item
+		}
+	}
+	return root, nil
+}
+
+// prune returns nil for null and empty values. List elements keep their
+// position, so only object fields are removed.
+func prune(value any) any {
+	switch v := value.(type) {
+	case string:
+		if v == "" {
+			return nil
+		}
+	case map[string]any:
+		for key, item := range v {
+			if item = prune(item); item == nil {
+				delete(v, key)
+			} else {
+				v[key] = item
+			}
+		}
+		if len(v) == 0 {
+			return nil
+		}
+	case []any:
+		if len(v) == 0 {
+			return nil
+		}
+		for i, item := range v {
+			if pruned := prune(item); pruned != nil {
+				v[i] = pruned
+			}
+		}
+	}
+	return value
+}
+
+var apiURLLine = regexp.MustCompile(`(?m)^URL: \S+\n?`)
+
+// WriteEnvelopeText writes the --text view: the command's own summary when it
+// has one, else the result as one compact JSON line, then warnings and
+// runnable next commands.
+func WriteEnvelopeText(w io.Writer, envelope Envelope, text string) error {
 	envelope.Init()
 	var lines []string
-	if envelope.Error != nil {
-		line := "error code=" + quote(envelope.Error.Code) + " message=" + quote(envelope.Error.Message) + " retryable=" + strconv.FormatBool(envelope.Error.Retryable) + " exit_code=" + strconv.Itoa(envelope.Error.ExitCode)
-		if envelope.Error.Phase != "" {
-			line += " phase=" + envelope.Error.Phase
+	if envelope.OpenURL != "" {
+		// The web link replaces the API URL that create texts end with.
+		text = apiURLLine.ReplaceAllString(text, "")
+	}
+	if text = strings.TrimRight(text, "\n"); text != "" {
+		lines = append(lines, text)
+	} else if !projectCommand(&lines, envelope.Command, envelope.Result) {
+		result, err := pruneResult(envelope.Result)
+		if err != nil {
+			return fmt.Errorf("marshal result: %w", err)
 		}
-		if envelope.Error.WriteSent != nil {
-			line += " write_sent=" + strconv.FormatBool(*envelope.Error.WriteSent)
+		encoded, err := encodeCompact(result)
+		if err != nil {
+			return fmt.Errorf("marshal result: %w", err)
 		}
-		lines = append(lines, line)
-		project(&lines, "detail", envelope.Error.Details)
-	} else {
-		lines = append(lines, "ok command="+quote(envelope.Command))
-		result := envelope.Result
-		if envelope.OpenURL != "" {
-			result = withoutWebURL(result)
-		}
-		if !detailed && isPlanCommand(envelope.Command) {
-			projectPlan(&lines, result)
-		} else if !detailed && envelope.Command == "note" {
-			projectNote(&lines, result)
-		} else if !detailed && (envelope.Command == "cards create" || envelope.Command == "work create") {
-			projectCardCreate(&lines, result)
-		} else if envelope.Command == "cards list" {
-			projectCardsList(&lines, result)
-		} else {
-			project(&lines, "result", result)
-		}
-		if envelope.OpenURL != "" {
-			lines = append(lines, "open url="+quote(envelope.OpenURL))
-		}
+		lines = append(lines, strings.TrimSuffix(string(encoded), "\n"))
+	}
+	if envelope.OpenURL != "" {
+		lines = append(lines, "open url="+quote(envelope.OpenURL))
 	}
 	for _, warning := range envelope.Warnings {
-		lines = append(lines, "warning code="+quote(warning.Code)+" message="+quote(warning.Message))
-		project(&lines, "warning.detail", warning.Details)
-	}
-	for _, action := range append(envelope.NextActions, errorActions(envelope.Error)...) {
-		argv := make([]string, len(action.Argv))
-		for i, arg := range action.Argv {
-			argv[i] = shellQuote(arg)
+		line := "warning code=" + quote(warning.Code) + " message=" + quote(warning.Message)
+		if details, ok := warning.Details.(map[string]any); ok {
+			if argv, ok := details["suggest"].([]string); ok {
+				line += " suggest=" + quote(ShellJoin(argv))
+			}
 		}
-		lines = append(lines, "next "+strings.Join(argv, " ")+" label="+quote(action.Label)+" mutates="+strconv.FormatBool(action.Mutates)+" side_effect_class="+action.SideEffectClass)
+		lines = append(lines, line)
+	}
+	for _, action := range envelope.NextActions {
+		lines = append(lines, "next "+ShellJoin(action.Argv)+" label="+quote(action.Label)+" mutates="+strconv.FormatBool(action.Mutates)+" side_effect_class="+action.SideEffectClass)
 	}
 	_, err := io.WriteString(w, strings.Join(lines, "\n")+"\n")
 	return err
 }
 
-func projectCardsList(lines *[]string, result any) {
+// projectCommand renders the few commands with a dedicated line format.
+func projectCommand(lines *[]string, command string, result any) bool {
 	root, ok := result.(map[string]any)
 	if !ok {
-		project(lines, "result", result)
-		return
+		return false
 	}
-	keys := make([]string, 0, len(root))
-	for key := range root {
-		if key != "cards" {
-			keys = append(keys, key)
-		}
+	switch {
+	case isPlanCommand(command):
+		projectPlan(lines, root)
+	case command == "note":
+		projectNote(lines, root)
+	case command == "cards create" || command == "work create":
+		return projectCardCreate(lines, root)
+	case command == "cards list":
+		projectCardsList(lines, root)
+	default:
+		return false
 	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		project(lines, "result."+key, root[key])
-	}
+	return true
+}
+
+func projectCardsList(lines *[]string, root map[string]any) {
 	items, _ := root["cards"].([]any)
 	for _, raw := range items {
 		card, ok := raw.(map[string]any)
 		if !ok {
 			continue
 		}
-		ref := fmt.Sprint(card["ref"])
-		if ref == "<nil>" || ref == "" {
-			ref = fmt.Sprint(card["id"])
+		ref := card["ref"]
+		if ref == nil || ref == "" {
+			ref = card["id"]
 		}
-		line := "card ref=" + quote(ref)
-		for _, key := range []string{"title", "column_key", "assignee_refs"} {
-			if v, ok := card[key]; ok {
-				if key == "assignee_refs" {
-					var refs []string
-					switch values := v.(type) {
-					case []any:
-						for _, item := range values {
-							refs = append(refs, fmt.Sprint(item))
-						}
-					case []string:
-						refs = append(refs, values...)
-					}
-					line += " assignees=" + quote(strings.Join(refs, ","))
-				} else {
-					line += " " + key + "=" + quote(fmt.Sprint(v))
-				}
-			}
-		}
-		*lines = append(*lines, line)
+		line := appendField("card", "ref", ref)
+		line = appendField(line, "title", card["title"])
+		line = appendField(line, "column_key", card["column_key"])
+		*lines = append(*lines, appendField(line, "assignees", card["assignee_refs"]))
 	}
-}
-
-func errorActions(err *ErrorPayload) []NextAction {
-	if err == nil {
-		return nil
+	summary := fmt.Sprintf("cards shown=%d", len(items))
+	for _, key := range []string{"board_ref", "truncated", "next_cursor"} {
+		summary = appendField(summary, key, root[key])
 	}
-	return err.NextActions
-}
-
-func project(lines *[]string, key string, value any) {
-	if value == nil {
-		return
-	}
-	// Command vectors retain argument boundaries in JSON, and render together in text.
-	leaf := key[strings.LastIndex(key, ".")+1:]
-	if leaf == "suggest" || leaf == "argv" || strings.HasSuffix(leaf, "_argv") {
-		var args []string
-		switch v := value.(type) {
-		case []string:
-			args = append([]string(nil), v...)
-		case []any:
-			for _, item := range v {
-				s, ok := item.(string)
-				if !ok {
-					args = nil
-					break
-				}
-				args = append(args, s)
-			}
-		}
-		if len(args) > 0 {
-			for i, arg := range args {
-				args[i] = shellQuote(arg)
-			}
-			*lines = append(*lines, "fact "+key+"="+quote(strings.Join(args, " ")))
-			return
-		}
-	}
-	switch v := value.(type) {
-	case map[string]any:
-		keys := make([]string, 0, len(v))
-		for k := range v {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			project(lines, key+"."+k, v[k])
-		}
-	case []any:
-		for i, item := range v {
-			project(lines, key+"."+strconv.Itoa(i), item)
-		}
-	case []string:
-		for i, item := range v {
-			project(lines, key+"."+strconv.Itoa(i), item)
-		}
-	default:
-		encoded, err := json.Marshal(v)
-		if err == nil && len(encoded) > 0 && (encoded[0] == '{' || encoded[0] == '[') {
-			var normalized any
-			if json.Unmarshal(encoded, &normalized) == nil {
-				project(lines, key, normalized)
-				return
-			}
-		}
-		*lines = append(*lines, "fact "+key+"="+quote(fmt.Sprint(v)))
-	}
+	*lines = append(*lines, summary)
 }
 
 func quote(value string) string {
@@ -260,6 +240,15 @@ func quote(value string) string {
 		return strconv.Quote(value)
 	}
 	return value
+}
+
+// ShellJoin renders argv as one copyable shell command.
+func ShellJoin(argv []string) string {
+	quoted := make([]string, len(argv))
+	for i, arg := range argv {
+		quoted[i] = shellQuote(arg)
+	}
+	return strings.Join(quoted, " ")
 }
 
 func shellQuote(value string) string {
@@ -271,79 +260,43 @@ func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
 }
 
-func projectNote(lines *[]string, result any) {
-	root, ok := result.(map[string]any)
-	if !ok {
-		project(lines, "result", result)
-		return
-	}
+func projectNote(lines *[]string, root map[string]any) {
 	line := "saved"
 	for _, key := range []string{"note_ref", "card_ref", "note"} {
-		if v, ok := root[key]; ok {
-			line += " " + key + "=" + quote(fmt.Sprint(v))
-		}
+		line = appendField(line, key, root[key])
 	}
 	if next, ok := root["next"].(map[string]any); ok {
-		line += " next_at=" + quote(fmt.Sprint(next["at"])) + " next_what=" + quote(fmt.Sprint(next["what"]))
+		line = appendField(appendField(line, "next_at", next["at"]), "next_what", next["what"])
 	}
-	*lines = append(*lines, line)
-	project(lines, "result.evidence_refs", root["evidence_refs"])
+	*lines = append(*lines, appendField(line, "evidence", root["evidence_refs"]))
 }
 
-func projectCardCreate(lines *[]string, result any) {
-	root, ok := result.(map[string]any)
-	if !ok || root["dry_run"] == true {
-		project(lines, "result", result)
-		return
+func projectCardCreate(lines *[]string, root map[string]any) bool {
+	if root["dry_run"] == true {
+		return false
 	}
 	card, ok := root["card"].(map[string]any)
 	if !ok {
 		card, ok = root["work"].(map[string]any)
 	}
 	if !ok {
-		project(lines, "result", result)
-		return
+		return false
 	}
-	line := "created"
-	for _, key := range []string{"ref", "handle"} {
-		if v, ok := card[key]; ok {
-			line += " " + key + "=" + quote(fmt.Sprint(v))
+	ref, handle := card["ref"], card["handle"]
+	if ref == nil {
+		ref = root["ref"]
+	}
+	if full, isString := ref.(string); isString && handle == nil {
+		if _, suffix, found := strings.Cut(full, ":"); found {
+			handle = suffix
 		}
 	}
-	if _, ok := card["ref"]; !ok {
-		if ref, ok := root["ref"]; ok {
-			line += " ref=" + quote(fmt.Sprint(ref))
-		}
-	}
-	if _, ok := card["handle"]; !ok {
-		if ref, ok := root["ref"].(string); ok {
-			_, handle, _ := strings.Cut(ref, ":")
-			line += " handle=" + quote(handle)
-		}
-	}
-	if u, ok := root["url"]; ok {
-		line += " url=" + quote(fmt.Sprint(u))
-	}
-	*lines = append(*lines, line)
+	line := appendField(appendField("created", "ref", ref), "handle", handle)
+	*lines = append(*lines, appendField(line, "url", root["url"]))
 	if hint, ok := root["run_parent_default"].(map[string]any); ok {
 		if message, ok := hint["message"].(string); ok && message != "" {
 			*lines = append(*lines, "grouped message="+quote(message))
 		}
 	}
-}
-
-// withoutWebURL drops the top-level web_url and API-derived url facts that the
-// open line replaces. JSON keeps both fields.
-func withoutWebURL(result any) any {
-	root, ok := result.(map[string]any)
-	if !ok {
-		return result
-	}
-	out := make(map[string]any, len(root))
-	for key, value := range root {
-		if key != "web_url" && key != "url" {
-			out[key] = value
-		}
-	}
-	return out
+	return true
 }

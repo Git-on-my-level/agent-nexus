@@ -363,7 +363,7 @@ func TestAskUsesCoreStandingSubjectAndKeepsCommandLocal(t *testing.T) {
 	if payload["subject_ref"] != "" || payload["body"] != "The team needs a launch decision." {
 		t.Fatalf("submitted ask %#v", payload)
 	}
-	result := asMap(dailyJSON(t, out)["result"])
+	result := asMap(commandDoc(t, a, out)["result"])
 	subject := result["subject_ref"]
 	if subject == nil {
 		subject = asMap(result["body"])["subject_ref"]

@@ -2,12 +2,11 @@ package app
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,6 +45,8 @@ type App struct {
 	webURL                         *webURLLookup
 	identityWarnings               []output.Warning // from host identity resolution; see persona_names.go
 	attributionWarnings            []output.Warning // writes resent without run attribution; see httpclient/attribution.go
+	argv                           []string         // this invocation, for naming the help topic in error next steps
+	verboseErrors                  bool             // --verbose: errors keep details and are not cut to one short line
 }
 
 func (a *App) clockNow() time.Time {
@@ -53,18 +54,6 @@ func (a *App) clockNow() time.Time {
 		return a.now()
 	}
 	return time.Now()
-}
-
-func isAPICallHelpOnly(remaining []string) bool {
-	if len(remaining) < 3 || remaining[0] != "api" || remaining[1] != "call" {
-		return false
-	}
-	for _, tok := range remaining[2:] {
-		if !isHelpToken(tok) {
-			return false
-		}
-	}
-	return true
 }
 
 // isTrailingHelpOnlyInvocation is true when the user only wants subcommand help:
@@ -144,33 +133,43 @@ func (a *App) writeUpdateFollowUpWarnings(warnings []output.Warning) {
 
 func (a *App) Run(args []string) int {
 	overrides, remaining, helpRequested, parseErr := parseGlobalFlags(args)
+	a.argv = args
+	a.verboseErrors = a.verboseErrors || overrides.Verbose != nil && *overrides.Verbose
 	if len(remaining) > 0 && remaining[0] == "hook" && !isTrailingHelpOnlyInvocation(remaining) && !helpRequested {
 		return a.runAgentHook(overrides, remaining[1:])
 	}
 	if len(remaining) >= 2 && remaining[0] == "integrations" && remaining[1] == "run" && !isTrailingHelpOnlyInvocation(remaining) {
 		return a.runIntegrationHook(overrides, remaining[2:])
 	}
+	jsonMode := a.jsonOutput(overrides)
 	if parseErr != nil {
-		return a.renderError(resolveMachineCommandIdentity("root"), overrides.JSON != nil && *overrides.JSON, parseErr)
+		return a.renderError(resolveMachineCommandIdentity("root"), jsonMode, parseErr)
 	}
 
-	jsonMode := overrides.JSON != nil && *overrides.JSON
-
+	// Help is rendered locally and immediately. No command exempted as help can
+	// later enter a network-capable command handler. It is plain text unless
+	// --json was passed explicitly.
+	jsonRequested := overrides.JSON != nil && *overrides.JSON
 	if helpRequested || len(remaining) == 0 {
-		text := a.rootUsageText()
-		a.renderEnvelope(a.Stdout, jsonMode, output.Envelope{OK: true, Command: "help", Result: helpEnvelopeResult("", text)})
-		return 0
+		return a.renderHelp(remaining, jsonRequested, jsonMode)
 	}
-
-	// Parsed help is dispatched to a local renderer immediately. No command
-	// exempted as help can later enter a network-capable command handler.
-	if topic, help := commandHelpTopic(remaining); help {
-		text, ok := helpTopicText(topic)
-		if !ok {
-			return a.renderError(resolveMachineCommandIdentity("help"), jsonMode, errnorm.Usage("unknown_command", unknownHelpTopicMessage(topic)))
-		}
-		a.renderEnvelope(a.Stdout, jsonMode, output.Envelope{OK: true, Command: "help", Result: helpEnvelopeResult(topic, text)})
-		return 0
+	if remaining[0] == "help" {
+		return a.renderHelp(remaining[1:], jsonRequested, jsonMode)
+	}
+	// `<command> --help --all` prints the complete reference for the command.
+	helpArgs, fullHelp := remaining, []string{}
+	if last := len(remaining) - 1; last > 0 && remaining[last] == "--all" && isHelpToken(remaining[last-1]) {
+		helpArgs, fullHelp = remaining[:last], []string{"--all"}
+	}
+	if topic, help := commandHelpTopic(helpArgs); help {
+		return a.renderHelp(append(strings.Fields(topic), fullHelp...), jsonRequested, jsonMode)
+	}
+	if len(remaining) == 1 && !jsonRequested && (remaining[0] == "import" || remaining[0] == "concepts") {
+		return a.renderHelp(remaining, false, jsonMode) // Offline guides.
+	}
+	remaining, listing, listErr := applyListBounds(remaining)
+	if listErr != nil {
+		return a.renderError(resolveMachineCommandIdentity("root"), jsonMode, listErr)
 	}
 
 	cmdPeek := remaining[0]
@@ -179,11 +178,9 @@ func (a *App) Run(args []string) int {
 		subPeek = remaining[1]
 	}
 	legacyBridge := cmdPeek == "bridge" && subPeek == "run" && (overrides.As != nil || strings.TrimSpace(a.Getenv("ANX_AS")) != "" || len(remaining) > 2)
-	configLenient := cmdPeek == "version" || cmdPeek == "help" || cmdPeek == "--help" || cmdPeek == "-h" || cmdPeek == "debug" && subPeek == "meta" && workspaceIndependentCommand(remaining) || cmdPeek == "host" && subPeek == "discover" || cmdPeek == "update" || cmdPeek == "bridge" && !legacyBridge && workspaceIndependentCommand(remaining) || cmdPeek == "install" || cmdPeek == "skills" || cmdPeek == "concepts" || cmdPeek == "primitives" ||
+	configLenient := cmdPeek == "version" || cmdPeek == "debug" && subPeek == "meta" && workspaceIndependentCommand(remaining) || cmdPeek == "host" && subPeek == "discover" || cmdPeek == "update" || cmdPeek == "bridge" && !legacyBridge && workspaceIndependentCommand(remaining) || cmdPeek == "install" || cmdPeek == "skills" || cmdPeek == "concepts" || cmdPeek == "primitives" ||
 		(cmdPeek == "report" && subPeek != "publish" && subPeek != "render") ||
 		(cmdPeek == "import" && isConfigLenientImportCommand(remaining[1:])) ||
-		isAPICallHelpOnly(remaining) ||
-		isTrailingHelpOnlyInvocation(remaining) ||
 		isWorkCommandGroup(strings.Join(remaining, " "))
 
 	preflightCommandName, usageErr := preflightConfigIndependentUsage(remaining)
@@ -285,29 +282,41 @@ func (a *App) Run(args []string) int {
 	if result != nil {
 		value = sanitizeEnvelopeResult(flattenEnvelopeData(result.Data, resolved.Headers))
 	}
-	if value == nil && result != nil && result.Text != "" {
-		value = map[string]any{"text": result.Text}
+	if root := asMap(value); result != nil {
+		if err := a.finishList(context.Background(), listing, identity.Command, normalizedArgs, resolved, root, result); err != nil {
+			return a.renderError(identity, resolved.JSON, err)
+		}
 	}
-	if identity.Command == "url" && !resolved.JSON {
+	// A bare command group answers with its help.
+	if root := asMap(value); result != nil && result.Text != "" && (value == nil || len(root) == 1 && anyString(root["help_text"]) != "") {
+		if _, ok := helpTopicText(identity.Command); ok {
+			return a.renderHelp(strings.Fields(identity.Command), jsonRequested, jsonMode)
+		}
+		return a.printHelp(result.Text, map[string]any{"help_text": result.Text}, jsonRequested)
+	}
+	// Single-value commands print the bare value so $(anx link <ref>) works;
+	// --json wraps it like any other result.
+	plainValue := !explicitJSON(resolved)
+	if identity.Command == "url" && plainValue {
 		if resourceURL := anyString(asMap(value)["url"]); resourceURL != "" {
 			a.writeOutput(a.Stdout, resourceURL+"\n")
 			a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
 			return 0
 		}
 	}
-	if identity.Command == "link" && !resolved.JSON && result != nil && result.Text != "" && anyString(asMap(value)["help_text"]) == "" {
+	if identity.Command == "link" && plainValue && result != nil && result.Text != "" {
 		a.writeOutput(a.Stdout, result.Text+"\n")
 		a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
 		return 0
 	}
-	if identity.Command == "work receipt" && !resolved.JSON {
+	if identity.Command == "work receipt" && plainValue {
 		if id := anyString(asMap(asMap(value)["event"])["id"]); id != "" {
 			a.writeOutput(a.Stdout, id+"\n")
 			a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
 			return 0
 		}
 	}
-	if identity.Command == "host token" && !resolved.JSON {
+	if identity.Command == "host token" && plainValue {
 		if token := anyString(asMap(value)["token"]); token != "" {
 			a.writeOutput(a.Stdout, token+"\n")
 			a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
@@ -340,19 +349,48 @@ func (a *App) Run(args []string) int {
 	if result != nil {
 		exitCode = result.ExitCode
 	}
-	if !resolved.JSON && result != nil && result.Text != "" && (preferInboxThreadText(identity.Command) || result.InboxThread) {
-		text := result.Text
-		if !strings.HasSuffix(text, "\n") {
-			text += "\n"
+	envelope := output.Envelope{OK: true, Command: identity.Command, Result: value, Workspace: commandWorkspace(result), Warnings: warnings, NextActions: actions, OpenURL: openURL, Verbatim: verbatimResult(identity.Command)}
+	if resolved.JSON {
+		err = output.WriteEnvelopeJSON(a.Stdout, envelope)
+	} else {
+		text := ""
+		// A summary that is only the pretty-printed body adds nothing over the
+		// compact JSON fallback.
+		if result != nil && !strings.HasPrefix(result.Text, "{") && !strings.HasPrefix(result.Text, "[") {
+			text = result.Text
 		}
-		a.writeOutput(a.Stdout, text)
-		a.writeUpdateFollowUpWarnings(a.updateFollowUpWarnings(resolved))
-		return exitCode
+		err = output.WriteEnvelopeText(a.Stdout, envelope, text)
 	}
-	if err := a.renderEnvelope(a.Stdout, resolved.JSON, output.Envelope{OK: true, Command: identity.Command, Result: value, Workspace: commandWorkspace(result), Warnings: warnings, NextActions: actions, OpenURL: openURL}, resolved.Verbose || resolved.Headers); err != nil {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warning: output write failed: %v\n", err)
 		return 1
 	}
 	return exitCode
+}
+
+// jsonOutput resolves the output mode before the config is loaded, so usage
+// errors use the same format as the command would have.
+func (a *App) jsonOutput(overrides config.Overrides) bool {
+	if overrides.JSON != nil {
+		return *overrides.JSON
+	}
+	if value, err := strconv.ParseBool(strings.TrimSpace(a.Getenv("ANX_JSON"))); err == nil {
+		return value
+	}
+	return true
+}
+
+// verbatimResult names commands whose result is a document or a raw response:
+// dropping its empty fields could make it invalid or misreport the server.
+func verbatimResult(command string) bool {
+	return command == "orient" || command == "api" || command == "api call" || strings.HasPrefix(command, "report")
+}
+
+// explicitJSON reports whether the caller asked for JSON rather than getting it
+// by default. Commands whose result is one plain value print it bare otherwise.
+func explicitJSON(cfg config.Resolved) bool {
+	source := cfg.Sources["json"]
+	return cfg.JSON && (source == "flag:--json" || source == "env:ANX_JSON")
 }
 
 func needsAgentIdentity(args []string) bool {
@@ -376,31 +414,10 @@ func needsAgentIdentity(args []string) bool {
 		return false // Resolve auth during refresh, after checking the local projection.
 	case "api":
 		return len(args) > 1 && args[1] != "call" && !isHelpToken(args[1])
-	case "help", "version", "doctor", "config", "update", "install", "skills", "integrations", "git", "sync", "hook", "bridge", "concepts", "primitives", "meta", "host", "runs", "auth", "access", "link":
+	case "version", "doctor", "config", "update", "install", "skills", "integrations", "git", "sync", "hook", "bridge", "concepts", "primitives", "meta", "host", "runs", "auth", "access", "link":
 		return false
 	}
 	return true
-}
-
-func (a *App) renderEnvelope(w io.Writer, jsonMode bool, envelope output.Envelope, detailed ...bool) error {
-	var err error
-	if jsonMode {
-		err = output.WriteEnvelopeJSON(w, envelope)
-	} else {
-		// Keep help's existing text projection compact as JSON gains metadata.
-		if envelope.Command == "help" {
-			if data, ok := envelope.Result.(map[string]any); ok {
-				if text, ok := data["help_text"]; ok {
-					envelope.Result = map[string]any{"help_text": text}
-				}
-			}
-		}
-		err = output.WriteEnvelopeTextDetailed(w, envelope, len(detailed) > 0 && detailed[0])
-	}
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: output write failed: %v\n", err)
-	}
-	return err
 }
 
 type commandResult struct {
@@ -415,187 +432,29 @@ type commandResult struct {
 	SkipScheduledMaintenance bool
 }
 
+// renderError writes the failure as one line on stderr and nothing on stdout.
 func (a *App) renderError(identity machineCommandIdentity, jsonMode bool, err error) int {
 	normalized := errnorm.Normalize(err)
 	errnorm.EnrichForCommand(normalized, identity.CommandID)
-	details := normalized.Details
-	if strings.TrimSpace(normalized.Hint) != "" {
-		copyDetails, ok := details.(map[string]any)
-		if !ok {
-			copyDetails = map[string]any{}
-		}
-		copyDetails["hint"] = normalized.Hint
-		details = copyDetails
-	}
+	exitCode := errnorm.ExitCode(err)
 	phase, writeSent := a.writes.phase()
-	payload := &output.ErrorPayload{
-		Code:        normalized.Code,
-		Message:     normalized.Message,
-		Retryable:   errnorm.RecoverableValue(normalized),
-		ExitCode:    errnorm.ExitCode(err),
-		Details:     details,
-		NextActions: deriveErrorActions(identity.Command, normalized),
-		Phase:       phase,
-		WriteSent:   &writeSent,
+	payload := output.ErrorPayload{
+		Code:      normalized.Code,
+		Message:   normalized.Message,
+		Retryable: errnorm.Retryable(normalized),
+		WriteSent: writeSent,
+		Next:      a.errorNext(identity.Command, normalized),
 	}
-	envelope := output.Envelope{OK: false, Command: identity.Command, Error: payload}
-	if jsonMode {
-		a.renderEnvelope(a.Stdout, true, envelope)
-	} else {
-		a.renderEnvelope(a.Stderr, false, envelope)
+	if normalized.Kind != errnorm.KindUsage || normalized.Hint != errnorm.MetadataForCode(normalized.Code).Hint {
+		payload.Hint = normalized.Hint
 	}
-	return errnorm.ExitCode(err)
-}
-
-func parseGlobalFlags(args []string) (config.Overrides, []string, bool, error) {
-	fs := newSilentFlagSet("anx")
-	var (
-		jsonFlag          trackedBool
-		baseURLFlag       trackedString
-		workspaceFlag     trackedString
-		asFlag            trackedString
-		configDirFlag     trackedString
-		noColorFlag       trackedBool
-		verboseFlag       trackedBool
-		headersFlag       trackedBool
-		timeoutFlag       trackedDuration
-		versionFlag       trackedBool
-		createPersonaFlag trackedBool
-	)
-	fs.Var(&jsonFlag, "json", "Emit JSON envelope output")
-	fs.Var(&baseURLFlag, "base-url", "Core base URL")
-	fs.Var(&workspaceFlag, "workspace", "Workspace alias (see anx config workspaces)")
-	fs.Var(&asFlag, "as", "Derived agent name")
-	fs.Var(&configDirFlag, "config-dir", "Absolute ANX config directory")
-	fs.Var(&noColorFlag, "no-color", "Disable colorized output")
-	fs.Var(&verboseFlag, "verbose", "Show the full response payload for default text output (non-JSON)")
-	fs.Var(&headersFlag, "headers", "Include response status and headers in default text output (non-JSON)")
-	fs.Var(&timeoutFlag, "timeout", "Total HTTP exchange budget including retries (default 120s; default read attempt 40s, at least 30s; connect/TLS at most 10s each)")
-	fs.Var(&versionFlag, "version", "Print CLI/runtime version details")
-	fs.Var(&createPersonaFlag, "create-persona", "Register an explicit --as or ANX_AS name that is not yet a persona")
-
-	var helpRequested bool
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			helpRequested = true
-		} else {
-			return config.Overrides{}, nil, false, errnorm.Usage("invalid_flags", err.Error())
-		}
+	if a.verboseErrors {
+		payload.Command, payload.ExitCode, payload.Phase, payload.Details = identity.Command, exitCode, phase, normalized.Details
 	}
-	overrides := config.Overrides{}
-	if jsonFlag.set {
-		overrides.JSON = &jsonFlag.value
+	if writeErr := output.WriteError(a.Stderr, payload, !jsonMode, a.verboseErrors); writeErr != nil {
+		fmt.Fprintf(os.Stderr, "warning: output write failed: %v\n", writeErr)
 	}
-	if baseURLFlag.set {
-		overrides.BaseURL = &baseURLFlag.value
-	}
-	if workspaceFlag.set {
-		overrides.Workspace = &workspaceFlag.value
-	}
-	if asFlag.set {
-		overrides.As = &asFlag.value
-	}
-	if configDirFlag.set {
-		overrides.ConfigDir = &configDirFlag.value
-	}
-	if noColorFlag.set {
-		overrides.NoColor = &noColorFlag.value
-	}
-	if verboseFlag.set {
-		overrides.Verbose = &verboseFlag.value
-	}
-	if headersFlag.set {
-		overrides.Headers = &headersFlag.value
-	}
-	if timeoutFlag.set {
-		overrides.Timeout = &timeoutFlag.value
-	}
-	if createPersonaFlag.set {
-		overrides.CreatePersona = &createPersonaFlag.value
-	}
-	protectedValues := globalScanValueTokens(fs.Args())
-	captureTrailingJSONOverride(fs.Args(), &overrides, protectedValues)
-	remaining, err := normalizeTrailingGlobalFlags(fs.Args(), &overrides, protectedValues)
-	if err != nil {
-		return overrides, nil, false, err
-	}
-	if versionFlag.set && versionFlag.value && len(remaining) == 0 {
-		remaining = []string{"version"}
-	}
-	if overrides.BaseURL != nil && overrides.Workspace != nil {
-		return overrides, nil, false, errnorm.Usage("invalid_flags", "use either --base-url or --workspace")
-	}
-	if overrides.Workspace != nil && *overrides.Workspace == "" {
-		return overrides, nil, false, errnorm.Usage("invalid_flags", "--workspace requires a non-empty alias")
-	}
-	return overrides, remaining, helpRequested, nil
-}
-
-// A separate token after a value-taking local flag belongs to that flag even
-// when it looks like a global option. Use the same command arity as preflight,
-// including parser-derived runtime flags, rather than guessing from its text.
-func globalScanValueTokens(args []string) []bool {
-	protected := make([]bool, len(args))
-	specs := preflightFlagSpecs()
-	var local map[string]preflightFlagSpec
-	path := []string{}
-	for i := 0; i < len(args); i++ {
-		token := args[i]
-		if token == "--" {
-			break
-		}
-		if !strings.HasPrefix(token, "-") {
-			if len(path) < 3 {
-				path = append(path, token)
-				if flags, ok := specs[strings.Join(path, " ")]; ok {
-					local = flags
-				}
-			}
-			continue
-		}
-		name, _, inline := strings.Cut(strings.TrimLeft(token, "-"), "=")
-		if inline {
-			continue
-		}
-		takesValue := false
-		if flag, ok := local[name]; ok {
-			takesValue = flag.kind != preflightFlagBool
-		} else {
-			switch name {
-			case "base-url", "workspace", "as", "config-dir", "timeout":
-				takesValue = true
-			}
-		}
-		if takesValue && i+1 < len(args) {
-			i++
-			protected[i] = true
-		}
-	}
-	return protected
-}
-
-func captureTrailingJSONOverride(args []string, overrides *config.Overrides, protectedValues []bool) {
-	for i, token := range args {
-		if protectedValues[i] {
-			continue
-		}
-		if strings.TrimSpace(token) == "--" {
-			break
-		}
-		name, value, hasValue, isFlag := parseLongOptionToken(token)
-		if !isFlag || name != "json" {
-			continue
-		}
-		jsonValue := true
-		if hasValue {
-			parsed, err := strconvParseBool(value)
-			if err != nil {
-				continue
-			}
-			jsonValue = parsed
-		}
-		overrides.JSON = &jsonValue
-	}
+	return exitCode
 }
 
 func normalizeTrailingGlobalFlags(args []string, overrides *config.Overrides, protectedValues []bool) ([]string, error) {
@@ -636,16 +495,25 @@ func normalizeTrailingGlobalFlags(args []string, overrides *config.Overrides, pr
 		}
 
 		switch name {
-		case "json":
-			jsonValue := true
+		case "json", "text": // Applied by outputMode.scan.
 			if hasValue {
-				parsed, err := strconvParseBool(value)
-				if err != nil {
-					return nil, errnorm.Usage("invalid_flags", fmt.Sprintf("invalid value for --json: %s", err.Error()))
+				if _, err := strconvParseBool(value); err != nil {
+					return nil, errnorm.Usage("invalid_flags", fmt.Sprintf("invalid value for --%s: %s", name, err.Error()))
 				}
-				jsonValue = parsed
 			}
-			overrides.JSON = &jsonValue
+		case "output":
+			// Some commands have their own --output <path>; only json and text
+			// are the global option.
+			if !hasValue && i+1 < len(args) {
+				value = args[i+1]
+			}
+			if value != "json" && value != "text" {
+				filtered = append(filtered, token)
+				continue
+			}
+			if !hasValue {
+				i++
+			}
 		case "base-url":
 			rawValue, err := readValue(name)
 			if err != nil {
@@ -740,27 +608,6 @@ func flattenEnvelopeData(data any, includeTransport bool) any {
 		out[k] = v
 	}
 	return out
-}
-
-func parseLongOptionToken(token string) (name string, value string, hasValue bool, isFlag bool) {
-	token = strings.TrimSpace(token)
-	if token == "" || token == "-" || token == "--" {
-		return "", "", false, false
-	}
-	if strings.HasPrefix(token, "--") {
-		token = token[2:]
-	} else if strings.HasPrefix(token, "-") {
-		token = token[1:]
-	} else {
-		return "", "", false, false
-	}
-	if token == "" {
-		return "", "", false, false
-	}
-	if idx := strings.IndexRune(token, '='); idx >= 0 {
-		return strings.TrimSpace(token[:idx]), token[idx+1:], true, true
-	}
-	return strings.TrimSpace(token), "", false, true
 }
 
 func isConfigLenientImportCommand(args []string) bool {

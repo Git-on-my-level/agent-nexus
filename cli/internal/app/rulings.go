@@ -100,7 +100,8 @@ func parseRulingsArgs(args []string) (rulingsArgs, error) {
 	case "import":
 		fs.StringVar(&parsed.file, "file", "", "Generated rulings index")
 		fs.IntVar(&parsed.maxEntries, "max-entries", defaultRulingImportMax, "Maximum index entries to submit")
-		fs.BoolVar(&parsed.dryRun, "dry-run", false, "Validate and preview the import without submitting proposals")
+		fs.BoolVar(&parsed.dryRun, "dry-run", false, "Validate and preview the import and its one confirmation ask without submitting proposals")
+		fs.StringVar(&parsed.decision, "decision", "", "event:<ask-id> of the answered ask that lists every content digest from --dry-run")
 	default:
 		return parsed, errnorm.Usage("unknown_subcommand", rulingsUsage())
 	}
@@ -138,6 +139,10 @@ func parseRulingsArgs(args []string) (rulingsArgs, error) {
 		return parsed, errnorm.Usage("invalid_args", rulingsUsage())
 	case parsed.verb == "import" && parsed.file == "":
 		return parsed, errnorm.Usage("invalid_args", "usage: anx rulings import --file index.json")
+	case parsed.verb == "import" && parsed.decision != "" && (parsed.dryRun || !strings.HasPrefix(parsed.decision, "event:")):
+		return parsed, errnorm.Usage("invalid_flags", "--decision takes event:<ask-id> and cannot be combined with --dry-run")
+	case parsed.verb == "import" && parsed.file != "" && !parsed.dryRun && parsed.decision == "":
+		return parsed, errnorm.Usage("invalid_flags", rulingImportDecisionRequired)
 	case parsed.verb == "import" && parsed.maxEntries <= 0:
 		return parsed, errnorm.Usage("invalid_flags", "--max-entries must be positive")
 	case parsed.verb == "propose":
@@ -162,7 +167,7 @@ func (a *App) runRulings(ctx context.Context, args []string, cfg config.Resolved
 	case "propose":
 		return a.proposeRuling(ctx, cfg, p.proposal)
 	case "import":
-		return a.importRulings(ctx, cfg, p.file, p.maxEntries, p.dryRun)
+		return a.importRulings(ctx, cfg, p.file, p.maxEntries, p.dryRun, p.decision)
 	case "withdraw":
 		return a.withdrawRulings(ctx, cfg, p.ids, p.supersededBy, p.reason)
 	case "confirm":

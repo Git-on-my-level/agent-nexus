@@ -47,8 +47,8 @@ func TestPortableWorkContextRecovery(t *testing.T) {
 			}
 			checkpoint["next_action"] = "Check reviewer objections"
 			stale := h.runCLI(t, "reporter", body, "work", "checkpoint", ref, "--from-file", "-")
-			if stale.ExitCode == 0 || !strings.Contains(stale.Stdout, "conflict") {
-				t.Fatal("stale checkpoint overwrote current report", stale.Stdout)
+			if stale.ExitCode == 0 || !strings.Contains(stale.Stderr, "conflict") {
+				t.Fatal("stale checkpoint overwrote current report", stale.Stderr)
 			}
 			body["if_version"] = 1
 			h.runCLIExpectOK(t, "reporter", body, "work", "checkpoint", ref, "--from-file", "-")

@@ -21,11 +21,6 @@ var revisionRefKinds = map[string]revisionRefKind{
 	"card_revision":     {"card", "card_revisions", "card_id", "cards", "tasks"},
 }
 
-type revisionLookup struct {
-	value, parent string
-	number        int
-}
-
 type revisionHit struct {
 	parentID, revisionID string
 	number               int

@@ -461,31 +461,6 @@ func deriveErrorActions(command string, err *errnorm.Error) (actions []output.Ne
 			}
 		}
 		return []output.NextAction{action("Update CLI", "anx", "update")}
-	case "unknown_command", "unknown_subcommand":
-		parts := strings.Fields(command)
-		unknown := quotedErrorWord(err.Message)
-		if err.Code == "unknown_command" {
-			candidates := make([]string, 0, len(preflightRootCommands()))
-			for candidate := range preflightRootCommands() {
-				if !strings.HasPrefix(candidate, "-") {
-					candidates = append(candidates, candidate)
-				}
-			}
-			if closest := closestCommand(unknown, candidates); closest != "" {
-				return []output.NextAction{action("Did you mean", "anx", closest)}
-			}
-		}
-		if len(parts) > 0 {
-			candidates := validSubcommands(strings.Join(parts, " "))
-			if closest := closestCommand(unknown, candidates); closest != "" {
-				return []output.NextAction{action("Did you mean", append(append([]string{"anx"}, parts...), closest)...)}
-			}
-			if err.Code == "unknown_command" {
-				return []output.NextAction{action("Show available commands", "anx", "help")}
-			}
-			return []output.NextAction{action("Show available commands", append([]string{"anx", "help"}, parts...)...)}
-		}
-		return []output.NextAction{action("Show commands", "anx", "help")}
 	}
 	return []output.NextAction{}
 }

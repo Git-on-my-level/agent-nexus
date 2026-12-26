@@ -331,12 +331,3 @@ func renderRuntimeHelpDocTopicMarkdown(topic runtimeHelpDocTopic) (string, error
 	b.WriteString("\n```")
 	return b.String(), nil
 }
-
-// Help retains its prose contract and adds a machine-readable offline catalog.
-func helpEnvelopeResult(topic, text string) map[string]any {
-	data := map[string]any{"help_text": text, "topic": topic, "side_effect_class": commandSideEffectClass(topic)}
-	if topic == "" {
-		data["topics"] = runtimeHelpDocTopics()
-	}
-	return data
-}

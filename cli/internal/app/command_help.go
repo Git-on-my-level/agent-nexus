@@ -31,6 +31,22 @@ func commandHelpTopic(args []string) (string, bool) {
 			topic := prefix + strings.Join(commandArgs[:end], " ")
 			return topic, true
 		}
+		if commandArgs[0] == "draft" {
+			return "", false // draft create --command X --help shows X's body schema.
+		}
+		// Asking never acts: --help anywhere before "--" shows the command's help.
+		words := len(commandArgs)
+		for i, token := range commandArgs {
+			if token == "--" {
+				break
+			}
+			if strings.HasPrefix(token, "-") {
+				words = min(words, i)
+			}
+			if i > 0 && (token == "--help" || token == "-h") {
+				return prefix + strings.Join(commandArgs[:words], " "), true
+			}
+		}
 		return "", false
 	}
 	specs := preflightFlagSpecs()[path]

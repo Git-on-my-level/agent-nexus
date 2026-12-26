@@ -104,12 +104,12 @@ func (g *seriesIngress) admit(adapter string, now time.Time) (release func(), re
 	if state.requests >= limit || g.workspace.requests >= series.MaxRequestsPerMinute {
 		return nil, 60 - int(now.Unix()%60)
 	}
+	if state.active >= series.MaxAdapterConcurrentRequests || g.workspace.active >= series.MaxConcurrentRequests {
+		return nil, 1
+	}
 	state.requests++
 	if adapter != "" {
 		g.workspace.requests++
-	}
-	if state.active >= series.MaxAdapterConcurrentRequests || g.workspace.active >= series.MaxConcurrentRequests {
-		return nil, 1
 	}
 	state.active++
 	g.workspace.active++

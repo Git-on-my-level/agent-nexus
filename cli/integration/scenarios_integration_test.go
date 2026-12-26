@@ -663,7 +663,7 @@ func (h *liveCoreHarness) runCLI(t *testing.T, agent string, stdin any, args ...
 	t.Helper()
 
 	allArgs := make([]string, 0, len(args)+6)
-	allArgs = append(allArgs, "--json", "--base-url", h.baseURL)
+	allArgs = append(allArgs, "--json", "--verbose", "--base-url", h.baseURL)
 	if h.humanTokens[agent] == "" {
 		// Scenario names are intentional principals. Ordinary commands refuse
 		// an explicit name this host has not used unless registration is requested.
@@ -714,7 +714,7 @@ func (h *liveCoreHarness) runCLI(t *testing.T, agent string, stdin any, args ...
 		Stdout:   stdout.String(),
 		Stderr:   stderr.String(),
 		ExitCode: exitCode,
-		Payload:  mustParseJSON(t, stdout.String()),
+		Payload:  mustParseOutput(t, stdout.String(), stderr.String()),
 	}
 	return res
 }
@@ -810,6 +810,17 @@ func waitForHealthy(t *testing.T, baseURL string, logPath string) {
 	}
 	raw, _ := os.ReadFile(logPath)
 	t.Fatalf("anx-core did not become healthy at %s\nlog:\n%s", healthURL, string(raw))
+}
+
+// mustParseOutput returns the envelope on stdout. A failed command writes one
+// error line to stderr and nothing to stdout; it is returned under "error".
+func mustParseOutput(t *testing.T, stdout, stderr string) map[string]any {
+	t.Helper()
+	if strings.TrimSpace(stdout) != "" {
+		return mustParseJSON(t, stdout)
+	}
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	return map[string]any{"ok": false, "error": mustParseJSON(t, lines[len(lines)-1])}
 }
 
 func mustParseJSON(t *testing.T, raw string) map[string]any {

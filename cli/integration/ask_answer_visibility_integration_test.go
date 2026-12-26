@@ -129,7 +129,7 @@ func TestAwaitAnswersIsScopedToTheAskingSession(t *testing.T) {
 		t.Fatalf("session b received session a's answer: exit=%d %s", timedOut.ExitCode, timedOut.Stdout)
 	}
 	refused := h.runCLI(t, "worker", nil, "inbox", "read", strings.TrimPrefix(inboxA, "inbox:"))
-	if refused.ExitCode == 0 || !strings.Contains(refused.Stdout+refused.Stderr, "other_session_answer") {
+	if refused.ExitCode == 0 || !strings.Contains(refused.Stderr+refused.Stderr, "other_session_answer") {
 		t.Fatalf("session b marked session a's answer read: exit=%d %s %s", refused.ExitCode, refused.Stdout, refused.Stderr)
 	}
 

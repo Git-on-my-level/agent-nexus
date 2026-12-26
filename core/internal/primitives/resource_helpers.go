@@ -14,13 +14,11 @@ import (
 )
 
 const (
-	refEdgeTypeRef                  = "ref"
-	refEdgeTypeBoardCard            = "board_card"
-	refEdgeTypeBoardPrimaryDocument = "primary_document"
-	refEdgeTypeBoardPinnedRef       = "pinned_ref"
-	refEdgeTypeCardParentThread     = "parent_thread"
-	refEdgeTypeCardPinnedDocument   = "pinned_document"
-	refEdgeTypeDocumentThread       = "thread"
+	refEdgeTypeRef                = "ref"
+	refEdgeTypeBoardCard          = "board_card"
+	refEdgeTypeCardParentThread   = "parent_thread"
+	refEdgeTypeCardPinnedDocument = "pinned_document"
+	refEdgeTypeDocumentThread     = "thread"
 )
 
 type refEdgeTarget struct {
@@ -527,23 +525,6 @@ func marshalProvenance(raw any, operation string) (map[string]any, string, error
 		return nil, "", fmt.Errorf("%s provenance: %w", strings.TrimSpace(operation), err)
 	}
 	return provenance, string(provenanceJSON), nil
-}
-
-func setProvenanceFieldLabels(provenance map[string]any, field string, labels []string) map[string]any {
-	if len(labels) == 0 {
-		return provenance
-	}
-	if provenance == nil {
-		provenance = map[string]any{}
-	}
-
-	byField := map[string]any{}
-	if rawByField, ok := provenance["by_field"].(map[string]any); ok {
-		byField = cloneMap(rawByField)
-	}
-	byField[strings.TrimSpace(field)] = labels
-	provenance["by_field"] = byField
-	return provenance
 }
 
 func inferredProvenanceJSON() string {

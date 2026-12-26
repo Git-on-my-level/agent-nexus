@@ -34,7 +34,7 @@ func TestAwaitTerminalOutcomeNeedsNoSubscriptionOrStream(t *testing.T) {
 			if exit := a.Run([]string{"--json", "--as", "worker", "await", "event:ask-1", "--timeout", "500ms"}); exit != tc.exit {
 				t.Fatalf("exit=%d want=%d: %s", exit, tc.exit, out.String())
 			}
-			doc := dailyJSON(t, out)
+			doc := commandDoc(t, a, out)
 			result := asMap(doc["result"])
 			if tc.exit != 0 {
 				result = asMap(asMap(doc["error"])["details"])

@@ -99,7 +99,8 @@ func (a *App) runHumanAttentionCommand(ctx context.Context, kind string, args []
 		if err := validateAskTemplate(args); err != nil {
 			return nil, err
 		}
-		if !cfg.JSON {
+		// Raw unless JSON was requested explicitly: `anx ask --template decision > ask.md`.
+		if !explicitJSON(cfg) {
 			a.writeOutput(a.Stdout, askDecisionTemplate)
 			return &commandResult{RawWritten: true}, nil
 		}
@@ -766,24 +767,4 @@ func splitTypedRef(ref string) (prefix string, id string, err error) {
 		return "", "", fmt.Errorf("typed ref %q must be in \"<prefix>:<value>\" form", ref)
 	}
 	return strings.TrimSpace(ref[:idx]), strings.TrimSpace(ref[idx+1:]), nil
-}
-
-// briefDeadlineDecisions counts open decisions with a decide_by in one brief.v1
-// read. atLeast is true when the brief's decisions section is truncated.
-func (a *App) briefDeadlineDecisions(ctx context.Context, cfg config.Resolved) (count int, atLeast bool, ok bool) {
-	result, err := a.invokeTypedJSON(ctx, cfg, "orient", "brief.get", nil, nil, nil)
-	if err != nil {
-		return 0, false, false
-	}
-	brief := commandResultBody(result)
-	if brief == nil {
-		return 0, false, false
-	}
-	for _, raw := range asSlice(brief["decisions"]) {
-		if strings.TrimSpace(anyString(asMap(raw)["decide_by"])) != "" {
-			count++
-		}
-	}
-	truncated, _ := asMap(brief["truncated"])["decisions"].(bool)
-	return count, truncated, true
 }

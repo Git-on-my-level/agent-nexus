@@ -90,7 +90,7 @@ func TestInboxThreadCommands(t *testing.T) {
 	if anyString(thread["subject"]) != "Ship the guard" || anyString(thread["mailbox"]) != "inbox" {
 		t.Fatalf("show result %#v", show["result"])
 	}
-	text := runCLIForTest(t, t.TempDir(), nil, nil, []string{"--base-url", server.URL, "--as", "agent-a", "thread", "thr1"})
+	text := runCLIForTest(t, t.TempDir(), nil, nil, []string{"--text", "--base-url", server.URL, "--as", "agent-a", "thread", "thr1"})
 	for _, want := range []string{"thread ref=thread:thr1", "subject=\"Ship the guard\"", "mailbox=inbox", "turn=needs_human", "initiative ref=card:launch", "participant id=actor:claude", "timeline kind=message", "Ready for review.", "timeline kind=proposal", "timeline kind=decision", "timeline kind=system", "subtype=inbox_thread_resolved"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("text missing %q:\n%s", want, text)
@@ -135,7 +135,7 @@ func TestInboxThreadCommands(t *testing.T) {
 	if len(threads) != 1 || anyString(asMap(threads[0])["mailbox"]) != "waiting" {
 		t.Fatalf("list result %#v", listed["result"])
 	}
-	bare := runCLIForTest(t, t.TempDir(), nil, nil, []string{"--base-url", server.URL, "--as", "agent-a", "inbox", "--mailbox", "inbox"})
+	bare := runCLIForTest(t, t.TempDir(), nil, nil, []string{"--text", "--base-url", server.URL, "--as", "agent-a", "inbox", "--mailbox", "inbox"})
 	if !strings.Contains(bare, "thread ref=thread:thr1") || !strings.Contains(bare, "counts inbox=1") {
 		t.Fatalf("list text:\n%s", bare)
 	}
@@ -150,7 +150,7 @@ func TestInboxThreadCommands(t *testing.T) {
 	if anyString(asMap(settings["result"])["default_recipient_actor_id"]) != "actor:claude" {
 		t.Fatalf("settings %#v", settings["result"])
 	}
-	cleared := runCLIForTest(t, t.TempDir(), nil, nil, []string{"--base-url", server.URL, "--as", "agent-a", "inbox", "settings", "--default-recipient", "none"})
+	cleared := runCLIForTest(t, t.TempDir(), nil, nil, []string{"--text", "--base-url", server.URL, "--as", "agent-a", "inbox", "settings", "--default-recipient", "none"})
 	if gotMethod != http.MethodPut || gotPath != "/inbox/settings" {
 		t.Fatalf("settings put %s %s", gotMethod, gotPath)
 	}

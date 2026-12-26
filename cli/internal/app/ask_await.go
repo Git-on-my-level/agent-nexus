@@ -47,7 +47,7 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 	// Replies already on the ask are reported once now; only later ones are
 	// followups that --stop-on-followup returns.
 	followups := newAwaitFollowups(target, commandResultBody(current))
-	if !cfg.JSON {
+	if !explicitJSON(cfg) {
 		for _, reply := range followups.pending {
 			a.noticeAwaitFollowup(reply, true)
 		}
@@ -128,7 +128,7 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 						resp.Body.Close()
 						return awaitFollowupResult(target, pending), nil
 					}
-					if !cfg.JSON {
+					if !explicitJSON(cfg) {
 						for _, reply := range pending {
 							a.noticeAwaitFollowup(reply, false)
 						}
@@ -176,7 +176,7 @@ func (a *App) runAwaitAsk(ctx context.Context, cfg config.Resolved, target strin
 		if stopOnFollowup {
 			return awaitFollowupResult(target, followups.pending), nil
 		}
-		if !cfg.JSON {
+		if !explicitJSON(cfg) {
 			for _, reply := range followups.pending {
 				a.noticeAwaitFollowup(reply, false)
 			}

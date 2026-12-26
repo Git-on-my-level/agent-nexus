@@ -108,20 +108,8 @@ func TestReportPublishArchivedDocumentNeedsExplicitUnarchive(t *testing.T) {
 	if !strings.Contains(mustStringPath(t, explicit.Payload, "error.message"), command) {
 		t.Fatalf("archived-doc error omitted repair command %q: %s", command, explicit.Stdout)
 	}
-	actions, _ := getPathValue(explicit.Payload, "error.next_actions")
-	actionRows, _ := actions.([]any)
-	if len(actionRows) != 1 {
-		t.Fatalf("expected one unarchive repair action: %s", explicit.Stdout)
-	}
-	actionRow, _ := actionRows[0].(map[string]any)
-	argv, _ := actionRow["argv"].([]any)
-	argvText := make([]string, 0, len(argv))
-	for _, arg := range argv {
-		argText, _ := arg.(string)
-		argvText = append(argvText, argText)
-	}
-	if got := strings.Join(argvText, " "); got != command {
-		t.Fatalf("repair next action = %q, want %q: %s", got, command, explicit.Stdout)
+	if got := mustStringPath(t, explicit.Payload, "error.next"); got != command {
+		t.Fatalf("repair command = %q, want %q: %s", got, command, explicit.Stderr)
 	}
 
 	second := runReportPublish(t, h, "report-publisher", reportPath, topicID)

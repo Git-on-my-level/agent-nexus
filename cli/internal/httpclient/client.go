@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"path"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,7 +24,6 @@ import (
 var CLIVersion = buildinfo.Current
 
 var stockTransport = http.DefaultTransport
-var networkTransport = newNetworkTransport()
 var activeHostTransports sync.Map // map[string]*atomic.Pointer[http.Transport]
 
 func newNetworkTransport() *http.Transport {
@@ -178,57 +176,7 @@ func (c *Client) RawCall(ctx context.Context, req RawRequest) (RawResponse, erro
 	return c.retry(ctx, safe, func(attempt context.Context) (RawResponse, error) { return c.rawCallOnce(attempt, req) })
 }
 
-func (c *Client) rawCallOnce(ctx context.Context, req RawRequest) (RawResponse, error) {
-	if c == nil {
-		return RawResponse{}, fmt.Errorf("client is nil")
-	}
-	method := strings.ToUpper(strings.TrimSpace(req.Method))
-	if method == "" {
-		method = http.MethodGet
-	}
-	requestURL, err := c.resolveURL(req.Path)
-	if err != nil {
-		return RawResponse{}, err
-	}
-
-	var body io.Reader
-	if len(req.Body) > 0 {
-		body = bytes.NewReader(req.Body)
-	}
-	httpReq, err := http.NewRequestWithContext(ctx, method, requestURL, body)
-	if err != nil {
-		return RawResponse{}, fmt.Errorf("build request: %w", err)
-	}
-
-	for key, value := range c.defaultHeaders() {
-		httpReq.Header.Set(key, value)
-	}
-	if method != http.MethodGet && method != http.MethodHead && c.runID != "" {
-		httpReq.Header.Set("X-ANX-Run-Id", c.runID)
-	}
-	for key, value := range req.Headers {
-		if strings.TrimSpace(key) == "" {
-			continue
-		}
-		httpReq.Header.Set(key, value)
-	}
-	if len(req.Body) > 0 && httpReq.Header.Get("Content-Type") == "" {
-		httpReq.Header.Set("Content-Type", "application/json")
-	}
-
-	resp, err := c.httpClient.Do(httpReq)
-	if err != nil {
-		return RawResponse{}, fmt.Errorf("perform request: %w", err)
-	}
-	defer resp.Body.Close()
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return RawResponse{}, fmt.Errorf("read response body: %w", err)
-	}
-	return RawResponse{StatusCode: resp.StatusCode, Headers: resp.Header.Clone(), Body: respBody}, nil
-}
-
-func (c *Client) OpenStream(ctx context.Context, req RawRequest) (*http.Response, error) {
+func (c *Client) doRequest(ctx context.Context, req RawRequest) (*http.Response, error) {
 	if c == nil {
 		return nil, fmt.Errorf("client is nil")
 	}
@@ -273,6 +221,23 @@ func (c *Client) OpenStream(ctx context.Context, req RawRequest) (*http.Response
 	return resp, nil
 }
 
+func (c *Client) rawCallOnce(ctx context.Context, req RawRequest) (RawResponse, error) {
+	resp, err := c.doRequest(ctx, req)
+	if err != nil {
+		return RawResponse{}, err
+	}
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return RawResponse{}, fmt.Errorf("read response body: %w", err)
+	}
+	return RawResponse{StatusCode: resp.StatusCode, Headers: resp.Header.Clone(), Body: respBody}, nil
+}
+
+func (c *Client) OpenStream(ctx context.Context, req RawRequest) (*http.Response, error) {
+	return c.doRequest(ctx, req)
+}
+
 func (c *Client) resolveURL(rawPath string) (string, error) {
 	rawPath = strings.TrimSpace(rawPath)
 	if rawPath == "" {
@@ -297,7 +262,21 @@ func (c *Client) resolveURL(rawPath string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("parse request path: %w", err)
 	}
-	base.Path = path.Join(base.Path, u.Path)
+	basePath := strings.TrimRight(base.Path, "/")
+	baseRaw := strings.TrimRight(base.EscapedPath(), "/")
+	hasRawPath := u.RawPath != "" || base.RawPath != ""
+	reqPath := u.Path
+	if !strings.HasPrefix(reqPath, "/") {
+		reqPath = "/" + reqPath
+	}
+	base.Path = basePath + reqPath
+	if hasRawPath {
+		reqRaw := u.EscapedPath()
+		if !strings.HasPrefix(reqRaw, "/") {
+			reqRaw = "/" + reqRaw
+		}
+		base.RawPath = baseRaw + reqRaw
+	}
 	base.RawQuery = u.RawQuery
 	return base.String(), nil
 }

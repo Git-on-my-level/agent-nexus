@@ -279,11 +279,6 @@ export function formatAbsoluteDateTime(isoString) {
   return formatTime(isoString, { style: "exact" });
 }
 
-/** Calendar date with the year. The hour is noise. */
-export function formatAbsoluteDate(isoString) {
-  return formatTime(isoString, { style: "date" });
-}
-
 /**
  * Relative age ("15 min ago", "yesterday"), then a short local date.
  * Do not prefix the result with "on" or "at".

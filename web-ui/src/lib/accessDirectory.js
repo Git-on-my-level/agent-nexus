@@ -1,4 +1,3 @@
-import { requestedGrants } from "$lib/accessGrant.js";
 import {
   isPersonaActive,
   personaKind,
@@ -374,10 +373,4 @@ export function grantDiff(current = [], next = []) {
     added: orderedGrants([...after].filter((id) => !before.has(id))),
     removed: orderedGrants([...before].filter((id) => !after.has(id))),
   };
-}
-
-/** The grants a request asks for that the agent does not hold yet. */
-export function requestAdds(request, held = []) {
-  const have = new Set(held ?? []);
-  return requestedGrants(request).filter((id) => !have.has(id));
 }

@@ -2,7 +2,9 @@ package profile
 
 import (
 	"crypto/ed25519"
+	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -76,5 +78,53 @@ func TestGenerateSaveLoadPrivateKey(t *testing.T) {
 	}
 	if filepath.Ext(keyPath) != ".ed25519" {
 		t.Fatalf("unexpected key path extension: %s", keyPath)
+	}
+}
+
+func TestConcurrentAtomicSaveAndKeyWrite(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	profPath := ProfilePath(home, "race-agent")
+	keyPath := KeyPath(home, "race-agent")
+	_, priv, err := GenerateEd25519KeyPair()
+	if err != nil {
+		t.Fatalf("generate key pair: %v", err)
+	}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 16)
+	for i := 0; i < 8; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if err := Save(profPath, Profile{Agent: "race-agent", BaseURL: "http://127.0.0.1:8000"}); err != nil {
+				errs <- err
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			if err := SavePrivateKey(keyPath, priv); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent write failed: %v", err)
+	}
+
+	if st, err := os.Stat(profPath); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("unexpected profile stat: st=%v err=%v", st, err)
+	}
+	if st, err := os.Stat(keyPath); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("unexpected key stat: st=%v err=%v", st, err)
+	}
+	if _, ok, err := Load(profPath); err != nil || !ok {
+		t.Fatalf("Load after concurrent Save: ok=%v err=%v", ok, err)
+	}
+	if loadedKey, err := LoadPrivateKey(keyPath); err != nil || !loadedKey.Equal(priv) {
+		t.Fatalf("LoadPrivateKey after concurrent SavePrivateKey: err=%v", err)
 	}
 }

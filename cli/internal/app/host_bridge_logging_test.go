@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -100,5 +101,42 @@ func TestHostBridgeOpenStreamTimeoutNotSuppressedAndHeartbeatLogged(t *testing.T
 		if !strings.Contains(line, want) {
 			t.Fatalf("heartbeat log missing %q: %s", want, line)
 		}
+	}
+}
+
+func TestLockedWriterSerializesConcurrentBridgeLogs(t *testing.T) {
+	var out bytes.Buffer
+	var mu sync.Mutex
+	w := hostbridge.Workspace{ID: "ws_1", HostID: "host_1"}
+	agent := hostbridge.Agent{ActorID: "actor_1"}
+
+	base := newTestApp(t)
+	base.Stderr = &out
+	base.now = func() time.Time { return time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC) }
+
+	child := *base
+	child.Stderr = &lockedWriter{mu: &mu, w: base.Stderr}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 50; i++ {
+			mu.Lock()
+			base.logBridgeJobError("git", w, agent, context.DeadlineExceeded)
+			mu.Unlock()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 50; i++ {
+			child.logBridgeRuntimeFailure("wake-1", "runtime_failed", context.DeadlineExceeded)
+		}
+	}()
+	wg.Wait()
+
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 100 {
+		t.Fatalf("expected 100 serialized log lines, got %d", len(lines))
 	}
 }

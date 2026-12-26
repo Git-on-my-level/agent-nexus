@@ -54,7 +54,7 @@ func TestWorkTreeAgentLoopAgainstCore(t *testing.T) {
 	}
 	// A human sets top-level goals: an agent is refused until it names who asked.
 	unrequested := h.runCLI(t, "worker", nil, "mv", looseRef, "--root", "--reason", "Separate reliability outcome")
-	if unrequested.ExitCode == 0 || !strings.Contains(unrequested.Stdout+unrequested.Stderr, "human_request_required") {
+	if unrequested.ExitCode == 0 || !strings.Contains(unrequested.Stderr+unrequested.Stderr, "human_request_required") {
 		t.Fatalf("an agent's unrequested promotion should be refused: %s %s", unrequested.Stdout, unrequested.Stderr)
 	}
 	h.runCLIExpectOK(t, "worker", nil, "mv", looseRef, "--root", "--reason", "Separate reliability outcome", "--requested-by", "Operator")
@@ -64,7 +64,7 @@ func TestWorkTreeAgentLoopAgainstCore(t *testing.T) {
 	}
 	// A top_level patch is no longer a silent no-op.
 	patched := h.runCLI(t, "worker", map[string]any{"if_version": 1, "patch": map[string]any{"top_level": true}}, "work", "patch", rootRef, "--from-file", "-")
-	if patched.ExitCode == 0 || !strings.Contains(patched.Stdout+patched.Stderr, "work move") {
+	if patched.ExitCode == 0 || !strings.Contains(patched.Stderr+patched.Stderr, "work move") {
 		t.Fatalf("top_level patch should point at work move: %s %s", patched.Stdout, patched.Stderr)
 	}
 }

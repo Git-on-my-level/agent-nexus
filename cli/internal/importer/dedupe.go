@@ -183,17 +183,3 @@ func first160(value string) string {
 func ensureDir(path string) error {
 	return os.MkdirAll(path, 0o755)
 }
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}

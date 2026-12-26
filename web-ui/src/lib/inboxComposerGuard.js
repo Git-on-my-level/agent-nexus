@@ -108,8 +108,12 @@ export function recallOwner(
     : { owner: text(fallbackOwner), recipient: fallbackRecipient };
 }
 
-/** Forget every remembered owner (sign-out or a principal switch). */
-export function forgetOwners() {
+/** Forget remembered owners (all stores, or one store when given). */
+export function forgetOwners(store = null) {
+  if (store && typeof store === "object") {
+    memory.delete(store);
+    return;
+  }
   memory = new WeakMap();
 }
 

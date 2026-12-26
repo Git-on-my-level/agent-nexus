@@ -94,7 +94,7 @@ Resolution order, first match wins:
    exported by `agentctl run` to the child process.
 3. Known harness detection from the environment (e.g. `CLAUDECODE=1` → `claude`; codex,
    cursor-agent, omp: detect via their documented env markers; verify each, do not guess).
-4. Otherwise: fail with a clear error and `next_actions` suggesting `--as <name>`.
+4. Otherwise: fail with a clear error suggesting `--as <name>`.
 
 Explicit profile files per agent are no longer the identity mechanism. `--agent` /
 `ANX_AGENT` / `anx config use` are removed or repurposed to select the _workspace/host_
@@ -149,14 +149,13 @@ optional short note.
 
 ## CLI contract (agentctl-style)
 
-- JSON envelope v2 on every command: `{ok, schema_version, command, result, warnings[],
-next_actions[{label, argv[], mutates, side_effect_class}]}`; errors:
-  `{ok:false, schema_version, error{code, message, retryable, exit_code, details,
-next_actions}, warnings}`. `warnings` and `next_actions` are always present.
+- Compact one-line JSON envelope v2 by default: `{ok, schema_version, command, result}`, plus
+  `warnings[]` and `next_actions[{label, argv[], mutates, side_effect_class}]` when there are any.
+- Errors: empty stdout and one line of at most 300 bytes on stderr,
+  `{code, message, retryable, write_sent, next}`. `--verbose` adds `details`, `phase` and `exit_code`.
 - `side_effect_class`: `read_only`, `local_operational_write`,
   `remote_coordination_write`, `external_side_effect`. Shown in help and next actions.
-- Text mode: one fact per line, lead token then `key=value` pairs, `next <argv>` lines,
-  `warning code=…` lines. No `::` rows, no raw JSON fallback, no tables or color.
+- `--text`: each command's own short text view, then `warning code=…` and `next <argv>` lines.
 - Distinct exit codes: 0 ok, 2 usage, 3 not_found, 4 conflict, 5 auth, 6 network/unavailable,
   7 outdated, 8 timeout (await), 9 rejected (await), 1 other.
 - Errors carry runnable repairs (`cli_outdated` → `anx update`; unknown command →

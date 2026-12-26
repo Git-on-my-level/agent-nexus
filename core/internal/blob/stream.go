@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"hash"
 	"io"
+	"math"
 )
 
 const streamCopyBufferSize = 256 * 1024
@@ -15,7 +16,10 @@ func streamToWriterAndHash(dst io.Writer, src io.Reader, hasher hash.Hash, maxBy
 	if maxBytes < 0 {
 		return 0, ErrUploadTooLarge
 	}
-	limited := io.LimitReader(src, maxBytes+1)
+	limited := src
+	if maxBytes < math.MaxInt64 {
+		limited = io.LimitReader(src, maxBytes+1)
+	}
 	mw := io.MultiWriter(dst, hasher)
 	buf := make([]byte, streamCopyBufferSize)
 	n, err := io.CopyBuffer(mw, limited, buf)

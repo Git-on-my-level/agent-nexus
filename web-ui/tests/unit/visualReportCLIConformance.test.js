@@ -68,7 +68,7 @@ async function webUIReportFixtures() {
 }
 
 function runReportValidate(content) {
-  return spawnSync(anxBinary, ["--json", "report", "validate", "-"], {
+  return spawnSync(anxBinary, ["--verbose", "report", "validate", "-"], {
     cwd: repoRoot,
     input: content,
     encoding: "utf8",
@@ -78,7 +78,10 @@ function runReportValidate(content) {
 
 function parseCLIEnvelope(cli, label) {
   try {
-    return JSON.parse(cli.stdout);
+    // A failure is one JSON error line on stderr with an empty stdout.
+    return cli.stdout
+      ? JSON.parse(cli.stdout)
+      : { ok: false, error: JSON.parse(cli.stderr) };
   } catch {
     throw new Error(
       `CLI did not return JSON for ${label}: ${cli.stderr ?? ""}${cli.stdout ?? ""}`,

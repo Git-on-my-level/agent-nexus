@@ -590,7 +590,7 @@ func ReadUnits(home, goos string) ([]LegacyUnit, error) {
 			return nil, e
 		}
 		if !info.Mode().IsRegular() || !unitOwned(info) || info.Size() > 1<<20 {
-			out = append(out, LegacyUnit{Path: path, Label: strings.TrimSuffix(f.Name(), ".plist"), Kind: kind, Unresolved: "unit ownership/type cannot be verified"})
+			out = append(out, LegacyUnit{Path: path, Label: strings.TrimSuffix(f.Name(), suffix), Kind: kind, Unresolved: "unit ownership/type cannot be verified"})
 			continue
 		}
 		raw, e := os.ReadFile(path)
@@ -631,23 +631,8 @@ func verifiedLegacyExecutable(p Process, exe string) bool {
 		if filepath.Base(arg) != "anx-agent-bridge" || !filepath.IsAbs(arg) {
 			continue
 		}
-		st, e := os.Lstat(arg)
-		if e != nil || !st.Mode().IsRegular() || st.Mode()&0111 == 0 || !unitOwned(st) {
-			return false
-		}
-		f, e := os.Open(arg)
-		if e != nil {
-			return false
-		}
-		raw := make([]byte, 512)
-		n, _ := f.Read(raw)
-		f.Close()
-		line, _, _ := strings.Cut(string(raw[:n]), "\n")
-		if !strings.HasPrefix(line, "#!") {
-			return false
-		}
-		fields := strings.Fields(strings.TrimPrefix(line, "#!"))
-		return len(fields) == 1 && filepath.IsAbs(fields[0]) && sameExecutable(p.Executable, fields[0])
+		interp, ok := verifiedPythonShebang(arg)
+		return ok && sameExecutable(p.Executable, interp)
 	}
 	return false
 }
@@ -660,29 +645,37 @@ func anxExecutable(path string) bool {
 	return e == nil && info.Main.Path == "agent-nexus-cli" && info.Path == "agent-nexus-cli/cmd/anx"
 }
 
-func verifiedStoppedPython(path string) bool {
-	if !filepath.IsAbs(path) || filepath.Base(path) != "anx-agent-bridge" {
-		return false
-	}
+func verifiedPythonShebang(path string) (string, bool) {
 	st, e := os.Lstat(path)
 	if e != nil || !st.Mode().IsRegular() || st.Mode()&0111 == 0 || !unitOwned(st) {
-		return false
+		return "", false
 	}
 	f, e := os.Open(path)
 	if e != nil {
-		return false
+		return "", false
 	}
 	defer f.Close()
 	raw := make([]byte, 512)
 	n, _ := f.Read(raw)
 	line, _, _ := strings.Cut(string(raw[:n]), "\n")
 	if !strings.HasPrefix(line, "#!") {
-		return false
+		return "", false
 	}
 	fields := strings.Fields(strings.TrimPrefix(line, "#!"))
 	if len(fields) != 1 || !filepath.IsAbs(fields[0]) {
+		return "", false
+	}
+	return fields[0], true
+}
+
+func verifiedStoppedPython(path string) bool {
+	if !filepath.IsAbs(path) || filepath.Base(path) != "anx-agent-bridge" {
 		return false
 	}
-	interpreter, e := os.Stat(fields[0])
+	interp, ok := verifiedPythonShebang(path)
+	if !ok {
+		return false
+	}
+	interpreter, e := os.Stat(interp)
 	return e == nil && interpreter.Mode().IsRegular() && interpreter.Mode()&0111 != 0
 }

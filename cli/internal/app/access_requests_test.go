@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -35,13 +34,10 @@ func TestAccessRequestUsageErrorsBeforeHostEnrollment(t *testing.T) {
 			if code := app.Run(append([]string{"--json"}, args...)); code != 2 {
 				t.Fatalf("usage exit=%d stdout=%s stderr=%s", code, out.String(), stderr.String())
 			}
-			var envelope map[string]any
-			if err := json.Unmarshal(out.Bytes(), &envelope); err != nil {
-				t.Fatal(err)
+			if out.Len() != 0 {
+				t.Fatalf("usage error wrote to stdout: %s", out.String())
 			}
-			if envelope["ok"] != false || envelope["schema_version"] != float64(2) {
-				t.Fatalf("wrong usage envelope: %#v", envelope)
-			}
+			assertEnvelopeError(t, stderr.String())
 		})
 	}
 }

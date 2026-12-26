@@ -52,13 +52,13 @@ func NewHandler(opts Options) (http.Handler, error) {
 			state.statusCode = resp.StatusCode
 			state.responseHeader = resp.Header.Clone()
 
-			captureBody := true
-			if isExcludedStreamingResponse(resp) {
+			sink := state.responseCapture
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type"))), "text/event-stream") {
 				state.responseBodyOmitted = true
-				captureBody = false
+				sink = nil
 			}
 
-			resp.Body = recorder.NewCaptureReadCloser(resp.Body, bodySink(captureBody, state.responseCapture), func() {
+			resp.Body = recorder.NewCaptureReadCloser(resp.Body, sink, func() {
 				state.finish(opts, "")
 			})
 			return nil
@@ -75,13 +75,6 @@ func NewHandler(opts Options) (http.Handler, error) {
 	return proxy, nil
 }
 
-func bodySink(enabled bool, sink *recorder.LimitedBuffer) *recorder.LimitedBuffer {
-	if !enabled {
-		return nil
-	}
-	return sink
-}
-
 type exchangeStateKey struct{}
 
 type exchangeState struct {
@@ -94,7 +87,6 @@ type exchangeState struct {
 	responseHeader      http.Header
 	requestCapture      *recorder.LimitedBuffer
 	responseCapture     *recorder.LimitedBuffer
-	requestBodyOmitted  bool
 	responseBodyOmitted bool
 	statusCode          int
 	skip                bool
@@ -142,11 +134,6 @@ func shouldSkipRecording(method string, path string, mutationsOnly bool) bool {
 	}
 }
 
-func isExcludedStreamingResponse(resp *http.Response) bool {
-	contentType := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type")))
-	return strings.HasPrefix(contentType, "text/event-stream")
-}
-
 func (s *exchangeState) finish(opts Options, recordErr string) {
 	s.finishOnce.Do(func() {
 		requestBody := recorder.MaterializeBody(s.requestHeader, s.requestCapture.Bytes(), s.requestCapture.Truncated())
@@ -165,7 +152,7 @@ func (s *exchangeState) finish(opts Options, recordErr string) {
 			StatusCode:            s.statusCode,
 			TruncatedRequestBody:  s.requestCapture.Truncated(),
 			TruncatedResponseBody: s.responseCapture.Truncated(),
-			RequestBodyOmitted:    s.requestBodyOmitted || requestBody.Omitted,
+			RequestBodyOmitted:    requestBody.Omitted,
 			ResponseBodyOmitted:   s.responseBodyOmitted || responseBody.Omitted,
 			RequestBodyRedacted:   requestBody.Redacted,
 			ResponseBodyRedacted:  responseBody.Redacted,

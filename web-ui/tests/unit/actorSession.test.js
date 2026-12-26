@@ -1,17 +1,27 @@
+import { get } from "svelte/store";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
   ACTOR_STORAGE_KEY,
+  actorDirectoryIncomplete,
+  actorRegistry,
   actorStorageKey,
   buildActorCreatePayload,
   chooseActor,
   initializeActorSession,
   lookupActorDisplayName,
   loadStoredActorId,
+  principalDirectoryIncomplete,
+  principalRegistry,
+  replaceActorRegistry,
   replacePrincipalRegistry,
   saveSelectedActorId,
+  selectedActorId,
+  setActorDirectoryIncomplete,
+  setPrincipalDirectoryIncomplete,
   shouldShowActorGate,
 } from "../../src/lib/actorSession.js";
+import { setCurrentWorkspaceSlug } from "../../src/lib/workspaceContext.js";
 
 function createMemoryStorage() {
   const data = new Map();
@@ -30,7 +40,9 @@ function createMemoryStorage() {
 }
 
 afterEach(() => {
+  setCurrentWorkspaceSlug("");
   replacePrincipalRegistry([]);
+  replaceActorRegistry([]);
 });
 
 describe("actor session / gate logic", () => {
@@ -130,5 +142,54 @@ describe("actor session / gate logic", () => {
     expect(
       lookupActorDisplayName(extId, [{ id: extId, display_name: "Pat" }]),
     ).toBe("Pat");
+  });
+
+  it("does not overwrite active workspace live stores when another workspace updates", () => {
+    const storage = createMemoryStorage();
+    setCurrentWorkspaceSlug("ws-active");
+    chooseActor("actor-active", storage, "ws-active");
+    replaceActorRegistry(
+      [{ id: "actor-active", display_name: "Active User" }],
+      "ws-active",
+    );
+    replacePrincipalRegistry(
+      [{ actor_id: "actor-active", username: "active" }],
+      "ws-active",
+    );
+    setActorDirectoryIncomplete(false, "ws-active");
+    setPrincipalDirectoryIncomplete(false, "ws-active");
+
+    // A late background update for a non-active workspace must update its own
+    // cached slot without clobbering the currently viewed workspace's stores.
+    chooseActor("actor-stale", storage, "ws-stale");
+    replaceActorRegistry(
+      [{ id: "actor-stale", display_name: "Stale User" }],
+      "ws-stale",
+    );
+    replacePrincipalRegistry(
+      [{ actor_id: "actor-stale", username: "stale" }],
+      "ws-stale",
+    );
+    setActorDirectoryIncomplete(true, "ws-stale");
+    setPrincipalDirectoryIncomplete(true, "ws-stale");
+
+    expect(get(selectedActorId)).toBe("actor-active");
+    expect(get(actorRegistry)).toEqual([
+      { id: "actor-active", display_name: "Active User" },
+    ]);
+    expect(get(principalRegistry)).toEqual([
+      { actor_id: "actor-active", username: "active" },
+    ]);
+    expect(get(actorDirectoryIncomplete)).toBe(false);
+    expect(get(principalDirectoryIncomplete)).toBe(false);
+
+    // Switching to ws-stale later exposes its cached state cleanly.
+    setCurrentWorkspaceSlug("ws-stale");
+    expect(get(selectedActorId)).toBe("actor-stale");
+    expect(get(actorRegistry)).toEqual([
+      { id: "actor-stale", display_name: "Stale User" },
+    ]);
+    expect(get(actorDirectoryIncomplete)).toBe(true);
+    expect(get(principalDirectoryIncomplete)).toBe(true);
   });
 });

@@ -29,8 +29,6 @@ const DefaultAttachmentMaxUploadBytes int64 = 50 << 20
 var (
 	// ErrAttachmentMimeNotAllowed is returned when the declared or sniffed MIME is not permitted.
 	ErrAttachmentMimeNotAllowed = errors.New("attachment mime type is not allowed")
-	// ErrAttachmentFileMissing is returned when multipart upload has no file part.
-	ErrAttachmentFileMissing = errors.New("attachment file field is required")
 )
 
 // AllowAttachmentMIME reports whether uploads are permitted for the given MIME type (parameters ignored).

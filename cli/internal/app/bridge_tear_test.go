@@ -92,9 +92,8 @@ func TestTearReceiptHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.run(1, args...)
-	var failure struct{ Error struct{ Code string } }
-	if err := json.Unmarshal(f.read(), &failure); err != nil || failure.Error.Code != "receipt_unreadable" {
-		t.Fatalf("unexpected CLI error: %s", f.read())
+	if failure := errorEnvelope(t, []byte(fmt.Sprint(f.app.Stderr))); failure["code"] != "receipt_unreadable" {
+		t.Fatalf("unexpected CLI error: %v", failure)
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != string(before) {
 		t.Fatalf("changed receipt on failed scan: %q %v", got, err)

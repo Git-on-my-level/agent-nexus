@@ -77,10 +77,6 @@ export function agentStateLabel(state) {
   return STATE_BY_KEY.get(text(state))?.label ?? "Unknown";
 }
 
-export function agentStateShortLabel(state) {
-  return STATE_BY_KEY.get(text(state))?.short ?? "Unknown";
-}
-
 /** Route segment for an agent page: the handle reads better than the id. */
 export function agentPath(agent) {
   const key = text(agent?.handle) || text(agent?.id);

@@ -15,7 +15,7 @@ func TestAskReportsCoreRedirects(t *testing.T) {
 		want     []string
 	}{
 		"repeat":            {`{"deduplicated":true,"event":{"id":"open-1","payload":{"title":"Rerun?"}}}`, []string{"event:open-1", "ask_already_open"}},
-		"answered repeat":   {`{"deduplicated":true,"event":{"id":"ask-1","payload":{"title":"Rerun?"}},"response":{"id":"ans-1","payload":{"response_text":"Ship it"}}}`, []string{"event:ask-1", `"status": "answered"`, `"answer": "Ship it"`, "ask_already_answered"}},
+		"answered repeat":   {`{"deduplicated":true,"event":{"id":"ask-1","payload":{"title":"Rerun?"}},"response":{"id":"ans-1","payload":{"response_text":"Ship it"}}}`, []string{"event:ask-1", `"status":"answered"`, `"answer":"Ship it"`, "ask_already_answered"}},
 		"ruling":            {`{"answered_by_ruling":true,"ruling":{"ref":"ruling:r1","kind":"answer","answer":"Yes, rerun freely"}}`, []string{"Yes, rerun freely", "ask_covered_by_ruling", "ruling:r1"}},
 		"not a decision":    {`{"redirected":"tell","ruling":{"ref":"ruling:r2","kind":"not_a_decision"},"event":{"id":"fyi-1"}}`, []string{"ask_not_a_decision", "posted as a tell"}},
 		"too few choices":   {`{"redirected":"tell","event":{"id":"fyi-1","type":"message_posted"}}`, []string{"ask_needs_two_choices", "Posted as a tell, not an ask", "asks need at least two choices", "Re-run with --alt", "to ask for a decision"}},
@@ -87,7 +87,7 @@ func TestTellPostsAnFYIAndRulingsListReads(t *testing.T) {
 	if payload["kind"] != "fyi" || payload["title"] != "Nightly backlog: 3 of 41 tickets older than a week" || !strings.Contains(raw, "event:fyi-1") {
 		t.Fatalf("payload=%v output=%s", payload, raw)
 	}
-	text := runCLIForTest(t, home, map[string]string{}, nil, []string{"--base-url", server.URL, "--as", "agent-a", "rulings", "list"})
+	text := runCLIForTest(t, home, map[string]string{}, nil, []string{"--text", "--base-url", server.URL, "--as", "agent-a", "rulings", "list"})
 	for _, want := range []string{`R-20261015-01  "Rerun?" · active · workspace/diagnostic`, `R-20261015-02  "Digest 1"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("rulings list lacks %q: %s", want, text)

@@ -20,7 +20,7 @@ func TestEnvelopeV2AndUnknownCommandRepair(t *testing.T) {
 		next string
 	}{
 		{[]string{"--json", "version"}, true, "", 0, ""},
-		{[]string{"--json", "verison"}, false, "unknown_command", 2, "version"},
+		{[]string{"--json", "verison"}, false, "unknown_command", 2, "anx version"},
 	} {
 		var stdout, stderr bytes.Buffer
 		a := newTestApp(t)
@@ -29,17 +29,11 @@ func TestEnvelopeV2AndUnknownCommandRepair(t *testing.T) {
 		if got := a.Run(tc.args); got != tc.exit {
 			t.Fatalf("%v exit=%d stderr=%s", tc.args, got, stderr.String())
 		}
-		var doc map[string]any
-		if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
-			t.Fatal(err)
-		}
-		if doc["schema_version"] != float64(2) || doc["ok"] != tc.ok {
-			t.Fatalf("%v: %#v", tc.args, doc)
-		}
-		if _, ok := doc["warnings"].([]any); !ok {
-			t.Fatalf("warnings missing: %#v", doc)
-		}
+		doc := commandDoc(t, a, &stdout)
 		if tc.ok {
+			if doc["schema_version"] != float64(2) || doc["ok"] != true {
+				t.Fatalf("%v: %#v", tc.args, doc)
+			}
 			if _, ok := doc["result"].(map[string]any); !ok {
 				t.Fatalf("result missing: %#v", doc)
 			}
@@ -48,9 +42,8 @@ func TestEnvelopeV2AndUnknownCommandRepair(t *testing.T) {
 			if errorDoc["code"] != tc.code || errorDoc["exit_code"] != float64(tc.exit) {
 				t.Fatalf("error: %#v", errorDoc)
 			}
-			actions := errorDoc["next_actions"].([]any)
-			if len(actions) == 0 || actions[0].(map[string]any)["argv"].([]any)[1] != tc.next {
-				t.Fatalf("repair: %#v", actions)
+			if errorDoc["next"] != tc.next {
+				t.Fatalf("repair: %#v", errorDoc["next"])
 			}
 		}
 	}
@@ -175,19 +168,9 @@ func TestOutdatedRepairAndExitCode(t *testing.T) {
 	if got := a.renderError(resolveMachineCommandIdentity("work list"), true, errnorm.Local("cli_outdated", "upgrade required")); got != 7 {
 		t.Fatalf("exit=%d", got)
 	}
-	var doc struct {
-		Error struct {
-			ExitCode    int `json:"exit_code"`
-			NextActions []struct {
-				Argv []string `json:"argv"`
-			} `json:"next_actions"`
-		} `json:"error"`
-	}
-	if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
-		t.Fatal(err)
-	}
-	if doc.Error.ExitCode != 7 || len(doc.Error.NextActions) != 1 || strings.Join(doc.Error.NextActions[0].Argv, " ") != "anx update" {
-		t.Fatalf("repair: %#v", doc.Error)
+	line := asMap(commandDoc(t, a, &stdout)["error"])
+	if line["exit_code"] != float64(7) || line["next"] != "anx update" {
+		t.Fatalf("repair: %#v", line)
 	}
 }
 
@@ -204,9 +187,8 @@ func TestAccessRequestNextActionAwaitsPendingRequest(t *testing.T) {
 
 func TestUnknownDiagnosticSubcommandRepair(t *testing.T) {
 	t.Parallel()
-	actions := deriveErrorActions("debug events", errnorm.Usage("unknown_subcommand", `unknown events subcommand "lsit"`))
-	if len(actions) != 1 || strings.Join(actions[0].Argv, " ") != "anx debug events list" {
-		t.Fatalf("diagnostic repair: %#v", actions)
+	if next := unknownCommandNext([]string{"debug", "events", "lsit"}); next != "anx debug events list" {
+		t.Fatalf("diagnostic repair: %s", next)
 	}
 }
 

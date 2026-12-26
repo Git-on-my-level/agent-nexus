@@ -13,12 +13,7 @@ func isPlanCommand(command string) bool {
 	return false
 }
 
-func projectPlan(lines *[]string, result any) {
-	root, ok := result.(map[string]any)
-	if !ok {
-		project(lines, "result", result)
-		return
-	}
+func projectPlan(lines *[]string, root map[string]any) {
 	plan, _ := root["plan"].(map[string]any)
 	state, _ := root["plan_state"].(map[string]any)
 	health, _ := root["plan_health"].(map[string]any)
@@ -33,17 +28,20 @@ func projectPlan(lines *[]string, result any) {
 		{"shape", state["shape"]}, {"health", status}, {"steps", len(planArray(plan["steps"]))},
 		{"done", progress["done"]}, {"total", progress["total"]},
 	} {
-		line = appendPlanField(line, field.key, field.value)
+		line = appendField(line, field.key, field.value)
 	}
 	*lines = append(*lines, line)
 	// Keep the reason and its timestamp: a compact status is not sufficient evidence.
+	detail := "health"
 	for _, key := range []string{"reason", "since", "past_promise_for_seconds", "promise_moves", "last_evidence_at"} {
-		project(lines, "result.plan_health."+key, health[key])
+		detail = appendField(detail, key, health[key])
 	}
-	project(lines, "result.plan_state.last_movement_at", state["last_movement_at"])
+	if detail = appendField(detail, "last_movement_at", state["last_movement_at"]); detail != "health" {
+		*lines = append(*lines, detail)
+	}
 	for _, key := range []string{"critical_path", "next_steps"} {
 		if state[key] != nil {
-			*lines = append(*lines, appendPlanField("plan", key, state[key]))
+			*lines = append(*lines, appendField("plan", key, state[key]))
 		}
 	}
 	computed := map[string]map[string]any{}
@@ -56,36 +54,45 @@ func projectPlan(lines *[]string, result any) {
 	for _, raw := range planArray(plan["steps"]) {
 		step, ok := raw.(map[string]any)
 		if !ok {
-			project(lines, "result.plan.steps", raw)
 			continue
 		}
 		id, _ := step["id"].(string)
 		row := "step"
 		for _, key := range []string{"id", "title", "ref", "after", "due"} {
-			row = appendPlanField(row, key, step[key])
+			row = appendField(row, key, step[key])
 		}
 		// Source state takes precedence; the authored status remains a fallback.
 		status := computed[id]["status"]
 		if status == nil {
 			status = step["status"]
 		}
-		row = appendPlanField(row, "status", status)
-		row = appendPlanField(row, "fallback_status", step["status"])
-		row = appendPlanField(row, "resolvable", computed[id]["resolvable"])
+		row = appendField(row, "status", status)
+		row = appendField(row, "fallback_status", step["status"])
+		row = appendField(row, "resolvable", computed[id]["resolvable"])
 		*lines = append(*lines, row)
 	}
-	project(lines, "result.status_mismatch", root["status_mismatch"])
+	attention := "attention"
+	if mismatch, ok := root["status_mismatch"].(map[string]any); ok {
+		encoded, _ := encodeCompact(mismatch)
+		attention = appendField(attention, "status_mismatch", strings.TrimSpace(string(encoded)))
+	} else {
+		attention = appendField(attention, "status_mismatch", root["status_mismatch"])
+	}
 	if moot, ok := root["possibly_moot"].(map[string]any); ok && moot["flagged"] == true {
-		project(lines, "result.possibly_moot.reason", moot["reason"])
+		attention = appendField(attention, "possibly_moot", moot["reason"])
 	}
 	// A warning on the executive summary is material even though its repeated
 	// status, owner and step digest are omitted from this plan-specific readback.
 	if summary, ok := root["summary"].(map[string]any); ok {
-		project(lines, "result.summary.attention_truncated", summary["attention_truncated"])
+		attention = appendField(attention, "attention_truncated", summary["attention_truncated"])
+	}
+	if attention != "attention" {
+		*lines = append(*lines, attention)
 	}
 }
 
-func appendPlanField(line, key string, value any) string {
+// appendField adds key=value, joining lists with commas and skipping nil.
+func appendField(line, key string, value any) string {
 	if value == nil {
 		return line
 	}

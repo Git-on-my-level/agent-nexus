@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   eventRefsInclude,
-  flattenMessageThreadView,
   toFlatMessageView,
-  toMessageThreadView,
 } from "../../src/lib/messageThreadUtils.js";
 
 describe("message thread utils", () => {
@@ -28,83 +26,8 @@ describe("message thread utils", () => {
     expect(eventRefsInclude({ refs: ["document:doc-1"] }, "")).toBe(true);
   });
 
-  it("groups replies under their parent and keeps children chronological", () => {
-    const threads = toMessageThreadView(
-      [
-        {
-          id: "reply-2",
-          ts: "2026-03-03T10:02:00.000Z",
-          type: "message_posted",
-          thread_id: "thread-1",
-          refs: ["thread:thread-1", "event:root-1"],
-          summary: "Message: second reply",
-          payload: { text: "second reply" },
-        },
-        {
-          id: "root-1",
-          ts: "2026-03-03T10:00:00.000Z",
-          type: "message_posted",
-          thread_id: "thread-1",
-          refs: ["thread:thread-1"],
-          summary: "Message: root message",
-          payload: { text: "root message" },
-        },
-        {
-          id: "reply-1",
-          ts: "2026-03-03T10:01:00.000Z",
-          type: "message_posted",
-          thread_id: "thread-1",
-          refs: ["thread:thread-1", "event:root-1"],
-          summary: "Message: first reply",
-          payload: { text: "first reply" },
-        },
-      ],
-      { threadId: "thread-1" },
-    );
-
-    expect(threads).toHaveLength(1);
-    expect(threads[0].id).toBe("root-1");
-    expect(threads[0].messageText).toBe("root message");
-    expect(threads[0].children.map((child) => child.id)).toEqual([
-      "reply-1",
-      "reply-2",
-    ]);
-    expect(threads[0].children.map((child) => child.messageText)).toEqual([
-      "first reply",
-      "second reply",
-    ]);
-  });
-
-  it("picks the parent event ref that points to another message when multiple event refs exist", () => {
-    const threads = toMessageThreadView(
-      [
-        {
-          id: "root-1",
-          ts: "2026-03-03T10:00:00.000Z",
-          type: "message_posted",
-          thread_id: "thread-1",
-          refs: ["thread:thread-1"],
-          summary: "Message: root",
-        },
-        {
-          id: "reply-1",
-          ts: "2026-03-03T10:01:00.000Z",
-          type: "message_posted",
-          thread_id: "thread-1",
-          refs: ["thread:thread-1", "event:unrelated-event", "event:root-1"],
-          summary: "Message: reply",
-        },
-      ],
-      { threadId: "thread-1" },
-    );
-
-    expect(threads).toHaveLength(1);
-    expect(threads[0].id).toBe("root-1");
-    expect(threads[0].children.map((c) => c.id)).toEqual(["reply-1"]);
-  });
-
-  it("keeps orphan replies as top-level messages and strips structural refs", () => {
-    const threads = toMessageThreadView(
+  it("keeps orphan replies and strips structural refs", () => {
+    const flat = toFlatMessageView(
       [
         {
           id: "orphan",
@@ -118,69 +41,13 @@ describe("message thread utils", () => {
       { threadId: "thread-1" },
     );
 
-    expect(threads).toHaveLength(1);
-    expect(threads[0].id).toBe("orphan");
-    expect(threads[0].displayRefs).toEqual(["artifact:a-1"]);
-  });
-
-  it("breaks mutual reply-parent cycles so both messages stay renderable as roots", () => {
-    const threads = toMessageThreadView(
-      [
-        {
-          id: "a",
-          ts: "2026-03-03T10:00:00.000Z",
-          type: "message_posted",
-          thread_id: "thread-1",
-          refs: ["thread:thread-1", "event:b"],
-          summary: "Message: a",
-        },
-        {
-          id: "b",
-          ts: "2026-03-03T10:01:00.000Z",
-          type: "message_posted",
-          thread_id: "thread-1",
-          refs: ["thread:thread-1", "event:a"],
-          summary: "Message: b",
-        },
-      ],
-      { threadId: "thread-1" },
-    );
-
-    const ids = threads.map((t) => t.id).sort();
-    expect(ids).toEqual(["a", "b"]);
-    expect(threads.every((t) => t.children.length === 0)).toBe(true);
-  });
-
-  it("flattens threaded messages for lookup helpers", () => {
-    const threads = toMessageThreadView(
-      [
-        {
-          id: "root-1",
-          ts: "2026-03-03T10:00:00.000Z",
-          type: "message_posted",
-          thread_id: "thread-1",
-          refs: ["thread:thread-1"],
-          summary: "Message: root message",
-        },
-        {
-          id: "reply-1",
-          ts: "2026-03-03T10:01:00.000Z",
-          type: "message_posted",
-          thread_id: "thread-1",
-          refs: ["thread:thread-1", "event:root-1"],
-          summary: "Message: first reply",
-        },
-      ],
-      { threadId: "thread-1" },
-    );
-
-    expect(
-      flattenMessageThreadView(threads).map((message) => message.id),
-    ).toEqual(["root-1", "reply-1"]);
+    expect(flat).toHaveLength(1);
+    expect(flat[0].id).toBe("orphan");
+    expect(flat[0].displayRefs).toEqual(["artifact:a-1"]);
   });
 
   it("exposes documentComment for document_text_comment payloads", () => {
-    const threads = toMessageThreadView(
+    const flat = toFlatMessageView(
       [
         {
           id: "m-1",
@@ -208,7 +75,7 @@ describe("message thread utils", () => {
       ],
       { threadId: "thread-1" },
     );
-    const m = threads[0];
+    const m = flat[0];
     expect(m.messageText).toBe("Fix wording");
     expect(m.documentComment).toMatchObject({
       document_id: "doc-1",
@@ -220,7 +87,7 @@ describe("message thread utils", () => {
   });
 
   it("hides redundant document and document_revision refs on doc-text comments", () => {
-    const threads = toMessageThreadView(
+    const flat = toFlatMessageView(
       [
         {
           id: "m-2",
@@ -248,12 +115,11 @@ describe("message thread utils", () => {
       ],
       { threadId: "thread-1" },
     );
-    const m = threads[0];
-    expect(m.displayRefs).toEqual(["artifact:a-1"]);
+    expect(flat[0].displayRefs).toEqual(["artifact:a-1"]);
   });
 
   it("keeps document refs visible on plain (non-anchored) discussion posts", () => {
-    const threads = toMessageThreadView(
+    const flat = toFlatMessageView(
       [
         {
           id: "m-3",
@@ -267,13 +133,12 @@ describe("message thread utils", () => {
       ],
       { threadId: "thread-1" },
     );
-    const m = threads[0];
-    expect(m.documentComment).toBeNull();
-    expect(m.displayRefs).toEqual(["document:doc-1"]);
+    expect(flat[0].documentComment).toBeNull();
+    expect(flat[0].displayRefs).toEqual(["document:doc-1"]);
   });
 
   it("hides document + document_revision ref chips when suppressDisplayDocumentId matches", () => {
-    const threads = toMessageThreadView(
+    const flat = toFlatMessageView(
       [
         {
           id: "m-reply",
@@ -292,7 +157,7 @@ describe("message thread utils", () => {
       ],
       { threadId: "thread-1", suppressDisplayDocumentId: "doc-1" },
     );
-    expect(threads[0].displayRefs).toEqual([]);
+    expect(flat[0].displayRefs).toEqual([]);
   });
 
   it("resolves reply parents when stored refs use public event handles", () => {
@@ -376,7 +241,7 @@ describe("message thread utils", () => {
         notification_status: "unread",
       },
     ];
-    const threads = toMessageThreadView(
+    const flat = toFlatMessageView(
       [
         {
           id: "m-receipt",
@@ -395,6 +260,6 @@ describe("message thread utils", () => {
         },
       },
     );
-    expect(threads[0].notificationReceipts).toEqual(receipts);
+    expect(flat[0].notificationReceipts).toEqual(receipts);
   });
 });

@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -44,11 +45,9 @@ func run(ctx context.Context, args []string, stdin *os.File, stdout *os.File, st
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 	}
 
-	logger := log.New(stderr, "", log.LstdFlags)
-	if !logsEnabled(*logLevel) {
-		logger.SetOutput(os.Stderr)
-		logger.SetFlags(0)
-		logger = log.New(ioDiscard{}, "", 0)
+	logger := log.New(io.Discard, "", 0)
+	if logsEnabled(*logLevel) {
+		logger = log.New(stderr, "", log.LstdFlags)
 	}
 
 	resolved, err := hostidentity.Resolve(ctx, hostidentity.Options{
@@ -115,7 +114,3 @@ func logsEnabled(level string) bool {
 		return false
 	}
 }
-
-type ioDiscard struct{}
-
-func (ioDiscard) Write(p []byte) (int, error) { return len(p), nil }

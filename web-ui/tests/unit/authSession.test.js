@@ -13,6 +13,11 @@ import {
   logoutAuthSession,
   sessionEndedByAccountStatus,
 } from "../../src/lib/authSession.js";
+import {
+  recallOwner,
+  rememberOwner,
+} from "../../src/lib/inboxComposerGuard.js";
+import { workspaceInboxStore } from "../../src/lib/workspaceInbox.js";
 import { WORKSPACE_HEADER } from "../../src/lib/workspacePaths.js";
 import { setCurrentWorkspaceSlug } from "../../src/lib/workspaceContext.js";
 import {
@@ -577,5 +582,62 @@ describe("authSession", () => {
     expect(calls[0].method).toBe("DELETE");
     expect(calls[0].headers.get(WORKSPACE_HEADER)).toBe("alpha");
     expect(isAuthenticated("alpha")).toBe(false);
+  });
+
+  it("resets cached workspace inbox stores and composer owner memory on sign-out and principal switch without disturbing other workspaces", () => {
+    const scope = JSON.stringify(["acme", "alpha", "agent-1", "actor-1"]);
+    const otherScope = JSON.stringify(["acme", "beta", "agent-1", "actor-1"]);
+    const firstStore = workspaceInboxStore({ scope, label: "alpha" });
+    const otherStore = workspaceInboxStore({
+      scope: otherScope,
+      label: "beta",
+    });
+    rememberOwner(firstStore, "alpha/thread-1", "actor-owner-1", {
+      actor_id: "actor-owner-1",
+    });
+    rememberOwner(otherStore, "beta/thread-1", "actor-owner-beta", {
+      actor_id: "actor-owner-beta",
+    });
+    expect(recallOwner(firstStore, "alpha/thread-1").owner).toBe(
+      "actor-owner-1",
+    );
+
+    clearAuthSession("alpha", { organizationSlug: "acme" });
+
+    const afterSignOut = workspaceInboxStore({ scope, label: "alpha" });
+    expect(afterSignOut).not.toBe(firstStore);
+    expect(recallOwner(firstStore, "alpha/thread-1").owner).toBe("");
+    expect(workspaceInboxStore({ scope: otherScope, label: "beta" })).toBe(
+      otherStore,
+    );
+    expect(recallOwner(otherStore, "beta/thread-1").owner).toBe(
+      "actor-owner-beta",
+    );
+
+    completeAuthSession(
+      { agent_id: "agent-1", actor_id: "actor-1", username: "user-1" },
+      "alpha",
+      { organizationSlug: "acme" },
+    );
+    rememberOwner(afterSignOut, "alpha/thread-2", "actor-owner-2", {
+      actor_id: "actor-owner-2",
+    });
+    completeAuthSession(
+      { agent_id: "agent-2", actor_id: "actor-2", username: "user-2" },
+      "alpha",
+      { organizationSlug: "acme" },
+    );
+
+    const afterSwitch = workspaceInboxStore({ scope, label: "alpha" });
+    expect(afterSwitch).not.toBe(afterSignOut);
+    expect(recallOwner(afterSignOut, "alpha/thread-2").owner).toBe("");
+    expect(workspaceInboxStore({ scope: otherScope, label: "beta" })).toBe(
+      otherStore,
+    );
+    expect(recallOwner(otherStore, "beta/thread-1").owner).toBe(
+      "actor-owner-beta",
+    );
+    clearAuthSession("alpha", { organizationSlug: "acme" });
+    clearAuthSession("beta", { organizationSlug: "acme" });
   });
 });

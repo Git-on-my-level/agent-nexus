@@ -592,7 +592,7 @@ func TestGitCaptureDisabledRepoCannotExceedWorktreeCapacity(t *testing.T) {
 	f.out.Reset()
 	code := f.a.Run([]string{"--json", "git", "enable", linked, "--writer"})
 	after, _ := integrations.PrivateRead(path)
-	if code == 0 || !strings.Contains(f.out.String(), "worktree capacity reached") || !bytes.Equal(before, after) {
+	if code == 0 || !strings.Contains(fmt.Sprint(f.a.Stderr), "worktree capacity reached") || !bytes.Equal(before, after) {
 		t.Fatal("capacity failure changed retained state", code, f.out.String())
 	}
 	if _, e = integrations.LoadCapture(path); e != nil {
