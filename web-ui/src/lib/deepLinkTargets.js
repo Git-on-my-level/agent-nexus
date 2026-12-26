@@ -1,3 +1,5 @@
+import { splitTypedRef } from "./typedRef.js";
+
 const HIGHLIGHT_CLASS = "anx-deep-link-target";
 const HIGHLIGHT_MS = 2200;
 
@@ -9,23 +11,11 @@ function pathSegment(value) {
   return encodeURIComponent(String(value));
 }
 
-function splitTypedRef(value) {
-  const text = asText(value);
-  const idx = text.indexOf(":");
-  if (idx <= 0) {
-    return { prefix: "", value: "" };
-  }
-  return {
-    prefix: text.slice(0, idx).trim(),
-    value: text.slice(idx + 1).trim(),
-  };
-}
-
 function firstRefValue(refs, prefix) {
   for (const ref of Array.isArray(refs) ? refs : []) {
     const parsed = splitTypedRef(ref);
-    if (parsed.prefix === prefix && parsed.value) {
-      return parsed.value;
+    if (parsed.prefix === prefix && parsed.id) {
+      return parsed.id;
     }
   }
   return "";
@@ -204,7 +194,7 @@ export function messageEventHrefFromEvent(event, { workspaceHref } = {}) {
     workspaceHref,
     threadId:
       asText(event?.thread_id || event?.threadId) ||
-      (threadFromRef.prefix === "thread" ? threadFromRef.value : "") ||
+      (threadFromRef.prefix === "thread" ? threadFromRef.id : "") ||
       firstRefValue(refs, "thread"),
   });
 }

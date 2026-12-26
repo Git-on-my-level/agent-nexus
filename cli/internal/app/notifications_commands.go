@@ -24,10 +24,10 @@ func (a *App) runNotificationsCommand(ctx context.Context, args []string, cfg co
 		result, err := a.runNotificationsList(ctx, args[1:], cfg)
 		return result, "notifications list", err
 	case "read":
-		result, err := a.runNotificationsRead(ctx, args[1:], cfg)
+		result, err := a.runNotificationMutation(ctx, args[1:], cfg, "notifications read", "agent.notifications.read")
 		return result, "notifications read", err
 	case "dismiss":
-		result, err := a.runNotificationsDismiss(ctx, args[1:], cfg)
+		result, err := a.runNotificationMutation(ctx, args[1:], cfg, "notifications dismiss", "agent.notifications.dismiss")
 		return result, "notifications dismiss", err
 	default:
 		return nil, "notifications", notificationsSubcommandSpec.unknownError(args[0])
@@ -65,14 +65,6 @@ func (a *App) runNotificationsList(ctx context.Context, args []string, cfg confi
 	}
 	query = append(query, queryParam{name: "order", values: []string{order}})
 	return a.invokeTypedJSON(ctx, cfg, "agent notifications list", "agent.notifications.list", nil, query, nil)
-}
-
-func (a *App) runNotificationsRead(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, error) {
-	return a.runNotificationMutation(ctx, args, cfg, "notifications read", "agent.notifications.read")
-}
-
-func (a *App) runNotificationsDismiss(ctx context.Context, args []string, cfg config.Resolved) (*commandResult, error) {
-	return a.runNotificationMutation(ctx, args, cfg, "notifications dismiss", "agent.notifications.dismiss")
 }
 
 func (a *App) runNotificationMutation(ctx context.Context, args []string, cfg config.Resolved, commandName string, commandID string) (*commandResult, error) {

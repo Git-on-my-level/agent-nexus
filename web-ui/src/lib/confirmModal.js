@@ -15,29 +15,6 @@ export function emptyConfirmModal() {
   };
 }
 
-/**
- * @param {ConfirmModalModel} state
- * @param {Partial<ConfirmModalModel>} patch
- */
-export function openConfirmModal(state, patch) {
-  return {
-    ...state,
-    ...patch,
-    open: true,
-  };
-}
-
-/** @param {ConfirmModalModel} state */
-export function closeConfirmModal(state) {
-  return {
-    ...state,
-    open: false,
-    action: "",
-    entityId: "",
-    bulkIds: null,
-  };
-}
-
 /** Timeline tab: archive/trash events (optional bulk). */
 export function emptyTimelineConfirmModal() {
   return {

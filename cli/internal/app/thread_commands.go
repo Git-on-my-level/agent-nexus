@@ -39,7 +39,8 @@ func (a *App) runThreadsCommand(ctx context.Context, args []string, cfg config.R
 		var includeArchived, archivedOnly, includeTrashed, trashedOnly bool
 		registerRuntimeStringFlag(fs, &stateFlag, runtimeFlagSpec(threadsListRuntimeFlags, "state"))
 		registerRuntimeStringFlag(fs, &queryFlag, runtimeFlagSpec(threadsListRuntimeFlags, "q"))
-		registerRuntimeIntFlag(fs, &limitFlag, runtimeFlagSpec(threadsListRuntimeFlags, "limit"))
+		limitSpec := runtimeFlagSpec(threadsListRuntimeFlags, "limit")
+		fs.Var(&limitFlag, limitSpec.name, limitSpec.usage)
 		registerRuntimeStringFlag(fs, &cursorFlag, runtimeFlagSpec(threadsListRuntimeFlags, "cursor"))
 		registerRuntimeBoolFlag(fs, &includeArchived, runtimeFlagSpec(threadsListRuntimeFlags, "include-archived"))
 		registerRuntimeBoolFlag(fs, &archivedOnly, runtimeFlagSpec(threadsListRuntimeFlags, "archived-only"))

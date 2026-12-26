@@ -196,15 +196,15 @@ func inferCaptures(entry recorder.Entry, requestBody any, compiledPath string, s
 			return nil, nil
 		}
 		return []compiled.Capture{
-			{Alias: topicAlias(sourceID), ResponsePointer: "/topic/id"},
-			{Alias: threadAlias(sourceID), ResponsePointer: "/topic/thread_id"},
+			{Alias: resourceAlias("topic", sourceID), ResponsePointer: "/topic/id"},
+			{Alias: resourceAlias("thread", sourceID), ResponsePointer: "/topic/thread_id"},
 		}, nil
 	case method == http.MethodPost && entry.Path == "/docs":
 		sourceID := nestedString(bodyMap, "document", "id")
 		if sourceID == "" {
 			return nil, nil
 		}
-		alias := documentAlias(sourceID)
+		alias := resourceAlias("document", sourceID)
 		index := state.nextRevisionIndex(alias)
 		return []compiled.Capture{
 			{Alias: alias, ResponsePointer: "/document/id"},
@@ -225,12 +225,12 @@ func inferCaptures(entry recorder.Entry, requestBody any, compiledPath string, s
 			return nil, nil
 		}
 		return []compiled.Capture{
-			{Alias: boardAlias(sourceID), ResponsePointer: "/board/id"},
+			{Alias: resourceAlias("board", sourceID), ResponsePointer: "/board/id"},
 		}, nil
 	case method == http.MethodPost && strings.HasSuffix(entry.Path, "/cards"):
 		boardAliasName := placeholderAliasFromPath(compiledPath)
 		if boardAliasName == "" {
-			boardAliasName = boardAlias(pathBoardID(entry.Path))
+			boardAliasName = resourceAlias("board", pathBoardID(entry.Path))
 		}
 		cardAliasName := state.nextCardAlias(boardAliasName)
 		return []compiled.Capture{
@@ -251,9 +251,7 @@ func filterReplayHeaders(headers map[string][]string) map[string][]string {
 		if len(values) == 0 {
 			continue
 		}
-		copied := make([]string, len(values))
-		copy(copied, values)
-		out[key] = copied
+		out[key] = slices.Clone(values)
 	}
 	return out
 }
@@ -461,20 +459,8 @@ func splitTypedRef(raw string) (string, string, bool) {
 	}
 }
 
-func topicAlias(sourceID string) string {
-	return "topic_" + sanitizeAliasPart(sourceID)
-}
-
-func threadAlias(sourceID string) string {
-	return "thread_" + sanitizeAliasPart(sourceID)
-}
-
-func documentAlias(sourceID string) string {
-	return "document_" + sanitizeAliasPart(sourceID)
-}
-
-func boardAlias(sourceID string) string {
-	return "board_" + sanitizeAliasPart(sourceID)
+func resourceAlias(kind, sourceID string) string {
+	return kind + "_" + sanitizeAliasPart(sourceID)
 }
 
 func revisionAlias(docAlias string, index int) string {

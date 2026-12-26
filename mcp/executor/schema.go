@@ -4,13 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Git-on-my-level/agent-nexus/mcp/catalog"
 )
 
 func allowsQuery(tool catalog.Tool) bool {
-	if isReadMethod(tool.Metadata.Method) && isListLike(tool) {
+	method := strings.ToUpper(strings.TrimSpace(tool.Metadata.Method))
+	if (method == http.MethodGet || method == http.MethodHead) && isListLike(tool) {
 		return true
 	}
 	props, _ := tool.InputSchema["properties"].(map[string]any)
@@ -29,9 +31,7 @@ func requiredBodyFields(tool catalog.Tool) []string {
 	body, _ := props["body"].(map[string]any)
 	rawRequired, _ := body["required"].([]string)
 	if len(rawRequired) > 0 {
-		out := make([]string, len(rawRequired))
-		copy(out, rawRequired)
-		return out
+		return slices.Clone(rawRequired)
 	}
 	rawAny, _ := body["required"].([]any)
 	out := make([]string, 0, len(rawAny))
@@ -109,11 +109,6 @@ func pathParamNames(path string) []string {
 		names = append(names, path[start+1:end])
 		path = path[end+1:]
 	}
-}
-
-func isReadMethod(method string) bool {
-	method = strings.ToUpper(strings.TrimSpace(method))
-	return method == http.MethodGet || method == http.MethodHead
 }
 
 func isListLike(tool catalog.Tool) bool {

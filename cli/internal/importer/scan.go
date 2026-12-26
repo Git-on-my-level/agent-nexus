@@ -434,7 +434,7 @@ func decodeText(data []byte) (string, string, bool) {
 	if bytes.IndexByte(data, 0) >= 0 {
 		return "", "", false
 	}
-	if utf8Valid(data) {
+	if utf8.Valid(data) {
 		return string(data), "utf-8", true
 	}
 	trimmed := strings.ToValidUTF8(string(data), "")
@@ -442,10 +442,6 @@ func decodeText(data []byte) (string, string, bool) {
 		return "", "", false
 	}
 	return trimmed, "utf-8-ignore", true
-}
-
-func utf8Valid(data []byte) bool {
-	return utf8.Valid(data)
 }
 
 func extractTitle(relPath string, preview string) string {

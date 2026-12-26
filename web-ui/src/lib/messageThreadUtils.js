@@ -264,75 +264,6 @@ function decorateMessageEvent(event, options = {}) {
   };
 }
 
-function wouldCreateMessageParentCycle(childId, parentId, nodesById) {
-  const child = String(childId ?? "").trim();
-  let cur = String(parentId ?? "").trim();
-  if (!child || !cur || child === cur) {
-    return true;
-  }
-  const seen = new Set();
-  while (cur) {
-    if (cur === child) {
-      return true;
-    }
-    if (seen.has(cur)) {
-      return true;
-    }
-    seen.add(cur);
-    const n = nodesById.get(cur);
-    cur = n?.parentEventId ? String(n.parentEventId).trim() : "";
-  }
-  return false;
-}
-
-export function toMessageThreadView(events = [], options = {}) {
-  const rawMessages = Array.isArray(events)
-    ? events.filter((event) => String(event?.type ?? "") === "message_posted")
-    : [];
-  const messageByKey = buildMessageByKey(rawMessages);
-  const messages = rawMessages
-    .map((event) => decorateMessageEvent(event, { ...options, messageByKey }))
-    .sort(compareEventsOldestFirst);
-
-  const nodesById = new Map(
-    messages.map((message) => [message.id, { ...message, children: [] }]),
-  );
-  const roots = [];
-
-  for (const message of messages) {
-    const node = nodesById.get(message.id);
-    const parentNode = message.parentEventId
-      ? nodesById.get(message.parentEventId)
-      : null;
-    if (
-      parentNode &&
-      !wouldCreateMessageParentCycle(
-        message.id,
-        message.parentEventId,
-        nodesById,
-      )
-    ) {
-      parentNode.children.push(node);
-      continue;
-    }
-    roots.push(node);
-  }
-
-  function sortChildren(node) {
-    node.children.sort(compareEventsOldestFirst);
-    for (const child of node.children) {
-      sortChildren(child);
-    }
-  }
-
-  for (const root of roots) {
-    sortChildren(root);
-  }
-  roots.sort(compareEventsOldestFirst);
-
-  return roots;
-}
-
 function buildReplyToPreview(parentMessage) {
   if (!parentMessage || typeof parentMessage !== "object") {
     return null;
@@ -377,28 +308,4 @@ export function toFlatMessageView(events = [], options = {}) {
       children: [],
     };
   });
-}
-
-export function flattenMessageThreadView(threads = []) {
-  const out = [];
-  const seenIds = new Set();
-
-  function visit(nodes) {
-    for (const node of nodes) {
-      const id = String(node?.id ?? "").trim();
-      if (id) {
-        if (seenIds.has(id)) {
-          continue;
-        }
-        seenIds.add(id);
-      }
-      out.push(node);
-      if (Array.isArray(node.children) && node.children.length > 0) {
-        visit(node.children);
-      }
-    }
-  }
-
-  visit(Array.isArray(threads) ? threads : []);
-  return out;
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -252,7 +253,7 @@ func filterMessageEventsBySubjectRef(events []any, subjectRef string) []any {
 			continue
 		}
 		refs := stringList(event["refs"])
-		if stringSliceContains(refs, subjectRef) {
+		if slices.Contains(refs, subjectRef) {
 			out = append(out, raw)
 			continue
 		}
@@ -262,15 +263,6 @@ func filterMessageEventsBySubjectRef(events []any, subjectRef string) []any {
 		}
 	}
 	return out
-}
-
-func stringSliceContains(values []string, want string) bool {
-	for _, value := range values {
-		if value == want {
-			return true
-		}
-	}
-	return false
 }
 
 func (a *App) decorateMessageWriteResult(result *commandResult, callErr error, cfg config.Resolved, commandID string, card map[string]any) *commandResult {
@@ -348,14 +340,6 @@ func messageWriteText(body any, subjectLabel string) string {
 		lines = append(lines, "Event: "+eventID)
 	}
 	return strings.Join(lines, "\n")
-}
-
-func formatTopicMessages(body any) string {
-	return formatSubjectMessages(body, "Topic")
-}
-
-func formatDocMessages(body any) string {
-	return formatSubjectMessages(body, "Document")
 }
 
 func formatSubjectMessages(body any, label string) string {
