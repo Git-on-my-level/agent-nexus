@@ -1,4 +1,5 @@
 <script>
+  import Assurance from "./Assurance.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import {
     compactHostLabels,
@@ -22,12 +23,11 @@
   import SummaryFold from "./SummaryFold.svelte";
   import SystemEvent from "./SystemEvent.svelte";
   import { inboxContext } from "./inboxContext.js";
-  import { draftFromTimeline } from "$lib/promoteRuling.js";
 
   /** @type {{ row: any, detail: any, now: number, optionsEl?: HTMLElement | null }} */
   let { row, detail, now, optionsEl = $bindable(null) } = $props();
 
-  const { store, actions, me, links, ui } = inboxContext();
+  const { draftFromTimeline, store, actions, me, links, ui } = inboxContext();
 
   const ws = $derived(store.workspace(row.workspaceKey));
   const slugs = $derived({
@@ -130,6 +130,7 @@
   {/if}
 
   {#each shown as entry, i (entry.id ?? i)}
+    {#if entry.kind !== "proposal"}<Assurance {entry} />{/if}
     {#if entry.kind === "message"}
       <MessageItem
         {entry}

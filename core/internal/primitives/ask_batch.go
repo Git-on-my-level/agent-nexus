@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-nexus-core/internal/asklint"
+	"agent-nexus-askrules/asklint"
 	"github.com/google/uuid"
 )
 

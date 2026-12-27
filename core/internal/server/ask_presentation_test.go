@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agent-nexus-core/internal/askpresentation"
+	"agent-nexus-askrules/askpresentation"
 )
 
 func TestAskPresentationInboxRoundTrip(t *testing.T) {

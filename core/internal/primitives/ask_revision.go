@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"agent-nexus-core/internal/askpresentation"
+	"agent-nexus-askrules/askpresentation"
 	"agent-nexus-core/internal/auth"
 	"agent-nexus-reviewlinks"
 

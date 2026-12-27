@@ -707,16 +707,15 @@ def fast_tests(changed, base=None, *, prepush=False):
                          "core/cmd/route-inventory/")) or p == "scripts/check-enum-conformance.mjs"
            for p in changed):
         contract_drift()
-        run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=ROOT / "contracts/gen/go", slot="tests")
-        run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=ROOT / "contracts/visualreport", slot="tests")
-        run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=ROOT / "contracts/markdownhygiene", slot="tests")
-        run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=ROOT / "contracts/askbatchreply", slot="tests")
-        reviewlinks = ROOT / "contracts/reviewlinks"
-        unformatted = subprocess.check_output(["gofmt", "-l", "."], cwd=reviewlinks).decode()
-        if unformatted:
-            raise RuntimeError("gofmt required in contracts/reviewlinks:\n" + unformatted)
-        run("go", "vet", "./...", cwd=reviewlinks)
-        run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=reviewlinks, slot="tests")
+        for module in ("gen/go", "visualreport", "markdownhygiene", "askbatchreply"):
+            run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=ROOT / "contracts" / module, slot="tests")
+        for module in ("askrules", "reviewlinks", "safehttp"):
+            directory = ROOT / "contracts" / module
+            unformatted = subprocess.check_output(["gofmt", "-l", "."], cwd=directory).decode()
+            if unformatted:
+                raise RuntimeError(f"gofmt required in contracts/{module}:\n" + unformatted)
+            run("go", "vet", "./...", cwd=directory)
+            run("go", "test", "-short", FAST_TIER_GO_TIMEOUT, "./...", cwd=directory, slot="tests")
         run("node", "scripts/check-visual-report-conformance.mjs")
         run("node", "scripts/check-enum-conformance.mjs")
 

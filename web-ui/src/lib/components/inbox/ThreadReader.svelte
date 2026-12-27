@@ -128,6 +128,13 @@
     }
   });
 
+  export function focusAnswer() {
+    const option = scroller?.querySelector(
+      '.decision-options [role="radio"]:not(:disabled)',
+    );
+    (option ?? composerInput)?.focus();
+  }
+
   export function jumpToDecision() {
     const reduced = globalThis.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
@@ -188,7 +195,7 @@
           <p class="reader-note is-moot" role="note" data-possibly-moot>
             <strong>Possibly moot:</strong>
             {moot.reason}.
-            {#if moot.ref && links?.subject}
+            {#if moot.ref && links?.subject?.(moot.ref, row?.workspaceKey)}
               <a href={links.subject(moot.ref, row?.workspaceKey)}
                 >See {moot.label}</a
               >

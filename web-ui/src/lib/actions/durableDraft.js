@@ -1,5 +1,4 @@
 import { tick } from "svelte";
-import { localWorkScope, canUseLocalWorkScope } from "$lib/localWorkScope.js";
 import {
   loadLocalWork,
   localWorkPrincipal,
@@ -8,7 +7,7 @@ import {
 
 /** Explicit target keys, shared by panes and detail pages. DOM restoration
  * dispatches input so Svelte's bound state and the visible text stay aligned. */
-export function durableDraft(node, target) {
+export function durableDraft(node, target, { scopeStore, usable }) {
   let scope = "";
   let generation = 0;
   let edited = false;
@@ -18,7 +17,7 @@ export function durableDraft(node, target) {
   async function restore() {
     const version = ++generation;
     edited = false;
-    if (!target || !canUseLocalWorkScope(scope)) return;
+    if (!target || !usable(scope)) return;
     const value = await loadLocalWork(scope, "draft", target);
     if (destroyed || version !== generation || edited || value === null) return;
     restoring = true;
@@ -28,7 +27,7 @@ export function durableDraft(node, target) {
   }
 
   function save() {
-    if (restoring || !target || !canUseLocalWorkScope(scope)) return;
+    if (restoring || !target || !usable(scope)) return;
     edited = true;
     const version = generation;
     void saveLocalWork(scope, "draft", target, node.value).then(
@@ -71,7 +70,7 @@ export function durableDraft(node, target) {
   node.addEventListener("input", save);
   window.addEventListener("anx:edit-draft", edit);
   window.addEventListener("anx:local-work-purged", purge);
-  const unsubscribe = localWorkScope.subscribe((next) => {
+  const unsubscribe = scopeStore.subscribe((next) => {
     const switchedPrincipal = scope && scope !== next;
     scope = next;
     if (switchedPrincipal) {

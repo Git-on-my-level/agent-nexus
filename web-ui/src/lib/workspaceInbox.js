@@ -50,6 +50,17 @@ function parseScope(scope) {
   }
 }
 
+function workspaceLocalWorkPersistence() {
+  let usableFn = null;
+  const ready = import("./localWorkScope.js").then((mod) => {
+    usableFn = mod.canUseLocalWorkScope;
+  });
+  return {
+    ...localWorkPersistence((scope) => Boolean(usableFn?.(scope))),
+    ready: () => ready,
+  };
+}
+
 /**
  * @param {{ scope: string, label?: string, onSelect?: (key: string) => void }} options
  * @returns {InboxThreadsStore}
@@ -76,7 +87,11 @@ export function workspaceInboxStore({ scope, label = "", onSelect }) {
         client,
         scope,
       }),
-      { journal: createSendJournal({ persistence: localWorkPersistence() }) },
+      {
+        journal: createSendJournal({
+          persistence: workspaceLocalWorkPersistence(),
+        }),
+      },
     );
     stores.set(scope, store);
   }

@@ -1,6 +1,6 @@
 <script>
+  import { untrack } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { durableDraft } from "$lib/actions/durableDraft.js";
   import HostTag from "$lib/components/page/HostTag.svelte";
   import { compactHostLabels, parseAgentIdentity } from "$lib/agentIdentity.js";
   import { presenceOf } from "$lib/inboxThreadModel.js";
@@ -11,24 +11,25 @@
    * New thread. In the unified inbox the reader picks a workspace first; the
    * `To:` agent pre-fills from that workspace's default recipient and is
    * required when there is none.
-   * @type {{ onClose: () => void }}
+   * @type {{ workspaces: { key: string, label: string }[], onClose: () => void }}
    */
-  let { onClose } = $props();
+  let { workspaces, onClose } = $props();
 
-  const { store, actions, openMenu } = inboxContext();
+  const { durableDraft, store, actions, openMenu } = inboxContext();
 
   const multi = store.workspaces.length > 1;
   const saved = store.drafts.__compose ?? {};
+  const eligible = (key) => workspaces.some((ws) => ws.key === key);
+  function defaultWorkspace() {
+    if (eligible(store.scope)) return store.scope;
+    return workspaces.length === 1 ? workspaces[0].key : "";
+  }
+  const restore = untrack(() => eligible(saved.workspaceKey));
   let workspaceKey = $state(
-    saved.workspaceKey ??
-      (multi
-        ? store.scope === "all"
-          ? ""
-          : store.scope
-        : (store.workspaces[0]?.key ?? "")),
+    restore ? saved.workspaceKey : untrack(defaultWorkspace),
   );
-  let toActorId = $state(saved.toActorId ?? "");
-  let subjectRef = $state(saved.subjectRef ?? "");
+  let toActorId = $state(restore ? (saved.toActorId ?? "") : "");
+  let subjectRef = $state(restore ? (saved.subjectRef ?? "") : "");
   let subject = $state(saved.subject ?? "");
   let body = $state(saved.body ?? "");
   let errors = $state({});
@@ -73,7 +74,13 @@
   );
 
   $effect(() => {
-    if (workspaceKey) void store.ensureAllAgents(workspaceKey);
+    if (!workspaceKey) return;
+    if (eligible(workspaceKey)) {
+      void store.ensureAllAgents(workspaceKey);
+    } else {
+      workspaceKey = defaultWorkspace();
+      toActorId = subjectRef = "";
+    }
   });
 
   $effect(() => {
@@ -93,7 +100,7 @@
 
   async function submit() {
     const next = {
-      workspace: multi && !workspaceKey,
+      workspace: !eligible(workspaceKey),
       to: !toActorId,
       subject: !subject.trim(),
       body: !body.trim(),
@@ -148,11 +155,12 @@
               bind:value={workspaceKey}
               onchange={() => (
                 (toActorId = ""),
+                (subjectRef = ""),
                 (errors = { ...errors, workspace: false })
               )}
             >
               <option value="">Choose a workspace…</option>
-              {#each store.workspaces as ws (ws.key)}<option value={ws.key}
+              {#each workspaces as ws (ws.key)}<option value={ws.key}
                   >{ws.label}</option
                 >{/each}
             </select>

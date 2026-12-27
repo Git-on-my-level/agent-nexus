@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-nexus-core/internal/askpresentation"
+	"agent-nexus-askrules/askpresentation"
 )
 
 var ErrInvalidWatcherDecision = errors.New("invalid watcher decision")

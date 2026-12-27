@@ -16,6 +16,7 @@ import {
   sortThreads,
   splitRowKey,
 } from "./inboxThreadModel.js";
+import { isDeskWorkspace } from "./inboxSources.js";
 import { createDetailPrefetcher } from "./inboxDetailPrefetch.js";
 import { createDetailRetry } from "./inboxDetailRetry.js";
 import { createInboxListCache, listQueryKey } from "./inboxListCache.js";
@@ -181,6 +182,8 @@ export class InboxThreadsStore {
   recipientPlan(key) {
     const row = this.rowByKey(key);
     const workspaceKey = row?.workspaceKey ?? splitRowKey(key).workspaceKey;
+    if (isDeskWorkspace(this, workspaceKey))
+      return { recipient: row?.owner_agent ?? null };
     const detail = this.details[key]?.detail;
     return resolveRecipient({
       owner: row?.owner_agent ?? null,

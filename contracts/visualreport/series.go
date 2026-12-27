@@ -6,11 +6,18 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
+type CtxSource struct {
+	Circle string `json:"circle"`
+	View   string `json:"view"`
+}
+
 type SeriesSource struct {
-	Series string            `json:"series"`
+	Ctx    *CtxSource        `json:"ctx,omitempty"`
+	Series string            `json:"series,omitempty"`
 	Labels map[string]string `json:"labels,omitempty"`
 	Range  string            `json:"range,omitempty"`
 	Agg    string            `json:"agg,omitempty"`
@@ -38,7 +45,35 @@ func SeriesRange(raw string) (time.Duration, error) {
 	}
 	return time.Duration(n) * unit, nil
 }
-func (v *validator) seriesBinding(panel map[string]any, path string, panelSources map[string]bool, reference func(any, string, map[string]bool)) {
+
+var ctxTypes = []string{"metric", "metric-strip", "chart", "metric-chart", "table", "evidence-table"}
+var snapshotTypes = append(ctxTypes, "callout", "explanation", "comparison")
+var circleName = regexp.MustCompile(`^[a-z0-9][a-z0-9_/-]{0,126}$`)
+var viewName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+func (v *validator) ctxBinding(panel map[string]any, path string) {
+	if !contains(ctxTypes, fmt.Sprint(panel["type"])) {
+		v.add(path+".source.ctx", "requires a data panel")
+	}
+	source, ok := object(panel["source"], path+".source", Shape{Required: []string{"ctx"}}, v.add)
+	if !ok {
+		return
+	}
+	ctx, ok := object(source["ctx"], path+".source.ctx", ctxShape, v.add)
+	if !ok {
+		return
+	}
+	circle, _ := ctx["circle"].(string)
+	if !circleName.MatchString(circle) || strings.HasSuffix(circle, "/") {
+		v.add(path+".source.ctx.circle", "must be a circle name")
+	}
+	view, _ := ctx["view"].(string)
+	if !viewName.MatchString(view) {
+		v.add(path+".source.ctx.view", "must be a view name")
+	}
+}
+
+func (v *validator) seriesBinding(panel map[string]any, path string) {
 	if !contains(seriesBindableTypes, fmt.Sprint(panel["type"])) {
 		v.add(path+".source", "only charts, metrics, metric-strips and tables bind series")
 	}
@@ -80,7 +115,10 @@ func (v *validator) seriesBinding(panel map[string]any, path string, panelSource
 			}
 		}
 	}
-	if data, ok := panel["data"].(map[string]any); !ok || len(data) != 0 {
+}
+
+func (v *validator) bindingData(panel map[string]any, path string, panelSources map[string]bool, reference func(any, string, map[string]bool)) {
+	if data, ok := panel["data"].(map[string]any); panel["source"] != nil && (!ok || len(data) != 0) {
 		v.add(path+".data", "bound panels use an empty data object; put snapshots in fallback")
 	}
 	if raw, exists := panel["fallback"]; exists {

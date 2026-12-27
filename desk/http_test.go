@@ -1,0 +1,211 @@
+package desk
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func httpClient(t *testing.T, s *SQLiteStore) func(string, string, string, string, int) string {
+	t.Helper()
+	for _, id := range []AgentID{"a", "b"} {
+		if err := s.Register(context.Background(), Agent{id, "w"}, string(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := httptest.NewServer(Handler(s, Bearer{s, Human{"h", []WorkspaceID{"w", "other"}}, "h"}))
+	t.Cleanup(server.Close)
+	return func(token, method, path, data string, status int) string {
+		t.Helper()
+		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(data))
+		if err != nil {
+			t.Error(err)
+			return ""
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := server.Client().Do(req)
+		if err != nil {
+			t.Error(err)
+			return ""
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != status {
+			t.Errorf("%s got %d %s %v", path, resp.StatusCode, b, err)
+		}
+		return string(b)
+	}
+}
+
+func TestHTTP(t *testing.T) {
+	s := setup(t)
+	call := httpClient(t, s)
+	const asks = "/v2/w/asks"
+	const data = `{"title":"Release","idempotency_key":"k"}`
+	original := call("a", "POST", asks, data, 200)
+	if call("a", "POST", asks, data, 200) != original {
+		t.Fatal("receipt")
+	}
+	call("a", "POST", asks, strings.Replace(data, "Release", "Hold", 1), 409)
+	var r Receipt
+	if err := json.Unmarshal([]byte(original), &r); err != nil {
+		t.Fatal(err)
+	}
+	path := asks + "/" + string(r.AskID)
+	thread := "/v2/w/inbox/threads/" + string(r.ID)
+	call("a", "POST", "/account/inbox", "{}", 403)
+	call("a", "GET", "/v2/other/asks/open-count", "", 403)
+	for _, action := range []string{"decide", "reply", "snooze", "resolve", "reopen"} {
+		call("a", "POST", thread+"/"+action, `{"response_text":"yes"}`, 403)
+	}
+	call("a", "POST", path+"/decide", "{}", 404)
+	for _, action := range []string{"relay", "withdraw", "witness"} {
+		call("a", "POST", path+"/"+action, `{"assurance":3}`, 400)
+	}
+	call("a", "POST", path+"/relay", `{"answer":"yes"}`, 400)
+	call("a", "POST", path+"/relay", `{"answer":"yes","evidence":"ref"}`, 200)
+	call("a", "POST", path+"/witness", "{}", 403)
+	call("b", "POST", path+"/witness", "{}", 200)
+	call("h", "POST", thread+"/decide", `{"response_text":"no"}`, 200)
+	call("a", "POST", "/v2/w/tells", `{"title":"FYI","idempotency_key":"f"}`, 200)
+	if !strings.Contains(call("h", "POST", "/account/inbox", "{}", 200), `"threads":[]`) {
+		t.Fatal("unexpected inbox")
+	}
+	if err := json.Unmarshal([]byte(call("a", "POST", asks, strings.Replace(data, `"k"`, `"z"`, 1), 200)), &r); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan string, 1)
+	go func() { done <- call("a", "GET", asks+"?ids="+string(r.ID)+"&wait=5s", "", 200) }()
+	select {
+	case <-done:
+		t.Fatal("poll returned early")
+	case <-time.After(50 * time.Millisecond):
+	}
+	start := time.Now()
+	call("h", "POST", "/v2/w/inbox/threads/"+string(r.ID)+"/decide", `{"response_text":"yes"}`, 200)
+	if body := <-done; time.Since(start) >= 200*time.Millisecond || !strings.Contains(body, `"assurance":3`) {
+		t.Fatal(time.Since(start), body)
+	}
+	const dash = "/v2/w/dashboards/main"
+	for i := 1; i <= 100; i++ {
+		call("a", "PUT", dash, fmt.Sprintf(`{"generation":%d,"report":%s}`, i, report), 200)
+	}
+	call("a", "PUT", dash, `{"generation":99,"report":`+report+"}", 409)
+	call("a", "PUT", dash, `{"generation":101,"report":`+strings.Replace(report, "Watch", strings.Repeat("a", 128<<10), 1)+"}", 400)
+	var n, g int
+	if err := s.db.QueryRow("SELECT count(*),max(generation) FROM desk_dashboards WHERE workspace_id='w'").Scan(&n, &g); err != nil || n != 1 || g != 100 {
+		t.Fatal(n, g, err)
+	}
+}
+
+func TestHumanWebAnswers(t *testing.T) {
+	s := setup(t)
+	call := httpClient(t, s)
+	const inbox = "/v2/w/inbox/threads"
+	ask := func(data string) string {
+		t.Helper()
+		var r Receipt
+		if err := json.Unmarshal([]byte(call("a", "POST", "/v2/w/asks", data, 200)), &r); err != nil {
+			t.Fatal(err)
+		}
+		return string(r.ID)
+	}
+	checkEvents := func(id string, kinds ...string) {
+		t.Helper()
+		rows, err := s.db.Query("SELECT data FROM desk_outbox WHERE workspace_id='w' AND thread_id=? ORDER BY rowid", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var got []string
+		for rows.Next() {
+			var raw []byte
+			var event OutboxEvent
+			if err := rows.Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(raw, &event); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, event.Kind)
+		}
+		if rows.Err() != nil || !slices.Equal(got, kinds) {
+			t.Fatalf("outbox %v, want %v: %v", got, kinds, rows.Err())
+		}
+	}
+	check := func(body string, parts ...string) {
+		t.Helper()
+		for _, part := range parts {
+			if !strings.Contains(body, part) {
+				t.Fatalf("missing %s in %s", part, body)
+			}
+		}
+	}
+	if err := s.Register(context.Background(), Agent{"private", "other"}, "outside"); err != nil {
+		t.Fatal(err)
+	}
+	id := ask(`{"title":"What time?","idempotency_key":"free"}`)
+	thread := inbox + "/" + id
+	list := call("h", "GET", inbox, "", 200)
+	if strings.Contains(list, "private") {
+		t.Fatal("foreign agent leaked into workspace roster")
+	}
+	check(list, `"agents":[{`, `"id":"b"`, `"wake_state":"answer_only"`, `"last_signal_at":`, `"open_inbox_item_id":"`+id+`"`)
+	const answer = `{"body":"Noon","to_actor_id":"a","request_key":"answer"}`
+	for range 2 {
+		check(call("h", "POST", thread+"/reply", answer, 200), `"status":"answered"`, `"assurance":"direct"`, `"chosen_text":"Noon"`, `"mailbox":"waiting"`, `"version":2`, `"agents":[{`, `"wake_state":"answer_only"`)
+	}
+	const reply = `{"body":"Bring lunch","request_key":"reply","to_actor_id":"a"}`
+	for range 2 {
+		check(call("h", "POST", thread+"/reply", reply, 200), `"kind":"message"`, `"body":"Bring lunch"`, `"version":3`)
+	}
+	call("h", "POST", thread+"/reply", strings.Replace(reply, "lunch", "snacks", 1), 409)
+	call("h", "POST", thread+"/resolve", reply, 409)
+	check(call("h", "POST", thread+"/reply", answer, 200), `"version":3`)
+	checkEvents(id, "create", "decide", "reply")
+	stored, err := s.In("w").Get(context.Background(), "w", ThreadID(id))
+	if err != nil || len(stored.Entries) != 3 || len(stored.Answers) != 1 || stored.Answers[0].Assurance != Direct {
+		t.Fatal(stored, err)
+	}
+
+	for _, preset := range []struct{ key, fields string }{
+		{"options", `"options":[{"label":"Yes","value":"yes"},{"label":"No","value":"no"}]`},
+		{"recommendation", `"recommendation":"No"`},
+	} {
+		id := ask(fmt.Sprintf(`{"title":"Migrate?","idempotency_key":"%s",%s}`, preset.key, preset.fields))
+		thread := inbox + "/" + id
+		const question = `{"body":"Which database do you mean?","request_key":"clarify"}`
+		check(call("h", "POST", thread+"/reply", question, 200), `"kind":"message"`, `"body":"Which database do you mean?"`, `"status":"open"`, `"has_open_proposal":true`, `"mailbox":"inbox"`)
+		check(call("h", "POST", thread+"/decide", `{"response_text":"No","version":2,"request_key":"pick"}`, 200), `"status":"answered"`, `"chosen_text":"No"`, `"assurance":"direct"`)
+		checkEvents(id, "create", "reply", "decide")
+	}
+
+	for _, witnessed := range []bool{false, true} {
+		id := ask(fmt.Sprintf(`{"title":"Ship?","idempotency_key":"relay-%t","options":[{"label":"No","value":"no"}]}`, witnessed))
+		path := "/v2/w/asks/" + id
+		thread := inbox + "/" + id
+		call("a", "POST", path+"/relay", `{"answer":"Yes","evidence":"chat"}`, 200)
+		kinds := []string{"create", "relay"}
+		level := "relayed"
+		if witnessed {
+			call("b", "POST", path+"/witness", "{}", 200)
+			kinds = append(kinds, "witness")
+			level = "witnessed"
+		}
+		check(call("h", "GET", inbox, "", 200), `"inbox":1`, `"has_open_proposal":true`, `"open_inbox_item_id":"`+id+`"`)
+		check(call("h", "GET", thread, "", 200), `"status":"open"`, `"can_correct":true`, `"assurance":"`+level+`"`)
+		choice := fmt.Sprintf(`{"response_text":"No","version":%d,"request_key":"pick"}`, len(kinds))
+		for range 2 {
+			check(call("h", "POST", thread+"/decide", choice, 200), `"status":"answered"`, `"has_open_proposal":false`, `"chosen_text":"No"`, `"assurance":"direct"`)
+		}
+		call("h", "POST", thread+"/decide", strings.Replace(choice, "No", "Yes", 1), 409)
+		checkEvents(id, append(kinds, "answer.corrected")...)
+	}
+}

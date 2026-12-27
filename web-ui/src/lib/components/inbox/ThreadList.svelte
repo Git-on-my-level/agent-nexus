@@ -12,8 +12,8 @@
   import StateError from "$lib/components/state/StateError.svelte";
   import { ambiguousNames } from "$lib/agentIdentity.js";
 
-  /** @type {{ now: number, searchInput?: HTMLInputElement | null }} */
-  let { now, searchInput = $bindable(null) } = $props();
+  /** @type {{ now: number, canCompose?: boolean, searchInput?: HTMLInputElement | null }} */
+  let { now, canCompose = true, searchInput = $bindable(null) } = $props();
 
   const { store, openMenu, ui } = inboxContext();
 
@@ -110,14 +110,16 @@
     >
       <Icon name="filter" />
     </button>
-    <button
-      class="icon-btn mobile-only"
-      type="button"
-      aria-label="New thread"
-      onclick={() => (store.modal = "compose")}
-    >
-      <Icon name="compose" />
-    </button>
+    {#if canCompose}
+      <button
+        class="icon-btn mobile-only"
+        type="button"
+        aria-label="New thread"
+        onclick={() => (store.modal = "compose")}
+      >
+        <Icon name="compose" />
+      </button>
+    {/if}
   </header>
 
   <label class="search">
@@ -149,17 +151,19 @@
             <b>Unsent thread:</b>
             {item.subject || item.body}
           </span>
-          <button
-            class="btn btn-sm"
-            type="button"
-            title={item.expired
-              ? "Confirmation window expired; sending again uses a new key and may duplicate."
-              : undefined}
-            onclick={() =>
-              void store.actions.retryPending(key, item.id, {
-                asNew: Boolean(item.expired),
-              })}>{item.expired ? "Retry as new" : "Retry"}</button
-          >
+          {#if canCompose}
+            <button
+              class="btn btn-sm"
+              type="button"
+              title={item.expired
+                ? "Confirmation window expired; sending again uses a new key and may duplicate."
+                : undefined}
+              onclick={() =>
+                void store.actions.retryPending(key, item.id, {
+                  asNew: Boolean(item.expired),
+                })}>{item.expired ? "Retry as new" : "Retry"}</button
+            >
+          {/if}
           <button
             class="btn btn-sm btn-ghost"
             type="button"

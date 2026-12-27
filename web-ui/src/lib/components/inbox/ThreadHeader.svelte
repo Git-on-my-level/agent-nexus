@@ -41,7 +41,9 @@
       ? links.subject(`run:${run.runId}`, row.workspaceKey)
       : "";
   });
-  const hasContext = $derived(Boolean(store.detail?.context));
+  const hasContext = $derived(
+    Boolean(!links.externalOnly && store.detail?.context),
+  );
   // The initiative crumb reads even when the detail has no context yet.
   const crumb = $derived(
     subjectCrumb(row, store.details[row.key]?.detail ?? null),

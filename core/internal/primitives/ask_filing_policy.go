@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"agent-nexus-core/internal/asklint"
-	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-askrules/asklint"
+	"agent-nexus-askrules/askpolicy"
 )
 
 func (s *Store) prepareAskFilingTx(ctx context.Context, tx *accessTx, actor, subject, id string, body, payload map[string]any, a asklint.Ask, now time.Time) (*asklint.Result, []matchedAskRuling, error) {

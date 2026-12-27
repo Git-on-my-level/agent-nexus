@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-nexus-core/internal/asklint"
+	"agent-nexus-askrules/asklint"
 	"agent-nexus-core/internal/primitives"
 	"agent-nexus-core/internal/requesttiming"
 	"agent-nexus-core/internal/schema"

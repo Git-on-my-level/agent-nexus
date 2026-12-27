@@ -85,7 +85,7 @@
     <p class="inbox-zero-foot">
       {#if snoozed === 1}One snoozed thread comes back later.{:else if snoozed}{snoozed}
         snoozed threads come back later.{/if}
-      <a href={links.watch}>Open Watch</a>
+      {#if links.watch}<a href={links.watch}>Open Watch</a>{/if}
     </p>
   </div>
 </div>

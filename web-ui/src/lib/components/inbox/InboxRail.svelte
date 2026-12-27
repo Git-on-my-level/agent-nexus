@@ -22,6 +22,7 @@
    * one workspace to name; its Workspaces section scopes the list, and a
    * scoped workspace gets one link into its own pages (`links.openWorkspace`).
    */
+  let { canCompose } = $props();
   const { store, openMenu, links, me, ui } = inboxContext();
 
   const live = $derived(store.counts.waiting_active > 0);
@@ -84,10 +85,12 @@
   {nav}
   identity={me}
   accountLabel="Account and settings"
-  onCompose={() => {
-    store.railOpen = false;
-    store.modal = "compose";
-  }}
+  onCompose={canCompose
+    ? () => {
+        store.railOpen = false;
+        store.modal = "compose";
+      }
+    : undefined}
   onAccount={(event) =>
     openMenu("rail-more", event.currentTarget, { up: true })}
   data-component="InboxRail"

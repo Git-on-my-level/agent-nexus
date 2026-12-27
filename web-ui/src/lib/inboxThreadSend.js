@@ -35,39 +35,27 @@ export function replyDraftTarget(workspaceKey, threadId) {
  */
 
 /** Persistence backed by `localWorkStore`, loaded lazily so tests stay light. */
-export function localWorkPersistence() {
-  const load = () =>
-    Promise.all([import("./localWorkStore.js"), import("./localWorkScope.js")]);
-  let usableFn = null;
-  // `usable` stays false until this resolves. Callers must await `ready`
-  // first, or a send that lands during that gap is kept only in memory and
-  // a reload never retries it.
-  const ready = load().then(([, scopeMod]) => {
-    usableFn = scopeMod.canUseLocalWorkScope;
-  });
+export function localWorkPersistence(usableFn) {
+  const load = () => import("./localWorkStore.js");
   return {
-    ready: () => ready,
     usable: (scope) => Boolean(scope && usableFn?.(scope)),
     async save(scope, target, value) {
-      await ready;
       if (!usableFn?.(scope)) return;
-      const [store] = await load();
+      const store = await load();
       return store.saveLocalWork(scope, SEND_KIND, target, value, {
         deletionReason: value === null ? "confirmed" : "",
       });
     },
     async list(scope) {
-      await ready;
       if (!usableFn?.(scope)) return [];
-      const [store] = await load();
+      const store = await load();
       const rows = await store.listLocalWork(scope, SEND_KIND);
       return rows.map((r) => ({ target: r.target, value: r.value }));
     },
     /** Write (or, with `null`, delete as sent) a composer's device draft. */
     async saveDraft(scope, target, value, options) {
-      await ready;
       if (!usableFn?.(scope)) return;
-      const [store] = await load();
+      const store = await load();
       return store.saveLocalWork(scope, "draft", target, value, {
         deletionReason: value === null ? "sent" : "",
         ...(value === null && options?.onlyIfMatches !== undefined
@@ -106,7 +94,7 @@ export function createSendJournal({ persistence = null } = {}) {
     async record(scope, record) {
       const target = `${record.workspaceKey}|${record.threadId}|${record.action}|${record.body.request_key}`;
       if (await durable(scope)) await persistence.save(scope, target, record);
-      bucket(scope).set(target, record);
+      else bucket(scope).set(target, record);
       return target;
     },
     async confirm(scope, target) {

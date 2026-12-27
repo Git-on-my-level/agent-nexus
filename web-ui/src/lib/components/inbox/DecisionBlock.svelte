@@ -1,4 +1,5 @@
 <script>
+  import Assurance from "./Assurance.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import MarkdownRenderer from "$lib/components/MarkdownRenderer.svelte";
   import HostTag from "$lib/components/page/HostTag.svelte";
@@ -29,8 +30,6 @@
   import DecisionBanner from "./DecisionBanner.svelte";
   import DecisionContext from "./DecisionContext.svelte";
   import DecisionLinks from "./DecisionLinks.svelte";
-  import HandoffPicker from "./HandoffPicker.svelte";
-  import LoopFactsCard from "./LoopFactsCard.svelte";
   import { inboxContext } from "./inboxContext.js";
 
   /**
@@ -77,13 +76,14 @@
 
   const who = $derived(parseAgentIdentity(entry.actor ?? {}));
 
-  const { store, actions, links } = inboxContext();
+  const { store, actions, HandoffPicker, LoopFactsCard, links } =
+    inboxContext();
 
   const workspaceKey = $derived(splitRowKey(rowKey).workspaceKey);
   const superseded = $derived(Boolean(entry.superseded_by));
   const options = $derived(decisionOptions(entry));
   const paths = $derived(otherPaths(entry, options));
-  const facts = $derived(loopFacts(entry));
+  const facts = $derived(LoopFactsCard ? loopFacts(entry) : []);
   const core = $derived(isCoreAction(entry));
   const withdrawn = $derived(entry.status === "withdrawn");
   const reason = $derived(withdrawnReason(entry));
@@ -226,6 +226,7 @@
         >
       </p>
     {/if}
+    <Assurance {entry} />
     <DecisionContext
       {entry}
       {now}

@@ -1,0 +1,48 @@
+package desk
+
+import (
+	"agent-nexus-visualreport"
+	"context"
+	"regexp"
+	"time"
+)
+
+var slug = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+
+func (s *scope) Put(ctx context.Context, d DashboardSnapshot) error {
+	if !s.agent() {
+		return Forbidden
+	}
+	if !slug.MatchString(d.Slug) || len(d.Report) > 128<<10 || !visualreport.ValidateSnapshot(d.Report).Valid {
+		return Invalid
+	}
+	return checked(s.db.ExecContext(ctx, `INSERT INTO desk_dashboards VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id,slug) DO UPDATE SET generation=excluded.generation,valid_until=excluded.valid_until,observed_at=excluded.observed_at,report=excluded.report WHERE excluded.generation>generation`, s.w, d.Slug, d.Generation, d.ValidUntil.Format(time.RFC3339Nano), d.ObservedAt.Format(time.RFC3339Nano), []byte(d.Report)))
+}
+func (s *scope) Dashboards(ctx context.Context, name string) ([]DashboardSnapshot, error) {
+	if !s.agent() {
+		return nil, Forbidden
+	}
+	q := "SELECT slug,generation,valid_until,observed_at,report FROM desk_dashboards WHERE workspace_id=?"
+	args := []any{s.w}
+	if name != "" {
+		q += " AND slug=?"
+		args = append(args, name)
+	}
+	rows, err := s.db.QueryContext(ctx, q+" ORDER BY slug", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []DashboardSnapshot{}
+	for rows.Next() {
+		var d DashboardSnapshot
+		var until, at string
+		if err = rows.Scan(&d.Slug, &d.Generation, &until, &at, &d.Report); err != nil {
+			return nil, err
+		}
+		d.ValidUntil, _ = time.Parse(time.RFC3339Nano, until)
+		d.ObservedAt, _ = time.Parse(time.RFC3339Nano, at)
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}

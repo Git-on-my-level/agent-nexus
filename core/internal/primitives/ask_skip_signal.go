@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-nexus-core/internal/asklint"
+	"agent-nexus-askrules/asklint"
 	"agent-nexus-core/internal/auth"
 )
 

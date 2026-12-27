@@ -1,3 +1,9 @@
+export function isDeskWorkspace(store, key, workspace = store.workspace(key)) {
+  return Boolean(
+    workspace?.deskEnabled || store.perWorkspace?.[key]?.desk_enabled,
+  );
+}
+
 /**
  * Single-workspace source for `InboxThreadsStore`: one client, counts and
  * agents straight from `GET /inbox/threads`.

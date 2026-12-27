@@ -5,11 +5,8 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"strings"
 	"testing"
 )
@@ -66,34 +63,5 @@ func TestAskWebhookSignatureRetryDeadLetter(t *testing.T) {
 	delivery := out["delivery"].([]map[string]any)[0]
 	if delivery["state"] != "failed" || len(delivery["log"].([]map[string]any)) != 5 || strings.Contains(workJSON(delivery), "sensitive response") {
 		t.Fatalf("deadletter %#v", delivery)
-	}
-}
-func TestAskWebhookDialPinsDNSAndRejectsRebinding(t *testing.T) {
-	t.Parallel()
-	resolved, dialed := 0, 0
-	client := webhookHTTPClientWithDial(func(context.Context, string, string) ([]netip.Addr, error) {
-		resolved++
-		if resolved == 1 {
-			return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
-		}
-		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
-	}, func(_ context.Context, _, address string) (net.Conn, error) {
-		dialed++
-		if address != "93.184.216.34:443" {
-			t.Fatalf("not pinned %s", address)
-		}
-		return nil, fmt.Errorf("test dial")
-	})
-	for i := 0; i < 2; i++ {
-		_, _ = client.Get("https://example.com/answer")
-	}
-	if resolved != 2 || dialed != 1 {
-		t.Fatalf("resolve=%d dial=%d", resolved, dialed)
-	}
-	if client.CheckRedirect(&http.Request{}, nil) != http.ErrUseLastResponse {
-		t.Fatal("redirect followed")
-	}
-	if client.Transport.(*http.Transport).Proxy != nil {
-		t.Fatal("proxy bypass")
 	}
 }

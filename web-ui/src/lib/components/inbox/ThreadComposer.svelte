@@ -1,7 +1,6 @@
 <script>
   import { tick, untrack } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { durableDraft } from "$lib/actions/durableDraft.js";
   import { replyDraftTarget } from "$lib/inboxThreadSend.js";
   import HostTag from "$lib/components/page/HostTag.svelte";
   import {
@@ -14,11 +13,14 @@
     agentChoiceLabel,
     agentHostLabel,
     mentionQuery,
+    openProposal,
     nameClashes,
     presenceOf,
     repeatsLastReply,
     stampTime,
   } from "$lib/inboxThreadModel.js";
+  import { isDeskWorkspace } from "$lib/inboxSources.js";
+  import { decisionOptions } from "$lib/inboxDecisionModel.js";
   import { formatShortcut } from "$lib/keyboardHints.js";
   import {
     destinationSummary,
@@ -46,8 +48,19 @@
     input = $bindable(null),
   } = $props();
 
-  const { store, actions, openMenu, closeMenu, ui } = inboxContext();
+  const { durableDraft, store, actions, openMenu, closeMenu, ui, ownerOnly } =
+    inboxContext();
 
+  const isOwnerOnly = $derived(
+    Boolean(ownerOnly || isDeskWorkspace(store, row.workspaceKey)),
+  );
+  const proposalHasOptions = $derived(
+    decisionOptions(openProposal(store.detail?.entries)).length > 0,
+  );
+  const answering = $derived(isOwnerOnly && hasProposal && !proposalHasOptions);
+  const sendLabel = $derived(
+    answering ? "Answer" : isOwnerOnly && hasProposal ? "Reply" : "Send",
+  );
   const key = $derived(row.key);
   const draft = $derived(store.drafts[key] ?? "");
   const to = $derived(store.recipientFor(key));
@@ -57,7 +70,7 @@
   // Seen recently but nothing can wake it: replies wait for its check-in.
   const checkIn = $derived(to?.wake_state === "answer_only");
   $effect(() => {
-    if ((offline || checkIn) && row.workspaceKey)
+    if (!isOwnerOnly && (offline || checkIn) && row.workspaceKey)
       void store.ensureAllAgents(row.workspaceKey);
   });
   const agents = $derived(store.agentsFor(row.workspaceKey));
@@ -65,7 +78,7 @@
   // typing `@` never waits on the first page of agents.
   $effect(() => {
     const workspaceKey = row.workspaceKey;
-    if (!workspaceKey) return;
+    if (isOwnerOnly || !workspaceKey) return;
     const warm = () => void store.ensureAllAgents(workspaceKey);
     if (typeof requestIdleCallback === "function") {
       const handle = requestIdleCallback(warm);
@@ -76,7 +89,7 @@
   });
   const peers = $derived(compactHostLabels(to ? [...agents, to] : agents));
   const alt = $derived(
-    offline || checkIn
+    !isOwnerOnly && (offline || checkIn)
       ? agents.find((a) => a.wake_state === "online" && a.id !== to?.id)
       : null,
   );
@@ -103,6 +116,7 @@
     // The committed owner, from the same store read as `to`, so both move
     // together. A reroute in flight is a transition patch on the row; its
     // confirmation lands while that patch is still present (`userInitiated`).
+    if (isOwnerOnly) return;
     const owner = store.rowByKey(key)?.owner_agent ?? row.owner_agent ?? null;
     const current = to;
     untrack(() => {
@@ -168,11 +182,13 @@
   );
   const wakeFailed = $derived(row.delivery?.state === "failed");
   const placeholder = $derived(
-    wakeFailed
-      ? `Add more for ${who.name}… (your reply is saved)`
-      : hasProposal && !ui.mobile
-        ? "Reply, or add a note to your choice…"
-        : `Reply to ${who.name}…`,
+    answering
+      ? "Answer this ask…"
+      : wakeFailed
+        ? `Add more for ${who.name}… (your reply is saved)`
+        : hasProposal && (isOwnerOnly || !ui.mobile)
+          ? "Reply, or add a note to your choice…"
+          : `Reply to ${who.name}…`,
   );
   // A draft that repeats the reply already in the thread (a restored copy,
   // or a retype after a failed wake) needs an explicit "Send anyway".
@@ -210,6 +226,7 @@
   });
 
   function syncMention() {
+    if (isOwnerOnly) return;
     const mq = input ? mentionQuery(input.value, input.selectionStart) : null;
     const ids = mq ? mentionMatches(agents, mq.q).map((a) => a.id) : [];
     if (!ids.length) {
@@ -356,7 +373,10 @@
             >
           </div>
         {/if}
-        <RecipientNotice rowKey={key} workspaceKey={row.workspaceKey} />
+        {#if !isOwnerOnly}<RecipientNotice
+            rowKey={key}
+            workspaceKey={row.workspaceKey}
+          />{/if}
         {#if offline}
           <div class="composer-handoff" role="status">
             <Icon name="alert" />
@@ -381,6 +401,15 @@
                   />{/if}
               </button>
             {/if}
+          </div>
+        {:else if checkIn && isOwnerOnly}
+          <div class="composer-notice" role="status">
+            <Icon name="clock" />
+            <p>
+              <b translate="no">{whoLabel}</b> can read your {answering
+                ? "answer"
+                : "reply"} at its next check-in.
+            </p>
           </div>
         {:else if checkIn}
           <div class="composer-notice" role="status">
@@ -433,9 +462,12 @@
           <button
             class="composer-to"
             type="button"
-            aria-haspopup="menu"
+            disabled={isOwnerOnly}
+            aria-haspopup={isOwnerOnly ? undefined : "menu"}
             aria-expanded="false"
-            aria-label="Recipient: {who.full}, {presence.label}. Change recipient"
+            aria-label="Recipient: {who.full}, {presence.label}{isOwnerOnly
+              ? ''
+              : '. Change recipient'}"
             title={who.full}
             onclick={(event) => {
               void store.ensureAllAgents(row.workspaceKey);
@@ -452,7 +484,7 @@
                   {peers}
                 /></span
               >{/if}
-            <Icon name="chevD" />
+            {#if !isOwnerOnly}<Icon name="chevD" />{/if}
           </button>
           <textarea
             bind:this={input}
@@ -461,7 +493,7 @@
             name="reply"
             rows="1"
             {placeholder}
-            aria-label="Reply"
+            aria-label={answering ? "Answer" : "Reply"}
             autocomplete="off"
             value={draft}
             use:durableDraft={target}
@@ -473,11 +505,16 @@
           ></textarea>
         </div>
         <div class="composer-foot">
-          <button class="text-btn" type="button" onclick={insertAt}
-            ><Icon name="at" />Mention</button
-          >
+          {#if !isOwnerOnly}<button
+              class="text-btn"
+              type="button"
+              onclick={insertAt}><Icon name="at" />Mention</button
+            >{/if}
           <span class="composer-hint"
-            ><kbd>{sendKeys}</kbd> sends and moves this thread to Waiting</span
+            ><kbd>{sendKeys}</kbd>
+            {isOwnerOnly && hasProposal && proposalHasOptions
+              ? "sends a reply and keeps the ask open"
+              : "sends and moves this thread to Waiting"}</span
           >
         </div>
         {#if dest.label}
@@ -492,13 +529,13 @@
         <button
           class="btn btn-primary composer-send"
           type="button"
-          aria-label="Send"
+          aria-label={sendLabel}
           aria-keyshortcuts="Meta+Enter Control+Enter"
-          title="Send ({sendKeys})"
+          title="{sendLabel} ({sendKeys})"
           disabled={!to}
           onclick={() => send()}
         >
-          <Icon name="send" /><span>Send</span>
+          <Icon name="send" /><span>{sendLabel}</span>
         </button>
       </div>
     </div>

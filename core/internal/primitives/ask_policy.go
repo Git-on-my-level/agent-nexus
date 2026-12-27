@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-askrules/askpolicy"
 	"agent-nexus-core/internal/auth"
 )
 

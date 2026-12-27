@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agent-nexus-core/internal/askpolicy"
+	"agent-nexus-askrules/askpolicy"
 )
 
 // Deterministic stranger-test rules. They name the missing fact and the

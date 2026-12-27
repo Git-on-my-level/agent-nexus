@@ -465,11 +465,32 @@ export function createInboxActions(store) {
   }
 
   /** Take a failed reply back into the composer before removing its journal record. */
-  function editFailed(key, id) {
+  async function editFailed(key, id) {
     const item = (store.pending[key] ?? []).find((p) => p.id === id);
     // An uncertain send may already have landed. Editing would drop its
     // request_key, and the edited resend could post it a second time.
     if (!item || item.action !== "reply" || item.uncertain) return;
+    if (store.drafts[key] && store.drafts[key] !== item.body) {
+      store.showToast("Save your current draft before editing this reply.");
+      return;
+    }
+    if (store.journal.durable?.(item.scope)) {
+      const { workspaceKey, threadId } = splitRowKey(key);
+      if (
+        !(await store.journal.restoreReplyDraft(
+          item.scope,
+          workspaceKey,
+          threadId,
+          item.body,
+        ))
+      ) {
+        store.showToast(
+          "Could not save this draft. Copy the reply and try again.",
+        );
+        return;
+      }
+      if (store.disposed || store.drafts[key]) return;
+    }
     store.setDraft(key, item.body);
     void store.journal.confirm(item.scope, item.target).catch(() => {});
     dropPending(key, id);
@@ -566,17 +587,21 @@ export function createInboxActions(store) {
   }
 
   /** Resend everything a previous visit left unconfirmed, with original keys. */
-  async function recover() {
+  async function recover(lease) {
     const epoch = store.epoch;
+    const inactive = () =>
+      epoch !== store.epoch || store.disposed || (lease && !lease.isHeld());
+    let nextHold = Infinity;
     for (const ws of store.workspaces) {
       let rows = [];
       try {
         rows = await store.journal.pending(ws.scope ?? "");
-      } catch {
+      } catch (error) {
+        if (lease) throw error;
         continue;
       }
       for (const rec of rows) {
-        if (epoch !== store.epoch || store.disposed) return;
+        if (inactive()) return;
         const replay = transitions.recover(ws, rec);
         if (replay) {
           await replay;
@@ -594,6 +619,8 @@ export function createInboxActions(store) {
           sendingKeys.has(id) ||
           (rec.holdUntil && store.now() < rec.holdUntil)
         ) {
+          if (rec.holdUntil > store.now())
+            nextHold = Math.min(nextHold, rec.holdUntil);
           continue;
         }
         const send = {
@@ -635,18 +662,17 @@ export function createInboxActions(store) {
         try {
           await sendWithRetry(
             () => {
-              if (epoch !== store.epoch || store.disposed)
-                throw new Error("Reader changed.");
+              if (inactive()) throw new Error("Reader changed.");
               return send(rec.body);
             },
             { attempts: 2 },
           );
           await store.journal.confirm(ws.scope ?? "", rec.target);
+          if (!inactive()) dropPending(key, id);
         } catch (error) {
-          if (epoch !== store.epoch || store.disposed) return;
-          if (error?.uncertain) continue;
-          // Definitive failure: keep the journal record and surface it for
-          // explicit retry/edit instead of deleting unconfirmed user work.
+          if (inactive()) return;
+          if (error?.uncertain && !lease) continue;
+          // Keep unconfirmed work visible for retry with its original key.
           const existing = store.pending[key] ?? [];
           if (!existing.some((p) => p.id === id)) {
             setPending(key, [
@@ -659,6 +685,7 @@ export function createInboxActions(store) {
                 createdAt:
                   typeof rec.createdAt === "number" ? rec.createdAt : null,
                 expired: false,
+                uncertain: Boolean(error?.uncertain),
                 state: "failed",
                 action: rec.action,
                 target: rec.target,
@@ -670,6 +697,7 @@ export function createInboxActions(store) {
         }
       }
     }
+    return nextHold;
   }
 
   return {

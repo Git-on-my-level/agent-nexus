@@ -30,6 +30,8 @@
 
   let {
     report,
+    /** @type {import("$lib/reportSources.js").ResolveRefs | null} */
+    refResolver = null,
     documentId = "",
     revisionRef = "",
     compact = false,
@@ -95,7 +97,7 @@
    * exactly, overwriting the titles and statuses the second A just read. Only
    * the newest request may write.
    */
-  const resolving = { key: "", generation: 0 };
+  const resolving = { resolver: null, key: "", generation: 0 };
   $effect(() => {
     const refs = collectPageRefs(reportRefStrings(observedPanels));
     if (!refs.length) {
@@ -110,13 +112,17 @@
     // reordered the moment anything moves, and treating that as a new question
     // both re-asks and supersedes the answer already on its way — with a slow
     // resolver, every answer in turn.
+    const activeResolver =
+      refResolver ?? ((batch) => coreClient.resolveRefs(batch));
     const key = [...refs].sort().join("\u0000");
-    if (key === resolving.key) return;
+    if (key === resolving.key && resolving.resolver === refResolver) return;
+    if (resolving.resolver !== refResolver) resolvedRefs = new Map();
+    resolving.resolver = refResolver;
     resolving.key = key;
     const generation = ++resolving.generation;
     // Batched: a report may name more refs than one request accepts, and an
     // oversized request is rejected whole.
-    void resolveRefsInBatches(refs, (batch) => coreClient.resolveRefs(batch))
+    void resolveRefsInBatches(refs, activeResolver)
       .then((result) => {
         if (resolving.generation !== generation) return;
         resolvedRefs = keepReadableRefs(resolvedRefs, result);
