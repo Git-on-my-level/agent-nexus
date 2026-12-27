@@ -16,4 +16,6 @@ jobs:
           node-version: 24
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
-      - run: make check build
+      - env:
+          OSS_BOUNDARY_EXTRA_PATTERNS: ${{ secrets.OSS_BOUNDARY_EXTRA_PATTERNS }}
+        run: make check build
