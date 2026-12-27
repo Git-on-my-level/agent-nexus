@@ -347,3 +347,31 @@ it("hides every new-thread control and ignores C in an all-Desk unified inbox", 
   expect(view.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
   expect(view.queryByText("New thread")).toBeNull();
 });
+
+it("renders rail nav links, workspace scope switcher, sign-out, and header shortcuts toggle", async () => {
+  const { store } = unifiedInbox({ allDesk: true });
+  cleanup();
+  const signOut = vi.fn();
+  const view = render(InboxShell, {
+    store,
+    links: {
+      more: [
+        { label: "Dashboards", href: "/hosted/dashboards" },
+        { label: "Account settings", href: "/hosted/settings" },
+      ],
+      signOut,
+    },
+  });
+  await view.findByRole("textbox", { name: "Answer" });
+  expect(view.getByRole("link", { name: "Dashboards" }).getAttribute("href")).toBe(
+    "/hosted/dashboards",
+  );
+  expect(view.getByRole("link", { name: "Account settings" }).getAttribute("href")).toBe(
+    "/hosted/settings",
+  );
+  expect(view.getByRole("group", { name: "Workspaces" })).toBeTruthy();
+  await fireEvent.click(view.getByRole("button", { name: "Sign out" }));
+  expect(signOut).toHaveBeenCalledOnce();
+  await fireEvent.click(view.getByRole("button", { name: /Keyboard shortcuts/i }));
+  expect(view.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+});

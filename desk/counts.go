@@ -10,18 +10,13 @@ import (
 // [x, x+lowbit(x)). A write clears successive low bits to visit ancestors.
 // A read starts just after now and skips whole intervals to the end of
 // int64 time. Both visit at most 63 nodes, even if all snoozes expire at once.
+// Rebuilt on every Open so an older binary writing during a rollback cannot
+// leave stale counts behind after roll-forward.
 func migrateCounts(tx *sql.Tx) error {
 	if err := migrateTurns(tx); err != nil {
 		return err
 	}
-	r, err := tx.Exec("INSERT OR IGNORE INTO desk_migrations VALUES ('mailbox-counts')")
-	if err != nil {
-		return err
-	}
-	if n, err := r.RowsAffected(); err != nil || n == 0 {
-		return err
-	}
-	_, err = tx.Exec(`
+	_, err := tx.Exec(`
 CREATE TABLE IF NOT EXISTS desk_counts(
  workspace_id TEXT, agent_id TEXT, bucket TEXT, node INTEGER, n INTEGER NOT NULL,
  PRIMARY KEY(workspace_id,agent_id,node,bucket)

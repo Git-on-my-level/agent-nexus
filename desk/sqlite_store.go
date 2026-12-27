@@ -31,7 +31,7 @@ func Open(path string) (*SQLiteStore, error) {
 	params.Set("_txlock", "immediate")
 	for _, pragma := range []string{
 		"busy_timeout(5000)", "foreign_keys(ON)", "cache_size(-32000)",
-		"temp_store(MEMORY)", "wal_autocheckpoint(1000)", "synchronous(NORMAL)",
+		"temp_store(MEMORY)", "wal_autocheckpoint(1000)", "synchronous(FULL)",
 	} {
 		params.Add("_pragma", pragma)
 	}

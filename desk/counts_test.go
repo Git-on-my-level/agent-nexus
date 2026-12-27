@@ -77,8 +77,9 @@ func TestMailboxCounts(t *testing.T) {
 			checkCounts(t, s)
 		}
 	}
-	// Rebuild as on upgrade, then repeat to exercise the migration guard.
-	if _, err := s.db.Exec("DELETE FROM desk_migrations WHERE name='mailbox-counts'; DROP TABLE desk_counts"); err != nil {
+	// Simulate a rollback writer mutating desk_threads without updating desk_counts;
+	// Open / migrateCounts must rebuild exact counts every time.
+	if _, err := s.db.Exec("UPDATE desk_counts SET n=999 WHERE workspace_id='w'"); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

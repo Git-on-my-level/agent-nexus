@@ -24,7 +24,7 @@ func TestConcurrentHandles(t *testing.T) {
 	defer drain.Close()
 	for pragma, want := range map[string]string{
 		"foreign_keys": "1", "busy_timeout": "5000", "journal_mode": "wal",
-		"cache_size": "-32000", "temp_store": "2", "wal_autocheckpoint": "1000", "synchronous": "1",
+		"cache_size": "-32000", "temp_store": "2", "wal_autocheckpoint": "1000", "synchronous": "2",
 	} {
 		var got string
 		if err := drain.db.QueryRow("PRAGMA " + pragma).Scan(&got); err != nil || got != want {

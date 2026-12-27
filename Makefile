@@ -1,5 +1,7 @@
-.PHONY: check go-check ui build
-check: go-check ui
+.PHONY: check go-check ui build boundary
+check: boundary go-check ui
+boundary:
+	bash scripts/check-oss-boundary.sh
 go-check:
 	set -e; for dir in contracts/* desk; do if test -f "$$dir/go.mod"; then (cd "$$dir" && go vet ./... && go test -race ./...); fi; done
 ui:
