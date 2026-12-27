@@ -384,8 +384,6 @@ export function createInboxActions(store) {
     const send = {
       reply: (b) => client.reply(threadId, b),
       decide: (b) => client.decide(threadId, b),
-      fork: (b) => client.fork(threadId, b),
-      compose: (b) => client.compose(b),
     }[item.action];
     if (!send) return null;
 
@@ -507,85 +505,6 @@ export function createInboxActions(store) {
   }
 
   const transitions = createInboxTransitions(store);
-  async function markRead(key, unread) {
-    const client = store.clientFor(key);
-    if (!client) return;
-    const before = Boolean(store.rowByKey(key)?.unread);
-    const show = (value) => {
-      const cached = store.details[key];
-      // Only the flag changes. Publishing the cached thread would write its
-      // old mailbox and subject back onto lists the thread has since left.
-      if (cached?.detail?.thread) {
-        store.details = {
-          ...store.details,
-          [key]: {
-            detail: {
-              ...cached.detail,
-              thread: { ...cached.detail.thread, unread: value },
-            },
-            row: { ...cached.row, unread: value },
-          },
-        };
-      }
-      store.patchRow(key, { unread: value });
-    };
-    const epoch = store.epoch;
-    show(unread);
-    try {
-      await client.read(splitRowKey(key).threadId, { unread });
-      if (unread) store.showToast("Marked as unread");
-    } catch {
-      // Put the flag back unless something newer has set it since.
-      if (epoch !== store.epoch || store.disposed) return;
-      if (before !== unread && Boolean(store.rowByKey(key)?.unread) === unread)
-        show(before);
-      if (unread) store.showToast("Could not mark as unread. Try again.");
-    }
-  }
-
-  /** Create a thread (compose) or split one off (fork); selects the result. */
-  async function create({ workspaceKey, fromKey = "", body }) {
-    const client = store.workspace(workspaceKey)?.client;
-    if (!client) throw new Error("Choose a workspace for this thread.");
-    const scope = scopeOf(workspaceKey);
-    const epoch = store.beginWrite(fromKey);
-    try {
-      const payload = { ...body, request_key: newRequestKey() };
-      const target = await store.journal.record(scope, {
-        action: fromKey ? "fork" : "compose",
-        workspaceKey,
-        threadId: fromKey ? splitRowKey(fromKey).threadId : "new",
-        body: payload,
-        createdAt: store.now(),
-      });
-      const detail = await sendWithRetry(() => {
-        if (store.epoch !== epoch || store.disposed)
-          throw new Error("Reader changed.");
-        return fromKey
-          ? client.fork(splitRowKey(fromKey).threadId, payload)
-          : client.compose(payload);
-      });
-      await store.journal.confirm(scope, target).catch(() => {});
-      if (epoch !== store.epoch) return detail;
-      const key = rowKey(workspaceKey, detail?.thread?.thread_id);
-      store.resetView();
-      store.mailbox = detail?.thread?.mailbox ?? "waiting";
-      if (
-        store.unified &&
-        store.scope !== "all" &&
-        store.scope !== workspaceKey
-      )
-        store.scope = workspaceKey;
-      store.applyMutation(key, detail);
-      store.select(key, { confirmed: true });
-      const copy = deliveredCopy(detail?.thread?.owner_agent);
-      store.banner = { key, text: copy.text, tone: copy.tone, fresh: true };
-      return detail;
-    } finally {
-      store.finishWrite(epoch);
-    }
-  }
-
   /** Resend everything a previous visit left unconfirmed, with original keys. */
   async function recover(lease) {
     const epoch = store.epoch;
@@ -626,8 +545,6 @@ export function createInboxActions(store) {
         const send = {
           reply: (b) => ws.client.reply(t, b),
           decide: (b) => ws.client.decide(t, b),
-          fork: (b) => ws.client.fork(t, b),
-          compose: (b) => ws.client.compose(b),
         }[rec.action];
         if (!send) continue;
         const text =
@@ -709,28 +626,6 @@ export function createInboxActions(store) {
     discardPending,
     editFailed,
     ...transitions,
-    markRead,
-    compose: (input) =>
-      create({
-        workspaceKey: input.workspaceKey,
-        body: {
-          subject: input.subject,
-          body: input.body,
-          to_actor_id: input.toActorId,
-          subject_ref: input.subjectRef ?? "",
-        },
-      }),
-    fork: (fromKey, input) =>
-      create({
-        workspaceKey: splitRowKey(fromKey).workspaceKey,
-        fromKey,
-        body: {
-          subject: input.subject,
-          body: input.body,
-          to_actor_id: input.toActorId,
-          carry_context: Boolean(input.carryContext),
-        },
-      }),
     recover,
     flush,
     dispose() {

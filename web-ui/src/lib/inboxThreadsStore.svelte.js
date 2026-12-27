@@ -673,7 +673,6 @@ export class InboxThreadsStore {
     this.reading = true;
     if (push) this.onSelect(key);
     const row = this.rowByKey(key);
-    if (row?.unread) void this.actions.markRead(key, false);
     if (confirmed) return;
     // Warmed or just read, with no change reported since: nothing to fetch.
     if (this.details[key] && this.#prefetch.fresh(key)) {

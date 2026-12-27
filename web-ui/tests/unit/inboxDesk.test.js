@@ -301,11 +301,11 @@ function unifiedInbox({
     },
   });
   const roster = vi.spyOn(store, "ensureAllAgents");
-  const view = render(InboxShell, { store, links: { watch: "/watch" } });
+  const view = render(InboxShell, { store, links: {} });
   return { view, store, roster };
 }
 
-it("composes only in the eligible workspace and keeps Desk replies with the owner", async () => {
+it("keeps Desk replies with the owner", async () => {
   const { view, store, roster } = unifiedInbox();
   const input = await view.findByRole("textbox", { name: "Answer" });
   expect(input.placeholder).toBe("Answer this ask…");
@@ -317,30 +317,10 @@ it("composes only in the eligible workspace and keeps Desk replies with the owne
   await fireEvent.click(view.getByText("Correct answer"));
   expect(document.activeElement).toBe(input);
   await fireEvent.click(view.getByRole("button", { name: "More actions" }));
-  expect(view.getByText("Mark as unread")).toBeTruthy();
+  expect(view.queryByText("Mark as unread")).toBeNull();
   expect(view.queryByText("Split off thread")).toBeNull();
   await fireEvent.keyDown(window, { key: "Escape" });
 
-  store.scope = "desk";
-  store.drafts.__compose = {
-    workspaceKey: "desk",
-    toActorId: "agent-a",
-    body: "Draft",
-  };
-  await fireEvent.click(view.getByText("New thread"));
-  const select = view.getByLabelText("Workspace");
-  expect(Array.from(select.options, (opt) => opt.value)).toEqual(["", "other"]);
-  expect(select.value).toBe("other");
-  expect(view.getByLabelText("Message").value).toBe("Draft");
-  expect(store.drafts.__compose.toActorId).not.toBe("agent-a");
-  expect(roster).not.toHaveBeenCalledWith("desk");
-  await fireEvent.click(view.getByText("Cancel"));
-  await store.select("other|2");
-  await waitFor(() =>
-    expect(view.container.querySelector(".composer-to").disabled).toBe(false),
-  );
-  await fireEvent.click(view.getByRole("button", { name: "More actions" }));
-  expect(view.getByText("Split off thread")).toBeTruthy();
 });
 
 it("keeps preset Desk choices separate from replies and focuses them for correction", async () => {

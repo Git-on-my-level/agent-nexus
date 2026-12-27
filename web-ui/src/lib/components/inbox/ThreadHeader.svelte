@@ -173,20 +173,6 @@
             >{wait.reason}</span
           >
         {/if}
-        {#if wait.retry}
-          <button
-            class="text-btn"
-            type="button"
-            data-action="retry-delivery"
-            title={wait.retryHint}
-            onclick={() => void actions.retryDelivery(row.key)}
-            >{wait.retry}</button
-          >
-        {:else if wait.noRetry}
-          <span class="sep">·</span><span class="crumb-note" data-wait-no-retry
-            >{wait.noRetry}</span
-          >
-        {/if}
       {:else if row.mailbox === "snoozed" && row.snoozed_until}
         {#if due}<span class="sep">·</span>{/if}
         <span class="crumb-state"

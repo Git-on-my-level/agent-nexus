@@ -12,6 +12,9 @@ func (h api) human(x Human, w WorkspaceID, r *http.Request) (any, error) {
 	ctx := r.Context()
 	id := ThreadID(r.PathValue("id"))
 	ws := []WorkspaceID{w}
+	if r.Pattern == "GET /v2/{workspace}/dashboards/{slug}" {
+		return dashboardRequest(h.ForHuman(x.ID, ws), r)
+	}
 	if r.Pattern == "POST /account/inbox" {
 		ws = x.Workspaces
 	} else if !strings.Contains(r.Pattern, "/inbox/threads") {

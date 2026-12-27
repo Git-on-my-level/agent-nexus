@@ -1,5 +1,0 @@
-{
-  "receiptRetentionDays": 30,
-  "autoRetryMaxAgeDays": 25,
-  "gcBatchSize": 128
-}

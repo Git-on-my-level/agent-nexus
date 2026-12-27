@@ -18,7 +18,6 @@
   } from "$lib/inboxThreadModel.js";
   import DecisionBanner from "./DecisionBanner.svelte";
   import DecisionBlock from "./DecisionBlock.svelte";
-  import DeliveryNotice from "./DeliveryNotice.svelte";
   import MessageItem from "./MessageItem.svelte";
   import SummaryFold from "./SummaryFold.svelte";
   import SystemEvent from "./SystemEvent.svelte";
@@ -144,9 +143,6 @@
           ? (detail?.thread?.subject ?? row.subject ?? "")
           : ""}
       />
-      {#if lastReplyId && entry.id === lastReplyId}
-        <DeliveryNotice {row} {now} />
-      {/if}
     {:else if entry.kind === "proposal"}
       <DecisionBlock
         {entry}
@@ -223,7 +219,6 @@
     />
   {/each}
 
-  {#if wakeFailed && !lastReplyId}<DeliveryNotice {row} {now} />{/if}
 
   {#if wait && wait.dot === "is-live" && !pending.length}
     <SystemEvent

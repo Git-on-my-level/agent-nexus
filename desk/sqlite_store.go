@@ -29,7 +29,12 @@ func Open(path string) (*SQLiteStore, error) {
 		return nil, err
 	}
 	params.Set("_txlock", "immediate")
-	params.Add("_pragma", "busy_timeout(5000)")
+	for _, pragma := range []string{
+		"busy_timeout(5000)", "foreign_keys(ON)", "cache_size(-32000)",
+		"temp_store(MEMORY)", "wal_autocheckpoint(1000)", "synchronous(NORMAL)",
+	} {
+		params.Add("_pragma", pragma)
+	}
 	db, err := sql.Open("sqlite", name+"?"+params.Encode())
 	if err != nil {
 		return nil, err
@@ -40,7 +45,7 @@ func Open(path string) (*SQLiteStore, error) {
 		return nil, err
 	}
 	s := &SQLiteStore{db: db, changed: make(chan struct{})}
-	if err := s.write(context.Background(), migrateTurns); err != nil {
+	if err := s.write(context.Background(), migrateCounts); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -182,6 +187,9 @@ func save(tx *sql.Tx, before Thread, e Event) (Thread, error) {
 		err = checked(tx.Exec("UPDATE desk_threads SET version=?,turn=?,closed_at=?,snoozed_until=?,last_activity_at=?,last=? WHERE workspace_id=? AND thread_id=? AND version=?", n, t.Turn, stamp(t.ClosedAt), stamp(t.SnoozedUntil), e.At.UnixNano(), pack(t.Last), w, id, n-1))
 	}
 	if err != nil {
+		return t, err
+	}
+	if err = updateCounts(tx, before, t); err != nil {
 		return t, err
 	}
 	if _, err = tx.Exec("INSERT INTO desk_entries VALUES(?,?,?,?)", w, id, n, pack(t.Last)); err != nil {

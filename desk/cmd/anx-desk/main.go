@@ -17,6 +17,7 @@ func main() {
 	agent := flag.String("agent", "local", "bootstrap agent ID")
 	token := flag.String("bootstrap-token", os.Getenv("ANX_BOOTSTRAP_TOKEN"), "initial agent bearer token")
 	human := flag.String("human-token", os.Getenv("ANX_HUMAN_TOKEN"), "optional distinct local development human token")
+	ui := flag.String("ui", "", "optional built web UI directory")
 	flag.Parse()
 	w := desk.WorkspaceID(*workspace)
 	if w == "" || *human != "" && *human == *token {
@@ -33,6 +34,16 @@ func main() {
 		}
 	}
 	auth := desk.Bearer{Store: s, Human: desk.Human{ID: "local", Workspaces: []desk.WorkspaceID{w}}, HumanToken: *human}
-	server := http.Server{Addr: *addr, Handler: desk.Handler(s, auth), ReadTimeout: 15 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: time.Minute}
+	handler := desk.Handler(s, auth)
+	if *ui != "" {
+		mux := http.NewServeMux()
+		mux.Handle("/v2/", handler)
+		mux.Handle("/account/", handler)
+		files := http.FileServer(http.Dir(*ui))
+		mux.Handle("GET /{$}", files)
+		mux.Handle("GET /assets/", files)
+		handler = mux
+	}
+	server := http.Server{Addr: *addr, Handler: handler, ReadTimeout: 15 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: time.Minute}
 	log.Fatal(server.ListenAndServe())
 }

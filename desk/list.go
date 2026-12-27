@@ -38,25 +38,13 @@ func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, erro
 	}
 	defer tx.Rollback()
 	const bucket = `CASE WHEN closed_at IS NOT NULL THEN 'done' WHEN snoozed_until>? THEN 'snoozed' WHEN turn='needs_human' THEN 'inbox' ELSE 'waiting' END`
+	var workspaces []WorkspaceID
 	var keys []cursor
 	for _, w := range s.h.Workspaces {
 		if !s.allows(w) {
 			continue
 		}
-		// Count bounded ranges in covering indexes, including expired snoozes.
-		var done, snoozed, inbox, waiting int
-		err := tx.QueryRowContext(ctx, `SELECT
- (SELECT count(*) FROM desk_threads WHERE workspace_id=?1 AND closed_at IS NOT NULL),
- (SELECT count(*) FROM desk_threads WHERE workspace_id=?1 AND closed_at IS NULL AND snoozed_until>?2),
- (SELECT count(*) FROM desk_threads WHERE workspace_id=?1 AND closed_at IS NULL AND turn='needs_human' AND coalesce(snoozed_until,0)<=?2),
- (SELECT count(*) FROM desk_threads WHERE workspace_id=?1 AND closed_at IS NULL AND turn='needs_agent' AND coalesce(snoozed_until,0)<=?2)`, w, now).Scan(&done, &snoozed, &inbox, &waiting)
-		if err != nil {
-			return p, err
-		}
-		p.Counts["done"] += done
-		p.Counts["snoozed"] += snoozed
-		p.Counts["inbox"] += inbox
-		p.Counts["waiting"] += waiting
+		workspaces = append(workspaces, w)
 		query := "SELECT last_activity_at,thread_id FROM desk_threads t WHERE workspace_id=? "
 		args := []any{w}
 		if box != "all" {
@@ -83,6 +71,9 @@ func (s *scope) List(ctx context.Context, box Mailbox, after string) (Page, erro
 		if err = rows.Err(); err != nil {
 			return p, err
 		}
+	}
+	if err := addCounts(ctx, tx, workspaces, now, p.Counts); err != nil {
+		return p, err
 	}
 	// Merge only keys before reading the fifty selected summaries.
 	slices.SortFunc(keys, func(a, b cursor) int {

@@ -377,32 +377,7 @@
             rowKey={key}
             workspaceKey={row.workspaceKey}
           />{/if}
-        {#if offline}
-          <div class="composer-handoff" role="status">
-            <Icon name="alert" />
-            <p>
-              <b translate="no">{who.name}</b>’s bridge{whoHost
-                ? ` on ${whoHost}`
-                : ""} is offline. Replies queue until it reconnects.
-            </p>
-            {#if alt}
-              <button
-                class="btn btn-sm composer-choice"
-                type="button"
-                aria-label="Hand off to {altLabel}"
-                onclick={() => void actions.reroute(alt.id, key)}
-              >
-                <Icon name="handoff" />Hand off to {altWho.name}
-                {#if altClash && altWho.host}<HostTag
-                    host={altWho.host}
-                    display={alt.host_display}
-                    {peers}
-                    strong
-                  />{/if}
-              </button>
-            {/if}
-          </div>
-        {:else if checkIn && isOwnerOnly}
+        {#if checkIn && isOwnerOnly}
           <div class="composer-notice" role="status">
             <Icon name="clock" />
             <p>

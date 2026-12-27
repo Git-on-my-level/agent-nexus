@@ -1,16 +1,3 @@
-/**
- * Threaded Inbox HTTP client (`/inbox/threads*`, `/inbox/settings`).
- *
- * One client per workspace. `basePrefix` is "" in single-workspace mode (the
- * same-origin proxy routes by workspace headers) and `/ws/<org>/<workspace>`
- * in the hosted unified inbox, where the control plane proxies the call to
- * that workspace with a server-minted token. The UI components never build
- * URLs themselves, so the same components act on any workspace in place.
- *
- * Every mutation carries the caller's `request_key`; the store persists that
- * key before sending and reuses it on retry, so a resend is idempotent.
- */
-
 export class InboxApiError extends Error {
   /**
    * @param {string} message
@@ -173,9 +160,6 @@ export function createInboxThreadsClient(options = {}) {
     get(id, { signal } = {}) {
       return request("GET", thread(id), { signal });
     },
-    compose(body, { signal } = {}) {
-      return post("/inbox/threads", body, signal);
-    },
     reply(id, body, { signal } = {}) {
       return post(thread(id, "/reply"), body, signal);
     },
@@ -190,32 +174,6 @@ export function createInboxThreadsClient(options = {}) {
     },
     snooze(id, body, { signal } = {}) {
       return post(thread(id, "/snooze"), body, signal);
-    },
-    read(id, body, { signal } = {}) {
-      return post(thread(id, "/read"), body, signal);
-    },
-    reroute(id, body, { signal } = {}) {
-      return post(thread(id, "/reroute"), body, signal);
-    },
-    fork(id, body, { signal } = {}) {
-      return post(thread(id, "/fork"), body, signal);
-    },
-    /** Make an answered ask a standing ruling (`POST /rulings`, human only). */
-    createStandingRuling(body, { signal } = {}) {
-      return post("/rulings", body, signal);
-    },
-    /**
-     * Active standing rulings, newest first (`GET /rulings`, one page of at
-     * most 200). `after` continues from a previous page's `next_cursor`.
-     */
-    listStandingRulings({ signal, after } = {}) {
-      return request("GET", "/rulings", { query: { after }, signal });
-    },
-    getSettings({ signal } = {}) {
-      return request("GET", "/inbox/settings", { signal });
-    },
-    putSettings(body, { signal } = {}) {
-      return request("PUT", "/inbox/settings", { body, signal });
     },
   };
 }

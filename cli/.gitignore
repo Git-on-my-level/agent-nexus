@@ -1,6 +1,0 @@
-# Local build outputs
-/anx
-/anx-scenario
-
-.tmp/
-.secrets/

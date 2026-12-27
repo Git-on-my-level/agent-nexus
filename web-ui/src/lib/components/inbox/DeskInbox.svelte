@@ -15,8 +15,18 @@
   import DeskRecipients from "./DeskRecipients.svelte";
   import InboxMenus from "./InboxMenus.svelte";
 
-  let { host } = $props();
-  const session = untrack(() => createAttentionHost(host));
+  import ShortcutsPopover from "./ShortcutsPopover.svelte";
+  let { host = {}, session: supplied } = $props();
+  let shortcuts = $state(false);
+  function keydown(e) {
+    if (e.key === "Escape") {
+      shortcuts = false;
+      closeMenu(true);
+    } else if (e.key === "?" && !e.target.matches?.("input, textarea, [contenteditable]")) {
+      shortcuts = !shortcuts;
+    }
+  }
+  const session = untrack(() => supplied ?? createAttentionHost(host));
   const { store } = session;
   const ui = $state({ mobile: false, menu: null, decisionVisible: true });
   let now = $state(Date.now());
@@ -32,7 +42,7 @@
     ownerOnly: true,
     onCorrectAnswer: session.onCorrectAnswer ?? (() => reader?.focusAnswer()),
     ui,
-    me: { name: "You", initials: "Y" },
+    me: session.me ?? { name: "You", initials: "Y" },
     AgentPicker: DeskRecipients,
     HandoffPicker: DeskRecipients,
     openMenu(kind, anchor, data = {}) {
@@ -77,10 +87,14 @@
       media?.removeEventListener("change", sync);
       window.removeEventListener("online", recover);
       store.actions.flush();
-      store.dispose();
+      if (!supplied) store.dispose();
     };
   });
 </script>
+<svelte:window onkeydown={keydown} />
+{#if shortcuts}
+  <ShortcutsPopover canCompose={false} onClose={() => (shortcuts = false)} />
+{/if}
 
 <div
   class="nx"

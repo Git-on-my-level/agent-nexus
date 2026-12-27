@@ -3,35 +3,11 @@ export {
   reviewDeadlineMillis,
   reviewDeadlineNanos,
 } from "./visualReportReview.js";
-import { validateSeriesBinding } from "./seriesReports.js";
 import { validateReportLayout } from "./visualReportLayout.js";
 import { validateReportChart } from "./visualReportCharts.js";
-import {
-  LIVE_QUERY_TYPES,
-  LIVE_REPORT_TYPES,
-  isLivePanel,
-  validateLiveQuery,
-} from "./liveReports.js";
-
-// A presentation-only format carried in existing core document revisions.
 // Never interpret report strings as markup, code, component names, or fetch URLs.
 const VISUAL_REPORT_KIND = "anx.visual-report";
 const VISUAL_REPORT_VERSION = 1;
-export const VISUAL_REPORT_TYPES = Object.freeze([
-  "explanation",
-  "evidence-table",
-  "milestone-timeline",
-  "dependency-diagram",
-  "metric-chart",
-  "artifact-preview",
-  "chart",
-  "metric-strip",
-  "metric",
-  "table",
-  "callout",
-  "comparison",
-  ...LIVE_REPORT_TYPES,
-]);
 export const VISUAL_REPORT_LIMITS = Object.freeze({
   bytes: 128 * 1024,
   projects: 16,
@@ -134,17 +110,6 @@ export function safeReportUrl(value) {
 /** Freshness describes observation age, never completion, availability, or health. */
 export function getPanelFreshness(panel, now = Date.now()) {
   if (!isRecord(panel)) return "unknown";
-  if (panel.source) {
-    if (panel.seriesFallback) return "stale";
-    if (panel.freshness !== "current") return panel.freshness ?? "unavailable";
-    const interval =
-      panel.seriesObservation?.provenance?.expected_interval_seconds;
-    const deadline = panel.seriesObservation?.fresh_until
-      ? Date.parse(panel.seriesObservation.fresh_until)
-      : Date.parse(panel.observed_at) + interval * 2000;
-    return interval && now > deadline ? "stale" : "current";
-  }
-  if (isLivePanel(panel) && !panel.live) return "unavailable";
   if (panel.freshness === "unavailable") return "unavailable";
   if (!FRESHNESS.includes(panel.freshness) || panel.freshness === "unknown")
     return "unknown";
@@ -190,7 +155,7 @@ const ctxTypes = [
 ];
 const snapshotTypes = [...ctxTypes, "callout", "explanation", "comparison"];
 
-function validateReport(report, snapshot) {
+function validateReport(report) {
   const errors = [];
   const add = (path, message) => {
     if (errors.length < VISUAL_REPORT_LIMITS.errors)
@@ -400,7 +365,7 @@ function validateReport(report, snapshot) {
     enumeration(
       panel.type,
       `${path}.type`,
-      snapshot ? snapshotTypes : VISUAL_REPORT_TYPES,
+      snapshotTypes,
     );
     enumeration(panel.provenance, `${path}.provenance`, PROVENANCE);
     enumeration(panel.freshness, `${path}.freshness`, FRESHNESS);
@@ -422,7 +387,6 @@ function validateReport(report, snapshot) {
     const { source, fallback, data } = panel;
     const empty = isRecord(data) && !Object.keys(data).length;
     if (source !== undefined) {
-      if (snapshot || source?.ctx !== undefined) {
         const field = `${path}.source.ctx`;
         if (!ctxTypes.includes(panel.type)) add(field, "requires a data panel");
         if (
@@ -441,17 +405,10 @@ function validateReport(report, snapshot) {
         }
         if (!empty)
           add(`${path}.data`, "bound panels use an empty data object");
-      } else {
-        for (const error of validateSeriesBinding(panel))
-          add(`${path}.source`, error);
-        if (panel.type === "live-timeline") return;
-      }
-    } else if (!(snapshot && fallback !== undefined && empty)) {
+    } else if (!(fallback !== undefined && empty)) {
       panelData(panel, path, panelSources, data);
     }
     if (fallback === undefined) return;
-    if (!snapshot && source === undefined)
-      return add(`${path}.fallback`, "requires a source");
     if (!record(fallback, `${path}.fallback`, ["as_of", "data"])) return;
     timestamp(fallback.as_of, `${path}.fallback.as_of`);
     panelData(panel, `${path}.fallback`, panelSources, fallback.data);
@@ -459,17 +416,6 @@ function validateReport(report, snapshot) {
 
   function panelData(panel, path, panelSources, data) {
     const dataPath = `${path}.data`;
-    if (LIVE_QUERY_TYPES.includes(panel.type)) {
-      for (const error of validateLiveQuery(panel.type, data))
-        add(dataPath, error);
-      return;
-    }
-    if (panel.type === "live-timeline") {
-      // Reached only when the panel has no `source`; a bound one is validated
-      // as a series binding above.
-      add(`${path}.source`, "live-timeline requires a series source");
-      return;
-    }
     switch (panel.type) {
       case "metric":
         if (record(data, dataPath, ["value"], ["unit"])) {
@@ -629,72 +575,6 @@ function validateReport(report, snapshot) {
         );
         break;
       }
-      case "milestone-timeline":
-        if (!record(data, dataPath, ["items"])) break;
-        array(
-          data.items,
-          `${dataPath}.items`,
-          VISUAL_REPORT_LIMITS.milestones,
-        ).forEach((item, itemIndex) => {
-          const itemPath = `${dataPath}.items[${itemIndex}]`;
-          if (
-            !record(item, itemPath, [
-              "label",
-              "date",
-              "status",
-              "detail",
-              "source_ids",
-            ])
-          )
-            return;
-          string(item.label, `${itemPath}.label`);
-          timestamp(item.date, `${itemPath}.date`, true);
-          enumeration(item.status, `${itemPath}.status`, STATUS);
-          string(item.detail, `${itemPath}.detail`, VISUAL_REPORT_LIMITS.cell);
-          references(item.source_ids, `${itemPath}.source_ids`, panelSources);
-        });
-        break;
-      case "dependency-diagram": {
-        if (!record(data, dataPath, ["nodes", "edges"])) break;
-        const nodes = array(
-          data.nodes,
-          `${dataPath}.nodes`,
-          VISUAL_REPORT_LIMITS.nodes,
-        );
-        const nodeIds = unique(nodes, `${dataPath}.nodes`);
-        nodes.forEach((node, nodeIndex) => {
-          const nodePath = `${dataPath}.nodes[${nodeIndex}]`;
-          if (!record(node, nodePath, ["id", "label", "status"])) return;
-          string(node.label, `${nodePath}.label`);
-          enumeration(node.status, `${nodePath}.status`, STATUS);
-        });
-        const edgeIds = new Set();
-        array(
-          data.edges,
-          `${dataPath}.edges`,
-          VISUAL_REPORT_LIMITS.edges,
-        ).forEach((edge, edgeIndex) => {
-          const edgePath = `${dataPath}.edges[${edgeIndex}]`;
-          if (!record(edge, edgePath, ["from", "to", "label"])) return;
-          const validFrom = identifier(edge.from, `${edgePath}.from`);
-          const validTo = identifier(edge.to, `${edgePath}.to`);
-          if (!validFrom || !validTo) return;
-          if (!nodeIds.has(edge.from) || !nodeIds.has(edge.to))
-            add(edgePath, "references a missing node");
-          if (edge.from === edge.to)
-            add(edgePath, "must connect distinct nodes");
-          const id = `${edge.from}/${edge.to}`;
-          if (edgeIds.has(id)) add(edgePath, "must be unique");
-          edgeIds.add(id);
-          string(
-            edge.label,
-            `${edgePath}.label`,
-            VISUAL_REPORT_LIMITS.title,
-            true,
-          );
-        });
-        break;
-      }
       case "metric-chart":
         if (
           !record(data, dataPath, ["unit", "label", "points", "illustrative"])
@@ -727,39 +607,17 @@ function validateReport(report, snapshot) {
             );
         });
         break;
-      case "artifact-preview":
-        if (
-          !record(data, dataPath, ["label", "media_type", "excerpt"], ["url"])
-        )
-          break;
-        string(data.label, `${dataPath}.label`);
-        enumeration(data.media_type, `${dataPath}.media_type`, [
-          "text/plain",
-          "text/markdown",
-          "application/json",
-        ]);
-        string(data.excerpt, `${dataPath}.excerpt`, VISUAL_REPORT_LIMITS.text);
-        if (Object.hasOwn(data, "url")) url(data.url, `${dataPath}.url`);
-        break;
     }
   }
   return errors;
 }
 
-/**
- * Parse raw document text, with no fences, scripts, HTML, or remote dependencies.
- * A recognized but invalid report must retain an inspectable text fallback.
- */
-export function parseVisualReport(content) {
-  return parseReport(content, false);
-}
-
 export function validateSnapshotReport(input) {
-  const result = parseReport(visualReportContentText(input), true);
+  const result = parseReport(visualReportContentText(input));
   return { ...result, valid: result.report !== null };
 }
 
-function parseReport(content, snapshot) {
+function parseReport(content) {
   const unrecognized = { recognized: false, report: null, errors: [] };
   if (typeof content !== "string") return unrecognized;
   const looksLikeReport =
@@ -795,7 +653,7 @@ function parseReport(content, snapshot) {
     return unrecognized;
   let errors;
   try {
-    errors = validateReport(report, snapshot);
+    errors = validateReport(report);
   } catch {
     // Malformed data must never interrupt document navigation or leak payloads.
     errors = ["report: could not safely validate this report"];
