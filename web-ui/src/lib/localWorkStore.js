@@ -4,8 +4,8 @@ import { createMutationSendLocker as createLocker } from "./localWorkLocks.js";
 /** Device-only user work. IndexedDB is authoritative; a synchronous journal
  * closes the keystroke/tab-close gap and also serves as the fallback. One key
  * per record prevents unrelated tabs from overwriting each other's work. */
-const PREFIX = "anx:local-work:v1:";
-const DB_NAME = "anx-local-work-v1";
+const PREFIX = "anx:desk:work:";
+const DB_NAME = "anx-desk-work";
 let database;
 let operations = Promise.resolve();
 let lastWrite = 0;
@@ -106,7 +106,7 @@ export function rememberLocalWorkOwner(scope) {
 }
 const channel =
   typeof window !== "undefined" && window.BroadcastChannel
-    ? new window.BroadcastChannel("anx-local-work-v1")
+    ? new window.BroadcastChannel("anx-desk-work")
     : null;
 const epochKey = (principal) => `${PREFIX}principal:${principal}`;
 export function localWorkEpoch(scope) {
@@ -525,20 +525,6 @@ export function clearPrincipalLocalWork(
     if (localWorkPrincipal(entry.scope) === principal)
       uncheckpointed.delete(key);
   }
-  // Old Inbox drafts had no principal. The explicit privacy boundary clears
-  // those unattributed copies too; never assign them to the next reader.
-  try {
-    for (let i = localStorage.length - 1; i >= 0; i -= 1) {
-      const key = localStorage.key(i);
-      if (
-        key?.startsWith("anx.human-response.draft:") ||
-        key?.startsWith("anx:watch-builtin-pins:")
-      )
-        localStorage.removeItem(key);
-    }
-  } catch {
-    /* IndexedDB cleanup still runs below. */
-  }
   epochs.set(principal, epoch);
   try {
     localStorage.setItem(epochKey(principal), epoch);
@@ -578,4 +564,11 @@ export function clearPrincipalLocalWork(
       notify();
     }
   }).catch(() => {});
+}
+
+export async function clearInboxSessions() {
+  await operations;
+  const records = await transaction("readonly", store => store.getAll()).catch(() => []);
+  const scopes = new Set([...records, ...journalRecords()].map(r => r.scope).filter(Boolean));
+  await Promise.all(Array.from(scopes, scope => clearPrincipalLocalWork(scope)));
 }

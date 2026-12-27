@@ -1,5 +1,11 @@
-import { seriesRangeSeconds } from "./seriesReports.js";
-import { LIVE_REPORT_TYPES } from "./liveReports.js";
+const DURATION = /^([1-9][0-9]{0,5})(s|m|h|d)$/;
+const RANGE_UNITS = { s: 1, m: 60, h: 3600, d: 86400 };
+export function durationSeconds(value) {
+  const match = typeof value === "string" && value.match(DURATION);
+  if (!match) return null;
+  const seconds = Number(match[1]) * RANGE_UNITS[match[2]];
+  return seconds > 3650 * 86400 ? null : seconds;
+}
 
 const RFC3339 =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:Z|([+-])(\d{2}):(\d{2}))$/;
@@ -76,7 +82,7 @@ export function reviewDeadlineNanos(value, writtenNanos) {
     return rfc3339Nanos(`${value}T00:00:00Z`);
   const instant = rfc3339Nanos(value);
   if (instant !== null) return instant;
-  const seconds = seriesRangeSeconds(value);
+  const seconds = durationSeconds(value);
   if (seconds === null || writtenNanos === null || writtenNanos === undefined)
     return null;
   return writtenNanos + BigInt(seconds) * 1000000000n;
@@ -94,7 +100,7 @@ export function reviewDeadlineMillis(value, authoredAt) {
 export function reviewDeadline(panel, path, generatedAt, timestamp, add) {
   if (Object.hasOwn(panel, "authored_at"))
     timestamp(panel.authored_at, `${path}.authored_at`);
-  const live = LIVE_REPORT_TYPES.includes(panel.type) || panel.source;
+  const live = panel.source;
   if (!Object.hasOwn(panel, "review_by")) {
     if (!live && panel.authored_at !== undefined && panel.authored_at !== null)
       add(

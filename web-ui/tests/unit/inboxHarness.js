@@ -2,10 +2,6 @@
  * A real InboxThreadsStore over an in-memory client, plus the context value
  * the Inbox components read, for rendering one Inbox piece in isolation.
  */
-import AgentPicker from "../../src/lib/components/inbox/AgentPicker.svelte";
-import LoopFactsCard from "../../src/lib/components/inbox/LoopFactsCard.svelte";
-import HandoffPicker from "../../src/lib/components/inbox/HandoffPicker.svelte";
-import { draftFromTimeline } from "$lib/promoteRuling.js";
 import { vi } from "vitest";
 
 import { INBOX_CONTEXT_KEY } from "../../src/lib/components/inbox/inboxContext.js";
@@ -58,10 +54,6 @@ export function inboxHarness({ agents = [], defaultRecipient = "" } = {}) {
     [
       INBOX_CONTEXT_KEY,
       {
-        AgentPicker,
-        LoopFactsCard,
-        HandoffPicker,
-        draftFromTimeline,
         durableDraft: () => ({}),
         store,
         actions,

@@ -1,13 +1,39 @@
 <script>
   import { metricChartData, snapshotStatus } from "$lib/reportSources.js";
-  import { metricValue } from "$lib/unavailableValue.js";
+  import { isUnavailableValue, metricValue } from "$lib/unavailableValue.js";
   import UnavailableValue from "../UnavailableValue.svelte";
   import ReportChart from "./ReportChart.svelte";
   import ReportDetails from "./ReportDetails.svelte";
 
   let { panel, now = Date.now(), sources = [] } = $props();
-  let data = $derived(panel.data ?? {});
+  function hasData(type, data) {
+    if (!data) return false;
+    switch (type) {
+      case "metric":
+        return !isUnavailableValue(data.value);
+      case "table":
+      case "evidence-table":
+        return data.columns?.length && data.rows?.length;
+      case "chart":
+        return data.option?.series?.length;
+      case "metric-chart":
+        return data.points?.length;
+      case "comparison":
+      case "metric-strip":
+        return data.items?.length;
+      default:
+        return data.text?.trim();
+    }
+  }
+
   let status = $derived(snapshotStatus(panel, now, sources));
+  let fallback = $derived(
+    (status.stale || status.unavailable || !hasData(panel.type, panel.data)) &&
+      hasData(panel.type, panel.fallback?.data)
+      ? panel.fallback
+      : null,
+  );
+  let data = $derived(fallback?.data ?? panel.data ?? {});
 </script>
 
 <article
@@ -21,8 +47,13 @@
     class:warning={status.stale || status.unavailable}
   >
     {status.text}
+    {#if fallback}
+      <span class="rounded bg-sunken px-2 py-0.5 text-secondary"
+        >Fallback snapshot{fallback.as_of ? ` · ${fallback.as_of}` : ""}</span
+      >
+    {/if}
   </p>
-  {#if status.unavailable}
+  {#if status.unavailable && !fallback}
     {#if panel.message}<p>{panel.message}</p>{/if}
   {:else if panel.type === "metric"}
     {@const metric = metricValue(data.value, { unit: data.unit })}
@@ -57,7 +88,7 @@
   {:else if panel.type === "explanation" && data.text}
     <p class="whitespace-pre-wrap">{data.text}</p>
   {:else if (panel.type === "callout" && data.text) || (["metric-strip", "comparison"].includes(panel.type) && data.items?.length)}
-    <ReportDetails {panel} />
+    <ReportDetails panel={{ ...panel, data }} />
   {:else}
     <p>No data available</p>
   {/if}

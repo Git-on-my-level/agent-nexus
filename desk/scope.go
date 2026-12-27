@@ -66,7 +66,8 @@ func (s *scope) Count(ctx context.Context, id AgentID) (n int, err error) {
 	if !s.agent() {
 		return 0, Forbidden
 	}
-	err = s.db.QueryRowContext(ctx, "SELECT count(*) FROM desk_threads t JOIN desk_asks USING(workspace_id,thread_id) WHERE t.workspace_id=? AND t.agent_id=? AND closed_at IS NULL AND tell=0 AND NOT EXISTS(SELECT 1 FROM desk_answers a WHERE a.workspace_id=t.workspace_id AND a.thread_id=t.thread_id)", s.w, id).Scan(&n)
+	err = s.db.QueryRowContext(ctx, `SELECT coalesce((SELECT n FROM desk_counts
+		WHERE workspace_id=? AND agent_id=? AND bucket='unanswered' AND node=0),0)`, s.w, id).Scan(&n)
 	return
 }
 

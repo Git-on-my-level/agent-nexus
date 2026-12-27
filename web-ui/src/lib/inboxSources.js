@@ -19,7 +19,7 @@ export function singleWorkspaceSource({
   return {
     unified: false,
     workspaces: [
-      { key, label, hue: 1, organizationSlug, workspaceSlug, client, scope },
+      { key, label, deskEnabled: true, hue: 1, organizationSlug, workspaceSlug, client, scope },
     ],
     async listThreads({ mailbox, q, filter, signal }) {
       const body = await client.list({

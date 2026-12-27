@@ -22,7 +22,10 @@ func TestConcurrentHandles(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer drain.Close()
-	for pragma, want := range map[string]string{"foreign_keys": "1", "busy_timeout": "5000", "journal_mode": "wal"} {
+	for pragma, want := range map[string]string{
+		"foreign_keys": "1", "busy_timeout": "5000", "journal_mode": "wal",
+		"cache_size": "-32000", "temp_store": "2", "wal_autocheckpoint": "1000", "synchronous": "2",
+	} {
 		var got string
 		if err := drain.db.QueryRow("PRAGMA " + pragma).Scan(&got); err != nil || got != want {
 			t.Fatalf("%s = %q, want %q: %v", pragma, got, want, err)
@@ -71,6 +74,30 @@ func TestConcurrentHandles(t *testing.T) {
 			t.Fatalf("decide %d: %v", i, err)
 		}
 	}
+	wg.Wait()
+	// Both handles submit the same requests concurrently.
+	for _, store := range []*SQLiteStore{writer, drain} {
+		for i := range 20 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				q := Ask{Key: fmt.Sprintf("burst-%d", i), Title: "Ready?"}
+				r, err := store.In("w").Create(ctx, "a", q, false)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if i%2 == 0 {
+					h := store.ForHuman("h", []WorkspaceID{"w"})
+					if _, err := h.Apply(ctx, r.ID, Event{Kind: "decide", Body: "Yes", RequestKey: "k"}); err != nil {
+						t.Error(err)
+					}
+				}
+			}()
+		}
+	}
+	wg.Wait()
+	checkCounts(t, drain)
 }
 
 func TestHumanRequestScope(t *testing.T) {

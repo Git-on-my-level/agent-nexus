@@ -99,6 +99,9 @@ func TestHTTP(t *testing.T) {
 	}
 	call("a", "PUT", dash, `{"generation":99,"report":`+report+"}", 409)
 	call("a", "PUT", dash, `{"generation":101,"report":`+strings.Replace(report, "Watch", strings.Repeat("a", 128<<10), 1)+"}", 400)
+	call("h", "GET", dash, "", 200)
+	call("h", "GET", "/v2/outside/dashboards/main", "", 403)
+	call("h", "PUT", dash, "{}", 403)
 	var n, g int
 	if err := s.db.QueryRow("SELECT count(*),max(generation) FROM desk_dashboards WHERE workspace_id='w'").Scan(&n, &g); err != nil || n != 1 || g != 100 {
 		t.Fatal(n, g, err)

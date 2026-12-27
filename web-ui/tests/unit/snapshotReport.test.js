@@ -3,6 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, expect, it, vi } from "vitest";
+import DataPanel from "../../src/lib/components/reports/DataPanel.svelte";
 import SnapshotReport from "../../src/lib/components/reports/SnapshotReport.svelte";
 
 vi.mock("../../src/lib/components/reports/reportChartRenderer.js", () => ({
@@ -134,28 +135,49 @@ it("renders placed and remaining panels without reading the workspace", async ()
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("uses an injected resolver even when only the resolver changes", async () => {
-  const { default: VisualReport } =
-    await import("../../src/lib/components/reports/VisualReport.svelte");
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  const report = {
-    title: "Notes",
-    projects: [],
-    sources: [],
-    panels: [
-      panel("explanation", { text: "See card:release" }, { source_ids: [] }),
-    ],
-  };
-  const first = vi.fn().mockResolvedValue({ items: [] });
-  const second = vi.fn().mockResolvedValue({ items: [] });
-  const { rerender } = render(VisualReport, {
-    report,
-    previewObservations: [],
-    refResolver: first,
+it("prefers a live zero and switches to the snapshot when stale", async () => {
+  const metric = panel(
+    "metric",
+    { value: 0, unit: "USD" },
+    {
+      fallback: { data: { value: 42, unit: "USD" } },
+    },
+  );
+  const view = render(DataPanel, { panel: metric });
+  expect(view.getByText("0 USD")).toBeTruthy();
+  expect(view.queryByText(/Fallback snapshot/)).toBeNull();
+  await view.rerender({ panel: { ...metric, stale: true } });
+  expect(view.getByText("42 USD")).toBeTruthy();
+  expect(view.getByText("Fallback snapshot")).toBeTruthy();
+  expect(view.queryByText("0 USD")).toBeNull();
+});
+
+it("renders a dated fallback in an empty table", () => {
+  const as_of = "2026-01-01T12:00:00Z";
+  const data = { columns: ["City"], rows: [["Paris"]] };
+  const view = render(DataPanel, {
+    panel: panel(
+      "table",
+      { columns: ["City"], rows: [] },
+      { fallback: { as_of, data } },
+    ),
   });
-  expect(first).toHaveBeenCalledWith(["card:release"]);
-  await rerender({ refResolver: second });
-  expect(second).toHaveBeenCalledWith(["card:release"]);
-  expect(fetch).not.toHaveBeenCalled();
+  expect(view.getByRole("cell", { name: "Paris" })).toBeTruthy();
+  expect(view.getByText(`Fallback snapshot · ${as_of}`)).toBeTruthy();
+});
+
+it("passes missing live data through to fallback details", () => {
+  const view = render(DataPanel, {
+    panel: panel("callout", undefined, {
+      unavailable: true,
+      fallback: { data: { text: "Last reading", tone: "info" } },
+    }),
+  });
+  expect(view.getByText("Last reading")).toBeTruthy();
+});
+
+it("keeps the empty state without a fallback", () => {
+  const view = render(DataPanel, { panel: panel("table", {}) });
+  expect(view.getByText("No data available")).toBeTruthy();
+  expect(view.queryByText(/Fallback snapshot/)).toBeNull();
 });

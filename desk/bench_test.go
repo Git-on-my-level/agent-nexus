@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
-func BenchmarkInboxList20k(b *testing.B) {
+func BenchmarkInboxList20k(b *testing.B)     { benchmark20k(b, false) }
+func BenchmarkMailboxCounts20k(b *testing.B) { benchmark20k(b, true) }
+
+func benchmark20k(b *testing.B, countsOnly bool) {
 	s := setup(b)
 	ctx := context.Background()
 	var ws []WorkspaceID
@@ -37,6 +40,23 @@ func BenchmarkInboxList20k(b *testing.B) {
 	b.ResetTimer()
 	for i := range b.N {
 		start := time.Now()
+		if countsOnly {
+			counts := map[Mailbox]int{}
+			tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+			if err != nil {
+				b.Fatal(err)
+			}
+			if err := addCounts(ctx, tx, ws, start.UnixNano(), counts); err != nil {
+				tx.Rollback()
+				b.Fatal(err)
+			}
+			err = tx.Rollback()
+			times[i] = time.Since(start)
+			if err != nil || counts["inbox"] != 20000 {
+				b.Fatal(err, counts)
+			}
+			continue
+		}
 		p, err := s.ForHuman("h", ws).List(ctx, "inbox", "")
 		times[i] = time.Since(start)
 		if err != nil || len(p.Threads) != 50 || p.Counts["inbox"] != 20000 {

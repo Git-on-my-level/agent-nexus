@@ -15,10 +15,27 @@
   import DeskRecipients from "./DeskRecipients.svelte";
   import InboxMenus from "./InboxMenus.svelte";
 
-  let { host } = $props();
-  const session = untrack(() => createAttentionHost(host));
+  import ShortcutsPopover from "./ShortcutsPopover.svelte";
+  let { host = {}, session: supplied } = $props();
+  const session = untrack(() => supplied ?? createAttentionHost(host));
   const { store } = session;
-  const ui = $state({ mobile: false, menu: null, decisionVisible: true });
+  const ui = $state({
+    mobile: false,
+    menu: null,
+    decisionVisible: true,
+    shortcuts: false,
+  });
+  function keydown(e) {
+    if (e.key === "Escape") {
+      ui.shortcuts = false;
+      closeMenu(true);
+    } else if (
+      e.key === "?" &&
+      !e.target.matches?.("input, textarea, select, [contenteditable]")
+    ) {
+      ui.shortcuts = !ui.shortcuts;
+    }
+  }
   let now = $state(Date.now());
   let warning = $state("");
   function closeMenu(restore) {
@@ -32,7 +49,7 @@
     ownerOnly: true,
     onCorrectAnswer: session.onCorrectAnswer ?? (() => reader?.focusAnswer()),
     ui,
-    me: { name: "You", initials: "Y" },
+    me: session.me ?? { name: "You", initials: "Y" },
     AgentPicker: DeskRecipients,
     HandoffPicker: DeskRecipients,
     openMenu(kind, anchor, data = {}) {
@@ -77,10 +94,14 @@
       media?.removeEventListener("change", sync);
       window.removeEventListener("online", recover);
       store.actions.flush();
-      store.dispose();
+      if (!supplied) store.dispose();
     };
   });
 </script>
+<svelte:window onkeydown={keydown} />
+{#if ui.shortcuts}
+  <ShortcutsPopover canCompose={false} onClose={() => (ui.shortcuts = false)} />
+{/if}
 
 <div
   class="nx"
@@ -106,12 +127,49 @@
         {store.countFor(box) || ""}
       </button>
     {/each}
+    {#if store.workspaces?.length > 1}
+      <div class="rail-group" role="group" aria-label="Workspaces">
+        <button
+          type="button"
+          class="rail-item"
+          aria-pressed={store.scope === "all"}
+          onclick={() => {
+            store.railOpen = false;
+            store.setScope?.("all");
+          }}
+        >
+          All workspaces
+        </button>
+        {#each store.workspaces as ws (ws.key)}
+          <button
+            type="button"
+            class="rail-item"
+            aria-pressed={store.scope === ws.key}
+            onclick={() => {
+              store.railOpen = false;
+              store.setScope?.(ws.key);
+            }}
+          >
+            {ws.label || ws.key}
+          </button>
+        {/each}
+      </div>
+    {/if}
     {#each host.navItems ?? [] as item (item.href)}
       {@const href =
         externalLink(item.href) ??
         (/^\/(?![/\\])/.test(item.href) ? item.href : null)}
-      {#if href}<a {href}>{item.label}</a>{/if}
+      {#if href}<a class="rail-link" {href}>{item.label}</a>{/if}
     {/each}
+    {#if typeof host.signOut === "function"}
+      <button
+        type="button"
+        class="rail-item rail-signout"
+        onclick={() => host.signOut()}
+      >
+        Sign out
+      </button>
+    {/if}
     {@render host.rail?.()}
   </nav>
   <div class="nx-list-col"><ThreadList {now} canCompose={false} /></div>

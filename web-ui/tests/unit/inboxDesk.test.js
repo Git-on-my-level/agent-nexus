@@ -301,11 +301,11 @@ function unifiedInbox({
     },
   });
   const roster = vi.spyOn(store, "ensureAllAgents");
-  const view = render(InboxShell, { store, links: { watch: "/watch" } });
+  const view = render(InboxShell, { store, links: {} });
   return { view, store, roster };
 }
 
-it("composes only in the eligible workspace and keeps Desk replies with the owner", async () => {
+it("keeps Desk replies with the owner", async () => {
   const { view, store, roster } = unifiedInbox();
   const input = await view.findByRole("textbox", { name: "Answer" });
   expect(input.placeholder).toBe("Answer this ask…");
@@ -317,30 +317,10 @@ it("composes only in the eligible workspace and keeps Desk replies with the owne
   await fireEvent.click(view.getByText("Correct answer"));
   expect(document.activeElement).toBe(input);
   await fireEvent.click(view.getByRole("button", { name: "More actions" }));
-  expect(view.getByText("Mark as unread")).toBeTruthy();
+  expect(view.queryByText("Mark as unread")).toBeNull();
   expect(view.queryByText("Split off thread")).toBeNull();
   await fireEvent.keyDown(window, { key: "Escape" });
 
-  store.scope = "desk";
-  store.drafts.__compose = {
-    workspaceKey: "desk",
-    toActorId: "agent-a",
-    body: "Draft",
-  };
-  await fireEvent.click(view.getByText("New thread"));
-  const select = view.getByLabelText("Workspace");
-  expect(Array.from(select.options, (opt) => opt.value)).toEqual(["", "other"]);
-  expect(select.value).toBe("other");
-  expect(view.getByLabelText("Message").value).toBe("Draft");
-  expect(store.drafts.__compose.toActorId).not.toBe("agent-a");
-  expect(roster).not.toHaveBeenCalledWith("desk");
-  await fireEvent.click(view.getByText("Cancel"));
-  await store.select("other|2");
-  await waitFor(() =>
-    expect(view.container.querySelector(".composer-to").disabled).toBe(false),
-  );
-  await fireEvent.click(view.getByRole("button", { name: "More actions" }));
-  expect(view.getByText("Split off thread")).toBeTruthy();
 });
 
 it("keeps preset Desk choices separate from replies and focuses them for correction", async () => {
@@ -366,4 +346,32 @@ it("hides every new-thread control and ignores C in an all-Desk unified inbox", 
   await fireEvent.keyDown(window, { key: "?" });
   expect(view.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
   expect(view.queryByText("New thread")).toBeNull();
+});
+
+it("renders rail nav links, workspace scope switcher, sign-out, and header shortcuts toggle", async () => {
+  const { store } = unifiedInbox({ allDesk: true });
+  cleanup();
+  const signOut = vi.fn();
+  const view = render(InboxShell, {
+    store,
+    links: {
+      more: [
+        { label: "Dashboards", href: "/hosted/dashboards" },
+        { label: "Account settings", href: "/hosted/settings" },
+      ],
+      signOut,
+    },
+  });
+  await view.findByRole("textbox", { name: "Answer" });
+  expect(view.getByRole("link", { name: "Dashboards" }).getAttribute("href")).toBe(
+    "/hosted/dashboards",
+  );
+  expect(view.getByRole("link", { name: "Account settings" }).getAttribute("href")).toBe(
+    "/hosted/settings",
+  );
+  expect(view.getByRole("group", { name: "Workspaces" })).toBeTruthy();
+  await fireEvent.click(view.getByRole("button", { name: "Sign out" }));
+  expect(signOut).toHaveBeenCalledOnce();
+  await fireEvent.click(view.getByRole("button", { name: /Keyboard shortcuts/i }));
+  expect(view.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
 });

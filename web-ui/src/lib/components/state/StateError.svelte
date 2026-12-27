@@ -1,5 +1,5 @@
 <script>
-  import { env } from "$env/dynamic/public";
+
 
   import Button from "$lib/components/Button.svelte";
   import { describeError } from "$lib/errorCopy.js";
@@ -14,14 +14,14 @@
     onretry,
     retrying = false,
     retryLabel = "Retry",
-    supportHint = false,
+    supportHint = false, supportUrl = "",
     class: className = "",
   } = $props();
 
   let described = $derived(describeError(message));
 
-  const supportHref = resolveHostedSupportUrl(env.PUBLIC_ANX_SUPPORT_URL);
-  const supportExternal = supportLinkOpensInNewTab(supportHref);
+  const supportHref = $derived(resolveHostedSupportUrl(supportUrl));
+  const supportExternal = $derived(supportLinkOpensInNewTab(supportHref));
 </script>
 
 <div role="alert" class="rounded-md bg-danger-soft px-4 py-3 {className}">

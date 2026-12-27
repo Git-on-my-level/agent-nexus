@@ -44,42 +44,6 @@ export function createInboxTransitions(store) {
           inverse: () => snooze(body.until ? null : before || null, key),
         };
       }
-      case "reroute": {
-        const from = row?.owner_agent;
-        const agent = store
-          .agentsFor(splitRowKey(key).workspaceKey)
-          .find((a) => a.id === body.to_actor_id) ?? { id: body.to_actor_id };
-        // Rerouting to the current owner retries delivery with a fresh wake.
-        if (from?.id && from.id === body.to_actor_id)
-          return {
-            send: (payload) => client.reroute(threadId, payload),
-            patch: {
-              mailbox: "waiting",
-              turn: "waiting_on_agent",
-              delivery: {
-                ...(row?.delivery ?? {}),
-                state: "delivered",
-                wake_status: "requested",
-                retryable: false,
-                stale_at: "",
-              },
-            },
-            pending: "Retrying delivery…",
-            done: `Retried delivery to ${agentName(from)}.`,
-            inverse: null,
-          };
-        return {
-          send: (payload) => client.reroute(threadId, payload),
-          patch: {
-            mailbox: "waiting",
-            owner_agent: agent,
-            turn: "waiting_on_agent",
-          },
-          pending: "Handing off…",
-          done: `Handed to ${agentName(agent)}${agent.host ? ` on ${agentHostLabel(agent)}` : ""}. Reply or pick and it goes straight there.`,
-          inverse: from?.id ? () => reroute(from.id, key) : null,
-        };
-      }
     }
   }
 
@@ -90,11 +54,6 @@ export function createInboxTransitions(store) {
     const from = store.rowByKey(key)?.mailbox;
     const to = detail.thread.mailbox;
     if (here && to !== store.mailbox) store.holdGhost(key, to);
-    if (action === "reroute" && store.toOverride[key] === job.override) {
-      const next = { ...store.toOverride };
-      delete next[key];
-      store.toOverride = next;
-    }
     store.patchCounts(key, from, to);
     store.applyMutation(key, detail);
     if (
@@ -240,7 +199,7 @@ export function createInboxTransitions(store) {
   }
 
   const isTransition = (action) =>
-    ["resolve", "reopen", "snooze", "reroute"].includes(action);
+    ["resolve", "reopen", "snooze"].includes(action);
   const replayable = (record) =>
     Number.isFinite(record.createdAt) &&
     store.now() >= record.createdAt &&
@@ -305,18 +264,11 @@ export function createInboxTransitions(store) {
   const reopen = (key = store.selectedKey) => submit(key, "reopen", {});
   const snooze = (until, key = store.selectedKey) =>
     submit(key, "snooze", { until: until || null });
-  const reroute = (toActorId, key = store.selectedKey) =>
-    submit(key, "reroute", { to_actor_id: toActorId, note: "" });
   function recover(ws, rec) {
     if (!isTransition(rec.action) || rec.workspaceKey !== ws.key) return null;
     const { request_key, ...input } = rec.body;
     if (!request_key) return null;
     return submit(rowKey(ws.key, rec.threadId), rec.action, input, rec);
   }
-  /** Retry delivery to the thread's current owner (Retry / Nudge). */
-  const retryDelivery = (key = store.selectedKey) => {
-    const owner = store.rowByKey(key)?.owner_agent?.id;
-    return owner ? reroute(owner, key) : null;
-  };
-  return { resolve, reopen, snooze, reroute, retryDelivery, recover };
+  return { resolve, reopen, snooze, recover };
 }
