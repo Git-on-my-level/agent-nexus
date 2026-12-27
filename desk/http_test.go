@@ -175,6 +175,18 @@ func TestHumanWebAnswers(t *testing.T) {
 		t.Fatal(stored, err)
 	}
 
+	for _, preset := range []struct{ key, fields string }{
+		{"options", `"options":[{"label":"Yes","value":"yes"},{"label":"No","value":"no"}]`},
+		{"recommendation", `"recommendation":"No"`},
+	} {
+		id := ask(fmt.Sprintf(`{"title":"Migrate?","idempotency_key":"%s",%s}`, preset.key, preset.fields))
+		thread := inbox + "/" + id
+		const question = `{"body":"Which database do you mean?","request_key":"clarify"}`
+		check(call("h", "POST", thread+"/reply", question, 200), `"kind":"message"`, `"body":"Which database do you mean?"`, `"status":"open"`, `"has_open_proposal":true`, `"mailbox":"inbox"`)
+		check(call("h", "POST", thread+"/decide", `{"response_text":"No","version":2,"request_key":"pick"}`, 200), `"status":"answered"`, `"chosen_text":"No"`, `"assurance":"direct"`)
+		checkEvents(id, "create", "reply", "decide")
+	}
+
 	for _, witnessed := range []bool{false, true} {
 		id := ask(fmt.Sprintf(`{"title":"Ship?","idempotency_key":"relay-%t","options":[{"label":"No","value":"no"}]}`, witnessed))
 		path := "/v2/w/asks/" + id

@@ -11,6 +11,7 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import { theme } from "$lib/stores/theme.svelte.js";
   import { inboxShortcut } from "$lib/inboxThreadShortcuts.js";
+  import { isDeskWorkspace } from "$lib/inboxSources.js";
   import { openProposal } from "$lib/inboxThreadModel.js";
   import { decisionNote } from "$lib/decisionDraftNote.svelte.js";
   import { decisionOptions } from "$lib/inboxDecisionModel.js";
@@ -44,6 +45,11 @@
    * }}
    */
   let { store, links, me = { name: "You", initials: "Y" } } = $props();
+
+  const composable = $derived(
+    store.workspaces.filter((ws) => !isDeskWorkspace(store, ws.key, ws)),
+  );
+  const canCompose = $derived(composable.length > 0);
 
   const ui = $state({
     mobile: false,
@@ -103,6 +109,7 @@
     theme,
     openMenu,
     closeMenu,
+    onCorrectAnswer: () => reader?.focusAnswer(),
   });
 
   let now = $state(Date.now());
@@ -141,6 +148,9 @@
     dockH > 0 && (!ui.mobile || (store.reading && Boolean(store.selectedRow))),
   );
 
+  $effect(() => {
+    if (!canCompose && store.modal === "compose") store.modal = "";
+  });
   const overlayOpen = $derived(Boolean(store.modal || ui.menu || store.drawer));
   // Elapsed timers are client arithmetic from started_at: tick every second
   // while the open thread runs, every 5s while a visible row runs, else 30s.
@@ -230,6 +240,7 @@
         searchInput?.focus();
         return;
       case "compose":
+        if (!canCompose) return;
         event.preventDefault();
         store.modal = "compose";
         return;
@@ -310,9 +321,9 @@
   data-inbox-takeover
   data-component="InboxShell"
 >
-  <InboxRail />
+  <InboxRail {canCompose} />
   <div class="nx-list-col">
-    <ThreadList {now} bind:searchInput />
+    <ThreadList {now} {canCompose} bind:searchInput />
     <nav class="bottom-bar" aria-label="Inbox navigation">
       {#each [["inbox", "Inbox", "inbox"], ["waiting", "Waiting", "clock"]] as [box, label, icon] (box)}
         <button
@@ -330,13 +341,15 @@
       <a class="bottom-bar-item" href={links.watch}
         ><Icon name="eye" /><span>Watch</span></a
       >
-      <button
-        class="bottom-bar-item"
-        type="button"
-        onclick={() => (store.modal = "compose")}
-      >
-        <Icon name="compose" /><span>New</span>
-      </button>
+      {#if canCompose}
+        <button
+          class="bottom-bar-item"
+          type="button"
+          onclick={() => (store.modal = "compose")}
+        >
+          <Icon name="compose" /><span>New</span>
+        </button>
+      {/if}
     </nav>
   </div>
   <ThreadReader {now} bind:this={reader} bind:composerInput />
@@ -349,8 +362,8 @@
   ></div>
   <ContextDrawer open={store.drawer && Boolean(store.detail?.context)} />
 
-  {#if store.modal === "compose"}
-    <ComposeModal onClose={() => (store.modal = "")} />
+  {#if store.modal === "compose" && canCompose}
+    <ComposeModal workspaces={composable} onClose={() => (store.modal = "")} />
   {:else if store.modal === "fork"}
     <ForkModal onClose={() => (store.modal = "")} />
   {:else if store.modal === "promote" && ui.promote}
@@ -373,7 +386,7 @@
   <InboxMenus />
 
   {#if ui.shortcuts}
-    <ShortcutsPopover onClose={() => (ui.shortcuts = false)} />
+    <ShortcutsPopover {canCompose} onClose={() => (ui.shortcuts = false)} />
   {/if}
 
   <div

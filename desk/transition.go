@@ -33,14 +33,14 @@ func Transition(t Thread, e Event) (Thread, []Effect, error) {
 		return t, nil, Forbidden
 	}
 	old, answered := Effective(t.Answers)
-	// A web composer submission answers an outstanding ask. Explicit
-	// replies from other callers remain messages, even on an open ask.
+	// Only free-form asks take a web reply as the answer. When a choice
+	// is available, the composer is for clarification until a human picks.
 	if e.Kind == "respond" {
 		if !isHuman {
 			return t, nil, Forbidden
 		}
 		e.Kind = "reply"
-		if t.AskID != "" && old.Assurance != Direct {
+		if t.AskID != "" && old.Assurance != Direct && len(t.Ask.Options) == 0 && strings.TrimSpace(t.Ask.Recommendation) == "" {
 			e.Kind = "decide"
 		}
 	}

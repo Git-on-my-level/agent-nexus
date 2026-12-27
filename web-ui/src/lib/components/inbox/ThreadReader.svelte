@@ -128,6 +128,13 @@
     }
   });
 
+  export function focusAnswer() {
+    const option = scroller?.querySelector(
+      '.decision-options [role="radio"]:not(:disabled)',
+    );
+    (option ?? composerInput)?.focus();
+  }
+
   export function jumpToDecision() {
     const reduced = globalThis.matchMedia?.(
       "(prefers-reduced-motion: reduce)",

@@ -9,9 +9,9 @@
    * keys (J/K, numbers, E/S/R) keep working while it is open. `?` or Esc
    * closes it, as does a click outside; focus returns where it was.
    *
-   * @type {{ onClose: () => void }}
+   * @type {{ onClose: () => void, canCompose?: boolean }}
    */
-  let { onClose } = $props();
+  let { onClose, canCompose = true } = $props();
 
   let panel = $state(null);
   const mod = modSymbol();
@@ -70,12 +70,14 @@
         <h3>{group.title}</h3>
         <dl>
           {#each group.items as [combo, what] (combo)}
-            <div class="shortcuts-item">
-              <dt>
-                {#each shortcutKeys(combo, mod) as k (k)}<kbd>{k}</kbd>{/each}
-              </dt>
-              <dd>{what}</dd>
-            </div>
+            {#if combo !== "C" || canCompose}
+              <div class="shortcuts-item">
+                <dt>
+                  {#each shortcutKeys(combo, mod) as k (k)}<kbd>{k}</kbd>{/each}
+                </dt>
+                <dd>{what}</dd>
+              </div>
+            {/if}
           {/each}
         </dl>
       </section>

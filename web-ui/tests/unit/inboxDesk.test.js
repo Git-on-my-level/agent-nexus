@@ -2,6 +2,8 @@
 import { cleanup, render, fireEvent, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { createAttentionHost, externalLink } from "$lib/attentionHost.js";
+import InboxShell from "$lib/components/inbox/InboxShell.svelte";
+import { InboxThreadsStore } from "$lib/inboxThreadsStore.svelte.js";
 import DeskInboxShell from "$lib/components/inbox/DeskInboxShell.svelte";
 import { fakeCore, thread, detailOf } from "./inboxStoreFixtures.js";
 
@@ -193,7 +195,7 @@ it("answers an optionless ask in the composer and sends a follow-up reply to its
   const input = await view.findByRole("textbox", { name: "Answer" });
   expect(view.container.querySelector('[aria-label="New thread"]')).toBeNull();
   expect(view.queryByText("New thread")).toBeNull();
-  const send = view.getByRole("button", { name: "Send" });
+  const send = view.getByRole("button", { name: "Answer" });
   expect(send.disabled).toBe(false);
   vi.useFakeTimers();
   try {
@@ -236,7 +238,7 @@ it.each(["relayed", "witnessed"])(
     const view = render(DeskInboxShell, { host });
     await fireEvent.click(await view.findByText("Correct answer"));
     expect(document.activeElement).toBe(
-      view.getByRole("textbox", { name: "Answer" }),
+      view.getByRole("radio", { name: "Yes" }),
     );
     const no = view.getByRole("radio", { name: "No" });
     expect(no.disabled).toBe(false);
@@ -254,3 +256,114 @@ it.each(["relayed", "witnessed"])(
     );
   },
 );
+
+function unifiedInbox({
+  allDesk = false,
+  fromList = false,
+  options = false,
+} = {}) {
+  const { host, detail, proposal } = deskAsk([
+    {
+      kind: "decision",
+      id: "1:1",
+      proposal_event_id: "1:0",
+      chosen_text: "Yes",
+      assurance: "relayed",
+      can_correct: true,
+    },
+  ]);
+  if (options) proposal.alternatives = [{ label: "Yes" }, { label: "No" }];
+  const other = fakeCore([thread("2")]);
+  const workspaces = [
+    { key: "desk", label: "Desk", client: host.client, deskEnabled: !fromList },
+    {
+      key: "other",
+      label: "Other",
+      client: other.client,
+      deskEnabled: allDesk,
+    },
+  ];
+  const store = new InboxThreadsStore({
+    unified: true,
+    workspaces,
+    async listThreads() {
+      return {
+        threads: [
+          { ...detail.thread, workspaceKey: "desk" },
+          { ...thread("2"), workspaceKey: "other" },
+        ],
+        counts: { inbox: 2 },
+        perWorkspace: {
+          desk: { agents: detail.agents, desk_enabled: fromList },
+          other: await other.client.list({ mailbox: "inbox" }),
+        },
+      };
+    },
+  });
+  const roster = vi.spyOn(store, "ensureAllAgents");
+  const view = render(InboxShell, { store, links: { watch: "/watch" } });
+  return { view, store, roster };
+}
+
+it("composes only in the eligible workspace and keeps Desk replies with the owner", async () => {
+  const { view, store, roster } = unifiedInbox();
+  const input = await view.findByRole("textbox", { name: "Answer" });
+  expect(input.placeholder).toBe("Answer this ask…");
+  expect(view.getByRole("button", { name: "Answer" })).toBeTruthy();
+  expect(view.container.querySelector(".composer-to").disabled).toBe(true);
+  store.toOverride["desk|1"] = { id: "other-agent", pinned: true };
+  expect(store.recipientFor("desk|1").id).toBe("agent-a");
+  expect(view.queryByText("Mention")).toBeNull();
+  await fireEvent.click(view.getByText("Correct answer"));
+  expect(document.activeElement).toBe(input);
+  await fireEvent.click(view.getByRole("button", { name: "More actions" }));
+  expect(view.getByText("Mark as unread")).toBeTruthy();
+  expect(view.queryByText("Split off thread")).toBeNull();
+  await fireEvent.keyDown(window, { key: "Escape" });
+
+  store.scope = "desk";
+  store.drafts.__compose = {
+    workspaceKey: "desk",
+    toActorId: "agent-a",
+    body: "Draft",
+  };
+  await fireEvent.click(view.getByText("New thread"));
+  const select = view.getByLabelText("Workspace");
+  expect(Array.from(select.options, (opt) => opt.value)).toEqual(["", "other"]);
+  expect(select.value).toBe("other");
+  expect(view.getByLabelText("Message").value).toBe("Draft");
+  expect(store.drafts.__compose.toActorId).not.toBe("agent-a");
+  expect(roster).not.toHaveBeenCalledWith("desk");
+  await fireEvent.click(view.getByText("Cancel"));
+  await store.select("other|2");
+  await waitFor(() =>
+    expect(view.container.querySelector(".composer-to").disabled).toBe(false),
+  );
+  await fireEvent.click(view.getByRole("button", { name: "More actions" }));
+  expect(view.getByText("Split off thread")).toBeTruthy();
+});
+
+it("keeps preset Desk choices separate from replies and focuses them for correction", async () => {
+  const { view } = unifiedInbox({ options: true, fromList: true });
+  await fireEvent.click(await view.findByText("Correct answer"));
+  expect(document.activeElement).toBe(view.getByRole("radio", { name: "Yes" }));
+  expect(view.getByRole("textbox", { name: "Reply" }).placeholder).toBe(
+    "Reply, or add a note to your choice…",
+  );
+  expect(view.getByRole("button", { name: "Reply" })).toBeTruthy();
+  expect(view.container.querySelector(".composer-to").disabled).toBe(true);
+});
+
+it("hides every new-thread control and ignores C in an all-Desk unified inbox", async () => {
+  const { view, store } = unifiedInbox({ allDesk: true });
+  await view.findByRole("textbox", { name: "Answer" });
+  expect(view.queryByText("New thread")).toBeNull();
+  expect(view.queryByLabelText("New thread")).toBeNull();
+  expect(view.queryByText("New")).toBeNull();
+  await fireEvent.keyDown(window, { key: "c" });
+  expect(store.modal).toBe("");
+  expect(view.queryByRole("dialog")).toBeNull();
+  await fireEvent.keyDown(window, { key: "?" });
+  expect(view.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+  expect(view.queryByText("New thread")).toBeNull();
+});

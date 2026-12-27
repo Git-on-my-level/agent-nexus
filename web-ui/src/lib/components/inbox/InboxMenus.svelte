@@ -2,6 +2,7 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { agentLabel, snoozePresets } from "$lib/inboxThreadModel.js";
+  import { isDeskWorkspace } from "$lib/inboxSources.js";
   import { copyText } from "$lib/clipboard.js";
   import InboxMenu from "./InboxMenu.svelte";
   import { subjectCrumb } from "$lib/inboxDecisionModel.js";
@@ -12,8 +13,17 @@
    * opened from the sliding mobile rail still positions against the viewport.
    * `ui.menu` = { kind, anchor, data }.
    */
-  const { store, actions, AgentPicker, ui, closeMenu, links, theme, me } =
-    inboxContext();
+  const {
+    store,
+    actions,
+    AgentPicker,
+    ui,
+    closeMenu,
+    links,
+    theme,
+    me,
+    ownerOnly,
+  } = inboxContext();
 
   const menu = $derived(ui.menu);
   const data = $derived(menu?.data ?? {});
@@ -92,18 +102,20 @@
         </button>
       {/each}
     {:else if menu.kind === "thread-more" && row}
-      <button
-        class="menu-item"
-        type="button"
-        role="menuitem"
-        onclick={() => act(() => (store.modal = "fork"))}
-      >
-        <Icon name="split" /><span class="menu-item-text"
-          >Split off thread<span class="menu-item-sub"
-            >Start a focused thread from this one</span
-          ></span
+      {#if !ownerOnly && !isDeskWorkspace(store, row.workspaceKey)}
+        <button
+          class="menu-item"
+          type="button"
+          role="menuitem"
+          onclick={() => act(() => (store.modal = "fork"))}
         >
-      </button>
+          <Icon name="split" /><span class="menu-item-text"
+            >Split off thread<span class="menu-item-sub"
+              >Start a focused thread from this one</span
+            ></span
+          >
+        </button>
+      {/if}
       {#if !links.externalOnly && store.detail?.context}
         <button
           class="menu-item"

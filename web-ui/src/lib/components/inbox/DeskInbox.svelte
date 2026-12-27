@@ -14,7 +14,6 @@
   import ThreadReader from "./ThreadReader.svelte";
   import DeskRecipients from "./DeskRecipients.svelte";
   import InboxMenus from "./InboxMenus.svelte";
-  import ForkModal from "./ForkModal.svelte";
 
   let { host } = $props();
   const session = untrack(() => createAttentionHost(host));
@@ -27,11 +26,11 @@
     ui.menu = null;
     if (restore) anchor?.focus();
   }
-  let composerInput = $state(null);
+  let reader = $state(null);
   setInboxContext({
     ...session,
     ownerOnly: true,
-    onCorrectAnswer: session.onCorrectAnswer ?? (() => composerInput?.focus()),
+    onCorrectAnswer: session.onCorrectAnswer ?? (() => reader?.focusAnswer()),
     ui,
     me: { name: "You", initials: "Y" },
     AgentPicker: DeskRecipients,
@@ -116,16 +115,13 @@
     {@render host.rail?.()}
   </nav>
   <div class="nx-list-col"><ThreadList {now} canCompose={false} /></div>
-  <ThreadReader {now} bind:composerInput />
+  <ThreadReader {now} bind:this={reader} />
   {#if ui.mobile && store.railOpen}<button
       class="scrim nx-rail-scrim is-open"
       aria-label="Close navigation"
       onclick={() => (store.railOpen = false)}
     ></button>{/if}
   <InboxMenus />
-  {#if store.modal === "fork"}<ForkModal
-      onClose={() => (store.modal = "")}
-    />{/if}
   {#if warning || store.toast}
     <div class="toast is-visible" role="status">
       {warning || store.toast.text}
