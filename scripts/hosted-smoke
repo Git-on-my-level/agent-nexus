@@ -310,10 +310,10 @@ echo "✓ Ops-health endpoint works correctly"
 echo ""
 echo "=== Test 8: Host exclusion blocks derived token grants ==="
 "$CLI_BIN" --json --base-url "$CORE_BASE_URL" --config-dir "$CONFIG_DIR" host exclude hosted-agent-3 >"$TMP_DIR/host-exclude.json"
-if "$CLI_BIN" --json --base-url "$CORE_BASE_URL" --config-dir "$CONFIG_DIR" host token --as hosted-agent-3 >"$TMP_DIR/excluded-token.json"; then
+if "$CLI_BIN" --json --base-url "$CORE_BASE_URL" --config-dir "$CONFIG_DIR" host token --as hosted-agent-3 >"$TMP_DIR/excluded-token.json" 2>&1; then
   die "excluded derived agent received a token"
 fi
-[[ "$(json_get "$(cat "$TMP_DIR/excluded-token.json")" error.code)" == "agent_excluded" ]] || die "unexpected exclusion error"
+[[ "$(json_get "$(cat "$TMP_DIR/excluded-token.json")" code || true)" == "agent_excluded" ]] || die "unexpected exclusion error"
 echo "✓ Host exclusion blocks derived identity"
 
 echo ""
